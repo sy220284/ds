@@ -134,6 +134,39 @@ class LayoutEvidenceTests(unittest.TestCase):
             self.assertTrue(out['ok'], out)
             self.assertNotIn('omitted', {row['id'] for row in out['layout_preflight']['handoff']['regions']})
 
+    def test_legacy_layout_rejects_excluding_protected_regions_in_opt_in_handoff(self):
+        profile = backend(features={'regions': 'conditioned'})
+        for source, exclusion in (('keep', 'anchor:receiver-face'), ('keep', 'subject:a'),
+                                  ('visible', 'subject:a'), ('attention', 'anchor:receiver-face')):
+            with self.subTest(source=source, exclusion=exclusion):
+                data = scene(geometry=False)
+                layout = data['fields']['layout']['value']
+                framing = {'shot': '双人中景', 'excluded': [exclusion]}
+                data['fields']['framing']['value'] = framing
+                if source != 'keep':
+                    layout['anchors'][0]['keep'] = False
+                if source == 'visible':
+                    framing['visible'] = ['anchor:receiver-face']
+                elif source == 'attention':
+                    layout['attention'] = ['receiver-face']
+                out = check(data, profile, regions='required')
+                self.assertEqual(out['status'], 'layout_blocked')
+                self.assertIsNone(out['layout_preflight']['handoff'])
+                issue = next(row for row in out['issues'] if row['code'] == 'BACKEND_LAYOUT_INVALID_SCENE')
+                conflict = issue['details']['issues'][0]
+                self.assertEqual(conflict['code'], 'LAYOUT_CONTROL_VISIBILITY_CONFLICT')
+                self.assertEqual(conflict['path'], 'fields.framing.value.excluded')
+
+    def test_legacy_optional_subject_exclusion_can_still_export_other_regions(self):
+        data = scene(geometry=False)
+        data['fields']['layout']['value']['anchors'][0]['keep'] = False
+        data['fields']['framing']['value'] = {'shot': '场景与人物', 'excluded': ['subject:a']}
+        out = check(data, backend(features={'regions': 'conditioned'}), regions='required')
+        self.assertTrue(out['ok'], out)
+        ids = {row['id'] for row in out['layout_preflight']['handoff']['regions']}
+        self.assertNotIn('receiver-face', ids)
+        self.assertIn('giver-face', ids)
+
     def test_malformed_contract_returns_friendly_issues(self):
         for caps in (None, {'evidence': 'guess', 'features': {}}, {'evidence': 'declared', 'features': []},
                      {'evidence': 'declared', 'features': {'gaze': 'conditioned'}},
@@ -201,6 +234,20 @@ class LayoutCapabilityCliTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2)
             self.assertNotIn('prompt', json.loads(proc.stdout))
             self.assertEqual(json.loads(proc.stdout)['error']['code'], 'layout_control_backend_required')
+
+    def test_cli_rejects_compiled_prompt_when_keep_and_handoff_exclusion_conflict(self):
+        data = scene(geometry=False)
+        data['fields']['framing']['value'] = {'shot': '双人中景', 'excluded': ['anchor:receiver-face']}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'cap.json'
+            path.write_text(json.dumps(backend(features={'regions': 'conditioned'})), encoding='utf-8')
+            for policy in ('required', 'preferred'):
+                proc = self.run_cli('compile', '-', '--backend', str(path), '--json',
+                                    '--layout-control', 'regions=' + policy, data=data)
+                self.assertEqual(proc.returncode, 2)
+                out = json.loads(proc.stdout)
+                self.assertNotIn('prompt', out)
+                self.assertIsNone(out['preflight']['layout_preflight']['handoff'])
 
     def test_malformed_or_duplicate_flags_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

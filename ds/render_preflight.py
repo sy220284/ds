@@ -200,7 +200,7 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
 
     from .compiler import validate_scene
     from .global_layout_controls import (
-        _bindings, _framing_anchors, _structure, global_layout_report, layout_for_global_prompt,
+        _bindings, _protected, _structure, global_layout_report, layout_for_global_prompt,
     )
     from .spatial import spatial_anchor_ids
 
@@ -214,8 +214,19 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     if "regions" in policy:
         fields, base, by_id, _, _, controls = _structure(scene)
         bindings = _bindings(by_id, controls)
-        visible, excluded = _framing_anchors(fields, by_id, bindings)
-        linked = spatial_anchor_ids(base) | visible
+        protected, excluded = _protected(fields, base, by_id, controls)
+        linked = spatial_anchor_ids(base) | protected
+        fixed = linked | {name for name, anchor in by_id.items() if anchor.get("keep", True) is True}
+        if conflicts := sorted(fixed & excluded):
+            # The legacy compiler only cross-checks these tokens when the
+            # layout already has opt-in controls. Never admit a handoff that
+            # drops a region its source prompt protects.
+            labels = "、".join(by_id[name]["label"] for name in conflicts)
+            return {}, [{
+                **_issue("LAYOUT_CONTROL_VISIBILITY_CONFLICT", "fields.framing.value.excluded",
+                         f"「{labels}」同时被要求入画保留和出画。"),
+                "anchor_ids": conflicts,
+            }]
         authored["regions"] = [
             {**deepcopy(row), "keep": row.get("keep", True) or row["id"] in linked,
              **({"entity": bindings[row["id"]]} if row["id"] in bindings else {})}
