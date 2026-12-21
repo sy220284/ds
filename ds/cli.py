@@ -133,6 +133,11 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
 
+    frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
+    scene_input(frame_review)
+    frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
+
+
     validate = sub("validate", "Validate scene syntax and coverage.")
     scene_input(validate)
     validate.add_argument("--strict", action="store_true", help="require complete applicable scene fields")
@@ -960,6 +965,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene = _checked_scene(_read_object(ns.scene), "camera-report")
         return camera_report(scene["fields"])
     if command == "lighting-report":
+        from .global_look_controls import format_look_controls, split_look_controls
         from .lighting import format_light_settings, format_light_visual, is_typed_light
 
         scene = _checked_scene(_read_object(ns.scene), "lighting-report")
@@ -967,7 +973,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         value = entry.get("value")
         if entry.get("status") not in {"specified", "inherited", "variable"} or not is_typed_light(value):
             raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
-        return {"rig": value, "visual": format_light_visual(value), "settings": format_light_settings(value)}
+        base, controls = split_look_controls("light", value)
+        result = {"rig": value, "visual": format_light_visual(base), "settings": format_light_settings(base)}
+        if controls is not None:
+            result["authored_controls"] = format_look_controls("light", value, scene["fields"])
+        return result
     if command == "series-plan":
         if [ns.scene, ns.beats, ns.backend].count("-") > 1:
             raise _CommandError("ambiguous_stdin", "场景、镜头计划和生成端规格至多一项可从 stdin 读取。")
@@ -981,11 +991,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("layout_required", "declare fields.layout before exporting regions")
         authored = entry["value"]
         ratio = scene["fields"].get("aspect_ratio", {}).get("value")
-        return {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
+        result = {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
                 "aspect_ratio": ratio,
                 "regions": [{**item, "keep": item.get("keep", True)} for item in authored["anchors"]],
                 "safe": authored.get("safe", {}), "reserved": authored.get("reserved", []),
                 "relations": authored.get("relations", []), "attention": authored.get("attention", [])}
+        if "controls" in authored:
+            from .global_layout_controls import global_layout_report
+
+            result["authored_controls"] = global_layout_report(scene)
+        return result
     if command == "audit-series":
         from .series import audit_series
 
@@ -1071,6 +1086,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return resolution_presets(ns.ratio)
 
+    if command == "frame-review":
+        from .frame_review import frame_review_plan, review_frame
+
+        if ns.observed is None:
+            return frame_review_plan(_read_object(ns.scene))
+        scene, observations = _read_pair(ns.scene, ns.observed)
+        return review_frame(scene, observations)
     if command == "manifest":
         from .delivery_contract import audit_delivery, expected_manifest
 
@@ -1192,7 +1214,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
         failure = ns.command in {"compile", "validate", "audit-series", "coordination", "preflight"} and not result.get("ok")
-        if ns.command == "manifest" and ns.observed:
+        if ns.command in {"manifest", "frame-review"} and ns.observed:
             failure = not result.get("ok")
         if ns.command == "audit-series" and "production" in result:
             failure = failure or not result["production"].get("ok")

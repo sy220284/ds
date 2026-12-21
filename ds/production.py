@@ -8,8 +8,8 @@ from typing import Any
 
 from .workflow import WorkflowError
 
-SECTIONS = ("cast", "reference_bindings", "blocking", "look", "capture", "delivery", "timeline")
-_BEAT_SECTIONS = frozenset(SECTIONS) - {"delivery"}
+SECTIONS = ("cast", "reference_bindings", "blocking", "look", "capture", "delivery", "timeline", "reference_edits")
+_BEAT_SECTIONS = frozenset(SECTIONS) - {"delivery", "reference_edits"}
 _REVISION_SECTIONS = frozenset(SECTIONS) - {"cast"}
 
 
@@ -18,6 +18,7 @@ def production_schema() -> dict:
     from .look_contract import look_schema
     from .timeline_contract import timeline_schema
     from .delivery_contract import delivery_schema
+    from .reference_edit import reference_edit_schema
 
     return {
         "sections": list(SECTIONS),
@@ -25,6 +26,7 @@ def production_schema() -> dict:
         "revision_overrides": sorted(_REVISION_SECTIONS),
         "cast": "subject ID -> {id,revision,label?,face?,body?,hair?,marks?,fixed?,approved_changes?}",
         "reference_bindings": "array of {ref_id,subject?,parts,regions?,priority?}; metadata only",
+        "reference_edits": reference_edit_schema(),
         "blocking": "actors: typed support, contacts, action phase, gaze; objects: declared props and supports",
         "action_stages": action_stage_schema(),
         "capture": {
@@ -148,13 +150,14 @@ def validate_production(scene: dict) -> list[dict]:
     from .delivery_contract import validate_delivery_manifest
     from .identity_contract import validate_identity
     from .look_contract import validate_look
+    from .reference_edit import validate_reference_edits
     from .timeline_contract import validate_timeline
 
     p = scene["production"]
     errors = [_issue("UNKNOWN_PRODUCTION_SECTION", f"production.{key}", "未知制作模块。")
               for key in sorted(p) if key not in SECTIONS]
     for checker in (validate_identity, validate_blocking, validate_look,
-                    validate_delivery_manifest, validate_timeline):
+                    validate_delivery_manifest, validate_timeline, validate_reference_edits):
         errors.extend(checker(scene))
     errors.extend(_capture_issues(p))
     if not errors:
@@ -169,13 +172,15 @@ def describe_production(scene: dict) -> dict[str, list[str]]:
     from .delivery_contract import describe_delivery
     from .identity_contract import describe_identity
     from .look_contract import describe_look
+    from .reference_edit import describe_reference_edits
     from .timeline_contract import describe_timeline
 
     # Remove duplicates without conflating different detail or visual roles.
     combined: dict[str, list[str]] = {}
     for title, describe in (("人物设定", describe_identity), ("动作与接触", describe_blocking),
                             ("环境与造型", describe_look), ("镜头状态", describe_timeline),
-                            ("成像意图", _describe_capture), ("输出要求", describe_delivery)):
+                            ("成像意图", _describe_capture), ("参考编辑范围", describe_reference_edits),
+                            ("输出要求", describe_delivery)):
         text = list(dict.fromkeys(describe(scene)))
         if text:
             combined[title] = text

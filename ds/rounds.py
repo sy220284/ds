@@ -65,6 +65,7 @@ def start_round(
     production = result.get("production")
     if type(production) is dict:
         production.pop("timeline", None)
+        production.pop("reference_edits", None)
         cast = production.get("cast")
         if type(cast) is dict:
             for record in cast.values():

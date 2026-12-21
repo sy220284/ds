@@ -1,0 +1,370 @@
+"""Opt-in single-frame controls nested in the existing scene/focus/motion fields."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+import re
+from typing import Any
+
+__all__ = [
+    "split_scene_controls", "validate_global_scene", "format_global_scene",
+    "global_scene_controls_schema", "optical_estimate_blockers",
+]
+
+_ACTIVE = {"specified", "inherited", "variable"}
+_SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
+_SUBJECT_FIELD = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[a-z][a-z_]*")
+_CHAR_FIELD = re.compile(r"character\.[a-z][a-z_]*")
+_MAX_ROWS = 32
+_MAX_TEXT = 500
+
+_GUIDES = {
+    "leading_line": "引导线", "repetition": "重复边界", "convergence": "汇聚方向",
+    "horizon": "水平分界", "frame_edge": "画内边框", "ground_contact": "接地点",
+}
+_MEDIA = {
+    "mist": "薄雾", "fog": "雾带", "dry_haze": "干霭", "dust": "悬浮粉尘",
+    "smoke": "烟尘", "spray": "悬浮水滴", "water": "水下介质",
+}
+_STRENGTH = {"subtle": "轻微", "moderate": "中等", "strong": "明显"}
+_DENSITY = {"light": "稀薄", "moderate": "中等密度", "dense": "浓密"}
+_EVENT_PHASES = {
+    "before": "发生前", "onset": "刚开始", "in_progress": "进行中",
+    "resolution": "收束点", "aftermath": "结束后",
+}
+_PROJECTIONS = {
+    "rectilinear": "直线投影", "anamorphic": "变形宽银幕投影",
+    "fisheye": "鱼眼投影", "orthographic": "正交投影",
+}
+_DISTORTION = {"none": "不强化畸变", "barrel": "桶形畸变", "pincushion": "枕形畸变"}
+_BOKEH = {"round": "圆形虚焦亮斑", "oval": "椭圆虚焦亮斑",
+          "cat_eye": "靠画边呈猫眼形", "polygonal": "多边形虚焦亮斑", "smooth": "不强调亮斑轮廓"}
+_LEVELS = {"none": "不出现", **_STRENGTH}
+_PLANE_MODES = {
+    "normal": "普通焦平面", "tilted": "倾斜焦平面",
+    "split": "分区焦平面", "curved": "弯曲焦面",
+}
+_DIRECTION = {
+    "left_to_right": "由左向右", "right_to_left": "由右向左", "up": "向上", "down": "向下",
+    "up_left": "向左上", "up_right": "向右上", "down_left": "向左下", "down_right": "向右下",
+    "outward": "向外发散", "inward": "向内收拢", "clockwise": "顺时针", "counterclockwise": "逆时针",
+}
+_CAMERA_EFFECTS = {
+    "locked": "镜头无可见运动痕迹", "pan": "跟拍式相对位移痕迹",
+    "translation_trace": "画面平移痕迹", "rotation_trace": "画面转动痕迹",
+    "shake_trace": "机身抖动痕迹", "radial_trace": "放射状镜头痕迹",
+}
+_LOCAL_EFFECTS = {
+    "still": "静止外观", "freeze": "动作瞬间清晰定格", "trace": "保留运动痕迹", "blur": "方向性拖影",
+}
+
+# kind, requirements and enums are deliberately local to an opt-in envelope;
+# existing value keys (including focus.primary) and their owners are untouched.
+def _rule(kind: str, *, required: bool = False, enum: dict | None = None) -> dict:
+    return {"type":kind,"required":required, **({"enum":list(enum),"labels":dict(enum)} if enum else {})}
+
+
+def _motion(effects: dict, **extra: dict) -> dict:
+    return {**extra, "effect":_rule("enum",required=True,enum=effects),
+            "direction":_rule("enum",enum=_DIRECTION),"strength":_rule("enum",enum=_STRENGTH),
+            "cue":_rule("string")}
+
+
+def _shape(keys: dict, *, repeated: bool = False) -> dict:
+    return {"type":"array" if repeated else "object", "keys":keys,
+            **({"min_items":1,"max_items":_MAX_ROWS} if repeated else {})}
+
+
+_SHAPES = {
+    "scene": {
+        "spatial_guides": _shape({
+            "kind":_rule("enum",required=True,enum=_GUIDES),
+            "carrier":_rule("string",required=True),"cue":_rule("string",required=True),
+        }, repeated=True),
+        "atmospheric_media": _shape({
+            "medium":_rule("enum",required=True,enum=_MEDIA),
+            "region":_rule("string",required=True),"density":_rule("enum",enum=_DENSITY),"cue":_rule("string"),
+        }, repeated=True),
+        "event_beat": _shape({
+            "event":_rule("string",required=True),
+            "phase":_rule("enum",required=True,enum=_EVENT_PHASES),"evidence":_rule("string"),
+        }),
+    },
+    "focus": {
+        "projection": _shape({"model":_rule("enum",required=True,enum=_PROJECTIONS),
+                              "squeeze":{**_rule("number"),"min_exclusive":1,"max":4}}),
+        "lens_character": _shape({
+            "distortion":_rule("enum",enum=_DISTORTION),"bokeh":_rule("enum",enum=_BOKEH),
+            "vignetting":_rule("enum",enum=_LEVELS),"flare":_rule("enum",enum=_LEVELS),"cue":_rule("string"),
+        }),
+        "focal_plane": _shape({
+            "mode":_rule("enum",required=True,enum=_PLANE_MODES),"orientation":_rule("string"),
+            "zones":_rule("string_array"),"transition":_rule("string"),
+        }),
+    },
+    "motion": {
+        "camera_motion":_shape(_motion(_CAMERA_EFFECTS)),
+        "subject_motion":_shape(_motion(_LOCAL_EFFECTS, subject=_rule("subject_id",required=True),
+                                       region=_rule("string")),repeated=True),
+        "environment_motion":_shape(_motion(_LOCAL_EFFECTS, element=_rule("string",required=True),
+                                           region=_rule("string")),repeated=True),
+    },
+}
+
+
+def global_scene_controls_schema() -> dict:
+    return {
+        "version":1,"scope":"visible_single_frame","defaults":None,
+        "envelope":"fields.<scene|focus|motion>.value.controls",
+        "paths":deepcopy(_SHAPES),
+        "boundaries":{
+            "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
+            "focus":"投影与镜头观感不替代焦距、感光面、光圈或对焦距离；焦面朝向不是机位朝向。",
+            "motion":"分开相机、主体和环境在单帧中的表观痕迹。direction 指画面中的方向，不是机位或对象轨迹。",
+            "optics":"明确的非理想投影不使用直线薄透镜估算；倾斜、分区或弯曲焦面只停用普通景深估算。",
+        },
+    }
+
+
+def split_scene_controls(path: str, value: Any) -> tuple[Any, Any]:
+    """Keep the legacy part, separating only the supported controls envelope."""
+    if path not in _SHAPES or type(value) is not dict or "controls" not in value:
+        return value,None
+    base = {key:item for key,item in value.items() if key != "controls"}
+    return base or None,value["controls"]
+
+
+def _text(value: Any) -> bool:
+    if type(value) is not str or not value.strip() or len(value) > _MAX_TEXT:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _issue(code: str, path: str, message: str, **details: Any) -> dict:
+    return {"severity":"error","code":code,"path":path,"message":message,**details}
+
+
+def _field_value(fields: dict, path: str) -> Any:
+    entry = fields.get(path)
+    if type(entry) is dict and type(entry.get("status")) is str and entry["status"] in _ACTIVE:
+        return entry.get("value")
+    return None
+
+
+def _valid(rule: dict, value: Any) -> bool:
+    match rule["type"]:
+        case "string":
+            return _text(value)
+        case "subject_id":
+            return type(value) is str and bool(_SUBJECT_ID.fullmatch(value))
+        case "enum":
+            return type(value) is str and value in rule["enum"]
+        case "number":
+            return (type(value) in (int,float) and rule["min_exclusive"] < value <= rule["max"]
+                    and (type(value) is int or math.isfinite(value)))
+        case "string_array":
+            return (type(value) is list and 2 <= len(value) <= 8 and all(_text(item) for item in value)
+                    and len({item.strip() for item in value})==len(value))
+    raise AssertionError("unsupported scene-control data type")
+
+
+def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dict]:
+    if type(row) is not dict or not row:
+        return [_issue("SCENE_CONTROL_INVALID_RECORD",path,"请填写非空对象。")]
+    keys = definition["keys"]
+    issues = [
+        _issue("SCENE_CONTROL_UNKNOWN_PROPERTY",f"{path}.{key if type(key) is str else '<无效键>'}",
+               "此选项没有声明这个属性。")
+        for key in sorted(row.keys() - keys.keys(),key=repr)
+    ]
+    for key, rule in keys.items():
+        if key not in row:
+            if rule["required"]:
+                issues.append(_issue("SCENE_CONTROL_REQUIRED_PROPERTY",f"{path}.{key}","请明确填写此属性。"))
+        elif not _valid(rule,row[key]):
+            choice = "；请选择 "+"、".join(rule["enum"]) if rule["type"]=="enum" else ""
+            issues.append(_issue("SCENE_CONTROL_INVALID_PROPERTY",f"{path}.{key}","属性值不符合已声明选项"+choice+"。"))
+    if issues:
+        return issues
+    if name == "projection" and "squeeze" in row and row["model"] != "anamorphic":
+        issues.append(_issue("SCENE_CONTROL_SQUEEZE_SCOPE",path+".squeeze","只有变形宽银幕投影可声明压缩倍率。"))
+    if name == "focal_plane":
+        if "zones" in row and row["mode"] != "split":
+            issues.append(_issue("SCENE_CONTROL_FOCAL_ZONES_SCOPE",path+".zones","多区焦面只用于明确选择的分区焦面。"))
+    if name.endswith("_motion") and row["effect"] in {"locked","still"}:
+        for key in ("direction","strength"):
+            if key in row:
+                issues.append(_issue("SCENE_CONTROL_STILL_MOTION_DETAIL",path+"."+key,
+                                     "无运动痕迹的状态没有拖影方向或强度。"))
+    return issues
+
+
+def _scope(name: str, row: dict) -> tuple[str, ...] | None:
+    match name:
+        case "atmospheric_media":
+            return row["medium"],row["region"].strip()
+        case "subject_motion":
+            return row["subject"],row.get("region","").strip()
+        case "environment_motion":
+            return row["element"].strip(),row.get("region","").strip()
+    return None
+
+
+def _option_issues(name: str, value: Any, definition: dict, path: str,
+                   subject_ids: set[str] | None = None) -> list[dict]:
+    if definition["type"]=="object":
+        return _record_issues(name,value,definition,path)
+    if type(value) is not list or not 1 <= len(value) <= _MAX_ROWS:
+        return [_issue("SCENE_CONTROL_INVALID_LIST",path,f"需要 1 至 {_MAX_ROWS} 项。")]
+    issues = []
+    scopes: set[tuple[str, ...]] = set()
+    for index,row in enumerate(value):
+        entry = f"{path}.{index}"
+        malformed = _record_issues(name,row,definition,entry)
+        if malformed:
+            issues.extend(malformed)
+            continue
+        if scope := _scope(name,row):
+            if scope in scopes:
+                issues.append(_issue("SCENE_CONTROL_DUPLICATE_SCOPE",entry,"同一区域的同一控制只填写一次。"))
+            scopes.add(scope)
+        if name=="subject_motion" and subject_ids is not None and row["subject"] not in subject_ids:
+            issues.append(_issue("SCENE_CONTROL_UNKNOWN_SUBJECT",entry+".subject",
+                                 "主体运动须绑定已声明的人物。",subject=row["subject"]))
+    return issues
+
+
+def _control_issues(path: str, controls: Any, subject_ids: set[str] | None = None) -> list[dict]:
+    root = f"fields.{path}.value.controls"
+    if type(controls) is not dict or not controls:
+        return [_issue("SCENE_CONTROL_INVALID",root,"controls 须为非空对象。")]
+    rules = _SHAPES[path]
+    issues = [
+        _issue("SCENE_CONTROL_UNKNOWN",f"{root}.{key if type(key) is str else '<无效键>'}","此字段没有声明这个控制。")
+        for key in sorted(controls.keys() - rules.keys(),key=repr)
+    ]
+    for key,definition in rules.items():
+        if key in controls:
+            issues.extend(_option_issues(key,controls[key],definition,f"{root}.{key}",subject_ids))
+    return issues
+
+
+def _declared(fields: dict) -> set[str]:
+    ids = {m[1] for key in fields if type(key) is str and (m := _SUBJECT_FIELD.fullmatch(key))}
+    if any(type(key) is str and _CHAR_FIELD.fullmatch(key) for key in fields):
+        ids.add("main")
+    return ids
+
+
+def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> list[dict]:
+    """Validate active opt-in envelopes only; honor the compiler's declared subject set."""
+    if type(fields) is not dict:
+        return []
+    ids = _declared(fields) if subject_ids is None else set(subject_ids)
+    return [issue for path in _SHAPES
+            if type(value := _field_value(fields,path)) is dict and "controls" in value
+            for issue in _control_issues(path,value["controls"],ids)]
+
+
+def _scene_lines(controls: dict) -> list[str]:
+    lines = []
+    for row in controls.get("spatial_guides",[]):
+        lines.append(f"空间导向（{_GUIDES[row['kind']]}｜{row['carrier']}）：{row['cue']}")
+    for row in controls.get("atmospheric_media",[]):
+        fragments = [f"空气介质（{row['region']}）：{_MEDIA[row['medium']]}"]
+        if "density" in row:
+            fragments.append(_DENSITY[row["density"]])
+        if "cue" in row:
+            fragments.append(row["cue"])
+        lines.append("，".join(fragments))
+    row = controls.get("event_beat")
+    if row:
+        evidence = f"；可见线索：{row['evidence']}" if "evidence" in row else ""
+        lines.append(f"本帧事件：{row['event']}（{_EVENT_PHASES[row['phase']]}）{evidence}")
+    return lines
+
+
+def _focus_lines(controls: dict) -> list[str]:
+    lines = []
+    row = controls.get("projection")
+    if row:
+        squeeze = f"，压缩倍率 {row['squeeze']:g}×" if "squeeze" in row else ""
+        lines.append(f"投影：{_PROJECTIONS[row['model']]}{squeeze}")
+    row = controls.get("lens_character")
+    if row:
+        pieces = []
+        for key,label,choices in (("distortion","畸变",_DISTORTION),("bokeh","虚焦亮斑",_BOKEH),
+                                  ("vignetting","暗角",_LEVELS),("flare","眩光",_LEVELS)):
+            if key in row:
+                pieces.append(f"{label}：{choices[row[key]]}")
+        if "cue" in row:
+            pieces.append(row["cue"])
+        lines.append("镜头观感："+"；".join(pieces))
+    row = controls.get("focal_plane")
+    if row:
+        pieces = [_PLANE_MODES[row["mode"]]]
+        if "orientation" in row:
+            pieces.append(f"焦面走向：{row['orientation']}")
+        if "zones" in row:
+            pieces.append("各区："+ "、".join(row["zones"]))
+        if "transition" in row:
+            pieces.append(f"过渡：{row['transition']}")
+        lines.append("焦平面：" + "；".join(pieces))
+    return lines
+
+
+def _motion_text(row: dict, effects: dict) -> str:
+    parts = [effects[row["effect"]]]
+    if "region" in row:
+        parts.append(f"区域：{row['region']}")
+    if "direction" in row:
+        parts.append(f"画面痕迹方向：{_DIRECTION[row['direction']]}")
+    if "strength" in row:
+        parts.append(f"强度：{_STRENGTH[row['strength']]}")
+    if "cue" in row:
+        parts.append(row["cue"])
+    return "；".join(parts)
+
+
+def _motion_lines(controls: dict) -> list[str]:
+    lines = []
+    row = controls.get("camera_motion")
+    if row:
+        lines.append("镜头动感："+_motion_text(row,_CAMERA_EFFECTS))
+    for row in controls.get("subject_motion",[]):
+        lines.append(f"主体 {row['subject']} 的运动痕迹："+_motion_text(row,_LOCAL_EFFECTS))
+    for row in controls.get("environment_motion",[]):
+        lines.append(f"环境运动（{row['element']}）："+_motion_text(row,_LOCAL_EFFECTS))
+    return lines
+
+
+def format_global_scene(path: str, original_value: Any) -> list[str]:
+    """Render only the opt-in lines; callers render the separated legacy part."""
+    _,controls = split_scene_controls(path,original_value)
+    if controls is None or _control_issues(path,controls):
+        return []
+    return {"scene":_scene_lines,"focus":_focus_lines,"motion":_motion_lines}[path](controls)
+
+
+def optical_estimate_blockers(fields: dict) -> dict[str, str]:
+    """Return only estimates unsupported by the author's explicit optical model."""
+    value = _field_value(fields,"focus") if type(fields) is dict else None
+    _,controls = split_scene_controls("focus",value)
+    if type(controls) is not dict:
+        return {}
+    result = {}
+    projection = controls.get("projection")
+    spec = _SHAPES["focus"]["projection"]
+    if projection and not _record_issues("projection",projection,spec,"projection") and projection["model"]!="rectilinear":
+        reason = f"明确使用{_PROJECTIONS[projection['model']]}，不套用理想直线投影薄透镜估算。"
+        result.update(field_of_view=reason,depth_of_field=reason)
+    plane = controls.get("focal_plane")
+    spec = _SHAPES["focus"]["focal_plane"]
+    if plane and not _record_issues("focal_plane",plane,spec,"focal_plane") and plane["mode"]!="normal":
+        result.setdefault("depth_of_field",f"明确使用{_PLANE_MODES[plane['mode']]}，不套用普通焦平面的景深范围。")
+    return result

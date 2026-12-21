@@ -157,6 +157,9 @@ def scene_schema() -> dict[str, Any]:
     from .production import production_schema
 
     from .physiology import physiology_schema
+    from .global_layout_controls import global_layout_controls_schema
+    from .global_look_controls import global_look_controls_schema
+    from .global_scene_controls import global_scene_controls_schema
 
     return {
         "schema_version": 1,
@@ -187,6 +190,11 @@ def scene_schema() -> dict[str, Any]:
             "renderable_value": "nonempty UTF-8 JSON value",
         },
         "dimensions": dict(_COMMON_PATHS),
+        "global_controls": {
+            "layout": global_layout_controls_schema(),
+            "look": global_look_controls_schema(),
+            "scene": global_scene_controls_schema(),
+        },
         "required": {
             "all_profiles": {
                 "with_value": sorted(path for path, na in _BASE_REQUIRED.items() if not na),
@@ -483,8 +491,14 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
     prefixes = [f"subjects.{key}." for key in sorted(members)]
     if aliased:
         prefixes.append("character.")
+    from .global_layout_controls import layout_gaze_actor_ids
+
+    layout_gaze = layout_gaze_actor_ids(fields)
     for prefix in prefixes:
+        actor = "main" if prefix == "character." else prefix.split(".")[1]
         for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
+            if attr == "gaze" and prefix + attr not in fields and actor in layout_gaze:
+                continue
             if attr == "expression" and prefix + attr not in fields and any(
                 _active(fields.get(prefix + axis)) for axis in FACE_MOTION_AXES
             ):
@@ -507,6 +521,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
 
 
 def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dict | None]:
+    from .global_layout_controls import validate_global_layout
+    from .global_look_controls import split_look_controls, validate_global_look
+    from .global_scene_controls import validate_global_scene
+
     issues: list[dict[str, str]] = []
     fields: dict = {}
     requirements: dict = {}
@@ -569,7 +587,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             if _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
                 from .lighting import validate_light
 
-                issues.extend(validate_light(light["value"], subject_ids=declared_subject_ids))
+                issues.extend(validate_light(split_look_controls("light", light["value"])[0], subject_ids=declared_subject_ids))
             layout = fields.get("layout")
             if _active(layout):
                 from .layout import validate_layout
@@ -601,6 +619,10 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 from .action_stages import validate_action_stages
 
                 issues.extend(validate_action_stages(checked_scene))
+            issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
+            issues.extend(validate_global_look(fields))
+            issues.extend(validate_global_layout(checked_scene))
+
             from .face_guards import validate_face_guards
 
             issues.extend(validate_face_guards(fields, production))
@@ -778,8 +800,14 @@ def _format_global_visual_modes(path: str, value: Any) -> str:
 def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
     from .action_stages import field_stage_text, frame_stage_text, has_field_stage
+    from .global_layout_controls import layout_for_global_prompt, project_global_framing
+    from .global_look_controls import format_look_controls, split_look_controls
+    from .global_scene_controls import format_global_scene, split_scene_controls
 
     fields = scene["fields"]
+    layout_entry = fields.get("layout")
+    layout_controls = (_active(layout_entry) and isinstance(layout_entry["value"], dict)
+                       and "controls" in layout_entry["value"])
     result: list[dict[str, str]] = []
     model_text: dict[str, str | None] = {}
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
@@ -797,6 +825,12 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         if path != "goal" and not _active(item):
             return
         value = scene["goal"] if path == "goal" else item["value"]
+        supplements = []
+        if path != "goal":
+            original = value
+            value, _ = split_look_controls(path, value)
+            value, _ = split_scene_controls(path, value)
+            supplements = format_look_controls(path, original, fields) + format_global_scene(path, original)
         if path == "goal":
             focus = frame_stage_text(scene)
             text = _join_clauses([value, focus]) if focus else _format_value(value)
@@ -826,7 +860,9 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         elif path == "layout":
             from .layout import format_layout
 
-            text = format_layout(value)
+            text = format_layout(layout_for_global_prompt(scene)) if "controls" in value else format_layout(value)
+        elif path == "framing" and layout_controls:
+            text = _format_global_visual_modes(path, project_global_framing(scene))
         elif path in _TYPED_CAMERA_PATHS:
             from .optics import format_camera_field
 
@@ -835,18 +871,21 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             from .lighting import format_light
 
             text = format_light(value)
+        elif supplements and (value is None or value == {}):
+            text = ""
         else:
             text = _format_global_visual_modes(path, value)
         if path == "camera.lens_mm":
             text += " mm"
         elif path == "camera.aperture":
             text = "f/" + text
+        text = _join_clauses([part for part in (text, *supplements) if part])
         result.append({"path": path, "label": label, "text": text})
 
         if path == "light" and type(value) is dict and "lights" in value:
             from .lighting import format_light_visual
 
-            model_text[path] = format_light_visual(value)
+            model_text[path] = _join_clauses([part for part in (format_light_visual(value), *supplements) if part])
         elif path == "continuity":
             model_text[path] = _format_value(_continuity_for_prompt(value))
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
@@ -984,6 +1023,7 @@ def _prompt_blocks(
     sections: list[dict[str, str]],
     model_text: dict[str, str | None],
     fields: dict,
+    *, scene_spec: dict | None = None,
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     by_path = {section["path"]: section for section in sections}
@@ -1014,7 +1054,16 @@ def _prompt_blocks(
         goal = _remaining_goal(goal, scene)
     parts = ([scene] if scene is not None else []) + ([f"方向：{goal}"] if goal else []) + details
     if "layout" in by_path:
-        parts.append(_layout_preview(fields["layout"]["value"], needs_position="composition" not in by_path))
+        from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt
+
+        layout = fields["layout"]["value"]
+        owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
+        projected = layout_for_global_prompt(owned_scene) if "controls" in layout else layout
+        parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
+        controls_text = format_global_layout_controls(owned_scene)
+        if controls_text:
+            parts.append(controls_text)
+            paths.append("layout")
     block("visual_scene", paths, parts)
 
     by_subject: dict[str, list[str]] = {}
@@ -1048,9 +1097,10 @@ def _prompt_blocks(
         parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
     light_value = fields.get("light", {}).get("value")
     if "light" in by_path and type(light_value) is dict and "lights" in light_value:
+        from .global_look_controls import split_look_controls
         from .lighting import format_light_settings
 
-        settings = format_light_settings(light_value)
+        settings = format_light_settings(split_look_controls("light", light_value)[0])
         if settings:
             parts = [f"{_join_clauses(parts)}\n灯位参数：{settings}"] if parts else [f"灯位参数：{settings}"]
     block("camera", paths, parts)
@@ -1075,7 +1125,7 @@ _PRODUCTION_BLOCKS = {
     "subjects": ("人物设定", "动作与接触"),
     "visual_details": ("环境与造型",),
     "camera": ("成像意图",),
-    "constraints": ("输出要求",),
+    "constraints": ("参考编辑范围", "输出要求"),
 }
 
 
@@ -1100,7 +1150,7 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
     production_text = {}
     if result["ok"] and normalized_scene is not None:
         sections, model_text = _sections(normalized_scene)
-        blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"])
+        blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"], scene_spec=normalized_scene)
         if "production" in normalized_scene:
             from .production import describe_production
 

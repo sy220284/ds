@@ -1,0 +1,263 @@
+"""Plan and validate manual checks of a single still. Never read media."""
+
+from __future__ import annotations
+
+from copy import deepcopy
+from hashlib import sha256
+import json
+import re
+from typing import Any
+from urllib.parse import quote
+
+__all__ = ["FrameReviewError", "frame_review_plan", "frame_review_schema", "review_frame"]
+
+_VERSION = 1
+_SCOPE = "manual_visual_observations"
+_STATES = ("pass", "fail", "unknown", "not_applicable")
+_ACTIVE = {"specified", "inherited", "variable"}
+_GLOBAL_VISIBILITY = {"framing", "composition", "interaction", "scene", "product"}
+_LOCAL_VISIBILITY = re.compile(r"(?:subjects\.([a-z0-9][a-z0-9_-]{0,47})|character)\.(?:clothing|pose|action|interaction)")
+_RELATION_LABELS = {
+    "in_front_of": "在前", "occludes": "遮挡", "left_of": "在左",
+    "no_overlap": "不重叠", "touch": "边缘相接",
+}
+_EDGE_LABELS = {"left": "左", "right": "右", "top": "上", "bottom": "下"}
+_HAND_LABELS = {"left": "左手", "right": "右手"}
+_EXPECTATION_NOTE_LIMIT = 2048
+
+
+class FrameReviewError(ValueError):
+    def __init__(self, code: str, message: str, path: str, *, details: dict | None = None):
+        self.code = code
+        self.path = path
+        self.details = details or {}
+        super().__init__(message)
+
+
+def frame_review_schema() -> dict[str, Any]:
+    return {
+        "version": _VERSION,
+        "scope": _SCOPE,
+        "media_read": False,
+        "states": list(_STATES),
+        "observation": {"required": ["plan_id", "items"], "optional": ["frame_id"],
+                        "item_required": ["id", "state"], "item_optional": ["note"]},
+        "status": ["passed", "failed", "incomplete", "not_configured", "not_reviewable"],
+        "rules": [
+            "每项由观察者填写；缺项和 unknown 不算通过。",
+            "只有可选项允许 not_applicable，并须说明原因。",
+            "状态只反映提交的观察，不代替文件规格验收或自动识图。",
+        ],
+    }
+
+
+def _obj(item: Any) -> dict:
+    return item if type(item) is dict else {}
+
+
+def _arr(item: Any) -> list:
+    return item if type(item) is list else []
+
+
+def _text(item: Any, maximum: int) -> bool:
+    if type(item) is not str or not item.strip() or len(item) > maximum:
+        return False
+    try:
+        item.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _active_value(fields: dict, path: str) -> dict:
+    entry = _obj(fields.get(path))
+    return _obj(entry.get("value")) if entry.get("status") in _ACTIVE else {}
+
+
+def _id(namespace: str, *parts: str) -> str:
+    return ":".join((namespace, *(quote(part, safe="-_.") for part in parts)))
+
+
+def _compact_json(node: Any) -> bytes:
+    return json.dumps(node, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def frame_review_plan(scene: Any) -> dict[str, Any]:
+    """Return stable criterion identifiers and a fingerprint of this scene plan."""
+    from .compiler import validate_scene
+
+    validated = validate_scene(scene, strict=False)
+    if not validated["ok"]:
+        raise FrameReviewError(
+            "FRAME_REVIEW_INVALID_SCENE", "先修正场景规格，再做成图验收。", "scene",
+            details={"issues": [row for row in validated["issues"] if row["severity"] == "error"]},
+        )
+    fields = scene["fields"]
+    requirements = {}
+
+    def add(identity, kind, label, expected, path, *, required=True):
+        requirements.setdefault(identity, {
+            "id": identity, "kind": kind, "label": label, "expected": deepcopy(expected),
+            "source": path, "required": required,
+        })
+
+    layout = _active_value(fields, "layout")
+    anchors = {item["id"]: item for item in _arr(layout.get("anchors"))}
+    lp = "fields.layout.value"
+    framing = _active_value(fields, "framing")
+    for key, kind, desc in (("visible", "visible", "可见"), ("excluded", "excluded", "不入画")):
+        for token in _arr(framing.get(key)):
+            pretty = anchors.get(token, {}).get("label", token)
+            add(_id("framing." + key, token), kind, f"{pretty}{desc}", {"target": token},
+                "fields.framing.value." + key)
+
+    attention = _arr(layout.get("attention"))
+    visible = set(_arr(framing.get("visible")))
+    for identity, anchor in anchors.items():
+        required = anchor.get("keep", True) is True or identity in attention or identity in visible
+        expected = {"anchor": identity, "box": anchor["box"], "keep": required}
+        expected.update({key: anchor[key] for key in ("subject", "layer") if key in anchor})
+        label = f"{anchor['label']}位置与{'完整入画' if required else '可选构图'}"
+        add(_id("layout.anchor", identity), "anchor", label, expected, lp + ".anchors", required=required)
+    for region in _arr(layout.get("reserved")):
+        add(_id("layout.reserved", region["id"]), "reserved", f"{region['label']}保持预留",
+            {"region": region["id"], "box": region["box"]}, lp + ".reserved")
+    for side, fraction in _obj(layout.get("safe")).items():
+        if fraction > 0:
+            add(_id("layout.safe", side), "safe_margin", f"{_EDGE_LABELS[side]}侧安全边距",
+                {"side": side, "minimum_fraction": fraction}, lp + ".safe")
+    for rel in _arr(layout.get("relations")):
+        kind = rel["kind"]
+        a, b = rel["a"], rel["b"]
+        if kind in {"touch", "no_overlap"}:
+            a, b = sorted((a, b))
+        label = f"{anchors[a]['label']} / {anchors[b]['label']}：{_RELATION_LABELS[kind]}"
+        add(_id("layout.relation", kind, a, b), "spatial_relation", label,
+            {**rel, "a": a, "b": b}, lp + ".relations")
+    if attention:
+        add("layout.attention", "attention_order", "主要视觉焦点顺序",
+            {"anchors": attention, "labels": [anchors[k]["label"] for k in attention]}, lp + ".attention")
+
+    for path in sorted(fields):
+        match = _LOCAL_VISIBILITY.fullmatch(path)
+        if path not in _GLOBAL_VISIBILITY and match is None:
+            continue
+        for token in _arr(_active_value(fields, path).get("must_show")):
+            if not _text(token, 256):
+                continue  # Only explicitly named targets, never parse descriptions.
+            subject = (match[1] or "main") if match else None
+            expected = {"target": token, **({"subject": subject} if subject is not None else {})}
+            pretty = anchors.get(token, {}).get("label", token)
+            add(_id("must_show", path, token), "must_show", f"{pretty}必须可见",
+                expected, f"fields.{path}.value.must_show")
+
+    production = _obj(scene.get("production"))
+    text = _obj(_obj(production.get("delivery")).get("text"))
+    if text.get("mode") in {"none", "exact"}:
+        label = "画面无文字" if text["mode"] == "none" else "画面文字内容、字序和换行符合原文"
+        add("delivery.text", "visible_text", label, text, "production.delivery.text")
+
+    blocking = _obj(production.get("blocking"))
+    objects = _obj(blocking.get("objects"))
+    for subject, actor in _obj(blocking.get("actors")).items():
+        prefix = f"production.blocking.actors.{subject}"
+        for hand, target in _obj(actor.get("hands")).items():
+            if type(target) is not str:
+                continue
+            raw_object = target.removeprefix("object:")
+            pretty = objects.get(raw_object, {}).get("label", target) if target.startswith("object:") else target
+            add(_id("blocking.hand", subject, hand), "contact", f"{subject}的{_HAND_LABELS[hand]}与{pretty}接触",
+                {"subject": subject, "hand": hand, "target": target}, prefix + f".hands.{hand}", required=False)
+
+    look = _obj(production.get("look"))
+    palette = _obj(look.get("palette"))
+    for subject, owner in _obj(look.get("subjects")).items():
+        for garment in _arr(owner.get("garments")):
+            garment_id = garment["id"]
+            for region, palette_id in _obj(garment.get("colors")).items():
+                color = palette[palette_id]["color"]
+                add(_id("wardrobe.color", subject, garment_id, region), "wardrobe_color",
+                    f"{subject}的{garment['region']}·{region}服装色",
+                    {"subject": subject, "garment": garment_id, "region": region,
+                     "palette_id": palette_id, "color": color},
+                    f"production.look.subjects.{subject}.garments", required=False)
+
+    rows = [requirements[k] for k in sorted(requirements)]
+    # Match the submitted checklist to the current authored scene. The digest
+    # is an opaque identity, never a claim that a particular image was read.
+    substantive = {key: scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
+                   if key in scene}
+    if "refs" in scene:
+        substantive["refs"] = [{k: v for k, v in row.items() if k not in {"path", "note"}}
+                                for row in scene["refs"]]
+    try:
+        identity = sha256(_compact_json([_VERSION, substantive, rows])).hexdigest()
+    except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
+        raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
+    return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
+            "requirements": rows}
+
+
+def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
+    if type(node) is not dict or not {"plan_id", "items"} <= node.keys() or node.keys() - {"plan_id", "items", "frame_id"}:
+        raise FrameReviewError("FRAME_REVIEW_INVALID_RECEIPT", "观察记录须包含 plan_id 和 items，可附 frame_id。", "observations")
+    if node["plan_id"] != plan["plan_id"]:
+        raise FrameReviewError("FRAME_REVIEW_STALE_PLAN", "观察记录不对应当前场景及检查项；请先重新导出计划。", "observations.plan_id")
+    if "frame_id" in node and not _text(node["frame_id"], 160):
+        raise FrameReviewError("FRAME_REVIEW_INVALID_FRAME", "frame_id 须是 1 至 160 字符的成图标记。", "observations.frame_id")
+    lookup = {row["id"]: row for row in plan["requirements"]}
+    raw_items = node["items"]
+    if type(raw_items) is not list or len(raw_items) > 2 * max(1, len(lookup)) + 1:
+        raise FrameReviewError("FRAME_REVIEW_INVALID_ITEMS", "items 须为当前检查项的有界数组。", "observations.items")
+    records = {}
+    for index, item in enumerate(raw_items):
+        path = f"observations.items.{index}"
+        if type(item) is not dict or not {"id", "state"} <= item.keys() or item.keys() - {"id", "state", "note"}:
+            raise FrameReviewError("FRAME_REVIEW_INVALID_ITEM", "观察项须包含 id、state，可附 note。", path)
+        identity, state = item["id"], item["state"]
+        if type(identity) is not str or identity not in lookup:
+            raise FrameReviewError("FRAME_REVIEW_UNKNOWN_ITEM", "找不到该检查项 ID。", path + ".id")
+        if identity in records:
+            raise FrameReviewError("FRAME_REVIEW_DUPLICATE_ITEM", "同一检查项只能提交一次。", path + ".id")
+        if type(state) is not str or state not in _STATES:
+            raise FrameReviewError("FRAME_REVIEW_INVALID_STATE", "state 须为 pass、fail、unknown 或 not_applicable。", path + ".state")
+        if "note" in item and not _text(item["note"], _EXPECTATION_NOTE_LIMIT):
+            raise FrameReviewError("FRAME_REVIEW_INVALID_NOTE", "note 须是非空、最多 2048 字符的说明。", path + ".note")
+        if state == "not_applicable":
+            if lookup[identity]["required"]:
+                raise FrameReviewError("FRAME_REVIEW_REQUIRED_NA", "必须验收的要求不能标记为不适用；不确定请填 unknown。", path + ".state")
+            if "note" not in item:
+                raise FrameReviewError("FRAME_REVIEW_NA_REASON_REQUIRED", "不适用项须写清理由。", path + ".note")
+        records[identity] = dict(item)
+    return records, node.get("frame_id")
+
+
+def review_frame(scene: Any, observations: Any) -> dict[str, Any]:
+    """Summarize supplied observations. Omitted checks are explicitly unknown."""
+    plan = frame_review_plan(scene)
+    records, frame_id = _observation(observations, plan)
+    counts = {state: 0 for state in (*_STATES, "missing")}
+    results = []
+    issues = []
+    for requirement in plan["requirements"]:
+        identity = requirement["id"]
+        record = records.get(identity)
+        state = record["state"] if record else "unknown"
+        counts[state] += 1
+        counts["missing"] += int(record is None)  # Counts as a subset of unknown.
+        result = {**requirement, "state": state, "submitted": record is not None}
+        if record and "note" in record:
+            result["note"] = record["note"]
+        results.append(result)
+        if state in {"fail", "unknown"}:
+            issues.append({
+                "severity": "error" if state == "fail" else "warning",
+                "code": ("FRAME_REVIEW_FAILED" if state == "fail" else
+                         "FRAME_REVIEW_UNKNOWN" if record else "FRAME_REVIEW_MISSING"),
+                "path": requirement["source"], "requirement_id": identity,
+                "message": f"{requirement['label']}：{'未通过' if state == 'fail' else '待确认'}。",
+            })
+    status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
+              else "passed" if counts["pass"] else "not_reviewable")
+    return {**plan, "ok": status == "passed", "ready": status == "passed", "frame_id": frame_id,
+            "status": status, "counts": counts, "results": results, "issues": issues}

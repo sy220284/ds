@@ -82,7 +82,7 @@ def validate_layout(
     """
     if not isinstance(value, dict):
         return [_issue("LAYOUT_INVALID_OBJECT", _BASE, "布局须为包含 anchors 的对象。")]
-    issues = _extra(value, {"anchors", "safe", "reserved", "relations", "attention"}, _BASE)
+    issues = _extra(value, {"anchors", "safe", "reserved", "relations", "attention", "controls"}, _BASE)
     seen: set[str] = set()
     for kind, lower, upper in (("anchors", 1, 64), ("reserved", 0, 16)):
         if kind == "reserved" and kind not in value:
@@ -355,7 +355,7 @@ def _orientation_warnings(fields: dict, ratio: Fraction) -> list[dict[str, str]]
     return warnings
 
 
-def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
+def _reframe_geometry_plan(scene: dict, ratio: str) -> dict[str, Any]:
     """Return a normalized largest crop plan, preserving must-keep authored boxes.
 
     The viewport is in the source frame; box coordinates in result.scene are
@@ -556,6 +556,13 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
         "clipped_anchor_ids": clipped,
         "warnings": warnings,
     }
+
+
+def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
+    """Plan the crop, honoring opt-in authored visibility and crop controls."""
+    from .global_layout_controls import reframe_global_layout
+
+    return reframe_global_layout(scene, ratio, _reframe_geometry_plan)
 
 
 def reframe_scene(scene: dict, ratio: str) -> dict:
