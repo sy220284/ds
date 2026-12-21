@@ -1,0 +1,73 @@
+# ds｜画面规格命令行
+
+把构图、审美、光色、材质、机位和人物动作写成一份可复用的 JSON。ds 检查漏项、生成提示词、控制系列变化；不替你生图，也不把审美偏好当成程序能判定的正确答案。
+
+## 从源码离线运行
+
+只需 Python 3.11 或更新版本。在仓库根目录执行，无须安装、联网或配置账号：
+
+```sh
+python -m ds --help
+python -m ds validate examples/01-portrait.json --strict --json
+python -m ds compile examples/01-portrait.json
+```
+
+如果本机已装好 setuptools（≥61）及 wheel，可运行 `python -m pip install --no-index --no-deps --no-build-isolation .`，之后用 `ds` 替换 `python -m ds`。直接从源码运行不依赖这些打包工具。
+
+## 智能体用法
+
+1. 写清目标与场景类型；按需查询目录，只选择能落到画面上的手法。
+2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
+3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
+
+```sh
+# 从 stdin 读规格，合法 JSON 输出到 stdout；脚本同时检查退出码。
+cat examples/01-portrait.json | python -m ds compile - --json
+python -m ds variants examples/01-portrait.json --options examples/04-series-options.json --count 4 --seed 7 --json
+python -m ds revise examples/01-portrait.json --changes examples/05-expression-change.json --json > portrait-revised.json
+python -m ds diff examples/01-portrait.json portrait-revised.json --json
+python -m ds merge examples/01-portrait.json examples/06-light-overlay.json --json
+python -m ds schema --json
+```
+
+系列示例锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
+
+### 规格长什么样
+
+以下是结构片段。可运行的完整样例见 [人像](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。
+
+```json
+{
+  "schema_version": 1,
+  "goal": "突出雨后站台上双人递伞的动作",
+  "profile": "portrait",
+  "fields": {
+    "camera.lens_mm": {"value": 50, "status": "specified"},
+    "composition": {"value": "接伞动作落在斜线交点", "status": "variable"},
+    "subjects.a.hair": {"value": "栗色长发低束", "status": "specified", "locked": true}
+  }
+}
+```
+
+`fields` 用点路径。全局字段包括场景、构图、景别、画幅比例、风格、审美、配色、布光、材质、纹理、镜头和角度。每位人物按 ID 分别写外貌、发型、服装、姿态、表情、视线、互动。五个状态分别为 `specified`（明确）、`inherited`（继承）、`variable`（可变）、`unknown`（待定）和 `not_applicable`（不适用）；值与状态分开，`source` 可记录来源。
+
+### 资料目录
+
+```sh
+mkdir -p out
+python -m zipfile -c out/demo-skill.zip examples/synthetic-skill
+python -m ds import-skill out/demo-skill.zip --out out/demo-catalog --json
+python -m ds search '背光' --catalog out/demo-catalog --json
+# 把实际条目ID替换成上一条结果中的 id。
+python -m ds show '实际条目ID' --catalog out/demo-catalog --json
+```
+
+上面导入的是仓库内的合成纸雕示例。换成自己的本地技能 ZIP 时，可加 `--original-pdf` 与 `--supplement-pdf` 指定原始图集与带样图的补充卷，导入时可用本机 Poppler 的 `pdfinfo`、`pdftotext` 建立精确页码索引。只查询已有目录、只导入技能 ZIP 和编译提示词都不需要 Poppler。目录生成后，可用环境变量 `DS_CATALOG` 指向包目录或 `catalog.json`。公开仓库只放工具与合成样例；技能包、人物参考、项目规格和生成素材另行本地保存，不要提交。
+
+## 回归和边界
+
+```sh
+python -m unittest discover -s tests
+```
+
+验证的是字段完整、变体受控、编译可复现，并非保证生成器照做。画面另按 [验收方法](docs/验收.md) 看图；实现边界见 [实现路线](docs/实现计划.md)。
