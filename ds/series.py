@@ -611,7 +611,7 @@ def _continuity(scenes: list, rules: dict, baseline: dict | None) -> dict:
             "checked_fields":sorted(checked),"violations":violations}
 
 
-def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
+def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict | None = None) -> dict:
     """Compare authored specifications and independently check fixed baseline values."""
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= _MAX_FRAMES:
         return _error("invalid_series", f"需要 1 到 {_MAX_FRAMES} 个 SceneSpec 组成的数组。", max_frames=_MAX_FRAMES)
@@ -621,6 +621,17 @@ def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
             return _error("invalid_scene", f"第 {index + 1} 帧需要含 fields 对象的 SceneSpec。", index=index)
         frames.append(_frame(scene))
 
+    if variation is not None:
+        from .compiler import validate_scene
+        for index, scene in enumerate(scenes):
+            if not validate_scene(scene)["ok"]:
+                return _error("invalid_variation_scene", "变化预算复核需有效 SceneSpec。", index=index)
+        from .series_variation import prepare_variation
+        from .workflow import WorkflowError
+        try:
+            baseline = prepare_variation(baseline, variation, len(scenes))
+        except WorkflowError as exc:
+            return _error(exc.code, str(exc), path=exc.path)
     rules, error = _baseline_rules(baseline)
     if error is not None:
         return error
@@ -639,10 +650,16 @@ def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
                           "missing_dimensions":[axis for axis in _AXES if axis not in present],
                           "geometry":frame["geometry"],"subjects_with_poses":sorted(frame["poses"]),
                           "lens_mm":frame["lens_mm"]})
-    return {"ok":True,"scenes":per_scene,"pairs":pairs,"summary":summary,
+    result = {"ok":True,"scenes":per_scene,"pairs":pairs,"summary":summary,
             "continuity":continuity,"evidence_summary":{kind:assessed[kind] for kind in _ASSESSMENTS},
             "criteria":{"min_shared_axes":3,"near_center_cutoff":_MATERIAL_CENTER,
                         "material_box_size_delta":_MATERIAL_SIZE,"near_rounding_tolerance":_EXACT_DELTA,
                         "relative_material_box_size_delta":_MATERIAL_RELATIVE_SIZE,
                         "minimum_absolute_relative_delta":_RELATIVE_MIN_DELTA},
             "disclaimer":"仅比较已写下的镜头规格；文本匹配基于字面归一化，不判断语义或已经生成的画面。"}
+
+    if variation is not None:
+        from .series_variation import variation_report
+        result["variation"] = variation_report(scenes, baseline, variation, pairs)
+        result["ok"] = result["variation"]["ok"] and continuity["ok"]
+    return result

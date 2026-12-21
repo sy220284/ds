@@ -116,7 +116,7 @@ class AppearanceControlsTests(unittest.TestCase):
         explicit = self.apply(base, _DETAIL, {"pattern": "稀疏细小雀斑"})
         self.assertIn("稀疏细小雀斑", explicit["fields"][path]["value"])
         self.assertIn("13%", explicit["fields"][path]["value"])
-        finish = self.apply(explicit, _CONTROLS["skin_finish"][0])
+        finish = self.apply(explicit, _CONTROLS["skin_finish"][0], {"finish":"自然半哑光"})
         off = self.apply(finish, _DETAIL, {"pattern": "none"})
         self.assertNotIn("稀疏细小雀斑", off["fields"][path]["value"])
         self.assertEqual(off["fields"]["subjects.a.skin_finish"], finish["fields"]["subjects.a.skin_finish"])
@@ -126,19 +126,19 @@ class AppearanceControlsTests(unittest.TestCase):
     def test_duplicate_appearance_selections_cannot_append_and_parent_locks_apply(self):
         base = scene()
         base["fields"]["subjects.a.appearance"]["locked"] = True
-        failure = self.apply(base, _CONTROLS["iris_color"][0], status=2)
+        failure = self.apply(base, _CONTROLS["iris_color"][0], {"base_color":"灰绿"}, status=2)
         self.assertEqual(failure["error"]["code"], "locked_field")
         self.assertEqual(failure["error"]["related_path"], "subjects.a.appearance")
         self.assertNotIn("subjects.a.skin_detail", self.apply(base, _DETAIL)["fields"])
         unlocked = scene()
-        chosen = {"id":_CONTROLS["iris_color"][0], "subject":"a"}
+        chosen = {"id":_CONTROLS["iris_color"][0], "subject":"a", "params":{"base_color":"灰绿"}}
         opts = {"selections": [chosen, {**chosen, "append": True}]}
         failure = self.run_cli("method", "compose", self.document("base", unlocked), "--selections", self.document("opts", opts), status=2)
         self.assertEqual(failure["error"]["code"], "method_compose_overlap")
         base = scene()
         base["production"] = {"cast": {"a": {"id": "hero-a", "revision": 1, "hair": "深棕长发", "fixed": ["hair"]}}}
-        self.assertEqual(self.apply(base, _CONTROLS["hair_color"][0], status=2)["error"]["code"], "locked_field")
-        self.assertIn("subjects.a.iris_color", self.apply(base, _CONTROLS["iris_color"][0])["fields"])
+        self.assertEqual(self.apply(base, _CONTROLS["hair_color"][0], {"base_color":"银灰"}, status=2)["error"]["code"], "locked_field")
+        self.assertIn("subjects.a.iris_color", self.apply(base, _CONTROLS["iris_color"][0], {"base_color":"灰绿"})["fields"])
 
     def test_workflow_cannot_bypass_semantic_appearance_locks(self):
         base = scene()
@@ -160,7 +160,7 @@ class AppearanceControlsTests(unittest.TestCase):
         original = compile_scene(base)
         choices = [
             {"id":"ds-27-iris-color", "subject":"a", "params":{"base_color":"灰绿"}},
-            {"id":"ds-27-hair-color", "subject":"b"},
+            {"id":"ds-27-hair-color", "subject":"b", "bundle":True},
         ]
         beats = {"beats":[{"id":"one","purpose":"两人交换信封","selections":choices}]}
         result = self.run_cli("series-plan", self.document("series", base),

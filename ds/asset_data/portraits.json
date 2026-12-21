@@ -2023,6 +2023,843 @@
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
       }
+    },
+    {
+      "id": "adult-age-20-29",
+      "name": "成年年龄设定 20–29 岁",
+      "target": "subjects.{subject}.appearance",
+      "value": "人物明确设定为 20–29 岁成年人，保留既定面部比例；不由年龄指定职业、性别、肤色或神情。",
+      "tags": [
+        "diversity",
+        "成年年龄",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "外貌字段的一个备选；与同字段的体型或脸型选值择一，完整身份请自行组合并锁定。"
+    },
+    {
+      "id": "adult-age-30-44",
+      "name": "成年年龄设定 30–44 岁",
+      "target": "subjects.{subject}.appearance",
+      "value": "人物明确设定为 30–44 岁成年人，面部表面细节按个体设定，不用统一的幼态脸或成熟妆容代替年龄。",
+      "tags": [
+        "diversity",
+        "成年年龄",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "外貌字段的一个备选；与同字段的体型或脸型选值择一，完整身份请自行组合并锁定。"
+    },
+    {
+      "id": "adult-age-45-64",
+      "name": "成年年龄设定 45–64 岁",
+      "target": "subjects.{subject}.appearance",
+      "value": "人物明确设定为 45–64 岁成年人，年龄通过个体面部组织与自然纹理表达，不推定发色、体能或性格。",
+      "tags": [
+        "diversity",
+        "成年年龄",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "外貌字段的一个备选；与同字段的体型或脸型选值择一，完整身份请自行组合并锁定。"
+    },
+    {
+      "id": "adult-age-65-80",
+      "name": "成年年龄设定 65–80 岁",
+      "target": "subjects.{subject}.appearance",
+      "value": "人物明确设定为 65–80 岁成年人，保留个体骨相与自然面部纹理，不自动设为白发、驼背、虚弱或悲伤。",
+      "tags": [
+        "diversity",
+        "成年年龄",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "外貌字段的一个备选；与同字段的体型或脸型选值择一，完整身份请自行组合并锁定。"
+    },
+    {
+      "id": "body-short-compact",
+      "name": "紧凑体型与较短四肢",
+      "target": "subjects.{subject}.appearance",
+      "value": "成年人物的整体体型紧凑，躯干与四肢相对长度偏短；维持真实关节比例，不顺带改脸型、性别或服装。",
+      "tags": [
+        "diversity",
+        "体型",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "只选择体型方向；仍使用 appearance 字段，不能与另一外貌备选同批覆盖。"
+    },
+    {
+      "id": "body-tall-long-limbed",
+      "name": "高挑与较长四肢",
+      "target": "subjects.{subject}.appearance",
+      "value": "成年人物的整体比例高挑，四肢较长，肩胯关系以既定角色为准，不把高挑等同于纤瘦或某种性别。",
+      "tags": [
+        "diversity",
+        "体型",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "只选择体型方向；仍使用 appearance 字段，不能与另一外貌备选同批覆盖。"
+    },
+    {
+      "id": "body-broad-soft",
+      "name": "宽厚轮廓与柔和组织",
+      "target": "subjects.{subject}.appearance",
+      "value": "成年人物的躯干轮廓宽厚，腰腹和上臂有自然软组织体积，关节可辨，衣物容积与身体体积相符。",
+      "tags": [
+        "diversity",
+        "体型",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "只选择体型方向；仍使用 appearance 字段，不能与另一外貌备选同批覆盖。"
+    },
+    {
+      "id": "body-muscular-defined",
+      "name": "清楚肌肉起伏",
+      "target": "subjects.{subject}.appearance",
+      "value": "成年人物肩臂与腿部有可辨的肌肉起伏，放松处不维持持续绷紧；体型不绑定性别、职业或性格。",
+      "tags": [
+        "diversity",
+        "体型",
+        "appearance"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "description": "只选择体型方向；仍使用 appearance 字段，不能与另一外貌备选同批覆盖。"
+    },
+    {
+      "id": "hair-style-short-textured",
+      "name": "短发分束轮廓",
+      "target": "subjects.{subject}.hair_style",
+      "value": "短发沿头部自然外轮廓分束，顶部稍长、耳周收短；发色保持已有设定。",
+      "tags": [
+        "diversity",
+        "发型",
+        "hair_style"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-style-chin-blunt",
+      "name": "齐下巴短直发",
+      "target": "subjects.{subject}.hair_style",
+      "value": "发长停在下颌下缘附近，发尾整齐但不成硬壳，头两侧分束自然下垂。",
+      "tags": [
+        "diversity",
+        "发型",
+        "hair_style"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-style-shoulder-tight-curls",
+      "name": "及肩紧卷发",
+      "target": "subjects.{subject}.hair_style",
+      "value": "发长及肩，卷束较紧且大小略有差别，卷束间有空间，发根与头皮连接可辨。",
+      "tags": [
+        "diversity",
+        "发型",
+        "hair_style"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-style-shaved-close",
+      "name": "贴头短寸",
+      "target": "subjects.{subject}.hair_style",
+      "value": "短寸贴合头部曲面，沿发际保留细小发茬与自然密度变化，不改变原有头骨轮廓。",
+      "tags": [
+        "diversity",
+        "发型",
+        "hair_style"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-style-coily-low-puff",
+      "name": "后颈收束卷发",
+      "target": "subjects.{subject}.hair_style",
+      "value": "小卷发在后颈上方收束成蓬松发团，侧边保留细卷过渡；发色和面部特征另行决定。",
+      "tags": [
+        "diversity",
+        "发型",
+        "hair_style"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-color-cobalt",
+      "name": "钴蓝染发",
+      "target": "subjects.{subject}.hair_color",
+      "value": "发色为明确钴蓝，发根较深，受光时仍能辨认发束；发型长度保持原设定。",
+      "tags": [
+        "diversity",
+        "发色",
+        "hair_color"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-color-wine-red",
+      "name": "深酒红染发",
+      "target": "subjects.{subject}.hair_color",
+      "value": "发束底色深酒红，亮面略偏红棕，内层有较深红黑层次，不改发长。",
+      "tags": [
+        "diversity",
+        "发色",
+        "hair_color"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "hair-color-silver-white",
+      "name": "银白发色",
+      "target": "subjects.{subject}.hair_color",
+      "value": "发束以银白为主，阴影保留中性灰层次；发色本身不指定人物年龄。",
+      "tags": [
+        "diversity",
+        "发色",
+        "hair_color"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-utility-set",
+      "name": "多口袋工装组合",
+      "target": "subjects.{subject}.clothing",
+      "value": "直身多口袋外套配宽松耐磨长裤，口袋与开口结构明确，衣肘膝部有受力折痕；颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-outdoor-layer",
+      "name": "户外分层穿搭",
+      "target": "subjects.{subject}.clothing",
+      "value": "轻壳外套内搭透气上衣，配便于跨步的长裤与防滑鞋；衣片容积给肩肘留活动余量，颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-tailored-vest",
+      "name": "马甲与直筒裤",
+      "target": "subjects.{subject}.clothing",
+      "value": "有结构的马甲配挺括衬衫和直筒长裤，领口、肩线与腰部松量明确，保留自然坐立褶皱；颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-apron-work",
+      "name": "围裙与便装",
+      "target": "subjects.{subject}.clothing",
+      "value": "耐磨围裙罩在便装外，腰带在身后固定，前袋位置可辨，袖口收至腕部不干涉手部活动；颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-sport-relaxed",
+      "name": "运动便装",
+      "target": "subjects.{subject}.clothing",
+      "value": "柔性运动上衣搭配活动量充足的长裤与运动鞋，关节处有自然伸缩褶，不按体型推定尺码或性别；颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "clothing-long-panel-coat",
+      "name": "长片式外套",
+      "target": "subjects.{subject}.clothing",
+      "value": "长片式外套在前侧形成两条完整衣缘，内搭简洁，下摆在实际动作方向自然分开；颜色沿已有色板。",
+      "tags": [
+        "diversity",
+        "服装",
+        "clothing"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-street-crossing",
+      "name": "街角与人行横道",
+      "target": "scene",
+      "value": "街角的人行横道连接两侧人行道，路缘、行进方向与等候区清楚；背景保留商店立面，不自动增加行人或车流。",
+      "tags": [
+        "diversity",
+        "scene",
+        "街道",
+        "公共空间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-coastal-steps",
+      "name": "海岸台阶",
+      "target": "scene",
+      "value": "临海步道的石阶下降到开阔平台，护栏与海平线形成深度层次，近处可辨石面与浪线，不预设天气或时段。",
+      "tags": [
+        "diversity",
+        "scene",
+        "户外",
+        "海岸"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-workshop-table",
+      "name": "工作室操作台",
+      "target": "scene",
+      "value": "工作室里有稳固操作台、分类置物架与可辨通行空间，工具只保留已声明的物件，桌面给具体操作留出空区。",
+      "tags": [
+        "diversity",
+        "scene",
+        "工作",
+        "室内"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-public-library",
+      "name": "公共图书馆",
+      "target": "scene",
+      "value": "公共图书馆的书架与通道形成明确路径，借阅台和阅读位属于同一空间；不自动增加读者或可读书名。",
+      "tags": [
+        "diversity",
+        "scene",
+        "公共空间",
+        "室内"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-market-stall",
+      "name": "街市摊位",
+      "target": "scene",
+      "value": "街市摊位以台面、遮棚和通道形成前中后层，摆放区域与行走区分开，具体货物及人数按已有设定。",
+      "tags": [
+        "diversity",
+        "scene",
+        "街道",
+        "工作",
+        "公共空间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "scene-transit-platform",
+      "name": "公共交通候车区",
+      "target": "scene",
+      "value": "公共交通站台包含候车边界、门区与安全等候空间，线路结构可辨，人物与可动设施保持距离；不自动加拥挤人群。",
+      "tags": [
+        "diversity",
+        "scene",
+        "公共空间",
+        "交通"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "action-map-fold",
+      "name": "沿原折痕折地图",
+      "target": "subjects.{subject}.action",
+      "value": "人物用一手稳住{prop_label}，另一手沿原折痕把一侧收拢；纸面尚未完全合上，动作可见。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "户外",
+        "纸张"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-basket-lift",
+      "name": "提篮刚离开支撑面",
+      "target": "subjects.{subject}.action",
+      "value": "人物握稳{prop_label}可承重的提握处，篮底刚离开支撑面，肩肘随重量自然调整，没有悬空握持。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "街道",
+        "工作"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-clay-press",
+      "name": "按压塑形的中间瞬间",
+      "target": "subjects.{subject}.action",
+      "value": "人物一手稳住{prop_label}基部，另一手沿上缘轻压塑形；接触处出现局部凹陷，未接触处保持原轮廓。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "工作",
+        "手工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-repair-align",
+      "name": "对齐零件尚未闭合",
+      "target": "subjects.{subject}.action",
+      "value": "人物把{prop_label}待接合的两边缓慢对齐，指尖留在外侧安全握位，接缝仍可见，没有穿过物体。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "工作",
+        "修理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-book-return",
+      "name": "把书送回书架空位",
+      "target": "subjects.{subject}.action",
+      "value": "人物托住{prop_label}下缘，将书脊朝外送入已有空位，手掌尚未松开，附近书册未被重复复制。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "公共空间",
+        "阅读"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-ticket-present",
+      "name": "把票证递到验证处",
+      "target": "subjects.{subject}.action",
+      "value": "人物拇指与食指夹住{prop_label}一角，把另一端移到验证位置前；手指不遮关键区域，动作停在接触前。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "公共空间",
+        "交通"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-umbrella-close",
+      "name": "收拢雨伞的瞬间",
+      "target": "subjects.{subject}.action",
+      "value": "人物握稳{prop_label}手柄，另一手将收束带带向已合拢的伞布；伞尖远离身体，布面沿伞骨收拢。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "街道",
+        "户外"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "action-sketch-mark",
+      "name": "笔尖刚落纸面",
+      "target": "subjects.{subject}.action",
+      "value": "人物握住{prop_label}，腕部有支撑，笔尖刚在既定画面位置落下，另一只手压住纸边而不覆盖落笔处。",
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "工作",
+        "创作"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+    },
+    {
+      "id": "shot-environment-long",
+      "name": "环境远景",
+      "target": "framing",
+      "value": {
+        "shot": "环境远景",
+        "description": "主体完整入画且只占画高约五分之一，场所结构占主要面积；行动方向有延伸空间，远景不要求看清虹膜或皮肤微纹。"
+      },
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "远景",
+        "环境"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "conflicts": {
+        "ids": [
+          "focus-near-eye-crisp"
+        ]
+      }
+    },
+    {
+      "id": "shot-back-view",
+      "name": "背后观察视点",
+      "target": "camera.angle",
+      "value": "从主体背后观察，头肩与背部方向可读，正面五官不入画；以行动方向交代关注对象，不要求人物回头看镜头。",
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "背影",
+        "机位"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "conflicts": {
+        "ids": [
+          "gaze-camera",
+          "focus-near-eye-crisp"
+        ]
+      }
+    },
+    {
+      "id": "shot-narrative-detail",
+      "name": "叙事物件与手部局部",
+      "target": "framing",
+      "value": {
+        "shot": "叙事局部",
+        "description": "只取已有关键物件、接触手和连接到前臂的部分，脸部在画外；靠接触关系和物件状态说明事件，不自动添加道具。",
+        "excluded": [
+          "face",
+          "near-eye"
+        ]
+      },
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "细节",
+        "叙事"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      },
+      "conflicts": {
+        "ids": [
+          "gaze-camera",
+          "focus-near-eye-crisp"
+        ]
+      }
+    },
+    {
+      "id": "shot-high-angle",
+      "name": "高位斜俯视",
+      "target": "camera.angle",
+      "value": "从高于主体头部的斜上方朝行动区域俯视，地面路径与物件位置可读；不是垂直顶视，垂线遵循同一透视。",
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "高机位",
+        "机位"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "shot-low-angle",
+      "name": "低位仰视",
+      "target": "camera.angle",
+      "value": "从低于主体腰部的位置微仰观察，近端形体稍放大，身体关节与远端轮廓仍自然；不同时要求平视。",
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "低机位",
+        "机位"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "shot-foreground-frame",
+      "name": "已有前景形成边框",
+      "target": "depth",
+      "value": {
+        "foreground": "从已声明的近处物件截取一侧窄边作为前景，不能遮住主动作",
+        "midground": "主体与关键接触关系",
+        "background": "保留原场景的空间去向，远端细节少于动作区"
+      },
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "前景",
+        "框景"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "shot-over-shoulder-context",
+      "name": "越肩观察行动区",
+      "target": "camera.angle",
+      "value": "从目标主体斜后方越肩观察已声明的行动区域，近肩占画面一侧窄边，手和关注对象不被肩遮住；无需新增一个观察者入画。",
+      "tags": [
+        "diversity",
+        "镜头叙事",
+        "shot",
+        "越肩",
+        "机位"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "palette-cobalt-red-yellow",
+      "name": "钴蓝朱红明黄",
+      "target": "palette",
+      "value": "钴蓝占最大连续色面，朱红作为次级形体，明黄只在关键动作附近作小面积强调，纸白隔开相邻高纯度颜色。",
+      "tags": [
+        "diversity",
+        "palette",
+        "配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "palette-neutral-monochrome",
+      "name": "纯黑白灰阶",
+      "target": "palette",
+      "value": "全画面使用中性黑白灰阶，没有局部彩色，主体通过明度与纹理从背景分离，高光与暗部均保留层次。",
+      "tags": [
+        "diversity",
+        "palette",
+        "配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "palette-dark-copper",
+      "name": "炭黑暖铜",
+      "target": "palette",
+      "value": "炭黑和深冷灰作为大面积基底，暖铜集中于少量受光物件，亮区面积小而清楚。",
+      "tags": [
+        "diversity",
+        "palette",
+        "配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
+    },
+    {
+      "id": "palette-ink-ochre",
+      "name": "纸白墨色淡赭",
+      "target": "palette",
+      "value": "纸白留出连续空面，墨色由淡灰到浓黑，淡赭只落在少量环境笔触，材质不额外套用摄影高光。",
+      "tags": [
+        "diversity",
+        "palette",
+        "配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-diversity-v1"
+      }
     }
   ]
 }

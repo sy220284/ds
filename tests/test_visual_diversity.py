@@ -1,0 +1,147 @@
+"""Opt-in media, independent shot choices, and broader authored portrait assets."""
+from copy import deepcopy
+import hashlib
+import json
+from pathlib import Path
+import unittest
+
+from ds.assets import AssetError, apply_assets, load_asset_catalog, list_assets, show_asset
+from ds.directions import apply_direction, list_directions
+from ds.workflow import WorkflowError
+from test_compiler import add_subject, field, make_scene
+from test_method_cli import run
+
+ROOT = Path(__file__).resolve().parents[1]
+NEW_DIRECTIONS = {
+    "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"
+}
+SHOTS = {
+    "shot-environment-long", "shot-back-view", "shot-narrative-detail", "shot-high-angle",
+    "shot-low-angle", "shot-foreground-frame", "shot-over-shoulder-context",
+}
+ORIGINAL_DIRECTIONS = "f524512ea820c5794979e94ee1841601941da878a5a2b45bb909b92ad9f71cda"
+
+
+def scene():
+    value = make_scene("portrait")
+    add_subject(value, "a")
+    value["fields"]["subjects.a.appearance"] = field("已选虚构成年人，外貌按原设定")
+    value["production"] = {"blocking": {"actors": {}, "objects": {
+        "item": {"kind": "prop", "label": "已声明的道具"}}}}
+    return value
+
+
+class VisualDiversityTests(unittest.TestCase):
+    def test_original_portrait_entries_are_preserved_word_for_word(self):
+        entries = json.loads((ROOT / "ds/asset_data/portraits.json").read_text())["assets"]
+        digest = hashlib.sha256(json.dumps(entries[:114], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        self.assertEqual(digest, "b36a21368e0278b1b5443a0f2b11d056efc090bfc1d3574da9fb9d811f3dad4e")
+        self.assertGreater(len(entries), 114)
+
+    def test_original_photo_directions_remain_exactly_compatible(self):
+        original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS]
+        self.assertEqual(hashlib.sha256(json.dumps(original, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+                         ORIGINAL_DIRECTIONS)
+
+    def test_directions_are_explicit_and_seed_no_identity_or_shot(self):
+        brief = {"profile": "portrait", "goal": "呈现一个明确的行动", "subjects": ["a"]}
+        unchanged = deepcopy(brief)
+        self.assertEqual(apply_direction(brief), unchanged)
+        choices = {x["id"]: x for x in list_directions()}
+        self.assertTrue(NEW_DIRECTIONS <= choices.keys())
+        for identity in sorted(NEW_DIRECTIONS):
+            with self.subTest(direction=identity):
+                code, result = run("draft", "-", "--json", data=json.dumps({**brief, "direction": identity}))
+                self.assertEqual(code, 0, result)
+                actual = result["scene"]
+                active = {p for p, v in actual["fields"].items() if v["status"] == "specified"}
+                self.assertEqual(active, {"style", "aesthetics", "light", "palette"})
+                self.assertEqual(choices[identity]["fixed_paths"], ["style", "aesthetics", "palette"])
+                self.assertNotIn("light", actual["coherence"]["fixed"])
+
+    def test_new_palette_baseline_rejects_silent_colour_mix_but_light_remains_adjustable(self):
+        for identity in NEW_DIRECTIONS:
+            with self.subTest(direction=identity):
+                with self.assertRaises(WorkflowError) as caught:
+                    apply_direction({"direction": identity, "fields": {"palette": field("不匹配的其它色板")}})
+                self.assertEqual(caught.exception.code, "direction_field_conflict")
+                self.assertEqual(caught.exception.path, "palette")
+                authored = apply_direction({"direction": identity, "fields": {"light": field("主光改从右后方")}})
+                self.assertEqual(authored["fields"]["light"]["value"], "主光改从右后方")
+
+    def test_shot_choices_do_not_set_people_media_palette_scene_or_optics(self):
+        catalog = load_asset_catalog()
+        for identity in sorted(SHOTS):
+            with self.subTest(shot=identity):
+                record = show_asset(catalog, identity)
+                self.assertIn(record["target"], {"camera.angle", "framing", "depth"})
+                self.assertFalse(record.get("patches"))
+                before = scene()
+                after = apply_assets(before, [{"id": identity}], catalog)
+                touched = {p for p in set(before["fields"]) | set(after["fields"])
+                           if before["fields"].get(p) != after["fields"].get(p)}
+                self.assertEqual(touched, {record["target"]})
+                self.assertEqual(before["production"], after["production"])
+
+    def test_all_new_assets_are_valid_independent_choices_and_compile(self):
+        catalog = load_asset_catalog()
+        records = [x for x in list_assets(catalog) if x["provenance"].get("source_id") == "curated-diversity-v1"]
+        self.assertEqual(len(records), 47)
+        for record in records:
+            with self.subTest(asset=record["id"]):
+                before = scene()
+                selection = {"id": record["id"]}
+                if "{subject}" in record.get("target", ""):
+                    selection["subject"] = "a"
+                if "prop" in record.get("bindings", {}):
+                    selection["bindings"] = {"prop": "item"}
+                after = apply_assets(before, [selection], catalog)
+                target = record["target"].replace("{subject}", "a")
+                touched = {p for p in set(before["fields"]) | set(after["fields"])
+                           if before["fields"].get(p) != after["fields"].get(p)}
+                self.assertEqual(touched, {target})
+                code, compiled = run("compile", "-", "--json", data=json.dumps(after))
+                self.assertEqual(code, 0, compiled)
+                self.assertNotIn("{prop_label}", compiled["prompt"])
+                self.assertNotIn("{subject}", compiled["prompt"])
+
+    def test_age_body_hair_clothing_scene_action_categories_are_discoverable(self):
+        code, result = run("assets", "list", "--tag", "diversity", "--json")
+        self.assertEqual(code, 0, result)
+        categories = {tag for x in result for tag in x["tags"]}
+        self.assertTrue({"成年年龄", "体型", "发型", "发色", "服装", "公共空间", "户外", "工作", "具体行动"} <= categories)
+        self.assertEqual(len(result), 47)
+
+    def test_back_and_detail_cannot_choose_eye_focus_or_camera_gaze_in_same_batch(self):
+        catalog = load_asset_catalog()
+        for shot in ("shot-back-view", "shot-narrative-detail"):
+            for other in ("gaze-camera", "focus-near-eye-crisp"):
+                with self.subTest(shot=shot, other=other):
+                    with self.assertRaises(AssetError) as caught:
+                        apply_assets(scene(), [{"id": shot}, {"id": other, "subject": "a"}], catalog)
+                    self.assertEqual(caught.exception.code, "asset_conflict")
+
+    def test_action_prop_binding_does_not_invent_a_prop(self):
+        with self.assertRaises(AssetError) as caught:
+            apply_assets(scene(), [{"id": "action-map-fold", "subject": "a", "bindings": {"prop": "ghost"}}])
+        self.assertEqual(caught.exception.code, "asset_invalid_binding")
+
+    def test_age_and_body_candidates_are_alternatives_not_silent_partial_merges(self):
+        with self.assertRaises(AssetError) as caught:
+            apply_assets(scene(), [{"id": "adult-age-65-80", "subject": "a"},
+                                   {"id": "body-broad-soft", "subject": "a"}])
+        self.assertEqual(caught.exception.code, "asset_conflict")
+
+    def test_new_directions_with_authored_scene_compile_in_all_styles(self):
+        for identity in sorted(NEW_DIRECTIONS):
+            with self.subTest(direction=identity):
+                authored = scene()
+                for path in ("style", "aesthetics", "light", "palette"):
+                    del authored["fields"][path]
+                draft = apply_direction({"direction": identity, "fields": authored["fields"]})
+                authored["fields"], authored["coherence"] = draft["fields"], draft["coherence"]
+                if identity in {"graphic-high-chroma", "eastern-ink-space"}:
+                    authored["fields"]["camera.lens_mm"] = field(None, "not_applicable")
+                code, result = run("compile", "-", "--json", data=json.dumps(authored))
+                self.assertEqual(code, 0, result)
+                self.assertIn(authored["fields"]["palette"]["value"], result["prompt"])

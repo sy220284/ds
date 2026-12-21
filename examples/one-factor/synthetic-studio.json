@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "goal": "虚构成年人物在虚构的陶艺工作室观察木桌上的空陶杯；单人独立画面。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {"value": "虚构陶艺工作室，窗边旧木桌和空陶杯", "status": "specified", "locked": true},
+    "composition": {"value": "人物在左三分线，空陶杯在右下方形成第二焦点", "status": "specified"},
+    "framing": {"value": "中景", "status": "specified"},
+    "aspect_ratio": {"value": "3:2", "status": "specified"},
+    "palette": {"value": ["暖棕", "冷灰"], "status": "specified"},
+    "style": {"value": "自然纪实摄影", "status": "specified"},
+    "light": {"value": {"direction": "主体左前方窗光", "quality": "柔光"}, "status": "specified"},
+    "aesthetics": {"value": "视觉层次清晰，保留日常使用痕迹", "status": "specified"},
+    "material": {"value": "哑光陶器、旧木桌、棉布", "status": "specified"},
+    "texture": {"value": "陶器细小颗粒与木纹", "status": "specified"},
+    "camera.lens_mm": {"value": 50, "status": "specified"},
+    "camera.angle": {"value": "与主体平视", "status": "specified"},
+    "subjects.a.appearance": {"value": "虚构的32岁成年女性，圆脸、柔和下颌，鼻梁平直；无雀斑", "status": "specified", "locked": true},
+    "subjects.a.hair": {"value": "黑色长发低束", "status": "specified", "locked": true},
+    "subjects.a.clothing": {"value": "灰蓝色棉布工作衫，袖口自然折起", "status": "specified", "locked": true},
+    "subjects.a.pose": {"value": "站在木桌旁，右手轻搭桌沿", "status": "specified"},
+    "subjects.a.expression": {"value": "眉眼放松，嘴角自然", "status": "specified"},
+    "subjects.a.gaze": {"value": "看桌上的空陶杯", "status": "specified"}
+  }
+}

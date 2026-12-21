@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .explicit_visibility import validate_explicit_visibility
+from .composition_guards import composition_guard_schema, validate_composition_guards
 
 __all__ = ["coherence_schema", "validate_coherence"]
 
@@ -89,6 +90,7 @@ def coherence_schema() -> dict[str, Any]:
             "明确禁止手机或倒影时，与已知手机标识或无歧义的入画句冲突；仅禁止实体不等同于禁止倒影。",
             "同一主体同时明确闭唇和露齿时冲突，仅校验少量无歧义的单镜短句。",
         ],
+        "composition_readability": composition_guard_schema(),
         "structured_color_hint": {
             "scope": "whole_frame",
             "color_modes": sorted(_STRUCTURED_COLOR),
@@ -374,4 +376,5 @@ def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
                 yield from _clauses(text)
 
     issues.extend(validate_explicit_visibility(fields, authored_clauses))
+    issues.extend(validate_composition_guards(fields, authored_clauses))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item["message"]))

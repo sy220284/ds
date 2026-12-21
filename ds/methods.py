@@ -13,7 +13,7 @@ from typing import Any
 
 from .appearance_controls import disabled_marks_instruction
 
-__all__ = ["MethodError", "load_methods", "method_schema", "render_method"]
+__all__ = ["MethodError", "load_methods", "method_schema", "render_method", "merge_sparse_appearance"]
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}")
 _PARAMETER = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,79}")
@@ -23,7 +23,7 @@ _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z][A-Za-z0-9_]{0,79})\}")
 _TYPES = {"string", "number", "integer", "enum", "boolean"}
 _NUMERIC_TYPES = {"number", "integer"}
 _COMPARISONS = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze"}
+_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy"}
 _PARAM_KEYS = {"type", "default", "choices", "min", "max", "unit", "label"}
 
 
@@ -248,6 +248,15 @@ def _validate_record(record: Any) -> str:
     _check_writes(record.get("writes", {}), record["target"], param_names, identity)
     if "gaze" in record:
         _check_gaze(record["gaze"], record["target"], params, identity)
+    if "parameter_policy" in record:
+        allowed = {"iris_color", "skin_finish", "skin_tone", "hair_style", "hair_color"}
+        if (record["parameter_policy"] != "explicit"
+                or record["target"] not in {"subjects.{subject}." + axis for axis in allowed}
+                or record.get("constraints") or record.get("writes") or "gaze" in record):
+            raise _bad("explicit 参数策略仅适用于无联动写入的独立外貌维度。", identity)
+        labels = [spec.get("label") for spec in params.values()]
+        if not all(_text(label) for label in labels) or len(set(labels)) != len(labels):
+            raise _bad("explicit 参数需要唯一中文 label。", identity)
     return identity
 
 
@@ -323,10 +332,15 @@ def _expand(text: str, values: dict) -> str:
     return _TOKEN.sub(substitute, text)
 
 
-def render_method(method_id: str, params: dict | None = None) -> dict:
-    """Resolve supplied values/defaults, enforce rules, and render one technique."""
+def render_method(method_id: str, params: dict | None = None, *, bundle: bool = False) -> dict:
+    """Render explicit portrait knobs, or legacy/full-bundle recipe defaults."""
     record = _get(method_id)
     schema = record["params"]
+    sparse = record.get("parameter_policy") == "explicit"
+    if type(bundle) is not bool:
+        raise MethodError("INVALID_BUNDLE", "bundle 须为布尔值。", method_id=method_id)
+    if bundle and not sparse:
+        raise MethodError("BUNDLE_UNAVAILABLE", "此方法沿用原有默认配方，无独立外貌 bundle。", method_id=method_id)
     if params is None:
         params = {}
     if type(params) is not dict or any(not _text(key) for key in params):
@@ -334,13 +348,32 @@ def render_method(method_id: str, params: dict | None = None) -> dict:
     unknown = sorted(params.keys() - schema.keys())
     if unknown:
         raise MethodError("UNKNOWN_PARAMETER", f"未登记参数：{', '.join(unknown)}。", unknown[0], method_id)
-    values = {name: params.get(name, schema[name]["default"]) for name in sorted(schema)}
+    values = {name: params.get(name, schema[name]["default"]) for name in sorted(schema)
+              if not sparse or bundle or name in params}
     for name, value in values.items():
         _validate_value(name, value, schema[name], method_id)
     _check_constraints(record.get("constraints", []), values, method_id)
     checks = record.get("checks", [])
     if type(checks) is str:
         checks = [checks]
+    if sparse:
+        # Empty selection is a no-op, not permission to select a whole appearance.
+        instruction = (
+            _expand(record["template"], values) if bundle else
+            "；".join(f"{schema[name]['label']}：{values[name]}" for name in schema if name in values)
+        )
+        return {
+            "id": method_id, "name": record["name"], "category": record["category"],
+            "target": record["target"], "parameters": values,
+            "parameter_mode": "bundle" if bundle else "sparse",
+            "parameter_sources": {name: "explicit" if name in params else "bundle_default" for name in values},
+            "field_values": {schema[name]["label"]: values[name] for name in schema if name in values},
+            "instruction": instruction or f"{record['name']}：未选择参数，保留原有设定。",
+            "checks": [_expand(check, values) for check in checks
+                       if all(match[1] in values for match in _scan_template(check, "checks", method_id)
+                              if match[1] is not None)],
+            "writes": {},
+        }
     raw_writes = record.get("writes", {})
     return {
         "id": method_id,
@@ -356,3 +389,87 @@ def render_method(method_id: str, params: dict | None = None) -> dict:
             for path, spec in sorted(raw_writes.items())
         },
     }
+
+
+def _legacy_appearance_values(record: dict, entry: dict) -> dict | None:
+    """Recognize only exact old compiler output, never infer arbitrary prose."""
+    if entry.get("source") != "method:" + record["id"] or type(entry.get("value")) is not str:
+        return None
+    template = record["template"]
+    chunks, offset = [], 0
+    for match in _scan_template(template, "template", record["id"]):
+        chunks.append(re.escape(template[offset:match.start()]))
+        name = match[1]
+        if name is None:
+            chunks.append(re.escape(match.group()[0]))
+        else:
+            choices = record["params"][name].get("choices", [])
+            if not choices:
+                return None
+            chunks.append("(?P<" + name + ">" + "|".join(re.escape(v) for v in sorted(choices, key=len, reverse=True)) + ")")
+        offset = match.end()
+    chunks.append(re.escape(template[offset:]))
+    matched = re.fullmatch("".join(chunks), entry["value"])
+    return matched.groupdict() if matched else None
+
+
+def merge_sparse_appearance(entry: dict, result: dict) -> tuple[dict, str]:
+    """Merge explicit subparameters, retaining unselected authored content and its source.
+
+    Values use human labels so no method IDs or provenance appear in model text.
+    Provenance remains in SceneSpec's existing source field (JSON after ';').
+    """
+    identity = result["id"]
+    record = _get(identity)
+    schema = record["params"]
+    current = entry.get("value")
+    origin = "authored:" + entry.get("source", "scene")
+    old_trace, old_extras = {}, {}
+    prefix = "method:" + identity + ";"
+    if isinstance(entry.get("source"), str) and entry["source"].startswith(prefix):
+        try:
+            parsed = json.loads(entry["source"][len(prefix):])
+            if type(parsed) is dict and type(parsed.get("parameters")) is dict:
+                old_trace = {key: value for key, value in parsed["parameters"].items()
+                             if key in schema and type(value) is str}
+            if type(parsed) is dict and type(parsed.get("retained_fields")) is dict:
+                old_extras = {key: value for key, value in parsed["retained_fields"].items() if type(value) is str}
+        except (ValueError, RecursionError):
+            pass
+        origin = "authored:scene"
+    if current is None:
+        kept = {}
+    elif type(current) is dict:
+        kept = deepcopy(current)
+    else:
+        kept = _legacy_appearance_values(record, entry)
+        if kept is None:
+            raise MethodError(
+                "APPEARANCE_TEXT_REQUIRES_STRUCTURE",
+                "该维度已有自由文本，先将其拆成 method schema 中的参数键或中文 label 再调整；不会覆盖或猜测未选内容。",
+                method_id=identity,
+            )
+        origin = "legacy_method:" + identity
+    provenance = {}
+    for name, spec in schema.items():
+        label = spec["label"]
+        if name in kept:
+            if label in kept and kept[name] != kept[label]:
+                raise MethodError("APPEARANCE_PARAMETER_ALIAS_CONFLICT", "同一参数的英文键和中文 label 值冲突。", name, identity)
+            kept[label] = kept.pop(name)
+        if label in kept:
+            provenance[name] = old_trace.get(name, origin)
+    known_labels = {spec["label"] for spec in schema.values()}
+    retained = {key: old_extras.get(key, origin) for key in kept if key not in known_labels}
+    preserved = sorted(set(provenance) - result["parameters"].keys())
+    kept.update(deepcopy(result["field_values"]))
+    provenance.update(result["parameter_sources"])
+    trace = {
+        "mode": result["parameter_mode"],
+        "explicit": sorted(key for key, source in result["parameter_sources"].items() if source == "explicit"),
+        "bundle_defaults": sorted(key for key, source in result["parameter_sources"].items() if source == "bundle_default"),
+        "preserved": preserved,
+        "parameters": provenance,
+        **({"retained_fields": retained} if retained else {}),
+    }
+    return kept, prefix + json.dumps(trace, ensure_ascii=False, sort_keys=True, separators=(",", ":"))

@@ -10,7 +10,8 @@ class DirectionPresetTests(unittest.TestCase):
         code, directions = run("directions", "--json")
         self.assertEqual(code, 0, directions)
         self.assertEqual({x["id"] for x in directions},
-                         {"natural-snapshot", "natural-raw", "controlled-editorial"})
+                         {"natural-snapshot", "natural-raw", "controlled-editorial",
+                          "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"})
         brief = {"profile":"portrait", "goal":"先看人手中的书", "subjects":["a"], "direction":"natural-raw"}
         code, result = run("draft", "-", "--json", data=json.dumps(brief))
         self.assertEqual(code, 0, result)

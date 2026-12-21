@@ -215,16 +215,18 @@ def _make_parser() -> argparse.ArgumentParser:
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
     render.add_argument("id")
     render.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
+    render.add_argument("--bundle", action="store_true", help="explicitly select all defaults for an independent appearance method")
     apply = method_sub("apply", "Apply a compiled rule to a scene without changing locked fields.")
     scene_input(apply)
     apply.add_argument("id")
     apply.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
+    apply.add_argument("--bundle", action="store_true", help="explicitly select all defaults for an independent appearance method")
     apply.add_argument("--subject", metavar="ID", help="bind a subject-specific rule")
     apply.add_argument("--append", action="store_true", help="keep older plain-text field content")
     batch = method_sub("compose", "Apply multiple independent techniques atomically.")
     scene_input(batch)
     batch.add_argument("--selections", required=True, metavar="JSON",
-                       help="object with selections array of id/subject/params/append records")
+                       help="object with selections array of id/subject/params/append/bundle records")
     return root
 
 
@@ -446,12 +448,12 @@ def _method_command(ns: argparse.Namespace) -> Any:
     if action == "schema":
         return method_schema(ns.id)
     if action == "render":
-        return render_method(ns.id, _read_object(ns.params) if ns.params else None)
+        return render_method(ns.id, _read_object(ns.params) if ns.params else None, bundle=ns.bundle)
     if action == "compose":
         scene, selection = _read_pair(ns.scene, ns.selections)
         return _compose_methods(scene, selection, render_method)
     scene, params = (_read_pair(ns.scene, ns.params) if ns.params else (_read_object(ns.scene), None))
-    result = render_method(ns.id, params)
+    result = render_method(ns.id, params, bundle=ns.bundle)
     return _apply_method(scene, result, subject=ns.subject, append=ns.append, overrides=params)
 
 
@@ -463,16 +465,20 @@ def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *
     touched: set[str] = set()
     current = scene
     for index, choice in enumerate(options, 1):
-        if (type(choice) is not dict or set(choice) - {"id", "subject", "params", "append"}
+        if (type(choice) is not dict or set(choice) - {"id", "subject", "params", "append", "bundle"}
                 or not isinstance(choice.get("id"), str)
                 or ("subject" in choice and not isinstance(choice["subject"], str))
                 or ("params" in choice and type(choice["params"]) is not dict)
-                or ("append" in choice and type(choice["append"]) is not bool)):
-            raise _CommandError("invalid_selection", "invalid id/subject/params/append record", selection_index=index)
-        result = render(choice["id"], choice.get("params"))
+                or ("append" in choice and type(choice["append"]) is not bool)
+                or ("bundle" in choice and type(choice["bundle"]) is not bool)):
+            raise _CommandError("invalid_selection", "invalid id/subject/params/append/bundle record", selection_index=index)
+        result = (render(choice["id"], choice.get("params"), bundle=True) if choice.get("bundle", False)
+                  else render(choice["id"], choice.get("params")))
         subject = choice.get("subject")
         primary = result["target"].replace("{subject}", subject or "")
         paths = {primary, *(path.replace("{subject}", subject or "") for path in result.get("writes", {}))}
+        if result.get("parameter_mode") == "sparse" and not result["parameters"]:
+            paths = set()
         overlap = touched & paths
         if overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set()):
             raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
@@ -561,6 +567,8 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         raise _CommandError("method_subject_not_found", "declare the subject in the scene first", subject=subject)
     resolve = lambda path: path.replace("{subject}", subject or "")
     primary = resolve(result["target"])
+    if result.get("parameter_mode") == "sparse" and not result["parameters"]:
+        return deepcopy(scene)
     if append and is_appearance_axis(primary):
         raise _CommandError("method_appearance_append", "同一外貌维度不叠加冲突选项；请改用替换或选择另一个维度。", path=primary)
     writes = {resolve(path): value for path, value in result.get("writes", {}).items()}
@@ -595,7 +603,10 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
             raise _CommandError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
         source = f'method:{result["id"]}'
         current = existing.get("value")
-        if path.startswith("subjects.") and path.endswith(".gaze"):
+        if path == primary and "parameter_mode" in result:
+            from .methods import merge_sparse_appearance
+            value, source = merge_sparse_appearance(existing, result)
+        elif path.startswith("subjects.") and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(
                 fields, path, current, value, gaze_rule, overrides if path == primary else None,
@@ -683,12 +694,19 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
     from .production import apply_production_patch, production_series_audit
 
     beats = spec.get("beats")
-    if set(spec) != {"beats"} or type(beats) is not list or not 1 <= len(beats) <= 32:
+    if not {"beats"} <= set(spec) or set(spec) - {"beats", "variation"} or type(beats) is not list or not 1 <= len(beats) <= 32:
         raise _CommandError("invalid_series_beats", "expected an object with 1–32 beats")
     if asset_catalog_path is not None and not any(type(beat) is dict and "assets" in beat for beat in beats):
         raise _CommandError("asset_selection_required", "--asset-catalog 需搭配至少一镜明确的 assets。")
     chosen_catalog = None
     base = _checked_scene(base, "series-plan base")
+    variation = spec.get("variation")
+    if "variation" in spec:
+        from .series_variation import prepare_variation
+        try:
+            base = prepare_variation(base, variation, len(beats))
+        except WorkflowError as exc:
+            raise _CommandError(exc.code, str(exc), path=exc.path) from exc
     production = base.get("production", {})
     count = production.get("delivery", {}).get("count") if isinstance(production, dict) else None
     if count is not None and count != len(beats):
@@ -725,12 +743,14 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
             def compose_with_beat_guard(source: dict[str, Any]) -> dict[str, Any]:
                 choices = iter(selections)
 
-                def checked_render(identity: str, params: dict | None) -> dict:
+                def checked_render(identity: str, params: dict | None, *, bundle: bool = False) -> dict:
                     # _compose_methods validates each selection before invoking this
                     # callback. Guard its exact resolved paths before applying it.
                     choice = next(choices)
-                    rule = render_method(identity, params)
+                    rule = render_method(identity, params, bundle=bundle)
                     subject = choice.get("subject", "")
+                    if rule.get("parameter_mode") == "sparse" and not rule["parameters"]:
+                        return rule
                     for template in (rule["target"], *rule.get("writes", {})):
                         path = template.replace("{subject}", subject)
                         method_paths.add(path)
@@ -809,7 +829,13 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
         if "prompt_style" in compiled:
             shot["prompt_style"] = compiled["prompt_style"]
         captions.append(shot)
-    audit = audit_series(scenes, baseline=base)
+    audit = audit_series(scenes, baseline=base, variation=variation)
+    if variation is not None and audit.get("variation", {}).get("violations"):
+        issue = audit["variation"]["violations"][0]
+        failure = _CommandError(issue["code"], "系列超出明确的变化范围或额度，未输出任何镜头。",
+                                beat_index=issue["index"] + 1, path=issue.get("path"))
+        failure.data["audit"] = audit
+        raise failure
     if not audit.get("ok") or not audit["continuity"]["ok"]:
         failure = _CommandError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
         failure.data["audit"] = audit
@@ -821,7 +847,7 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
             failure.data["production"] = production_audit
             raise failure
         audit["production"] = production_audit
-    return {"scenes": scenes, "shots": captions, "audit": audit}
+    return {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}
 
 
 _ASSET_FILTERS = ("asset_dimension", "asset_tag", "asset_query")
@@ -939,15 +965,20 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.baseline is not None and ns.series == ns.baseline == "-":
             raise _CommandError("ambiguous_stdin", "series and baseline cannot both read stdin")
         series = _read_json(ns.series)
+        variation = None
         if isinstance(series, dict):
-            is_plan = (set(series) == {"scenes", "shots", "audit"}
+            is_plan = (set(series) in ({"scenes", "shots", "audit"}, {"scenes", "shots", "audit", "variation"})
                        and isinstance(series["shots"], list) and isinstance(series["audit"], dict))
             if set(series) != {"scenes"} and not is_plan:
                 raise _CommandError("series_invalid", "expected a scene array, scenes object, or series-plan output")
-            # Recompute from scenes only; never trust a saved report or caption.
+            # Recompute from scenes and explicit policy; never trust saved reports/captions.
+            if "variation" in series:
+                if type(series["variation"]) is not dict:
+                    raise _CommandError("invalid_variation_policy", "variation 须为显式配置对象")
+                variation = series["variation"]
             series = series["scenes"]
         baseline = _checked_scene(_read_object(ns.baseline), "audit baseline") if ns.baseline else None
-        result = audit_series(series, baseline=baseline)
+        result = audit_series(series, baseline=baseline, variation=variation)
         if result.get("ok"):
             from .production import production_series_audit
             report = production_series_audit(series, baseline)

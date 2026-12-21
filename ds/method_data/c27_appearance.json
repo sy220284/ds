@@ -44,7 +44,8 @@
     "template": "虹膜主色为{base_color}；靠近瞳孔处{inner_ring}；外缘{limbal_ring}。仅读虹膜的固有色与边缘，不改变眼神方向、眼部光斑、瞳孔大小或表情。",
     "checks": [
       "同一人物两眼沿用其已明确的颜色，避免整个眼球、眼白或高光被染成虹膜色；已有异色设定不改。"
-    ]
+    ],
+    "parameter_policy": "explicit"
   },
   {
     "id": "ds-27-skin-finish",
@@ -97,7 +98,8 @@
     "template": "皮肤表面{finish}，{moisture}；{pores}；{roughness}。只调整表层观感，不自行增加色斑、痣或其他新的局部标记，不抹掉已有标记。",
     "checks": [
       "保留皮肤层次和局部细节，不用塑料高光或通脸磨皮代替微质感。"
-    ]
+    ],
+    "parameter_policy": "explicit"
   },
   {
     "id": "ds-27-skin-tone",
@@ -132,7 +134,8 @@
     "template": "固有肤色深浅：{depth}；底调：{undertone}。受光面和阴影可以随实际灯位与灯色改变，保持所选固有底色；不把暖光或环境色当作人物肤色本身。",
     "checks": [
       "更换冷暖灯光不等于改变肤色固有深浅；不从肤色推断人物身份。"
-    ]
+    ],
+    "parameter_policy": "explicit"
   },
   {
     "id": "ds-27-hair-style",
@@ -180,7 +183,8 @@
     "template": "发长：{length}；额前：{bangs}；轮廓：{silhouette}。长度、刘海和轮廓以这一组明确选项为准；不额外指定发色、挑染或光泽。",
     "checks": [
       "发束按给定轮廓遮挡和垂落，发长按身体相对位置读；不要顺便加头饰或改发色。"
-    ]
+    ],
+    "parameter_policy": "explicit"
   },
   {
     "id": "ds-27-hair-color",
@@ -237,6 +241,7 @@
     "template": "头发基底色为{base_color}，{undertone}；{highlights}；{root_transition}。只指定固有发色，不改发长、刘海或轮廓；临时反光仍随场景光线。",
     "checks": [
       "区分固有挑染和受光反光，过渡不做整齐刷色边；保留指定发型。"
-    ]
+    ],
+    "parameter_policy": "explicit"
   }
 ]

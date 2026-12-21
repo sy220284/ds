@@ -1,4 +1,4 @@
-"""Small, opt-in sets of compatible visual choices for photographic drafts."""
+"""Opt-in sets of compatible visual language, independent of identity and shot choices."""
 
 from __future__ import annotations
 
@@ -35,12 +35,52 @@ _DIRECTIONS = {
             "palette": "主色和次色有明确面积分工，强调色集中在主体关键位置",
         },
     },
+    "hard-light-low-key": {
+        "label": "硬光低调摄影",
+        "fixed_paths": ("style", "aesthetics", "palette"),
+        "fields": {
+            "style": "硬光低调摄影，以清晰的明暗切面与真实表面反射建立体积",
+            "aesthetics": "暗部大形保持完整，关键动作落在有限亮区，硬边与柔过渡各有层次",
+            "light": "小面积主光形成边界清楚的投影，暗侧保留少量环境反射；主光位置随行动调度",
+            "palette": "炭黑与深冷灰占大面，暖铜只占局部受光物件；有限亮区保持自然物色与可辨层次",
+        },
+    },
+    "graphic-high-chroma": {
+        "label": "高饱和图形插画",
+        "fixed_paths": ("style", "aesthetics", "palette"),
+        "fields": {
+            "style": "高饱和图形插画，用完整色块、明确轮廓与少量形内线条组织画面",
+            "aesthetics": "先用大形和负形讲清动作，细节聚集在叙事焦点，边缘节奏有疏有密",
+            "light": "明暗概括为统一方向的两至三级色面，投影跟随对象结构，不叠加摄影镜头炫光",
+            "palette": "钴蓝为主色，朱红为次色，明黄作为小面积焦点；用少量纸白隔开高纯度色块",
+        },
+    },
+    "documentary-monochrome": {
+        "label": "黑白纪实摄影",
+        "fixed_paths": ("style", "aesthetics", "palette"),
+        "fields": {
+            "style": "黑白纪实摄影，以可读的行动瞬间、灰阶与真实环境细节构成叙事",
+            "aesthetics": "保留现场关系与使用痕迹，通过明度分离主体，颗粒只作细微表面而非装饰",
+            "light": "沿用现场可解释的光向，关键动作处亮暗清楚，高光和阴影都保留层次",
+            "palette": "纯黑白灰阶，无局部彩色或色调染色；相邻对象用明度和纹理区分",
+        },
+    },
+    "eastern-ink-space": {
+        "label": "东方留白水墨",
+        "fixed_paths": ("style", "aesthetics", "palette"),
+        "fields": {
+            "style": "东方留白水墨，以笔锋转折、墨色浓淡、干湿渗化和纸面留白表现形体",
+            "aesthetics": "实处交代行动，虚处连接空间；疏密、断续与负形形成节奏，留白不自动绑定人物位置",
+            "light": "以墨阶和纸面亮部概括统一明暗关系，受光侧疏淡、背光侧凝聚，不套用摄影轮廓灯",
+            "palette": "纸白与五阶墨色为主体，淡赭仅用于少量环境笔触；不自动添加印章、题字或彩色边框",
+        },
+    },
 }
 _FIXED = ("style", "aesthetics")
 
 
 def list_directions() -> list[dict[str, Any]]:
-    return [{"id": key, **deepcopy(item), "fixed_paths": list(_FIXED)}
+    return [{"id": key, **deepcopy(item), "fixed_paths": list(item.get("fixed_paths", _FIXED))}
             for key, item in _DIRECTIONS.items()]
 
 
@@ -59,9 +99,10 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
     fixed = policy.setdefault("fixed", {})
     if not isinstance(fixed, dict):
         raise WorkflowError("invalid_direction_input", "风格基准 fixed 应为字段映射。", "coherence.fixed")
+    fixed_paths = _DIRECTIONS[identity].get("fixed_paths", _FIXED)
     for path, value in _DIRECTIONS[identity]["fields"].items():
         existing = fields.get(path)
-        if path in _FIXED:
+        if path in fixed_paths:
             if path in fields and (not isinstance(existing, dict) or existing.get("value") != value):
                 raise WorkflowError("direction_field_conflict",
                                     "已指定的表现方向与预设不同；选择匹配预设或保留自定义方向，不自动混合。", path)

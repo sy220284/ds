@@ -78,6 +78,8 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 每个系列镜头可以一次调整同一基底的机位、动作和锚点，而不用逐张手工复制规格。用 `series-plan BASE --beats FILE --json` 输出提示词与查重，或直接将结果交给 `audit-series - --json` 重算。
 
+[人物工作流快速索引](docs/人物工作流快速索引.md) 汇总如何分开选画风、镜头与人物细节，以及怎样做系列和单变量复核。
+
 ## 人物选值素材
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。
