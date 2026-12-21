@@ -35,6 +35,10 @@ _STORY_ALLOWED = {"confinement":{"enclosing","separating","narrowing"},
 _LIGHT_EFFECTS = {"volumetric_shafts":"体积光束", "thermal_steam":"热气中的凝结水雾", "projected_caustic":"投射焦散"}
 _LIGHT_MEDIA = {**_MEDIA, "condensed_droplets":"凝结小水滴", "glass":"透光玻璃"}
 _LIGHT_RELATION = {"front":"顺光", "side":"侧光", "side_back":"侧逆光", "back":"逆光", "top":"顶光"}
+# Overlapping bands allow adjacent qualitative descriptions; these are an
+# authoring check on the source target axis, not calculated local light rays.
+_LIGHT_AZIMUTH_BANDS = {"front":(0,80),"side":(40,140),"side_back":(100,170),"back":(135,180)}
+_LIGHT_TOP_MIN_ELEVATION = 45
 _DISSIPATION = {"dissipating":"渐稀消散", "steady":"密度基本连续", "collecting":"局部聚拢"}
 _BACKGROUND_TONE = {"dark":"暗背景", "mid":"中明度背景", "light":"亮背景"}
 _STRENGTH = {"subtle": "轻微", "moderate": "中等", "strong": "明显"}
@@ -152,7 +156,9 @@ def global_scene_controls_schema() -> dict:
         "boundaries":{
             "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
             "story_relations":"只表达这一帧的可见线索与人物反应；cue_anchor 绑定有效 layout 的已声明锚点，不引入画外事件或时间线。",
-            "light_interactions":"光源引用同帧 light.lights 的 ID；介质、亮纹及接收面为显式创作意图，不计算光路或从图片验证。热气的可见部分为凝结水滴而非不可见水蒸气。",
+            "light_interactions":"光源引用同帧 light.lights 的 ID；light_relation 使用该光源表相对同一受照目标的镜头坐标，不表示介质内另一个参考轴。介质、亮纹及接收面为显式意图，不计算光路。热气的可见部分为凝结水滴。",
+            "light_relation_ranges":{"absolute_azimuth_deg":{key:list(band) for key,band in _LIGHT_AZIMUTH_BANDS.items()},
+                                     "top_min_elevation_deg":_LIGHT_TOP_MIN_ELEVATION},
             "focus":"投影与镜头观感不替代焦距、感光面、光圈或对焦距离；焦面朝向不是机位朝向。",
             "motion":"分开相机、主体和环境在单帧中的表观痕迹。direction 指画面中的方向，不是机位或对象轨迹。",
             "optics":"明确的非理想投影不使用直线薄透镜估算；倾斜、分区或弯曲焦面只停用普通景深估算。",
@@ -319,6 +325,21 @@ def _declared(fields: dict) -> set[str]:
     return ids
 
 
+def _light_relation_conflicts(relation: Any, source: dict) -> bool:
+    if type(relation) is not str or relation not in _LIGHT_RELATION:
+        return False
+    azimuth, elevation = source.get("azimuth_deg"), source.get("elevation_deg")
+    if (type(azimuth) not in (int,float) or type(elevation) not in (int,float)
+            or not -180 <= azimuth <= 180 or not -90 <= elevation <= 90):
+        return False  # Angle syntax and angle-less practical lights belong to light validation.
+    if relation == "top":
+        return elevation < _LIGHT_TOP_MIN_ELEVATION
+    if abs(elevation) == 90:
+        return True  # At the poles azimuth does not define a horizontal light relation.
+    low, high = _LIGHT_AZIMUTH_BANDS[relation]
+    return not low <= abs(azimuth) <= high
+
+
 def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> list[dict]:
     """Validate active opt-in envelopes only; honor the compiler's declared subject set."""
     if type(fields) is not dict:
@@ -332,12 +353,18 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     rows = controls.get("light_interactions") if type(controls) is dict else None
     light = _field_value(fields,"light")
     lights = light.get("lights") if type(light) is dict else None
-    light_ids = {row.get("id") for row in lights if type(row) is dict and type(row.get("id")) is str} if type(lights) is list else set()
+    sources = {row["id"]:row for row in lights if type(row) is dict and type(row.get("id")) is str} if type(lights) is list else {}
     if type(rows) is list:
         for index,row in enumerate(rows):
-            if type(row) is dict and type(row.get("source_light")) is str and row["source_light"] not in light_ids:
-                issues.append(_issue("SCENE_CONTROL_UNKNOWN_LIGHT",f"fields.scene.value.controls.light_interactions.{index}.source_light",
-                                     "光路须引用同帧已声明的光源 ID。"))
+            if type(row) is not dict or type(row.get("source_light")) is not str:
+                continue
+            at = f"fields.scene.value.controls.light_interactions.{index}"
+            source = sources.get(row["source_light"])
+            if source is None:
+                issues.append(_issue("SCENE_CONTROL_UNKNOWN_LIGHT",at+".source_light","光路须引用同帧已声明的光源 ID。"))
+            elif _light_relation_conflicts(row.get("light_relation"),source):
+                issues.append(_issue("SCENE_CONTROL_LIGHT_RELATION_CONFLICT",at+".light_relation",
+                                     "光路方向与同一光源相对其受照目标的已声明角度冲突。",source_light=row["source_light"]))
     stories = controls.get("story_relations") if type(controls) is dict else None
     layout = _field_value(fields,"layout")
     anchor_rows = layout.get("anchors") if type(layout) is dict else None

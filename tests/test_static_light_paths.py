@@ -55,6 +55,35 @@ class StaticLightPathsTests(unittest.TestCase):
             else: data['light']['value']['lights'][0]['id']='other'
             issues=validate_global_scene(data)
             self.assertTrue(any(x['code']=='SCENE_CONTROL_UNKNOWN_LIGHT' for x in issues),issues)
+    def test_direction_guard_uses_source_angle_on_the_same_target_axis(self):
+        for relation,azimuth,elevation,conflict in (
+            ('side_back',0,35,True),('side_back',-135,35,False),
+            ('front',180,0,True),('back',-180,0,False),
+            ('side',0,0,True),('side',90,10,False),
+            ('top',0,-70,True),('top',0,90,False),
+        ):
+            with self.subTest(relation=relation,azimuth=azimuth,elevation=elevation):
+                row=shaft(); row['light_relation']=relation
+                data=fields(row)
+                data['light']['value']['lights'][0].update(azimuth_deg=azimuth,elevation_deg=elevation)
+                issues=validate_global_scene(data)
+                self.assertEqual([i['code'] for i in issues],
+                                 ['SCENE_CONTROL_LIGHT_RELATION_CONFLICT'] if conflict else [])
+        data=fields(shaft())
+        data['light']['value']['lights'][0]={'id':'sun','role':'practical','target':{'kind':'scene'}}
+        self.assertEqual(validate_global_scene(data),[])
+
+    def test_cli_rejects_conflicting_same_source_before_render(self):
+        scene=json.loads((ROOT/'examples/02-scene.json').read_text())
+        scene['fields'].update(fields(shaft()))
+        scene['fields']['light']['value']['lights'][0]['azimuth_deg']=0
+        cp=subprocess.run([sys.executable,'-B','-m','ds','compile','-','--json'],
+            input=json.dumps(scene,ensure_ascii=False),text=True,capture_output=True,cwd=ROOT)
+        self.assertNotEqual(cp.returncode,0,cp.stdout)
+        out=json.loads(cp.stdout)
+        self.assertIsNone(out['prompt'])
+        self.assertIn('SCENE_CONTROL_LIGHT_RELATION_CONFLICT',[i['code'] for i in out['issues']])
+
     def test_effect_specific_errors_and_malformed_values(self):
         rows=[]
         for key in ('source_light','medium_region','receiver','visible_pattern'):
