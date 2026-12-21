@@ -1,0 +1,28 @@
+{
+  "profile": "portrait",
+  "goal": "先看伞面正在缩小的一刻：伞骨仍向外张开，用人物伸出的前臂把视线引到滑套。",
+  "subjects": ["a"],
+  "direction": "graphic-high-chroma",
+  "fields": {
+    "scene": {"status": "specified", "value": "雨后街市转角，收摊后的朱红篷沿从左上斜入，右侧空出通道。"},
+    "composition": {"status": "specified", "value": "人物落在右下三分点，伞面与前臂形成向内收的斜线，深蓝地面保留一处干净负形。"},
+    "framing": {"status": "specified", "value": "人物全身与半收的伞面都入画，双手和伞骨不被画边裁断。"},
+    "aspect_ratio": {"status": "specified", "value": "3:2"},
+    "camera.angle": {"status": "specified", "value": "平视略偏侧，从能分开两手的方向观察。"},
+    "camera.lens_mm": {"status": "not_applicable", "value": null},
+    "subjects.a.appearance": {"status": "specified", "value": "56 岁的虚构成年人，肩背宽厚，下颌转角较圆。"},
+    "subjects.a.hair": {"status": "specified", "value": "耳上短发，鬓边轮廓利落。"},
+    "subjects.a.hair_color": {"status": "specified", "value": "冷灰发色，鬓边一束稍亮。"},
+    "subjects.a.clothing": {"status": "specified", "value": "明黄短雨衣配深蓝长裤，左袖在肘弯处折成两道线。"},
+    "subjects.a.pose": {"status": "specified", "value": "身体向雨伞一侧微倾，后脚踩实，前脚脚尖点地。"},
+    "subjects.a.expression": {"status": "specified", "value": "内眉轻收，嘴角平直。"},
+    "subjects.a.gaze": {"status": "specified", "value": "低头看伞的滑套。"}
+  },
+  "production": {
+    "blocking": {
+      "actors": {},
+      "objects": {"umbrella": {"kind": "prop", "label": "雾灰直柄雨伞"}},
+      "frame_action": {"subject": "a", "action": "umbrella_close", "phase": "collapse", "target": "object:umbrella"}
+    }
+  }
+}

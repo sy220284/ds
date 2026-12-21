@@ -53,6 +53,8 @@ _DIRECTIONS = {
             "aesthetics": "先用大形和负形讲清动作，细节聚集在叙事焦点，边缘节奏有疏有密",
             "light": "明暗概括为统一方向的两至三级色面，投影跟随对象结构，不叠加摄影镜头炫光",
             "palette": "钴蓝为主色，朱红为次色，明黄作为小面积焦点；用少量纸白隔开高纯度色块",
+            "material": "用哑光不透明色块区分布面与硬质表面：布边柔弯，硬物保留利落切角",
+            "texture": "大色面保持平整；关键接触处只用少量轮廓转折、折线与短投影交代形体",
         },
     },
     "documentary-monochrome": {
@@ -73,6 +75,8 @@ _DIRECTIONS = {
             "aesthetics": "实处交代行动，虚处连接空间；疏密、断续与负形形成节奏，留白不自动绑定人物位置",
             "light": "以墨阶和纸面亮部概括统一明暗关系，受光侧疏淡、背光侧凝聚，不套用摄影轮廓灯",
             "palette": "纸白与五阶墨色为主体，淡赭仅用于少量环境笔触；不自动添加印章、题字或彩色边框",
+            "material": "吸墨纸面与水墨：墨色浓处积墨，浅处透出纸地，边缘保留自然渗化",
+            "texture": "粗糙边缘点到即止地留干笔飞白，远面用一层淡洗，纸白不铺满颗粒",
         },
     },
 }
@@ -85,7 +89,7 @@ def list_directions() -> list[dict[str, Any]]:
 
 
 def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
-    """Seed four authored axes only after an explicit, discoverable choice."""
+    """Seed an explicitly selected direction without replacing authored surface choices."""
     if "direction" not in brief:
         return brief
     result = deepcopy(brief)

@@ -2463,7 +2463,7 @@
       "id": "action-map-fold",
       "name": "沿原折痕折地图",
       "target": "subjects.{subject}.action",
-      "value": "人物用一手稳住{prop_label}，另一手沿原折痕把一侧收拢；纸面尚未完全合上，动作可见。",
+      "value": "一手稳住{prop_label}，另一手沿原折痕将一侧收起，折边仍翘着。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2487,7 +2487,7 @@
       "id": "action-basket-lift",
       "name": "提篮刚离开支撑面",
       "target": "subjects.{subject}.action",
-      "value": "人物握稳{prop_label}可承重的提握处，篮底刚离开支撑面，肩肘随重量自然调整，没有悬空握持。",
+      "value": "握住{prop_label}的提梁，底部刚离开支撑面，肩肘随着重量略向上提。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2511,7 +2511,7 @@
       "id": "action-clay-press",
       "name": "按压塑形的中间瞬间",
       "target": "subjects.{subject}.action",
-      "value": "人物一手稳住{prop_label}基部，另一手沿上缘轻压塑形；接触处出现局部凹陷，未接触处保持原轮廓。",
+      "value": "一手稳住{prop_label}的底部，另一手指腹压入上缘，留下浅凹。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2535,7 +2535,7 @@
       "id": "action-repair-align",
       "name": "对齐零件尚未闭合",
       "target": "subjects.{subject}.action",
-      "value": "人物把{prop_label}待接合的两边缓慢对齐，指尖留在外侧安全握位，接缝仍可见，没有穿过物体。",
+      "value": "两手推近{prop_label}的待接合两侧，指尖留在外缘，接缝尚未闭合。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2559,7 +2559,7 @@
       "id": "action-book-return",
       "name": "把书送回书架空位",
       "target": "subjects.{subject}.action",
-      "value": "人物托住{prop_label}下缘，将书脊朝外送入已有空位，手掌尚未松开，附近书册未被重复复制。",
+      "value": "掌心托住{prop_label}的下缘，书脊朝外推入书架空位，手尚未松开。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2583,7 +2583,7 @@
       "id": "action-ticket-present",
       "name": "把票证递到验证处",
       "target": "subjects.{subject}.action",
-      "value": "人物拇指与食指夹住{prop_label}一角，把另一端移到验证位置前；手指不遮关键区域，动作停在接触前。",
+      "value": "拇指与食指夹住{prop_label}的一角，另一端已靠近验证处，尚未接触。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2605,15 +2605,25 @@
     },
     {
       "id": "action-umbrella-close",
-      "name": "收拢雨伞的瞬间",
+      "name": "收伞第一阶段：下拉滑套、伞面半收",
       "target": "subjects.{subject}.action",
-      "value": "人物握稳{prop_label}手柄，另一手将收束带带向已合拢的伞布；伞尖远离身体，布面沿伞骨收拢。",
+      "value": {
+        "description": "一手从下方握稳手柄，另一手两指扣住滑套外缘，手指不挡住滑套与中杆的接点。",
+        "action_stage": {
+          "action": "umbrella_close",
+          "phase": "collapse",
+          "target": "object:{prop}"
+        }
+      },
       "tags": [
         "diversity",
         "具体行动",
         "action",
         "街道",
-        "户外"
+        "户外",
+        "收伞",
+        "伞面半收",
+        "action-stage:collapse"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -2625,13 +2635,13 @@
       "requirements": {
         "min_actors": 1
       },
-      "description": "先声明匹配该动作的道具并绑定 prop；素材只写动作，不改表情、服装或场所。"
+      "description": "用于带可手动下拉滑套的雨伞，定格伞面从展开向合拢的过程。若伞布已经合拢且正绕束带，改选 action-umbrella-fasten-strap。"
     },
     {
       "id": "action-sketch-mark",
       "name": "笔尖刚落纸面",
       "target": "subjects.{subject}.action",
-      "value": "人物握住{prop_label}，腕部有支撑，笔尖刚在既定画面位置落下，另一只手压住纸边而不覆盖落笔处。",
+      "value": "握住{prop_label}，手腕稳在支点上，笔尖刚触纸；另一手压住纸边。",
       "tags": [
         "diversity",
         "具体行动",
@@ -2860,6 +2870,40 @@
         "kind": "synthetic",
         "source_id": "curated-diversity-v1"
       }
+    },
+    {
+      "id": "action-umbrella-fasten-strap",
+      "name": "收伞第二阶段：伞面已合、绕束带",
+      "target": "subjects.{subject}.action",
+      "value": {
+        "description": "一手在手柄处承重，另一手用拇指和食指捏住束带外端，两只手之间留出空隙。",
+        "action_stage": {
+          "action": "umbrella_close",
+          "phase": "fasten_strap",
+          "target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "diversity",
+        "具体行动",
+        "action",
+        "街道",
+        "户外",
+        "收伞",
+        "束带未扣",
+        "action-stage:fasten_strap"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-action-stages-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "用于伞面已经合拢后的束带动作，定格围绕布面但尚未扣上的一刻；不要用它表达伞面仍在收拢的场景。"
     }
   ]
 }

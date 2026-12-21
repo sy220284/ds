@@ -14,6 +14,7 @@ _REVISION_SECTIONS = frozenset(SECTIONS) - {"cast"}
 
 
 def production_schema() -> dict:
+    from .action_stages import action_stage_schema
     from .look_contract import look_schema
     from .timeline_contract import timeline_schema
     from .delivery_contract import delivery_schema
@@ -25,6 +26,7 @@ def production_schema() -> dict:
         "cast": "subject ID -> {id,revision,label?,face?,body?,hair?,marks?,fixed?,approved_changes?}",
         "reference_bindings": "array of {ref_id,subject?,parts,regions?,priority?}; metadata only",
         "blocking": "actors: typed support, contacts, action phase, gaze; objects: declared props and supports",
+        "action_stages": action_stage_schema(),
         "capture": {
             "shutter_seconds": "positive finite reference exposure time in seconds",
             "iso": "optional positive integer exposure reference",

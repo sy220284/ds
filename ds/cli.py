@@ -164,6 +164,13 @@ def _make_parser() -> argparse.ArgumentParser:
     revise.add_argument("--unlock", action="append", default=[], metavar="FIELD",
                         help="allow one change to this locked field (repeatable)")
 
+    round_ = sub("round", "从旧场景另起一条提示词，不沿用旧锁。")
+    scene_input(round_)
+    round_.add_argument("--goal", required=True, help="新一轮的画面目标")
+    round_.add_argument("--changes", metavar="JSON", help="可选：先在新一轮修改已有字段的值")
+    round_.add_argument("--lock", action="append", default=[], metavar="FIELD",
+                        help="只为新一轮锁定指定字段，可重复提供")
+
     merge = sub("merge", "Merge scene defaults and overrides subject to the base locks.")
     scene_input(merge, "base")
     scene_input(merge, "overlay")
@@ -1129,6 +1136,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.production:
             scene = apply_production_patch(scene, _read_object(ns.production))
         return _checked_scene(scene, command)
+
+    if command == "round":
+        from .rounds import start_round
+
+        scene, changes = (_read_pair(ns.scene, ns.changes) if ns.changes
+                          else (_read_object(ns.scene), None))
+        return _checked_scene(start_round(scene, ns.goal, changes=changes, lock=ns.lock), command)
 
     if command == "diff":
         before, after = _read_pair(ns.before, ns.after)

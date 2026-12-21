@@ -11,7 +11,7 @@ from .appearance_controls import APPEARANCE_AXES
 from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
-    _remaining_goal, _sections, _tidy_prose_boundaries,
+    _continuity_for_prompt, _opening_clauses, _remaining_goal, _sections, _tidy_prose_boundaries,
 )
 from .identity_contract import describe_identity
 from .lighting import format_light_settings
@@ -84,9 +84,21 @@ _CANONICAL_VISIBILITY = {
 }
 
 
+# These compact labels come from exact catalog vocabulary. An unambiguous
+# owner-provided anchor/object label takes priority over these fallbacks.
+_VISIBLE_FALLBACKS = {"face": "面部", "near-eye": "近侧眼"}
+_FRAMING_LISTS = ("visible", "excluded")
+_CONTINUITY_LISTS = ("locked_fields", "varied_fields")
+
+
+def _without_empty_optional_lists(value: dict, keys: tuple[str, ...]) -> dict:
+    return {key: item for key, item in value.items()
+            if not (key in keys and type(item) is list and len(item) == 0)}
+
+
 def _visible_labels(raw: dict, scene: dict) -> dict:
     """Project only exact typed IDs with a known, unambiguous display label."""
-    typed = ("visible", "excluded")
+    typed = _FRAMING_LISTS
     ids = {name for key in typed if isinstance(raw.get(key), list)
            for name in raw[key] if isinstance(name, str)}
     if not ids:
@@ -111,10 +123,10 @@ def _visible_labels(raw: dict, scene: dict) -> dict:
     for identity in ids:
         if identity in _CANONICAL_VISIBILITY:
             candidates[identity] = _CANONICAL_VISIBILITY[identity]
-        elif len(options := labels.get(identity, set())) == 1:
-            candidates[identity] = next(iter(options))
+        elif options := labels.get(identity):
+            candidates[identity] = next(iter(options)) if len(options) == 1 else identity
         else:
-            candidates[identity] = identity
+            candidates[identity] = _VISIBLE_FALLBACKS.get(identity, identity)
     counts = Counter(candidates.values())
     replacements = {
         identity: label if counts[label] == 1 else (
@@ -131,7 +143,7 @@ def _visible_labels(raw: dict, scene: dict) -> dict:
 def _framing_text(raw: Any, scene: dict) -> str:
     if type(raw) is not dict:
         return _format_value(raw)
-    raw = _visible_labels(raw, scene)
+    raw = _visible_labels(_without_empty_optional_lists(raw, _FRAMING_LISTS), scene)
     if "shot" not in raw:
         return _format_value(raw)
     # This is the known FramingSpec key, not a search and replace on scene prose.
@@ -185,6 +197,66 @@ def _blocking_text(
     return [line.removeprefix(f"主体 {identity}：") for line in describe_blocking(scoped)]
 
 
+# Old sample-only instructions. Suppress only a whole unattributed and unlocked
+# field containing the exact placeholder, never a substring in creative prose.
+_VISUAL_PLACEHOLDERS = {
+    "material": "根据画面中实际可见物体表现材质",
+    "texture": "保留人物衣物和关键道具的表面层次",
+}
+# Repetition within a plain, unscoped visual display can be redundant. Preserve
+# clauses containing literal text, polarity, time/order or other labels, and
+# never compare subject rows or production instructions with one another.
+_SCOPE_MARKS = "“”‘’「」『』《》`\"'（）()【】〔〕[]{}：:，、,\r\n？！?!"
+_CONTEXT_CUES = ("不", "未", "无", "勿", "别", "禁止", "没有", "先", "再", "随后", "然后",
+                 "之后", "依次", "分别", "每次", "重复", "但", "仅", "只", "除")
+
+
+def _unscoped_clause(clause: str) -> bool:
+    return bool(clause) and not any(ch in clause for ch in _SCOPE_MARKS) and not any(
+        cue in clause for cue in _CONTEXT_CUES
+    )
+
+
+def _deduplicate_adjacent(text: str) -> str:
+    if not any(boundary in text for boundary in "。；"):
+        return text
+    seen = ""
+    start = 0
+    pieces = []
+    for clause, end in _opening_clauses(text):
+        if clause != seen or not _unscoped_clause(clause):
+            pieces.append(text[start:end])
+        seen = clause
+        start = end
+    return "".join(pieces)
+
+
+def _trim_goal_overlap(goal: str, *display: str) -> str:
+    # Match only a leading open instruction, not a later qualification or echo.
+    comparable = {clause for value in display for clause, _ in _opening_clauses(value)
+                  if _unscoped_clause(clause)}
+    offset = 0
+    for clause, end in _opening_clauses(goal):
+        if clause not in comparable:
+            break
+        offset = end
+    return goal[offset:].lstrip(" \t\r\n") if offset else goal
+
+
+def _plain_display(path: str, fields: dict, model: dict) -> str | None:
+    entry = fields.get(path, {})
+    raw, text = entry.get("value"), model.get(path)
+    if type(raw) is not str or text is None or entry.get("locked"):
+        return text
+    if path in _VISUAL_PLACEHOLDERS and not entry.get("source"):
+        # A neutral terminal period is presentation, not part of the phrase.
+        if raw.strip().removesuffix("。") == _VISUAL_PLACEHOLDERS[path]:
+            return None
+    # Presentation cleanup is scoped to scene/shot prose. Preserve full
+    # authored visual-detail instructions (including post) for prompt budgets.
+    return _deduplicate_adjacent(text) if path in {"scene", "composition", "framing"} else text
+
+
 def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     scene = compiled["scene"]
     fields = scene["fields"]
@@ -205,13 +277,18 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     goal, setting = model.get("goal"), model.get("scene")
     if goal and setting and type(fields.get("scene", {}).get("value")) is str:
         goal = _remaining_goal(goal, setting)
+    if goal:
+        goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
+                                          if model.get(path) and type(fields[path]["value"]) is str))
     emit("视觉焦点", goal)
     rows.extend(priority)
-    emit("场景", setting)
+    emit("场景", _plain_display("scene", fields, model))
     for path in ("product", "composition", "framing", "depth", "occlusion"):
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
-            value = _framing_text(fields[path]["value"], scene) if path == "framing" else model[path]
+            raw = fields[path]["value"]
+            value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
+                     else _plain_display(path, fields, model))
             emit(label, value)
     if compact:
         emit("布局与保护", *spatial)
@@ -249,7 +326,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
                        "style":"风格与媒介", "aesthetics":"审美目标"}
     for path in _VISUAL_DETAIL_PATHS:
         if model.get(path) is not None:
-            emit(readable_labels.get(path, labels[path]), model[path])
+            emit(readable_labels.get(path, labels[path]), _plain_display(path, fields, model))
     for row in production.get("环境与造型", []):
         # The look contract already emits one typed scope per descriptive line.
         rows.append(row)
@@ -266,8 +343,14 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
 
     emit("排除项", model.get("negative"), verbatim=True)
     # Reuse the canonical continuity/lock paragraph, without the already isolated exclusions.
+    constraints = {**model, "negative": None}
+    continuity = fields.get("continuity", {}).get("value")
+    if constraints.get("continuity") is not None and type(continuity) is dict:
+        normalized = _without_empty_optional_lists(continuity, _CONTINUITY_LISTS)
+        if normalized != continuity:
+            constraints["continuity"] = _format_value(_continuity_for_prompt(normalized)) or None
     tail = next((block["text"] for block in _prompt_blocks(
-        sections, {**model, "negative": None}, fields,
+        sections, constraints, fields,
     ) if block["id"] == "constraints"), None)
     emit("连续性与锁定", tail, verbatim=True)
     emit("交付要求", *production.get("输出要求", []), verbatim=True)

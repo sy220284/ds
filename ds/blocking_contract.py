@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .action_stages import actor_stage_text, validate_action_stages
 from .relations import gaze_target_key
 
 __all__ = ["validate_blocking", "describe_blocking"]
@@ -31,7 +32,7 @@ _MOUTH = {"closed":"闭合","parted":"微张","smile":"呈笑弧","pressed":"轻
 _WEIGHTS = {"left":"左侧承重","right":"右侧承重","both":"两侧共同承重"}
 _HANDS = {"left":"左","right":"右"}
 _GAZE_KEYS = {"target","head_direction","eye_direction","lids","mouth"}
-_ACTOR_KEYS = {"phase","airborne","support","hands","gaze"}
+_ACTOR_KEYS = {"phase","airborne","support","hands","gaze","action_stage"}
 _OFFSCREEN = {"offscreen:left":"画外左侧","offscreen:right":"画外右侧",
               "offscreen:up":"画外上方","offscreen:down":"画外下方"}
 _CAMERA = "camera:lens"
@@ -202,11 +203,11 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
     """Check only explicitly authored targets, phases, and support consistency."""
     present, policy = _policy(scene)
     if not present:
-        return []
+        return validate_action_stages(scene) if isinstance(scene, dict) else []
     if not isinstance(policy,dict):
         return [_issue("BLOCKING_INVALID_POLICY",_BASE,"动作关系须为包含 actors 和可选 objects 的对象。")]
     issues: list[dict[str,str]] = []
-    _extra(policy,{"objects","actors"},_BASE,issues)
+    _extra(policy,{"objects","actors","frame_action"},_BASE,issues)
     raw_objects = policy.get("objects",{})
     actors = policy.get("actors")
     if not isinstance(raw_objects,dict) or len(raw_objects) > 64:
@@ -253,6 +254,7 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
             _validate_hands(actor["hands"],f"{path}.hands",identity,objects,subjects,issues)
         if "gaze" in actor:
             _validate_gaze(actor["gaze"],f"{path}.gaze",identity,objects,subjects,fields,issues)
+    issues.extend(validate_action_stages(scene))
     return issues
 
 
@@ -279,6 +281,8 @@ def describe_blocking(scene: Any) -> list[str]:
         phase = actor.get("phase")
         if phase:
             clauses.append(_PHASES[phase])
+        if text := actor_stage_text(scene, identity, actor.get("action_stage")):
+            clauses.append(text)
         if actor.get("airborne") is True and phase != "airborne":
             clauses.append("身体腾空")
         if "support" in actor:

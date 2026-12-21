@@ -55,7 +55,8 @@ class VisualDiversityTests(unittest.TestCase):
                 self.assertEqual(code, 0, result)
                 actual = result["scene"]
                 active = {p for p, v in actual["fields"].items() if v["status"] == "specified"}
-                self.assertEqual(active, {"style", "aesthetics", "light", "palette"})
+                self.assertEqual(active, {"style", "aesthetics", "light", "palette"} |
+                                 ({"material", "texture"} if identity in {"graphic-high-chroma", "eastern-ink-space"} else set()))
                 self.assertEqual(choices[identity]["fixed_paths"], ["style", "aesthetics", "palette"])
                 self.assertNotIn("light", actual["coherence"]["fixed"])
 
@@ -110,7 +111,7 @@ class VisualDiversityTests(unittest.TestCase):
         self.assertEqual(code, 0, result)
         categories = {tag for x in result for tag in x["tags"]}
         self.assertTrue({"成年年龄", "体型", "发型", "发色", "服装", "公共空间", "户外", "工作", "具体行动"} <= categories)
-        self.assertEqual(len(result), 47)
+        self.assertEqual(len(result), 48)
 
     def test_back_and_detail_cannot_choose_eye_focus_or_camera_gaze_in_same_batch(self):
         catalog = load_asset_catalog()

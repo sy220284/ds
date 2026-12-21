@@ -43,6 +43,25 @@
 
 仅说「递出杯子」或仅要求杯子可见，不自动推断必须露手。左手与右手、不同主体分别处理。此护栏不会分析照片里的裁切、手部结构或握持真实性。
 
+### 胸上构图与长衣摆、脚部、关键道具
+
+`framing.value.shot` 可以明确选择 `chest_up`、`upper_body`、`胸上中近景` 或 `上半身裁切` 等。也识别完整景别短句和少量明确补语，例如「胸上中近景，关键动作和手保留」。普通「中近景」、宽画幅和广角镜头并不等于指定人体裁切。
+
+- **报错 `COHERENCE_CROP_VISIBILITY_CONFLICT`**：明确上半身裁切，又在 `framing.visible`、构图/场景/服装/姿态/动作/交互 `must_show` 或关键布局锚点明确要求长衣下摆、完整长衣长度、脚部、鞋子、脚接地点或脚和路缘的位置关系。可使用 `long_coat_hem`、`full_long_garment_length`、`feet`、`left_foot`、`right_foot`、`shoes`、`foot_ground_contact`、`curb_contact`，也可绑定主体，例如 `subjects.a.left_foot`。完整指令「落地衣摆必须入画」也属于明确要求。
+- **仅提醒 `COHERENCE_CROP_READABILITY_WARNING`**：长衣摆展开或脚下/路缘承担构图与动作信息，但没有声明必须入画；或者只要求 `garment_hem`、`full_garment_length`，衣物长短仍不明确。提醒不阻断提示词输出。
+- **同名道具冲突**：`must_show: ["map-fold"]` 与 `framing.excluded: ["map-fold"]` 矛盾；不因「胸上中近景」推定地图或背景路缘不可入画。支持确切短标识（如 `map-fold`、`object:map-fold`、`地图折痕`），不自动把「地图」与「地图折痕」视作同一项。对布局锚点原样同 ID 的保留/排除冲突继续使用 `FRAMING_LAYOUT_CONFLICT`；新增护栏支持明确 `keep: true` 或 `attention` 中的已命名身体细节锚点参与景别判断。
+
+例如以下 `fields` 片段会报错：
+
+```json
+{
+  "framing": {"status":"specified", "value":{"shot":"chest_up"}},
+  "subjects.a.clothing": {"status":"specified", "value":{"description":"灰色落地长外套", "must_show":["long_coat_hem"]}}
+}
+```
+
+两条比较样稿中，「人物偏右，左侧留出落地衣摆的展开空间，不做商品海报」和「路面斜线从画边指向人物脚下，地图轮廓压住一处纯色」在同一胸上景别下都只有提醒。前者可改为能看到衣摆的景别，或将重点改为领口、门襟和上身材质；后者可补脚与地面的取景，或将引导线改为可入画的手和地图。普通背景描述、引语和假设句不当作硬性要求。规则与词表见 `ds schema --json` → `coherence.composition_readability.lower_frame`。
+
 ## 2. 一次只改一个值的 A/B 导出
 
 仓库自带无真实身份、无外部素材的合成案例。全部操作离线：

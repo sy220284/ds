@@ -558,6 +558,10 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                     issues.append(_issue("INVALID_PRODUCTION", "production", "制作规格需要有效的 JSON。"))
                 else:
                     issues.extend(validate_production(checked_scene))
+            else:
+                from .action_stages import validate_action_stages
+
+                issues.extend(validate_action_stages(checked_scene))
             if delivery:
                 if "production" in checked_scene:
                     from .production import references_for_delivery
@@ -731,6 +735,8 @@ def _format_global_visual_modes(path: str, value: Any) -> str:
 
 def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
+    from .action_stages import field_stage_text, frame_stage_text, has_field_stage
+
     fields = scene["fields"]
     result: list[dict[str, str]] = []
     model_text: dict[str, str | None] = {}
@@ -749,7 +755,22 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         if path != "goal" and not _active(item):
             return
         value = scene["goal"] if path == "goal" else item["value"]
-        if path == "layout":
+        if path == "goal":
+            focus = frame_stage_text(scene)
+            text = _join_clauses([value, focus]) if focus else _format_value(value)
+        elif has_field_stage(path, value):
+            visible = {key: item for key, item in value.items() if key != "action_stage"}
+            description = visible.pop("description", None)
+            parts = [description] if isinstance(description, str) and description.strip() else []
+            if description is not None and not isinstance(description, str):
+                visible["description"] = description
+            if visible:
+                parts.append(_format_value(visible))
+            cue = field_stage_text(scene, path, value["action_stage"])
+            text = _join_clauses(parts + ([cue] if cue else []))
+            if not text:
+                return  # This exact phase is already projected by the active action row.
+        elif path == "layout":
             from .layout import format_layout
 
             text = format_layout(value)
