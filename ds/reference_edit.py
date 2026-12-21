@@ -62,6 +62,12 @@ def _issue(code: str, path: str, message: str, **extra: str) -> dict:
     return {"severity":"error", "code":code, "path":path, "message":message, **extra}
 
 
+def _required_stage_objects(value: Any) -> set[str]:
+    """Join an action's main prop and explicitly ID-bound detached part."""
+    stage = _map(value)
+    return {token for key in ("target", "part") if _text(token := stage.get(key)) and token.startswith("object:")}
+
+
 def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple[dict, set, set, set]:
     """Use the same explicit anchor retention as cropping and prompt layout.
 
@@ -69,6 +75,7 @@ def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple
     never stand in for the physical object. Invalid shapes belong to their
     source validators and must not make policy validation crash.
     """
+    from .action_stages import has_field_stage
     from .global_layout_controls import _bindings, _protected, _token_anchors
     from .spatial import spatial_anchor_ids
 
@@ -99,17 +106,11 @@ def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple
         target = _map(actor.get("support")).get("target")
         if _text(target):
             necessary.add(target)
-        stage = _map(actor.get("action_stage"))
-        if _text(stage.get("target")):
-            necessary.add(stage["target"])
-    stage = _map(blocking.get("frame_action"))
-    if _text(stage.get("target")):
-        necessary.add(stage["target"])
+        necessary.update(_required_stage_objects(actor.get("action_stage")))
+    necessary.update(_required_stage_objects(blocking.get("frame_action")))
     for path in fields:
-        if type(path) is str and path.rsplit(".", 1)[-1] in {"action", "pose"}:
-            stage = _map(_value(fields, path).get("action_stage"))
-            if _text(stage.get("target")):
-                necessary.add(stage["target"])
+        if type(path) is str and has_field_stage(path, value := _value(fields, path)):
+            necessary.update(_required_stage_objects(value["action_stage"]))
     return bindings, protected, excluded, necessary
 
 
