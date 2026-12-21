@@ -74,6 +74,11 @@ def _make_parser() -> argparse.ArgumentParser:
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
+    coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
+    scene_input(coordination)
+    manifest = sub("manifest", "List planned output slots or check supplied file metadata; does not open images.")
+    scene_input(manifest)
+    manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
 
     validate = sub("validate", "Validate scene syntax and coverage.")
     scene_input(validate)
@@ -98,7 +103,8 @@ def _make_parser() -> argparse.ArgumentParser:
 
     revise = sub("revise", "Apply targeted changes without losing untouched scene details.")
     scene_input(revise)
-    revise.add_argument("--changes", required=True, metavar="PATH", help="JSON values by field path")
+    revise.add_argument("--changes", metavar="PATH", help="JSON values by field path")
+    revise.add_argument("--production", metavar="PATH", help="replace explicitly named editable production sections")
     revise.add_argument("--unlock", action="append", default=[], metavar="FIELD",
                         help="allow one change to this locked field (repeatable)")
 
@@ -569,18 +575,26 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
     from .methods import render_method
     from .series import audit_series
     from .workflow import WorkflowError, revise_scene
+    from .production import apply_production_patch, production_series_audit
 
     beats = spec.get("beats")
     if set(spec) != {"beats"} or type(beats) is not list or not 1 <= len(beats) <= 32:
         raise _CommandError("invalid_series_beats", "expected an object with 1–32 beats")
+    base = _checked_scene(base, "series-plan base")
+    production = base.get("production", {})
+    count = production.get("delivery", {}).get("count") if isinstance(production, dict) else None
+    if count is not None and count != len(beats):
+        raise _CommandError("series_delivery_count_mismatch",
+                            "制作规格的独立图数须等于镜头数。",
+                            expected_count=count, actual_count=len(beats))
     indexes: set[str] = set()
     scenes, captions = [], []
     for index, beat in enumerate(beats, 1):
-        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes"}
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production"}
                 or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
                 or beat["id"] in indexes or type(beat.get("purpose")) is not str
                 or not beat["purpose"].strip() or len(beat["purpose"]) > 300
-                or not {"selections", "changes"}.intersection(beat)
+                or not {"selections", "changes", "production"}.intersection(beat)
                 or type(beat.get("selections", [])) is not list
                 or type(beat.get("changes", {})) is not dict):
             raise _CommandError("invalid_series_beat", "beat needs a unique id, purpose, and selections or changes",
@@ -640,6 +654,11 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
                 work["fields"][path] = revised["fields"][path]
         else:
             work = revised
+        if "production" in beat:
+            try:
+                work = apply_production_patch(work, beat["production"], beat=True)
+            except WorkflowError as exc:
+                raise _CommandError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
         compiled = compile_scene(work, delivery=delivery)
         if not compiled["ok"]:
             error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
@@ -652,6 +671,13 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
         failure = _CommandError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
         failure.data["audit"] = audit
         raise failure
+    production_audit = production_series_audit(scenes, baseline=base)
+    if production_audit is not None:
+        if not production_audit["ok"]:
+            failure = _CommandError("series_production_conflict", "制作规格的跨镜检查失败，未输出任何镜头。")
+            failure.data["production"] = production_audit
+            raise failure
+        audit["production"] = production_audit
     return {"scenes": scenes, "shots": captions, "audit": audit}
 
 
@@ -722,7 +748,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             # Recompute from scenes only; never trust a saved report or caption.
             series = series["scenes"]
         baseline = _checked_scene(_read_object(ns.baseline), "audit baseline") if ns.baseline else None
-        return audit_series(series, baseline=baseline)
+        result = audit_series(series, baseline=baseline)
+        if result.get("ok"):
+            from .production import production_series_audit
+            report = production_series_audit(series, baseline)
+            if report is not None:
+                result["production"] = report
+                result["ok"] = result["ok"] and report["ok"]
+            if baseline is not None:
+                result["ok"] = result["ok"] and result["continuity"]["ok"]
+        return result
     if command == "method":
         return _method_command(ns)
     if command in {"search", "show"}:
@@ -763,6 +798,19 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .compiler import scene_schema
 
         return scene_schema()
+
+    if command == "coordination":
+        from .production import coordination_report
+
+        return coordination_report(_read_object(ns.scene))
+
+    if command == "manifest":
+        from .delivery_contract import audit_delivery, expected_manifest
+
+        if ns.observed:
+            scene, observed = _read_pair(ns.scene, ns.observed)
+            return audit_delivery(_checked_scene(scene, "manifest"), observed)
+        return expected_manifest(_checked_scene(_read_object(ns.scene), "manifest"))
 
     if command == "directions":
         from .directions import list_directions
@@ -805,10 +853,19 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                         validator=lambda candidate: validate_scene(candidate, strict=False))
 
     if command == "revise":
-        scene, changes = _read_pair(ns.scene, ns.changes)
+        from .production import apply_production_patch
         from .workflow import revise_scene
 
-        return _checked_scene(revise_scene(scene, changes, unlock=ns.unlock), command)
+        if not (ns.changes or ns.production):
+            raise _CommandError("missing_changes", "请提供 --changes 或 --production。")
+        if [ns.scene, ns.changes, ns.production].count("-") > 1:
+            raise _CommandError("ambiguous_stdin", "修订输入至多一项可从 stdin 读取。")
+        scene = _read_object(ns.scene)
+        if ns.changes or ns.unlock:
+            scene = revise_scene(scene, _read_object(ns.changes) if ns.changes else {}, unlock=ns.unlock)
+        if ns.production:
+            scene = apply_production_patch(scene, _read_object(ns.production))
+        return _checked_scene(scene, command)
 
     if command == "diff":
         before, after = _read_pair(ns.before, ns.after)
@@ -837,7 +894,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         ns = _make_parser().parse_args(args)
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
-        failure = ns.command in {"compile", "validate", "audit-series"} and not result.get("ok")
+        failure = ns.command in {"compile", "validate", "audit-series", "coordination"} and not result.get("ok")
+        if ns.command == "manifest" and ns.observed:
+            failure = not result.get("ok")
+        if ns.command == "audit-series" and "production" in result:
+            failure = failure or not result["production"].get("ok")
         if ns.command == "audit-series" and ns.baseline is not None:
             failure = failure or not result.get("continuity", {}).get("ok")
         if plain_compile and not failure:

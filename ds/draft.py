@@ -11,7 +11,7 @@ from .compiler import scene_schema, validate_scene
 
 __all__ = ["DraftError", "build_draft"]
 
-_BRIEF_KEYS = {"schema_version", "profile", "goal", "subjects", "fields", "prepare", "refs", "coherence"}
+_BRIEF_KEYS = {"schema_version", "profile", "goal", "subjects", "fields", "prepare", "refs", "coherence", "production"}
 _PRIORITY = {
     key: index for index, key in enumerate((
         "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
@@ -114,6 +114,8 @@ def build_draft(
         if "coherence" not in schema["top_level_keys"]:
             raise DraftError("draft_unsupported_coherence", "当前编译器不识别 coherence。", "coherence")
         scene["coherence"] = deepcopy(brief["coherence"])
+    if "production" in brief:
+        scene["production"] = deepcopy(brief["production"])
 
     subject_pattern = re.compile(schema["subject_path_pattern"])
     alias_pattern = re.compile(schema["single_subject_alias_pattern"])

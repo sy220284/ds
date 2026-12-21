@@ -14,7 +14,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _STATUSES = (*_ACTIVE, "unknown", "not_applicable")
 _PROFILES = ("portrait", "scene", "product")
 _REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
-_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence")
+_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence", "production")
 _REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other",
               "body", "hair", "expression", "scene", "camera", "edit_base")
 _ENTRY_KEYS = ("value", "status", "source", "locked")
@@ -136,6 +136,7 @@ _KEY_LABELS = {
 def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
     from .coherence import coherence_schema
+    from .production import production_schema
 
     return {
         "schema_version": 1,
@@ -151,6 +152,7 @@ def scene_schema() -> dict[str, Any]:
             "dereferenced": False,
         },
         "coherence": {**coherence_schema(), "prompt": False},
+        "production": production_schema(),
         "delivery": {
             "strict": True,
             "requires_explicit_product_identity": True,
@@ -467,6 +469,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
     requirements: dict = {}
     shape_ok = False
     refs = None
+    production = None
 
     if type(scene) is not dict:
         issues.append(_issue("INVALID_SCENE", "$", "场景规格须为 JSON 对象。"))
@@ -540,8 +543,23 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             if "coherence" in scene and scene["coherence"] is None:
                 issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
             issues.extend(validate_coherence(fields, scene.get("coherence")))
+            checked_scene = {"profile": profile, "fields": fields, "refs": refs or []}
+            if "production" in scene:
+                from .production import validate_production
+
+                try:
+                    production = _clone_json(scene["production"])
+                    checked_scene["production"] = production
+                except ValueError:
+                    issues.append(_issue("INVALID_PRODUCTION", "production", "制作规格需要有效的 JSON。"))
+                else:
+                    issues.extend(validate_production(checked_scene))
             if delivery:
-                issues.extend(validate_readiness({"profile": profile, "fields": fields, "refs": refs or []}))
+                if "production" in checked_scene:
+                    from .production import references_for_delivery
+
+                    checked_scene["refs"] = references_for_delivery(checked_scene)
+                issues.extend(validate_readiness(checked_scene))
             else:
                 issues.extend(validate_spatial_contract(fields))
 
@@ -586,6 +604,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             normalized_scene["coherence"] = _clone_json(scene["coherence"])
         except ValueError:
             normalized_scene = None
+    if normalized_scene is not None and "production" in scene and production is not None:
+        normalized_scene["production"] = production
     return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage}, normalized_scene
 
 
@@ -972,16 +992,44 @@ def _prompt_blocks(
     return blocks
 
 
+_PRODUCTION_BLOCKS = {
+    "visual_scene": ("镜头状态",),
+    "subjects": ("人物设定", "动作与接触"),
+    "visual_details": ("环境与造型",),
+    "camera": ("成像意图",),
+    "constraints": ("输出要求",),
+}
+
+
+def _assembled_prompt(blocks: list[dict], production_text: dict[str, list[str]]) -> str | None:
+    if not blocks:
+        return None
+    ordered = {block["id"]: f"{block['label']}：{block['text']}" for block in blocks}
+    lines = []
+    for block in _BLOCK_LABELS:
+        if block in ordered:
+            lines.append(ordered[block])
+        for title in _PRODUCTION_BLOCKS.get(block, ()):
+            if production_text.get(title):
+                lines.append(f"{title}：{'；'.join(production_text[title])}")
+    return "\n".join(lines)
+
+
 def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) -> dict[str, Any]:
     """Compile visual-first Chinese prose without discarding active fields."""
     result, normalized_scene = _assess(scene, strict or delivery, delivery)
     sections, blocks = [], []
+    production_text = {}
     if result["ok"] and normalized_scene is not None:
         sections, model_text = _sections(normalized_scene)
         blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"])
+        if "production" in normalized_scene:
+            from .production import describe_production
+
+            production_text = describe_production(normalized_scene)
     return {
         **result,
-        "prompt": "\n".join(f"{block['label']}：{block['text']}" for block in blocks) if blocks else None,
+        "prompt": _assembled_prompt(blocks, production_text),
         "sections": sections,
         "prompt_blocks": blocks,
         "scene": normalized_scene,
