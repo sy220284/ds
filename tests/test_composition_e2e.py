@@ -64,10 +64,18 @@ class CompositionE2ETests(unittest.TestCase):
             [block["id"] for block in result["prompt_blocks"]],
             ["visual_scene", "subjects", "visual_details", "camera", "constraints"],
         )
+        # Canonical trace blocks stay compatible, even though the default
+        # model-facing prompt now splits several of those coarse groups.
+        legacy = self.ok("compile", PORTRAIT, "--prompt-style", "legacy")
+        self.assertEqual(legacy["prompt_blocks"], result["prompt_blocks"])
         for block in result["prompt_blocks"]:
             with self.subTest(block=block["id"]):
-                self.assertIn(block["label"], result["prompt"])
+                self.assertIn(block["label"], legacy["prompt"])
                 self.assertTrue(block["text"].strip())
+        headers = [line.partition("：")[0] for line in result["prompt"].splitlines()]
+        self.assertEqual(headers[0], "视觉焦点")
+        for header in ("场景", "构图", "光线", "配色", "材质", "纹理", "排除项", "连续性与锁定"):
+            self.assertIn(header, headers)
         self.assertEqual(
             Counter(path for block in result["prompt_blocks"] for path in block["paths"]),
             Counter(section["path"] for section in result["sections"]),

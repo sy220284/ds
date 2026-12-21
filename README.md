@@ -86,6 +86,10 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 可分别配置实际焦距、感光面、对焦距离与相机三轴朝向，并给主光、补光、轮廓光分别指定目标与灯位。详见 [光学与多灯](docs/光学与多灯.md) 和 [维度审计](docs/维度审计.md)。
 
+## 送进生图模型前
+
+`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --prompt-style compact` 可得突出首读焦点的短版，模型参数、保持项和交付规格仍保留。
+
 ## 回归和边界
 
 ```sh

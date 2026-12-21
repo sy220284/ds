@@ -87,9 +87,17 @@ def _make_parser() -> argparse.ArgumentParser:
     validate.add_argument("--strict", action="store_true", help="require complete applicable scene fields")
     validate.add_argument("--delivery", action="store_true", help="require delivery-ready content and coherent declared references")
 
+    preflight = sub("preflight", "Compare planned image size with an offline renderer capability record.")
+    scene_input(preflight)
+    preflight.add_argument("--backend", required=True, metavar="JSON",
+                           help="declared or observed renderer sizes, without calling it")
+
     compile_ = sub("compile", "Compile a complete scene into a prompt.")
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
+    compile_.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
+                          help="layered full prompt, shorter layered prompt, or legacy grouping")
+    compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
                           help="reject a prompt over N Unicode characters; never truncate it")
 
@@ -138,6 +146,10 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(series_plan)
     series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array")
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
+    series_plan.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
+                             help="layered full, layered compact, or legacy for every shot")
+    series_plan.add_argument("--backend", metavar="JSON",
+                             help="refuse all prompts if any shot fails renderer preflight")
     sub("schema", "Print machine-readable scene schema information.")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
@@ -572,7 +584,37 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
-def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False) -> dict[str, Any]:
+def _prepare_render_prompt(compiled: dict[str, Any], prompt_style: str,
+                           backend: dict[str, Any] | None, *, beat_index: int | None = None) -> dict[str, Any]:
+    if not compiled.get("ok"):
+        return compiled
+    preflight = None
+    if backend is not None:
+        from .render_preflight import preflight_render
+
+        preflight = preflight_render(compiled["scene"], backend)
+        if not preflight["ok"]:
+            position = {} if beat_index is None else {"beat_index": beat_index}
+            error = _CommandError("render_preflight_blocked", "预检未确认原生尺寸，不输出可直接投送的提示词。",
+                                  **position)
+            error.data["preflight"] = preflight
+            raise error
+    if isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
+        if prompt_style == "compact":
+            from .compact_prompt import compact_prompt
+
+            compiled = compact_prompt(compiled)
+        elif prompt_style == "full":
+            from .compact_prompt import layered_prompt
+
+            compiled = layered_prompt(compiled)
+    if preflight is not None:
+        compiled["render_preflight"] = preflight
+    return compiled
+
+
+def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,
+                 prompt_style: str = "full", backend: dict[str, Any] | None = None) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
     from .series import audit_series
@@ -666,8 +708,14 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
             error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
             error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
             raise error
+        compiled = _prepare_render_prompt(compiled, prompt_style, backend, beat_index=index)
         scenes.append(work)
-        captions.append({"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]})
+        shot = {"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]}
+        if "render_preflight" in compiled:
+            shot["render_preflight"] = compiled["render_preflight"]
+        if "prompt_style" in compiled:
+            shot["prompt_style"] = compiled["prompt_style"]
+        captions.append(shot)
     audit = audit_series(scenes, baseline=base)
     if not audit.get("ok") or not audit["continuity"]["ok"]:
         failure = _CommandError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
@@ -723,7 +771,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
         return {"rig": value, "visual": format_light_visual(value), "settings": format_light_settings(value)}
     if command == "series-plan":
-        return _series_plan(*_read_pair(ns.scene, ns.beats), delivery=ns.delivery)
+        if [ns.scene, ns.beats, ns.backend].count("-") > 1:
+            raise _CommandError("ambiguous_stdin", "场景、镜头计划和生成端规格至多一项可从 stdin 读取。")
+        return _series_plan(*_read_pair(ns.scene, ns.beats), delivery=ns.delivery, prompt_style=ns.prompt_style,
+                            backend=_read_object(ns.backend) if ns.backend else None)
     if command == "layout-map":
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
         entry = scene["fields"].get("layout", {})
@@ -806,6 +857,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return coordination_report(_read_object(ns.scene))
 
+    if command == "preflight":
+        from .render_preflight import preflight_render
+
+        return preflight_render(*_read_pair(ns.scene, ns.backend))
+
     if command == "resolutions":
         from .delivery_contract import resolution_presets
 
@@ -834,6 +890,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return result["scene"] if ns.scene_only else result
 
     if command in {"validate", "compile"}:
+        if command == "compile" and ns.scene == ns.backend == "-":
+            raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
         scene = _read_object(ns.scene)
         if command == "validate":
             from .compiler import validate_scene
@@ -844,6 +902,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         result = (compile_scene(scene, delivery=True) if ns.delivery
                   else compile_scene(scene, strict=True))
+        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None)
         if result.get("ok") and ns.max_chars is not None:
             actual = len(result["prompt"])
             if actual > ns.max_chars:
@@ -901,7 +960,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ns = _make_parser().parse_args(args)
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
-        failure = ns.command in {"compile", "validate", "audit-series", "coordination"} and not result.get("ok")
+        failure = ns.command in {"compile", "validate", "audit-series", "coordination", "preflight"} and not result.get("ok")
         if ns.command == "manifest" and ns.observed:
             failure = not result.get("ok")
         if ns.command == "audit-series" and "production" in result:
