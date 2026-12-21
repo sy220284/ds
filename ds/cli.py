@@ -76,6 +76,8 @@ def _make_parser() -> argparse.ArgumentParser:
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
+    resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
+    resolutions.add_argument("--ratio", required=True, help="width:height, for example 9:16")
     manifest = sub("manifest", "List planned output slots or check supplied file metadata; does not open images.")
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
@@ -803,6 +805,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .production import coordination_report
 
         return coordination_report(_read_object(ns.scene))
+
+    if command == "resolutions":
+        from .delivery_contract import resolution_presets
+
+        return resolution_presets(ns.ratio)
 
     if command == "manifest":
         from .delivery_contract import audit_delivery, expected_manifest

@@ -3,16 +3,23 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from math import gcd
 import re
 from typing import Any
 
 __all__ = [
     "DeliveryError", "audit_delivery", "delivery_schema", "describe_delivery",
-    "expected_manifest", "validate_delivery_manifest",
+    "expected_manifest", "resolution_presets", "validate_delivery_manifest",
 ]
 
 _PATH = "production.delivery"
-_KEYS = {"count", "independent", "width_px", "height_px", "format", "alpha", "text", "quality"}
+_KEYS = {
+    "count", "independent", "width_px", "height_px", "format", "alpha", "text",
+    "quality", "resolution_preset",
+}
+_PRESETS = {"2k": 2048, "4k": 3840, "8k": 7680}
+_PRESET_PATH = f"{_PATH}.resolution_preset"
+_MAX_PRESET_OVERSHOOT_PERCENT = 5
 _FORMATS = ("png", "jpeg", "webp")
 _QUALITIES = ("standard", "high", "maximum")
 _TEXT_MODES = ("none", "exact", "unspecified")
@@ -76,6 +83,14 @@ def delivery_schema() -> dict[str, Any]:
         "format": list(_FORMATS), "alpha": {"type": "boolean", "jpeg_allows_alpha": False},
         "text": {"mode": list(_TEXT_MODES), "content_required_only_for": "exact", "max_chars": _MAX_TEXT},
         "quality": list(_QUALITIES),
+        "resolution_preset": {
+            "choices": list(_PRESETS), "case_insensitive": True,
+            "target_long_edge_px": dict(_PRESETS),
+            "active_aspect_required": True,
+            "rounding": "smallest exact aspect-ratio dimensions at or above target long edge",
+            "maximum_overshoot_percent": _MAX_PRESET_OVERSHOOT_PERCENT,
+            "explicit_dimensions": "optional pair must match the calculated dimensions",
+        },
         "aspect_rule": "declared dimensions must match active SceneSpec aspect_ratio exactly",
         "audit_scope": "provided_metadata_only",
     }
@@ -96,6 +111,91 @@ def _delivery(scene: Any) -> tuple[Any, list[dict[str, str]]]:
     return production["delivery"], []
 
 
+def _reduced_aspect(value: Any) -> tuple[int, int] | None:
+    match = _ASPECT.fullmatch(value) if type(value) is str else None
+    if not match:
+        return None
+    width, height = int(match[1]), int(match[2])
+    divisor = gcd(width, height)
+    return width // divisor, height // divisor
+
+
+def _preset_pixels(ratio: tuple[int, int], preset: str) -> tuple[int, int]:
+    target = _PRESETS[preset]
+    long_unit = max(ratio)
+    multiple = (target + long_unit - 1) // long_unit
+    width, height = ratio[0] * multiple, ratio[1] * multiple
+    long_edge = max(width, height)
+    if (long_edge > _MAX_DIMENSION
+            or long_edge * 100 > target * (100 + _MAX_PRESET_OVERSHOOT_PERCENT)):
+        limit = (f"超过 {_MAX_DIMENSION} 像素上限" if long_edge > _MAX_DIMENSION
+                 else f"比目标长边大逾 {_MAX_PRESET_OVERSHOOT_PERCENT}%")
+        raise DeliveryError(
+            "DELIVERY_PRESET_LIMIT",
+            f"按精确画幅推算为 {width}×{height}，{limit}；"
+            "请移除预设并手动填写与画幅一致的宽高，必要时调整画幅。",
+            _PRESET_PATH,
+            details={"width_px": width, "height_px": height, "target_long_edge_px": target},
+        )
+    return width, height
+
+
+def resolution_presets(aspect_ratio: str) -> list[dict[str, Any]]:
+    """Preview three planned sizes in tier order, with no image inspection."""
+    ratio = _reduced_aspect(aspect_ratio)
+    if ratio is None:
+        raise DeliveryError("invalid_aspect_ratio", "画幅须为两个正整数，例如 9:16。", "fields.aspect_ratio.value")
+    rows = []
+    for preset, target in _PRESETS.items():
+        row: dict[str, Any] = {"resolution_preset": preset, "target_long_edge_px": target}
+        try:
+            width, height = _preset_pixels(ratio, preset)
+        except DeliveryError as error:
+            row.update(available=False, width_px=None, height_px=None, long_edge_px=None,
+                       error={"code": error.code, "message": str(error)})
+        else:
+            row.update(available=True, width_px=width, height_px=height, long_edge_px=max(width, height))
+        rows.append(row)
+    return rows
+
+
+def _active_aspect(scene: dict) -> tuple[int, int] | None:
+    fields = scene.get("fields")
+    ratio = fields.get("aspect_ratio") if type(fields) is dict else None
+    if type(ratio) is dict and ratio.get("status") in _ACTIVE:
+        return _reduced_aspect(ratio.get("value"))
+    return None
+
+
+def _preset_size(scene: dict, spec: dict) -> tuple[str, int, int] | None:
+    if "resolution_preset" not in spec:
+        return None
+    value = spec["resolution_preset"]
+    preset = value.lower() if type(value) is str else ""
+    if preset not in _PRESETS:
+        raise DeliveryError("DELIVERY_RESOLUTION_PRESET", "分辨率预设须为 2K、4K 或 8K。", _PRESET_PATH)
+    ratio = _active_aspect(scene)
+    if ratio is None:
+        raise DeliveryError(
+            "DELIVERY_PRESET_ASPECT_REQUIRED",
+            "先填写有效的 aspect_ratio，才能按画幅推算预设尺寸；"
+            "如不使用预设，可移除它并手动填写像素宽高。",
+            _PRESET_PATH,
+        )
+    width, height = _preset_pixels(ratio, preset)
+    return preset, width, height
+
+
+def _effective(scene: dict, spec: dict | None) -> dict | None:
+    if spec is None:
+        return None
+    values = _preset_size(scene, spec)
+    if values is None:
+        return spec
+    preset, width, height = values
+    return {**spec, "resolution_preset": preset, "width_px": width, "height_px": height}
+
+
 def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
     """Check only explicitly declared delivery settings and geometric agreement."""
     spec, issues = _delivery(scene)
@@ -106,18 +206,26 @@ def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
         issues.append(_issue("DELIVERY_COUNT", f"{_PATH}.count", f"成品数量须为 1 至 {_MAX_COUNT} 的整数。"))
     if type(spec.get("independent")) is not bool:
         issues.append(_issue("DELIVERY_INDEPENDENT", f"{_PATH}.independent", "独立画面要求须明确写 true 或 false。"))
+    derived = None
+    try:
+        derived = _preset_size(scene, spec)
+    except DeliveryError as error:
+        issues.append(_issue(error.code, error.path, str(error)))
     if "width_px" in spec or "height_px" in spec:
         dimensions = spec.get("width_px"), spec.get("height_px")
         if not all(_int(axis, _MAX_DIMENSION) for axis in dimensions):
             issues.append(_issue("DELIVERY_SIZE", _PATH, f"像素宽高须同时提供，均为 1 至 {_MAX_DIMENSION} 的整数。"))
-        else:
-            fields = scene.get("fields")
-            ratio = fields.get("aspect_ratio") if type(fields) is dict else None
-            if type(ratio) is dict and ratio.get("status") in _ACTIVE:
-                content = ratio.get("value")
-                match = _ASPECT.fullmatch(content) if type(content) is str else None
-                if match and dimensions[0] * int(match[2]) != dimensions[1] * int(match[1]):
-                    issues.append(_issue("DELIVERY_ASPECT_RATIO", _PATH, "像素宽高与已声明画幅不一致；请统一宽高和 aspect_ratio。"))
+        elif derived:
+            if dimensions != derived[1:]:
+                issues.append(_issue(
+                    "DELIVERY_PRESET_SIZE_MISMATCH", _PATH,
+                    f"指定预设与画幅推算为 {derived[1]}×{derived[2]}；"
+                    "请移除手填宽高以采用预设，或移除预设以使用自定尺寸。",
+                ))
+        elif "resolution_preset" not in spec:
+            ratio = _active_aspect(scene)
+            if ratio and dimensions[0] * ratio[1] != dimensions[1] * ratio[0]:
+                issues.append(_issue("DELIVERY_ASPECT_RATIO", _PATH, "像素宽高与已声明画幅不一致；请统一宽高和 aspect_ratio。"))
     if "format" in spec and not _choice(spec["format"], _FORMATS):
         issues.append(_issue("DELIVERY_FORMAT", f"{_PATH}.format", "成品格式仅支持 png、jpeg、webp。"))
     if "alpha" in spec and type(spec["alpha"]) is not bool:
@@ -145,7 +253,7 @@ def _checked(scene: Any) -> dict | None:
     if issues:
         raise DeliveryError("invalid_delivery_contract", "交付规格含有互相冲突或无效的设置。",
                             _PATH, details={"issues": issues})
-    return _delivery(scene)[0]
+    return _effective(scene, _delivery(scene)[0])
 
 
 def describe_delivery(scene: Any) -> list[str]:
@@ -237,6 +345,8 @@ def audit_delivery(scene: Any, observed: Any) -> dict[str, Any]:
     """Compare user-supplied image metadata, never inspect files or infer images."""
     spec, _ = _delivery(scene)
     plan_issues = validate_delivery_manifest(scene)
+    if not plan_issues:
+        spec = _effective(scene, spec)
     report = {
         "ok": False, "scope": "provided_metadata_only", "observed_count": None,
         "expected": _manifest(spec) if not plan_issues else None,
