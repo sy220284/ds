@@ -9,7 +9,7 @@ from typing import Any
 
 __all__ = [
     "split_scene_controls", "validate_global_scene", "format_global_scene",
-    "global_scene_controls_schema", "optical_estimate_blockers",
+    "global_scene_controls_schema", "optical_estimate_blockers", "story_cue_anchor_ids",
 ]
 
 _ACTIVE = {"specified", "inherited", "variable"}
@@ -340,6 +340,17 @@ def _light_relation_conflicts(relation: Any, source: dict) -> bool:
     return not low <= abs(azimuth) <= high
 
 
+def story_cue_anchor_ids(fields: Any) -> set[str]:
+    """Identify active well-formed story cues that must survive framing."""
+    value = _field_value(fields,"scene") if type(fields) is dict else None
+    controls = value.get("controls") if type(value) is dict else None
+    rows = controls.get("story_relations") if type(controls) is dict else None
+    if type(rows) is not list or not 1 <= len(rows) <= _MAX_ROWS:
+        return set()
+    shape = _SHAPES["scene"]["story_relations"]
+    return {row["cue_anchor"] for row in rows if not _record_issues("story_relations",row,shape,"")}
+
+
 def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> list[dict]:
     """Validate active opt-in envelopes only; honor the compiler's declared subject set."""
     if type(fields) is not dict:
@@ -368,18 +379,22 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     stories = controls.get("story_relations") if type(controls) is dict else None
     layout = _field_value(fields,"layout")
     anchor_rows = layout.get("anchors") if type(layout) is dict else None
-    anchors = {row.get("id") for row in anchor_rows if type(row) is dict and type(row.get("id")) is str} if type(anchor_rows) is list else set()
-    framing = _field_value(fields,"framing")
-    excluded = framing.get("excluded") if type(framing) is dict else None
-    excluded = {x for x in excluded if type(x) is str} if type(excluded) is list else set()
     if type(stories) is list:
+        # The scene and layout validators share exact binding semantics, including
+        # the distinction between a direct object and its reflection.
+        from .global_layout_controls import _bindings, _framing_anchors
+
+        anchors = {row["id"]:row for row in anchor_rows if type(row) is dict and type(row.get("id")) is str} if type(anchor_rows) is list else {}
+        layout_controls = layout.get("controls") if type(layout) is dict else None
+        bindings = _bindings(anchors,layout_controls if type(layout_controls) is dict else {})
+        _, excluded = _framing_anchors(fields,anchors,bindings)
         for index,row in enumerate(stories):
             if type(row) is not dict or type(row.get("cue_anchor")) is not str:
                 continue
             at = f"fields.scene.value.controls.story_relations.{index}.cue_anchor"
             if row["cue_anchor"] not in anchors:
                 issues.append(_issue("SCENE_CONTROL_UNKNOWN_STORY_ANCHOR",at,"叙事线索须绑定同帧已声明的布局锚点。"))
-            if row["cue_anchor"] in excluded or "anchor:"+row["cue_anchor"] in excluded:
+            if row["cue_anchor"] in excluded:
                 issues.append(_issue("SCENE_CONTROL_HIDDEN_STORY_CUE",at,"叙事线索不能同时要求排除在画外。"))
     return issues
 

@@ -51,6 +51,33 @@ class StaticStoryRelationsTests(unittest.TestCase):
     def test_explicitly_excluded_story_cue_fails(self):
         data=fields(relation()); data['framing']=field({'excluded':['anchor:gate']})
         self.assertTrue(any(i['code']=='SCENE_CONTROL_HIDDEN_STORY_CUE' for i in validate_global_scene(data)))
+    def test_story_cue_resolves_exact_typed_framing_bindings(self):
+        for binding,exclude,conflict in (
+            ('object:clock','object:clock',True),
+            ('subject:a','subject:a',True),
+            ('reflection:object:clock','reflection:object:clock',True),
+            ('reflection:object:clock','object:clock',False),
+        ):
+            with self.subTest(binding=binding,exclude=exclude):
+                data=fields(relation())
+                data['layout']['value']['controls']={'bindings':{'gate':binding}}
+                data['framing']=field({'excluded':[exclude]})
+                self.assertEqual([i['code'] for i in validate_global_scene(data)],
+                                 ['SCENE_CONTROL_HIDDEN_STORY_CUE'] if conflict else [])
+        data=fields(relation())
+        data['layout']['value']['anchors'][0]['subject']='a'
+        data['framing']=field({'excluded':['subject:a']})
+        self.assertIn('SCENE_CONTROL_HIDDEN_STORY_CUE',[i['code'] for i in validate_global_scene(data)])
+
+    def test_protected_story_anchor_api_respects_opt_in_and_malformed_rows(self):
+        from ds.global_scene_controls import story_cue_anchor_ids
+        data=fields(relation())
+        self.assertEqual(story_cue_anchor_ids(data),{'gate'})
+        data['scene']['value']['controls']['story_relations'].append({'cue_anchor':'invalid'})
+        self.assertEqual(story_cue_anchor_ids(data),{'gate'})
+        data['scene']['status']='not_applicable'
+        self.assertEqual(story_cue_anchor_ids(data),set())
+
     def test_compiler_uses_anchor_label_and_preserves_scene(self):
         scene=json.loads((ROOT/'examples/07-layout.json').read_text())
         row=relation(); row['cue_anchor']='side-sign'
