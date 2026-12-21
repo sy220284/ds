@@ -997,8 +997,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 "safe": authored.get("safe", {}), "reserved": authored.get("reserved", []),
                 "relations": authored.get("relations", []), "attention": authored.get("attention", [])}
         if "controls" in authored:
-            from .global_layout_controls import global_layout_report
+            from .global_layout_controls import global_layout_report, layout_for_global_prompt
 
+            # Export the same frame that the compiler describes, not off-frame
+            # working anchors or unprotected source coordinates as controls.
+            projected = layout_for_global_prompt(scene)
+            kept_ids = {item["id"] for item in projected["anchors"]}
+            result["excluded_region_ids"] = sorted(item["id"] for item in authored["anchors"]
+                                                  if item["id"] not in kept_ids)
+            result["regions"] = [{**item, "keep": item.get("keep", True)} for item in projected["anchors"]]
             result["authored_controls"] = global_layout_report(scene)
         return result
     if command == "audit-series":
