@@ -522,24 +522,6 @@ def _checked_scene(scene: Any, code: str) -> None:
                          "scene", issues=checked["issues"])
 
 
-def _protected_owner(scene: dict, path: str) -> str | None:
-    owner = appearance_lock_owner(scene, path)
-    if owner is not None:
-        return owner
-    # A broad value cannot be proved to preserve one expressly fixed feature.
-    axis = path.rsplit(".", 1)[-1]
-    if axis not in ("appearance", "hair") or _scope([path]) is None:
-        return None
-    actor = next(iter(_scope([path])))
-    cast = _obj(_obj(_obj(scene.get("production")).get("cast")).get(actor))
-    known = ("face", "body", "marks") if axis == "appearance" else ("hair",)
-    fixed, approved = cast.get("fixed", []), cast.get("approved_changes")
-    for detail in known:
-        if detail in fixed or (type(approved) is list and detail in cast and detail not in approved):
-            return f"production.cast.{actor}.{detail}"
-    return None
-
-
 def _preserve_structured_look(scene: dict, path: str, value: Any) -> None:
     look = _obj(_obj(scene.get("production")).get("look"))
     if path in {"time_of_day", "weather"}:
@@ -689,7 +671,7 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
                 raise AssetError("asset_conflict", "同批选择不能重复写同一个字段。", path,
                                  existing=all_writes[path][0], requested=entry["id"])
             old = _obj(fields.get(path))
-            owner = _protected_owner(scene, path)
+            owner = appearance_lock_owner(scene, path)
             if owner or old.get("locked") is True:
                 raise AssetError("asset_locked_field", "该字段受锁定保护。", path, owner=owner or path)
             if old.get("status") == "not_applicable":

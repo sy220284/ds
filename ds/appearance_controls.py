@@ -43,6 +43,10 @@ _UMBRELLA = {
     "skin_detail": "appearance", "hair_style": "hair", "hair_color": "hair",
 }
 _CAST_AXIS = {
+    # Broad authored text cannot isolate a single protected identity feature.
+    # Transient expression, physiology and surface finish are independent.
+    "appearance": ("face", "body", "marks"),
+    "hair": ("hair",),
     **dict.fromkeys(_FACIAL_STRUCTURE, ("face",)),
     "iris_color": ("face",),
     "skin_tone": ("face", "body"),
