@@ -1,0 +1,437 @@
+[
+  {
+    "id": "ds-singleframe-edge-counterweight",
+    "name": "边缘锚点与对侧配重",
+    "category": "23",
+    "target": "edge_treatment",
+    "params": {
+      "edge": {
+        "type": "enum",
+        "default": "左边缘",
+        "label": "主重量靠近的画边",
+        "choices": [
+          "左边缘",
+          "右边缘",
+          "上边缘",
+          "下边缘"
+        ]
+      },
+      "mass": {
+        "type": "string",
+        "default": "递伞者的深色上半身",
+        "label": "既有主重量"
+      },
+      "counter": {
+        "type": "string",
+        "default": "对侧接伞者的明亮脸部",
+        "label": "既有对侧砝码"
+      },
+      "margin_pct": {
+        "type": "integer",
+        "default": 6,
+        "label": "重要轮廓距所选画边的最小留量",
+        "unit": "%",
+        "min": 2,
+        "max": 20
+      },
+      "emphasis": {
+        "type": "enum",
+        "default": "明度差",
+        "label": "对侧小砝码的显著性来源",
+        "choices": [
+          "明度差",
+          "冷暖差",
+          "清晰轮廓"
+        ]
+      }
+    },
+    "template": "让{mass}靠近{edge}形成不对称主重量，关键脸、手等必须保留的轮廓距该边至少留画面对应尺寸的{margin_pct}%；用{counter}在对侧以{emphasis}回应，保留主重量较大的面积，不把两边拉成镜像均分。",
+    "checks": [
+      "检查{mass}与{counter}是否是画内已声明对象，未新添陪衬人物。",
+      "缩图后边缘重量不过度牵走主焦点，所选{edge}留量与明确裁切要求协调。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-paired-negative-space",
+    "name": "双侧负形与呼吸通道",
+    "category": "23",
+    "target": "density_balance",
+    "params": {
+      "left_shape": {
+        "type": "string",
+        "default": "左侧伞沿与接伞者手臂之间的空隙",
+        "label": "左侧负形边界"
+      },
+      "right_shape": {
+        "type": "string",
+        "default": "右侧递伞者腰侧与棚柱之间的空隙",
+        "label": "右侧负形边界"
+      },
+      "channel": {
+        "type": "string",
+        "default": "两人交接伞柄周围的开放空隙",
+        "label": "两侧空隙连接的呼吸通道"
+      },
+      "relation": {
+        "type": "enum",
+        "default": "左侧窄、右侧宽",
+        "label": "负形宽窄节奏",
+        "choices": [
+          "左侧窄、右侧宽",
+          "左侧宽、右侧窄",
+          "上部窄、下部宽"
+        ]
+      },
+      "gap_pct": {
+        "type": "integer",
+        "default": 8,
+        "label": "主要开放通道的目标宽度占画宽",
+        "unit": "%",
+        "min": 3,
+        "max": 30
+      }
+    },
+    "template": "同时读出{left_shape}和{right_shape}两块背景负形，安排为{relation}；以{channel}把它们接通，主通道目标宽度约为画宽{gap_pct}%。以真实轮廓围出空白，通道内保持低细节，让主动作和两个人仍各自可读。",
+    "checks": [
+      "负形是主体之间留下的空间，不是额外绘制两个色块。",
+      "检查{channel}未被无关道具堵住，宽窄变化没有挤掉原有关键动作。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-cross-layer-echo",
+    "name": "跨层形态呼应与主次",
+    "category": "23",
+    "target": "depth_organization",
+    "params": {
+      "near": {
+        "type": "string",
+        "default": "前景弯曲的伞沿",
+        "label": "既有近层元素"
+      },
+      "far": {
+        "type": "string",
+        "default": "远处候车棚的弧形边线",
+        "label": "既有远层元素"
+      },
+      "feature": {
+        "type": "enum",
+        "default": "弧度",
+        "label": "呼应的单一形态特征",
+        "choices": [
+          "弧度",
+          "倾斜方向",
+          "色块形状",
+          "边缘节奏"
+        ]
+      },
+      "primary": {
+        "type": "enum",
+        "default": "近层",
+        "label": "主导层",
+        "choices": [
+          "近层",
+          "远层"
+        ]
+      },
+      "separation": {
+        "type": "enum",
+        "default": "降低次层边缘反差",
+        "label": "区分层级的手段",
+        "choices": [
+          "降低次层边缘反差",
+          "降低次层饱和度",
+          "减少次层细节"
+        ]
+      }
+    },
+    "template": "以{near}和{far}形成跨空间层次的{feature}呼应；{primary}为主，{separation}，让另一层作为回声。两层分别属于近处和远处物体，保留遮叠或尺度差作为距离线索，避免接成同一物体或逐像素复制轮廓。",
+    "checks": [
+      "不只写相似，能指出两处共享的{feature}以及它们之间的空间分隔。",
+      "主次层仍符合原定人物或物件的视觉优先级。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-near-far-juxtaposition",
+    "name": "近物远人与尺度连接",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "near_object": {
+        "type": "string",
+        "default": "前景的旧伞柄",
+        "label": "已声明近处物件"
+      },
+      "far_subject": {
+        "type": "string",
+        "default": "远层接伞者的脸和肩部",
+        "label": "已声明远处主体"
+      },
+      "near_width_pct": {
+        "type": "integer",
+        "default": 18,
+        "label": "近物表观宽度占画宽",
+        "unit": "%",
+        "min": 5,
+        "max": 40
+      },
+      "bridge": {
+        "type": "string",
+        "default": "手臂从近处伞柄延伸到远层身体",
+        "label": "两层之间的可见空间连接"
+      },
+      "separation": {
+        "type": "enum",
+        "default": "近物偏下、人物偏上",
+        "label": "两层错位方式",
+        "choices": [
+          "近物偏下、人物偏上",
+          "近物偏左、人物偏右",
+          "近物偏右、人物偏左"
+        ]
+      }
+    },
+    "template": "将{near_object}作为近层大形，其表观宽度约占画宽{near_width_pct}%，把{far_subject}保留在较远层，采用{separation}。通过{bridge}说明两者处于同一空间，保持遮叠和透视统一；不靠单独放大头或手制造前后差，近物也不遮住必须可见的表情与动作。",
+    "checks": [
+      "核对近物的大形没有遮掉远处主体及原有必入画项目。",
+      "尺度差来自距离和取景；人物身体结构与既有镜头意图协调。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-narrow-light-band",
+    "name": "窄亮带定向揭示",
+    "category": "23",
+    "target": "visual_priority",
+    "params": {
+      "subject_detail": {
+        "type": "string",
+        "default": "交接中的手背与伞柄",
+        "label": "亮带中必须读清的具体内容"
+      },
+      "carrier": {
+        "type": "string",
+        "default": "棚檐缝隙投下的光",
+        "label": "形成亮带的已有光源与遮挡"
+      },
+      "band_pct": {
+        "type": "integer",
+        "default": 12,
+        "label": "亮带宽度占其垂直方向画面尺寸",
+        "unit": "%",
+        "min": 3,
+        "max": 25
+      },
+      "direction": {
+        "type": "enum",
+        "default": "斜向",
+        "label": "亮带长轴方向",
+        "choices": [
+          "斜向",
+          "横向",
+          "纵向"
+        ]
+      },
+      "shadow_detail": {
+        "type": "enum",
+        "default": "保留暗部低反差轮廓",
+        "label": "亮带之外的信息量",
+        "choices": [
+          "保留暗部低反差轮廓",
+          "保留少量暗部色彩与材质"
+        ]
+      }
+    },
+    "template": "让{carrier}形成{direction}的窄亮带，宽度约占与亮带垂直方向画面尺寸的{band_pct}%，恰好揭示{subject_detail}。带内保留明亮区域的真实纹理，带外{shadow_detail}；第一眼集中于带内的具体行为，避免把人物其余部分压成没有结构的黑洞。",
+    "checks": [
+      "亮带来源与阴影边界一致，未凭空生成漂浮光条。",
+      "窄亮带覆盖{subject_detail}，且未抹去其他必须可读信息。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-warm-bokeh-dark-cloth",
+    "name": "暖色散景与暗衣分离",
+    "category": "24",
+    "target": "light",
+    "params": {
+      "source": {
+        "type": "string",
+        "default": "远处的小型暖灯",
+        "label": "背景散景来源"
+      },
+      "warm_color": {
+        "type": "enum",
+        "default": "琥珀暖黄",
+        "label": "散景主色",
+        "choices": [
+          "琥珀暖黄",
+          "低饱和橙金",
+          "柔和桃粉"
+        ]
+      },
+      "placement": {
+        "type": "string",
+        "default": "人物两侧的远背景",
+        "label": "散景落点与层次"
+      },
+      "rim_source": {
+        "type": "string",
+        "default": "棚外柔和环境光",
+        "label": "暗衣轮廓分离的真实来源"
+      },
+      "density": {
+        "type": "enum",
+        "default": "稀疏",
+        "label": "背景光点密度",
+        "choices": [
+          "稀疏",
+          "少量聚簇",
+          "疏密相间"
+        ]
+      }
+    },
+    "template": "让{source}在{placement}呈现{density}的{warm_color}失焦光点，散景大小随距离分层，光点避开脸和手的关键轮廓。保留原已指定暗衣的固有色与暗部褶皱，由{rim_source}对外缘作轻微分离；暖色主要留在背景，不把所有皮肤和衣物染成同一暖色。",
+    "checks": [
+      "衣服本身须已设为深色，本配方不更换服装、身份或固有肤色。",
+      "保持原有对焦主体清晰；如原镜头要求深景深，先调整相应镜头意图再采用散景。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-warm-island",
+    "name": "冷环境中的共享暖色岛",
+    "category": "24",
+    "target": "palette",
+    "params": {
+      "source": {
+        "type": "string",
+        "default": "棚内一盏暖灯",
+        "label": "已声明局部暖光来源"
+      },
+      "members": {
+        "type": "string",
+        "default": "两人的脸与交接的手",
+        "label": "共同落入暖岛的可见部分"
+      },
+      "background": {
+        "type": "string",
+        "default": "冷青灰站台与远处铁轨",
+        "label": "暖岛外围的既有环境"
+      },
+      "share_pct": {
+        "type": "integer",
+        "default": 20,
+        "label": "暖岛目标面积占全画面",
+        "unit": "%",
+        "min": 5,
+        "max": 40
+      },
+      "transition": {
+        "type": "enum",
+        "default": "柔和衰减",
+        "label": "暖岛边界过渡",
+        "choices": [
+          "柔和衰减",
+          "半柔和明暗分界",
+          "由遮挡形成较明确分界"
+        ]
+      }
+    },
+    "template": "让{source}把{members}连成一块共享的局部暖色区域，目标占全画面约{share_pct}%，四周{background}维持较冷、较低饱和的基调。暖岛边缘{transition}，受照肤色和面料仍保留各自差异，暖色区域连续但不溢满背景。",
+    "checks": [
+      "{members}确实共享同一暖光来源，不只是各自加一圈发光描边。",
+      "区分灯光色、衣物固有色和背景环境色；冷背景不能把肤色直接改成青色。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-circular-horizon",
+    "name": "圆形内框与水平线分层",
+    "category": "23",
+    "target": "framing",
+    "params": {
+      "circle": {
+        "type": "string",
+        "default": "候车亭的圆形窗洞",
+        "label": "画内圆形边界来源"
+      },
+      "inside": {
+        "type": "string",
+        "default": "两位成人的脸与肩部",
+        "label": "圆内需要保留的主体部分"
+      },
+      "horizon": {
+        "type": "string",
+        "default": "远处站台水平栏杆",
+        "label": "画内水平线来源"
+      },
+      "height_pct": {
+        "type": "integer",
+        "default": 60,
+        "label": "水平线距圆形开口上沿占开口高度",
+        "unit": "%",
+        "min": 10,
+        "max": 90
+      },
+      "relation": {
+        "type": "enum",
+        "default": "圆形略偏左",
+        "label": "圆形相对整幅的布局",
+        "choices": [
+          "圆形略偏左",
+          "圆形略偏右",
+          "圆形居中但人物错位"
+        ]
+      }
+    },
+    "template": "用{circle}作为画内圆形内框，{relation}，使{inside}完整落在开口内。{horizon}在开口上沿向下约{height_pct}%高度处穿过远层，形成弧线与水平线的层次对照；线条避开双眼、下颌与手部关节，保留边界来源和前后遮叠。",
+    "checks": [
+      "圆形是场景物件而非照片外贴的边框，不能替代整体画幅比例。",
+      "核对所有其他必入画部分仍然可见；圆内安排必须服从原有主体数量与裁切。"
+    ]
+  },
+  {
+    "id": "ds-singleframe-visual-return-loop",
+    "name": "四节点回环读图",
+    "category": "23",
+    "target": "secondary_read",
+    "params": {
+      "first": {
+        "type": "string",
+        "default": "交接中的伞柄",
+        "label": "第一节点"
+      },
+      "second": {
+        "type": "string",
+        "default": "递伞者的袖口",
+        "label": "第二节点"
+      },
+      "third": {
+        "type": "string",
+        "default": "递伞者的脸",
+        "label": "第三节点"
+      },
+      "fourth": {
+        "type": "string",
+        "default": "接伞者朝向伞柄的手臂",
+        "label": "第四节点"
+      },
+      "carriers": {
+        "type": "string",
+        "default": "手臂边缘、身体朝向与伞面的斜线",
+        "label": "依次连接节点的既有可见方向"
+      },
+      "emphasis": {
+        "type": "enum",
+        "default": "第一节点保留最清晰边缘",
+        "label": "主次焦点排序依据",
+        "choices": [
+          "第一节点保留最清晰边缘",
+          "第一节点保留最强明度差",
+          "第一节点保留最集中色差"
+        ]
+      }
+    },
+    "template": "安排一次静态读图回路：{first}→{second}→{third}→{fourth}→{first}。用{carriers}连接相邻节点，{emphasis}，其他三处依次降低竞争强度。回路由画内已有轮廓或朝向构成，不添加箭头、文字或画面内路线；人物具体看向仍服从各自已声明的视线目标。",
+    "checks": [
+      "四个节点都能在画内指出，连接载体存在且不把原有身体朝向或视线强行反转。",
+      "缩图时首先识别{first}；回看路径不会变成四个同样强烈的中心。"
+    ]
+  }
+]
