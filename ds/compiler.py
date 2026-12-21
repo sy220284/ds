@@ -605,6 +605,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
             issues.extend(validate_coherence(fields, scene.get("coherence")))
             checked_scene = {"profile": profile, "fields": fields, "refs": refs or []}
+            if "coherence" in scene:
+                checked_scene["coherence"] = scene["coherence"]
             if "production" in scene:
                 from .production import validate_production
 

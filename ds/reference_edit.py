@@ -62,7 +62,60 @@ def _issue(code: str, path: str, message: str, **extra: str) -> dict:
     return {"severity":"error", "code":code, "path":path, "message":message, **extra}
 
 
+def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple[dict, set, set, set]:
+    """Use the same explicit anchor retention as cropping and prompt layout.
+
+    Only exact typed bindings are joined; labels, prose and reflected entities
+    never stand in for the physical object. Invalid shapes belong to their
+    source validators and must not make policy validation crash.
+    """
+    from .global_layout_controls import _bindings, _protected, _token_anchors
+    from .spatial import spatial_anchor_ids
+
+    layout = _value(fields, "layout")
+    controls = _map(layout.get("controls"))
+    bindings = _bindings(anchors, controls)
+    protected, excluded = _protected(fields, layout, anchors, controls)
+    protected |= {name for name, row in anchors.items() if row.get("keep", True) is True}
+    protected |= spatial_anchor_ids(layout)
+    necessary = set()
+    for path in fields:
+        # Include only the established explicit must_show surface; arbitrary
+        # descriptions or nested metadata are never interpreted as evidence.
+        scoped = (path in {"framing", "composition", "interaction", "scene", "product"}
+                  or (type(path) is str and (path.startswith("subjects.") or path.startswith("character."))
+                      and path.rsplit(".", 1)[-1] in {"clothing", "pose", "action", "interaction"}))
+        if not scoped:
+            continue
+        for target in _list(_value(fields, path).get("must_show")):
+            if _text(target):
+                necessary.add(target)
+                protected |= _token_anchors(target, anchors, bindings)
+    blocking = _map(production.get("blocking"))
+    for actor in _map(blocking.get("actors")).values():
+        actor = _map(actor)
+        necessary.update(value for key, value in _map(actor.get("hands")).items()
+                         if key in {"left", "right"} and _text(value))
+        target = _map(actor.get("support")).get("target")
+        if _text(target):
+            necessary.add(target)
+        stage = _map(actor.get("action_stage"))
+        if _text(stage.get("target")):
+            necessary.add(stage["target"])
+    stage = _map(blocking.get("frame_action"))
+    if _text(stage.get("target")):
+        necessary.add(stage["target"])
+    for path in fields:
+        if type(path) is str and path.rsplit(".", 1)[-1] in {"action", "pose"}:
+            stage = _map(_value(fields, path).get("action_stage"))
+            if _text(stage.get("target")):
+                necessary.add(stage["target"])
+    return bindings, protected, excluded, necessary
+
+
 def validate_reference_edits(scene: Any) -> list[dict]:
+    from .appearance_controls import appearance_lock_owner
+
     scene = _map(scene)
     p = _map(scene.get("production"))
     if "reference_edits" not in p:
@@ -83,6 +136,7 @@ def validate_reference_edits(scene: Any) -> list[dict]:
     framing = _value(fields,"framing")
     visible, excluded = (_list(framing.get(k)) for k in ("visible","excluded"))
     fixed = _map(_map(scene.get("coherence")).get("fixed"))
+    bindings, protected, out_of_frame, necessary = _visibility_contract(fields, p, targets["anchor"])
     assigned, seen, issues = {}, set(), []
     for n, row in enumerate(rows):
         path = f"{_BASE}[{n}]"
@@ -125,14 +179,20 @@ def validate_reference_edits(scene: Any) -> list[dict]:
         if old[0] != policy:
             issues.append(_issue("REFERENCE_EDIT_POLICY_CONFLICT",path+".policy","同一明确目标的编辑策略相互冲突。",
                                  related_path=old[1]+".policy"))
-        if kind == "field" and policy != "preserve" and (ident in fixed or _map(known[ident]).get("locked") is True):
+        if kind == "field" and policy != "preserve" and (ident in fixed or _map(known[ident]).get("locked") is True
+                                                          or appearance_lock_owner(scene, ident)):
             issues.append(_issue("REFERENCE_EDIT_LOCK_CONFLICT",path+".policy","已锁定的字段不能授权更改或移除。"))
         if kind in ("anchor","object"):
+            from .global_layout_controls import _token_anchors
+
             tokens = [target] + ([ident] if kind == "anchor" else [])
-            keep = kind == "anchor" and _map(known[ident]).get("keep") is True
-            if ((policy == "remove" and (keep or any(x in visible for x in tokens)))
-                    or (policy == "preserve" and any(x in excluded for x in tokens))):
+            affected = _token_anchors(target, targets["anchor"], bindings)
+            if ((policy == "remove" and (affected & protected or any(x in visible for x in tokens)))
+                    or (policy == "preserve" and (affected & out_of_frame or any(x in excluded for x in tokens)))):
                 issues.append(_issue("REFERENCE_EDIT_VISIBILITY_CONFLICT",path+".policy","编辑策略与明确的入画、出画或必保声明冲突。"))
+            if policy == "remove" and any(x in necessary for x in tokens):
+                issues.append(_issue("REFERENCE_EDIT_REQUIRED_ENTITY_CONFLICT",path+".policy",
+                                     "该目标仍被明确要求可见、接触、承重或参与本帧动作；请先修改对应声明。"))
     return issues
 
 
