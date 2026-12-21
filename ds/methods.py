@@ -21,7 +21,7 @@ _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z][A-Za-z0-9_]{0,79})\}")
 _TYPES = {"string", "number", "integer", "enum", "boolean"}
 _NUMERIC_TYPES = {"number", "integer"}
 _COMPARISONS = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes"}
+_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze"}
 _PARAM_KEYS = {"type", "default", "choices", "min", "max", "unit", "label"}
 
 
@@ -197,6 +197,18 @@ def _check_writes(writes: Any, target: str, param_names: set[str], method_id: st
             raise _bad(f"{path} 须写入非空文本、有限数值或布尔值。", method_id)
 
 
+def _check_gaze(gaze: Any, target: str, params: dict, method_id: str) -> None:
+    if target != "subjects.{subject}.gaze" or type(gaze) is not dict:
+        raise _bad("gaze 元数据仅用于主体视线技法，须为对象。", method_id)
+    if gaze == {"mode": "camera"}:
+        return
+    if gaze.keys() == {"mode", "param"} and gaze.get("mode") == "preserve":
+        param = gaze.get("param")
+        if type(param) is str and param in params and params[param]["type"] == "string":
+            return
+    raise _bad("gaze 须声明 camera，或声明 preserve 并指定一个文本目标参数。", method_id)
+
+
 def _validate_record(record: Any) -> str:
     if type(record) is not dict or record.keys() - _METHOD_KEYS:
         raise _bad("每项技法须为符合方法数据约定的对象。")
@@ -232,6 +244,8 @@ def _validate_record(record: Any) -> str:
     except MethodError as exc:
         raise _bad(f"默认值违反约束：{exc}", identity, exc.parameter) from exc
     _check_writes(record.get("writes", {}), record["target"], param_names, identity)
+    if "gaze" in record:
+        _check_gaze(record["gaze"], record["target"], params, identity)
     return identity
 
 
@@ -334,6 +348,7 @@ def render_method(method_id: str, params: dict | None = None) -> dict:
         "parameters": values,
         "instruction": _expand(record["template"], values),
         "checks": [_expand(check, values) for check in checks],
+        **({"gaze": deepcopy(record["gaze"])} if "gaze" in record else {}),
         "writes": {
             path: values[spec["param"]] if type(spec) is dict else spec
             for path, spec in sorted(raw_writes.items())

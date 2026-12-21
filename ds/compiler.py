@@ -45,6 +45,10 @@ _DIMENSIONS = {
     "camera.lens_mm": "焦距",
     "camera.distance": "拍摄距离",
     "camera.aperture": "光圈",
+    "camera.sensor": "感光面尺寸",
+    "camera.focus_distance_m": "实际对焦距离",
+    "camera.orientation": "偏航、俯仰与横滚",
+    "camera.circle_of_confusion_mm": "容许弥散圈",
     "depth": "空间层次",
     "occlusion": "遮挡关系",
     "focus": "对焦与景深",
@@ -80,7 +84,8 @@ _VISUAL_SCENE_PATHS = (
 _VISUAL_DETAIL_PATHS = (
     "light", "palette", "material", "texture", "style", "aesthetics", "focus", "motion", "post",
 )
-_CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture")
+_TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
+_CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
 _CONSTRAINT_PATHS = ("negative", "continuity")
 _BLOCK_LABELS = {
     "visual_scene": "画面",
@@ -173,6 +178,11 @@ def scene_schema() -> dict[str, Any]:
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive JSON number in mm",
             "camera.aperture": "positive JSON f-number",
+            "camera.sensor": "{width_mm,height_mm,name?}; explicit active area in mm",
+            "camera.focus_distance_m": "positive number in metres, distinct from focal length",
+            "camera.orientation": "{yaw_deg?,pitch_deg?,roll_deg?}; camera orientation, not subject gaze",
+            "camera.circle_of_confusion_mm": "positive optional criterion in mm",
+            "light": "legacy visible description, or typed rig with lights and optional reference_light",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
         "layout": {
@@ -185,7 +195,7 @@ def scene_schema() -> dict[str, Any]:
         "structured_rules": {
             "interaction.participants": "array of distinct, declared subject IDs; accompany with visible action",
             "interaction.gaze_targets": "map from declared subject ID to an exact gaze target",
-            "subject.gaze": "optional {target,description?}; subject:<id> is an explicit reference",
+            "subject.gaze": "optional {target,description?}; subject:<id> references a person; camera:lens (or 镜头) identifies the lens",
             "framing": "visible and excluded identifiers must not intersect",
             "continuity": (
                 "locked_fields must reference entries with locked=true; varied_fields must reference "
@@ -495,6 +505,15 @@ def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
             requirements = _requirements(profile, fields, subject_ids, aliases) if profile_valid else {}
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
+            if any(_active(fields.get(key)) for key in _TYPED_CAMERA_PATHS):
+                from .optics import validate_camera
+
+                issues.extend(validate_camera(fields))
+            light = fields.get("light")
+            if _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
+                from .lighting import validate_light
+
+                issues.extend(validate_light(light["value"], subject_ids=declared_subject_ids))
             layout = fields.get("layout")
             if _active(layout):
                 from .layout import validate_layout
@@ -551,9 +570,15 @@ def validate_scene(scene: Any, strict: bool = False) -> dict[str, Any]:
 
 
 def _has_structured_gaze(fields: dict) -> bool:
+    from .relations import CAMERA_GAZE_TARGET
+
     return any(
-        _active(item) and type(item["value"]) is dict
-        and (path.endswith(".gaze") or (path == "interaction" and "gaze_targets" in item["value"]))
+        _active(item) and (
+            (path.endswith(".gaze") and (
+                type(item["value"]) is dict or item["value"] == CAMERA_GAZE_TARGET
+            ))
+            or (path == "interaction" and type(item["value"]) is dict and "gaze_targets" in item["value"])
+        )
         for path, item in fields.items()
     )
 
@@ -649,6 +674,14 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             from .layout import format_layout
 
             text = format_layout(value)
+        elif path in _TYPED_CAMERA_PATHS:
+            from .optics import format_camera_field
+
+            text = format_camera_field(path, value)
+        elif path == "light" and type(value) is dict and "lights" in value:
+            from .lighting import format_light
+
+            text = format_light(value)
         else:
             text = _format_value(value)
         if path == "camera.lens_mm":
@@ -657,7 +690,11 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             text = "f/" + text
         result.append({"path": path, "label": label, "text": text})
 
-        if path == "continuity":
+        if path == "light" and type(value) is dict and "lights" in value:
+            from .lighting import format_light_visual
+
+            model_text[path] = format_light_visual(value)
+        elif path == "continuity":
             model_text[path] = _format_value(_continuity_for_prompt(value))
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
             prepared = gaze_handler(path, value, fields, gaze_subjects)
@@ -772,6 +809,13 @@ def _prompt_blocks(
         paths.append("layout")
         detail = model_text["layout"]
         parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
+    light_value = fields.get("light", {}).get("value")
+    if "light" in by_path and type(light_value) is dict and "lights" in light_value:
+        from .lighting import format_light_settings
+
+        settings = format_light_settings(light_value)
+        if settings:
+            parts = [f"{_join_clauses(parts)}\n灯位参数：{settings}"] if parts else [f"灯位参数：{settings}"]
     block("camera", paths, parts)
 
     paths, parts = labeled(_CONSTRAINT_PATHS)

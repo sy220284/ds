@@ -1,0 +1,344 @@
+"""Optional SceneSpec camera geometry for an ideal rectilinear thin lens.
+
+References for the optical model:
+- Edmund Optics, Understanding Focal Length and Field of View
+  https://www.edmundoptics.com/knowledge-center/application-notes/imaging/understanding-focal-length-and-field-of-view/
+- Stanford, Marc Levoy et al., Depth of Field
+  https://graphics.stanford.edu/courses/cs178-14/applets/dof.html
+
+No camera profile, sensor crop or image-generator optical model is inferred.
+The declared sensor is the effective rectangular imaging area for the
+reported field of view. The reported depth of field is geometric, not a
+promise about pixels, diffraction, rendering, lens distortion or focus breathing.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+__all__ = ["CAMERA_FIELDS", "camera_report", "camera_schema", "format_camera", "format_camera_field", "validate_camera"]
+
+CAMERA_FIELDS = {
+    "camera.sensor": "有效感光区域",
+    "camera.focus_distance_m": "对焦距离",
+    "camera.orientation": "机位旋转",
+    "camera.circle_of_confusion_mm": "弥散圈",
+}
+_ACTIVE = ("specified", "inherited", "variable")
+_NUMERIC_FIELDS = (
+    "camera.lens_mm", "camera.aperture", "camera.focus_distance_m", "camera.circle_of_confusion_mm",
+)
+_AXIS_LIMITS = {"yaw_deg": 180, "pitch_deg": 90, "roll_deg": 180}
+_35MM_DIAGONAL = math.hypot(36, 24)
+_COC_DIVISOR = 1500
+_ASPECT = re.compile(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})")
+_UNSET = object()
+
+_ASSUMPTIONS = (
+    "理想直线投影、薄透镜几何；鱼眼、变形镜头等不能据此计算真实视角。",
+    "视场按明确给出的有效感光宽高计算；不按输出画幅自动假设裁切。",
+    "景深是按所选弥散圈估计的可接受清晰范围；默认用有效感光对角线/1500，不是固定物理常量。",
+    "景深按从薄透镜主平面测量的距离计算，不计衍射、像差、呼吸、计算摄影或生成模型误差；近摄需另行校准。",
+    "偏航、俯仰、横滚是相对作者设定的中性机位，不描述绝对方位。",
+)
+
+
+def camera_schema() -> dict[str, Any]:
+    """Machine-readable contract for the optional camera fields."""
+    return {
+        "fields": {
+            "camera.sensor": {
+                "width_mm": "positive number",
+                "height_mm": "positive number",
+                "name": "optional descriptive string; no dimensions inferred",
+            },
+            "camera.focus_distance_m": "positive number; thin-lens principal plane to focus plane",
+            "camera.orientation": {
+                key: {"min": -limit, "max": limit, "unit": "deg", "optional": True}
+                for key, limit in _AXIS_LIMITS.items()
+            },
+            "camera.circle_of_confusion_mm": "optional positive override; otherwise use sensor diagonal/1500",
+        },
+        "orientation_min_axes": 1,
+        "conventions": {
+            "yaw_deg": "positive turns right",
+            "pitch_deg": "positive looks up",
+            "roll_deg": "positive rotates camera clockwise looking through it",
+        },
+        "model": "rectilinear_thin_lens",
+    }
+
+
+def _issue(code: str, path: str, message: str) -> dict[str, str]:
+    return {"severity": "error", "code": code, "path": path, "message": message}
+
+
+def _value(fields: dict, path: str) -> Any:
+    item = fields.get(path)
+    return (
+        item.get("value") if type(item) is dict and item.get("status") in _ACTIVE
+        else _UNSET
+    )
+
+
+def _number(value: Any) -> bool:
+    return type(value) is int or (type(value) is float and math.isfinite(value))
+
+
+def _positive(value: Any) -> bool:
+    return _number(value) and value > 0
+
+
+def _text(value: Any) -> bool:
+    if type(value) is not str or not value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _float_or_none(value: Any) -> float | None:
+    if not _number(value):
+        return None
+    try:
+        result = float(value)
+    except OverflowError:
+        return None
+    return result if math.isfinite(result) else None
+
+
+def _positive_float(value: Any) -> float | None:
+    result = _float_or_none(value)
+    return result if result is not None and result > 0 else None
+
+
+def _unknown_keys(value: dict, known: set[str]) -> list[str]:
+    return sorted(key for key in value if type(key) is str and key not in known)
+
+
+def _sensor_issues(sensor: Any) -> list[dict[str, str]]:
+    path = "camera.sensor"
+    if type(sensor) is not dict or any(not _text(key) for key in sensor):
+        return [_issue("OPTICS_INVALID_SENSOR", path, "有效感光区须为含 width_mm、height_mm 的对象。")]
+    issues = [
+        _issue("OPTICS_UNKNOWN_SENSOR_KEY", f"{path}.{key}", "未知的感光区属性。")
+        for key in _unknown_keys(sensor, {"width_mm", "height_mm", "name"})
+    ]
+    for axis in ("width_mm", "height_mm"):
+        if not _positive(sensor.get(axis)):
+            issues.append(_issue("OPTICS_INVALID_DIMENSION", f"{path}.{axis}", "有效宽高须为大于零的有限毫米数值。"))
+    if "name" in sensor and not _text(sensor["name"]):
+        issues.append(_issue("OPTICS_INVALID_SENSOR_NAME", f"{path}.name", "感光区名称须为非空文字。"))
+    return issues
+
+
+def _orientation_issues(orientation: Any) -> list[dict[str, str]]:
+    path = "camera.orientation"
+    if type(orientation) is not dict or not orientation or any(not _text(key) for key in orientation):
+        return [_issue("OPTICS_INVALID_ORIENTATION", path, "至少填写 yaw_deg、pitch_deg、roll_deg 中一个角度。")]
+    issues = [
+        _issue("OPTICS_UNKNOWN_ORIENTATION_AXIS", f"{path}.{key}", "未知的机位旋转轴。")
+        for key in _unknown_keys(orientation, set(_AXIS_LIMITS))
+    ]
+    for axis, limit in _AXIS_LIMITS.items():
+        if axis in orientation:
+            angle = orientation[axis]
+            if not _number(angle) or not -limit <= angle <= limit:
+                issues.append(_issue("OPTICS_ANGLE_RANGE", f"{path}.{axis}", f"角度须在 −{limit}° 到 +{limit}° 之间。"))
+    return issues
+
+
+def validate_camera(fields: Any) -> list[dict[str, str]]:
+    """Check explicit typed values only; legacy free-text descriptions stay untouched."""
+    if type(fields) is not dict:
+        return [_issue("OPTICS_INVALID_FIELDS", "fields", "相机参数需在 SceneSpec 的 fields 对象中填写。")]
+    issues = [
+        _issue("OPTICS_INVALID_NUMBER", path, "该相机参数须为大于零的有限数值。")
+        for path in _NUMERIC_FIELDS
+        if (value := _value(fields, path)) is not _UNSET and not _positive(value)
+    ]
+    sensor = _value(fields, "camera.sensor")
+    if sensor is not _UNSET:
+        issues.extend(_sensor_issues(sensor))
+    orientation = _value(fields, "camera.orientation")
+    if orientation is not _UNSET:
+        issues.extend(_orientation_issues(orientation))
+
+    focal = _positive_float(_value(fields, "camera.lens_mm"))
+    distance = _positive_float(_value(fields, "camera.focus_distance_m"))
+    if focal is not None and distance is not None and distance <= focal / 1000:
+        issues.append(_issue(
+            "OPTICS_FOCUS_INSIDE_FOCAL_LENGTH", "camera.focus_distance_m",
+            "薄透镜的对焦物距须大于实际焦距（比较前已换算为米）。",
+        ))
+    return sorted(issues, key=lambda issue: (issue["path"], issue["code"]))
+
+
+def _sensor_report(sensor: Any) -> dict | None:
+    if sensor is _UNSET or _sensor_issues(sensor):
+        return None
+    width = _positive_float(sensor["width_mm"])
+    height = _positive_float(sensor["height_mm"])
+    if width is None or height is None:
+        return None
+    diagonal = _positive_float(math.hypot(width, height))
+    if diagonal is None:
+        return None
+    result = {
+        "width_mm": width, "height_mm": height, "diagonal_mm": diagonal,
+        "aspect_ratio": _positive_float(width / height),
+    }
+    if "name" in sensor:
+        result["name"] = sensor["name"]
+    return result
+
+
+def _depth_of_field(focal, aperture, focus_m, coc, coc_source, invalid_focus: bool) -> dict[str, Any]:
+    missing = [key for key, value in (
+        ("camera.lens_mm", focal), ("camera.aperture", aperture),
+        ("camera.focus_distance_m", focus_m), ("camera.circle_of_confusion_mm", coc),
+    ) if value is None]
+    result = {
+        "status": "unavailable", "near_m": None, "far_m": None, "hyperfocal_m": None,
+        "circle_of_confusion_mm": coc, "circle_of_confusion_source": coc_source,
+        "missing": missing, "reason": None,
+    }
+    if invalid_focus:
+        result["reason"] = "focus_inside_focal_length"
+        return result
+    if missing:
+        result["reason"] = "missing_or_invalid_input"
+        return result
+
+    # H = H0 + f, with H0 = f² / (N c). Sensor defocus criterion c gives:
+    # R = (s - f) / H0, near = s / (1 + R), far = s / (1 - R) for R < 1.
+    hyperfocal_base_mm = _positive_float((focal / aperture) * (focal / coc))
+    focus_mm = _positive_float(focus_m * 1000)
+    if hyperfocal_base_mm is None or focus_mm is None:
+        result["reason"] = "outside_numeric_range"
+        return result
+    hyperfocal_m = _positive_float((hyperfocal_base_mm + focal) / 1000)
+    relative = (focus_mm - focal) / hyperfocal_base_mm
+    near = _positive_float(focus_m / (1 + relative))
+    infinite_far = relative >= 1 or math.isclose(relative, 1.0, abs_tol=1e-12, rel_tol=1e-12)
+    far = None if infinite_far else _positive_float(focus_m / (1 - relative))
+    if hyperfocal_m is None or near is None or (far is None and not infinite_far):
+        result["reason"] = "outside_numeric_range"
+        return result
+    result.update(
+        status="infinite_far" if infinite_far else "finite",
+        near_m=near,
+        far_m=far,
+        hyperfocal_m=hyperfocal_m,
+    )
+    return result
+
+
+def camera_report(fields: Any) -> dict[str, Any]:
+    """Return JSON-safe optional estimates and their assumptions, without rendering pixels."""
+    issues = validate_camera(fields)
+    if type(fields) is not dict:
+        fields = {}
+    sensor = _sensor_report(_value(fields, "camera.sensor"))
+    focal = _positive_float(_value(fields, "camera.lens_mm"))
+    aperture = _positive_float(_value(fields, "camera.aperture"))
+    focus_m = _positive_float(_value(fields, "camera.focus_distance_m"))
+    authored_coc = _value(fields, "camera.circle_of_confusion_mm")
+    coc = _positive_float(authored_coc)
+    coc_source = "explicit" if coc is not None else None
+    if authored_coc is _UNSET and sensor is not None:
+        coc = _positive_float(sensor["diagonal_mm"] / _COC_DIVISOR)
+        if coc is not None:
+            coc_source = "sensor_diagonal/1500"
+    authored_orientation = _value(fields, "camera.orientation")
+    orientation = (
+        {key: authored_orientation[key] for key in _AXIS_LIMITS if key in authored_orientation}
+        if authored_orientation is not _UNSET and not _orientation_issues(authored_orientation)
+        else None
+    )
+    angle = crop = equivalent = None
+    notes: list[str] = []
+    if sensor is not None and focal is not None:
+        angle = {
+            name: 2 * math.degrees(math.atan2(sensor[axis] / 2, focal))
+            for name, axis in (
+                ("horizontal", "width_mm"), ("vertical", "height_mm"), ("diagonal", "diagonal_mm"),
+            )
+        }
+        crop = _positive_float(_35MM_DIAGONAL / sensor["diagonal_mm"])
+        equivalent = _positive_float(focal * crop) if crop is not None else None
+        notes.append(f"按有效感光范围估算，画面横向纳入约 {angle['horizontal']:.1f}°，纵向约 {angle['vertical']:.1f}°。")
+    aspect = _value(fields, "aspect_ratio")
+    matched_ratio = _ASPECT.fullmatch(aspect) if type(aspect) is str else None
+    if sensor is not None and matched_ratio is not None and sensor["aspect_ratio"] is not None:
+        authored_ratio = int(matched_ratio[1]) / int(matched_ratio[2])
+        if not math.isclose(authored_ratio, sensor["aspect_ratio"], rel_tol=1e-6):
+            notes.append(f"输出画幅 {aspect} 与感光范围比例不同；以上未按输出画幅自动裁切。")
+
+    invalid_focus = any(row["code"] == "OPTICS_FOCUS_INSIDE_FOCAL_LENGTH" for row in issues)
+    dof = _depth_of_field(focal, aperture, focus_m, coc, coc_source, invalid_focus)
+    if dof["status"] in ("finite", "infinite_far"):
+        far = "无穷远" if dof["far_m"] is None else f"{dof['far_m']:.3g} 米"
+        notes.append(
+            f"对焦平面在 {focus_m:.3g} 米处；按所用清晰度标准，预计从 {dof['near_m']:.3g} 米到 {far} 内可接受清晰。"
+        )
+    return {
+        "ok": not issues, "issues": issues, "model": "rectilinear_thin_lens",
+        "focal_length_mm": focal, "aperture_f_number": aperture, "focus_distance_m": focus_m,
+        "sensor": sensor, "orientation": orientation,
+        "fov_deg": angle, "diagonal_crop_factor_35mm": crop, "focal_length_35mm_eq": equivalent,
+        "depth_of_field": dof, "visual_notes": notes, "assumptions": list(_ASSUMPTIONS),
+    }
+
+
+def _number_text(value: int | float) -> str:
+    """Keep explicit author precision in prompt text."""
+    return str(value)
+
+
+def format_camera_field(path: str, value: Any) -> str:
+    """Describe an authored optional field; never invent missing-parameter values."""
+    if path == "camera.sensor":
+        if _sensor_issues(value):
+            raise ValueError("有效感光区域无效")
+        size = f"{_number_text(value['width_mm'])} × {_number_text(value['height_mm'])} mm"
+        return f"{value['name']}（{size}）" if "name" in value else size
+    if path == "camera.orientation":
+        if _orientation_issues(value):
+            raise ValueError("机位旋转无效")
+        phrases = (
+            ("yaw_deg", "偏航", "向右转", "向左转", "朝向正前方"),
+            ("pitch_deg", "俯仰", "向上仰", "向下俯", "保持水平"),
+            ("roll_deg", "横滚", "顺时针转", "逆时针转", "不旋转画框"),
+        )
+        result = []
+        for key, label, positive, negative, zero in phrases:
+            if key not in value:
+                continue
+            angle = value[key]
+            description = (
+                f"{positive if angle > 0 else negative} {_number_text(abs(angle))}°"
+                if angle != 0
+                else zero
+            )
+            result.append(f"{label}：{description}")
+        return "；".join(result)
+    if path in ("camera.focus_distance_m", "camera.circle_of_confusion_mm"):
+        if not _positive(value):
+            raise ValueError("相机数值须大于零")
+        unit = "米" if path == "camera.focus_distance_m" else "mm"
+        return f"{_number_text(value)} {unit}"
+    raise ValueError("不是可格式化的可选机位字段")
+
+
+def format_camera(fields: dict) -> str:
+    """Format only active optional authored camera fields for a prompt."""
+    return "；".join(
+        f"{label}：{format_camera_field(path, value)}"
+        for path, label in CAMERA_FIELDS.items()
+        if (value := _value(fields, path)) is not _UNSET
+    )

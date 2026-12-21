@@ -10,12 +10,14 @@ import re
 import unicodedata
 from typing import Any
 
+from .layout import validate_layout
+from .spatial import spatial_anchor_ids
+
 __all__ = ["audit_series"]
 
 _ACTIVE = {"specified", "inherited", "variable"}
 _AXES = ("shot", "arrangement", "angle", "pose", "action", "layout")
 _MAX_FRAMES = 100
-_MAX_ANCHORS = 256
 _EXACT_DELTA = .005
 _MATERIAL_CENTER = .065
 _MATERIAL_SIZE = .075
@@ -23,7 +25,6 @@ _MATERIAL_RELATIVE_SIZE = .30
 _RELATIVE_MIN_DELTA = .02
 _POSE = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.pose")
 _SUBJECT_PATH = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.")
-_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
 
 _SHOT = {
     "scale": ("shot", "scale", "shot_size", "shot_scale", "distance_class", "size"),
@@ -125,41 +126,25 @@ def _active(fields: dict, path: str) -> Any:
     return None
 
 
-def _read_box(box: Any) -> tuple[float, float, float, float] | None:
-    if not isinstance(box, list) or len(box) != 4 or not all(
-        type(value) in (int, float) and 0 <= value <= 1 for value in box
-    ):
-        return None
-    x, y, width, height = box
-    if width <= 0 or height <= 0 or x + width > 1 + 1e-9 or y + height > 1 + 1e-9:
-        return None
-    return tuple(box)
-
-
-def _geometry(data: Any) -> tuple[str, dict]:
+def _geometry(data: Any) -> tuple[str, dict, dict]:
     if data is None:
-        return "absent", {}
-    if not isinstance(data, dict) or not isinstance(data.get("anchors"), list) or len(data["anchors"]) > _MAX_ANCHORS:
-        return "invalid", {}
+        return "absent", {}, {}
+    # Audit the same authored geometry that the compiler and reframe accept.
+    # The caller may supply partial scene fields, so compare anchor ownership,
+    # but do not require a subject body declaration at this standalone boundary.
+    if validate_layout(data):
+        return "invalid", {}, {}
+    linked = spatial_anchor_ids(data)
     anchors = {}
-    seen = set()
     for item in data["anchors"]:
-        if not isinstance(item, dict):
-            return "invalid", {}
-        key, ident, layer = item.get("id"), item.get("subject"), item.get("layer")
-        if (not isinstance(key, str) or not _ID.fullmatch(key) or key in seen
-                or (ident is not None and (not isinstance(ident, str) or not _ID.fullmatch(ident)))
-                or layer not in (None, "foreground", "midground", "background")
-                or ("keep" in item and type(item["keep"]) is not bool)):
-            return "invalid", {}
-        seen.add(key)
-        box = _read_box(item.get("box"))
-        if box is None:
-            return "invalid", {}
-        if not ident and (layer == "background" or item.get("keep") is False):
+        key, ident, layer = item["id"], item.get("subject"), item.get("layer")
+        if key not in linked and not ident and (layer == "background" or item.get("keep") is False):
             continue
-        anchors[key] = {"box": box, "subject": ident, "role": _normalize_text(item.get("role")), "layer": layer}
-    return ("authored" if anchors else "empty"), anchors
+        # The validator permits a floating-point epsilon at the image edge.
+        box = tuple(min(1.0, max(0.0, coordinate)) for coordinate in item["box"])
+        anchors[key] = {"box":box,"subject":ident,"role":_normalize_text(item["role"]),"layer":layer}
+    topology = {"attention":tuple(data.get("attention", ())),"relations":tuple(data.get("relations", ()))}
+    return ("authored" if anchors else "empty"), anchors, topology
 
 
 def _frame(scene: dict) -> dict:
@@ -190,12 +175,12 @@ def _frame(scene: dict) -> dict:
                                                      "object": ("object","prop")})
             if detail is not None:
                 actions[actor] = detail
-    state, anchors = _geometry(_active(fields, "layout"))
+    state, anchors, topology = _geometry(_active(fields, "layout"))
     lens_mm = _canonical(_active(fields, "camera.lens_mm"))
     if type(lens_mm) not in (int, float) or lens_mm <= 0:
         lens_mm = None
     return {**observed, "poses": poses, "actions": actions, "subjects": subject_ids, "geometry": state, "anchors": anchors,
-            "lens_mm": lens_mm}
+            "topology":topology,"lens_mm":lens_mm}
 
 
 def _compare_value(left: _Value | None, right: _Value | None) -> dict | None:
@@ -254,6 +239,50 @@ def _bind_anchors(left: dict, right: dict) -> list[tuple[str, str, str]]:
     return matches
 
 
+def _compare_attention(left: tuple, right: tuple, a_to_b: dict, b_to_a: dict) -> dict | None:
+    if not left and not right:
+        return None
+    known_first = bool(left and right and left[0] in a_to_b and right[0] in b_to_a)
+    first_changed = known_first and a_to_b[left[0]] != right[0]
+    missing = not left or not right or any(k not in a_to_b for k in left) or any(k not in b_to_a for k in right)
+    mapped_right = tuple(b_to_a.get(key) for key in right)
+    if first_changed:
+        result = "different"
+    elif missing or set(left) != set(mapped_right):
+        result = "incomplete"
+    else:
+        result = "same" if left == mapped_right else "near"
+    return {"left":list(left),"right":list(right),"first_focus_changed":first_changed,"result":result}
+
+
+def _compare_spatial_relations(left: tuple, right: tuple, a_to_b: dict, b_to_a: dict) -> dict | None:
+    if not left and not right:
+        return None
+
+    def edges(rules: tuple, rename: dict | None = None) -> set:
+        values = set()
+        for item in rules:
+            kind, a, b = item["kind"], item["a"], item["b"]
+            if rename is not None:
+                a, b = rename[a], rename[b]
+            if kind in {"no_overlap", "touch"}:
+                a, b = sorted((a,b))
+            values.add((kind,a,b))
+        return values
+
+    incomplete = (not left or not right or any(
+        rule[key] not in translation
+        for rules,translation in ((left,a_to_b),(right,b_to_a))
+        for rule in rules for key in ("a","b")))
+    if incomplete:
+        result = "incomplete"
+    else:
+        # Relation declarations can differ with exactly the same boxes.
+        # Report this as authored intent, not proof that the image changed.
+        result = "same" if edges(left) == edges(right,b_to_a) else "near"
+    return {"left":sorted(edges(left)),"right":sorted(edges(right)),"result":result}
+
+
 def _compare_geometry(left: dict, right: dict) -> dict | None:
     if left["geometry"] != "authored" or right["geometry"] != "authored":
         return None
@@ -279,11 +308,19 @@ def _compare_geometry(left: dict, right: dict) -> dict | None:
                          "left_box":list(p["box"]), "right_box":list(q["box"]),
                          "center_delta":round(center,6),"size_delta":round(size,6),
                          "changed_subject":moved_owner,"changed_layer":moved_layer,"result":result})
-    result = "different" if any(e["result"] == "different" for e in evidence) else (
-        "near" if any(e["result"] == "near" for e in evidence) else "same")
-    unmatched_a, unmatched_b = sorted(a.keys()-{m[0] for m in matches}), sorted(b.keys()-{m[1] for m in matches})
+    lt, rt = left["topology"], right["topology"]
+    a_to_b, b_to_a = ({p:q for p,q,_ in matches},{q:p for p,q,_ in matches})
+    attention = _compare_attention(lt["attention"],rt["attention"],a_to_b,b_to_a)
+    relations = _compare_spatial_relations(lt["relations"],rt["relations"],a_to_b,b_to_a)
+    topology_results = [item["result"] for item in (attention,relations) if item is not None]
+    results = [item["result"] for item in evidence] + topology_results
+    result = "different" if "different" in results else "near" if "near" in results else "same"
+    unmatched_a, unmatched_b = sorted(a.keys()-a_to_b.keys()), sorted(b.keys()-b_to_a.keys())
     return {"method":"normalized_geometry","result":result,"anchors":evidence,
-            "complete":not unmatched_a and not unmatched_b,"unmatched_left":unmatched_a,"unmatched_right":unmatched_b}
+            "complete":not unmatched_a and not unmatched_b,"unmatched_left":unmatched_a,"unmatched_right":unmatched_b,
+            "topology_complete":"incomplete" not in topology_results,
+            **({"attention":attention} if attention is not None else {}),
+            **({"relations":relations} if relations is not None else {})}
 
 
 def _pair(left: dict, right: dict, i: int, j: int) -> dict:
@@ -307,12 +344,15 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
     invalid_geometry = "invalid" in (left["geometry"], right["geometry"])
     geometry_uncertain = invalid_geometry or (
         supplied_layouts and (observed_layout is None or not observed_layout["complete"]))
+    topology_uncertain = observed_layout is not None and not observed_layout["topology_complete"]
     pose_incomplete = bool((left["subjects"] or right["subjects"]) and (
         not any(item["dimension"] == "pose" and item["complete"] for item in evidence)))
     # Actions are optional; if present on only part of a pair, exact sameness is unknown.
-    action_uncertain = bool(left["actions"] or right["actions"]) and (
+    declared_actions = set(left["actions"]) | set(right["actions"])
+    action_evidence = next((item for item in evidence if item["dimension"] == "action"), None)
+    action_uncertain = bool(declared_actions) and (
         set(left["actions"]) != set(right["actions"])
-        or not any(item["dimension"] == "action" for item in evidence)
+        or action_evidence is None or set(action_evidence["subjects"]) != declared_actions
     )
     decisive = any(item["result"] == "different" and (
         item["dimension"] == "layout" or (
@@ -326,6 +366,8 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
             "unmatched_or_invalid_geometry" if geometry_uncertain else "insufficient_shared_axes")
     elif len(substantial_changes) >= 2:
         kind, reason = "distinct", "multiple_observed_changes"
+    elif topology_uncertain:
+        kind, reason = "not_comparable", "incomplete_layout_intent"
     elif pose_incomplete or action_uncertain:
         kind, reason = "not_comparable", ("incomplete_subject_poses" if pose_incomplete else "unmatched_subject_actions")
     elif changed:

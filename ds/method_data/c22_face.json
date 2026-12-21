@@ -585,7 +585,10 @@
     "template": "双眼可见时让两条视轴都落在镜头中心；{aperture}，{lower_lid}；{fixation}。主体保持已有的头部和身体朝向。",
     "checks": [
       "看起来是在与观众对视，不是眼睛朝向镜头旁的人；侧脸不强求露出远眼。"
-    ]
+    ],
+    "gaze": {
+      "mode": "camera"
+    }
   },
   {
     "id": "atl-22-cfdfb51d6cf8",
@@ -856,6 +859,10 @@
     "template": "保持视线落在{target}，抓住一次自然眨眼：{stage}，{synchrony}；不做故意单眼挤闭，也不改变头部朝向。",
     "checks": [
       "眼睑运动像自然眨眼的中间帧；仍能透过开放的部分判断视轴去向。"
-    ]
+    ],
+    "gaze": {
+      "mode": "preserve",
+      "param": "target"
+    }
   }
 ]

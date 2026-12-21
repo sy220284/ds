@@ -1,0 +1,162 @@
+[
+  {
+    "id": "atl-26-090582cfb2a0",
+    "name": "单人接物与手部留空",
+    "category": "26",
+    "target": "subjects.{subject}.interaction",
+    "params": {
+      "hand": {
+        "type": "enum",
+        "label": "接收手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手",
+          "两手"
+        ]
+      },
+      "item": {
+        "type": "string",
+        "label": "物件和握点",
+        "default": "伞柄靠近尾端"
+      },
+      "support": {
+        "type": "string",
+        "label": "另一方支撑点",
+        "default": "另一人的手仍扣住伞柄中段"
+      }
+    },
+    "template": "主体用{hand}接住{item}；{support}。让双方指尖分别接触不同的握点，关键接触处不要被袖口挡住。"
+  },
+  {
+    "id": "atl-26-e50531418113",
+    "name": "单人引导同伴的接触边",
+    "category": "26",
+    "target": "subjects.{subject}.interaction",
+    "params": {
+      "side": {
+        "type": "enum",
+        "label": "靠近侧",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ]
+      },
+      "cue": {
+        "type": "string",
+        "label": "引导动作",
+        "default": "用手掌示意门内通道"
+      },
+      "extent": {
+        "type": "enum",
+        "label": "接触强度",
+        "default": "不接触，只示意",
+        "choices": [
+          "不接触，只示意",
+          "轻触对方前臂后即松开",
+          "握住道具提带，手不碰对方"
+        ]
+      }
+    },
+    "template": "主体从{side}接近同伴，{cue}；接触方式为{extent}。画面保留两人之间的间隙和手的归属。"
+  },
+  {
+    "id": "atl-26-793b08ea492d",
+    "name": "单人分担一个承重点",
+    "category": "26",
+    "target": "subjects.{subject}.interaction",
+    "params": {
+      "point": {
+        "type": "string",
+        "label": "本人的受力点",
+        "default": "箱子左下边缘"
+      },
+      "limb": {
+        "type": "enum",
+        "label": "主要施力部位",
+        "default": "左手托底",
+        "choices": [
+          "左手托底",
+          "右手托底",
+          "双手托底"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "当前阶段",
+        "default": "刚接住重量",
+        "choices": [
+          "刚接住重量",
+          "已经抬离支撑面",
+          "正在落放"
+        ]
+      }
+    },
+    "template": "主体以{limb}承接{point}，停在{phase}。保留手掌与受力面的接触，不画悬空物件。"
+  },
+  {
+    "id": "atl-26-b5f933f20b6c",
+    "name": "按实际距离锁定焦平面",
+    "category": "26",
+    "target": "focus",
+    "params": {
+      "distance_m": {
+        "type": "number",
+        "label": "从镜头到对焦点的距离",
+        "default": 3.2,
+        "min": 0.3,
+        "max": 50,
+        "unit": "m"
+      },
+      "anchor": {
+        "type": "string",
+        "label": "最锐利锚点",
+        "default": "近侧人物的眼缘"
+      },
+      "secondary": {
+        "type": "string",
+        "label": "次要可辨锚点",
+        "default": "稍后的同伴眉眼"
+      }
+    },
+    "template": "对焦距离设为 {distance_m} m，焦点落在{anchor}；让{secondary}保持可辨而非争抢焦点。",
+    "writes": {
+      "camera.focus_distance_m": {
+        "param": "distance_m"
+      }
+    }
+  },
+  {
+    "id": "atl-26-c872150db716",
+    "name": "近处道具细节优先对焦",
+    "category": "26",
+    "target": "focus",
+    "params": {
+      "distance_m": {
+        "type": "number",
+        "label": "从镜头到道具的对焦距离",
+        "default": 0.8,
+        "min": 0.25,
+        "max": 5,
+        "unit": "m"
+      },
+      "detail": {
+        "type": "string",
+        "label": "局部焦点",
+        "default": "拨动金属插销的指尖"
+      },
+      "rear": {
+        "type": "string",
+        "label": "后层保留",
+        "default": "手后方的人脸轮廓"
+      }
+    },
+    "template": "以 {distance_m} m 对焦{detail}。把最细纹理留在道具接触点，{rear}比前层柔和但仍可辨认。",
+    "writes": {
+      "camera.focus_distance_m": {
+        "param": "distance_m"
+      }
+    }
+  }
+]

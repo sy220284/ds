@@ -169,10 +169,16 @@ def format_layout(value: Any) -> str:
     if issues:
         raise LayoutError("LAYOUT_INVALID", "无法描述无效布局。", _BASE, {"issues": issues})
     lines = []
+    linked_ids = spatial_anchor_ids(value)
     for item in value["anchors"]:
         subject = f"主体 {item['subject']}；" if "subject" in item else ""
         layer = f"{_LAYERS[item['layer']]}；" if "layer" in item else ""
-        keep = "保留完整" if item.get("keep", True) else "可裁切"
+        if item.get("keep", True):
+            keep = "保留完整"
+        elif item["id"] in linked_ids:
+            keep = "关系锚点，取景保留"
+        else:
+            keep = "可裁切"
         lines.append(
             f"{_short(item['label'])}（{subject}{layer}{_short(item['role'])}，"
             f"{_formatted_box(item['box'])}，{keep}）"
@@ -224,6 +230,88 @@ def _subtract(
         if right <= hi + eps:
             updated.append((min(hi, max(lo, right)), hi))
     return updated
+
+
+def _keep_an_optional_anchor(
+    anchors: list[dict], axis: int, viewport_span: float, offset: float,
+    intervals: list[tuple[float, float]],
+) -> float:
+    """Move an otherwise empty crop toward an explicitly authored optional mark."""
+    bounds = [_bounds(item["box"], axis) for item in anchors]
+    eps = _EPS * viewport_span
+    if any(_overlap(rect, (offset, offset + viewport_span), eps) for rect in bounds):
+        return offset
+    whole, partial = [], []
+    for a, b in bounds:
+        for start, end in intervals:
+            lo, hi = max(start, b - viewport_span), min(end, a)
+            if lo <= hi:
+                whole.append(min(max(offset, lo), hi))
+            mid = min(end, max(start, a + (b - a - viewport_span) / 2.0))
+            covered = min(b, mid + viewport_span) - max(a, mid)
+            partial.append((covered, mid))
+    if whole:
+        return min(whole, key=lambda start: (abs(start - offset), start))
+    return min(partial, default=(0.0, offset),
+               key=lambda item: (-item[0], abs(item[1] - offset), item[1]))[1]
+
+
+def _framing_anchor_ids(fields: dict, layout: dict) -> tuple[set[str], set[str]]:
+    entry = fields.get("framing")
+    if not isinstance(entry, dict) or entry.get("status") not in _ACTIVE:
+        return set(), set()
+    value = entry.get("value")
+    if not isinstance(value, dict):
+        return set(), set()
+    ids = {item["id"] for item in layout["anchors"]}
+
+    def names(key: str) -> set[str]:
+        items = value.get(key)
+        return {item for item in items if isinstance(item, str) and item in ids} if isinstance(items, list) else set()
+
+    return names("visible"), names("excluded")
+
+
+def _margin_advice(
+    items: list[dict], axis: int, frame_span: float, head: float, tail: float
+) -> dict[str, Any]:
+    leading, trailing = (("left", "right"), ("top", "bottom"))[axis]
+    bounds = [(item["id"], *_bounds(item["box"], axis)) for item in items]
+    first = min(pos for _, pos, _ in bounds)
+    last = max(pos for _, _, pos in bounds)
+    span = last - first
+    space = 1.0 - head - tail
+    available = frame_span * space
+    needed = span / space
+    max_span = min(1.0, first / head if head else 1.0, (1.0 - last) / tail if tail else 1.0)
+    head_ids = [name for name, start, _ in bounds if start <= first + _EPS]
+    tail_ids = [name for name, _, end in bounds if end >= last - _EPS]
+    alternatives = []
+    if needed <= max_span + _EPS:
+        alternatives.append("adjust_target_ratio")
+    if (head or tail) and span <= frame_span + _EPS:
+        alternatives.append("reduce_safe_margins")
+    elif (head or tail) and not alternatives and frame_span < 1.0:
+        alternatives.append("adjust_target_ratio_and_margins")
+    advice = {
+        "action": "reblock",
+        "axis": "xy"[axis],
+        "anchor_ids": list(dict.fromkeys(head_ids + tail_ids)),
+        "required_span": span,
+        "available_span": available,
+        "alternatives": alternatives,
+    }
+    if span > available + _EPS * frame_span:
+        return {**advice, "reason": "required_span", "minimum_viewport_span": needed}
+    sides, limiting = [], []
+    if first < frame_span * head - _EPS * frame_span:
+        sides.append(leading)
+        limiting.extend(head_ids)
+    if last > 1.0 - frame_span * tail + _EPS * frame_span:
+        sides.append(trailing)
+        limiting.extend(tail_ids)
+    return {**advice, "reason": "edge_margin", "sides": sides,
+            "anchor_ids": list(dict.fromkeys(limiting)) or advice["anchor_ids"]}
 
 
 def _locked(fields: dict, path: str) -> bool:
@@ -302,18 +390,28 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
     moving = 0 if crop[0] < 1.0 else 1
     fixed = 1 - moving
     eps = _EPS * crop[moving]
-    required_ids = spatial_anchor_ids(value)
+    visible_ids, excluded_ids = _framing_anchor_ids(fields, value)
+    required_ids = spatial_anchor_ids(value) | visible_ids
     keep = [item for item in value["anchors"] if item.get("keep", True) or item["id"] in required_ids]
+    conflicting_ids = [item["id"] for item in keep if item["id"] in excluded_ids]
+    if conflicting_ids:
+        raise LayoutError(
+            "REFRAME_VISIBILITY_CONFLICT",
+            "同一批锚点既要求留在画内，又在出画清单中；先明确取景要求。",
+            "fields.framing",
+            {"recommendation": {"action": "clarify_visibility", "reason": "visibility_conflict",
+                                "anchor_ids": conflicting_ids}},
+        )
     reserves = value.get("reserved", [])
     margins = value.get("safe", {})
     details = {"required_anchor_ids": [a["id"] for a in keep], "reserved_ids": []}
 
-    def no_fit(reason: str) -> LayoutError:
+    def no_fit(reason: str, recommendation: dict) -> LayoutError:
         return LayoutError(
             "REFRAME_NO_SAFE_CROP",
-            f"{reason}；重新安排锚点或安全区，或改用更合适的画幅。",
+            f"{reason}；没有修改原场景，请按阻塞原因调整锚点、留空或画幅。",
             _BASE,
-            details,
+            {**details, "recommendation": recommendation},
         )
 
     origin = [0.0, 0.0]
@@ -324,18 +422,25 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
         head, tail = (("left", "right"), ("top", "bottom"))[axis]
         lo = 0.0
         hi = limit
+        leading = _unit(margins.get(head, 0))
+        trailing = _unit(margins.get(tail, 0))
         for item in keep:
             a, b = _bounds(item["box"], axis)
-            lo = max(lo, b - dimension * (1.0 - _unit(margins.get(tail, 0))))
-            hi = min(hi, a - dimension * _unit(margins.get(head, 0)))
+            lo = max(lo, b - dimension * (1.0 - trailing))
+            hi = min(hi, a - dimension * leading)
         if lo > hi + _EPS * dimension:
-            raise no_fit("必保元素或安全留边无法放进目标裁切框")
+            recommendation = _margin_advice(keep, axis, dimension, leading, trailing)
+            message = ("必保元素的跨度超过目标画幅内可用空间"
+                       if recommendation["reason"] == "required_span"
+                       else "必保元素靠近原框边缘，无法满足目标安全留边")
+            raise no_fit(message, recommendation)
         if axis == moving:
             lo, hi = min(limit, lo), max(0, hi)
             if lo > hi:
                 lo = hi = (lo + hi) / 2.0
             intervals = [(lo, hi)]
 
+    reserved_anchor_ids = []
     for reserved in reserves:
         for item in keep:
             fixed_bounds = tuple(v * crop[fixed] for v in _bounds(reserved["box"], fixed))
@@ -344,16 +449,43 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
             a, b = _bounds(item["box"], moving)
             r0, r1 = _bounds(reserved["box"], moving)
             constrained = _subtract(intervals, a - crop[moving] * r1, b - crop[moving] * r0, eps)
-            if constrained != intervals and reserved["id"] not in details["reserved_ids"]:
-                details["reserved_ids"].append(reserved["id"])
+            if constrained != intervals:
+                if reserved["id"] not in details["reserved_ids"]:
+                    details["reserved_ids"].append(reserved["id"])
+                if item["id"] not in reserved_anchor_ids:
+                    reserved_anchor_ids.append(item["id"])
             intervals = constrained
             if not intervals:
-                raise no_fit("必保元素无法避开指定留空区")
+                raise no_fit("必保元素无法避开指定留空区", {
+                    "action": "reblock", "reason": "reserved_conflict",
+                    "anchor_ids": reserved_anchor_ids, "reserved_ids": details["reserved_ids"],
+                    "alternatives": ["move_reserved_zone", "adjust_target_ratio"],
+                })
+
+    excluded_in_fit = []
+    for item in value["anchors"]:
+        if item["id"] not in excluded_ids:
+            continue
+        a, b = _bounds(item["box"], moving)
+        constrained = _subtract(intervals, a - crop[moving], b, eps)
+        if constrained != intervals:
+            excluded_in_fit.append(item["id"])
+        intervals = constrained
+        if not intervals:
+            raise no_fit("无法让指定出画锚点消失而不破坏保留范围", {
+                "action": "reblock", "reason": "excluded_anchor_visible",
+                "anchor_ids": excluded_in_fit, "alternatives": ["adjust_target_ratio"],
+            })
 
     center = (1.0 - crop[moving]) / 2.0
     origin[moving] = min(
         (min(max(center, lo), hi) for lo, hi in intervals), key=lambda p: (abs(p - center), p)
     )
+    if changing and not keep:
+        optional = [item for item in value["anchors"] if item["id"] not in excluded_ids]
+        origin[moving] = _keep_an_optional_anchor(
+            optional, moving, crop[moving], origin[moving], intervals
+        )
     dropped, clipped, anchors = [], [], []
     warnings = _orientation_warnings(fields, target) if changing else []
     result = deepcopy(scene)
@@ -368,9 +500,18 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
                 edge_used |= first < -_EPS or last > 1 + _EPS
                 bbox.extend((_unit(first), _unit(last)))
             x0, x1, y0, y1 = bbox
-            if x1 - x0 <= _EPS or y1 - y0 <= _EPS:
+            visible = x1 - x0 > _EPS and y1 - y0 > _EPS
+            if visible and item["id"] in excluded_ids:
+                raise no_fit("裁切仍包含指定出画锚点", {
+                    "action": "reblock", "reason": "excluded_anchor_visible",
+                    "anchor_ids": [item["id"]], "alternatives": ["adjust_target_ratio"],
+                })
+            if not visible:
                 if item.get("keep", True) or item["id"] in required_ids:
-                    raise no_fit("裁切无法完整保留必保元素")
+                    raise no_fit("裁切无法完整保留必保元素", {
+                        "action": "reblock", "reason": "anchor_clip",
+                        "anchor_ids": [item["id"]], "alternatives": ["adjust_target_ratio"],
+                    })
                 dropped.append(item["id"])
                 continue
             if edge_used:
@@ -387,14 +528,21 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
                             "warning",
                         ))
         if not anchors:
-            raise no_fit("目标裁切框未留下任何可见锚点")
+            raise no_fit("目标裁切框未留下任何可见锚点", {
+                "action": "reblock", "reason": "no_visible_anchors",
+                "anchor_ids": [item["id"] for item in value["anchors"]],
+                "alternatives": ["adjust_target_ratio"],
+            })
         new_layout = deepcopy(value)
         new_layout["anchors"] = anchors
         relation_issues = validate_spatial_relations(new_layout, subject_ids)
         if relation_issues:
             raise LayoutError("REFRAME_RELATION_CONFLICT",
                               "新画幅会破坏已声明的主体关系；请重新摆位或调整关系阈值。",
-                              _BASE, {"issues": relation_issues})
+                              _BASE, {"issues": relation_issues, "recommendation": {
+                                  "action": "reblock", "reason": "relation_conflict",
+                                  "alternatives": ["adjust_relation_tolerance", "adjust_target_ratio"],
+                              }})
         _changed(result["fields"]["layout"], new_layout)
         _changed(result["fields"]["aspect_ratio"], ratio)
 

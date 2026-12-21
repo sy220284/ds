@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "goal": "两位虚构成年人在雨后旧车站归还借来的伞，情绪克制，动作能看清。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "雨后的旧车站，无字站牌，湿石地倒映候车棚的边缘",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "人物沿湿地反光形成斜线，交接的伞柄位于视觉交点",
+      "status": "variable"
+    },
+    "framing": {
+      "value": "横幅双人中景，完整纳入交接的手和伞柄",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "冷青灰为主，暖杏和棕褐为小面积点缀",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实摄影，清晰实景，没有大字、边框和海报排版",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "克制、清晰，人物关系优先于背景装饰",
+      "status": "specified"
+    },
+    "light": {
+      "value": {
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "target": {
+              "kind": "subjects",
+              "ids": [
+                "a",
+                "b"
+              ]
+            },
+            "azimuth_deg": -45.0,
+            "elevation_deg": 30.0,
+            "distance_m": 1.4,
+            "size_m": 1.0,
+            "kelvin": 5200,
+            "relative_ev": 0,
+          "quality": "soft",
+          "modifier": "diffusion"
+          },
+          {
+            "id": "fill",
+            "role": "fill",
+            "target": {
+              "kind": "subjects",
+              "ids": [
+                "a",
+                "b"
+              ]
+            },
+            "azimuth_deg": 35.0,
+            "elevation_deg": 15.0,
+            "distance_m": 1.9,
+            "size_m": 1.2,
+            "kelvin": 5600,
+            "relative_ev": -2,
+          "quality": "diffuse",
+          "modifier": "bounce"
+          },
+          {
+            "id": "rim",
+            "role": "rim",
+            "target": {
+              "kind": "subject",
+              "id": "b"
+            },
+            "azimuth_deg": -145.0,
+            "elevation_deg": 28.0,
+            "kelvin": 4800,
+            "relative_ev": -1.5
+          }
+        ],
+        "reference_light": "key",
+        "description": "左侧柔和光线勾出双人的脸部明暗；右侧暗部仍能辨认手部，远侧薄薄划出肩部轮廓。"
+      },
+      "status": "specified"
+    },
+    "material": {
+      "value": "磨砂金属站棚、棉质雨衣、涂层伞布",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "棉布表面细哑，伞面有小颗粒水珠，湿石板反射模糊",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "相机位于站台外侧，以棚柱和地面为取景参照",
+      "status": "variable"
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年女性；椭圆脸，鼻梁平直，左颊浅痣",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "长栗发低束，鬓边少量散发",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.clothing": {
+      "value": "暖杏色棉质雨衣，米灰袖口",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.pose": {
+      "value": "半转身伸出右手接伞，左手自然垂在身侧",
+      "status": "variable"
+    },
+    "subjects.a.expression": {
+      "value": "闭唇浅笑，眉眼放松",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": "落在对方递过来的伞柄",
+      "status": "specified"
+    },
+    "subjects.a.interaction": {
+      "value": "右手接触伞柄的下段，动作未完成",
+      "status": "specified"
+    },
+    "subjects.b.appearance": {
+      "value": "虚构成年男性；方圆脸、单眼皮，肩背挺直",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.hair": {
+      "value": "黑色齐耳短发",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.clothing": {
+      "value": "青灰外衣、深棕裤",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.pose": {
+      "value": "左手持伞柄上段递出，身体留在棚下",
+      "status": "specified"
+    },
+    "subjects.b.expression": {
+      "value": "轻轻抿嘴，表情平静",
+      "status": "specified"
+    },
+    "subjects.b.gaze": {
+      "value": "看向交接处",
+      "status": "specified"
+    },
+    "subjects.b.interaction": {
+      "value": "左手接触伞柄的上段，避免手重叠",
+      "status": "specified"
+    },
+    "camera.sensor": {
+      "value": {
+        "width_mm": 36.0,
+        "height_mm": 24.0,
+        "name": "全画幅规格"
+      },
+      "status": "specified"
+    },
+    "camera.focus_distance_m": {
+      "value": 3.0,
+      "status": "specified"
+    },
+    "camera.aperture": {
+      "value": 5.6,
+      "status": "specified"
+    },
+    "camera.orientation": {
+      "value": {
+        "yaw_deg": 15.0,
+        "pitch_deg": -5.0,
+        "roll_deg": 0.0
+      },
+      "status": "specified"
+    }
+  }
+}

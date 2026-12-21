@@ -1,15 +1,18 @@
 """Explicit gaze relations for normalized SceneSpec fields.
 
 Only opted-in fields are compared.  A target is a declared bare subject ID,
-an explicit subject:<id> reference, or a literal string.  Literal strings
-are exact labels: free prose is not parsed and synonyms are not inferred.
+an explicit subject:<id> reference, the camera:lens role, or a literal
+string. 镜头 is the exact legacy camera label; other labels are not inferred.
 """
 from __future__ import annotations
 
 import re
 from typing import Any
 
-__all__ = ["check_gaze_relations", "prepare_gaze_prompt_value"]
+__all__ = [
+    "CAMERA_GAZE_TARGET", "check_gaze_relations", "explicit_gaze_target",
+    "gaze_target_key", "gaze_target_label", "prepare_gaze_prompt_value",
+]
 
 _ACTIVE = ("specified", "inherited", "variable")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
@@ -17,6 +20,8 @@ _SUBJECT_GAZE = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.gaze\Z")
 _SUBJECT_PREFIX = "subject:"
 _INTERACTION = "interaction"
 _MAP = "gaze_targets"
+CAMERA_GAZE_TARGET = "camera:lens"
+_CAMERA_LABEL = "镜头"
 
 Target = tuple[str, str]
 Problem = tuple[str, str]
@@ -46,6 +51,15 @@ def _as_active_object(entry: Any) -> dict | None:
     return value if type(value) is dict else None
 
 
+def _local_gaze_target(entry: Any) -> Any:
+    value = _as_active_object(entry)
+    if value is not None:
+        return value.get("target")
+    if type(entry) is dict and entry.get("status") in _ACTIVE and entry.get("value") == CAMERA_GAZE_TARGET:
+        return CAMERA_GAZE_TARGET
+    return None
+
+
 def _target(value: Any, subject_ids: set[str]) -> tuple[Target | None, Problem | None]:
     if not _text(value) or value.strip() != value:
         return None, ("INVALID_GAZE_TARGET", "视线目标须为首尾无空白的非空字符串。")
@@ -58,12 +72,43 @@ def _target(value: Any, subject_ids: set[str]) -> tuple[Target | None, Problem |
         return ("subject", identity), None
     if value in subject_ids:
         return ("subject", value), None
+    if value in (CAMERA_GAZE_TARGET, _CAMERA_LABEL):
+        return ("camera", CAMERA_GAZE_TARGET), None
     return ("literal", value), None
 
 
 def _label(target: Target) -> str:
     kind, value = target
-    return f"主体 {value}" if kind == "subject" else value
+    if kind == "subject":
+        return f"主体 {value}"
+    return _CAMERA_LABEL if kind == "camera" else value
+
+
+def gaze_target_key(value: Any, subject_ids: set[str]) -> Target | None:
+    """Return a comparable key for an explicit target, not for containing prose."""
+    return _target(value, subject_ids)[0]
+
+
+def gaze_target_label(value: str, subject_ids: set[str]) -> str:
+    """Project a valid target to the same human label used by the compiler."""
+    target = gaze_target_key(value, subject_ids)
+    return _label(target) if target is not None else value
+
+
+def explicit_gaze_target(fields: dict, path: str) -> str | None:
+    """Read a checked actor's target locally or from its global gaze declaration."""
+    actor = _local_subject(path)
+    if actor is None:
+        return None
+    local = _local_gaze_target(fields.get(path))
+    if isinstance(local, str):
+        return local
+    common = _as_active_object(fields.get(_INTERACTION))
+    if common is not None:
+        mapped = common.get(_MAP)
+        if isinstance(mapped, dict) and isinstance(mapped.get(actor), str):
+            return mapped[actor]
+    return None
 
 
 def _portable_path(source: str, base: str) -> str:
@@ -80,12 +125,15 @@ def check_gaze_relations(fields: dict, subject_ids: set[str]) -> list[dict[str, 
 
     for path, entry in fields.items():
         actor = _local_subject(path)
-        value = _as_active_object(entry)
-        if actor is None or value is None or "target" not in value:
+        if actor is None:
             continue
-        if "description" in value and not _text(value["description"]):
-            add("INVALID_GAZE_DESCRIPTION", path, "结构化视线的 description 须为非空文字。")
-        target, problem = _target(value["target"], subject_ids)
+        value = _as_active_object(entry)
+        if value is not None and "target" in value:
+            if "description" in value and not _text(value["description"]):
+                add("INVALID_GAZE_DESCRIPTION", path, "结构化视线的 description 须为非空文字。")
+        elif _local_gaze_target(entry) != CAMERA_GAZE_TARGET:
+            continue
+        target, problem = _target(_local_gaze_target(entry), subject_ids)
         if problem:
             add(problem[0], path, problem[1])
         elif target is not None:
@@ -131,6 +179,8 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
     None means the interaction held only gaze declarations already presented
     in local structured gaze sections.  All other interaction keys are kept.
     """
+    if type(value) is str and value == CAMERA_GAZE_TARGET and _local_subject(path) is not None:
+        return f"看向{_CAMERA_LABEL}"
     if type(value) is not dict:
         return value
     if _local_subject(path) is not None and "target" in value:
@@ -152,10 +202,7 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
         local_path = f"subjects.{actor}.gaze"
         if actor == "main" and local_path not in fields:
             local_path = "character.gaze"
-        local_value = _as_active_object(fields.get(local_path))
-        local_target = _target(local_value["target"], subject_ids)[0] if (
-            local_value is not None and "target" in local_value
-        ) else None
+        local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids)
         if target != local_target:
             sentences.append(f"主体 {actor} 看向{_label(target)}")
     remaining = {key: item for key, item in value.items() if key != _MAP}

@@ -154,3 +154,62 @@ class SeriesTests(unittest.TestCase):
                 result=audit_series(invalid)
                 self.assertFalse(result["ok"])
                 self.assertEqual(result["pairs"],[])
+
+    def test_attention_first_focus_changes_even_with_identical_boxes(self):
+        a=portrait()
+        a["fields"]["layout"]["value"]["attention"]=["a-body","b-body"]
+        b=copy.deepcopy(a)
+        b["fields"]["layout"]["value"]["attention"].reverse()
+        result=pair(audit_series([a,b]),0,1)
+        self.assertEqual((result["kind"],result["confidence"]),("distinct","structured"))
+        focus=result["evidence"][-1]["attention"]
+        self.assertTrue(focus["first_focus_changed"])
+        self.assertEqual((focus["left"],focus["right"]),(["a-body","b-body"],["b-body","a-body"]))
+        self.assertTrue(all(e["result"]=="same" for e in result["evidence"][-1]["anchors"]))
+
+    def test_attention_id_rename_uses_anchor_binding_and_missing_order_is_not_multiple_choice(self):
+        a=portrait()
+        a["fields"]["layout"]["value"]["attention"]=["a-body","b-body"]
+        b=copy.deepcopy(a)
+        layout=b["fields"]["layout"]["value"]
+        layout["anchors"][0]["id"]="renamed"
+        layout["attention"][0]="renamed"
+        self.assertEqual(pair(audit_series([a,b]),0,1)["kind"],"exact")
+        del layout["attention"]
+        result=pair(audit_series([a,b]),0,1)
+        self.assertEqual(result["kind"],"not_comparable")
+        self.assertEqual(result["evidence"][-1]["attention"]["result"],"incomplete")
+
+    def test_tail_reorder_and_relation_edits_are_not_sole_proof_of_new_composition(self):
+        a=portrait()
+        data=a["fields"]["layout"]["value"]
+        data["anchors"].append({"id":"back-lamp","role":"照明线索","label":"尾灯","layer":"background",
+                                "keep":False,"box":[.85,.05,.1,.1]})
+        data["attention"]=["a-body","b-body","back-lamp"]
+        data["relations"]=[{"kind":"left_of","a":"a-body","b":"b-body"}]
+        b=copy.deepcopy(a)
+        b_data=b["fields"]["layout"]["value"]
+        b_data["attention"]=["a-body","back-lamp","b-body"]
+        b_data["relations"]=[{"kind":"no_overlap","a":"a-body","b":"b-body"}]
+        result=pair(audit_series([a,b]),0,1)
+        self.assertEqual(result["kind"],"near")
+        evidence=result["evidence"][-1]
+        self.assertFalse(evidence["attention"]["first_focus_changed"])
+        self.assertEqual(evidence["relations"]["result"],"near")
+        self.assertIn("back-lamp",{entry["left_id"] for entry in evidence["anchors"]})
+        b_data["anchors"][-1]["box"]=[.68,.05,.1,.1]
+        self.assertEqual(pair(audit_series([a,b]),0,1)["kind"],"distinct")
+
+    def test_geometry_uses_authoring_tolerance_and_relation_semantics(self):
+        a=portrait()
+        ad=a["fields"]["layout"]["value"]
+        ad["anchors"][0]["box"][0]=-1e-11
+        ad["relations"]=[{"kind":"no_overlap","a":"a-body","b":"b-body"}]
+        b=copy.deepcopy(a)
+        bd=b["fields"]["layout"]["value"]
+        bd["relations"]=[{"kind":"no_overlap","a":"b-body","b":"a-body","tolerance":0.01}]
+        result=pair(audit_series([a,b]),0,1)
+        self.assertEqual(result["kind"],"exact")
+        self.assertEqual(result["evidence"][-1]["relations"]["result"],"same")
+        bd["relations"]=[{"kind":"occludes","a":"a-body","b":"b-body"}]
+        self.assertEqual(pair(audit_series([a,b]),0,1)["kind"],"not_comparable")

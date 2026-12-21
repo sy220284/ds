@@ -108,6 +108,10 @@ def _make_parser() -> argparse.ArgumentParser:
     reframe.add_argument("--ratio", required=True, help="target width:height, for example 9:16")
     reframe.add_argument("--framing", help="explicit replacement for conflicting shot-orientation wording")
     reframe.add_argument("--plan", action="store_true", help="include viewport, warnings and resulting scene")
+    camera_report = sub("camera-report", "Inspect physical lens, orientation, field of view and estimated depth of field.")
+    scene_input(camera_report)
+    light_report = sub("lighting-report", "Inspect an authored multi-light rig without rendering.")
+    scene_input(light_report)
     layout_map = sub("layout-map", "Export authored normalized regions for a compatible generator.")
     scene_input(layout_map)
     audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
@@ -223,7 +227,8 @@ def _checked_scene(scene: dict[str, Any], command: str, *,
 _DIMENSION_NAMES = {
     "pose": "静态姿势", "action": "阶段动作", "expression": "神情",
     "smile": "笑容", "gaze": "眼神视线", "appearance": "外貌",
-    "hair": "发型", "clothing": "服装", "interaction": "人物互动",
+    "hair": "发型", "clothing": "服装", "interaction": "全局人物互动",
+    "subject.interaction": "主体交互",
     "composition": "构图和视觉动线", "framing": "景别与裁切",
     "layout": "主体位置和空间关系", "depth": "纵深",
     "occlusion": "遮挡", "light": "光影", "palette": "配色",
@@ -232,13 +237,18 @@ _DIMENSION_NAMES = {
     "post": "后期控制", "aspect_ratio": "画幅", "continuity": "图间连续",
     "motion": "静态动势与镜头运动", "camera.angle": "机位",
     "camera.lens_mm": "焦距", "camera.distance": "拍摄距离", "camera.aperture": "光圈",
+    "camera.sensor": "感光面", "camera.focus_distance_m": "实际对焦距离",
+    "camera.orientation": "相机三轴朝向", "camera.circle_of_confusion_mm": "景深弥散圈",
 }
-_DIMENSION_ALIASES = {"姿势": "pose", "动作": "action", "眼神": "gaze",
-                      "表情": "expression", "笑": "smile", "光线": "light",
-                      "构图": "composition", "镜头": "camera.lens_mm"}
+_DIMENSION_ALIASES = {"姿势": "pose", "姿态": "pose", "动作": "action", "眼神": "gaze",
+                      "视线": "gaze", "表情": "expression", "笑": "smile", "光线": "light",
+                      "布光": "light", "构图": "composition", "镜头": "camera.lens_mm",
+                      "镜头角度": "camera.angle", "角度": "camera.angle", "感光面尺寸": "camera.sensor"}
 
 
 def _axis(path: str) -> str:
+    if path.startswith("subjects.") and path.endswith(".interaction"):
+        return "subject.interaction"
     return path.rsplit(".", 1)[-1] if path.startswith("subjects.") else path
 
 
@@ -248,31 +258,42 @@ def _method_command(ns: argparse.Namespace) -> Any:
     action = ns.method_action
     if action == "coverage":
         groups = {key: {"dimension": key, "label": label, "primary_rules": 0,
-                        "linked_rules": 0, "parameters": set(), "options": []}
+                        "linked_rules": 0, "parameters": set(), "options": [], "linked_options": [], "linked_parameters": set()}
                   for key, label in _DIMENSION_NAMES.items()}
         for item in load_methods().values():
             key = _axis(item["target"])
             target = groups.setdefault(key, {"dimension": key, "label": key,
                                               "primary_rules": 0, "linked_rules": 0, "parameters": set(),
-                                              "options": []})
+                                              "options": [], "linked_options": [], "linked_parameters": set()})
             target["primary_rules"] += 1
             target["options"].append(item["id"])
             target["parameters"].update(spec.get("label", name) for name, spec in item["params"].items())
-            for path in item.get("writes", {}):
+            for path, linked_write in item.get("writes", {}).items():
                 other = _axis(path)
                 if other != key and other in groups:
                     groups[other]["linked_rules"] += 1
+                    groups[other]["linked_options"].append(item["id"])
+                    if isinstance(linked_write, dict) and linked_write.get("param") in item["params"]:
+                        param = linked_write["param"]
+                        groups[other]["linked_parameters"].add(item["params"][param].get("label", param))
         return [{"coverage": "selectable" if v["primary_rules"] else
                             "linked" if v["linked_rules"] else
-                            "structured" if v["dimension"] == "layout" else "scene_field_only",
-                 **v, "parameters": sorted(v["parameters"]), "options": sorted(v["options"])}
+                            "structured" if v["dimension"] in {"layout", "camera.sensor",
+                              "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm"}
+                            else "scene_field_only",
+                 **v, "parameters": sorted(v["parameters"]), "options": sorted(v["options"]),
+                 "linked_options": sorted(v["linked_options"]),
+                 "linked_parameters": sorted(v["linked_parameters"])}
                 for v in groups.values()]
     if action == "list":
         query = ns.query.strip().casefold()
         dimension = ns.dimension.casefold() if ns.dimension else None
-        if dimension:
+        if dimension is not None:
             dimension = _DIMENSION_ALIASES.get(dimension, dimension)
             dimension = next((key for key, label in _DIMENSION_NAMES.items() if label == dimension), dimension)
+            if dimension not in _DIMENSION_NAMES and dimension not in {m["target"] for m in load_methods().values()}:
+                raise _CommandError("unknown_dimension", "unknown dimension; use method coverage or search a name with --query",
+                                    dimension=ns.dimension)
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
                  "target": item["target"], "dimension": _axis(item["target"])}
                 for item in load_methods().values()
@@ -280,6 +301,14 @@ def _method_command(ns: argparse.Namespace) -> Any:
                 and (not dimension or dimension in {_axis(item["target"]), item["target"]}
                      or any(dimension == _axis(p) for p in item.get("writes", {})))
                 and (not query or query in f'{item["id"]} {item["name"]}'.casefold())]
+        if dimension:
+            recipe_map = load_methods()
+            for row in rows:
+                method = recipe_map[row["id"]]
+                primary_match = dimension in {_axis(method["target"]), method["target"]}
+                matched_writes = [p for p in method.get("writes", {}) if dimension in {p, _axis(p)}]
+                row.update(matched_by="primary" if primary_match else "linked",
+                           matched_write_paths=matched_writes)
         return sorted(rows, key=lambda row: (row["category"], row["id"]))
     if action == "schema":
         return method_schema(ns.id)
@@ -290,7 +319,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
         return _compose_methods(scene, selection, render_method)
     scene, params = (_read_pair(ns.scene, ns.params) if ns.params else (_read_object(ns.scene), None))
     result = render_method(ns.id, params)
-    return _apply_method(scene, result, subject=ns.subject, append=ns.append)
+    return _apply_method(scene, result, subject=ns.subject, append=ns.append, overrides=params)
 
 
 def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render) -> dict[str, Any]:
@@ -314,13 +343,74 @@ def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render) -
         if overlap - ({primary} if choice.get("append", False) else set()):
             raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
                                 paths=sorted(overlap), selection_index=index)
-        current = _apply_method(current, result, subject=subject, append=choice.get("append", False))
+        current = _apply_method(current, result, subject=subject, append=choice.get("append", False),
+                                overrides=choice.get("params"))
         touched |= paths
     return current
 
 
+def _with_framing_text(current: Any, description: str) -> Any:
+    if type(current) is not dict:
+        return description
+    prose_keys = {"shot", "shot_size", "scale", "kind", "setting", "description"}
+    return {**{key: value for key, value in current.items() if key not in prose_keys},
+            "description": description}
+
+
+def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
+                       rule: dict, overrides: dict | None, append: bool) -> Any:
+    from .methods import render_method
+    from .relations import (
+        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_target_key, gaze_target_label,
+    )
+
+    target = explicit_gaze_target(fields, path)
+    subjects = {key.split(".")[1] for key in fields if key.startswith("subjects.") and key.count(".") == 2}
+    directive = rule.get("gaze", {})
+    mode = directive.get("mode")
+
+    def ensure_compatible(requested: str) -> None:
+        if target is not None and gaze_target_key(requested, subjects) != gaze_target_key(target, subjects):
+            raise _CommandError(
+                "method_gaze_target_conflict",
+                "technique gaze target conflicts with the declared target; revise both declarations first",
+                path=path, method_id=rule["id"], declared=target, requested=requested,
+            )
+
+    if mode == "camera":
+        ensure_compatible(CAMERA_GAZE_TARGET)
+        target = target or CAMERA_GAZE_TARGET
+    elif mode == "preserve" and target is not None:
+        param = directive["param"]
+        if overrides is not None and param in overrides:
+            ensure_compatible(overrides[param])
+        values = {**rule["parameters"], param: gaze_target_label(target, subjects)}
+        instruction = render_method(rule["id"], values)["instruction"]
+    elif target is not None:
+        raise _CommandError(
+            "method_gaze_target_unresolved",
+            "technique has no verifiable target binding for this structured gaze",
+            path=path, method_id=rule["id"],
+        )
+
+    structured = type(current) is dict and "target" in current
+    if append and current is not None and not structured and current != CAMERA_GAZE_TARGET:
+        raise _CommandError(
+            "method_gaze_append_unverified",
+            "replace old gaze prose or first declare a structured target before appending",
+            path=path, method_id=rule["id"],
+        )
+    if target is None:
+        return instruction
+    kept = deepcopy(current) if structured else {}
+    old = kept.get("description")
+    if append and old:
+        instruction = old + ("" if old.endswith(("。", "；", "！", "？")) else "；") + instruction
+    return {**kept, "target": target, "description": instruction}
+
+
 def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
-                  subject: str | None, append: bool) -> dict[str, Any]:
+                  subject: str | None, append: bool, overrides: dict | None = None) -> dict[str, Any]:
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = _checked_scene(scene, "method apply input")
     fields = original["fields"]
@@ -360,7 +450,17 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
             raise _CommandError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
         source = f'method:{result["id"]}'
         current = existing.get("value")
-        if path == primary == "interaction" and (actors or isinstance(current, dict)):
+        if path.startswith("subjects.") and path.endswith(".gaze"):
+            gaze_rule = result if path == primary else {"id": result["id"]}
+            value = _apply_gaze_method(
+                fields, path, current, value, gaze_rule, overrides if path == primary else None,
+                append and path == primary,
+            )
+            if append and path == primary and current is not None and existing.get("source"):
+                source = existing["source"] + " + " + source
+        elif path == primary == "light" and isinstance(current, dict) and "lights" in current:
+            raise _CommandError("method_structured_light", "a text recipe cannot replace an authored light rig; edit the rig explicitly", path=path)
+        elif path == primary == "interaction" and (actors or isinstance(current, dict)):
             value_before = deepcopy(current) if isinstance(current, dict) else {}
             declared = value_before.get("participants", [])
             if actors and declared and set(actors) != set(declared):
@@ -378,6 +478,15 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
                     source = existing["source"] + " + " + source
             value_before[action_key] = value
             value = value_before
+        elif path == primary and path in {"framing", "continuity"} and type(current) is dict:
+            # Selecting a new shot can replace its old shot wording, never its must-show/protected constraints.
+            previous_text = current.get("description")
+            if append and isinstance(previous_text, str):
+                value = previous_text + "；" + value
+            if append and existing.get("source"):
+                source = existing["source"] + " + " + source
+            value = (_with_framing_text(current, value) if path == "framing" and not append
+                     else {**current, "description": value})
         elif append and path == primary and current is not None:
             if not isinstance(current, str):
                 raise _CommandError("method_append_nontext", f"append requires an existing text field: {path}", path=path)
@@ -442,7 +551,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.framing is not None:
             from .workflow import revise_scene
 
-            scene = revise_scene(scene, {"framing": ns.framing})
+            previous = scene.get("fields", {}).get("framing", {}).get("value")
+            scene = revise_scene(scene, {"framing": _with_framing_text(previous, ns.framing)})
         plan = reframe_plan(scene, ns.ratio)
         _checked_scene(plan["scene"], "reframe")
         if ns.plan:
@@ -457,6 +567,20 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             failure.data["issues"] = orientation
             raise failure
         return plan["scene"]
+    if command == "camera-report":
+        from .optics import camera_report
+
+        scene = _checked_scene(_read_object(ns.scene), "camera-report")
+        return camera_report(scene["fields"])
+    if command == "lighting-report":
+        from .lighting import format_light_settings, format_light_visual, is_typed_light
+
+        scene = _checked_scene(_read_object(ns.scene), "lighting-report")
+        entry = scene["fields"].get("light", {})
+        value = entry.get("value")
+        if entry.get("status") not in {"specified", "inherited", "variable"} or not is_typed_light(value):
+            raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
+        return {"rig": value, "visual": format_light_visual(value), "settings": format_light_settings(value)}
     if command == "series-plan":
         return _series_plan(*_read_pair(ns.scene, ns.beats))
     if command == "layout-map":

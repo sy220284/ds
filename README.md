@@ -64,7 +64,7 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 上面导入的是仓库内的合成纸雕示例。换成自己的本地技能 ZIP 时，可加 `--original-pdf` 与 `--supplement-pdf` 指定原始图集与带样图的补充卷，导入时可用本机 Poppler 的 `pdfinfo`、`pdftotext` 建立精确页码索引。只查询已有目录、只导入技能 ZIP 和编译提示词都不需要 Poppler。目录生成后，可用环境变量 `DS_CATALOG` 指向包目录或 `catalog.json`。公开仓库只放工具与合成样例；技能包、人物参考、项目规格和生成素材另行本地保存，不要提交。
 
-## 148 项可执行手法
+## 原图集 148 项与新增手法
 
 不导入图集也能从 `python -m ds method list --json` 查询固定 ID，查看每项的参数、默认值、范围，直接生成画面指令。详见 [手法参数化说明](docs/手法参数化.md)。
 
@@ -75,6 +75,10 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 ## 可选子维度
 
 用 `python -m ds method list --dimension 笑容 --json` 等命令按子维度选方法；可把不同人物的姿势、动作、神情、笑容和眼神独立组合。详见 [可选子维度](docs/可选子维度.md)。
+
+## 光学与多灯
+
+可分别配置实际焦距、感光面、对焦距离与相机三轴朝向，并给主光、补光、轮廓光分别指定目标与灯位。详见 [光学与多灯](docs/光学与多灯.md) 和 [维度审计](docs/维度审计.md)。
 
 ## 回归和边界
 
