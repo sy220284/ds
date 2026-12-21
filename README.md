@@ -104,6 +104,33 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 `preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --prompt-style compact` 可得突出首读焦点的短版，模型参数、保持项和交付规格仍保留。
 
+### 明确要求结构化构图
+
+仅核对尺寸时不加布局参数。若场景已有 `layout.anchors` 框位或 `layout.controls.geometry` 构图路径，可按需重复添加 `--layout-control`：
+
+```sh
+ds preflight scene.json --backend backend.json --layout-control geometry=required --json
+ds compile scene.json --backend backend.json --layout-control geometry=required --layout-control regions=preferred --json
+```
+
+例如，场景声明 3:2、2K 交付时，`backend.json` 可以这样记录所选生成端的能力：
+
+```json
+{
+  "name": "示例适配器",
+  "evidence": "declared",
+  "sizes": [{"width_px": 2049, "height_px": 1366}],
+  "layout_controls": {
+    "evidence": "declared",
+    "features": {"geometry": "conditioned", "regions": "prompt_only"}
+  }
+}
+```
+
+`required` 要求场景有对应控制数据，生成端也能接收结构化输入；仅支持提示词、明确不支持或能力未知时拦截。相同情况对 `preferred` 只告警。能力证据可分别标为 `declared`（调用者声明，可能尚未实测）或 `observed`（调用者曾观察到该配置接收这类输入）。
+
+通过后，把 `layout_preflight.handoff`（编译结果中位于 `render_preflight` 下）连同提示词交给兼容的外部适配器；仅复制提示词不会传递框位或路径。预检不调用生成端，也不核验成图是否匹配。
+
 ## 回归和边界
 
 ```sh
