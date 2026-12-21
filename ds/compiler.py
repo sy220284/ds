@@ -8,6 +8,8 @@ import re
 from collections.abc import Iterator
 from typing import Any
 
+from .appearance_controls import APPEARANCE_AXES
+
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
 
 _ACTIVE = ("specified", "inherited", "variable")
@@ -22,6 +24,7 @@ _ENTRY_KEYS = ("value", "status", "source", "locked")
 # Insertion order is the presentation order, not a dependency on input order.
 _SUBJECT_ATTRS = {
     "appearance": "外貌",
+    **APPEARANCE_AXES,
     "hair": "发型",
     "clothing": "服装",
     "pose": "姿态与重心",
@@ -32,7 +35,7 @@ _SUBJECT_ATTRS = {
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile")
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -109,6 +112,7 @@ _PROSE_KEYS = {
     ))
 }
 _SUBJECT_PROMPT_LABELS = {
+    **APPEARANCE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
     "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
 }

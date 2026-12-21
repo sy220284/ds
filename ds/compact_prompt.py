@@ -7,6 +7,7 @@ from copy import deepcopy
 from typing import Any
 
 from .blocking_contract import describe_blocking
+from .appearance_controls import APPEARANCE_AXES
 from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
@@ -178,6 +179,8 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     for identity, parts in people.items():
         emit(f"人物 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("appearance", "hair", "clothing") if key in parts), *_identity_text(scene, identity))
+        for key, caption in APPEARANCE_AXES.items():
+            emit(f"{caption} {identity}", parts.get(key))
 
     emit("互动与接触", model.get("interaction"))
     for identity, parts in people.items():

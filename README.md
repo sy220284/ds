@@ -80,7 +80,7 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 ## 可选子维度
 
-用 `python -m ds method list --dimension 笑容 --json` 等命令按子维度选方法；可把不同人物的姿势、动作、神情、笑容和眼神独立组合。详见 [可选子维度](docs/可选子维度.md)。
+用 `python -m ds method list --dimension 笑容 --json` 等命令按子维度选方法；可把不同人物的姿势、动作、神情、笑容和眼神独立组合。详见 [可选子维度](docs/可选子维度.md)。虹膜、肤质、肤色、发型结构、发色与局部标记也可分开选择；雀斑默认无。见 [外貌独立控制](docs/外貌独立控制.md)。
 
 ## 光学与多灯
 

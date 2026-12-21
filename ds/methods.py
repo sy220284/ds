@@ -11,6 +11,8 @@ import operator
 import re
 from typing import Any
 
+from .appearance_controls import disabled_marks_instruction
+
 __all__ = ["MethodError", "load_methods", "method_schema", "render_method"]
 
 _IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}")
@@ -346,7 +348,7 @@ def render_method(method_id: str, params: dict | None = None) -> dict:
         "category": record["category"],
         "target": record["target"],
         "parameters": values,
-        "instruction": _expand(record["template"], values),
+        "instruction": disabled_marks_instruction(method_id, values) or _expand(record["template"], values),
         "checks": [_expand(check, values) for check in checks],
         **({"gaze": deepcopy(record["gaze"])} if "gaze" in record else {}),
         "writes": {

@@ -17,6 +17,12 @@ from collections.abc import Sequence
 from typing import Any
 
 
+from .appearance_controls import (
+    APPEARANCE_ALIASES, APPEARANCE_AXES, appearance_lock_owner, is_appearance_axis,
+    may_clear_marks, no_added_marks,
+)
+
+
 class _CommandError(Exception):
     def __init__(self, code: str, message: str, *, status: int = 2, **details: Any):
         super().__init__(message)
@@ -260,6 +266,7 @@ def _checked_scene(scene: dict[str, Any], command: str, *,
 
 
 _DIMENSION_NAMES = {
+    **APPEARANCE_AXES,
     "pose": "静态姿势", "action": "阶段动作", "expression": "神情",
     "smile": "笑容", "gaze": "眼神视线", "appearance": "外貌",
     "hair": "发型", "clothing": "服装", "interaction": "全局人物互动",
@@ -277,6 +284,7 @@ _DIMENSION_NAMES = {
     "product": "物品", "negative": "排除项",
 }
 _DIMENSION_ALIASES = {
+    **APPEARANCE_ALIASES,
     "pose": ("姿势", "姿态", "静态姿态"), "action": ("动作", "动作阶段"),
     "expression": ("表情", "神态"), "smile": ("笑",), "gaze": ("眼神", "视线", "目光"),
     "appearance": ("长相",), "hair": ("头发",), "clothing": ("穿搭", "服饰"),
@@ -424,7 +432,7 @@ def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *
         primary = result["target"].replace("{subject}", subject or "")
         paths = {primary, *(path.replace("{subject}", subject or "") for path in result.get("writes", {}))}
         overlap = touched & paths
-        if overlap - ({primary} if choice.get("append", False) else set()):
+        if overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set()):
             raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
                                 paths=sorted(overlap), selection_index=index)
         current = _apply_method(current, result, subject=subject, append=choice.get("append", False),
@@ -511,6 +519,8 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         raise _CommandError("method_subject_not_found", "declare the subject in the scene first", subject=subject)
     resolve = lambda path: path.replace("{subject}", subject or "")
     primary = resolve(result["target"])
+    if append and is_appearance_axis(primary):
+        raise _CommandError("method_appearance_append", "同一外貌维度不叠加冲突选项；请改用替换或选择另一个维度。", path=primary)
     writes = {resolve(path): value for path, value in result.get("writes", {}).items()}
     if primary in writes:
         raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
@@ -529,6 +539,14 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     candidate = deepcopy(scene)
     for path, value in writes.items():
         existing = fields.get(path, {})
+        semantic_owner = appearance_lock_owner(scene, path)
+        if path == primary and no_added_marks(result) and (
+            semantic_owner or existing.get("locked") or existing.get("status") == "not_applicable"
+            or (existing.get("value") is not None and not may_clear_marks(existing))
+        ):
+            continue
+        if semantic_owner:
+            raise _CommandError("locked_field", "该外貌细节受上级字段或身份规格保护。", path=path, related_path=semantic_owner)
         if existing.get("locked"):
             raise _CommandError("locked_field", f"rule cannot change locked field {path}", path=path)
         if existing.get("status") == "not_applicable":

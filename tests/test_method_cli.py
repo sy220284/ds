@@ -21,7 +21,7 @@ class ExecutableRulesTests(unittest.TestCase):
     def test_each_method_renders_without_asset_data_and_has_an_effective_override(self):
         registry = load_methods()
         self.assertEqual(sum(int(m["category"]) <= 20 for m in registry.values()), 148)
-        self.assertEqual(len({m["category"] for m in registry.values()}), 26)
+        self.assertEqual({m["category"] for m in registry.values()}, {f"{i:02}" for i in range(1, 28)})
         self.assertEqual(len({m["template"] for m in registry.values()}), len(registry))
         self.assertEqual(len({render_method(i)["instruction"] for i in registry}), len(registry))
         overrides = 0
@@ -32,6 +32,10 @@ class ExecutableRulesTests(unittest.TestCase):
                 self.assertNotIn("assets/", baseline["instruction"])
                 self.assertGreaterEqual(len(method["params"]), 2)
                 for key, spec in method["params"].items():
+                    # Location/coverage/contrast only describe a mark explicitly enabled by its recipe.
+                    mark_recipe = identity == "atl-24-c3831e358467"
+                    context = {"pattern": "稀疏细小雀斑"} if mark_recipe and key != "pattern" else {}
+                    active = render_method(identity, context)
                     current = spec["default"]
                     kind = spec["type"]
                     if kind == "enum":
@@ -46,13 +50,13 @@ class ExecutableRulesTests(unittest.TestCase):
                             choices.append(spec["max"])
                         choices.extend([current + 1, current - 1])
                     for alt in choices:
-                        if alt == current:
+                        if alt == current or (mark_recipe and key == "pattern" and alt == "none"):
                             continue
                         try:
-                            changed = render_method(identity, {key: alt})
+                            changed = render_method(identity, {**context, key: alt})
                         except MethodError:
                             continue
-                        self.assertNotEqual(baseline["instruction"], changed["instruction"], key)
+                        self.assertNotEqual(active["instruction"], changed["instruction"], key)
                         overrides += 1
                         break
                     else:

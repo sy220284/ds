@@ -61,7 +61,9 @@ class StructureAuditTests(unittest.TestCase):
         code, rows = run("method","coverage","--json")
         self.assertEqual(code,0)
         report = {r["dimension"]:r for r in rows}
-        self.assertEqual(len(report),37)
+        self.assertEqual(len(report),43)
+        self.assertTrue(all(report[axis]["coverage"] == "selectable" for axis in
+            ("iris_color", "skin_tone", "skin_finish", "skin_detail", "hair_style", "hair_color")))
         self.assertGreater(report["subject.interaction"]["primary_rules"],0)
         self.assertGreater(report["interaction"]["primary_rules"],0)
         self.assertTrue(report["camera.lens_mm"]["linked_options"])

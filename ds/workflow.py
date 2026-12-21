@@ -11,6 +11,8 @@ from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from typing import Any
 
+from .appearance_controls import appearance_lock_owner
+
 Scene = dict[str, Any]
 Record = dict[str, Any]
 ACTIVE = frozenset({"specified", "inherited", "variable"})
@@ -208,6 +210,8 @@ def revise_scene(
         modified[path] = (
             _active_value_key(value, path) != _value_key(record.get("value"), path)
         )
+        if modified[path] and (owner := appearance_lock_owner(scene, path)):
+            raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
 
     result = deepcopy(dict(scene))
     for path, value in changes.items():
@@ -263,6 +267,10 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
     goal = overlay.get("goal", base["goal"])
     _check_goal(goal)
     merged = merge_fields(fields, overlay.get("fields"))
+    for path in overlay["fields"]:
+        owner = appearance_lock_owner(base, path)
+        if owner and _value_key(merged[path].get("value"), path) != _value_key(fields.get(path, {}).get("value"), path):
+            raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
     result = deepcopy(dict(base))
     return {**result, "fields": merged, "goal": goal}
 
@@ -336,6 +344,8 @@ def variants(
     baseline_in_options = True
     for path in sorted(options):
         record = _find_field(fields, path)
+        if owner := appearance_lock_owner(scene, path):
+            raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
         if record["status"] != "variable" or record.get("locked"):
             raise WorkflowError("non_variable_axis", "仅未锁定的可变字段可作为变化维度", path)
         options_for_path = options[path]

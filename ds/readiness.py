@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .appearance_controls import APPEARANCE_AXES
 from .spatial import spatial_anchor_ids
 
 __all__ = ["validate_readiness", "validate_spatial_contract"]
@@ -20,7 +21,7 @@ _CORE_PROSE = frozenset({
     "material", "texture", "depth", "occlusion", "focus", "motion", "post",
     "interaction", "product", "camera.angle", "camera.distance",
 })
-_SUBJECT_ATTR = r"appearance|hair|clothing|pose|action|expression|smile|gaze|interaction"
+_SUBJECT_ATTR = "|".join(("appearance", "hair", "clothing", "pose", "action", "expression", "smile", "gaze", "interaction", *APPEARANCE_AXES))
 _ID_PATTERN = r"[a-z0-9][a-z0-9_-]{0,47}"
 _ID = re.compile(_ID_PATTERN)
 _PERSON = re.compile(rf"subjects\.({_ID_PATTERN})\.(?:{_SUBJECT_ATTR})")

@@ -1,0 +1,242 @@
+[
+  {
+    "id": "ds-27-iris-color",
+    "name": "虹膜颜色与外环",
+    "category": "27",
+    "target": "subjects.{subject}.iris_color",
+    "params": {
+      "base_color": {
+        "type": "enum",
+        "default": "深棕",
+        "choices": [
+          "深棕",
+          "浅棕",
+          "榛色",
+          "灰绿",
+          "灰蓝",
+          "浅蓝",
+          "深灰"
+        ],
+        "label": "虹膜主色"
+      },
+      "inner_ring": {
+        "type": "enum",
+        "default": "无明显内圈",
+        "choices": [
+          "无明显内圈",
+          "内圈略暖",
+          "内圈略浅",
+          "内圈略深"
+        ],
+        "label": "靠近瞳孔的内圈"
+      },
+      "limbal_ring": {
+        "type": "enum",
+        "default": "自然低反差",
+        "choices": [
+          "自然低反差",
+          "浅而断续",
+          "轮廓略深"
+        ],
+        "label": "虹膜外缘"
+      }
+    },
+    "template": "虹膜主色为{base_color}；靠近瞳孔处{inner_ring}；外缘{limbal_ring}。仅读虹膜的固有色与边缘，不改变眼神方向、眼部光斑、瞳孔大小或表情。",
+    "checks": [
+      "同一人物两眼沿用其已明确的颜色，避免整个眼球、眼白或高光被染成虹膜色；已有异色设定不改。"
+    ]
+  },
+  {
+    "id": "ds-27-skin-finish",
+    "name": "皮肤润度、毛孔与微质感",
+    "category": "27",
+    "target": "subjects.{subject}.skin_finish",
+    "params": {
+      "finish": {
+        "type": "enum",
+        "default": "自然半哑光",
+        "choices": [
+          "自然半哑光",
+          "柔和哑光",
+          "有轻微自然光泽"
+        ],
+        "label": "皮肤整体光泽"
+      },
+      "moisture": {
+        "type": "enum",
+        "default": "不见水珠",
+        "choices": [
+          "不见水珠",
+          "微水润但无水珠",
+          "仅已明确湿润的区域见少量水珠",
+          "局部偏干"
+        ],
+        "label": "表面润度"
+      },
+      "pores": {
+        "type": "enum",
+        "default": "毛孔自然细小，近处微见",
+        "choices": [
+          "毛孔自然细小，近处微见",
+          "毛孔近处低反差、远处不强调",
+          "毛孔轻微可见但不放大成颗粒"
+        ],
+        "label": "毛孔可见程度"
+      },
+      "roughness": {
+        "type": "enum",
+        "default": "细微起伏柔和",
+        "choices": [
+          "细微起伏柔和",
+          "有细小不均，不磨平",
+          "有几处轻微自然干纹"
+        ],
+        "label": "表面粗糙度"
+      }
+    },
+    "template": "皮肤表面{finish}，{moisture}；{pores}；{roughness}。只调整表层观感，不自行增加色斑、痣或其他新的局部标记，不抹掉已有标记。",
+    "checks": [
+      "保留皮肤层次和局部细节，不用塑料高光或通脸磨皮代替微质感。"
+    ]
+  },
+  {
+    "id": "ds-27-skin-tone",
+    "name": "肤色深浅与固有底调",
+    "category": "27",
+    "target": "subjects.{subject}.skin_tone",
+    "params": {
+      "depth": {
+        "type": "enum",
+        "default": "中等",
+        "choices": [
+          "中等",
+          "浅",
+          "中浅",
+          "中深",
+          "深"
+        ],
+        "label": "肤色固有深浅"
+      },
+      "undertone": {
+        "type": "enum",
+        "default": "中性",
+        "choices": [
+          "中性",
+          "偏粉冷调",
+          "偏杏暖调",
+          "橄榄调"
+        ],
+        "label": "肤色固有底调"
+      }
+    },
+    "template": "固有肤色深浅：{depth}；底调：{undertone}。受光面和阴影可以随实际灯位与灯色改变，保持所选固有底色；不把暖光或环境色当作人物肤色本身。",
+    "checks": [
+      "更换冷暖灯光不等于改变肤色固有深浅；不从肤色推断人物身份。"
+    ]
+  },
+  {
+    "id": "ds-27-hair-style",
+    "name": "发长、刘海与发型轮廓",
+    "category": "27",
+    "target": "subjects.{subject}.hair_style",
+    "params": {
+      "length": {
+        "type": "enum",
+        "default": "肩胛下",
+        "choices": [
+          "肩胛下",
+          "齐肩",
+          "过锁骨",
+          "及腰",
+          "耳下",
+          "后颈"
+        ],
+        "label": "头发长度"
+      },
+      "bangs": {
+        "type": "enum",
+        "default": "无刘海",
+        "choices": [
+          "无刘海",
+          "薄刘海",
+          "侧分刘海",
+          "中分贴脸发束",
+          "帘式刘海"
+        ],
+        "label": "刘海或额前发束"
+      },
+      "silhouette": {
+        "type": "enum",
+        "default": "自然下垂直顺",
+        "choices": [
+          "自然下垂直顺",
+          "柔和大波浪",
+          "低马尾、侧边贴服",
+          "外轮廓呈柔和内弧"
+        ],
+        "label": "发型外轮廓"
+      }
+    },
+    "template": "发长：{length}；额前：{bangs}；轮廓：{silhouette}。长度、刘海和轮廓以这一组明确选项为准；不额外指定发色、挑染或光泽。",
+    "checks": [
+      "发束按给定轮廓遮挡和垂落，发长按身体相对位置读；不要顺便加头饰或改发色。"
+    ]
+  },
+  {
+    "id": "ds-27-hair-color",
+    "name": "发色、挑染与发根过渡",
+    "category": "27",
+    "target": "subjects.{subject}.hair_color",
+    "params": {
+      "base_color": {
+        "type": "enum",
+        "default": "深自然棕",
+        "choices": [
+          "深自然棕",
+          "自然黑",
+          "栗棕",
+          "蜜棕",
+          "浅亚麻棕",
+          "银灰"
+        ],
+        "label": "头发基底颜色"
+      },
+      "undertone": {
+        "type": "enum",
+        "default": "中性底调",
+        "choices": [
+          "中性底调",
+          "偏暖红棕",
+          "偏冷灰棕",
+          "微金暖底"
+        ],
+        "label": "发色底调"
+      },
+      "highlights": {
+        "type": "enum",
+        "default": "无另加挑染",
+        "choices": [
+          "无另加挑染",
+          "少量细灰金挑染",
+          "脸侧有几缕浅棕挑染",
+          "发尾分散少量深浅束"
+        ],
+        "label": "挑染分布"
+      },
+      "root_transition": {
+        "type": "enum",
+        "default": "发根到发梢自然同色",
+        "choices": [
+          "发根到发梢自然同色",
+          "发根稍深，向下柔和过渡",
+          "发根仅局部略暗、分界自然"
+        ],
+        "label": "发根颜色过渡"
+      }
+    },
+    "template": "头发基底色为{base_color}，{undertone}；{highlights}；{root_transition}。只指定固有发色，不改发长、刘海或轮廓；临时反光仍随场景光线。",
+    "checks": [
+      "区分固有挑染和受光反光，过渡不做整齐刷色边；保留指定发型。"
+    ]
+  }
+]
