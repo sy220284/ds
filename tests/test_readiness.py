@@ -26,6 +26,8 @@ class ReadinessTests(unittest.TestCase):
     def test_legacy_product_still_compiles_but_delivery_requires_explicit_identity(self):
         file = Path(__file__).resolve().parents[1] / "examples" / "03-product.json"
         scene = json.loads(file.read_text(encoding="utf-8"))
+        # Older authored scenes may identify the product only in scene prose.
+        del scene["fields"]["product"]
         self.assertTrue(compile_scene(scene)["ok"])
         self.assertEqual(
             codes(validate_readiness(scene)),

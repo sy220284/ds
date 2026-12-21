@@ -191,6 +191,10 @@ def build_draft(
 
     actions = []
     unresolved = _errors(review)
+    product_identity_issue = next((
+        issue for issue in unresolved
+        if issue["path"] == "product" and issue["code"] == "DELIVERY_PRODUCT_IDENTITY_REQUIRED"
+    ), None) if "product" in missing else None
     for path in sorted(missing, key=_path_key):
         allow_na = _allow_na(path, schema, profile)
         if path == "subjects":
@@ -199,13 +203,19 @@ def build_draft(
             action, message = "fill_or_mark_not_applicable", "填写画面值；确实无关时，标为不适用。"
         else:
             action, message = "fill", "填写拍到或明确设计的画面值。"
-        actions.append({
+        item = {
             "path": path, "label": _label(path, schema), "action": action,
             "required": True, "message": message,
-        })
+        }
+        if path == "product" and product_identity_issue is not None:
+            # Filling the missing value also resolves the delivery diagnostic.
+            item.update(message=product_identity_issue["message"], code=product_identity_issue["code"])
+        actions.append(item)
     for issue in unresolved:
         path = issue["path"]
-        if path in missing and issue["code"] in {"MISSING_REQUIRED", "REQUIRED_NOT_APPLICABLE"}:
+        if issue is product_identity_issue or (
+            path in missing and issue["code"] in {"MISSING_REQUIRED", "REQUIRED_NOT_APPLICABLE"}
+        ):
             continue
         actions.append({
             "path": path, "label": _label(path, schema), "action": "resolve_issue",
