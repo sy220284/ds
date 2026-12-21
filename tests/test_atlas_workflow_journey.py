@@ -64,3 +64,19 @@ class AtlasWorkflowJourneyTests(unittest.TestCase):
         self.assertEqual(rows["layout.geometry:rail"]["expected"]["count"], 3)
         self.assertEqual(rows["scene.light_interaction:0"]["expected"]["source_light"], "sun")
         self.assertFalse(review["media_read"])
+
+    def test_story_cues_remain_required_across_layout_review_and_reframing(self):
+        from test_static_story_relations import relation
+        self.scene["fields"].pop("framing")
+        # The scene otherwise needs a framing decision for strict compile.
+        self.scene["fields"]["framing"] = {"status": "specified", "value": "两人及站牌入画"}
+        self.scene["fields"]["layout"]["value"].pop("controls")
+        row = dict(relation(), cue_anchor="side-sign")
+        self.scene["fields"]["scene"] = {"status": "specified", "value": {"controls": {"story_relations": [row]}}}
+        regions = {item["id"]: item for item in self.call("layout-map", "-")["regions"]}
+        self.assertTrue(regions["side-sign"]["keep"])
+        review = {item["id"]: item for item in self.call("frame-review", "-")["requirements"]}
+        self.assertTrue(review["layout.anchor:side-sign"]["required"])
+        # Both people occupy the center, which cannot share a narrow viewport
+        # with a must-keep far-left anchor. No automatic reframing may drop it.
+        self.call("reframe", "-", "--ratio", "9:16", "--plan", expected=2)

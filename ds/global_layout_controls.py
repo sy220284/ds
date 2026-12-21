@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from .spatial import spatial_anchor_ids
+from .global_scene_controls import story_cue_anchor_ids
 from . import layout_geometry, layout_grouping
 
 _BASE = "fields.layout.value.controls"
@@ -366,7 +367,7 @@ def validate_global_layout(scene: Any) -> list[dict]:
                                      "anchor: 须使用有效锚点 ID，入画项须具备现有锚点。"))
     visible, excluded = _framing_anchors(fields, anchors, bound)
     base_keep = {name for name, item in anchors.items() if item.get("keep", True) is True}
-    references = _references(controls, anchors)
+    references = _references(controls, anchors) | (story_cue_anchor_ids(fields) & anchors.keys())
     crop_issues, crop_keep = _crop_issues(controls, anchors, base_keep | spatial_anchor_ids(layout) | references | visible)
     issues.extend(crop_issues)
     both = (visible | base_keep | spatial_anchor_ids(layout) | references | crop_keep) & excluded
@@ -446,13 +447,14 @@ def _protected(fields: dict, layout: dict, anchors: dict, controls: dict) -> tup
     explicit_keep = {name for name in _array(crop.get("keep")) if _id(name) and name in anchors}
     if type(crop.get("allow_crop")) is list:
         explicit_keep |= anchors.keys() - {name for name in crop["allow_crop"] if _id(name)} - excluded
-    return _references(controls, anchors) | visible | explicit_keep, excluded
+    story = story_cue_anchor_ids(fields) & anchors.keys()
+    return _references(controls, anchors) | visible | explicit_keep | story, excluded
 
 
 def layout_for_global_prompt(scene: Any) -> dict:
     """Copy legacy shape for formatting; make extension-protected anchors visible there."""
     fields, layout, anchors, _, _, controls = _structure(scene)
-    if "controls" not in layout:
+    if "controls" not in layout and not story_cue_anchor_ids(fields):
         return layout
     opt_in, excluded = _protected(fields, layout, anchors, controls)
     visual = deepcopy(layout)
@@ -497,7 +499,7 @@ def format_global_layout_controls(scene: Any) -> str:
 def global_layout_report(scene: Any) -> dict:
     """Machine report about evidence in the authored frame only."""
     fields, layout, anchors, _, _, controls = _structure(scene)
-    if "controls" not in layout:
+    if "controls" not in layout and not story_cue_anchor_ids(fields):
         return {}
     protected, _ = _protected(fields, layout, anchors, controls)
     required = protected | spatial_anchor_ids(layout) | {name for name in anchors if anchors[name].get("keep", True) is True}
@@ -518,7 +520,8 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
     from .layout import LayoutError
 
     fields, layout, anchors, _, _, controls = _structure(scene)
-    if "controls" not in layout:
+    has_controls = "controls" in layout
+    if not has_controls and not story_cue_anchor_ids(fields):
         return planner(scene, ratio)
     issues = validate_global_layout(scene)
     if issues:
@@ -529,7 +532,7 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
     original_framing = fields.get("framing")
     working = deepcopy(scene)
     working_fields = working["fields"]
-    working_fields["layout"]["value"].pop("controls")
+    working_fields["layout"]["value"].pop("controls", None)
     # Re-use the old solver's geometry, locks, orientations and exclusions.
     if must_keep or excluded:
         original_value = _val(fields, "framing")
@@ -562,7 +565,8 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
         restored["bindings"] = {name: target for name, target in restored["bindings"].items() if name not in dropped}
     if type(restored.get("crop")) is dict and "allow_crop" in restored["crop"]:
         restored["crop"]["allow_crop"] = [name for name in restored["crop"]["allow_crop"] if name not in dropped]
-    result_fields["layout"]["value"]["controls"] = restored
+    if has_controls:
+        result_fields["layout"]["value"]["controls"] = restored
     issues = validate_global_layout(result)
     if issues:
         raise LayoutError("REFRAME_GLOBAL_LAYOUT_CONFLICT", "目标画幅破坏了已声明的单图布局约束。", _BASE, {"issues": issues})

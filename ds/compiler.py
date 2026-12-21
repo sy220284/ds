@@ -862,7 +862,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         elif path == "layout":
             from .layout import format_layout
 
-            text = format_layout(layout_for_global_prompt(scene)) if "controls" in value else format_layout(value)
+            text = format_layout(layout_for_global_prompt(scene))
         elif path == "framing" and layout_controls:
             text = _format_global_visual_modes(path, project_global_framing(scene))
         elif path in _TYPED_CAMERA_PATHS:
@@ -1060,7 +1060,7 @@ def _prompt_blocks(
 
         layout = fields["layout"]["value"]
         owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
-        projected = layout_for_global_prompt(owned_scene) if "controls" in layout else layout
+        projected = layout_for_global_prompt(owned_scene)
         parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
         controls_text = format_global_layout_controls(owned_scene)
         if controls_text:

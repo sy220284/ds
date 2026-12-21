@@ -272,7 +272,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
-    projected = layout_for_global_prompt(scene) if layout is not None and "controls" in layout else layout
+    projected = layout_for_global_prompt(scene) if layout is not None else None
     priority, spatial, omissions = _layout_prose(projected, source=layout) if projected is not None else ([], [], [])
     rows: list[str] = []
 
