@@ -103,6 +103,13 @@ def _make_parser() -> argparse.ArgumentParser:
     import_.add_argument("--original-pdf", metavar="PATH")
     import_.add_argument("--supplement-pdf", metavar="PATH")
 
+    reframe = sub("reframe", "Adapt a layout to a target aspect without cutting must-keep subjects.")
+    scene_input(reframe)
+    reframe.add_argument("--ratio", required=True, help="target width:height, for example 9:16")
+    reframe.add_argument("--framing", help="explicit replacement for conflicting shot-orientation wording")
+    reframe.add_argument("--plan", action="store_true", help="include viewport, warnings and resulting scene")
+    audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
+    scene_input(audit_series_, "series")
     sub("schema", "Print machine-readable scene schema information.")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
@@ -147,7 +154,7 @@ def _finite_float(value: str) -> float:
     return number
 
 
-def _read_object(path: str) -> dict[str, Any]:
+def _read_json(path: str) -> Any:
     label = "stdin" if path == "-" else path
     try:
         if path == "-":
@@ -159,13 +166,19 @@ def _read_object(path: str) -> dict[str, Any]:
             content = Path(path).read_text(encoding="utf-8-sig")
         result = json.loads(content, object_pairs_hook=_unique_keys,
                             parse_constant=_reject_nonfinite, parse_float=_finite_float)
-        if not isinstance(result, dict):
-            raise ValueError("expected a JSON object")
         # Reject escaped lone surrogates before a scene can produce an invalid UTF-8 prompt.
         json.dumps(result, ensure_ascii=False).encode("utf-8")
     except (ValueError, RecursionError) as exc:
         raise _CommandError("invalid_json", f"{label}: {exc}", source=label) from exc
     return result
+
+
+def _read_object(path: str) -> dict[str, Any]:
+    value = _read_json(path)
+    if not isinstance(value, dict):
+        label = "stdin" if path == "-" else path
+        raise _CommandError("invalid_json", f"{label}: expected a JSON object", source=label)
+    return value
 
 
 def _read_pair(first: str, second: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -259,6 +272,37 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
 
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    if command == "reframe":
+        from .layout import reframe_plan
+
+        scene = _checked_scene(_read_object(ns.scene), "reframe input")
+        if ns.framing is not None:
+            from .workflow import revise_scene
+
+            scene = revise_scene(scene, {"framing": ns.framing})
+        plan = reframe_plan(scene, ns.ratio)
+        _checked_scene(plan["scene"], "reframe")
+        if ns.plan:
+            return plan
+        orientation = [item for item in plan["warnings"] if item["code"] == "REFRAME_ORIENTATION_TEXT"]
+        if orientation:
+            failure = _CommandError(
+                "reframe_orientation_text",
+                "existing wording conflicts with the new ratio; inspect --plan, use --framing, "
+                "or revise the conflicting field before compiling",
+            )
+            failure.data["issues"] = orientation
+            raise failure
+        return plan["scene"]
+    if command == "audit-series":
+        from .series import audit_series
+
+        series = _read_json(ns.series)
+        if isinstance(series, dict):
+            if set(series) != {"scenes"}:
+                raise _CommandError("series_invalid", "expected a scene array or an object with only a scenes array")
+            series = series["scenes"]
+        return audit_series(series)
     if command == "method":
         return _method_command(ns)
     if command in {"search", "show"}:
@@ -349,7 +393,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ns = _make_parser().parse_args(args)
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
-        failure = ns.command in {"compile", "validate"} and not result.get("ok")
+        failure = ns.command in {"compile", "validate", "audit-series"} and not result.get("ok")
         if plain_compile and not failure:
             print(result["prompt"])
             return 0
@@ -363,7 +407,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as exc:
         status = 2
         detail = {"code": getattr(exc, "code", "invalid_input"), "message": str(exc)}
-        for attribute in ("path", "method_id", "parameter"):
+        for attribute in ("path", "method_id", "parameter", "details"):
             if getattr(exc, attribute, None) is not None:
                 detail[attribute] = getattr(exc, attribute)
         error = {"ok": False, "error": detail}

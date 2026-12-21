@@ -44,6 +44,7 @@ _DIMENSIONS = {
     "depth": "空间层次",
     "occlusion": "遮挡关系",
     "focus": "对焦与景深",
+    "layout": "构图锚点",
     "motion": "快门与动感",
     "light": "光线",
     "palette": "配色",
@@ -69,6 +70,37 @@ _BASE_REQUIRED = {
     "camera.angle": True,
 }
 _COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
+_VISUAL_SCENE_PATHS = (
+    "goal", "scene", "product", "composition", "depth", "occlusion", "framing",
+)
+_VISUAL_DETAIL_PATHS = (
+    "light", "palette", "material", "texture", "style", "aesthetics", "focus", "motion", "post",
+)
+_CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture")
+_CONSTRAINT_PATHS = ("negative", "continuity")
+_BLOCK_LABELS = {
+    "visual_scene": "画面",
+    "subjects": "人物",
+    "visual_details": "光色与质感",
+    "camera": "拍摄参数",
+    "constraints": "限制",
+}
+_MODEL_LABELS = {
+    "composition": "构图",
+    "depth": "空间",
+    "negative": "排除",
+    "camera.angle": "机位",
+}
+_PROSE_KEYS = {
+    key: index for index, key in enumerate((
+        "description", "foreground", "midground", "background", "direction", "quality",
+        "intensity", "position", "participants", "visible", "excluded", "locked_fields", "varied_fields",
+    ))
+}
+_SUBJECT_PROMPT_LABELS = {
+    "clothing": "服装", "pose": "动作", "expression": "神态",
+    "gaze": "视线", "interaction": "交互",
+}
 _SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")
 _ALIAS_RE = re.compile(rf"character\.({'|'.join(_SUBJECT_ATTRS)})")
@@ -135,8 +167,18 @@ def scene_schema() -> dict[str, Any]:
             "camera.lens_mm": "positive JSON number in mm",
             "camera.aperture": "positive JSON f-number",
         },
+        "prompt_block_order": list(_BLOCK_LABELS),
+        "layout": {
+            "field": "layout",
+            "coordinates": "0–1 box [x, y, w, h], x increases rightward, y downward",
+            "anchors": "array of {id,label,role,box,keep?,layer?,subject?}",
+            "safe": "optional {left,right,top,bottom} insets",
+            "reserved": "optional array of {id,label,box} clear areas",
+        },
         "structured_rules": {
             "interaction.participants": "array of distinct, declared subject IDs; accompany with visible action",
+            "interaction.gaze_targets": "map from declared subject ID to an exact gaze target",
+            "subject.gaze": "optional {target,description?}; subject:<id> is an explicit reference",
             "framing": "visible and excluded identifiers must not intersect",
             "continuity": (
                 "locked_fields must reference entries with locked=true; varied_fields must reference "
@@ -447,6 +489,15 @@ def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
             requirements = _requirements(profile, fields, subject_ids, aliases) if profile_valid else {}
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
+            layout = fields.get("layout")
+            if _active(layout):
+                from .layout import validate_layout
+
+                issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
+            if _has_structured_gaze(fields):
+                from .relations import check_gaze_relations
+
+                issues.extend(check_gaze_relations(fields, declared_subject_ids))
 
     missing: list[str] = []
     invalid_paths = {issue["path"] for issue in issues}
@@ -493,6 +544,14 @@ def validate_scene(scene: Any, strict: bool = False) -> dict[str, Any]:
     return result
 
 
+def _has_structured_gaze(fields: dict) -> bool:
+    return any(
+        _active(item) and type(item["value"]) is dict
+        and (path.endswith(".gaze") or (path == "interaction" and "gaze_targets" in item["value"]))
+        for path, item in fields.items()
+    )
+
+
 def _format_value(value: Any) -> str:
     if type(value) is str:
         return value
@@ -502,51 +561,236 @@ def _format_value(value: Any) -> str:
             for item in value
         )
     if type(value) is dict:
-        return "；".join(
-            f"{_KEY_LABELS.get(key, key)}：{_format_value(item)}"
-            if type(item) not in (list, dict)
-            else f"{_KEY_LABELS.get(key, key)}：（{_format_value(item)}）"
-            for key, item in value.items()
-        )
+        return _join_clauses([
+            f"{_KEY_LABELS.get(key, key)}：{_format_value(value[key])}"
+            if type(value[key]) not in (list, dict)
+            else f"{_KEY_LABELS.get(key, key)}：（{_format_value(value[key])}）"
+            for key in sorted(value, key=lambda key: (_PROSE_KEYS.get(key, len(_PROSE_KEYS)), key))
+        ])
+    if type(value) is bool:
+        return "是" if value else "否"
+    if value is None:
+        return "未指定"
     return json.dumps(value, allow_nan=False)
 
 
-def _sections(scene: dict[str, Any]) -> list[dict[str, str]]:
+def _field_label(path: str) -> str:
+    subject = _SUBJECT_RE.fullmatch(path)
+    if subject:
+        return f"{subject[1]} 的{_SUBJECT_ATTRS[subject[2]]}"
+    alias = _ALIAS_RE.fullmatch(path)
+    if alias:
+        return f"主体的{_SUBJECT_ATTRS[alias[1]]}"
+    return {"goal": "画面目标", **_COMMON_PATHS}.get(path, path)
+
+
+def _continuity_for_prompt(value: Any) -> Any:
+    if type(value) is not dict:
+        return value
+    return {
+        key: [_field_label(path) for path in item]
+        if key in ("locked_fields", "varied_fields")
+        else item
+        for key, item in value.items()
+    }
+
+
+def _format_gaze_projection(path: str, raw: Any, projection: Any) -> str | None:
+    if projection is None:
+        return None
+    if type(raw) is not dict or type(projection) is not dict:
+        return _format_value(projection)
+    if path.endswith(".gaze") and "target" in raw:
+        key = next(iter(projection), "")
+        if key.endswith("视线目标") and key not in raw:
+            other = {name: item for name, item in projection.items() if name != key}
+            description = other.pop("description", None)
+            parts = [f"看向{projection[key]}"]
+            if description is not None:
+                parts.append(description)
+            if other:
+                parts.append(_format_value(other))
+            return _join_clauses(parts)
+    elif path == "interaction" and "gaze_targets" in raw:
+        key = next((name for name in projection if name not in raw and name.endswith("视线关系")), None)
+        if key is not None:
+            other = {name: item for name, item in projection.items() if name != key}
+            return _join_clauses([_format_value(other), projection[key]]) if other else projection[key]
+    return _format_value(projection)
+
+
+def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
+    """Keep one trace row per active input; normalize only model-facing representations."""
     fields = scene["fields"]
-    result = [{"path": "goal", "label": "画面目标", "text": scene["goal"]}]
+    result: list[dict[str, str]] = []
+    model_text: dict[str, str | None] = {}
+    identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
+    gaze_handler = None
+    if _has_structured_gaze(fields):
+        from .relations import prepare_gaze_prompt_value
+
+        gaze_handler = prepare_gaze_prompt_value
+    gaze_subjects = set(identities)
+    if any(_ALIAS_RE.fullmatch(path) for path in fields):
+        gaze_subjects.add("main")
 
     def append(path: str, label: str) -> None:
         item = fields.get(path)
-        if not _active(item):
+        if path != "goal" and not _active(item):
             return
-        text = _format_value(item["value"])
+        value = scene["goal"] if path == "goal" else item["value"]
+        if path == "layout":
+            from .layout import format_layout
+
+            text = format_layout(value)
+        else:
+            text = _format_value(value)
         if path == "camera.lens_mm":
             text += " mm"
         elif path == "camera.aperture":
             text = "f/" + text
         result.append({"path": path, "label": label, "text": text})
 
-    for path, label in _EARLY.items():
-        append(path, label)
+        if path == "continuity":
+            model_text[path] = _format_value(_continuity_for_prompt(value))
+        elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
+            prepared = gaze_handler(path, value, fields, gaze_subjects)
+            model_text[path] = _format_gaze_projection(path, value, prepared)
+        else:
+            model_text[path] = text
 
-    identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
+    for path in _VISUAL_SCENE_PATHS:
+        append(path, _field_label(path))
+    append("interaction", _DIMENSIONS["interaction"])
     for identity in identities:
         for attr, label in _SUBJECT_ATTRS.items():
             append(f"subjects.{identity}.{attr}", f"主体 {identity} · {label}")
     for attr, label in _SUBJECT_ATTRS.items():
         append(f"character.{attr}", f"主体 · {label}")
-    for path, label in _DIMENSIONS.items():
-        append(path, label)
-    return result
+    for path in (*_VISUAL_DETAIL_PATHS, *_CAMERA_PATHS, "layout", *_CONSTRAINT_PATHS):
+        append(path, _field_label(path))
+    return result, model_text
+
+
+def _join_clauses(parts: list[str], separator: str = "；") -> str:
+    """Combine clauses without rewriting an input sentence or duplicating punctuation."""
+    rendered: list[str] = []
+    for part in parts:
+        if rendered and not rendered[-1].rstrip().endswith(("。", "；", "！", "？", ";", "!", "?")):
+            rendered.append(separator)
+        rendered.append(part)
+    return "".join(rendered)
+
+
+def _layout_preview(layout: dict, *, needs_position: bool) -> str:
+    """Summarize a few visible anchors; preserve every exact box in the parameter block."""
+    anchors = layout["anchors"]
+    retained = [item for item in anchors if item.get("keep", True)]
+    shown = retained or anchors
+    names = []
+    for item in shown[:3]:
+        label = " ".join(item["label"].split())
+        label = label if len(label) <= 16 else label[:15] + "…"
+        if needs_position:
+            x, y, width, height = item["box"]
+            center_x, center_y = x + width / 2, y + height / 2
+            horizontal = "左" if center_x < 1/3 else "右" if center_x > 2/3 else "中"
+            vertical = "上" if center_y < 1/3 else "下" if center_y > 2/3 else "中"
+            position = "中央" if horizontal == vertical == "中" else vertical + horizontal
+            label = f"{label}（{position}）"
+        names.append(label)
+    overflow = f"等 {len(shown)} 处" if len(shown) > len(names) else ""
+    prefix = "关键入画" if retained else "位置要点"
+    return f"{prefix}：{'、'.join(names)}{overflow}"
+
+
+def _prompt_blocks(
+    sections: list[dict[str, str]],
+    model_text: dict[str, str | None],
+    fields: dict,
+) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    by_path = {section["path"]: section for section in sections}
+
+    def block(block_id: str, paths: list[str], parts: list[str], separator: str = "；") -> None:
+        if parts:
+            blocks.append({
+                "id": block_id, "label": _BLOCK_LABELS[block_id],
+                "text": _join_clauses(parts, separator), "paths": paths,
+            })
+
+    def labeled(paths: tuple[str, ...], bare: tuple[str, ...] = ()) -> tuple[list[str], list[str]]:
+        present = [path for path in paths if path in by_path]
+        parts = []
+        for path in present:
+            text = model_text[path]
+            if text is not None:
+                label = _MODEL_LABELS.get(path, by_path[path]["label"])
+                parts.append(text if path in bare else f"{label}：{text}")
+        return present, parts
+
+    paths, parts = labeled(_VISUAL_SCENE_PATHS, bare=("goal", "scene"))
+    if "layout" in by_path:
+        parts.append(_layout_preview(fields["layout"]["value"], needs_position="composition" not in by_path))
+    block("visual_scene", paths, parts)
+
+    by_subject: dict[str, list[str]] = {}
+    seen_subject_paths = []
+    subject_body = []
+    if "interaction" in by_path:
+        seen_subject_paths.append("interaction")
+        if model_text["interaction"] is not None:
+            subject_body.append(f"关系：{model_text['interaction']}")
+    for path in by_path:
+        match = _SUBJECT_RE.fullmatch(path)
+        alias = _ALIAS_RE.fullmatch(path)
+        if not (match or alias):
+            continue
+        identity, attr = (match[1], match[2]) if match else ("主体", alias[1])
+        seen_subject_paths.append(path)
+        text = model_text[path]
+        if text is not None:
+            label = _SUBJECT_PROMPT_LABELS.get(attr)
+            by_subject.setdefault(identity, []).append(f"{label}：{text}" if label else text)
+    for identity, details in by_subject.items():
+        subject_body.append(f"{identity}：{_join_clauses(details)}")
+    block("subjects", seen_subject_paths, subject_body, "。")
+
+    paths, parts = labeled(_VISUAL_DETAIL_PATHS)
+    block("visual_details", paths, parts)
+    paths, parts = labeled(_CAMERA_PATHS)
+    if "layout" in by_path:
+        paths.append("layout")
+        detail = model_text["layout"]
+        parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
+    block("camera", paths, parts)
+
+    paths, parts = labeled(_CONSTRAINT_PATHS)
+    continuity = fields.get("continuity")
+    represented_locks = set()
+    if _active(continuity) and type(continuity["value"]) is dict:
+        represented_locks.update(continuity["value"].get("locked_fields", []))
+    fixed = [
+        _field_label(path) for path in by_path
+        if fields.get(path, {}).get("locked") and path not in represented_locks
+    ]
+    if fixed:
+        parts.append(f"保持不变：{'、'.join(fixed)}")
+    block("constraints", paths, parts)
+    return blocks
 
 
 def compile_scene(scene: Any, strict: bool = True) -> dict[str, Any]:
-    """Produce a Chinese prompt and its sections; keep all resolved details."""
+    """Compile visual-first Chinese prose without discarding active fields."""
     result, normalized_scene = _assess(scene, strict)
-    sections = _sections(normalized_scene) if result["ok"] and normalized_scene is not None else []
+    sections, blocks = [], []
+    if result["ok"] and normalized_scene is not None:
+        sections, model_text = _sections(normalized_scene)
+        blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"])
     return {
         **result,
-        "prompt": "\n".join(f"{row['label']}：{row['text']}" for row in sections) if sections else None,
+        "prompt": "\n".join(f"{block['label']}：{block['text']}" for block in blocks) if blocks else None,
         "sections": sections,
+        "prompt_blocks": blocks,
         "scene": normalized_scene,
     }

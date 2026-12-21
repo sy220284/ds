@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "profile": "scene",
+  "goal": "表现台风后空无一人的海边候船廊，先见近处积水，再看见远处仍亮的检票灯。",
+  "fields": {
+    "scene": {
+      "value": "海边候船廊，近地积水，左侧长窗，尽头隔着透明门能见一盏暖灯。",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "低机位沿两道排水槽向深处收束，亮灯落在纵深交点偏右，右上保留空处。",
+      "status": "specified"
+    },
+    "depth": {
+      "value": "近处水纹清楚，中段空座清楚可分，远门后保留一层浅雾。",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "横向大远景，排水槽的近端不裁断。",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "21:9",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "清灰青占主面，远处一点琥珀。",
+      "status": "specified"
+    },
+    "style": {
+      "value": "纪实建筑摄影。",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "克制留空，用一点人工灯光提示空间仍在使用。",
+      "status": "specified"
+    },
+    "light": {
+      "value": "左窗灰天柔光；门内暖灯只照亮邻近一小段墙面。",
+      "status": "specified"
+    },
+    "material": {
+      "value": "水泥漫反射，铝门框边角发亮，玻璃门呈极淡青绿。",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "近处积水倒映窗格，地坪有细小砂纹。",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 28,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "贴近地面平视，镜头与廊道基本平行。",
+      "status": "specified"
+    },
+    "camera.aperture": {
+      "value": 8,
+      "status": "specified"
+    },
+    "negative": {
+      "value": "不出现人物、不添加字样和海报边框。",
+      "status": "specified"
+    }
+  }
+}

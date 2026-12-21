@@ -1,0 +1,152 @@
+{
+  "schema_version": 1,
+  "profile": "portrait",
+  "goal": "两位虚构成年人在临海旧邮局收好同一封信，先看清信纸交接，再读到两人默契。",
+  "fields": {
+    "scene": {
+      "value": "临海旧邮局，窄长北窗外有潮湿的石阶。窗边的宽木桌往画面深处延伸，远处只有一排无字信格。",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "横幅双人中景，桌沿从左下把目光引到中央摊开的信封。绫在左前，岑在右后，两人的手在信纸两侧形成开口。",
+      "status": "variable"
+    },
+    "depth": {
+      "value": "近处露一角桌沿，中景是两人和信封，后面的信格只保留疏密。",
+      "status": "specified"
+    },
+    "occlusion": {
+      "value": "桌沿挡住腰以下；手不挡信封上的靛蓝邮戳，两人的脸互不遮挡。",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "双人中景，手、信封和两张脸完整入画。",
+      "status": "variable"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "冷灰蓝铺底，少量暖杏落在袖口，靛蓝邮戳作为唯一浓色。",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实照片，纸面略有细颗粒。",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "安静、耐看。先看到信封，再沿收拢信纸的手势读到两人的关系。",
+      "status": "specified"
+    },
+    "light": {
+      "value": {
+        "description": "窗左的漫射光扫过信封和右手指尖，右侧留浅阴影。",
+        "quality": "低反差柔光"
+      },
+      "status": "specified"
+    },
+    "material": {
+      "value": "旧木桌吸光；棉斜纹外套有窄而暗的折边，奶油白厚纸平整哑光。",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "信封压痕与手指边缘清楚，铜制纸镇只有一条细反光。",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "站在桌端外侧平视，镜头略向下看信封。",
+      "status": "variable"
+    },
+    "camera.distance": {
+      "value": "距信封约 2.6 m",
+      "status": "specified"
+    },
+    "camera.aperture": {
+      "value": 4,
+      "status": "specified"
+    },
+    "focus": {
+      "value": "焦点在信封靠近手指的位置，两张脸保留眉眼轮廓。",
+      "status": "specified"
+    },
+    "negative": {
+      "value": "无水印、无可识别字样、不要把信封或手指重复。",
+      "status": "specified"
+    },
+    "subjects.ling.appearance": {
+      "value": "虚构成年女性；椭圆脸、眉尾有一点浅痣",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.ling.hair": {
+      "value": "黑色及腰长发编成低辫，左耳边留一缕碎发",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.ling.clothing": {
+      "value": "杏色棉斜纹长外套，米白袖口",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.ling.pose": {
+      "value": "绫左手按住桌角，右手将半折信纸推入信封",
+      "status": "variable"
+    },
+    "subjects.ling.expression": {
+      "value": "绫轻抿嘴角，神色专注",
+      "status": "specified"
+    },
+    "subjects.ling.gaze": {
+      "value": "绫只看自己的指尖与信纸交点",
+      "status": "specified"
+    },
+    "subjects.cen.appearance": {
+      "value": "虚构成年女性；短鹅蛋脸、笑时右颊有浅窝",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.cen.hair": {
+      "value": "深栗色长卷发低束，右侧有一根乌木簪",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.cen.clothing": {
+      "value": "松绿色羊毛工作衫，领口有铜扣",
+      "status": "specified",
+      "locked": true,
+      "source": "synthetic-identity-card"
+    },
+    "subjects.cen.pose": {
+      "value": "岑向前倾身，左手捏住信封开口，右手抬起纸镇",
+      "status": "variable"
+    },
+    "subjects.cen.expression": {
+      "value": "岑眉梢轻抬，嘴角略比对方放松",
+      "status": "specified"
+    },
+    "subjects.cen.gaze": {
+      "value": "岑先看信封开口，眼尾朝绫一侧",
+      "status": "specified"
+    },
+    "interaction": {
+      "value": {
+        "participants": [
+          "ling",
+          "cen"
+        ],
+        "description": "绫推动信纸，岑撑住袋口；信纸刚进入信封，两人手不重叠。"
+      },
+      "status": "specified"
+    }
+  }
+}
