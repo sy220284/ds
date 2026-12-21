@@ -23,7 +23,7 @@ def schema() -> dict:
         'root_two':{'levels':2},'asymmetric_cross':{'at':[.4,.4],'weights':[1,2,1,3]}},
         'scope':'single-frame construction intent, not generated pixels; reframe requires explicit redesign'}
 
-def _num(v): return type(v) in (int,float) and isfinite(v)
+def _num(v): return type(v) is int or (type(v) is float and isfinite(v))
 def _seq(v,n): return type(v) is list and len(v)==n and all(_num(x) for x in v)
 def _ratio(fields):
     r=fields.get('aspect_ratio',{})

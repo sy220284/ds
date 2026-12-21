@@ -90,3 +90,8 @@ class LayoutGeometryBoundaryTests(unittest.TestCase):
                         for x,y in path:
                             self.assertTrue(.05-1e-9<=x<=.95+1e-9)
                             self.assertTrue(.05-1e-9<=y<=.95+1e-9)
+
+class GeometryMalformedTests(unittest.TestCase):
+    def test_huge_json_integer_is_error_not_overflow(self):
+        for key in ('count','angle_deg','spacing'):
+            self.assertTrue(validate_global_layout(scene(**{key:10**1000})))

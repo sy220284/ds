@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 from .spatial import spatial_anchor_ids
-from . import layout_geometry
+from . import layout_geometry, layout_grouping
 
 _BASE = "fields.layout.value.controls"
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
@@ -43,6 +43,7 @@ def global_layout_controls_schema() -> dict:
             "max_scale?": "finite number >=1; limits normalized crop magnification 1/min(viewport.w,viewport.h)",
         },
         "geometry_guides": layout_geometry.schema(),
+        "grouping": layout_grouping.schema(),
         "geometry": "authored boxes only; no pixel, 3D gaze or mirror-ray analysis",
     }
 
@@ -128,7 +129,7 @@ def _declared_entity_tokens(fields: dict, side: str) -> set[str]:
 def _references(controls: dict, anchors: dict) -> set[str]:
     uses = [entry.get(key) for entry in _array(controls.get("gaze")) if type(entry) is dict for key in ("origin", "anchor")]
     uses += [entry.get(key) for entry in _array(controls.get("outline_clearance")) if type(entry) is dict for key in ("a", "b")]
-    return {item for item in uses if _id(item) and item in anchors}
+    return {item for item in uses if _id(item) and item in anchors} | layout_grouping.references(controls, anchors)
 
 
 def _numbers(value: Any) -> bool:
@@ -340,7 +341,7 @@ def validate_global_layout(scene: Any) -> list[dict]:
         return []
     if type(layout["controls"]) is not dict or not controls:
         return [_issue("INVALID_OBJECT", _BASE, "单图布局控制须为非空对象。")]
-    issues = _key_errors(controls, {"bindings", "gaze", "outline_clearance", "crop", "geometry"}, _BASE)
+    issues = _key_errors(controls, {"bindings", "gaze", "outline_clearance", "crop", "geometry", "grouping"}, _BASE)
     if "bindings" in controls and (type(controls["bindings"]) is not dict or len(controls["bindings"]) > 64):
         issues.append(_issue("INVALID_BINDINGS", f"{_BASE}.bindings", "使用不超过 64 个锚点到实体的绑定。"))
     objects, bound = _mapping(blocking.get("objects")), _bindings(anchors, controls)
@@ -382,6 +383,7 @@ def validate_global_layout(scene: Any) -> list[dict]:
     issues.extend(_validate_gaze(controls, anchors, bound, fields, blocking, subjects, objects, excluded))
     issues.extend(_clearance_issues(controls, anchors))
     issues.extend(layout_geometry.validate(controls, fields))
+    issues.extend(layout_grouping.validate(controls, fields, anchors))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item.get("related_path", "")))
 
 
@@ -488,6 +490,7 @@ def format_global_layout_controls(scene: Any) -> str:
             ratio = f"{gap}%" if gap and gap != "0" else "不足 0.01%"
             clauses.append(f"{a}与{b}的轮廓框至少间隔 {ratio} 的归一化距离，不相切")
     clauses.extend(layout_geometry.format_clauses(controls, fields))
+    clauses.extend(layout_grouping.format_clauses(controls, fields, anchors))
     return "；".join(clauses) + ("。" if clauses else "")
 
 
@@ -506,7 +509,8 @@ def global_layout_report(scene: Any) -> dict:
         routes.append({**deepcopy(route), "geometry": _gaze_geometry(anchors.get(origin), anchors.get(end), direction)})
     return {"controls": deepcopy(controls), "gaze": routes, "required_anchor_ids": sorted(required),
             "actual_image": "not_inspected",
-            **({"geometry_guides": layout_geometry.guides(controls, fields)} if "geometry" in controls else {})}
+            **({"geometry_guides": layout_geometry.guides(controls, fields)} if "geometry" in controls else {}),
+            **({"perceptual_groups": layout_grouping.report(controls, fields, anchors)} if "grouping" in controls else {})}
 
 
 def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str], dict]) -> dict:
