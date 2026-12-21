@@ -27,6 +27,11 @@ _MEDIA = {
     "mist": "薄雾", "fog": "雾带", "dry_haze": "干霭", "dust": "悬浮粉尘",
     "smoke": "烟尘", "spray": "悬浮水滴", "water": "水下介质",
 }
+_STORY_EFFECTS = {"confinement":"封闭与限制", "time_pressure":"时间压力"}
+_STORY_MECHANISMS = {"enclosing":"空间包围", "separating":"边界分隔", "narrowing":"空间收窄",
+                     "deadline":"临近明确期限", "waiting":"等待中的压力", "depletion":"可见余量将尽"}
+_STORY_ALLOWED = {"confinement":{"enclosing","separating","narrowing"},
+                  "time_pressure":{"deadline","waiting","depletion"}}
 _LIGHT_EFFECTS = {"volumetric_shafts":"体积光束", "thermal_steam":"热气中的凝结水雾", "projected_caustic":"投射焦散"}
 _LIGHT_MEDIA = {**_MEDIA, "condensed_droplets":"凝结小水滴", "glass":"透光玻璃"}
 _LIGHT_RELATION = {"front":"顺光", "side":"侧光", "side_back":"侧逆光", "back":"逆光", "top":"顶光"}
@@ -83,6 +88,14 @@ def _shape(keys: dict, *, repeated: bool = False) -> dict:
 
 _SHAPES = {
     "scene": {
+        "story_relations": _shape({
+            "effect":_rule("enum",required=True,enum=_STORY_EFFECTS),
+            "subject":_rule("subject_id",required=True),
+            "cue_anchor":_rule("subject_id",required=True),
+            "mechanism":_rule("enum",required=True,enum=_STORY_MECHANISMS),
+            "evidence":_rule("string",required=True),
+            "reaction":_rule("string",required=True),
+        }, repeated=True),
         "light_interactions": _shape({
             "effect":_rule("enum",required=True,enum=_LIGHT_EFFECTS),
             "source_light":_rule("subject_id",required=True),
@@ -138,6 +151,7 @@ def global_scene_controls_schema() -> dict:
         "paths":deepcopy(_SHAPES),
         "boundaries":{
             "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
+            "story_relations":"只表达这一帧的可见线索与人物反应；cue_anchor 绑定有效 layout 的已声明锚点，不引入画外事件或时间线。",
             "light_interactions":"光源引用同帧 light.lights 的 ID；介质、亮纹及接收面为显式创作意图，不计算光路或从图片验证。热气的可见部分为凝结水滴而非不可见水蒸气。",
             "focus":"投影与镜头观感不替代焦距、感光面、光圈或对焦距离；焦面朝向不是机位朝向。",
             "motion":"分开相机、主体和环境在单帧中的表观痕迹。direction 指画面中的方向，不是机位或对象轨迹。",
@@ -210,6 +224,8 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
             issues.append(_issue("SCENE_CONTROL_INVALID_PROPERTY",f"{path}.{key}","属性值不符合已声明选项"+choice+"。"))
     if issues:
         return issues
+    if name == "story_relations" and row["mechanism"] not in _STORY_ALLOWED[row["effect"]]:
+        issues.append(_issue("SCENE_CONTROL_STORY_MECHANISM",path+".mechanism","叙事手法与线索作用不匹配。"))
     if name == "light_interactions":
         effect = row["effect"]
         if effect == "volumetric_shafts" and row["medium"] not in _MEDIA:
@@ -244,6 +260,8 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
 
 def _scope(name: str, row: dict) -> tuple[str, ...] | None:
     match name:
+        case "story_relations":
+            return row["effect"], row["subject"], row["cue_anchor"]
         case "light_interactions":
             return row["effect"], row["source_light"], row["medium_region"].strip(), row["receiver"].strip()
         case "atmospheric_media":
@@ -273,9 +291,9 @@ def _option_issues(name: str, value: Any, definition: dict, path: str,
             if scope in scopes:
                 issues.append(_issue("SCENE_CONTROL_DUPLICATE_SCOPE",entry,"同一区域的同一控制只填写一次。"))
             scopes.add(scope)
-        if name=="subject_motion" and subject_ids is not None and row["subject"] not in subject_ids:
+        if name in {"subject_motion","story_relations"} and subject_ids is not None and row["subject"] not in subject_ids:
             issues.append(_issue("SCENE_CONTROL_UNKNOWN_SUBJECT",entry+".subject",
-                                 "主体运动须绑定已声明的人物。",subject=row["subject"]))
+                                 "此控制须绑定已声明的人物。",subject=row["subject"]))
     return issues
 
 
@@ -320,10 +338,26 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
             if type(row) is dict and type(row.get("source_light")) is str and row["source_light"] not in light_ids:
                 issues.append(_issue("SCENE_CONTROL_UNKNOWN_LIGHT",f"fields.scene.value.controls.light_interactions.{index}.source_light",
                                      "光路须引用同帧已声明的光源 ID。"))
+    stories = controls.get("story_relations") if type(controls) is dict else None
+    layout = _field_value(fields,"layout")
+    anchor_rows = layout.get("anchors") if type(layout) is dict else None
+    anchors = {row.get("id") for row in anchor_rows if type(row) is dict and type(row.get("id")) is str} if type(anchor_rows) is list else set()
+    framing = _field_value(fields,"framing")
+    excluded = framing.get("excluded") if type(framing) is dict else None
+    excluded = {x for x in excluded if type(x) is str} if type(excluded) is list else set()
+    if type(stories) is list:
+        for index,row in enumerate(stories):
+            if type(row) is not dict or type(row.get("cue_anchor")) is not str:
+                continue
+            at = f"fields.scene.value.controls.story_relations.{index}.cue_anchor"
+            if row["cue_anchor"] not in anchors:
+                issues.append(_issue("SCENE_CONTROL_UNKNOWN_STORY_ANCHOR",at,"叙事线索须绑定同帧已声明的布局锚点。"))
+            if row["cue_anchor"] in excluded or "anchor:"+row["cue_anchor"] in excluded:
+                issues.append(_issue("SCENE_CONTROL_HIDDEN_STORY_CUE",at,"叙事线索不能同时要求排除在画外。"))
     return issues
 
 
-def _scene_lines(controls: dict) -> list[str]:
+def _scene_lines(controls: dict, fields: dict | None = None) -> list[str]:
     lines = []
     for row in controls.get("light_interactions",[]):
         parts = [f"{_LIGHT_EFFECTS[row['effect']]}：光源 {row['source_light']}（{_LIGHT_RELATION[row['light_relation']]}）",
@@ -336,6 +370,14 @@ def _scene_lines(controls: dict) -> list[str]:
         if "emitter" in row:
             parts.append("热气来源："+row["emitter"])
         lines.append("；".join(parts))
+    layout = _field_value(fields,"layout") if type(fields) is dict else None
+    anchor_rows = layout.get("anchors") if type(layout) is dict else None
+    labels = {row["id"]:row["label"] for row in anchor_rows
+              if type(row) is dict and _text(row.get("id")) and _text(row.get("label"))} if type(anchor_rows) is list else {}
+    for row in controls.get("story_relations",[]):
+        cue = labels.get(row["cue_anchor"],row["cue_anchor"])
+        lines.append(f"单帧叙事（{_STORY_EFFECTS[row['effect']]}｜{_STORY_MECHANISMS[row['mechanism']]}）："
+                     f"线索 {cue}呈现{row['evidence']}；主体 {row['subject']} 的可见反应：{row['reaction']}")
     for row in controls.get("spatial_guides",[]):
         lines.append(f"空间导向（{_GUIDES[row['kind']]}｜{row['carrier']}）：{row['cue']}")
     for row in controls.get("atmospheric_media",[]):
@@ -406,12 +448,14 @@ def _motion_lines(controls: dict) -> list[str]:
     return lines
 
 
-def format_global_scene(path: str, original_value: Any) -> list[str]:
+def format_global_scene(path: str, original_value: Any, fields: dict | None = None) -> list[str]:
     """Render only the opt-in lines; callers render the separated legacy part."""
     _,controls = split_scene_controls(path,original_value)
     if controls is None or _control_issues(path,controls):
         return []
-    return {"scene":_scene_lines,"focus":_focus_lines,"motion":_motion_lines}[path](controls)
+    if path == "scene":
+        return _scene_lines(controls,fields)
+    return {"focus":_focus_lines,"motion":_motion_lines}[path](controls)
 
 
 def optical_estimate_blockers(fields: dict) -> dict[str, str]:

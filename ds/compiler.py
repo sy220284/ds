@@ -830,7 +830,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             original = value
             value, _ = split_look_controls(path, value)
             value, _ = split_scene_controls(path, value)
-            supplements = format_look_controls(path, original, fields) + format_global_scene(path, original)
+            supplements = format_look_controls(path, original, fields) + format_global_scene(path, original, fields)
         if path == "goal":
             focus = frame_stage_text(scene)
             text = _join_clauses([value, focus]) if focus else _format_value(value)
