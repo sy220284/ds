@@ -64,6 +64,11 @@ def _make_parser() -> argparse.ArgumentParser:
     def scene_input(parser: argparse.ArgumentParser, name: str = "scene") -> None:
         parser.add_argument(name, metavar=name.upper(), help="path to a JSON object (or - for stdin)")
 
+    def layout_control(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--layout-control", action="append", default=[],
+                            metavar="FEATURE=POLICY",
+                            help="regions or geometry = required or preferred (repeatable)")
+
     def catalog(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--catalog", metavar="PATH", help="catalog directory or JSON (default: DS_CATALOG)")
 
@@ -147,6 +152,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(preflight)
     preflight.add_argument("--backend", required=True, metavar="JSON",
                            help="declared or observed renderer sizes, without calling it")
+    layout_control(preflight)
 
     compile_ = sub("compile", "Compile a complete scene into a prompt.")
     scene_input(compile_)
@@ -154,6 +160,7 @@ def _make_parser() -> argparse.ArgumentParser:
     compile_.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
                           help="layered full prompt, shorter layered prompt, or legacy grouping")
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
+    layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
                           help="reject a prompt over N Unicode characters; never truncate it")
 
@@ -672,19 +679,37 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
+def _layout_policy(options: list[str]) -> dict[str, str] | None:
+    if not options:
+        return None
+    from .render_preflight import LAYOUT_FEATURES, LAYOUT_POLICIES
+
+    policy = {}
+    for option in options:
+        feature, _, setting = option.partition("=")
+        if feature not in LAYOUT_FEATURES or setting not in LAYOUT_POLICIES or feature in policy:
+            raise _CommandError("invalid_layout_control",
+                                "每个 regions 或 geometry 只能设置一次，取 required 或 preferred。")
+        policy[feature] = setting
+    return policy
+
+
 def _prepare_render_prompt(compiled: dict[str, Any], prompt_style: str,
-                           backend: dict[str, Any] | None, *, beat_index: int | None = None) -> dict[str, Any]:
+                           backend: dict[str, Any] | None, *, beat_index: int | None = None,
+                           layout_policy: dict[str, str] | None = None) -> dict[str, Any]:
     if not compiled.get("ok"):
         return compiled
     preflight = None
     if backend is not None:
         from .render_preflight import preflight_render
 
-        preflight = preflight_render(compiled["scene"], backend)
+        preflight = preflight_render(compiled["scene"], backend, layout_policy=layout_policy)
         if not preflight["ok"]:
             position = {} if beat_index is None else {"beat_index": beat_index}
-            error = _CommandError("render_preflight_blocked", "预检未确认原生尺寸，不输出可直接投送的提示词。",
-                                  **position)
+            message = ("必需的布局控制未通过，不输出纯文字提示词作为替代。"
+                       if preflight["status"] == "layout_blocked"
+                       else "预检未确认原生尺寸，不输出可直接投送的提示词。")
+            error = _CommandError("render_preflight_blocked", message, **position)
             error.data["preflight"] = preflight
             raise error
     if isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
@@ -1087,7 +1112,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "preflight":
         from .render_preflight import preflight_render
 
-        return preflight_render(*_read_pair(ns.scene, ns.backend))
+        return preflight_render(*_read_pair(ns.scene, ns.backend), layout_policy=_layout_policy(ns.layout_control))
 
     if command == "resolutions":
         from .delivery_contract import resolution_presets
@@ -1148,8 +1173,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return result["scene"] if ns.scene_only else result
 
     if command in {"validate", "compile"}:
-        if command == "compile" and ns.scene == ns.backend == "-":
-            raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
+        policy = None
+        if command == "compile":
+            if ns.scene == ns.backend == "-":
+                raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
+            policy = _layout_policy(ns.layout_control)
+            if policy is not None:
+                if not ns.backend:
+                    raise _CommandError("layout_control_backend_required", "使用 --layout-control 时须提供 --backend。")
+                if not getattr(ns, "json", False):
+                    raise _CommandError("layout_control_json_required", "使用 --layout-control 时须加 --json，保留结构化投送数据。")
         scene = _read_object(ns.scene)
         if command == "validate":
             from .compiler import validate_scene
@@ -1160,7 +1193,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         result = (compile_scene(scene, delivery=True) if ns.delivery
                   else compile_scene(scene, strict=True))
-        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None)
+        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
+                                        layout_policy=policy)
         if result.get("ok") and ns.max_chars is not None:
             actual = len(result["prompt"])
             if actual > ns.max_chars:
