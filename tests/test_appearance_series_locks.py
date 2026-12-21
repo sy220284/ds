@@ -100,6 +100,53 @@ class AppearanceSeriesLocksTests(unittest.TestCase):
         self.assertEqual({i["path"].rsplit(".", 1)[-1] for i in drift}, {"iris_color","skin_tone","skin_detail"})
         self.assertTrue(all(i["related_path"].startswith("baseline.production.cast.a.") for i in drift))
 
+    def test_independent_audit_rejects_fixed_broad_claim_rewrites_and_removals(self):
+        for axis, dimension in (("appearance", "face"), ("appearance", "body"),
+                                ("appearance", "marks"), ("hair", "hair")):
+            with self.subTest(axis=axis, dimension=dimension):
+                base = portrait()
+                base["production"] = cast(dimension)
+                path = f"subjects.a.{axis}"
+                changed, omitted = deepcopy(base), deepcopy(base)
+                changed["fields"][path]["value"] = "全新人物特征"
+                del omitted["fields"][path]
+                frames = [changed, omitted]
+                code, result = self.audit(base, frames)
+                self.assertEqual(code, 2, result)
+                drift = [i for i in result["production"]["issues"] if i["code"] == "IDENTITY_SUBJECT_FIELD_DRIFT"]
+                self.assertEqual([i["path"] for i in drift], [f"scenes[{i}].fields.{path}" for i in range(2)])
+                # Preserve the prior fixed-hair diagnostic path for CLI clients.
+                owner = (f"baseline.fields.{path}" if axis == "hair"
+                         else f"baseline.production.cast.a.{dimension}")
+                self.assertTrue(all(i["related_path"] == owner for i in drift))
+
+    def test_whitelist_protects_only_declared_broad_identity_not_transient_axes(self):
+        base = portrait()
+        base["production"] = cast(approved=["hair"])
+        base["fields"]["subjects.a.physiology"] = field("鼻翼微张")
+        equivalent = deepcopy(base)
+        equivalent["fields"]["subjects.a.appearance"]["value"] = " 椭圆脸、鼻梁有雀斑 "
+        equivalent["fields"]["subjects.a.hair"]["value"] = "黑色短发"
+        equivalent["fields"]["subjects.a.expression"]["value"] = "轻轻一笑"
+        equivalent["fields"]["subjects.a.physiology"]["value"] = "内眼角微湿"
+        self.assertEqual(self.audit(base, [equivalent])[0], 0)
+        changed = deepcopy(equivalent)
+        changed["fields"]["subjects.a.appearance"]["value"] = "新面貌"
+        code, result = self.audit(base, [changed])
+        self.assertEqual(code, 2, result)
+        self.assertEqual([i["related_path"] for i in result["production"]["issues"]],
+                         ["baseline.production.cast.a.face"])
+
+    def test_unset_legacy_broad_fields_are_not_inferred_as_locked_claims(self):
+        base = portrait()
+        base["profile"] = "scene"
+        base["production"] = cast("face")
+        del base["fields"]["subjects.a.appearance"]
+        shot = deepcopy(base)
+        self.assertEqual(self.audit(base, [shot])[0], 0)
+        shot["fields"]["subjects.a.appearance"] = field("人物外貌仅在此帧有描述")
+        self.assertEqual(self.audit(base, [shot])[0], 0)
+
     def test_fixed_hair_backs_independent_shots_and_direct_leaf_locks_cannot_disappear(self):
         base = portrait()
         base["fields"]["subjects.a.hair"]["locked"] = True

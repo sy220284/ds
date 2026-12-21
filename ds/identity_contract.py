@@ -382,12 +382,21 @@ def _audit_subject_fields(
     if base_head is None or shot_head is None:
         return []
     base_fields, shot_fields = _obj(baseline.get("fields")), _obj(shot.get("fields"))
+    cast_scope = {"production": _obj(baseline.get("production"))}
     issues = []
     for attr in ("appearance", "hair"):
         before, after = f"{base_head}.{attr}", f"{shot_head}.{attr}"
         left, right = _obj(base_fields.get(before)), _obj(shot_fields.get(after))
+        # Compare only an authored baseline claim, never infer missing broad text
+        # from the structured cast record or from another frame.
+        if left.get("status") not in _ACTIVE:
+            continue
         locked = left.get("locked") is True
-        if not (locked or (attr == "hair" and "hair" in fixed)) or left.get("status") not in _ACTIVE:
+        if locked or (attr == "hair" and "hair" in fixed):
+            related = f"baseline.fields.{before}"  # Keep the existing diagnostic path.
+        elif owner := appearance_lock_owner(cast_scope, before):
+            related = f"baseline.{owner}"
+        else:
             continue
         if (
             _canonical(left.get("value")) != _canonical(right.get("value"))
@@ -395,7 +404,7 @@ def _audit_subject_fields(
         ):
             issues.append(_issue(
                 "IDENTITY_SUBJECT_FIELD_DRIFT", f"{prefix}.fields.{after}",
-                "人物在画面中的受保护身份字段变化或缺失。", f"baseline.fields.{before}",
+                "人物在画面中的受保护身份字段变化或缺失。", related,
             ))
     return issues
 
