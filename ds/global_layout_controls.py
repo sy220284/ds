@@ -517,7 +517,7 @@ def global_layout_report(scene: Any) -> dict:
 
 def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str], dict]) -> dict:
     """Apply the baseline geometric planner under explicit single-image constraints."""
-    from .layout import LayoutError
+    from .layout import LayoutError, _ratio
 
     fields, layout, anchors, _, _, controls = _structure(scene)
     has_controls = "controls" in layout
@@ -526,8 +526,11 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
     issues = validate_global_layout(scene)
     if issues:
         raise LayoutError("REFRAME_GLOBAL_LAYOUT_INVALID", "先修正单图布局控制。", _BASE, {"issues": issues})
-    if "geometry" in controls and ratio != _val(fields, "aspect_ratio"):
-        raise LayoutError("REFRAME_GEOMETRY_REDESIGN_REQUIRED", "改变画幅前请重新设计显式构图几何，避免裁切暗改几何意图。", f"{_BASE}.geometry")
+    if "geometry" in controls:
+        target = _ratio(ratio, "target_ratio")
+        source = _ratio(_val(fields, "aspect_ratio"), "fields.aspect_ratio.value")
+        if source != target:
+            raise LayoutError("REFRAME_GEOMETRY_REDESIGN_REQUIRED", "改变画幅前请重新设计显式构图几何，避免裁切暗改几何意图。", f"{_BASE}.geometry")
     must_keep, excluded = _protected(fields, layout, anchors, controls)
     original_framing = fields.get("framing")
     working = deepcopy(scene)
