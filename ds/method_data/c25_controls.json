@@ -1,0 +1,204 @@
+[
+  {
+    "id": "atl-25-451ce77f723b",
+    "name": "双人同焦面光圈",
+    "category": "25",
+    "target": "focus",
+    "params": {
+      "eye": {
+        "type": "string",
+        "label": "主焦点",
+        "default": "前排人物靠镜侧的眼睛"
+      },
+      "layout": {
+        "type": "enum",
+        "label": "人物前后差",
+        "default": "两人眼睛接近同一距离",
+        "choices": [
+          "两人眼睛接近同一距离",
+          "后排向前靠半步",
+          "前排稍退使两人趋同"
+        ]
+      },
+      "aperture": {
+        "type": "number",
+        "label": "建议光圈",
+        "default": 5.6,
+        "min": 2.8,
+        "max": 16,
+        "unit": "f"
+      }
+    },
+    "template": "先将{layout}，焦点落在{eye}。以 f/{aperture} 为试拍起点；两张脸都要能辨认眼缘，背景不需要同等清楚。",
+    "writes": {
+      "camera.aperture": {
+        "param": "aperture"
+      }
+    },
+    "checks": [
+      "不能因只锁前排眼睛而抹掉后排人物眼神。"
+    ]
+  },
+  {
+    "id": "atl-25-12643494021f",
+    "name": "物件多层清晰光圈",
+    "category": "25",
+    "target": "focus",
+    "params": {
+      "plane": {
+        "type": "string",
+        "label": "重点清晰面",
+        "default": "同一桌面上成排放置的产品正面"
+      },
+      "back": {
+        "type": "string",
+        "label": "清晰度终点",
+        "default": "最后一只瓶身的外轮廓"
+      },
+      "aperture": {
+        "type": "number",
+        "label": "建议光圈",
+        "default": 8,
+        "min": 4,
+        "max": 16,
+        "unit": "f"
+      }
+    },
+    "template": "让清晰带覆盖{plane}并延伸到{back}。用 f/{aperture} 作起点，离主体距离不变，控制背景不新增抢眼的细线。",
+    "writes": {
+      "camera.aperture": {
+        "param": "aperture"
+      }
+    }
+  },
+  {
+    "id": "atl-25-70190fa2ce52",
+    "name": "包装朝向与主展示面",
+    "category": "25",
+    "target": "product",
+    "params": {
+      "item": {
+        "type": "string",
+        "label": "展示物",
+        "default": "无品牌的玻璃香氛瓶"
+      },
+      "face": {
+        "type": "enum",
+        "label": "主要展示面",
+        "default": "正面",
+        "choices": [
+          "正面",
+          "右侧面",
+          "顶部与正面"
+        ]
+      },
+      "label": {
+        "type": "enum",
+        "label": "表面标识",
+        "default": "保留空白标签面",
+        "choices": [
+          "保留空白标签面",
+          "只留纯色块",
+          "不设置标签区域"
+        ]
+      }
+    },
+    "template": "主物件为{item}。以{face}作为最容易辨认的一面，不让道具边棱遮住这个展示面；表面{label}。"
+  },
+  {
+    "id": "atl-25-30ede52138d6",
+    "name": "可动部件及其固定点",
+    "category": "25",
+    "target": "product",
+    "params": {
+      "detail": {
+        "type": "string",
+        "label": "部件和连接位置",
+        "default": "连接在壶盖右侧的铜质翻扣"
+      },
+      "opening": {
+        "type": "enum",
+        "label": "部件状态",
+        "default": "半开启",
+        "choices": [
+          "半开启",
+          "闭合",
+          "完全打开"
+        ]
+      },
+      "keep": {
+        "type": "string",
+        "label": "必须可见细节",
+        "default": "铰链转轴与盖沿之间的窄缝"
+      }
+    },
+    "template": "主细节为{detail}，保持{opening}状态；清楚露出{keep}，不可额外复制部件。"
+  },
+  {
+    "id": "atl-25-5710bcfc8aa5",
+    "name": "轮廓和接触排除清单",
+    "category": "25",
+    "target": "negative",
+    "params": {
+      "edge": {
+        "type": "string",
+        "label": "不能相切的边",
+        "default": "人物下颌和身后的水平扶手"
+      },
+      "contact": {
+        "type": "string",
+        "label": "必须连着的接触",
+        "default": "手指抓住真实的伞柄"
+      },
+      "dup": {
+        "type": "string",
+        "label": "不得重复的元素",
+        "default": "同一把伞和同一只手"
+      }
+    },
+    "template": "避免{edge}看似连成一线；不能把{contact}画成悬空或穿插；不要重复生成{dup}。"
+  },
+  {
+    "id": "atl-25-bb23264bb6f7",
+    "name": "画面文字和叠加物排除",
+    "category": "25",
+    "target": "negative",
+    "params": {
+      "exclude": {
+        "type": "string",
+        "label": "排除叠加物",
+        "default": "字幕、边框、浮水印和识别文字"
+      },
+      "retain": {
+        "type": "string",
+        "label": "保留无字形状",
+        "default": "作为环境线索的空白站牌"
+      }
+    },
+    "template": "不要额外加{exclude}；仍可保留{retain}，但不自行填入可识别的字形。"
+  },
+  {
+    "id": "atl-25-9337f00c5b73",
+    "name": "动作停顿与呼吸余势",
+    "category": "25",
+    "target": "motion",
+    "params": {
+      "action": {
+        "type": "string",
+        "label": "停下的动作",
+        "default": "抬手整理围巾"
+      },
+      "residual": {
+        "type": "string",
+        "label": "仍在轻动的部分",
+        "default": "一条落下的围巾尾端"
+      },
+      "frozen": {
+        "type": "string",
+        "label": "必须清楚的部分",
+        "default": "眼睛和抓着围巾的指尖"
+      }
+    },
+    "template": "{action}刚停在短暂间隙，只有{residual}还保有轻微惯性；让{frozen}保持清楚，不整幅增加拖影。"
+  }
+]

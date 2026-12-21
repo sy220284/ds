@@ -1,0 +1,1235 @@
+[
+  {
+    "id": "atl-21-160fed5e154c",
+    "name": "单侧倚墙分脚",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "wall_contact": {
+        "type": "enum",
+        "label": "贴墙的身体部位",
+        "default": "右侧肩胛碰墙",
+        "choices": [
+          "右侧肩胛碰墙",
+          "左侧肩胛碰墙",
+          "右外胯贴墙",
+          "左外胯贴墙"
+        ]
+      },
+      "front_foot": {
+        "type": "enum",
+        "label": "松开膝盖、稍放向前的脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "offset_cm": {
+        "type": "number",
+        "label": "两脚前后错开的参考距离",
+        "default": 18,
+        "min": 5,
+        "max": 48,
+        "unit": "cm"
+      },
+      "hand_rest": {
+        "type": "enum",
+        "label": "一侧手的歇放点",
+        "default": "指背轻搭胯侧",
+        "choices": [
+          "指背轻搭胯侧",
+          "前侧手垂到大腿旁",
+          "拇指轻扣外衣口袋边"
+        ]
+      }
+    },
+    "template": "{wall_contact}作为侧面接触，{front_foot}向前错开约{offset_cm} cm且膝盖放松；主要重量仍由另一脚和贴墙接触共同承担。手部只取一个轻微落点，{hand_rest}，保留腋下小空隙，不把双肩全摊在墙上。",
+    "checks": [
+      "贴墙处压住衣料；两脚仍有接地边缘，身体没有漂离墙面。"
+    ]
+  },
+  {
+    "id": "atl-21-7c38139f1f50",
+    "name": "高低台阶停站",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "upper_foot": {
+        "type": "enum",
+        "label": "踏上一级的脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "rise_cm": {
+        "type": "number",
+        "label": "一级台阶的高差",
+        "default": 16,
+        "min": 6,
+        "max": 30,
+        "unit": "cm"
+      },
+      "load_mode": {
+        "type": "enum",
+        "label": "重量主要落在哪只脚",
+        "default": "上一级脚掌，下脚只作辅助",
+        "choices": [
+          "上一级脚掌，下脚只作辅助",
+          "下一级脚掌，上脚放松接触台阶"
+        ]
+      },
+      "torso": {
+        "type": "enum",
+        "label": "胸口的相对朝向",
+        "default": "胸口微偏向高处",
+        "choices": [
+          "胸口微偏向高处",
+          "胸口朝侧方，骨盆不跟着拧到底",
+          "胸口沿台阶走向，双肩放平"
+        ]
+      }
+    },
+    "template": "在高差约{rise_cm} cm的两级台阶静立，{upper_foot}完整落到上一级，另一脚留在下一级；承重在{load_mode}。{torso}，让高低脚分别压在真实踏面上。",
+    "checks": [
+      "能辨认两个踏面和承重脚，高处那只脚的踝部没有穿进踏步立面。"
+    ]
+  },
+  {
+    "id": "atl-21-ed273f18e9e6",
+    "name": "手入衣袋的放松站姿",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "pocket_mode": {
+        "type": "enum",
+        "label": "两手与衣袋的关系",
+        "default": "左手浅插袋，右手垂在裤侧",
+        "choices": [
+          "左手浅插袋，右手垂在裤侧",
+          "右手浅插袋，左手垂在裤侧",
+          "两手拇指扣袋沿，其余指节留在外面"
+        ]
+      },
+      "foot_span_cm": {
+        "type": "number",
+        "label": "两脚内缘之间的参考距离",
+        "default": 16,
+        "min": 8,
+        "max": 32,
+        "unit": "cm"
+      },
+      "hip_shift": {
+        "type": "enum",
+        "label": "骨盆和重量分配",
+        "default": "髋略移向左脚，右膝松开",
+        "choices": [
+          "髋略移向左脚，右膝松开",
+          "髋略移向右脚，左膝松开",
+          "重量分在双足，胸口立在两脚之间"
+        ]
+      }
+    },
+    "template": "两脚内缘约相隔{foot_span_cm} cm，{hip_shift}；{pocket_mode}。手在袋口时衣料随指尖轻凹，前臂斜线不平贴躯干，双肩不因插袋而齐齐耸起。",
+    "checks": [
+      "只有指定的手入袋；衣袋口、腕部和布料牵拉关系连续。"
+    ]
+  },
+  {
+    "id": "atl-21-efafee3c58cf",
+    "name": "椅缘斜坐",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "angle_deg": {
+        "type": "number",
+        "label": "骨盆相对椅面正前方的偏向角",
+        "default": 28,
+        "min": 10,
+        "max": 48,
+        "unit": "°"
+      },
+      "forward_foot": {
+        "type": "enum",
+        "label": "略伸向前的脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "rest": {
+        "type": "enum",
+        "label": "支撑手位置",
+        "default": "一手搭在近侧椅边",
+        "choices": [
+          "一手搭在近侧椅边",
+          "掌根贴大腿上段",
+          "指背放在另一侧膝旁"
+        ]
+      },
+      "upper_body": {
+        "type": "enum",
+        "label": "躯干形态",
+        "default": "躯干略向前，肩不前扣",
+        "choices": [
+          "躯干略向前，肩不前扣",
+          "躯干直立但腰不刻意挺硬",
+          "背稍向外侧转，下巴维持自然"
+        ]
+      }
+    },
+    "template": "坐骨压在椅面前段，骨盆从椅正前方转约{angle_deg}°；{forward_foot}略向前，另一鞋底留在膝下踩稳。{rest}，{upper_body}，两膝走势跟住骨盆方向，避免衣摆浮在椅外。",
+    "checks": [
+      "椅面与衣料在坐骨附近相触，双脚和手的落点不用同侧镜像。"
+    ]
+  },
+  {
+    "id": "atl-21-65080a47f582",
+    "name": "椅背承托的深坐",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "back_contact": {
+        "type": "enum",
+        "label": "背与靠背接触区",
+        "default": "肩胛中段",
+        "choices": [
+          "肩胛中段",
+          "背部中上段和椅背上缘",
+          "腰背中段"
+        ]
+      },
+      "feet": {
+        "type": "enum",
+        "label": "脚位安排",
+        "default": "双脚落地，左脚略收",
+        "choices": [
+          "双脚落地，左脚略收",
+          "双脚落地，右脚略收",
+          "双脚平落，两个脚尖略分开"
+        ]
+      },
+      "forearm": {
+        "type": "enum",
+        "label": "前臂落点",
+        "default": "一边前臂沿扶手歇下",
+        "choices": [
+          "一边前臂沿扶手歇下",
+          "两前臂分别搭在大腿上",
+          "一手贴椅沿，另一手松在膝侧"
+        ]
+      },
+      "seat_offset_cm": {
+        "type": "number",
+        "label": "臀部离坐面后缘的参考距离",
+        "default": 5,
+        "min": 2,
+        "max": 16,
+        "unit": "cm"
+      }
+    },
+    "template": "臀部离坐面后缘约{seat_offset_cm} cm，{back_contact}得到靠背承托；{feet}。{forearm}，保持颈部不向前顶，肩线放松但不让整个人塌进靠背。",
+    "checks": [
+      "臀、背、脚三个受力位置画得出来；扶手仅在本场景确实有扶手时选用。"
+    ]
+  },
+  {
+    "id": "atl-21-ad5e11d6c7f6",
+    "name": "台阶错层坐姿",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "raised_knee": {
+        "type": "enum",
+        "label": "抬高的一侧膝",
+        "default": "左膝",
+        "choices": [
+          "左膝",
+          "右膝"
+        ]
+      },
+      "foot_height_cm": {
+        "type": "number",
+        "label": "两足踏面高差",
+        "default": 17,
+        "min": 6,
+        "max": 32,
+        "unit": "cm"
+      },
+      "lower_leg": {
+        "type": "enum",
+        "label": "低处腿的伸展程度",
+        "default": "向前放松，脚掌踩实",
+        "choices": [
+          "向前放松，脚掌踩实",
+          "垂向下一级，脚跟回到膝后",
+          "向身体斜前伸，膝保留微弯"
+        ]
+      },
+      "hand_rest": {
+        "type": "enum",
+        "label": "手部歇放点",
+        "default": "前臂松搭高膝上方",
+        "choices": [
+          "前臂松搭高膝上方",
+          "手掌放在臀旁的踏面",
+          "两手分别贴高膝外侧和大腿边"
+        ]
+      }
+    },
+    "template": "坐骨落在台阶外侧平面，抬高{raised_knee}并让该脚踩在比另一脚高约{foot_height_cm} cm的踏面；低处腿{lower_leg}。{hand_rest}，让高低两侧衣摆随大腿形成不同的折线。",
+    "checks": [
+      "没有伸穿踏步立面的脚；高膝对应该侧较短的重叠轮廓。"
+    ]
+  },
+  {
+    "id": "atl-21-03525b87cb96",
+    "name": "屈膝半蹲观察",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "squat_depth": {
+        "type": "enum",
+        "label": "下蹲高度",
+        "default": "髋在膝上方，仍留一截大腿斜线",
+        "choices": [
+          "髋在膝上方，仍留一截大腿斜线",
+          "髋接近膝高但未坐下"
+        ]
+      },
+      "torso_pitch_deg": {
+        "type": "number",
+        "label": "躯干由竖直向前的参考角",
+        "default": 18,
+        "min": 7,
+        "max": 35,
+        "unit": "°"
+      },
+      "knees": {
+        "type": "enum",
+        "label": "两腿朝向",
+        "default": "两膝对准脚尖方向，略分开",
+        "choices": [
+          "两膝对准脚尖方向，略分开",
+          "靠近道具的一膝略领先，另一侧保持支撑"
+        ]
+      },
+      "rest_hand": {
+        "type": "enum",
+        "label": "手部停留点",
+        "default": "掌根轻触同侧大腿",
+        "choices": [
+          "掌根轻触同侧大腿",
+          "一手悬在观察物上方，不扶它",
+          "腕部松落在膝外侧，指尖向下"
+        ]
+      }
+    },
+    "template": "两脚掌接地，{squat_depth}，躯干由竖直向前约{torso_pitch_deg}°以平衡重心；{knees}。{rest_hand}，双肩不需要跟膝一同抬起。",
+    "checks": [
+      "足跟没有无支撑悬空；手和被观察的物件之间留可见距离。"
+    ]
+  },
+  {
+    "id": "atl-21-7d6f14ef8165",
+    "name": "地面折腿侧坐",
+    "category": "21",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "fold_side": {
+        "type": "enum",
+        "label": "腿和支撑臂的对应方向",
+        "default": "双腿折向画面左，右手在身体右后方辅助",
+        "choices": [
+          "双腿折向画面左，右手在身体右后方辅助",
+          "双腿折向画面右，左手在身体左后方辅助"
+        ]
+      },
+      "palm_offset_cm": {
+        "type": "number",
+        "label": "辅助掌心离臀部的侧向距离",
+        "default": 24,
+        "min": 8,
+        "max": 44,
+        "unit": "cm"
+      },
+      "upper_body": {
+        "type": "enum",
+        "label": "胸口与胯的相对方向",
+        "default": "胸口转回一点使领口可见",
+        "choices": [
+          "胸口转回一点使领口可见",
+          "胸口跟腿朝向靠拢，躯干不后仰",
+          "胸口稍偏向辅助手，肩与手腕相接"
+        ]
+      },
+      "free_hand": {
+        "type": "enum",
+        "label": "另一只手的落点",
+        "default": "自然搁在上侧膝盖",
+        "choices": [
+          "自然搁在上侧膝盖",
+          "指尖轻搭脚踝前方的衣料",
+          "放在身前地面，几乎不承重"
+        ]
+      }
+    },
+    "template": "{fold_side}，支撑掌心离臀部约{palm_offset_cm} cm，主要重量仍压在臀侧和折起的腿上；{upper_body}，{free_hand}。用受压衣料说明和地面的接触。",
+    "checks": [
+      "腰背转角自然，靠近地面的膝、踝有真实叠放关系，没有多出一只脚。"
+    ]
+  },
+  {
+    "id": "atl-21-fd835ac9e3ac",
+    "name": "行走换重瞬间",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "travel_foot": {
+        "type": "enum",
+        "label": "向前移动的一脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "步态截帧相位",
+        "default": "前脚跟刚触地，后脚趾尚未离开",
+        "choices": [
+          "前脚跟刚触地，后脚趾尚未离开",
+          "前脚掌完全落下，后脚跟离地",
+          "后脚已离地向前摆，另一脚单独支撑"
+        ]
+      },
+      "step_style": {
+        "type": "enum",
+        "label": "步幅和速度感觉",
+        "default": "日常中小步幅",
+        "choices": [
+          "日常中小步幅",
+          "慢行，步幅短、身体抬落轻",
+          "快走，前后脚距离稍拉开"
+        ]
+      },
+      "arm_swing": {
+        "type": "enum",
+        "label": "摆臂可见程度",
+        "default": "前后摆幅小，和同侧腿反相",
+        "choices": [
+          "前后摆幅小，和同侧腿反相",
+          "握物一侧手臂稳定，空手小幅摆动",
+          "双臂保持低摆，肘部不锁直"
+        ]
+      }
+    },
+    "template": "把{travel_foot}当作这一拍向前移动的脚，截在{phase}；{step_style}。{arm_swing}，鞋底接触与重心转换一致，不把另一只脚也悬在半空。",
+    "checks": [
+      "能从脚掌、脚跟和肩胯相位读出这一拍，腿不是只有摆放方向的静态分腿。"
+    ]
+  },
+  {
+    "id": "atl-21-d529dbcd2202",
+    "name": "停步回身",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "pivot": {
+        "type": "enum",
+        "label": "留在地面的转身支脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "turn_side": {
+        "type": "enum",
+        "label": "肩线转向",
+        "default": "向画面左后的空间回转",
+        "choices": [
+          "向画面左后的空间回转",
+          "向画面右后的空间回转"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "身体回转截帧",
+        "default": "支脚压实，肩已开始转但骨盆刚跟进",
+        "choices": [
+          "支脚压实，肩已开始转但骨盆刚跟进",
+          "肩与胯都已侧转，另一脚尖在准备换向",
+          "另一脚刚落向新方向，身体仍留一点前进余势"
+        ]
+      },
+      "hand_lag": {
+        "type": "enum",
+        "label": "自由手跟随状态",
+        "default": "后侧手还垂在原来一侧",
+        "choices": [
+          "后侧手还垂在原来一侧",
+          "一只自由手随转身轻摆",
+          "持物手贴近身体，不随肩甩出"
+        ]
+      }
+    },
+    "template": "{pivot}作为留在地面的支点，上身{turn_side}；取{phase}的一瞬。{hand_lag}，领口和衣摆的转向分别反映肩部已转与下身稍慢。",
+    "checks": [
+      "从鞋尖到肩线能读出转身先后，脚没有在定住时向相反方向扭折。"
+    ]
+  },
+  {
+    "id": "atl-21-be590d06ab53",
+    "name": "登阶交替承重",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "lead": {
+        "type": "enum",
+        "label": "先踏向高一级的脚",
+        "default": "右脚",
+        "choices": [
+          "右脚",
+          "左脚"
+        ]
+      },
+      "height_cm": {
+        "type": "number",
+        "label": "台阶高差",
+        "default": 17,
+        "min": 8,
+        "max": 26,
+        "unit": "cm"
+      },
+      "phase": {
+        "type": "enum",
+        "label": "力量转换阶段",
+        "default": "前脚掌刚上踏面，后脚仍踩实",
+        "choices": [
+          "前脚掌刚上踏面，后脚仍踩实",
+          "前脚已经承重，后脚跟正离开低处",
+          "前脚稳定支撑，后脚刚抬离低处"
+        ]
+      },
+      "free_arm": {
+        "type": "enum",
+        "label": "空手的平衡状态",
+        "default": "空手留在身体侧后方",
+        "choices": [
+          "空手留在身体侧后方",
+          "单手轻触现有扶手",
+          "一侧前臂在身前，小幅反向平衡"
+        ]
+      }
+    },
+    "template": "目标台阶比脚下高约{height_cm} cm，{lead}先踏向高处。截在{phase}；{free_arm}。上身略顺着高处前移，膝下和鞋边不要被台阶边缘切成两截。",
+    "checks": [
+      "仍承重的足和已经离地的足必须分得清，踏阶边与鞋底不能相互穿插。"
+    ]
+  },
+  {
+    "id": "atl-21-499e2fa97608",
+    "name": "俯身取低处物件",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "reach_hand": {
+        "type": "enum",
+        "label": "实际伸向物件的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "item": {
+        "type": "string",
+        "label": "指定低处物件",
+        "default": "靠桌脚的帆布手提袋"
+      },
+      "phase": {
+        "type": "enum",
+        "label": "接触截帧",
+        "default": "指尖还离物件一点，腕部正对抓点",
+        "choices": [
+          "指尖还离物件一点，腕部正对抓点",
+          "手刚触到提手，物件尚未离地",
+          "物件刚被抬起，身体还没有直起来"
+        ]
+      },
+      "other_hand": {
+        "type": "enum",
+        "label": "另一臂动作",
+        "default": "护住本侧大腿外缘",
+        "choices": [
+          "护住本侧大腿外缘",
+          "轻搭在稳固桌沿承担少量重量",
+          "向后打开一点配合重心移动"
+        ]
+      }
+    },
+    "template": "主体从髋部折身，膝保留一些弯度，用{reach_hand}伸向{item}；取{phase}。另一臂{other_hand}。接触后让手腕和提手沿同一条受力线移动，肩背不为够远而完全折平。",
+    "checks": [
+      "先于接触时物件保持原位，开始抬起后提手顺着抓点承力。"
+    ]
+  },
+  {
+    "id": "atl-21-b09f3bacc6cd",
+    "name": "抬手理耳侧原有发束",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "working_hand": {
+        "type": "enum",
+        "label": "理发的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "hair_side": {
+        "type": "enum",
+        "label": "要整理的原有发束",
+        "default": "右耳前的几缕松发",
+        "choices": [
+          "右耳前的几缕松发",
+          "左耳前的几缕松发"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "理发动作截帧",
+        "default": "指腹刚碰到发线，还没有将发束拨动",
+        "choices": [
+          "指腹刚碰到发线，还没有将发束拨动",
+          "拇指与指腹正把原有发束带到耳后",
+          "发束已在耳后，手指刚离开"
+        ]
+      },
+      "elbow": {
+        "type": "enum",
+        "label": "理发侧手肘的位置",
+        "default": "肘落在肩线下方",
+        "choices": [
+          "肘落在肩线下方",
+          "肘在肩旁略向外打开",
+          "肘朝身体前方，手腕自然转向耳侧"
+        ]
+      }
+    },
+    "template": "用{working_hand}整理{hair_side}，定在{phase}；{elbow}。细发只在拨动接触点产生轻微弯折，不改变整体发型或添加发饰，另一只手维持原有任务。",
+    "checks": [
+      "指腹贴近发束而不穿过耳朵，手掌不盖住整张脸。",
+      "用对侧手时，从下颌旁绕过去或让开脸的正面，避免手臂横盖视线。"
+    ]
+  },
+  {
+    "id": "atl-21-f205d971f51b",
+    "name": "开门时侧身让出通道",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "handle_hand": {
+        "type": "enum",
+        "label": "操作门把的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "door_travel": {
+        "type": "enum",
+        "label": "门扇移动方向",
+        "default": "门向内推，门扇离开主体",
+        "choices": [
+          "门向内推，门扇离开主体",
+          "门朝主体侧拉开，主体先向边上让开",
+          "侧滑门沿导轨打开，主体贴到不挡通道的一侧"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "门的动作截帧",
+        "default": "手刚压上门把，门缝开始变宽",
+        "choices": [
+          "手刚压上门把，门缝开始变宽",
+          "门已移动，主体正让出门洞",
+          "门开到可通行宽度，手还留在把手上"
+        ]
+      },
+      "free_arm": {
+        "type": "enum",
+        "label": "空臂位置",
+        "default": "空臂自然垂在远离门扇的一侧",
+        "choices": [
+          "空臂自然垂在远离门扇的一侧",
+          "空臂收到身前，肘不与门框重叠",
+          "空手扣住身侧随身包，手肘松开"
+        ]
+      }
+    },
+    "template": "{handle_hand}控制门把，{door_travel}；截在{phase}。{free_arm}。握柄、门扇和支撑脚三者放在角色的同一动作链，门框不穿过肩臂。",
+    "checks": [
+      "门的开启方向和主体让出的方向相容，哪只手仍连接门把清楚可见。"
+    ]
+  },
+  {
+    "id": "atl-21-bd2c6729f388",
+    "name": "举杯停顿",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "cup_hand": {
+        "type": "enum",
+        "label": "拿杯的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "vessel": {
+        "type": "enum",
+        "label": "杯具和主要握持结构",
+        "default": "带柄小陶杯",
+        "choices": [
+          "带柄小陶杯",
+          "无柄直筒玻璃杯",
+          "较宽的无柄陶杯"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "饮杯动作截帧",
+        "default": "杯底刚离桌面，仍竖直",
+        "choices": [
+          "杯底刚离桌面，仍竖直",
+          "杯缘停在唇边外侧，杯身微倾",
+          "杯刚离开嘴边，手腕正转回竖直"
+        ]
+      },
+      "other_hand": {
+        "type": "enum",
+        "label": "空手状态",
+        "default": "空手放在桌上，指节放松",
+        "choices": [
+          "空手放在桌上，指节放松",
+          "空手搭在椅子边缘",
+          "空手仍按着桌上的纸页一角"
+        ]
+      }
+    },
+    "template": "用{cup_hand}拿起{vessel}，沿杯身实际握持处握稳，截在{phase}；{other_hand}。让手指撑住杯的重量，杯缘和鼻口轮廓有真实间距。",
+    "checks": [
+      "带柄杯的手指和杯柄能分开读，无柄杯不出现额外的假把手。"
+    ]
+  },
+  {
+    "id": "atl-21-28ac067d2757",
+    "name": "翻页停指",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "turning_hand": {
+        "type": "enum",
+        "label": "正在翻页的一手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "reading_item": {
+        "type": "enum",
+        "label": "翻动的纸页物",
+        "default": "平摊的笔记本",
+        "choices": [
+          "平摊的笔记本",
+          "摊开的活页记录册",
+          "一小叠单张印刷纸"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "单页动作截帧",
+        "default": "指尖捏起页角，书页仍贴着下一张",
+        "choices": [
+          "指尖捏起页角，书页仍贴着下一张",
+          "单页越过中点形成软弧，下面一页留平",
+          "翻好的页刚落下，指尖还压在边缘"
+        ]
+      },
+      "paper_flex": {
+        "type": "enum",
+        "label": "纸张的弯曲表现",
+        "default": "薄纸柔弯，只给小弧面",
+        "choices": [
+          "薄纸柔弯，只给小弧面",
+          "纸稍厚，弧线开得宽一些",
+          "书页先局部翘起，接触点开始压平"
+        ]
+      }
+    },
+    "template": "在{reading_item}上用{turning_hand}翻动一页，截在{phase}；{paper_flex}。另一只手只固定剩下的纸，不抢同一个页角。",
+    "checks": [
+      "有且仅有指定的一张纸暂时离开纸堆，翻动手与固定手各有清楚职责。"
+    ]
+  },
+  {
+    "id": "atl-21-73345405b770",
+    "name": "已撑开的伞转向侧方",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "shaft_hand": {
+        "type": "enum",
+        "label": "一直握住伞杆的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "tilt_deg": {
+        "type": "number",
+        "label": "展开伞杆从竖直偏开的参考角",
+        "default": 17,
+        "min": 5,
+        "max": 38,
+        "unit": "°"
+      },
+      "tilt_side": {
+        "type": "enum",
+        "label": "伞面避让方向",
+        "default": "朝画面右侧挪开",
+        "choices": [
+          "朝画面右侧挪开",
+          "朝画面左侧挪开",
+          "朝人物身后略微退开"
+        ]
+      },
+      "phase": {
+        "type": "enum",
+        "label": "伞移开的动作阶段",
+        "default": "腕部已开始转，伞沿刚离开脸外轮廓",
+        "choices": [
+          "腕部已开始转，伞沿刚离开脸外轮廓",
+          "伞面斜到一侧，手肘跟着调整支撑",
+          "伞面刚停住，边缘余下很轻的摆动"
+        ]
+      }
+    },
+    "template": "主体用{shaft_hand}握住已经撑开的伞杆，伞面{tilt_side}，杆离竖直约{tilt_deg}°；截在{phase}。伞柄、伞杆和伞面一起转，不把大伞的惯性画成手指局部翻腕。",
+    "checks": [
+      "握点连续、杆与伞面方向匹配，伞沿没有无故切掉人物关键轮廓。"
+    ]
+  },
+  {
+    "id": "atl-21-9a557ffcabd1",
+    "name": "抬掌遮阳的一瞬",
+    "category": "21",
+    "target": "subjects.{subject}.action",
+    "params": {
+      "shade_hand": {
+        "type": "enum",
+        "label": "抬向额前的手",
+        "default": "右手",
+        "choices": [
+          "右手",
+          "左手"
+        ]
+      },
+      "gap_cm": {
+        "type": "number",
+        "label": "掌缘与前额的参考间距",
+        "default": 7,
+        "min": 2,
+        "max": 20,
+        "unit": "cm"
+      },
+      "phase": {
+        "type": "enum",
+        "label": "遮光动作截帧",
+        "default": "肘在抬升，掌缘刚到眉上方",
+        "choices": [
+          "肘在抬升，掌缘刚到眉上方",
+          "掌缘稳定在上方，手与脸之间留缝",
+          "掌刚离开遮光位置，肘开始下落"
+        ]
+      },
+      "free_hand": {
+        "type": "enum",
+        "label": "另一只手的落点",
+        "default": "留在身侧，肩不跟着抬起",
+        "choices": [
+          "留在身侧，肩不跟着抬起",
+          "留在背包肩带上",
+          "搭在身前栏杆上"
+        ]
+      }
+    },
+    "template": "用{shade_hand}抬到眉上方，使掌缘距离前额约{gap_cm} cm，截在{phase}。{free_hand}。掌面只遮住朝向主光的上方空间，不把十指横盖在眼窝前。",
+    "checks": [
+      "手掌能投出方向正确的局部阴影；鼻眼轮廓和原神情仍可辨。"
+    ]
+  },
+  {
+    "id": "atl-21-8de79184800f",
+    "name": "双人并行错步交谈",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "spacing_cm": {
+        "type": "number",
+        "label": "两人内侧肩缘大致间距",
+        "default": 24,
+        "min": 12,
+        "max": 72,
+        "unit": "cm"
+      },
+      "lead": {
+        "type": "enum",
+        "label": "谁稍靠前以及相位",
+        "default": "第一主体稍领先半步，第二主体正抬后脚",
+        "choices": [
+          "第一主体稍领先半步，第二主体正抬后脚",
+          "第二主体稍领先半步，第一主体正抬后脚",
+          "两人肩部近乎同齐，但内侧双脚不同时迈出"
+        ]
+      },
+      "speaking_gesture": {
+        "type": "enum",
+        "label": "第一主体交流手势",
+        "default": "靠近身体的小幅掌心转动",
+        "choices": [
+          "靠近身体的小幅掌心转动",
+          "空手轻点身前方向",
+          "手不离胸腹范围，只转动手腕"
+        ]
+      }
+    },
+    "template": "主体 {actor_a} 与主体 {actor_b} 肩缘约隔{spacing_cm} cm沿同一路线并行；{lead}。主体 {actor_a} 用{speaking_gesture}发起交流，另一人保持自己的步态和手臂落点，不与前者复制成同步的肘和脚。",
+    "checks": [
+      "两双脚各自落地于同一空间，交谈手不闯入对方轮廓。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      }
+    ]
+  },
+  {
+    "id": "atl-21-58979dc4894d",
+    "name": "双人扶书与指页",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "spacing_cm": {
+        "type": "number",
+        "label": "两人肩缘之间参考间距",
+        "default": 25,
+        "min": 12,
+        "max": 65,
+        "unit": "cm"
+      },
+      "shared_page": {
+        "type": "enum",
+        "label": "共同操作的纸面",
+        "default": "摊开的一本书",
+        "choices": [
+          "摊开的一本书",
+          "打开的笔记本",
+          "夹在硬板上的宽纸页"
+        ]
+      },
+      "second_gesture": {
+        "type": "enum",
+        "label": "第二主体靠近页面的动作",
+        "default": "食指悬停在纸面上方",
+        "choices": [
+          "食指悬停在纸面上方",
+          "指腹点在页边而非正文",
+          "刚从指示点缩回，另一手仍支在桌边"
+        ]
+      }
+    },
+    "template": "把{shared_page}放在主体 {actor_a} 与主体 {actor_b} 之间，肩缘约隔{spacing_cm} cm；主体 {actor_a} 压住靠自己的一边，主体 {actor_b} {second_gesture}。两个动作分到不同边缘，手与纸面的高度都可见。",
+    "checks": [
+      "压纸和指页分属不同手，不为表现相同注视而画成相同手势。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      }
+    ]
+  },
+  {
+    "id": "atl-21-b7afd2c1027a",
+    "name": "双人窄门错身",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "yield_side": {
+        "type": "enum",
+        "label": "第二主体让出的边",
+        "default": "朝画面右侧门边侧身",
+        "choices": [
+          "朝画面右侧门边侧身",
+          "朝画面左侧门边让开",
+          "退向门外的一小段空墙"
+        ]
+      },
+      "gap_cm": {
+        "type": "number",
+        "label": "错身时肩间希望保留的间距",
+        "default": 18,
+        "min": 8,
+        "max": 48,
+        "unit": "cm"
+      },
+      "phase": {
+        "type": "enum",
+        "label": "两人错身截帧",
+        "default": "第一主体迈过门槛，第二主体仍留在外侧踏面",
+        "choices": [
+          "第一主体迈过门槛，第二主体仍留在外侧踏面",
+          "第一主体上身已通过，第二主体等后脚过门",
+          "第一主体离开门框，第二主体才转回身体"
+        ]
+      }
+    },
+    "template": "主体 {actor_a} 先过门，主体 {actor_b} {yield_side}，两人肩线错开并保留约{gap_cm} cm可见间隙；截在{phase}。以门扇与脚下门槛说明先后，双方前臂不跨到同一个身体轮廓。",
+    "checks": [
+      "门框、肩部和踏面三者在同一空间；没有因为做成正面并排而挡住门洞。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      }
+    ]
+  },
+  {
+    "id": "atl-21-fdc84044a883",
+    "name": "双人同倚栏杆但不同承重",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "spacing_cm": {
+        "type": "number",
+        "label": "两处栏杆支撑点之间的间距",
+        "default": 55,
+        "min": 25,
+        "max": 105,
+        "unit": "cm"
+      },
+      "first_support": {
+        "type": "enum",
+        "label": "第一主体主要接触栏杆的部位",
+        "default": "一侧前臂沿栏杆轻搭",
+        "choices": [
+          "一侧前臂沿栏杆轻搭",
+          "单肘搁在栏杆上，前腕放松",
+          "一只掌根按住栏顶，另一臂垂下"
+        ]
+      },
+      "second_support": {
+        "type": "enum",
+        "label": "第二主体的不同接触方式",
+        "default": "一只手轻扣栏边，身体仍直立",
+        "choices": [
+          "一只手轻扣栏边，身体仍直立",
+          "大小拇指围着栏边，身体正在离开支撑",
+          "只以指尖搭住栏杆，重量仍落两脚"
+        ]
+      }
+    },
+    "template": "让主体 {actor_a} 与主体 {actor_b} 联系到同一根栏杆上的两个独立点，支撑点约隔{spacing_cm} cm。主体 {actor_a} {first_support}，主体 {actor_b} {second_support}；栏杆透视贯穿两人，脚仍各自踩地。",
+    "checks": [
+      "两个承重点不是镜像，两人的衣袖和手指不能混成同一截。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      }
+    ]
+  },
+  {
+    "id": "atl-21-dbad5d0b5d73",
+    "name": "双人对坐一动一静",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "angle_deg": {
+        "type": "number",
+        "label": "两人胸口夹角的参考值",
+        "default": 124,
+        "min": 60,
+        "max": 168,
+        "unit": "°"
+      },
+      "initiative": {
+        "type": "enum",
+        "label": "第一主体的交流动作",
+        "default": "掌心刚从桌沿翻向上方",
+        "choices": [
+          "掌心刚从桌沿翻向上方",
+          "在自己的桌边划出一个短弧",
+          "把手从杯边移到桌面中部"
+        ]
+      },
+      "reply_phase": {
+        "type": "enum",
+        "label": "第二主体的回应所处阶段",
+        "default": "仍停在原位置，手指松开一点",
+        "choices": [
+          "仍停在原位置，手指松开一点",
+          "前臂刚抬起、手掌尚未翻转",
+          "手仍靠近椅沿，只有躯干先略向前"
+        ]
+      }
+    },
+    "template": "主体 {actor_a} 和主体 {actor_b} 坐在同一桌的相邻两侧，胸口朝向相交约{angle_deg}°。主体 {actor_a} {initiative}；主体 {actor_b} {reply_phase}。两个人的动作放在不同一拍，手留各自这一侧。",
+    "checks": [
+      "主动作和反应通过时差区分，场景没指定时不强行让嘴型、表情或视线同步。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      }
+    ]
+  },
+  {
+    "id": "atl-21-be6c9914cad6",
+    "name": "三人围桌分工看图",
+    "category": "21",
+    "target": "interaction",
+    "params": {
+      "actor_a": {
+        "type": "string",
+        "label": "第一主体 ID",
+        "default": "a"
+      },
+      "actor_b": {
+        "type": "string",
+        "label": "第二主体 ID",
+        "default": "b"
+      },
+      "actor_c": {
+        "type": "string",
+        "label": "第三主体 ID",
+        "default": "c"
+      },
+      "paper": {
+        "type": "string",
+        "label": "三人共同面对的纸类物件",
+        "default": "一张展开的平面图"
+      },
+      "pointer_slot": {
+        "type": "enum",
+        "label": "第三主体靠近的位置",
+        "default": "桌面靠镜头的一边",
+        "choices": [
+          "桌面靠镜头的一边",
+          "远离镜头的桌侧短边",
+          "两人之间偏桌角的一隅"
+        ]
+      }
+    },
+    "template": "让主体 {actor_a} 压住{paper}的一角，主体 {actor_b} 托住对侧卷边，主体 {actor_c} 从{pointer_slot}伸指表示一个点。三个身体支点围着同一张桌的不同区域；在纸上留一块能辨读的中心，不让三个前臂叠在一起。",
+    "checks": [
+      "纸的边角与两处固定点对应，第三主体的手指指向纸面而非穿过同伴手腕。"
+    ],
+    "constraints": [
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_b",
+        "message": "两种行为须由不同的主体承担。"
+      },
+      {
+        "left": "actor_a",
+        "op": "ne",
+        "right": "actor_c",
+        "message": "固定纸面的主体和指示的主体须不同。"
+      },
+      {
+        "left": "actor_b",
+        "op": "ne",
+        "right": "actor_c",
+        "message": "托住纸页的主体和指示的主体须不同。"
+      }
+    ]
+  }
+]

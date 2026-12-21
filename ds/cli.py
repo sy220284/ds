@@ -108,8 +108,13 @@ def _make_parser() -> argparse.ArgumentParser:
     reframe.add_argument("--ratio", required=True, help="target width:height, for example 9:16")
     reframe.add_argument("--framing", help="explicit replacement for conflicting shot-orientation wording")
     reframe.add_argument("--plan", action="store_true", help="include viewport, warnings and resulting scene")
+    layout_map = sub("layout-map", "Export authored normalized regions for a compatible generator.")
+    scene_input(layout_map)
     audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
     scene_input(audit_series_, "series")
+    series_plan = sub("series-plan", "Build independent scenes from a base and authored shot beats.")
+    scene_input(series_plan)
+    series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array")
     sub("schema", "Print machine-readable scene schema information.")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
@@ -120,6 +125,8 @@ def _make_parser() -> argparse.ArgumentParser:
     listing = method_sub("list", "List model-ready rendering rules.")
     listing.add_argument("--query", default="")
     listing.add_argument("--category")
+    listing.add_argument("--dimension", help="filter by target dimension, e.g. smile, action, camera.angle")
+    method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
     spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
     spec.add_argument("id")
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
@@ -131,6 +138,10 @@ def _make_parser() -> argparse.ArgumentParser:
     apply.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
     apply.add_argument("--subject", metavar="ID", help="bind a subject-specific rule")
     apply.add_argument("--append", action="store_true", help="keep older plain-text field content")
+    batch = method_sub("compose", "Apply multiple independent techniques atomically.")
+    scene_input(batch)
+    batch.add_argument("--selections", required=True, metavar="JSON",
+                       help="object with selections array of id/subject/params/append records")
     return root
 
 
@@ -209,24 +220,103 @@ def _checked_scene(scene: dict[str, Any], command: str, *,
     return scene
 
 
+_DIMENSION_NAMES = {
+    "pose": "静态姿势", "action": "阶段动作", "expression": "神情",
+    "smile": "笑容", "gaze": "眼神视线", "appearance": "外貌",
+    "hair": "发型", "clothing": "服装", "interaction": "人物互动",
+    "composition": "构图和视觉动线", "framing": "景别与裁切",
+    "layout": "主体位置和空间关系", "depth": "纵深",
+    "occlusion": "遮挡", "light": "光影", "palette": "配色",
+    "material": "材质", "texture": "表面纹理", "scene": "空间和环境",
+    "style": "表现风格", "aesthetics": "审美与主次", "focus": "对焦和景深",
+    "post": "后期控制", "aspect_ratio": "画幅", "continuity": "图间连续",
+    "motion": "静态动势与镜头运动", "camera.angle": "机位",
+    "camera.lens_mm": "焦距", "camera.distance": "拍摄距离", "camera.aperture": "光圈",
+}
+_DIMENSION_ALIASES = {"姿势": "pose", "动作": "action", "眼神": "gaze",
+                      "表情": "expression", "笑": "smile", "光线": "light",
+                      "构图": "composition", "镜头": "camera.lens_mm"}
+
+
+def _axis(path: str) -> str:
+    return path.rsplit(".", 1)[-1] if path.startswith("subjects.") else path
+
+
 def _method_command(ns: argparse.Namespace) -> Any:
     from .methods import load_methods, method_schema, render_method
 
     action = ns.method_action
+    if action == "coverage":
+        groups = {key: {"dimension": key, "label": label, "primary_rules": 0,
+                        "linked_rules": 0, "parameters": set(), "options": []}
+                  for key, label in _DIMENSION_NAMES.items()}
+        for item in load_methods().values():
+            key = _axis(item["target"])
+            target = groups.setdefault(key, {"dimension": key, "label": key,
+                                              "primary_rules": 0, "linked_rules": 0, "parameters": set(),
+                                              "options": []})
+            target["primary_rules"] += 1
+            target["options"].append(item["id"])
+            target["parameters"].update(spec.get("label", name) for name, spec in item["params"].items())
+            for path in item.get("writes", {}):
+                other = _axis(path)
+                if other != key and other in groups:
+                    groups[other]["linked_rules"] += 1
+        return [{"coverage": "selectable" if v["primary_rules"] else
+                            "linked" if v["linked_rules"] else
+                            "structured" if v["dimension"] == "layout" else "scene_field_only",
+                 **v, "parameters": sorted(v["parameters"]), "options": sorted(v["options"])}
+                for v in groups.values()]
     if action == "list":
         query = ns.query.strip().casefold()
+        dimension = ns.dimension.casefold() if ns.dimension else None
+        if dimension:
+            dimension = _DIMENSION_ALIASES.get(dimension, dimension)
+            dimension = next((key for key, label in _DIMENSION_NAMES.items() if label == dimension), dimension)
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
-                 "target": item["target"]} for item in load_methods().values()
+                 "target": item["target"], "dimension": _axis(item["target"])}
+                for item in load_methods().values()
                 if (not ns.category or item["category"] == ns.category)
+                and (not dimension or dimension in {_axis(item["target"]), item["target"]}
+                     or any(dimension == _axis(p) for p in item.get("writes", {})))
                 and (not query or query in f'{item["id"]} {item["name"]}'.casefold())]
         return sorted(rows, key=lambda row: (row["category"], row["id"]))
     if action == "schema":
         return method_schema(ns.id)
     if action == "render":
         return render_method(ns.id, _read_object(ns.params) if ns.params else None)
+    if action == "compose":
+        scene, selection = _read_pair(ns.scene, ns.selections)
+        return _compose_methods(scene, selection, render_method)
     scene, params = (_read_pair(ns.scene, ns.params) if ns.params else (_read_object(ns.scene), None))
     result = render_method(ns.id, params)
     return _apply_method(scene, result, subject=ns.subject, append=ns.append)
+
+
+def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render) -> dict[str, Any]:
+    options = selection.get("selections")
+    if set(selection) != {"selections"} or type(options) is not list or not 1 <= len(options) <= 64:
+        raise _CommandError("invalid_selections", "expected selections array with 1–64 technique records")
+    touched: set[str] = set()
+    current = scene
+    for index, choice in enumerate(options, 1):
+        if (type(choice) is not dict or set(choice) - {"id", "subject", "params", "append"}
+                or not isinstance(choice.get("id"), str)
+                or ("subject" in choice and not isinstance(choice["subject"], str))
+                or ("params" in choice and type(choice["params"]) is not dict)
+                or ("append" in choice and type(choice["append"]) is not bool)):
+            raise _CommandError("invalid_selection", "invalid id/subject/params/append record", selection_index=index)
+        result = render(choice["id"], choice.get("params"))
+        subject = choice.get("subject")
+        primary = result["target"].replace("{subject}", subject or "")
+        paths = {primary, *(path.replace("{subject}", subject or "") for path in result.get("writes", {}))}
+        overlap = touched & paths
+        if overlap - ({primary} if choice.get("append", False) else set()):
+            raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
+                                paths=sorted(overlap), selection_index=index)
+        current = _apply_method(current, result, subject=subject, append=choice.get("append", False))
+        touched |= paths
+    return current
 
 
 def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
@@ -250,6 +340,17 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     if primary in writes:
         raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
     writes[primary] = result["instruction"]
+    actors = []
+    if primary == "interaction":
+        actors = [value for key, value in sorted(result.get("parameters", {}).items())
+                  if re.fullmatch(r"actor_[a-z]", key)]
+        subjects = {p.split(".")[1] for p in fields if p.startswith("subjects.") and p.count(".") == 2}
+        if any(type(actor) is not str or actor not in subjects for actor in actors):
+            raise _CommandError("method_unknown_actor", "interaction actors must be declared subjects",
+                                actors=actors)
+        if len(actors) != len(set(actors)):
+            raise _CommandError("method_duplicate_actor", "each interaction role needs a distinct subject",
+                                actors=actors)
     candidate = deepcopy(scene)
     for path, value in writes.items():
         existing = fields.get(path, {})
@@ -258,8 +359,27 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         if existing.get("status") == "not_applicable":
             raise _CommandError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
         source = f'method:{result["id"]}'
-        if append and path == primary and existing.get("value") is not None:
-            if not isinstance(existing["value"], str):
+        current = existing.get("value")
+        if path == primary == "interaction" and (actors or isinstance(current, dict)):
+            value_before = deepcopy(current) if isinstance(current, dict) else {}
+            declared = value_before.get("participants", [])
+            if actors and declared and set(actors) != set(declared):
+                raise _CommandError("method_actor_conflict", "selected actors disagree with existing interaction participants",
+                                    path=path, actors=actors)
+            if actors and not declared:
+                value_before["participants"] = actors
+            action_key = next((key for key in ("action", "description", "relation", "scene") if
+                               isinstance(value_before.get(key), str)), "description")
+            if append:
+                old_text = current if isinstance(current, str) else value_before.get(action_key)
+                if old_text:
+                    value = old_text + "；" + value
+                if existing.get("source"):
+                    source = existing["source"] + " + " + source
+            value_before[action_key] = value
+            value = value_before
+        elif append and path == primary and current is not None:
+            if not isinstance(current, str):
                 raise _CommandError("method_append_nontext", f"append requires an existing text field: {path}", path=path)
             value = existing["value"] + "；" + value
             if existing.get("source"):
@@ -268,6 +388,49 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
     return _checked_scene(candidate, "method apply")
+
+
+def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+    from .compiler import compile_scene
+    from .methods import render_method
+    from .series import audit_series
+
+    beats = spec.get("beats")
+    if set(spec) != {"beats"} or type(beats) is not list or not 1 <= len(beats) <= 32:
+        raise _CommandError("invalid_series_beats", "expected an object with 1–32 beats")
+    indexes: set[str] = set()
+    scenes, captions = [], []
+    for index, beat in enumerate(beats, 1):
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections"}
+                or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
+                or beat["id"] in indexes or type(beat.get("purpose")) is not str
+                or not beat["purpose"].strip() or len(beat["purpose"]) > 300
+                or type(beat.get("selections")) is not list):
+            raise _CommandError("invalid_series_beat", "beat needs unique id, purpose and selections",
+                                beat_index=index)
+        indexes.add(beat["id"])
+        # Each shot starts from the same locked source, never from the previous shot.
+        work = deepcopy(base)
+        work["goal"] = beat["purpose"]
+        if beat["selections"]:
+            try:
+                work = _compose_methods(work, {"selections": beat["selections"]}, render_method)
+            except _CommandError as exc:
+                exc.data["error"]["beat_index"] = index
+                raise
+            except ValueError as exc:
+                raise _CommandError(
+                    getattr(exc, "code", "invalid_technique"), str(exc), beat_index=index,
+                    method_id=getattr(exc, "method_id", None), parameter=getattr(exc, "parameter", None),
+                ) from exc
+        compiled = compile_scene(work)
+        if not compiled["ok"]:
+            error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
+            error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
+            raise error
+        scenes.append(work)
+        captions.append({"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]})
+    return {"scenes": scenes, "shots": captions, "audit": audit_series(scenes)}
 
 
 def _dispatch(ns: argparse.Namespace) -> Any:
@@ -294,6 +457,20 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             failure.data["issues"] = orientation
             raise failure
         return plan["scene"]
+    if command == "series-plan":
+        return _series_plan(*_read_pair(ns.scene, ns.beats))
+    if command == "layout-map":
+        scene = _checked_scene(_read_object(ns.scene), "layout-map")
+        entry = scene["fields"].get("layout", {})
+        if entry.get("status") not in {"specified", "inherited", "variable"}:
+            raise _CommandError("layout_required", "declare fields.layout before exporting regions")
+        authored = entry["value"]
+        ratio = scene["fields"].get("aspect_ratio", {}).get("value")
+        return {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
+                "aspect_ratio": ratio,
+                "regions": [{**item, "keep": item.get("keep", True)} for item in authored["anchors"]],
+                "safe": authored.get("safe", {}), "reserved": authored.get("reserved", []),
+                "relations": authored.get("relations", []), "attention": authored.get("attention", [])}
     if command == "audit-series":
         from .series import audit_series
 

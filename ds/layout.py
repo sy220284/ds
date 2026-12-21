@@ -8,6 +8,8 @@ from fractions import Fraction
 import re
 from typing import Any
 
+from .spatial import format_spatial_relations, spatial_anchor_ids, validate_spatial_relations
+
 __all__ = ["LayoutError", "format_layout", "reframe_plan", "reframe_scene", "validate_layout"]
 
 _EPS = 1e-9
@@ -80,7 +82,7 @@ def validate_layout(
     """
     if not isinstance(value, dict):
         return [_issue("LAYOUT_INVALID_OBJECT", _BASE, "布局须为包含 anchors 的对象。")]
-    issues = _extra(value, {"anchors", "safe", "reserved"}, _BASE)
+    issues = _extra(value, {"anchors", "safe", "reserved", "relations", "attention"}, _BASE)
     seen: set[str] = set()
     for kind, lower, upper in (("anchors", 1, 64), ("reserved", 0, 16)):
         if kind == "reserved" and kind not in value:
@@ -137,6 +139,8 @@ def validate_layout(
                 one, two = margins.get(first, 0), margins.get(second, 0)
                 if _unit_number(one) and _unit_number(two) and one + two >= 1 - _EPS:
                     issues.append(_issue("LAYOUT_INVALID_SAFE", loc, f"{_SIDE_NAMES[first]}、{_SIDE_NAMES[second]}留边合计须小于 1。"))
+    if not issues:
+        issues.extend(validate_spatial_relations(value, subject_ids))
     return issues
 
 
@@ -179,6 +183,8 @@ def format_layout(value: Any) -> str:
         lines.append(f"必须保留的元素遵守安全留边：{parts}")
     for item in value.get("reserved", []):
         lines.append(f"{_short(item['label'])}（{_formatted_box(item['box'])}；必保元素不得侵入）")
+    if relation_text := format_spatial_relations(value):
+        lines.append(relation_text)
     text = "；".join(line.rstrip("。") for line in lines)
     return f"以下框位为近似值，画面左上角为原点：{text}。"
 
@@ -296,7 +302,8 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
     moving = 0 if crop[0] < 1.0 else 1
     fixed = 1 - moving
     eps = _EPS * crop[moving]
-    keep = [item for item in value["anchors"] if item.get("keep", True)]
+    required_ids = spatial_anchor_ids(value)
+    keep = [item for item in value["anchors"] if item.get("keep", True) or item["id"] in required_ids]
     reserves = value.get("reserved", [])
     margins = value.get("safe", {})
     details = {"required_anchor_ids": [a["id"] for a in keep], "reserved_ids": []}
@@ -362,7 +369,7 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
                 bbox.extend((_unit(first), _unit(last)))
             x0, x1, y0, y1 = bbox
             if x1 - x0 <= _EPS or y1 - y0 <= _EPS:
-                if item.get("keep", True):
+                if item.get("keep", True) or item["id"] in required_ids:
                     raise no_fit("裁切无法完整保留必保元素")
                 dropped.append(item["id"])
                 continue
@@ -383,6 +390,11 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
             raise no_fit("目标裁切框未留下任何可见锚点")
         new_layout = deepcopy(value)
         new_layout["anchors"] = anchors
+        relation_issues = validate_spatial_relations(new_layout, subject_ids)
+        if relation_issues:
+            raise LayoutError("REFRAME_RELATION_CONFLICT",
+                              "新画幅会破坏已声明的主体关系；请重新摆位或调整关系阈值。",
+                              _BASE, {"issues": relation_issues})
         _changed(result["fields"]["layout"], new_layout)
         _changed(result["fields"]["aspect_ratio"], ratio)
 

@@ -256,8 +256,9 @@ class CompositionE2ETests(unittest.TestCase):
 
     def test_all_148_parameterized_methods_are_still_listed(self):
         result = self.ok("method", "list")
-        self.assertEqual(len(result), 148)
-        self.assertEqual(len({item["id"] for item in result}), 148)
+        original = [item for item in result if int(item["category"]) <= 20]
+        self.assertEqual(len(original), 148)
+        self.assertEqual(len({item["id"] for item in result}), len(result))
 
 
 if __name__ == "__main__":

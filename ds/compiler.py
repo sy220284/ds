@@ -22,11 +22,15 @@ _SUBJECT_ATTRS = {
     "appearance": "外貌",
     "hair": "发型",
     "clothing": "服装",
-    "pose": "动作与重心",
+    "pose": "姿态与重心",
+    "action": "动作",
     "expression": "神态",
+    "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
+_REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile")
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -98,8 +102,8 @@ _PROSE_KEYS = {
     ))
 }
 _SUBJECT_PROMPT_LABELS = {
-    "clothing": "服装", "pose": "动作", "expression": "神态",
-    "gaze": "视线", "interaction": "交互",
+    "clothing": "服装", "pose": "姿态与重心", "action": "动作",
+    "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
 }
 _SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")
@@ -153,15 +157,18 @@ def scene_schema() -> dict[str, Any]:
             },
             "product_with_value": ["material", "texture"],
             "portrait_min_subjects": 1,
-            "each_declared_subject_with_value": ["appearance"],
+            "each_declared_subject_with_value": [
+                attr for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items() if not allow_na
+            ],
             "each_declared_subject_or_not_applicable": [
-                "hair", "clothing", "pose", "expression", "gaze",
+                attr for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items() if allow_na
             ],
             "multiple_subjects": "interaction or an interaction entry for each subject",
         },
         "subject_path_pattern": rf"^{_SUBJECT_RE.pattern}$",
         "single_subject_alias_pattern": rf"^{_ALIAS_RE.pattern}$",
         "subject_attributes": dict(_SUBJECT_ATTRS),
+        "optional_subject_attributes": list(_OPTIONAL_SUBJECT_ATTRS),
         "special_value_types": {
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive JSON number in mm",
@@ -416,9 +423,8 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
     if aliased:
         prefixes.append("character.")
     for prefix in prefixes:
-        for attr in _SUBJECT_ATTRS:
-            if attr != "interaction":
-                required[prefix + attr] = attr != "appearance"
+        for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
+            required[prefix + attr] = allow_na
     if len(members) > 1:
         common = fields.get("interaction")
         if not all(
@@ -686,7 +692,9 @@ def _layout_preview(layout: dict, *, needs_position: bool) -> str:
     """Summarize a few visible anchors; preserve every exact box in the parameter block."""
     anchors = layout["anchors"]
     retained = [item for item in anchors if item.get("keep", True)]
-    shown = retained or anchors
+    attention = layout.get("attention", [])
+    by_id = {item["id"]: item for item in anchors}
+    shown = [by_id[key] for key in attention if key in by_id] or retained or anchors
     names = []
     for item in shown[:3]:
         label = " ".join(item["label"].split())
@@ -700,8 +708,9 @@ def _layout_preview(layout: dict, *, needs_position: bool) -> str:
             label = f"{label}（{position}）"
         names.append(label)
     overflow = f"等 {len(shown)} 处" if len(shown) > len(names) else ""
-    prefix = "关键入画" if retained else "位置要点"
-    return f"{prefix}：{'、'.join(names)}{overflow}"
+    prefix = "观画顺序" if attention else "关键入画" if retained else "位置要点"
+    connector = " → " if attention else "、"
+    return f"{prefix}：{connector.join(names)}{overflow}"
 
 
 def _prompt_blocks(

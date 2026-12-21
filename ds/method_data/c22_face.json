@@ -1,0 +1,861 @@
+[
+  {
+    "id": "atl-22-3c818033bd0d",
+    "name": "眉颊松弛",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "brow": {
+        "type": "enum",
+        "default": "眉间自然展开",
+        "choices": [
+          "眉间自然展开",
+          "眉间只保留很浅的活动痕迹"
+        ],
+        "label": "眉间松弛程度"
+      },
+      "cheek": {
+        "type": "enum",
+        "default": "两侧脸颊松开",
+        "choices": [
+          "两侧脸颊松开",
+          "靠近颧侧有很轻的支撑，其余面颊松开"
+        ],
+        "label": "面颊张力"
+      },
+      "jaw": {
+        "type": "enum",
+        "default": "下颌自然松开，不咬紧",
+        "choices": [
+          "下颌自然松开，不咬紧",
+          "下颌稍稳，咬肌不鼓起"
+        ],
+        "label": "下颌状态"
+      }
+    },
+    "template": "{brow}，{cheek}；{jaw}。保持眉形和下颌轮廓，只放松表情张力。",
+    "checks": [
+      "不需要把面部磨平来表现放松；眉间、颊和下颌没有同时用力。"
+    ]
+  },
+  {
+    "id": "atl-22-8d7868c625d3",
+    "name": "单眉试探",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "人物自身左眉",
+        "choices": [
+          "人物自身左眉",
+          "人物自身右眉"
+        ],
+        "label": "上提侧（人物自身）"
+      },
+      "movement": {
+        "type": "enum",
+        "default": "只提外眉峰",
+        "choices": [
+          "只提外眉峰",
+          "外眉峰与眉尾一起轻提"
+        ],
+        "label": "上提位置"
+      },
+      "counter_brow": {
+        "type": "enum",
+        "default": "另一侧眉毛保持原位",
+        "choices": [
+          "另一侧眉毛保持原位",
+          "另一侧眉毛略收，但不一起抬高"
+        ],
+        "label": "另一侧眉毛反应"
+      }
+    },
+    "template": "让{side}{movement}，{counter_brow}，眉间不挤成一团；保留原来的眉尾形状。",
+    "checks": [
+      "高低差来自眉部运动，而不是面部被扭歪；不必靠歪头来补出这种神情。"
+    ]
+  },
+  {
+    "id": "atl-22-b020be24a019",
+    "name": "双眉惊觉",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "rise": {
+        "type": "enum",
+        "default": "两眉同时稍提",
+        "choices": [
+          "两眉同时稍提",
+          "两侧眉峰明显提起，但不过分拉高"
+        ],
+        "label": "双眉抬升强度"
+      },
+      "inner_brow": {
+        "type": "enum",
+        "default": "内眉也轻抬",
+        "choices": [
+          "内眉也轻抬",
+          "内眉相对稳定，主要由眉峰带出反应"
+        ],
+        "label": "内眉移动"
+      },
+      "forehead": {
+        "type": "enum",
+        "default": "额上只见很浅的牵动",
+        "choices": [
+          "额上只见很浅的牵动",
+          "眉上方略有张力，额中心其余部分放松"
+        ],
+        "label": "额部张力"
+      }
+    },
+    "template": "定格刚有意外反应的瞬间：{rise}，{inner_brow}；{forehead}。用双眉共同抬升读出惊觉，不依赖嘴部变化。",
+    "checks": [
+      "两眉都发生变化，不看成单侧挑眉；额部牵动没有挤出僵硬的深横纹。"
+    ]
+  },
+  {
+    "id": "atl-22-f2a7a5e5e5c3",
+    "name": "眉心聚拢",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "draw": {
+        "type": "enum",
+        "default": "两侧内眉轻向眉心靠拢",
+        "choices": [
+          "两侧内眉轻向眉心靠拢",
+          "两侧内眉向中央靠拢明显一些"
+        ],
+        "label": "眉间聚拢幅度"
+      },
+      "outer_brow": {
+        "type": "enum",
+        "default": "外眉和眉尾保持松弛",
+        "choices": [
+          "外眉和眉尾保持松弛",
+          "眉尾略低，眉间仍是主要变化位置"
+        ],
+        "label": "眉尾反应"
+      },
+      "lower_face": {
+        "type": "enum",
+        "default": "颊和下颌维持轻松",
+        "choices": [
+          "颊和下颌维持轻松",
+          "面颊稍稳，下颌不跟着绷紧"
+        ],
+        "label": "下半脸牵连"
+      }
+    },
+    "template": "{draw}，{outer_brow}；{lower_face}。只用眉间内收表现专注的用力，不把整张脸同时皱起来。",
+    "checks": [
+      "最明显变化落在眉心；下颌没有僵硬前顶，也没有改画眉形。"
+    ]
+  },
+  {
+    "id": "atl-22-93940007fb5e",
+    "name": "内眉软提",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "rise": {
+        "type": "enum",
+        "default": "两侧眉内端微抬",
+        "choices": [
+          "两侧眉内端微抬",
+          "两侧眉内端提起更明显，但连成柔和过渡"
+        ],
+        "label": "内眉高度变化"
+      },
+      "brow_tail": {
+        "type": "enum",
+        "default": "眉尾不抬",
+        "choices": [
+          "眉尾不抬",
+          "眉尾略向下落"
+        ],
+        "label": "眉尾反向变化"
+      },
+      "inner_tension": {
+        "type": "enum",
+        "default": "两眉内端只稍稍靠近",
+        "choices": [
+          "两眉内端只稍稍靠近",
+          "抬高时两眉内端仍保持原有间隔"
+        ],
+        "label": "眉间聚拢程度"
+      }
+    },
+    "template": "{rise}，{brow_tail}；{inner_tension}。眼睛上方保留由内向外回落的眉线，不需要嘴角配合做同样变化。",
+    "checks": [
+      "辨认的是内眉起、外眉不跟的轮廓，不应变成两道完整上挑的惊讶眉。"
+    ]
+  },
+  {
+    "id": "atl-22-a595f1e49314",
+    "name": "颧侧轻托",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "lift": {
+        "type": "enum",
+        "default": "两侧面颊向颧侧轻托",
+        "choices": [
+          "两侧面颊向颧侧轻托",
+          "两侧颧侧稍明显隆起，但不鼓腮"
+        ],
+        "label": "颧侧抬升幅度"
+      },
+      "underside": {
+        "type": "enum",
+        "default": "眼下皮肤随颊抬起一点",
+        "choices": [
+          "眼下皮肤随颊抬起一点",
+          "颊顶止在眼下，眼睑轮廓保持清楚"
+        ],
+        "label": "眼下过渡"
+      },
+      "jaw": {
+        "type": "enum",
+        "default": "下颌保持松弛",
+        "choices": [
+          "下颌保持松弛",
+          "下颌轻撑，咬肌仍不绷紧"
+        ],
+        "label": "下颌松弛程度"
+      }
+    },
+    "template": "{lift}，{underside}；{jaw}。用颊部抬升给上半脸表情，不改嘴形、牙齿或五官位置。",
+    "checks": [
+      "面颊的起伏来自运动；不能把两侧脸颊撑成同样的硬圆块。"
+    ]
+  },
+  {
+    "id": "atl-22-2fed15a244cf",
+    "name": "下颌克制绷紧",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "人物自身右侧",
+        "choices": [
+          "人物自身右侧",
+          "人物自身左侧",
+          "双侧"
+        ],
+        "label": "下颌用力边（人物自身）"
+      },
+      "intensity": {
+        "type": "enum",
+        "default": "局部轻微收紧",
+        "choices": [
+          "局部轻微收紧",
+          "边缘比放松时更明确，但不鼓成突块"
+        ],
+        "label": "咬肌张力"
+      },
+      "upper_face": {
+        "type": "enum",
+        "default": "眉间保持松弛",
+        "choices": [
+          "眉间保持松弛",
+          "眉间只留一点张力"
+        ],
+        "label": "上半脸是否放松"
+      }
+    },
+    "template": "{side}的咬肌{intensity}，{upper_face}。保持原下颌外形，让紧张集中在咬肌，不把嘴唇挤出刻意的口型。",
+    "checks": [
+      "能看出下颌边轻微受力；下巴不前伸，眉和嘴不必同步用力。"
+    ]
+  },
+  {
+    "id": "atl-22-ae8753d2fa52",
+    "name": "鼻颊轻皱",
+    "category": "22",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "人物自身左侧",
+        "choices": [
+          "人物自身左侧",
+          "人物自身右侧",
+          "鼻根两侧"
+        ],
+        "label": "出现牵动的一侧（人物自身）"
+      },
+      "wrinkle": {
+        "type": "enum",
+        "default": "一两道贴近鼻根的浅褶",
+        "choices": [
+          "一两道贴近鼻根的浅褶",
+          "一小块鼻根与近颊的浅褶，不延伸到外颊"
+        ],
+        "label": "皱褶强弱"
+      },
+      "cheek": {
+        "type": "enum",
+        "default": "近鼻一小块面颊略提",
+        "choices": [
+          "近鼻一小块面颊略提",
+          "鼻侧面颊稍收，外颊保持放松"
+        ],
+        "label": "颊侧动作"
+      }
+    },
+    "template": "{side}的鼻颊交界出现{wrinkle}，{cheek}。保留基准鼻梁、鼻翼和脸型，只表现短促的局部牵动。",
+    "checks": [
+      "皱褶局限在鼻颊接合区，不把鼻梁结构或整张脸变形。"
+    ]
+  },
+  {
+    "id": "atl-22-6b0575d7e1d3",
+    "name": "闭唇浅笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "lift": {
+        "type": "enum",
+        "default": "两侧嘴角微微上扬",
+        "choices": [
+          "两侧嘴角微微上扬",
+          "两侧嘴角清楚上扬，但笑幅仍浅"
+        ],
+        "label": "双侧嘴角上扬幅度"
+      },
+      "width": {
+        "type": "enum",
+        "default": "嘴宽接近静止时",
+        "choices": [
+          "嘴宽接近静止时",
+          "嘴角向两侧略展开"
+        ],
+        "label": "嘴角横向展开"
+      },
+      "contact": {
+        "type": "enum",
+        "default": "上下唇轻轻相接",
+        "choices": [
+          "上下唇轻轻相接",
+          "上下唇合拢，唇线保持柔软"
+        ],
+        "label": "上下唇接触方式"
+      }
+    },
+    "template": "{lift}，{width}；{contact}，不露齿，不改变唇峰或原有唇厚。",
+    "checks": [
+      "笑意由闭合唇线和小幅嘴角上扬读出，不抿成一条紧线。"
+    ]
+  },
+  {
+    "id": "atl-22-f19818213657",
+    "name": "单侧嘴角笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "人物自身右侧嘴角",
+        "choices": [
+          "人物自身右侧嘴角",
+          "人物自身左侧嘴角"
+        ],
+        "label": "主要上扬侧（人物自身）"
+      },
+      "lift": {
+        "type": "enum",
+        "default": "向上短短提一点",
+        "choices": [
+          "向上短短提一点",
+          "上提更清楚，但不向脸侧拉长"
+        ],
+        "label": "主要嘴角上扬幅度"
+      },
+      "other": {
+        "type": "enum",
+        "default": "另一侧保持中性",
+        "choices": [
+          "另一侧保持中性",
+          "另一侧只有几乎看不出的起伏"
+        ],
+        "label": "另一侧嘴角状态"
+      }
+    },
+    "template": "只让{side}{lift}，{other}；双唇轻合，唇线形成不对称的小弧。",
+    "checks": [
+      "能辨出一侧明显更高；不是整张脸倾斜，也不把唇峰挪向一侧。"
+    ]
+  },
+  {
+    "id": "atl-22-ec84764dcea0",
+    "name": "抿唇忍笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "pressure": {
+        "type": "enum",
+        "default": "唇面轻抿，仍有原来的厚度",
+        "choices": [
+          "唇面轻抿，仍有原来的厚度",
+          "唇面略压紧，但不抿成直刃"
+        ],
+        "label": "唇面合拢力度"
+      },
+      "corners": {
+        "type": "enum",
+        "default": "两侧嘴角各露出一点上挑",
+        "choices": [
+          "两侧嘴角各露出一点上挑",
+          "一边先露出上挑，另一边仅保持弧度"
+        ],
+        "label": "笑意从哪一处露出"
+      },
+      "breadth": {
+        "type": "enum",
+        "default": "不额外横拉嘴角",
+        "choices": [
+          "不额外横拉嘴角",
+          "允许嘴角向横向舒展开一点"
+        ],
+        "label": "嘴角横向展开"
+      }
+    },
+    "template": "{pressure}，{corners}；{breadth}，牙齿完全被唇遮住，像是把将笑出来的一口气收在唇后。",
+    "checks": [
+      "唇面压合与嘴角上挑同时可见，区别于单纯放松的闭唇浅笑。"
+    ]
+  },
+  {
+    "id": "atl-22-7d426d13f623",
+    "name": "微启不露齿笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "opening": {
+        "type": "enum",
+        "default": "仅中央形成一线窄缝",
+        "choices": [
+          "仅中央形成一线窄缝",
+          "中央微开并向两侧逐渐合拢"
+        ],
+        "label": "唇缝形状"
+      },
+      "lift": {
+        "type": "enum",
+        "default": "小幅上扬",
+        "choices": [
+          "小幅上扬",
+          "弧度稍宽但嘴角不紧"
+        ],
+        "label": "嘴角上扬程度"
+      },
+      "lower_lip": {
+        "type": "enum",
+        "default": "下唇放松而不外翻",
+        "choices": [
+          "下唇放松而不外翻",
+          "下唇中央稍下落，两侧不绷紧"
+        ],
+        "label": "下唇状态"
+      }
+    },
+    "template": "嘴角{lift}，{opening}；{lower_lip}，唇缝里不露出牙齿。",
+    "checks": [
+      "能见到浅浅的唇缝而不是完全闭唇；没有把浅笑画成张口大笑。"
+    ]
+  },
+  {
+    "id": "atl-22-db2dfb383f33",
+    "name": "露上齿笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "exposure": {
+        "type": "enum",
+        "default": "露出一小段上门齿",
+        "choices": [
+          "露出一小段上门齿",
+          "上门齿清楚可见，但仍由上唇罩住一部分"
+        ],
+        "label": "上齿可见幅度"
+      },
+      "breadth": {
+        "type": "enum",
+        "default": "嘴角微向上外展开",
+        "choices": [
+          "嘴角微向上外展开",
+          "两侧展开明显，但口形仍浅"
+        ],
+        "label": "嘴角展开方式"
+      },
+      "balance": {
+        "type": "enum",
+        "default": "两侧上扬幅度接近",
+        "choices": [
+          "两侧上扬幅度接近",
+          "一侧略高，另一侧也确实上扬"
+        ],
+        "label": "两侧弧度"
+      }
+    },
+    "template": "{breadth}，{balance}；{exposure}，下齿隐在下唇后，保留原有牙列。",
+    "checks": [
+      "上排牙齿是主要露出区域；口腔开口不应比笑弧更醒目。"
+    ]
+  },
+  {
+    "id": "atl-22-4c3aa88c57a1",
+    "name": "开口笑",
+    "category": "22",
+    "target": "subjects.{subject}.smile",
+    "params": {
+      "opening": {
+        "type": "enum",
+        "default": "唇间形成清楚的竖向开口",
+        "choices": [
+          "唇间形成清楚的竖向开口",
+          "开口稍大，仍保持自然口形"
+        ],
+        "label": "张口幅度"
+      },
+      "arc": {
+        "type": "enum",
+        "default": "两侧嘴角向上外放开",
+        "choices": [
+          "两侧嘴角向上外放开",
+          "一侧稍高，另一侧仍明显上扬"
+        ],
+        "label": "嘴角弧度"
+      },
+      "teeth": {
+        "type": "enum",
+        "default": "上齿清楚，下齿只见少量",
+        "choices": [
+          "上齿清楚，下齿只见少量",
+          "上下齿都可见，中间有自然暗隙",
+          "只见上齿，下齿由下唇部分遮住"
+        ],
+        "label": "露齿方式"
+      }
+    },
+    "template": "{arc}；{opening}，{teeth}。保留原来的齿形和唇形，主要变化是嘴角和唇间开口。",
+    "checks": [
+      "口角向上，和单纯吃惊张口能分开；牙齿不是一整块同亮度的白条。"
+    ]
+  },
+  {
+    "id": "atl-22-0f5621eff52b",
+    "name": "镜头对视",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "aperture": {
+        "type": "enum",
+        "default": "上睑自然覆盖眼球上缘",
+        "choices": [
+          "上睑自然覆盖眼球上缘",
+          "上睑稍抬，眼裂略开"
+        ],
+        "label": "眼睑开合"
+      },
+      "lower_lid": {
+        "type": "enum",
+        "default": "下睑保持松弛",
+        "choices": [
+          "下睑保持松弛",
+          "下睑边缘稍稳，眼尾不挤紧"
+        ],
+        "label": "下眼睑张力"
+      },
+      "fixation": {
+        "type": "enum",
+        "default": "目光稳定停住，瞳孔不向一侧偏",
+        "choices": [
+          "目光稳定停住，瞳孔不向一侧偏",
+          "视线刚落在镜头上，仍留轻微的松动感"
+        ],
+        "label": "镜头对视的停顿"
+      }
+    },
+    "template": "双眼可见时让两条视轴都落在镜头中心；{aperture}，{lower_lid}；{fixation}。主体保持已有的头部和身体朝向。",
+    "checks": [
+      "看起来是在与观众对视，不是眼睛朝向镜头旁的人；侧脸不强求露出远眼。"
+    ]
+  },
+  {
+    "id": "atl-22-cfdfb51d6cf8",
+    "name": "贴镜旁视",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧",
+          "画面上侧",
+          "画面下侧"
+        ],
+        "label": "偏离镜头方向（画面方位）"
+      },
+      "offset": {
+        "type": "number",
+        "default": 6,
+        "min": 3,
+        "max": 11,
+        "unit": "°",
+        "label": "视轴偏离镜头的提示角度"
+      },
+      "scene_target": {
+        "type": "string",
+        "default": "拍摄者身旁的同伴",
+        "label": "靠近镜头的视线终点"
+      }
+    },
+    "template": "视轴离开镜头，向{direction}偏约 {offset}°，落在{scene_target}；不转动身体来制造这点偏移。",
+    "checks": [
+      "眼神掠过镜头而不和镜头对上，偏移幅度明显小于向画外横看。"
+    ]
+  },
+  {
+    "id": "atl-22-b49eaf0b9d32",
+    "name": "注视同伴眼位",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "partner": {
+        "type": "string",
+        "default": "对面的同伴",
+        "label": "交谈对象"
+      },
+      "eye_landmark": {
+        "type": "enum",
+        "default": "近侧眼睛",
+        "choices": [
+          "近侧眼睛",
+          "两眼之间",
+          "同伴较靠后的那只仍可见的眼睛"
+        ],
+        "label": "同伴面部的视线落点"
+      },
+      "aperture": {
+        "type": "enum",
+        "default": "上睑自然停住",
+        "choices": [
+          "上睑自然停住",
+          "上睑轻提一点，下眼睑保持放松"
+        ],
+        "label": "注视时的眼睑幅度"
+      }
+    },
+    "template": "目光看向{partner}，落点是对方的{eye_landmark}，不滑到身后的空处；{aperture}。",
+    "checks": [
+      "视线能连到同伴眼位；不要求对方也回看当前人物。"
+    ]
+  },
+  {
+    "id": "atl-22-d6089c1c02fe",
+    "name": "注视近处物件",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "object": {
+        "type": "string",
+        "default": "手上正在调整的道具",
+        "label": "主要视线终点"
+      },
+      "detail": {
+        "type": "string",
+        "default": "与指尖接触的边缘",
+        "label": "近物上的精确落点"
+      },
+      "elevation": {
+        "type": "enum",
+        "default": "位于人物眼位下方",
+        "choices": [
+          "位于人物眼位下方",
+          "比人物眼位稍低",
+          "与人物眼位大致同高"
+        ],
+        "label": "近目标相对眼位"
+      }
+    },
+    "template": "近处目标是{object}，眼睛对准{detail}；落点{elevation}，不要把眼神挪到背景。",
+    "checks": [
+      "眼线和近物焦点连得上；不把近处凝视夸张成瞳孔挤在眼角。"
+    ]
+  },
+  {
+    "id": "atl-22-881298fef213",
+    "name": "画外横向凝视",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "眼睛转向（画面方位）"
+      },
+      "yaw": {
+        "type": "number",
+        "default": 20,
+        "min": 12,
+        "max": 32,
+        "unit": "°",
+        "label": "相对主体自然前视的水平偏转提示"
+      },
+      "cause": {
+        "type": "string",
+        "default": "声音传来的方向",
+        "label": "视线指向的画外线索"
+      }
+    },
+    "template": "保持既定脸向，双眼向{side}水平偏转约 {yaw}°，视线穿过画面边缘指向{cause}；不把眼睛硬推到极端眼角。",
+    "checks": [
+      "眼神明确指向横向画外，不是看镜头或刻意做眼先于头的转身阶段。"
+    ]
+  },
+  {
+    "id": "atl-22-e1c493bd8462",
+    "name": "抬眼看高处",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "target": {
+        "type": "string",
+        "default": "斜上方的灯口",
+        "label": "视线斜上方的可辨目标"
+      },
+      "pitch": {
+        "type": "number",
+        "default": 15,
+        "min": 5,
+        "max": 28,
+        "unit": "°",
+        "label": "相对自然平视的上移提示角度"
+      },
+      "horizontal": {
+        "type": "enum",
+        "default": "正前方",
+        "choices": [
+          "正前方",
+          "画面偏左",
+          "画面偏右"
+        ],
+        "label": "视线上抬的横向偏置（画面方位）"
+      }
+    },
+    "template": "保持下巴和肩线不动，视线从{horizontal}向上移约 {pitch}°，清楚落在{target}，不要只翻眼白。",
+    "checks": [
+      "眼的上移是为了对准确切高处目标；机位仰拍或下巴抬高不能替代视线。"
+    ]
+  },
+  {
+    "id": "atl-22-2a98fc6a4c07",
+    "name": "越过近物远眺",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "far_target": {
+        "type": "string",
+        "default": "远处天际线的一点",
+        "label": "远处落点"
+      },
+      "pass_by": {
+        "type": "string",
+        "default": "眼前的近景栏杆",
+        "label": "视轴略过但不看清的近处物"
+      },
+      "eye_lid": {
+        "type": "enum",
+        "default": "眼睑自然松开",
+        "choices": [
+          "眼睑自然松开",
+          "上睑略收，眼尾仍放松"
+        ],
+        "label": "眼睑状态"
+      }
+    },
+    "template": "视线越过{pass_by}，停在{far_target}而不收回到近物；{eye_lid}，避免用夸张的眯眼代替远近关系。",
+    "checks": [
+      "视轴穿过近景但不落在近物上；能从画面读出更远的注视终点。"
+    ]
+  },
+  {
+    "id": "atl-22-c2a4f3682cdf",
+    "name": "借镜面看目标",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "reflector": {
+        "type": "string",
+        "default": "身侧的镜面",
+        "label": "承担观察的反射面"
+      },
+      "reflected_target": {
+        "type": "string",
+        "default": "同伴眼位",
+        "label": "反射中要注视的目标"
+      },
+      "angle_relation": {
+        "type": "enum",
+        "default": "位于人物左前方",
+        "choices": [
+          "位于人物左前方",
+          "位于人物右前方",
+          "位于人物视线的斜上方"
+        ],
+        "label": "反射面相对画面位置"
+      }
+    },
+    "template": "以{reflector}作为注视中介；它{angle_relation}。人物眼睛对准镜中的{reflected_target}，不直接看目标的真实位置。",
+    "checks": [
+      "能从身体与视轴读出借反射观察；反射里看得到实际要观察的目标。"
+    ]
+  },
+  {
+    "id": "atl-22-06af02aa0b17",
+    "name": "半眨眼定格",
+    "category": "22",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "stage": {
+        "type": "enum",
+        "default": "上眼睑刚落下不到一半",
+        "choices": [
+          "上眼睑刚落下不到一半",
+          "刚重新睁开，仍保留部分遮挡"
+        ],
+        "label": "抓住眨眼哪一刻"
+      },
+      "target": {
+        "type": "string",
+        "default": "正在交流的对象",
+        "label": "眨眼前后保持的视线终点"
+      },
+      "synchrony": {
+        "type": "enum",
+        "default": "两侧眼睑自然接近",
+        "choices": [
+          "两侧眼睑自然接近",
+          "两侧只保留很轻的先后差"
+        ],
+        "label": "两眼眼睑同步程度"
+      }
+    },
+    "template": "保持视线落在{target}，抓住一次自然眨眼：{stage}，{synchrony}；不做故意单眼挤闭，也不改变头部朝向。",
+    "checks": [
+      "眼睑运动像自然眨眼的中间帧；仍能透过开放的部分判断视轴去向。"
+    ]
+  }
+]

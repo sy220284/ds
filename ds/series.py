@@ -13,7 +13,7 @@ from typing import Any
 __all__ = ["audit_series"]
 
 _ACTIVE = {"specified", "inherited", "variable"}
-_AXES = ("shot", "arrangement", "angle", "pose", "layout")
+_AXES = ("shot", "arrangement", "angle", "pose", "action", "layout")
 _MAX_FRAMES = 100
 _MAX_ANCHORS = 256
 _EXACT_DELTA = .005
@@ -172,6 +172,7 @@ def _frame(scene: dict) -> dict:
     subject_ids = {match[1] for path in fields if isinstance(path, str)
                    and (match := _SUBJECT_PATH.match(path))}
     poses = {}
+    actions = {}
     for path in fields:
         if not isinstance(path, str):
             continue
@@ -182,11 +183,18 @@ def _frame(scene: dict) -> dict:
             pose = _select(_active(fields, path), _POSE_KEYS)
             if pose is not None:
                 poses[ident] = pose
+        if path == "character.action" or (path.startswith("subjects.") and path.endswith(".action")):
+            actor = "main" if path == "character.action" else path.split(".")[1]
+            subject_ids.add(actor)
+            detail = _select(_active(fields, path), {**_POSE_KEYS, "phase": ("phase","moment"),
+                                                     "object": ("object","prop")})
+            if detail is not None:
+                actions[actor] = detail
     state, anchors = _geometry(_active(fields, "layout"))
     lens_mm = _canonical(_active(fields, "camera.lens_mm"))
     if type(lens_mm) not in (int, float) or lens_mm <= 0:
         lens_mm = None
-    return {**observed, "poses": poses, "subjects": subject_ids, "geometry": state, "anchors": anchors,
+    return {**observed, "poses": poses, "actions": actions, "subjects": subject_ids, "geometry": state, "anchors": anchors,
             "lens_mm": lens_mm}
 
 
@@ -205,9 +213,9 @@ def _compare_value(left: _Value | None, right: _Value | None) -> dict | None:
             "matched_properties":common, "changed_properties":changed}
 
 
-def _compare_poses(left: dict, right: dict) -> dict | None:
+def _compare_poses(left: dict, right: dict, key: str = "poses") -> dict | None:
     comparisons = {}
-    lp, rp = left["poses"], right["poses"]
+    lp, rp = left[key], right[key]
     for ident in sorted(lp.keys() & rp.keys()):
         result = _compare_value(lp[ident], rp[ident])
         if result is not None:
@@ -283,6 +291,8 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
     for axis in _AXES:
         if axis == "pose":
             comparison = _compare_poses(left,right)
+        elif axis == "action":
+            comparison = _compare_poses(left,right,"actions")
         elif axis == "layout":
             comparison = _compare_geometry(left,right)
         else:
@@ -299,6 +309,11 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
         supplied_layouts and (observed_layout is None or not observed_layout["complete"]))
     pose_incomplete = bool((left["subjects"] or right["subjects"]) and (
         not any(item["dimension"] == "pose" and item["complete"] for item in evidence)))
+    # Actions are optional; if present on only part of a pair, exact sameness is unknown.
+    action_uncertain = bool(left["actions"] or right["actions"]) and (
+        set(left["actions"]) != set(right["actions"])
+        or not any(item["dimension"] == "action" for item in evidence)
+    )
     decisive = any(item["result"] == "different" and (
         item["dimension"] == "layout" or (
             item["dimension"] in {"shot","arrangement","angle"} and item["method"] == "structured"))
@@ -311,8 +326,8 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
             "unmatched_or_invalid_geometry" if geometry_uncertain else "insufficient_shared_axes")
     elif len(substantial_changes) >= 2:
         kind, reason = "distinct", "multiple_observed_changes"
-    elif pose_incomplete:
-        kind, reason = "not_comparable", "incomplete_subject_poses"
+    elif pose_incomplete or action_uncertain:
+        kind, reason = "not_comparable", ("incomplete_subject_poses" if pose_incomplete else "unmatched_subject_actions")
     elif changed:
         kind, reason = "near", "limited_observed_difference"
     else:
@@ -323,7 +338,7 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
         "textual_heuristic" if methods == {"normalized_text"} else (
             "mixed" if "mixed" in methods or "normalized_text" in methods else "structured"))
     same = [item["dimension"] for item in evidence if item["result"] == "same"]
-    priorities = ("arrangement","angle","shot","pose","layout")
+    priorities = ("arrangement","angle","shot","pose","action","layout")
     suggestions = [axis for axis in priorities if axis in same][:3] if kind in {"exact","near"} else []
     a_mm, b_mm = left["lens_mm"], right["lens_mm"]
     return {"left":i,"right":j,"kind":kind,"reason":reason,"confidence":confidence,
@@ -355,7 +370,7 @@ def audit_series(scenes: Any) -> dict:
     per_scene = []
     for index, frame in enumerate(frames):
         present = [axis for axis in _AXES if (
-            (axis == "layout" and frame["geometry"] == "authored") or (axis == "pose" and frame["poses"])
+            (axis == "layout" and frame["geometry"] == "authored") or (axis == "pose" and frame["poses"]) or (axis == "action" and frame["actions"])
             or (axis in {"shot","arrangement","angle"} and frame[axis] is not None))]
         per_scene.append({"index":index,"present_dimensions":present,
                           "missing_dimensions":[axis for axis in _AXES if axis not in present],

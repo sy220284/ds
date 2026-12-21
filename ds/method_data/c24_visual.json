@@ -1,0 +1,1467 @@
+[
+  {
+    "id": "atl-24-45661931616b",
+    "name": "主补光明暗比",
+    "category": "24",
+    "target": "light",
+    "params": {
+      "region": {
+        "type": "string",
+        "default": "人物两侧面颊",
+        "label": "对照主体表面"
+      },
+      "separation": {
+        "type": "number",
+        "default": 1.5,
+        "min": 0.3,
+        "max": 4,
+        "unit": "EV",
+        "label": "主光侧与补光侧亮度差"
+      },
+      "fill_from": {
+        "type": "enum",
+        "default": "镜头轴附近的低位柔反射",
+        "choices": [
+          "镜头轴附近的低位柔反射",
+          "镜头右侧的宽面柔反射",
+          "镜头左侧的宽面柔反射",
+          "地面浅色介质的漫反射"
+        ],
+        "label": "补光入射方向"
+      },
+      "shadow_detail": {
+        "type": "string",
+        "default": "衣领下沿的织纹",
+        "label": "暗部仍须可见的细节"
+      }
+    },
+    "template": "以{region}作亮度对照，主光侧比暗侧高约{separation} EV；从{fill_from}给暗侧回填，保留{shadow_detail}，不要额外画出一条补光硬影。",
+    "checks": [
+      "暗侧可读且仍明显暗于主光侧，不能两侧一起抬平。"
+    ]
+  },
+  {
+    "id": "atl-24-834333d32ac5",
+    "name": "反射补光染色控制",
+    "category": "24",
+    "target": "light",
+    "params": {
+      "surface": {
+        "type": "enum",
+        "default": "浅木台面的微暖漫反射",
+        "choices": [
+          "浅木台面的微暖漫反射",
+          "中灰墙面的中性漫反射",
+          "草叶的低饱和浅绿反射",
+          "白布的近中性漫反射",
+          "暖砖墙的淡橙反射"
+        ],
+        "label": "反光介质"
+      },
+      "hit_zone": {
+        "type": "string",
+        "default": "下颌和靠近台面的袖底",
+        "label": "反射被看见的位置"
+      },
+      "lift": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0.1,
+        "max": 1.35,
+        "unit": "EV",
+        "label": "受反光面的提亮量"
+      },
+      "protect": {
+        "type": "string",
+        "default": "眼白和远离台面的额头",
+        "label": "不染色的参照区"
+      }
+    },
+    "template": "让{surface}只明显影响{hit_zone}，暗部约提升{lift} EV，亮度和色偏到远端逐渐消失；{protect}保留原本色相。",
+    "checks": [
+      "区分反光区域与主光色；颜色不能均匀盖全画面。"
+    ]
+  },
+  {
+    "id": "atl-24-cd2c94e41883",
+    "name": "投影软边随间距变化",
+    "category": "24",
+    "target": "light",
+    "params": {
+      "caster": {
+        "type": "string",
+        "default": "纸板小窗向浅灰墙投下的影",
+        "label": "投影物与受影面"
+      },
+      "contact_softness": {
+        "type": "integer",
+        "default": 5,
+        "min": 1,
+        "max": 22,
+        "unit": "%",
+        "label": "近端虚化占局部影宽"
+      },
+      "distant_softness": {
+        "type": "integer",
+        "default": 24,
+        "min": 8,
+        "max": 55,
+        "unit": "%",
+        "label": "远端虚化占局部影宽"
+      },
+      "spread_direction": {
+        "type": "enum",
+        "default": "从画面下方向上方",
+        "choices": [
+          "从画面下方向上方",
+          "从画面上方向下方",
+          "从画面左侧向右侧",
+          "从画面右侧向左侧"
+        ],
+        "label": "投影物离面增大的方向"
+      }
+    },
+    "template": "表现{caster}。{spread_direction}，投影物离受影面越来越远，影边过渡由局部影宽的约{contact_softness}%增至{distant_softness}%；影子路径由同一盏光解释，不能整条等宽模糊。",
+    "checks": [
+      "最靠近投影物的阴影边缘清楚，远端更软但不浮起。"
+    ],
+    "constraints": [
+      {
+        "left": "contact_softness",
+        "op": "lt",
+        "right": "distant_softness",
+        "message": "远端虚化比例须大于近端。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-41addcea8244",
+    "name": "眼中光斑形态",
+    "category": "24",
+    "target": "light",
+    "params": {
+      "position": {
+        "type": "enum",
+        "default": "虹膜左上方",
+        "choices": [
+          "虹膜左上方",
+          "虹膜右上方",
+          "虹膜正上方",
+          "虹膜外侧"
+        ],
+        "label": "双眼共享的光斑象限"
+      },
+      "shape": {
+        "type": "enum",
+        "default": "竖向窄窗",
+        "choices": [
+          "竖向窄窗",
+          "横向窗缝",
+          "圆形柔光源",
+          "偏方形漫射面"
+        ],
+        "label": "可辨的光源形状"
+      },
+      "footprint": {
+        "type": "integer",
+        "default": 15,
+        "min": 4,
+        "max": 35,
+        "unit": "%",
+        "label": "主光斑最大宽度占虹膜直径"
+      },
+      "secondary": {
+        "type": "integer",
+        "default": 0,
+        "min": 0,
+        "max": 2,
+        "unit": "个",
+        "label": "更暗的次光斑数量"
+      }
+    },
+    "template": "两眼可见时，让来自同一{shape}的主光斑落在各自{position}，自然受眼球弧度与眼睑遮挡，宽约虹膜直径的{footprint}%。只保留{secondary}个明显更弱的次光斑，不画成等亮星点。",
+    "checks": [
+      "同一光源在两眼中的方向与形态应近似一致，而不是生硬复制直角图标。"
+    ]
+  },
+  {
+    "id": "atl-24-e97e71424cbc",
+    "name": "彩色画面明度分带",
+    "category": "24",
+    "target": "palette",
+    "params": {
+      "shadow": {
+        "type": "string",
+        "default": "外套背光侧和下方木地板",
+        "label": "承担深色的画面区"
+      },
+      "dark_max": {
+        "type": "integer",
+        "default": 32,
+        "min": 12,
+        "max": 48,
+        "unit": "%",
+        "label": "深色区明度上界"
+      },
+      "highlight": {
+        "type": "string",
+        "default": "侧脸迎光面与浅色窗纱",
+        "label": "承担亮色的画面区"
+      },
+      "bright_min": {
+        "type": "integer",
+        "default": 68,
+        "min": 50,
+        "max": 88,
+        "unit": "%",
+        "label": "亮色区明度下界"
+      },
+      "bridge": {
+        "type": "string",
+        "default": "哑光棉质外套",
+        "label": "保留中间调的物体"
+      }
+    },
+    "template": "把{shadow}的大部分明度控制在{dark_max}%以下，{highlight}的主要可见面控制在{bright_min}%以上；用{bridge}承接中间调。变化发生在明度，保持各个物体原有色相。",
+    "checks": [
+      "转成灰阶仍能认出主次亮区；色相本身不承担全部分层。"
+    ],
+    "constraints": [
+      {
+        "left": "shadow",
+        "op": "ne",
+        "right": "highlight",
+        "message": "深色和亮色不能落在完全相同的区。"
+      },
+      {
+        "left": "dark_max",
+        "op": "lt",
+        "right": "bright_min",
+        "message": "深色上界须低于亮色下界。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-309f36bb94ac",
+    "name": "近中性色偏与色相保护",
+    "category": "24",
+    "target": "palette",
+    "params": {
+      "neutral": {
+        "type": "string",
+        "default": "灰石墙、白衬衣和银色框",
+        "label": "近中性参照物"
+      },
+      "tint": {
+        "type": "enum",
+        "default": "轻微青绿",
+        "choices": [
+          "轻微青绿",
+          "轻微冷蓝",
+          "轻微粉灰",
+          "轻微暖黄",
+          "轻微紫灰"
+        ],
+        "label": "只给暗中性的小色偏"
+      },
+      "strength": {
+        "type": "integer",
+        "default": 12,
+        "min": 3,
+        "max": 28,
+        "unit": "%",
+        "label": "相对显眼纯色的色偏强度"
+      },
+      "protect": {
+        "type": "string",
+        "default": "白领和人物自然肤色",
+        "label": "不随调色漂移的颜色"
+      }
+    },
+    "template": "让{neutral}在中高明度保持近中性，只给暗过渡一缕{tint}，饱和倾向约为显眼纯色的{strength}%；锁住{protect}的原色，不做整幅统一滤色。",
+    "checks": [
+      "有色暗部可辨但不抢重点；参照白灰和受保护颜色不被一起染透。"
+    ]
+  },
+  {
+    "id": "atl-24-dab254db67bd",
+    "name": "线宽层级与断线",
+    "category": "24",
+    "target": "style",
+    "params": {
+      "main_width": {
+        "type": "number",
+        "default": 2.2,
+        "min": 0.7,
+        "max": 4.5,
+        "unit": "px",
+        "label": "主要轮廓线宽单位"
+      },
+      "detail_width": {
+        "type": "number",
+        "default": 0.85,
+        "min": 0.35,
+        "max": 2.6,
+        "unit": "px",
+        "label": "内部结构线宽单位"
+      },
+      "break_zone": {
+        "type": "string",
+        "default": "迎光袖缘与高光鼻梁",
+        "label": "允许断线处"
+      },
+      "continuous_zone": {
+        "type": "string",
+        "default": "接触的手轮廓和伞柄边线",
+        "label": "保连续线的结构"
+      }
+    },
+    "template": "以主轮廓约{main_width}px、内部结构线约{detail_width}px的相对线宽来画；线在{break_zone}间断，让亮面透气；{continuous_zone}保持连续，避免关键轮廓断到无法读形。",
+    "checks": [
+      "主、次线权重不同；线断开仍能依邻近形状补全。"
+    ],
+    "constraints": [
+      {
+        "left": "detail_width",
+        "op": "lt",
+        "right": "main_width",
+        "message": "内部结构线应细于主轮廓。"
+      },
+      {
+        "left": "break_zone",
+        "op": "ne",
+        "right": "continuous_zone",
+        "message": "断线区与保连续区需分开。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-274d1da7e5da",
+    "name": "形体概括尺度",
+    "category": "24",
+    "target": "style",
+    "params": {
+      "area": {
+        "type": "string",
+        "default": "树冠和远处屋顶",
+        "label": "允许概括的区域"
+      },
+      "groups": {
+        "type": "integer",
+        "default": 5,
+        "min": 2,
+        "max": 12,
+        "unit": "组",
+        "label": "用以概括的大形数量"
+      },
+      "preserve": {
+        "type": "string",
+        "default": "手握杯柄的负形与人物侧颊线",
+        "label": "保留原形的关键轮廓"
+      },
+      "edge_treatment": {
+        "type": "enum",
+        "default": "少转折的连续曲线",
+        "choices": [
+          "少转折的连续曲线",
+          "有限的直折线面",
+          "不勾线的明暗色块",
+          "局部干笔断边"
+        ],
+        "label": "概括区域的边缘语言"
+      }
+    },
+    "template": "把{area}概括成约{groups}组大形，用{edge_treatment}连接；{preserve}仍按能辨认的外轮廓描绘，不用同样方式把关键接触和比例一并抹平。",
+    "checks": [
+      "放小可迅速读到大形；放大仍能看清保留对象的特征。"
+    ]
+  },
+  {
+    "id": "atl-24-706361bd629b",
+    "name": "主次吸引力分配",
+    "category": "24",
+    "target": "aesthetics",
+    "params": {
+      "primary": {
+        "type": "string",
+        "default": "两只手和伞柄的接触点",
+        "label": "第一眼目标"
+      },
+      "secondary": {
+        "type": "string",
+        "default": "回望的面部",
+        "label": "第二眼目标"
+      },
+      "primary_signal": {
+        "type": "enum",
+        "default": "局部明暗落差",
+        "choices": [
+          "局部明暗落差",
+          "独立色相差",
+          "边缘锐度",
+          "运动方向汇聚"
+        ],
+        "label": "第一眼最强的线索"
+      },
+      "cap": {
+        "type": "integer",
+        "default": 62,
+        "min": 20,
+        "max": 83,
+        "unit": "%",
+        "label": "次要目标的最大相对显眼程度"
+      }
+    },
+    "template": "第一眼由{primary_signal}拉到{primary}；随后才读到{secondary}，第二处的显眼程度控制在第一处的约{cap}%以内。第三处不再同时叠加强光、强色和硬边。",
+    "checks": [
+      "缩小画面仍有稳定的第一落点；次要区域不会抢到同等级。"
+    ],
+    "constraints": [
+      {
+        "left": "primary",
+        "op": "ne",
+        "right": "secondary",
+        "message": "第一眼与第二眼需要可区分的对象。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-c33c975d4565",
+    "name": "叙事物证与画面降噪",
+    "category": "24",
+    "target": "aesthetics",
+    "params": {
+      "clue": {
+        "type": "string",
+        "default": "杯底尚未干的浅茶渍",
+        "label": "唯一定义故事的物证"
+      },
+      "support": {
+        "type": "string",
+        "default": "桌沿刚松开的纸袋",
+        "label": "辅助线索"
+      },
+      "group_limit": {
+        "type": "integer",
+        "default": 3,
+        "min": 0,
+        "max": 7,
+        "unit": "组",
+        "label": "外围可辨道具组上限"
+      },
+      "noise": {
+        "type": "enum",
+        "default": "取消高反差小字和孤立亮点",
+        "choices": [
+          "取消高反差小字和孤立亮点",
+          "把无关的小件并入一个低对比形块",
+          "把无关细节并进深处的大暗面",
+          "让重复小物缩成不抢眼的背景节奏"
+        ],
+        "label": "清理非叙事信息的方式"
+      }
+    },
+    "template": "留下{clue}作为故事的关键证据，{support}只作辅助。外围额外可辨的小道具最多{group_limit}组，其余通过{noise}处理；保留场所功能，但别让装饰生出第二个故事。",
+    "checks": [
+      "拿走外围装饰后仍看得懂剧情，关键物证不被处理成背景噪点。"
+    ],
+    "constraints": [
+      {
+        "left": "clue",
+        "op": "ne",
+        "right": "support",
+        "message": "主物证和辅助线索需为不同内容。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-6198e19ed75a",
+    "name": "陶釉分区粗糙度",
+    "category": "24",
+    "target": "material",
+    "params": {
+      "body": {
+        "type": "string",
+        "default": "器物下半圈裸陶",
+        "label": "粗糙坯体范围"
+      },
+      "glaze": {
+        "type": "string",
+        "default": "杯沿及上半圈薄釉",
+        "label": "光滑釉层范围"
+      },
+      "body_rough": {
+        "type": "number",
+        "default": 0.76,
+        "min": 0.3,
+        "max": 0.98,
+        "label": "坯体粗糙度参考"
+      },
+      "glaze_rough": {
+        "type": "number",
+        "default": 0.22,
+        "min": 0.04,
+        "max": 0.75,
+        "label": "釉层粗糙度参考"
+      },
+      "boundary": {
+        "type": "enum",
+        "default": "不完全均匀的釉线",
+        "choices": [
+          "不完全均匀的釉线",
+          "宽窄变化的渐薄过渡",
+          "近齐平的硬边过渡",
+          "局部细垂釉后缓慢止住"
+        ],
+        "label": "釉与坯交界"
+      }
+    },
+    "template": "让{body}偏粗糙（粗糙度参考 {body_rough}），形成宽而散的微亮；{glaze}偏光滑（粗糙度参考 {glaze_rough}），能读到较窄的窗光带。两区之间保留{boundary}。",
+    "checks": [
+      "同一束光落在釉与裸坯上，要出现不同宽度的镜面高光，不用两层贴图硬盖。"
+    ],
+    "constraints": [
+      {
+        "left": "glaze_rough",
+        "op": "lt",
+        "right": "body_rough",
+        "message": "此方案的釉面粗糙度应低于裸坯。"
+      },
+      {
+        "left": "body",
+        "op": "ne",
+        "right": "glaze",
+        "message": "釉与裸坯需要区分区域。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-d0bef49cc6ef",
+    "name": "涂层损口与底材",
+    "category": "24",
+    "target": "material",
+    "params": {
+      "substrate": {
+        "type": "enum",
+        "default": "暗灰金属",
+        "choices": [
+          "暗灰金属",
+          "泛暖的黄铜",
+          "浅灰陶坯",
+          "深棕木底"
+        ],
+        "label": "缺口露出的底材"
+      },
+      "chip_count": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 9,
+        "unit": "处",
+        "label": "主要损口数量"
+      },
+      "chip_span": {
+        "type": "number",
+        "default": 1.8,
+        "min": 0.3,
+        "max": 8,
+        "unit": "mm",
+        "label": "主损口的横向尺度"
+      },
+      "impact_zone": {
+        "type": "string",
+        "default": "杯缘最常磕碰的外沿",
+        "label": "缺损集中区"
+      },
+      "edge_finish": {
+        "type": "enum",
+        "default": "薄且略发白的断边",
+        "choices": [
+          "薄且略发白的断边",
+          "深色的圆钝断边",
+          "干净硬薄的几何断边",
+          "局部附着细小碎屑的断边"
+        ],
+        "label": "断层边缘"
+      }
+    },
+    "template": "让完整面保持原涂层，只在{impact_zone}有{chip_count}处明显缺口，最大的横向约{chip_span} mm。缺口底部露出{substrate}，边缘是{edge_finish}；缺损不会均匀撒到整面。",
+    "checks": [
+      "缺口有涂层与底材两级反射，空间位置能被接触或磕碰解释。"
+    ]
+  },
+  {
+    "id": "atl-24-051b7a6a645b",
+    "name": "液面高度与弯月面",
+    "category": "24",
+    "target": "material",
+    "params": {
+      "liquid": {
+        "type": "string",
+        "default": "淡琥珀色茶",
+        "label": "杯中液体"
+      },
+      "fill": {
+        "type": "integer",
+        "default": 63,
+        "min": 8,
+        "max": 98,
+        "unit": "%",
+        "label": "液位占容器有效高度"
+      },
+      "rim_transition": {
+        "type": "number",
+        "default": 2,
+        "min": 0.3,
+        "max": 5,
+        "unit": "mm",
+        "label": "附壁向上弯曲的范围"
+      },
+      "clarity": {
+        "type": "enum",
+        "default": "清透，可见后侧及杯底暗影",
+        "choices": [
+          "清透，可见后侧及杯底暗影",
+          "半透明，保留经过折射的后侧轮廓",
+          "混浊，仅在薄边缘微透光"
+        ],
+        "label": "透光方式"
+      },
+      "vessel_wall": {
+        "type": "string",
+        "default": "杯内壁",
+        "label": "液面附着位置"
+      }
+    },
+    "template": "将{liquid}装至容器有效高度的{fill}%，主体液面水平，沿{vessel_wall}边缘出现约{rim_transition} mm 的附壁弯月面；液体{clarity}，反射只出现在合理入射方向。",
+    "checks": [
+      "液面不跟杯口任意倾斜；透明边线和湿润附壁可分辨。"
+    ]
+  },
+  {
+    "id": "atl-24-44b13d7a0dfe",
+    "name": "微纹理尺度与显影",
+    "category": "24",
+    "target": "texture",
+    "params": {
+      "surface": {
+        "type": "string",
+        "default": "袖口织面",
+        "label": "纹理所在的真表面"
+      },
+      "pattern": {
+        "type": "enum",
+        "default": "细而连续的交织线",
+        "choices": [
+          "细而连续的交织线",
+          "浅凹坑和稀疏颗粒",
+          "细长方向纹加局部断口",
+          "密度不均的短纤维"
+        ],
+        "label": "纹理组织"
+      },
+      "pitch": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0.12,
+        "max": 5,
+        "unit": "mm",
+        "label": "可见纹理间距"
+      },
+      "contrast": {
+        "type": "integer",
+        "default": 9,
+        "min": 2,
+        "max": 27,
+        "unit": "%",
+        "label": "纹理相对底色的局部明度差"
+      },
+      "falloff": {
+        "type": "string",
+        "default": "离焦的背侧布面",
+        "label": "纹理逐渐不显眼的部位"
+      }
+    },
+    "template": "沿{surface}表面的透视和褶形延伸{pattern}，可读间距约{pitch} mm，纹理明度只比底色变化约{contrast}%；在{falloff}逐渐失去细节，不用一层等强噪声盖全图。",
+    "checks": [
+      "细节随表面转折和焦平面改变；局部样式不是贴在照片上的平面颗粒。"
+    ]
+  },
+  {
+    "id": "atl-24-6d657b9fd8e7",
+    "name": "使用磨耗分区",
+    "category": "24",
+    "target": "texture",
+    "params": {
+      "contact": {
+        "type": "string",
+        "default": "茶杯把手内侧",
+        "label": "高频接触面"
+      },
+      "protected": {
+        "type": "string",
+        "default": "杯脚凹槽",
+        "label": "少接触区"
+      },
+      "wear": {
+        "type": "enum",
+        "default": "表面被摩擦抛光",
+        "choices": [
+          "表面被摩擦抛光",
+          "表面显出细密同向划痕",
+          "短纤维压实并轻微起毛",
+          "灰尘积存在低处"
+        ],
+        "label": "主要磨耗类型"
+      },
+      "coverage": {
+        "type": "integer",
+        "default": 27,
+        "min": 3,
+        "max": 70,
+        "unit": "%",
+        "label": "磨耗占接触区面积"
+      }
+    },
+    "template": "只在{contact}约{coverage}%的范围强化{wear}，越靠近真实受力和摩擦点越明显；{protected}保留原有纹理，过渡不画成整齐圆形印章。",
+    "checks": [
+      "新旧差异集中于受力或积尘处；不撒重复贴花。"
+    ],
+    "constraints": [
+      {
+        "left": "contact",
+        "op": "ne",
+        "right": "protected",
+        "message": "高频接触面和少接触区必须不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-6d090877b7a4",
+    "name": "天气介质与地面后效",
+    "category": "24",
+    "target": "scene",
+    "params": {
+      "medium": {
+        "type": "enum",
+        "default": "稀疏小雨",
+        "choices": [
+          "稀疏小雨",
+          "近地湿雾",
+          "缓慢斜飘的细雪",
+          "偶尔穿过的轻尘",
+          "放晴后逆光中少量水汽"
+        ],
+        "label": "空气中实际可见的天气介质"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "自画面左上向右下",
+        "choices": [
+          "自画面左上向右下",
+          "自画面右上向左下",
+          "贴地由近向远",
+          "几乎垂直下落",
+          "向上缓慢扩散"
+        ],
+        "label": "移动或消散的主方向"
+      },
+      "visibility": {
+        "type": "integer",
+        "default": 24,
+        "min": 3,
+        "max": 75,
+        "unit": "%",
+        "label": "介质在可见空气中的明显覆盖"
+      },
+      "consequence": {
+        "type": "string",
+        "default": "棚檐下较干，棚外石面刚有水光",
+        "label": "与该天气相符的表面后效"
+      },
+      "clear": {
+        "type": "string",
+        "default": "主体面部和手的接触线",
+        "label": "不能被天气效果吃掉的区域"
+      }
+    },
+    "template": "画面环境有{medium}，它{direction}，明显部分约占可见空气的{visibility}%。地面与物体留下{consequence}，避免只铺浮在画面上的滤镜；{clear}仍清楚。",
+    "checks": [
+      "空气与地表互相解释，天气不遮掉关键的视觉信息。"
+    ]
+  },
+  {
+    "id": "atl-24-890dc49af7a2",
+    "name": "场所用途与活动余迹",
+    "category": "24",
+    "target": "scene",
+    "params": {
+      "area": {
+        "type": "string",
+        "default": "临时修补雨具的小工作台",
+        "label": "地点的主体用途"
+      },
+      "object": {
+        "type": "string",
+        "default": "一圈放在玻璃碟里的伞骨接头",
+        "label": "直接解释用途的物件"
+      },
+      "current": {
+        "type": "enum",
+        "default": "刚离开不久",
+        "choices": [
+          "还在使用中",
+          "刚离开不久",
+          "暂时收起工具",
+          "长期停用"
+        ],
+        "label": "活动时态"
+      },
+      "evidence": {
+        "type": "string",
+        "default": "半展开的布卷与刚甩落的雨点",
+        "label": "能验证活动时态的痕迹"
+      },
+      "scale": {
+        "type": "enum",
+        "default": "靠主体手边的一小块台面",
+        "choices": [
+          "靠主体手边的一小块台面",
+          "空间入口附近",
+          "工作区长边一侧",
+          "画面最深处的一窄排"
+        ],
+        "label": "道具集中尺度"
+      }
+    },
+    "template": "这是{area}。把{object}放在{scale}，明确提示用途；活动状态为{current}，由{evidence}让人看出来，而不是用解释性文字标牌。",
+    "checks": [
+      "不靠标题也看得出这处空间用来做什么、前一刻发生了什么。"
+    ]
+  },
+  {
+    "id": "atl-24-8b0a5978b656",
+    "name": "季节物候与地表线索",
+    "category": "24",
+    "target": "scene",
+    "params": {
+      "seasonal": {
+        "type": "enum",
+        "default": "初秋转凉",
+        "choices": [
+          "初春返青",
+          "盛夏生长",
+          "初秋转凉",
+          "深秋落叶",
+          "初冬停长"
+        ],
+        "label": "环境阶段"
+      },
+      "plant": {
+        "type": "string",
+        "default": "叶尖先变赭红，部分仍绿",
+        "label": "植物或自然可见证据"
+      },
+      "trace": {
+        "type": "string",
+        "default": "石砖接缝积着两三片干叶",
+        "label": "地表或道具证据"
+      },
+      "spread": {
+        "type": "enum",
+        "default": "在开阔处更多，建筑阴面较少",
+        "choices": [
+          "在开阔处更多，建筑阴面较少",
+          "从遮雨区向露天区变明显",
+          "只沿路缘低处积聚",
+          "集中在背风的一小段"
+        ],
+        "label": "季节痕迹的空间分布"
+      }
+    },
+    "template": "用{seasonal}的环境进程安排{plant}，再用{trace}补足地上或道具的线索。季节痕迹{spread}，不需要加日历、文字或全幅统一色罩。",
+    "checks": [
+      "季节信号应来自具体物理线索；核对输入的植物与地面描述没有明显矛盾。"
+    ]
+  },
+  {
+    "id": "atl-24-0ecf5009b206",
+    "name": "主次清晰度等级",
+    "category": "24",
+    "target": "focus",
+    "params": {
+      "priority": {
+        "type": "string",
+        "default": "两指夹住伞柄的接触边",
+        "label": "需要看清微细节的焦点"
+      },
+      "secondary": {
+        "type": "string",
+        "default": "人物的眼眉",
+        "label": "保轮廓但不过度锐化的次要区域"
+      },
+      "secondary_detail": {
+        "type": "enum",
+        "default": "读到轮廓和大块明暗，微纹理稍软",
+        "choices": [
+          "只读轮廓，内部纹理不抢眼",
+          "读到轮廓和大块明暗，微纹理稍软",
+          "清楚辨认结构，细颗粒压低"
+        ],
+        "label": "次要区域清晰度"
+      },
+      "distractor": {
+        "type": "string",
+        "default": "远处窗棂的高反差接缝",
+        "label": "需要降下来的一处高频背景"
+      }
+    },
+    "template": "把最明确的焦点留给{priority}，可见细微触边；{secondary}只达到“{secondary_detail}”。{distractor}弱化到不竞争注意力，但不要把同一焦平面的结构粗暴切成两个硬遮罩。",
+    "checks": [
+      "先缩图确认焦点，再看次要区域是否仍能承担阅读。"
+    ],
+    "constraints": [
+      {
+        "left": "priority",
+        "op": "ne",
+        "right": "secondary",
+        "message": "主焦点和次要区域需要分别指定。"
+      },
+      {
+        "left": "priority",
+        "op": "ne",
+        "right": "distractor",
+        "message": "降清晰背景不能与主焦点同名。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-84682a0fed48",
+    "name": "合成边缘羽化与去色溢",
+    "category": "24",
+    "target": "post",
+    "params": {
+      "edge": {
+        "type": "string",
+        "default": "贴近暗背景的外侧肩线",
+        "label": "需要清理的边界"
+      },
+      "feather": {
+        "type": "number",
+        "default": 1.3,
+        "min": 0.2,
+        "max": 7,
+        "unit": "px",
+        "label": "边缘柔和宽度参考"
+      },
+      "spill": {
+        "type": "enum",
+        "default": "绿色旧背景的边缘溢色",
+        "choices": [
+          "绿色旧背景的边缘溢色",
+          "蓝色旧背景的边缘溢色",
+          "泛白旧背景的亮边",
+          "偏洋红旧背景的边缘溢色"
+        ],
+        "label": "旧背景残色"
+      },
+      "preserve": {
+        "type": "string",
+        "default": "肩侧相交的几根散发",
+        "label": "不能粗暴抹除的细节"
+      }
+    },
+    "template": "在{edge}消减{spill}，让干净的边界以约{feather}px的相对宽度接入新背景。{preserve}按本来的透明或疏密变化保留，不要把整圈边统一磨软。",
+    "checks": [
+      "浅深背景交界均不漏旧色，同时能保住细边和正常接触阴影。"
+    ]
+  },
+  {
+    "id": "atl-24-8f220c93b8fb",
+    "name": "选择性细节恢复",
+    "category": "24",
+    "target": "post",
+    "params": {
+      "area": {
+        "type": "string",
+        "default": "手与伞柄接触处",
+        "label": "需要提高清楚程度的区域"
+      },
+      "feature_size": {
+        "type": "number",
+        "default": 1.2,
+        "min": 0.3,
+        "max": 3.6,
+        "unit": "px",
+        "label": "优先处理的纹理半径参考"
+      },
+      "gain": {
+        "type": "integer",
+        "default": 18,
+        "min": 4,
+        "max": 42,
+        "unit": "%",
+        "label": "相对原局部对比的微增幅度"
+      },
+      "unaltered": {
+        "type": "string",
+        "default": "眼下柔和皮肤和离焦背景",
+        "label": "原样保留的平缓区域"
+      }
+    },
+    "template": "只在{area}恢复约{feature_size}px尺度的细节，局部纹理对比相对原片微增{gain}%；{unaltered}保持原样。不改变大轮廓锐度，也不把自然毛孔或颗粒提成白边。",
+    "checks": [
+      "放到同一尺寸对照，细节可读但没有昏白晕圈和发脆的杂纹。"
+    ],
+    "constraints": [
+      {
+        "left": "area",
+        "op": "ne",
+        "right": "unaltered",
+        "message": "增强区和保护区不可完全相同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-24-3319bf85b68e",
+    "name": "脸部轮廓比例",
+    "category": "24",
+    "target": "subjects.{subject}.appearance",
+    "params": {
+      "length_ratio": {
+        "type": "number",
+        "default": 1.38,
+        "min": 1.16,
+        "max": 1.76,
+        "label": "从发际到下巴的长宽比参考"
+      },
+      "jaw_ratio": {
+        "type": "number",
+        "default": 0.77,
+        "min": 0.57,
+        "max": 0.98,
+        "label": "两下颌转角宽度占颊部最宽处"
+      },
+      "cheeks": {
+        "type": "enum",
+        "default": "颧部过渡平缓",
+        "choices": [
+          "颧部过渡平缓",
+          "颧前高点明显，侧面过渡圆滑",
+          "颊面饱满，颧部不突出",
+          "颧部偏宽，但下颊平整"
+        ],
+        "label": "颧部轮廓"
+      },
+      "chin": {
+        "type": "enum",
+        "default": "圆而略收的下巴",
+        "choices": [
+          "圆而略收的下巴",
+          "短而平缓的下巴",
+          "略长而圆钝的下巴",
+          "偏宽、转角自然的下巴"
+        ],
+        "label": "颏部形状"
+      }
+    },
+    "template": "用成人自然脸型作为基准：从发际至下巴的长度约为脸最宽处的{length_ratio}倍，下颌转角间宽度约为颊部最宽处的{jaw_ratio}倍；轮廓呈{cheeks}，末端为{chin}。不改变镜头、发型或表情。",
+    "checks": [
+      "看轮廓转折和比例，不靠颧骨高光、阴影或滤镜伪造脸型。"
+    ]
+  },
+  {
+    "id": "atl-24-dd819b932427",
+    "name": "眉眼局部几何",
+    "category": "24",
+    "target": "subjects.{subject}.appearance",
+    "params": {
+      "brow": {
+        "type": "enum",
+        "default": "低起轻弧眉",
+        "choices": [
+          "低起轻弧眉",
+          "眉峰外移的折眉",
+          "偏平直、尾部下收",
+          "前厚后细的舒展眉"
+        ],
+        "label": "眉形"
+      },
+      "lid": {
+        "type": "enum",
+        "default": "上睑有一条浅褶",
+        "choices": [
+          "上睑有一条浅褶",
+          "上睑转折平顺，无明显折线",
+          "上睑褶在外侧较清楚",
+          "眼睑褶窄，内侧不强调"
+        ],
+        "label": "上眼睑可见形态"
+      },
+      "tilt": {
+        "type": "integer",
+        "default": 3,
+        "min": -8,
+        "max": 12,
+        "unit": "°",
+        "label": "外眼角相对内眼角的倾角"
+      },
+      "gap": {
+        "type": "number",
+        "default": 1.03,
+        "min": 0.8,
+        "max": 1.28,
+        "label": "两眼内眼角间距占一眼眼裂宽"
+      }
+    },
+    "template": "眉形采用{brow}，自然放松时{lid}。眼裂连线朝外的倾角约 {tilt}°（正数略上扬，负数略下垂），内眼角间距约为单眼眼裂宽度的{gap}倍。只描述形状，不改人物此刻的眼神或表情。",
+    "checks": [
+      "两眼几何在同一朝向下保持透视关系；不要误把眼线或皱眉当固定形态。"
+    ]
+  },
+  {
+    "id": "atl-24-c3831e358467",
+    "name": "皮肤局部可见特征",
+    "category": "24",
+    "target": "subjects.{subject}.appearance",
+    "params": {
+      "pattern": {
+        "type": "enum",
+        "default": "稀疏细小雀斑",
+        "choices": [
+          "稀疏细小雀斑",
+          "浅而断续的晒色边界",
+          "鼻翼一带的自然毛孔",
+          "一颗浅色小痣",
+          "脸颊轻微而不均匀的天然色差"
+        ],
+        "label": "特征类型"
+      },
+      "placement": {
+        "type": "string",
+        "default": "鼻梁上缘与左颊最靠内一带",
+        "label": "特征出现范围"
+      },
+      "spread": {
+        "type": "integer",
+        "default": 13,
+        "min": 2,
+        "max": 42,
+        "unit": "%",
+        "label": "特征覆盖范围占指定区域的比例"
+      },
+      "contrast": {
+        "type": "integer",
+        "default": 11,
+        "min": 3,
+        "max": 28,
+        "unit": "%",
+        "label": "相对周围皮肤的可见反差"
+      }
+    },
+    "template": "在{placement}表现{pattern}，将特征限定在该区域约{spread}%的小范围，相对周围皮肤的明暗或色差保持约{contrast}%。特征顺着真实肌理，不左右复制，不推断人物身份。",
+    "checks": [
+      "皮肤仍像有自然层次的皮肤；清楚特征不等于放大成带边框的印记。"
+    ]
+  },
+  {
+    "id": "atl-24-0e8a971be573",
+    "name": "发缝与发根支撑",
+    "category": "24",
+    "target": "subjects.{subject}.hair",
+    "params": {
+      "part": {
+        "type": "enum",
+        "default": "从人物左额沿头顶偏向后侧",
+        "choices": [
+          "从人物左额沿头顶偏向后侧",
+          "从人物右额沿头顶偏向后侧",
+          "正中分向两侧",
+          "不露整条缝，只在靠额处斜分"
+        ],
+        "label": "发缝走向"
+      },
+      "part_length": {
+        "type": "integer",
+        "default": 5,
+        "min": 1,
+        "max": 14,
+        "unit": "cm",
+        "label": "实际露出发缝的长度"
+      },
+      "root_lift": {
+        "type": "number",
+        "default": 2.1,
+        "min": 0.2,
+        "max": 5,
+        "unit": "cm",
+        "label": "根部相对头形抬起"
+      },
+      "outline": {
+        "type": "enum",
+        "default": "一侧轻贴太阳穴，另一侧微蓬",
+        "choices": [
+          "一侧轻贴太阳穴，另一侧微蓬",
+          "两边顺着颞部轻向下垂",
+          "两侧均向外撑出柔软弧面",
+          "靠近耳朵收窄、后脑更圆"
+        ],
+        "label": "两侧头发的自然外轮廓"
+      }
+    },
+    "template": "按{part}梳理发束，实际可见缝约{part_length} cm；根部离头形抬约{root_lift} cm，之后过渡到{outline}。别改脸宽，发量由多束发丝转折表达。",
+    "checks": [
+      "发缝要接到真实发根，头骨与发量是两层轮廓。"
+    ]
+  },
+  {
+    "id": "atl-24-ec4e0db28034",
+    "name": "发束卷曲周期",
+    "category": "24",
+    "target": "subjects.{subject}.hair",
+    "params": {
+      "onset": {
+        "type": "integer",
+        "default": 38,
+        "min": 5,
+        "max": 80,
+        "unit": "%",
+        "label": "从发根到发尾开始起卷的位置"
+      },
+      "wave_length": {
+        "type": "number",
+        "default": 6.5,
+        "min": 1.2,
+        "max": 15,
+        "unit": "cm",
+        "label": "一轮明显起伏沿发长的长度"
+      },
+      "pattern": {
+        "type": "enum",
+        "default": "松散的交错 S 弯",
+        "choices": [
+          "松散的交错 S 弯",
+          "较规整的平面波纹",
+          "交错的小螺旋",
+          "无固定周期的轻折弯"
+        ],
+        "label": "卷曲规律"
+      },
+      "ends": {
+        "type": "enum",
+        "default": "末端逐渐拉直",
+        "choices": [
+          "末端逐渐拉直",
+          "末端保留一个轻微内扣",
+          "末端不起翘，呈柔弧",
+          "末端分向两三束不等长发丝"
+        ],
+        "label": "发尾收束"
+      }
+    },
+    "template": "从发根算起，在发长的{onset}%附近才开始出现{pattern}，一轮主要起伏沿发长约{wave_length} cm；{ends}。卷发仍按前后发束分开受光，不排成完全一样的弹簧。",
+    "checks": [
+      "中段起卷位置清楚，发尾走向与卷周期可独立被看出。"
+    ]
+  },
+  {
+    "id": "atl-24-e3908a1497a2",
+    "name": "束发结构与散发数量",
+    "category": "24",
+    "target": "subjects.{subject}.hair",
+    "params": {
+      "binding": {
+        "type": "enum",
+        "default": "松束单根马尾",
+        "choices": [
+          "松束单根马尾",
+          "紧束后成单条编辫",
+          "松拢后盘成一团",
+          "用一根发绳把半数发束向后固定"
+        ],
+        "label": "束发办法"
+      },
+      "height": {
+        "type": "integer",
+        "default": 1,
+        "min": -8,
+        "max": 10,
+        "unit": "cm",
+        "label": "束点相对耳廓上缘的高度"
+      },
+      "wisps": {
+        "type": "integer",
+        "default": 5,
+        "min": 0,
+        "max": 12,
+        "unit": "缕",
+        "label": "两侧可辨散发总数"
+      },
+      "wisp_region": {
+        "type": "string",
+        "default": "两鬓与颈后",
+        "label": "散发自然出现的位置"
+      }
+    },
+    "template": "用{binding}整理长发，束点相对耳廓上缘的高度约为{height} cm（正数为上，负数为下）。{wisp_region}最多保留{wisps}缕可分辨的散发，长短不一；主发束连贯，不凭空添断裂高光。",
+    "checks": [
+      "能看见束点如何承接各发束；散发数量可调而不变成满轮廓毛刺。"
+    ]
+  },
+  {
+    "id": "atl-24-5a88504fcf0e",
+    "name": "肩线袖型与松量",
+    "category": "24",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "seam_drop": {
+        "type": "number",
+        "default": 2.4,
+        "min": 0,
+        "max": 9,
+        "unit": "cm",
+        "label": "肩缝从肩点外移的距离"
+      },
+      "sleeve_ease": {
+        "type": "integer",
+        "default": 7,
+        "min": 2,
+        "max": 18,
+        "unit": "cm",
+        "label": "上臂袖围相对手臂净围的松量"
+      },
+      "cuff": {
+        "type": "enum",
+        "default": "手腕上方",
+        "choices": [
+          "肘下少许",
+          "前臂中段",
+          "手腕上方",
+          "腕骨处",
+          "盖住手背起始"
+        ],
+        "label": "袖口落点"
+      },
+      "seam": {
+        "type": "enum",
+        "default": "肩袖接缝清楚、袖身缓慢收窄",
+        "choices": [
+          "肩袖接缝清楚、袖身缓慢收窄",
+          "肩点向下柔垂，袖管平行",
+          "袖中段较鼓，袖口往内收",
+          "靠肩贴合，袖末略外张"
+        ],
+        "label": "袖身轮廓"
+      }
+    },
+    "template": "肩缝从人体肩点向外移{seam_drop} cm，上臂袖围比手臂净围多约{sleeve_ease} cm；袖口停在{cuff}，呈{seam}。人物肩宽与手长保持原样，松量只来自衣片。",
+    "checks": [
+      "肩线、上臂空隙与袖长分清，避免用扩大身体代替宽松版型。"
+    ]
+  },
+  {
+    "id": "atl-24-a71b18d2fe14",
+    "name": "衣长与层间露边",
+    "category": "24",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "outer_hem": {
+        "type": "enum",
+        "default": "胯骨上缘",
+        "choices": [
+          "自然腰线附近",
+          "胯骨上缘",
+          "胯骨下方",
+          "大腿中上段",
+          "膝上"
+        ],
+        "label": "外层下摆落点"
+      },
+      "inner_visible": {
+        "type": "number",
+        "default": 4,
+        "min": 0.5,
+        "max": 15,
+        "unit": "cm",
+        "label": "向下露出的内层宽度"
+      },
+      "exposure_side": {
+        "type": "enum",
+        "default": "前身和两侧都露出",
+        "choices": [
+          "前身和两侧都露出",
+          "集中在左侧开衩",
+          "集中在右侧开衩",
+          "只在后摆可见",
+          "只在前中段可见"
+        ],
+        "label": "主要露边位置"
+      },
+      "under_cloth": {
+        "type": "string",
+        "default": "低饱和棕色细条针织",
+        "label": "内层辨认线索"
+      }
+    },
+    "template": "外层衣摆止在{outer_hem}，下方只露约{inner_visible} cm 的{under_cloth}，{exposure_side}。两层各有独立的下摆边线，露处顺重力与身体姿态，不粘成一片。",
+    "checks": [
+      "内外层可分辨，选择露边方向后不会无故对称复制到另一边。"
+    ]
+  },
+  {
+    "id": "atl-24-1d85180e31bf",
+    "name": "开合件与压线密度",
+    "category": "24",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "close_type": {
+        "type": "enum",
+        "default": "布包扣",
+        "choices": [
+          "布包扣",
+          "低光金属按扣",
+          "细扣袢",
+          "嵌入式搭扣",
+          "木质小横扣"
+        ],
+        "label": "可见开合件"
+      },
+      "qty": {
+        "type": "integer",
+        "default": 4,
+        "min": 1,
+        "max": 9,
+        "unit": "个",
+        "label": "该区域可见开合件数量"
+      },
+      "location": {
+        "type": "string",
+        "default": "上衣右前襟弧线",
+        "label": "扣位沿哪条衣线排列"
+      },
+      "stitch_step": {
+        "type": "number",
+        "default": 2.7,
+        "min": 1,
+        "max": 6,
+        "unit": "mm",
+        "label": "缝迹可辨的针脚间距"
+      },
+      "thread": {
+        "type": "enum",
+        "default": "同色略深，近看可辨",
+        "choices": [
+          "同色略深，近看可辨",
+          "浅一阶但不跳色",
+          "与底布近同色，只看得到凹凸",
+          "局部暖棕细线，非高对比"
+        ],
+        "label": "压线色与底布的关系"
+      }
+    },
+    "template": "沿{location}依曲率排{qty}个{close_type}，扣位落在真实开合缝上；沿连接的压线能看到约{stitch_step} mm 的针脚间距，线色为{thread}。转折处略调整节距，不让扣与缝头漂浮。",
+    "checks": [
+      "扣位和受力线支持衣服能实际开合；没有过分锐化或重复凭空多出的扣子。"
+    ]
+  }
+]

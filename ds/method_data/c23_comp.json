@@ -1,0 +1,846 @@
+[
+  {
+    "id": "atl-23-725c9f8d4f6d",
+    "name": "非对称重量配平",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "mass": {
+        "type": "string",
+        "default": "左下的深色雕塑",
+        "label": "主重量位置与对象"
+      },
+      "counter": {
+        "type": "string",
+        "default": "右上孤立的橙色小旗",
+        "label": "对侧砝码"
+      },
+      "size": {
+        "type": "integer",
+        "default": 7,
+        "min": 2,
+        "max": 18,
+        "label": "砝码宽度占画面",
+        "unit": "%"
+      },
+      "strength": {
+        "type": "enum",
+        "default": "靠明度差集中注意",
+        "label": "小物增重手段",
+        "choices": [
+          "靠明度差集中注意",
+          "靠暖冷反差集中注意",
+          "靠清晰外缘集中注意"
+        ]
+      }
+    },
+    "template": "以{mass}形成面积更大的主重量，用{counter}在对侧牵住视线；小砝码宽度约占画面 {size}%，{strength}，保持大小不对称、视觉重心不过度倒向一边。",
+    "checks": [
+      "缩成小图时大块和小块仍能彼此配平。",
+      "小砝码虽醒目，但第一眼仍落进主重量附近。"
+    ]
+  },
+  {
+    "id": "atl-23-d82afa61a002",
+    "name": "双焦点往返读图",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "first": {
+        "type": "string",
+        "default": "握着滑落棋子的手",
+        "label": "首读焦点"
+      },
+      "second": {
+        "type": "string",
+        "default": "另一端掀起眉梢的脸",
+        "label": "次读焦点"
+      },
+      "outward": {
+        "type": "string",
+        "default": "从手腕斜指向脸侧的袖口边缘",
+        "label": "从首焦到次焦的路"
+      },
+      "return_path": {
+        "type": "string",
+        "default": "脸的目光落回棋子",
+        "label": "回路锚点"
+      },
+      "priority": {
+        "type": "enum",
+        "default": "首焦边缘略硬、次焦反差略低",
+        "label": "焦点排序依据",
+        "choices": [
+          "首焦边缘略硬、次焦反差略低",
+          "首焦占更大面积、次焦只留一点锐度",
+          "首焦保留最强色差、次焦保留亮度起伏"
+        ]
+      }
+    },
+    "template": "让观众先看到{first}，沿{outward}到{second}，再由{return_path}回看首焦；{priority}，避免两块同时争夺第一次注目。",
+    "checks": [
+      "首读和次读对象分别可指认；两点之间有可见方向而非仅靠距离并列。",
+      "从第二处能找到回到第一处的理由。"
+    ]
+  },
+  {
+    "id": "atl-23-480264341fbf",
+    "name": "贴边切线拆解",
+    "category": "23",
+    "target": "occlusion",
+    "params": {
+      "outline": {
+        "type": "string",
+        "default": "前景人物的下颌外缘",
+        "label": "重点轮廓"
+      },
+      "edge": {
+        "type": "string",
+        "default": "后方扶栏的上沿",
+        "label": "制造假连接的边"
+      },
+      "clear": {
+        "type": "number",
+        "default": 1.8,
+        "min": 0.5,
+        "max": 7,
+        "label": "最小净缝占短边",
+        "unit": "%"
+      },
+      "move": {
+        "type": "enum",
+        "default": "略平移机位拆开两个轮廓",
+        "label": "拆线方式",
+        "choices": [
+          "略平移机位拆开两个轮廓",
+          "升降机位让背景边穿至空处",
+          "让背景物边在可信遮挡后明确中断"
+        ]
+      }
+    },
+    "template": "检查{outline}与{edge}是否刚好相切；{move}。未采用明确遮挡的区域，留出至少画面短边 {clear}% 的净缝，避免看成同一根连线。",
+    "checks": [
+      "不能出现像从头上或关节处长出的背景线。",
+      "如采用遮挡，前后层应由明确的线端断点及遮住的长度说明。"
+    ]
+  },
+  {
+    "id": "atl-23-bd2984899eaa",
+    "name": "纵深错位的斜列群像",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "front": {
+        "type": "string",
+        "default": "靠左前方递书者",
+        "label": "前段"
+      },
+      "middle": {
+        "type": "string",
+        "default": "稍后方伸手接应者",
+        "label": "中段"
+      },
+      "rear": {
+        "type": "string",
+        "default": "更远处转身等待的人",
+        "label": "后段"
+      },
+      "axis": {
+        "type": "enum",
+        "default": "从左下递到右上",
+        "label": "观看方向",
+        "choices": [
+          "从左下递到右上",
+          "从右下递到左上"
+        ]
+      },
+      "gap": {
+        "type": "number",
+        "default": 1.4,
+        "min": 0.4,
+        "max": 4,
+        "label": "相邻站位前后错距",
+        "unit": "米"
+      }
+    },
+    "template": "把{front}、{middle}、{rear}放进三段不同前后距离，邻段错开约 {gap} 米；头肩和关键手势{axis}，斜列由实在的纵深而非同一平面平移形成。",
+    "checks": [
+      "在地面能读出脚点逐段变远。",
+      "后段脸和有效手势至少露出一段，不能被前段肩线全遮。"
+    ]
+  },
+  {
+    "id": "atl-23-363a12c4af1e",
+    "name": "环形排布留入口",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "rim": {
+        "type": "string",
+        "default": "围在桌心周边的不同杯口",
+        "label": "环缘元素"
+      },
+      "core": {
+        "type": "string",
+        "default": "未摆物的桌面中心",
+        "label": "环内内容"
+      },
+      "open_deg": {
+        "type": "integer",
+        "default": 45,
+        "min": 20,
+        "max": 95,
+        "label": "入口开角",
+        "unit": "°"
+      },
+      "opening": {
+        "type": "enum",
+        "default": "右下朝向观众的空口",
+        "label": "缺口方位",
+        "choices": [
+          "右下朝向观众的空口",
+          "左下朝向观众的空口",
+          "上方偏左的窄口"
+        ]
+      },
+      "irregularity": {
+        "type": "enum",
+        "default": "环缘疏密分成三段",
+        "label": "排布节奏",
+        "choices": [
+          "环缘疏密分成三段",
+          "疏密渐变但不排成规整刻度",
+          "侧边略密、前缘略松"
+        ]
+      }
+    },
+    "template": "让{rim}沿封闭趋势的轮廓布置，{core}留在围合内部，在{opening}留约 {open_deg}° 的真实入口；{irregularity}，读图由缺口进入再沿环走。",
+    "checks": [
+      "主体不是向中心射出的辐条；环周边仍存在连贯围合。",
+      "入口可以读到内侧，不能被一件同等体量的物件堵死。"
+    ]
+  },
+  {
+    "id": "atl-23-016f51a93c4f",
+    "name": "放射聚点与分叉末端",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "hub": {
+        "type": "string",
+        "default": "几条枝条交会的结点",
+        "label": "放射聚点"
+      },
+      "spokes": {
+        "type": "string",
+        "default": "粗细不同的枝条与外伸叶脉",
+        "label": "放射方向来源"
+      },
+      "count": {
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 9,
+        "label": "可分辨主方向",
+        "unit": "条"
+      },
+      "center": {
+        "type": "enum",
+        "default": "画面中心偏左一点",
+        "label": "聚点位置",
+        "choices": [
+          "画面中心偏左一点",
+          "画面中心偏下",
+          "画面上中部"
+        ]
+      }
+    },
+    "template": "把{hub}放在{center}，让{spokes}形成约 {count} 条独立的向心或离心方向；越近聚点越聚拢，末端有清楚的角度分隔而不是连成环。",
+    "checks": [
+      "缩略图还能沿至少三条方向反推同一聚点。",
+      "各末端不围成与中心并列的同权重轮廓。"
+    ]
+  },
+  {
+    "id": "atl-23-8ef78a7916c1",
+    "name": "S 形两次反折与停顿",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "front": {
+        "type": "string",
+        "default": "近处湿石的弧边",
+        "label": "第一段可见导边"
+      },
+      "middle": {
+        "type": "string",
+        "default": "中段拱桥下扭向另一侧的浅滩",
+        "label": "第二次转折载体"
+      },
+      "end": {
+        "type": "string",
+        "default": "远端孤立亮窗",
+        "label": "第三段落点"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "从左下入画，先向右再回左",
+        "label": "读图路径",
+        "choices": [
+          "从左下入画，先向右再回左",
+          "从右下入画，先向左再回右"
+        ]
+      }
+    },
+    "template": "沿{front}进入、穿过{middle}，最后停在{end}；路径{direction}，两次反向弯折各露一段连续边缘，三段按近、中、远依次减弱细节。",
+    "checks": [
+      "不应读成一条单弧或一道直线。",
+      "两次转折之间留出可追踪的中段，不靠凌乱碎线拼成 S。"
+    ]
+  },
+  {
+    "id": "atl-23-91f6eddee494",
+    "name": "C 形包合与开放侧",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "curve": {
+        "type": "string",
+        "default": "一条转弯的台阶与投影",
+        "label": "单侧包边"
+      },
+      "subject": {
+        "type": "string",
+        "default": "内侧坐着的人",
+        "label": "内区锚点"
+      },
+      "opening": {
+        "type": "enum",
+        "default": "右侧朝向明亮空场",
+        "label": "大开口方位",
+        "choices": [
+          "右侧朝向明亮空场",
+          "左侧朝向水面",
+          "上侧朝向天空"
+        ]
+      },
+      "open_deg": {
+        "type": "integer",
+        "default": 140,
+        "min": 100,
+        "max": 200,
+        "label": "开放扇区角度",
+        "unit": "°"
+      }
+    },
+    "template": "用{curve}形成不闭合的 C 形包边，把{subject}放在内侧而非弧线顶端；{opening}留约 {open_deg}° 不围实，让画面一侧回抱、一侧泄出空间。",
+    "checks": [
+      "开口宽到能观察内区与外景的连续关系。",
+      "开口对侧不增加对应实边，避免闭成环或框。"
+    ]
+  },
+  {
+    "id": "atl-23-34580356f930",
+    "name": "Z 形分层交接",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "top": {
+        "type": "string",
+        "default": "远层横向排开的天窗",
+        "label": "上横段"
+      },
+      "transfer": {
+        "type": "string",
+        "default": "斜穿到近端的楼梯扶手",
+        "label": "斜向过渡"
+      },
+      "bottom": {
+        "type": "string",
+        "default": "近层横开的书桌边",
+        "label": "下横段"
+      },
+      "flow": {
+        "type": "enum",
+        "default": "上段先向右，再斜折向左下，最后向右",
+        "label": "阅读方向",
+        "choices": [
+          "上段先向右，再斜折向左下，最后向右",
+          "上段先向左，再斜折向右下，最后向左"
+        ]
+      }
+    },
+    "template": "上段沿{top}横向起读，在{transfer}处明确换向而非平滑弯过，末段由{bottom}再走一趟横向；路线{flow}。",
+    "checks": [
+      "两条横段在不同景层，看得出中间只用一条斜线交接。",
+      "转折点明确，线条不能误读为 S 形连续弧。"
+    ]
+  },
+  {
+    "id": "atl-23-8edfcddc08e5",
+    "name": "L 形侧柱与承底",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "side": {
+        "type": "string",
+        "default": "左边缘的近处树干",
+        "label": "竖向侧柱"
+      },
+      "base": {
+        "type": "string",
+        "default": "贴着下缘的石台外沿",
+        "label": "横向承底"
+      },
+      "subject": {
+        "type": "string",
+        "default": "开放区域里回身的人",
+        "label": "两边撑出的主体"
+      },
+      "boundary": {
+        "type": "enum",
+        "default": "只压左边和下边",
+        "label": "两条承力边",
+        "choices": [
+          "只压左边和下边",
+          "只压右边和下边",
+          "只压左边和上边",
+          "只压右边和上边"
+        ]
+      }
+    },
+    "template": "用{side}与{base}形成近直角的侧柱和承底；{boundary}，让两条未被占据的边保持开放，{subject}站在内角之外可读的空间。",
+    "checks": [
+      "两条相邻边的承重关系清楚，另外两边不可被配成封闭框。",
+      "主角不是被压在内角接缝上的装饰。"
+    ]
+  },
+  {
+    "id": "atl-23-f01769fca063",
+    "name": "建筑一点灭点与端墙稳定",
+    "category": "23",
+    "target": "camera.angle",
+    "params": {
+      "space": {
+        "type": "string",
+        "default": "两侧均有门洞的展廊",
+        "label": "建筑纵深入口"
+      },
+      "vp_x": {
+        "type": "integer",
+        "default": 50,
+        "min": 20,
+        "max": 80,
+        "label": "灭点横向百分位",
+        "unit": "%"
+      },
+      "height": {
+        "type": "number",
+        "default": 1.55,
+        "min": 0.35,
+        "max": 2.5,
+        "label": "相机高度",
+        "unit": "米"
+      },
+      "far": {
+        "type": "string",
+        "default": "末端亮着的小门",
+        "label": "纵深终点"
+      }
+    },
+    "template": "相机高约 {height} 米，正对{space}端面。主纵深线汇到画面横向约 {vp_x}% 的同一灭点并通向{far}；端墙横边保持水平，竖边不过度汇聚。灭点偏心时用横向取景偏移，而不是转机头制造第二个侧面。",
+    "checks": [
+      "沿左右对应的纵深平行线反推只得一个主要灭点。",
+      "端面开口上下横线是同一平面的正视关系。"
+    ]
+  },
+  {
+    "id": "atl-23-2ba12f4fb9de",
+    "name": "建筑两点灭点的转角立面",
+    "category": "23",
+    "target": "camera.angle",
+    "params": {
+      "corner": {
+        "type": "string",
+        "default": "街角展馆的竖向墙棱",
+        "label": "两立面交线"
+      },
+      "x": {
+        "type": "integer",
+        "default": 45,
+        "min": 20,
+        "max": 80,
+        "label": "转角横向百分位",
+        "unit": "%"
+      },
+      "face": {
+        "type": "enum",
+        "default": "左立面略宽",
+        "label": "两面宽度控制",
+        "choices": [
+          "左立面略宽",
+          "右立面略宽",
+          "两面宽度接近"
+        ]
+      },
+      "angle": {
+        "type": "integer",
+        "default": 35,
+        "min": 20,
+        "max": 65,
+        "label": "水平斜视参考角",
+        "unit": "°"
+      }
+    },
+    "template": "围着{corner}水平斜视约 {angle}°，让转角位于画面宽约 {x}% 处且{face}；两侧横向边各向自己的远端灭点汇聚，转角和立柱保持竖直。",
+    "checks": [
+      "两侧对应的檐口边分别汇向左右两点，不能连成同一个倾斜方向。",
+      "立面可读但不强求两面的面积相等。"
+    ]
+  },
+  {
+    "id": "atl-23-da7828fef074",
+    "name": "建筑三点灭点的高度夸张",
+    "category": "23",
+    "target": "camera.angle",
+    "params": {
+      "structure": {
+        "type": "string",
+        "default": "高出周边街区的档案塔",
+        "label": "要表现高度的建筑"
+      },
+      "pitch": {
+        "type": "integer",
+        "default": 24,
+        "min": 12,
+        "max": 60,
+        "label": "俯仰角参考值",
+        "unit": "°"
+      },
+      "side": {
+        "type": "enum",
+        "default": "仰视，第三灭点向上",
+        "label": "第三灭点方向",
+        "choices": [
+          "仰视，第三灭点向上",
+          "俯视，第三灭点向下"
+        ]
+      },
+      "anchor": {
+        "type": "string",
+        "default": "靠近前景的贯通转角棱",
+        "label": "检验上下透视的固定边"
+      }
+    },
+    "template": "斜对{structure}两侧立面取景，镜头俯仰约 {pitch}°，采用{side}。以{anchor}对照：左右横线仍各有一个灭点，而原本平行的竖线也朝第三处汇聚。",
+    "checks": [
+      "竖线变化是同一投影规律，不把每根竖柱随意弯曲。",
+      "不以荷兰角代替第三灭点，画框滚转不是建筑高度角。"
+    ]
+  },
+  {
+    "id": "atl-23-834fc89fa42a",
+    "name": "按画面头脚高控制前后人物尺度",
+    "category": "23",
+    "target": "depth",
+    "params": {
+      "near": {
+        "type": "string",
+        "default": "前处抱书的人",
+        "label": "近位参照"
+      },
+      "far": {
+        "type": "string",
+        "default": "远处等候的人",
+        "label": "远位参照"
+      },
+      "near_h": {
+        "type": "integer",
+        "default": 65,
+        "min": 25,
+        "max": 92,
+        "label": "近人头脚高度占画面",
+        "unit": "%"
+      },
+      "far_h": {
+        "type": "integer",
+        "default": 36,
+        "min": 10,
+        "max": 72,
+        "label": "远人头脚高度占画面",
+        "unit": "%"
+      },
+      "ground": {
+        "type": "string",
+        "default": "沿透视收窄的地砖接缝",
+        "label": "共同地面标尺"
+      }
+    },
+    "template": "以{ground}交代两人共用的地面，保持{near}和{far}本人的比例；取景让近人头脚高度约占画面 {near_h}%，远人约 {far_h}%。通过调整人物前后站距和机位达成扫描比例，不缩放身体或更改人物原高。",
+    "checks": [
+      "两人的落脚点都能对应地面，不像大小人物贴图。",
+      "真实距离和画面投影各自可读；无需制造割裂现实的尺度错觉。"
+    ],
+    "constraints": [
+      {
+        "left": "far_h",
+        "right": "near_h",
+        "op": "lt",
+        "message": "远人画面高度须小于近人。"
+      }
+    ]
+  },
+  {
+    "id": "atl-23-7356777b3f13",
+    "name": "地平线绕开关键轮廓",
+    "category": "23",
+    "target": "camera.angle",
+    "params": {
+      "edge": {
+        "type": "string",
+        "default": "远海与天空交界",
+        "label": "连续背景水平线"
+      },
+      "keep": {
+        "type": "string",
+        "default": "人物耳颈相接处",
+        "label": "需避开的关键轮廓"
+      },
+      "gap": {
+        "type": "number",
+        "default": 3,
+        "min": 1,
+        "max": 10,
+        "label": "竖向净距占画面高度",
+        "unit": "%"
+      },
+      "side": {
+        "type": "enum",
+        "default": "通过降低机位让地平线从关键处下方通过",
+        "label": "净距方向",
+        "choices": [
+          "通过降低机位让地平线从关键处下方通过",
+          "通过升高机位让地平线从关键处上方通过"
+        ]
+      }
+    },
+    "template": "保持{keep}在原画面区域，随升降微调取景，{side}；{edge}与该轮廓关键段保持至少画面高 {gap}% 的竖向净距，背景连续性不靠抹除解决。",
+    "checks": [
+      "关键小轮廓不粘在远处横线之上。",
+      "若横线被主体遮挡，左右露出的两段能接回同一地平线。"
+    ]
+  },
+  {
+    "id": "atl-23-dbc28b3b5012",
+    "name": "相向动势的共用缓冲区",
+    "category": "23",
+    "target": "composition",
+    "params": {
+      "left": {
+        "type": "string",
+        "default": "从左侧迈步的女孩",
+        "label": "进入左端的行动体"
+      },
+      "right": {
+        "type": "string",
+        "default": "从右边抬手的人",
+        "label": "进入右端的行动体"
+      },
+      "width": {
+        "type": "integer",
+        "default": 27,
+        "min": 12,
+        "max": 55,
+        "label": "共享空间占画面宽",
+        "unit": "%"
+      },
+      "offset": {
+        "type": "enum",
+        "default": "缓冲区略靠左",
+        "label": "公共空区偏移",
+        "choices": [
+          "缓冲区略靠左",
+          "缓冲区略靠右",
+          "缓冲区居中"
+        ]
+      },
+      "meeting": {
+        "type": "string",
+        "default": "中间地面的一道斑驳砖缝",
+        "label": "双方下一步可能交汇处"
+      }
+    },
+    "template": "让{left}和{right}的视线、步向或手势共同指向{meeting}；两者之间只留一段宽约 {width}% 的共享动作空间，{offset}，双方的动势不各自丢向不同画边。",
+    "checks": [
+      "两条行动指向都能汇到同一空区；空区不是无意义的孤岛。",
+      "双方下一步尚未抢入对方脸、手或轮廓的识别区。"
+    ]
+  },
+  {
+    "id": "atl-23-805cfd83f42f",
+    "name": "正面受光时压住背景抢亮点",
+    "category": "23",
+    "target": "light",
+    "params": {
+      "subject": {
+        "type": "string",
+        "default": "面向柔光窗的陶罐",
+        "label": "需保持曝光的主体"
+      },
+      "hotspot": {
+        "type": "string",
+        "default": "后方反射在玻璃的白块",
+        "label": "需压制的背景亮点"
+      },
+      "reduce_ev": {
+        "type": "number",
+        "default": 1.1,
+        "min": 0.3,
+        "max": 3,
+        "label": "背景曝光相对压低",
+        "unit": "EV"
+      },
+      "approach": {
+        "type": "enum",
+        "default": "用挡板仅削减背景回光",
+        "label": "局部压亮方式",
+        "choices": [
+          "用挡板仅削减背景回光",
+          "改反光物角度让镜面高光避开镜头",
+          "让背景往阴影层后移"
+        ]
+      }
+    },
+    "template": "锁定{subject}的正面光形和正常曝光，针对{hotspot}{approach}，将该抢眼亮点压低约 {reduce_ev} EV；不要把主体的正面光一并压暗。",
+    "checks": [
+      "主体重新成为第一注目处，不必过曝正面抢回注意。",
+      "压制只作用于背景热点，背景仍留结构而非成一整块黑。"
+    ]
+  },
+  {
+    "id": "atl-23-40ce3a5a457c",
+    "name": "主次识别的边缘反差预算",
+    "category": "23",
+    "target": "focus",
+    "params": {
+      "primary": {
+        "type": "string",
+        "default": "正在合上的金属扣边缘",
+        "label": "一级细节区"
+      },
+      "secondary": {
+        "type": "string",
+        "default": "扣旁扶住物件的指节",
+        "label": "二级关系区"
+      },
+      "background": {
+        "type": "string",
+        "default": "字幕不可读的远层公告外框",
+        "label": "三级结构区"
+      },
+      "contrast": {
+        "type": "enum",
+        "default": "一级硬、二级中等、三级柔",
+        "label": "三级局部反差配额",
+        "choices": [
+          "一级硬、二级中等、三级柔",
+          "一级锐、二级软锐混合、三级只剩低频结构",
+          "一级高微反差、二级读得出外形、三级低对比"
+        ]
+      }
+    },
+    "template": "在{primary}、{secondary}、{background}之间按{contrast}分配局部边缘反差；这不是固定模糊滤镜，近同一焦面也只强化需要先读的边。",
+    "checks": [
+      "不靠亮斑或锐化颗粒把第三级重新抢回来。",
+      "次级仍可辨原因与动作，不能弱成无法理解的色团。"
+    ]
+  },
+  {
+    "id": "atl-23-8939d38db69b",
+    "name": "横移视点拆开前后关键叠遮",
+    "category": "23",
+    "target": "occlusion",
+    "params": {
+      "occluder": {
+        "type": "string",
+        "default": "距离镜头较近的栏柱",
+        "label": "近层遮挡者"
+      },
+      "hidden": {
+        "type": "string",
+        "default": "更后方两人交接握把的手",
+        "label": "要露出的关键关系"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "向左小步平移，镜头方向尽量不变",
+        "label": "机身横移方式",
+        "choices": [
+          "向左小步平移，镜头方向尽量不变",
+          "向右小步平移，镜头方向尽量不变"
+        ]
+      },
+      "distance": {
+        "type": "number",
+        "default": 0.45,
+        "min": 0.1,
+        "max": 2.5,
+        "label": "横移试探距离",
+        "unit": "米"
+      },
+      "gap": {
+        "type": "number",
+        "default": 2,
+        "min": 0.5,
+        "max": 8,
+        "label": "最终净缝占画面短边",
+        "unit": "%"
+      }
+    },
+    "template": "相机{direction}，以 {distance} 米为起点，利用{occluder}和{hidden}到镜头的距离差错开两组投影；最后留画面短边至少 {gap}% 的净缝。",
+    "checks": [
+      "不要用原地摇镜头冒充视差位移。",
+      "换位后必须看清关键动作，不只是露出一个无关物边。"
+    ]
+  },
+  {
+    "id": "atl-23-53d502a2f9cf",
+    "name": "升降视位分开多主体落脚点",
+    "category": "23",
+    "target": "camera.angle",
+    "params": {
+      "points": {
+        "type": "string",
+        "default": "并行人的鞋底与行李落地角",
+        "label": "需分辨的接触点"
+      },
+      "ground": {
+        "type": "string",
+        "default": "浅灰地砖的相邻两条缝线",
+        "label": "地面间距参照"
+      },
+      "travel": {
+        "type": "number",
+        "default": 0.4,
+        "min": 0.1,
+        "max": 1.4,
+        "label": "改变视位高度参考量",
+        "unit": "米"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "小幅升高，略微下俯以保持原景别",
+        "label": "调高方式",
+        "choices": [
+          "小幅升高，略微下俯以保持原景别",
+          "从过高起点小幅降低，保留接触点之间的错位"
+        ]
+      }
+    },
+    "template": "面对{points}，以原机位为参照{direction}，升降量从 {travel} 米试起。让每个接触点落到{ground}能读出的不同地面位置，主体重心和道具所属仍清楚。",
+    "checks": [
+      "落脚或落地关系通过遮挡和接触阴影可辨。",
+      "既不把重叠的脚点挤成同一处，也不为交代脚点而遮没上身动作。"
+    ]
+  }
+]
