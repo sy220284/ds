@@ -37,12 +37,13 @@ _SUBJECT_ATTRS = {
     "action": "动作",
     "expression": "神态",
     **FACE_MOTION_AXES,
+    "physiology": "即时生理状态",
     "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -123,6 +124,7 @@ _PROSE_KEYS = {
 _SUBJECT_PROMPT_LABELS = {
     **APPEARANCE_AXES,
     **FACE_MOTION_AXES,
+    "physiology": "即时生理状态",
     **BODY_MOTION_AXES,
     **WARDROBE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
@@ -153,6 +155,8 @@ def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
     from .coherence import coherence_schema
     from .production import production_schema
+
+    from .physiology import physiology_schema
 
     return {
         "schema_version": 1,
@@ -203,6 +207,7 @@ def scene_schema() -> dict[str, Any]:
         "single_subject_alias_pattern": rf"^{_ALIAS_RE.pattern}$",
         "subject_attributes": dict(_SUBJECT_ATTRS),
         "optional_subject_attributes": list(_OPTIONAL_SUBJECT_ATTRS),
+        "physiology": physiology_schema(),
         "special_value_types": {
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive JSON number in mm",
@@ -360,12 +365,18 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         except ValueError as error:
             issues.append(_issue("INVALID_VALUE", path, str(error)))
             return None
-        if not _meaningful(value):
-            issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
-            return None
         subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
         if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
             issues.append(_issue("FACE_INVALID_VALUE", path, problem))
+            return None
+        if subject_path and path.endswith(".physiology"):
+            from .physiology import physiology_value_problem
+
+            if problem := physiology_value_problem(value):
+                issues.append(_issue("PHYSIOLOGY_INVALID_VALUE", path, problem))
+                return None
+        if not _meaningful(value):
+            issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
             return None
         if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
             issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
@@ -806,6 +817,10 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         ) is not None:
             phrases, other = facial
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
+            from .physiology import format_physiology
+
+            text = format_physiology(value)
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
             text = format_garment_palette(value, fields)
         elif path == "layout":

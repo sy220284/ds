@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
+import re
 from typing import Any
 
 from .workflow import ACTIVE, WorkflowError, _check_goal, _scene_fields, revise_scene
 
 __all__ = ["start_round"]
+
+_PHYSIOLOGY = re.compile(r"(?:subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.physiology")
+
+
+def _declared_physiology(fields: Mapping) -> set[str]:
+    # Use the same declaration rules as SceneSpec, not a prefix heuristic:
+    # an unknown subjects.<id>.invented_key cannot register a new person.
+    from .compiler import _ALIAS_RE, _SUBJECT_RE
+
+    result = {f"subjects.{match[1]}.physiology" for path in fields
+              if (match := _SUBJECT_RE.fullmatch(path))}
+    if any(_ALIAS_RE.fullmatch(path) for path in fields):
+        result.add("character.physiology")
+    return result
 
 
 def start_round(
@@ -17,10 +33,11 @@ def start_round(
     """Fork a single prompt. Do not alter the original scene or global state.
 
     Visual values and current reference declarations can be reused. Field
-    locks, cast policies and old series/shot directives do not propagate.
+    locks, cast policies, old series/shot directives and physiology do not propagate.
+    Physiology may be explicitly re-authored for a declared subject.
     A continuing shot or series should use the original revise/series route.
     """
-    _scene_fields(scene)
+    original_fields = _scene_fields(scene)
     _check_goal(goal)
     if type(lock) not in (tuple, list) or any(type(path) is not str or not path for path in lock):
         raise WorkflowError("round_invalid_locks", "本轮锁定需要明确的字段路径列表。", "lock")
@@ -29,8 +46,13 @@ def start_round(
     result = deepcopy(scene)
     result["goal"] = goal
     fields = result["fields"]
-    for record in fields.values():
-        record.pop("locked", None)
+    for path, record in list(fields.items()):
+        if _PHYSIOLOGY.fullmatch(path):
+            # A physical cue belongs to that past instant, including its prior
+            # unknown/not-applicable state, source and any old one-frame lock.
+            fields.pop(path)
+        else:
+            record.pop("locked", None)
     # The previous continuity clause can refer to prior lock budgets or
     # ask to remain the same in natural language. Neither belongs to a
     # new, explicitly independent prompt.
@@ -64,11 +86,23 @@ def start_round(
         if not production:
             result.pop("production")
 
+    physiology_changes = (
+        {path for path in changes if type(path) is str and _PHYSIOLOGY.fullmatch(path)}
+        if isinstance(changes, Mapping) else set()
+    )
+    physiology_locks = {path for path in lock if _PHYSIOLOGY.fullmatch(path)}
+    allowed_physiology = _declared_physiology(original_fields) if physiology_changes or physiology_locks else set()
     if changes is not None:
+        # Prepare only this one optional leaf; all normal revise validations
+        # still run, including unknown/deep paths and invalid values.
+        for path in sorted(physiology_changes & allowed_physiology):
+            fields[path] = {"status": "unknown", "value": None}
         result = revise_scene(result, changes)
         fields = result["fields"]
     for path in lock:
         if path not in fields:
+            if path in allowed_physiology:
+                raise WorkflowError("round_lock_requires_value", "先给本轮生理表现明确的值，再锁定。", path)
             raise WorkflowError("round_unknown_lock", "只能锁定这次规格中的已有字段。", path)
         record = fields[path]
         if record.get("status") not in ACTIVE:

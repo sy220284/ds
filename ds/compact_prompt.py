@@ -331,6 +331,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         smile = f"笑容：{parts['smile']}" if "smile" in parts else None
         emit(f"神情 {identity}", parts.get("expression"), smile,
              *_blocking_text(scene, identity, "expression"))
+        emit(f"即时生理状态 {identity}", parts.get("physiology"))
 
     readable_labels = {"light":"光线", "palette":"配色", "material":"材质", "texture":"纹理",
                        "style":"风格与媒介", "aesthetics":"审美目标"}
