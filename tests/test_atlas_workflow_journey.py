@@ -48,3 +48,19 @@ class AtlasWorkflowJourneyTests(unittest.TestCase):
             self.assertFalse(any(row.get("locked") for row in next_scene["fields"].values()))
             failure = self.call("frame-review", "-", "--observed", str(observed), scene=next_scene, expected=2)
             self.assertEqual(failure["error"]["code"], "FRAME_REVIEW_STALE_PLAN")
+
+    def test_one_frame_geometry_and_light_require_visible_manual_evidence(self):
+        from test_static_light_paths import fields as light_fields, shaft
+        self.scene["fields"].update(light_fields(shaft()))
+        self.scene["fields"]["layout"]["value"]["controls"]["geometry"] = [
+            {"id": "rail", "kind": "parallel_lines", "box": [.05, .12, .9, .78], "count": 3}
+        ]
+        self.assertTrue(self.call("validate", "-", "--strict")["ok"])
+        output = self.call("compile", "-", "--prompt-style", "compact")["prompt"]
+        self.assertIn("平行斜线簇", output)
+        self.assertIn("体积光束", output)
+        review = self.call("frame-review", "-")
+        rows = {row["id"]: row for row in review["requirements"]}
+        self.assertEqual(rows["layout.geometry:rail"]["expected"]["count"], 3)
+        self.assertEqual(rows["scene.light_interaction:0"]["expected"]["source_light"], "sun")
+        self.assertFalse(review["media_read"])

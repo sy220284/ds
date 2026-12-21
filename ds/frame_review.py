@@ -152,6 +152,23 @@ def frame_review_plan(scene: Any) -> dict[str, Any]:
             f"{anchors[a]['label']}与{anchors[b]['label']}的轮廓留距",
             {**clearance, "a": a, "b": b}, lp + ".controls.outline_clearance")
 
+    layout_controls = _obj(layout_report.get("controls"))
+    for name, label in (("geometry", "构图骨架"), ("grouping", "视觉分组")):
+        for row in _arr(layout_controls.get(name)):
+            add(_id("layout." + name, row["id"]), name, f"{label}：{row['id']}",
+                row, f"{lp}.controls.{name}")
+
+    scene_controls = _obj(_active_value(fields, "scene").get("controls"))
+    for index, light_route in enumerate(_arr(scene_controls.get("light_interactions"))):
+        add(_id("scene.light_interaction", str(index)), "light_interaction",
+            f"{light_route['receiver']}的可见光效", light_route,
+            f"fields.scene.value.controls.light_interactions.{index}")
+    for index, story in enumerate(_arr(scene_controls.get("story_relations"))):
+        label = anchors[story["cue_anchor"]]["label"]
+        add(_id("scene.story_relation", str(index)), "story_relation",
+            f"{label}及人物的当下反应", story,
+            f"fields.scene.value.controls.story_relations.{index}")
+
     for path in sorted(fields):
         match = _LOCAL_VISIBILITY.fullmatch(path)
         if path not in _GLOBAL_VISIBILITY and match is None:
