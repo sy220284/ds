@@ -26,6 +26,29 @@ def _declared_physiology(fields: Mapping) -> set[str]:
     return result
 
 
+def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping) -> None:
+    """Remove only the old cast hair cue explicitly replaced in this round."""
+    from .compiler import _SUBJECT_RE
+    from .identity_contract import _appearance_key
+
+    production = scene.get("production")
+    cast = production.get("cast") if type(production) is dict else None
+    if type(cast) is not dict:
+        return
+    for path in changes:
+        match = _SUBJECT_RE.fullmatch(path)
+        actor = "main" if path == "character.hair" else match[1] if match and match[2] == "hair" else None
+        record = cast.get(actor)
+        if type(record) is not dict or "hair" not in record:
+            continue
+        old = _appearance_key(previous[path].get("value"))
+        current = _appearance_key(scene["fields"][path]["value"])
+        if current != old and current != _appearance_key(record["hair"]):
+            # Keep the identity record and its other axes exactly as authored.
+            # Do not copy arbitrary SceneSpec prose into identity metadata.
+            record.pop("hair")
+
+
 def start_round(
     scene: dict[str, Any], goal: str, *, changes: dict[str, Any] | None = None,
     lock: tuple[str, ...] | list[str] = (),
@@ -34,7 +57,8 @@ def start_round(
 
     Visual values and current reference declarations can be reused. Field
     locks, cast policies, old series/shot directives and physiology do not propagate.
-    Physiology may be explicitly re-authored for a declared subject.
+    Physiology may be explicitly re-authored for a declared subject. An
+    explicitly replaced broad hair field supersedes a differing cast hair cue.
     A continuing shot or series should use the original revise/series route.
     """
     original_fields = _scene_fields(scene)
@@ -99,6 +123,7 @@ def start_round(
         for path in sorted(physiology_changes & allowed_physiology):
             fields[path] = {"status": "unknown", "value": None}
         result = revise_scene(result, changes)
+        _drop_superseded_cast_hair(result, original_fields, changes)
         fields = result["fields"]
     for path in lock:
         if path not in fields:
