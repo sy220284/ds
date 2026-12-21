@@ -85,6 +85,7 @@ def _compact_json(node: Any) -> bytes:
 def frame_review_plan(scene: Any) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
     from .compiler import validate_scene
+    from .global_layout_controls import global_layout_report, layout_for_global_prompt
 
     validated = validate_scene(scene, strict=False)
     if not validated["ok"]:
@@ -103,17 +104,19 @@ def frame_review_plan(scene: Any) -> dict[str, Any]:
 
     layout = _active_value(fields, "layout")
     anchors = {item["id"]: item for item in _arr(layout.get("anchors"))}
+    visual_anchors = {item["id"]: item for item in _arr(layout_for_global_prompt(scene).get("anchors"))}
+    layout_report = global_layout_report(scene)
     lp = "fields.layout.value"
     framing = _active_value(fields, "framing")
     for key, kind, desc in (("visible", "visible", "可见"), ("excluded", "excluded", "不入画")):
         for token in _arr(framing.get(key)):
-            pretty = anchors.get(token, {}).get("label", token)
+            pretty = anchors.get(token.removeprefix("anchor:"), {}).get("label", token)
             add(_id("framing." + key, token), kind, f"{pretty}{desc}", {"target": token},
                 "fields.framing.value." + key)
 
     attention = _arr(layout.get("attention"))
     visible = set(_arr(framing.get("visible")))
-    for identity, anchor in anchors.items():
+    for identity, anchor in visual_anchors.items():
         required = anchor.get("keep", True) is True or identity in attention or identity in visible
         expected = {"anchor": identity, "box": anchor["box"], "keep": required}
         expected.update({key: anchor[key] for key in ("subject", "layer") if key in anchor})
@@ -137,6 +140,17 @@ def frame_review_plan(scene: Any) -> dict[str, Any]:
     if attention:
         add("layout.attention", "attention_order", "主要视觉焦点顺序",
             {"anchors": attention, "labels": [anchors[k]["label"] for k in attention]}, lp + ".attention")
+
+    for route in _arr(layout_report.get("gaze")):
+        actor, origin = route["actor"], route["origin"]
+        expected = {key: value for key, value in route.items() if key != "geometry"}
+        add(_id("layout.gaze", actor), "gaze", f"{anchors[origin]['label']}的视线指向约定目标",
+            expected, lp + ".controls.gaze")
+    for clearance in _arr(_obj(layout_report.get("controls")).get("outline_clearance")):
+        a, b = sorted((clearance["a"], clearance["b"]))
+        add(_id("layout.clearance", a, b), "outline_clearance",
+            f"{anchors[a]['label']}与{anchors[b]['label']}的轮廓留距",
+            {**clearance, "a": a, "b": b}, lp + ".controls.outline_clearance")
 
     for path in sorted(fields):
         match = _LOCAL_VISIBILITY.fullmatch(path)
@@ -188,7 +202,7 @@ def frame_review_plan(scene: Any) -> dict[str, Any]:
     substantive = {key: scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
                    if key in scene}
     if "refs" in scene:
-        substantive["refs"] = [{k: v for k, v in row.items() if k not in {"path", "note"}}
+        substantive["refs"] = [{k: v for k, v in row.items() if k != "note"}
                                 for row in scene["refs"]]
     try:
         identity = sha256(_compact_json([_VERSION, substantive, rows])).hexdigest()
