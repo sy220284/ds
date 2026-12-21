@@ -1,5 +1,9 @@
 """Reference edits share the authored single-frame visibility contract."""
 from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from test_frame_review import make_review_scene
@@ -121,16 +125,37 @@ class ReferenceEditIdentityPolicyTests(unittest.TestCase):
         self.assertNotIn('REFERENCE_EDIT_LOCK_CONFLICT', codes(scene))
 
 class ReferenceEditPublicCliTests(unittest.TestCase):
-    def test_coherence_fixed_policy_is_preserved_through_strict_cli_boundary(self):
-        import json
-        from pathlib import Path
-        import subprocess
-        import sys
-        scene = scene_with_edit('field:palette', 'change')
-        scene['coherence'] = {'fixed': {'palette': deepcopy(scene['fields']['palette']['value'])}}
+    def assert_cli_policy(self, scene, *, blocked=False):
         result = subprocess.run([sys.executable, '-B', '-m', 'ds', 'validate', '-', '--strict', '--json'],
                                 input=json.dumps(scene), text=True, capture_output=True,
                                 cwd=Path(__file__).resolve().parents[1])
-        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertEqual(result.returncode, 2 if blocked else 0, result.stdout + result.stderr)
         report = json.loads(result.stdout)
-        self.assertIn('REFERENCE_EDIT_LOCK_CONFLICT', {i['code'] for i in report['issues']})
+        self.assertEqual(blocked, 'REFERENCE_EDIT_LOCK_CONFLICT' in {i['code'] for i in report['issues']})
+
+    def test_coherence_fixed_policy_is_preserved_through_strict_cli_boundary(self):
+        scene = scene_with_edit('field:palette', 'change')
+        scene['coherence'] = {'fixed': {'palette': deepcopy(scene['fields']['palette']['value'])}}
+        self.assert_cli_policy(scene, blocked=True)
+
+    def test_cast_fixed_features_protect_broad_reference_edit(self):
+        for axis, feature, value in (('appearance', 'face', '椭圆脸'),
+                                     ('appearance', 'body', '肩背匀称'),
+                                     ('appearance', 'marks', '鼻梁雀斑'),
+                                     ('hair', 'hair', '深棕长发')):
+            for policy in ('change', 'remove', 'preserve'):
+                with self.subTest(axis=axis, feature=feature, policy=policy):
+                    scene = scene_with_edit(f'field:subjects.a.{axis}', policy)
+                    scene['production']['cast'] = {
+                        'a': {'id': 'person-a', 'revision': 1, feature: value, 'fixed': [feature]}}
+                    self.assert_cli_policy(scene, blocked=policy != 'preserve')
+
+    def test_broad_ref_edit_keeps_cast_approval_and_transient_axes_independent(self):
+        for axis, blocked in (('appearance', True), ('hair', False), ('expression', False), ('physiology', False)):
+            with self.subTest(axis=axis):
+                scene = scene_with_edit(f'field:subjects.a.{axis}', 'change')
+                scene['fields']['subjects.a.physiology'] = {'status': 'specified', 'value': '鼻翼轻张'}
+                scene['production']['cast'] = {
+                    'a': {'id': 'person-a', 'revision': 1, 'face': '椭圆脸', 'hair': '深棕长发',
+                          'approved_changes': ['hair']}}
+                self.assert_cli_policy(scene, blocked=blocked)

@@ -113,6 +113,20 @@ def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple
     return bindings, protected, excluded, necessary
 
 
+def _broad_cast_owner(production: dict, actor: Any, path: str) -> str | None:
+    """A broad reference edit cannot promise to preserve a fixed identity feature."""
+    if not _text(actor):
+        return None
+    axes = {"appearance": ("face", "body", "marks"), "hair": ("hair",)}
+    identity = _map(_map(production.get("cast")).get(actor))
+    fixed = _list(identity.get("fixed"))
+    approved = identity.get("approved_changes")
+    for dimension in axes.get(path.rsplit(".", 1)[-1], ()):
+        if dimension in fixed or (type(approved) is list and dimension in identity and dimension not in approved):
+            return f"production.cast.{actor}.{dimension}"
+    return None
+
+
 def validate_reference_edits(scene: Any) -> list[dict]:
     from .appearance_controls import appearance_lock_owner
 
@@ -179,9 +193,12 @@ def validate_reference_edits(scene: Any) -> list[dict]:
         if old[0] != policy:
             issues.append(_issue("REFERENCE_EDIT_POLICY_CONFLICT",path+".policy","同一明确目标的编辑策略相互冲突。",
                                  related_path=old[1]+".policy"))
-        if kind == "field" and policy != "preserve" and (ident in fixed or _map(known[ident]).get("locked") is True
-                                                          or appearance_lock_owner(scene, ident)):
-            issues.append(_issue("REFERENCE_EDIT_LOCK_CONFLICT",path+".policy","已锁定的字段不能授权更改或移除。"))
+        if kind == "field" and policy != "preserve":
+            identity_owner = appearance_lock_owner(scene, ident) or _broad_cast_owner(p, actor, ident)
+            if ident in fixed or _map(known[ident]).get("locked") is True or identity_owner:
+                related = {"related_path": identity_owner} if identity_owner else {}
+                issues.append(_issue("REFERENCE_EDIT_LOCK_CONFLICT",path+".policy",
+                                     "已锁定的字段不能授权更改或移除。", **related))
         if kind in ("anchor","object"):
             from .global_layout_controls import _token_anchors
 
