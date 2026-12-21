@@ -719,6 +719,196 @@
         "kind": "synthetic",
         "source_id": "curated-body-interaction-v1"
       }
+    },
+    {
+      "id": "body-mech-jar-grip",
+      "name": "旋盖｜建立反向握持",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "左手掌包住{prop_label}的罐身，右手指腹沿盖缘分散接触，拇指与其余手指形成对握。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "jar_open",
+          "production.blocking.actors.{subject}.action_stage.phase": "grip",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "旋盖"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
+    },
+    {
+      "id": "body-mech-jar-twist",
+      "name": "旋盖｜手腕小幅反扭",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "左手稳住{prop_label}罐身，右手扣住盖缘作小幅反向旋转，腕部与前臂衔接平顺，指腹压住盖纹。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "jar_open",
+          "production.blocking.actors.{subject}.action_stage.phase": "twist",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "旋盖"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
+    },
+    {
+      "id": "body-mech-lift-support",
+      "name": "托举｜底部仍有支撑",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "双手从{prop_label}两侧托住底缘，掌根贴住受力面，指腹绕向侧边，底部仍由原支撑面托住。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "prop_lift",
+          "production.blocking.actors.{subject}.action_stage.phase": "supported",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "托举"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
+    },
+    {
+      "id": "body-mech-lift-clear",
+      "name": "托举｜刚离开支撑",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "双掌托在{prop_label}底部两侧，前臂张力略增，物件下缘和原支撑面之间留出窄小缝隙。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "prop_lift",
+          "production.blocking.actors.{subject}.action_stage.phase": "clearance",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "托举"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
+    },
+    {
+      "id": "body-mech-luggage-tension",
+      "name": "行李｜先拉紧提柄",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "右手指节沿{prop_label}提柄弯曲，腕部顺着前臂，提柄已拉紧而底部仍着地。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "luggage_lift",
+          "production.blocking.actors.{subject}.action_stage.phase": "tension",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "行李"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
+    },
+    {
+      "id": "body-mech-luggage-lift",
+      "name": "行李｜离地后的承重",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": {
+        "description": "右手扣住{prop_label}提柄，手臂自然下垂承重，右肩略沉，身体向左侧小幅配重；底部刚离地。"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.blocking.actors.{subject}.action_stage.action": "luggage_lift",
+          "production.blocking.actors.{subject}.action_stage.phase": "clearance",
+          "production.blocking.actors.{subject}.action_stage.target": "object:{prop}"
+        }
+      },
+      "tags": [
+        "肢体动作",
+        "受力瞬间",
+        "行李"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-mechanics-v2"
+      }
     }
   ]
 }

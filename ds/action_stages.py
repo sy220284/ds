@@ -16,6 +16,21 @@ _STAGE_KEYS = {'action', 'phase', 'target'}
 # Each family below models exclusive physical states of the same prop. Never
 # infer these from the goal, an asset's display name, or arbitrary description.
 _PHASE_TEXT = {
+    'jar_open': {
+        'grip': '罐盖仍完整旋合，一只手稳住罐身，另一只手包住盖缘，尚未开始转动',
+        'twist': '罐身由一只手反向稳住，另一只手旋动盖缘，盖仍与螺纹接合，没有同时拿离',
+        'separated': '盖已经离开罐口，罐口与盖之间存在可见间隙，一手持盖、另一手稳住罐身',
+    },
+    'prop_lift': {
+        'supported': '物件底部仍接触原支撑面，双手托住两侧受力点，还没有离面',
+        'clearance': '物件刚离开原支撑面，底缘留出窄小间隙，双手继续托住且前臂承担重量',
+        'held': '物件完全离开原支撑面并被双手持稳，手指贴合受力边缘，肘部靠近身体',
+    },
+    'luggage_lift': {
+        'grounded': '行李底部仍落地，手指已环住提柄，提柄尚未拉紧',
+        'tension': '行李底部仍接触地面，提柄已经拉紧，手腕与提柄受力方向连成一线',
+        'clearance': '行李底部刚离地，手臂沿提柄承受向下的重量，身体向另一侧作小幅配重',
+    },
     'umbrella_close': {
         'collapse': '伞面仍部分张开，伞骨正在向中杆收拢，尚未开始绕束带',
         'fasten_strap': '伞面已合拢，手正把束带绕向伞布，束带尚未扣好',
