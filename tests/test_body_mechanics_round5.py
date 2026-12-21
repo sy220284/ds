@@ -76,18 +76,43 @@ class BodyMechanicsRound5(unittest.TestCase):
         self.assertEqual(set(issue['related_paths']),{
             'production.blocking.actors.a.hands.left', 'production.blocking.actors.a.hands.right'})
         self.assertEqual(scene,before)
-        # One unassigned hand is unknown, not proof of contradiction or contact.
+        # Two-handed actions are impossible if even one hand is explicitly elsewhere.
         hands.pop('left')
+        stage=scene['fields'][gesture_path]['value']['action_stage']
+        for action,phase in (('jar_open','twist'),('prop_lift','clearance')):
+            stage.update(action=action,phase=phase)
+            code,out=run('compile','-','--json',data=json.dumps(scene))
+            self.assertEqual(code,2,out)
+            issue=next(i for i in out['issues'] if i['code']=='ACTION_STAGE_HAND_CONTACT_CONFLICT')
+            self.assertEqual(issue['required_hands'],2)
+            self.assertEqual(issue['related_paths'],['production.blocking.actors.a.hands.right'])
+        # A one-handed luggage lift can still use the unspecified side without binding it.
+        stage.update(action='luggage_lift',phase='clearance')
         code,out=run('compile','-','--json',data=json.dumps(scene))
         self.assertEqual(code,0,out)
         actor_line=next(l for l in out['prompt'].splitlines() if l.startswith('动作与接触 a：'))
         self.assertNotIn('左手接触',actor_line)
         # The cap can have its own ID; no guessed part ownership is necessary.
         hands.update(left='object:jar',right='object:cap')
-        scene['fields'][gesture_path]['value']['action_stage']['phase']='separated'
+        stage.update(action='jar_open',phase='separated',part='object:cap')
         code,out=run('compile','-','--json',data=json.dumps(scene))
         self.assertEqual(code,0,out)
         # Another actor's occupied hands do not constrain this actor.
         blocking['actors']['b']={'hands':{'left':'object:umbrella','right':'object:umbrella'}}
         code,out=run('compile','-','--json',data=json.dumps(scene))
         self.assertEqual(code,0,out)
+
+        # A claimed lid cannot be inferred from its ID or label.
+        stage.pop('part')
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,2,out)
+        stage['part']='object:jar'
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,2,out)
+        self.assertIn('ACTION_STAGE_INVALID_PART',{i['code'] for i in out['issues']})
+        # A frame declaration can supply the same explicit component without duplicate cues.
+        stage.pop('part')
+        blocking['frame_action']={**stage,'subject':'a','part':'object:cap'}
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,0,out)
+        self.assertEqual(out['prompt'].count('盖已经离开罐口'),1)
