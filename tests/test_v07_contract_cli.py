@@ -29,15 +29,23 @@ class ContractCLITests(unittest.TestCase):
         self.assertTrue(rejected.get("issues"), rejected)
         self.assertNotIn("fields", rejected)
 
-    def test_delivery_checks_product_without_breaking_legacy_example(self):
+    def test_delivery_requires_product_identity_on_legacy_scenes(self):
         s = load("03-product")
-        code, old = run("validate", "-", "--strict", "--json", data=json.dumps(s))
-        self.assertEqual(code, 0, old)
+        code, example = run("validate", "-", "--delivery", "--json", data=json.dumps(s))
+        self.assertEqual(code, 0, example)
+
+        # Construct the legacy case explicitly; the first-use example is complete.
+        del s["fields"]["product"]
         s["goal"] = "柔和清冷"
         s["fields"]["scene"]["value"] = "素灰台面"
+        code, old = run("validate", "-", "--strict", "--json", data=json.dumps(s))
+        self.assertEqual(code, 0, old)
         code, report = run("validate", "-", "--delivery", "--json", data=json.dumps(s))
         self.assertEqual(code, 2, report)
-        self.assertTrue(any("product" in str(x.get("path", "")) for x in report["issues"]))
+        self.assertIn(
+            ("DELIVERY_PRODUCT_IDENTITY_REQUIRED", "product"),
+            [(row["code"], row["path"]) for row in report["issues"]],
+        )
         s["fields"]["product"] = {"status": "specified", "value": "无牌墨绿色釉陶杯，短圆把"}
         code, out = run("compile", "-", "--delivery", "--json", data=json.dumps(s))
         self.assertEqual(code, 0, out)
