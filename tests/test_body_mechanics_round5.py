@@ -55,3 +55,39 @@ class BodyMechanicsRound5(unittest.TestCase):
         code,rows=run('assets','list','--tag','受力瞬间','--json')
         self.assertEqual(code,0,rows)
         self.assertEqual(len(rows),6)
+
+    def test_all_explicit_hands_on_other_targets_blocks_impossible_mechanics(self):
+        scene=json.loads((ROOT/'examples/01-portrait.json').read_text())
+        production=scene['production']={'blocking':{'objects':{
+            'jar':{'kind':'prop','label':'旋盖罐'},
+            'umbrella':{'kind':'prop','label':'雨伞'},
+            'cap':{'kind':'prop','label':'可分离的盖'},
+        },'actors':{'a':{'hands':{'left':'object:umbrella','right':'object:umbrella'}}}}}
+        blocking=production['blocking']
+        hands=blocking['actors']['a']['hands']
+        gesture_path='subjects.a.action'
+        scene['fields'][gesture_path]={'status':'specified','value':{'action_stage':{
+            'action':'jar_open','phase':'twist','target':'object:jar'}}}
+        before=deepcopy(scene)
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,2,out)
+        self.assertIsNone(out['prompt'])
+        issue=next(i for i in out['issues'] if i['code']=='ACTION_STAGE_HAND_CONTACT_CONFLICT')
+        self.assertEqual(set(issue['related_paths']),{
+            'production.blocking.actors.a.hands.left', 'production.blocking.actors.a.hands.right'})
+        self.assertEqual(scene,before)
+        # One unassigned hand is unknown, not proof of contradiction or contact.
+        hands.pop('left')
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,0,out)
+        actor_line=next(l for l in out['prompt'].splitlines() if l.startswith('动作与接触 a：'))
+        self.assertNotIn('左手接触',actor_line)
+        # The cap can have its own ID; no guessed part ownership is necessary.
+        hands.update(left='object:jar',right='object:cap')
+        scene['fields'][gesture_path]['value']['action_stage']['phase']='separated'
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,0,out)
+        # Another actor's occupied hands do not constrain this actor.
+        blocking['actors']['b']={'hands':{'left':'object:umbrella','right':'object:umbrella'}}
+        code,out=run('compile','-','--json',data=json.dumps(scene))
+        self.assertEqual(code,0,out)

@@ -10,6 +10,8 @@ _ID = r'[a-z0-9][a-z0-9_-]{0,47}'
 _SUBJECT = re.compile(rf'(?:subjects\.({_ID})|character)\.[a-z_]+')
 _ACTION_FIELD = re.compile(rf'(?:subjects\.({_ID})|character)\.(?:action|pose)')
 _TARGET = re.compile(rf'object:({_ID})')
+_HAND_TARGET = re.compile(rf'(object|subject):({_ID})')
+_HANDS_REQUIRED = {'jar_open', 'prop_lift', 'luggage_lift'}
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
 
@@ -48,6 +50,7 @@ def action_stage_schema() -> dict:
         'target': 'object:<id>，已声明的 blocking 道具或 timeline 道具。',
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
         'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
+        'hand_contacts': '开罐、托举、提行李至少需有一只手接触对应道具。仅当双手明确绑定到了其他目标才判冲突；未填的一侧保持未知。',
     }
 
 
@@ -108,6 +111,9 @@ def validate_action_stages(scene: dict) -> list[dict]:
     props = _props(scene)
     issues: list[dict] = []
     joined = defaultdict(list)
+    hand_checked = set()
+    actors = _mapping(layers.get('actors'))
+    objects = _mapping(layers.get('objects'))
     for path, raw, subject, frame in claims:
         required = _STAGE_KEYS | ({'subject'} if frame else set())
         if not isinstance(raw, dict) or set(raw) != required:
@@ -132,6 +138,29 @@ def validate_action_stages(scene: dict) -> list[dict]:
             issues.append(_issue('ACTION_STAGE_UNKNOWN_TARGET', f'{path}.target', '先声明该动作对应的道具。'))
             continue
         joined[(target, action)].append((path, phase))
+        contact_check = (subject, target, action)
+        if action in _HANDS_REQUIRED and contact_check not in hand_checked:
+            hand_checked.add(contact_check)
+            hands = _mapping(_mapping(actors.get(subject)).get('hands'))
+            elsewhere = []
+            for side in ('left', 'right'):
+                contact = hands.get(side)
+                explicit = _HAND_TARGET.fullmatch(contact) if isinstance(contact, str) else None
+                if not explicit or contact == target:
+                    continue
+                kind, identity = explicit.groups()
+                if (kind == 'subject' and identity in subjects) or (
+                    kind == 'object' and _mapping(objects.get(identity)).get('kind') in ('prop', 'support')
+                ):
+                    elsewhere.append(f'{_BASE}.actors.{subject}.hands.{side}')
+            # Do not guess that a separate object is part of the prop, and do not
+            # demand matching contacts from a side that was not authored.
+            if len(elsewhere) == 2:
+                issues.append(_issue(
+                    'ACTION_STAGE_HAND_CONTACT_CONFLICT', path,
+                    '主体的双手已明确接触其他目标；这一动作瞬间仍需有手接触所声明的道具。',
+                    related_paths=elsewhere, target=target, subject=subject,
+                ))
     for (target, action), rows in sorted(joined.items()):
         distinct_phases = {phase for _, phase in rows}
         if len(distinct_phases) == 1:
