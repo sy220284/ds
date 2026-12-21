@@ -1134,6 +1134,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             selections = _asset_selections(asset_data)
             applied = apply_assets(result["scene"], selections, catalog=load_asset_catalog(ns.asset_catalog))
             checked_brief = {**applied}
+            if "subjects" in prepared:
+                # Preserve an explicit empty roster as well as explicit IDs
+                # when rebuilding readiness after asset application.
+                checked_brief["subjects"] = prepared["subjects"]
             if "prepare" in prepared:
                 checked_brief["prepare"] = prepared["prepare"]
             filled = build_draft(checked_brief, delivery_validator=review)

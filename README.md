@@ -8,8 +8,8 @@
 
 ```sh
 python -m ds --help
-python -m ds validate examples/01-portrait.json --strict --json
-python -m ds compile examples/01-portrait.json
+python -m ds validate examples/00-portrait-single.json --strict --json
+python -m ds compile examples/00-portrait-single.json
 ```
 
 如果本机已装好 setuptools（≥61）及 wheel，可运行 `python -m pip install --no-index --no-deps --no-build-isolation .`，之后用 `ds` 替换 `python -m ds`。直接从源码运行不依赖这些打包工具。
@@ -18,13 +18,15 @@ python -m ds compile examples/01-portrait.json
 
 从短简报起稿可用 `draft BRIEF --json`，明确选择统一画风可用 `directions --json`。看 [人物创作流程](docs/人物创作流程.md) 的三镜示例；`validate --delivery`、`compile --delivery` 和 `audit-series --baseline` 负责出提示词前的交付校验。
 
+普通人像简报省略 `subjects` 时，`draft` 默认只准备一位人物 `a`，其外貌、发型等仍待填写。已有主体、显式名单和角色别名不变；场景和商品简报不默认加人。编译既有规格时按你声明的人数，不替换也不添加人物。
+
 1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
 3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
 
 ```sh
-# 从 stdin 读规格，合法 JSON 输出到 stdout；脚本同时检查退出码。
-cat examples/01-portrait.json | python -m ds compile - --json
+# 从 stdin 读单人规格；接下来的 variants、revise 和 merge 使用明确指定的双人演示数据。
+cat examples/00-portrait-single.json | python -m ds compile - --json
 python -m ds variants examples/01-portrait.json --options examples/04-series-options.json --count 4 --seed 7 --json
 python -m ds revise examples/01-portrait.json --changes examples/05-expression-change.json --json > portrait-revised.json
 python -m ds diff examples/01-portrait.json portrait-revised.json --json
@@ -32,20 +34,20 @@ python -m ds merge examples/01-portrait.json examples/06-light-overlay.json --js
 python -m ds schema --json
 ```
 
-系列示例锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
+系列示例有意选择 [双人交接](examples/01-portrait.json)，锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
 
 ### 规格长什么样
 
-以下是结构片段。可运行的完整样例见 [人像](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。
+以下是结构片段。可运行的完整样例见 [单人人像](examples/00-portrait-single.json)、[双人交接](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。
 
 ```json
 {
   "schema_version": 1,
-  "goal": "突出雨后站台上双人递伞的动作",
+  "goal": "突出窗边一位人物的目光",
   "profile": "portrait",
   "fields": {
     "camera.lens_mm": {"value": 50, "status": "specified"},
-    "composition": {"value": "接伞动作落在斜线交点", "status": "variable"},
+    "composition": {"value": "人物偏右，左侧留出视线空间", "status": "variable"},
     "subjects.a.hair": {"value": "栗色长发低束", "status": "specified", "locked": true}
   }
 }

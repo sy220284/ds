@@ -1,4 +1,4 @@
-"""Scaffold a SceneSpec from explicitly authored brief data, without inference."""
+"""Scaffold a SceneSpec from a brief; only portrait draft may seed one role ID."""
 
 from __future__ import annotations
 
@@ -133,6 +133,8 @@ def build_draft(
         raise DraftError(
             "draft_subject_conflict", "字段只能使用已声明的主体 ID，不能与 character 别名混用。", "subjects",
         )
+    if "subjects" not in brief and not authored_ids and not aliases:
+        declared = schema["draft_subject_defaults"][profile]
     subject_ids = set(declared) | authored_ids
 
     prepare = brief.get("prepare", [])
@@ -157,8 +159,8 @@ def build_draft(
             pending[path] = {"status": "unknown", "value": None}
             scaffolded.add(path)
 
-    # Unknown appearance registers explicitly declared people without inventing
-    # identity data. The compiler then derives their per-profile requirements.
+    # Unknown appearance registers the selected (or default solo) role without
+    # choosing any identity data. The compiler derives its field requirements.
     for name in declared:
         scaffold(f"subjects.{name}.appearance")
     for path in prepare:

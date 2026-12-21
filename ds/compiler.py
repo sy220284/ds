@@ -182,6 +182,9 @@ def scene_schema() -> dict[str, Any]:
             "validates_reference_subjects": True,
         },
         "profiles": list(_PROFILES),
+        # Only `draft` uses this placeholder policy when no subjects are supplied.
+        # A supplied SceneSpec is never rewritten by validation or compilation.
+        "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},
         "field_entry": {
             "keys": list(_ENTRY_KEYS),
             "active_statuses": list(_ACTIVE),
