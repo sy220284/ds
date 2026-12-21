@@ -27,6 +27,11 @@ _MEDIA = {
     "mist": "薄雾", "fog": "雾带", "dry_haze": "干霭", "dust": "悬浮粉尘",
     "smoke": "烟尘", "spray": "悬浮水滴", "water": "水下介质",
 }
+_LIGHT_EFFECTS = {"volumetric_shafts":"体积光束", "thermal_steam":"热气中的凝结水雾", "projected_caustic":"投射焦散"}
+_LIGHT_MEDIA = {**_MEDIA, "condensed_droplets":"凝结小水滴", "glass":"透光玻璃"}
+_LIGHT_RELATION = {"front":"顺光", "side":"侧光", "side_back":"侧逆光", "back":"逆光", "top":"顶光"}
+_DISSIPATION = {"dissipating":"渐稀消散", "steady":"密度基本连续", "collecting":"局部聚拢"}
+_BACKGROUND_TONE = {"dark":"暗背景", "mid":"中明度背景", "light":"亮背景"}
 _STRENGTH = {"subtle": "轻微", "moderate": "中等", "strong": "明显"}
 _DENSITY = {"light": "稀薄", "moderate": "中等密度", "dense": "浓密"}
 _EVENT_PHASES = {
@@ -78,6 +83,19 @@ def _shape(keys: dict, *, repeated: bool = False) -> dict:
 
 _SHAPES = {
     "scene": {
+        "light_interactions": _shape({
+            "effect":_rule("enum",required=True,enum=_LIGHT_EFFECTS),
+            "source_light":_rule("subject_id",required=True),
+            "medium":_rule("enum",required=True,enum=_LIGHT_MEDIA),
+            "medium_region":_rule("string",required=True),
+            "receiver":_rule("string",required=True),
+            "visible_pattern":_rule("string",required=True),
+            "light_relation":_rule("enum",required=True,enum=_LIGHT_RELATION),
+            "density":_rule("enum",enum=_DENSITY),
+            "emitter":_rule("string"),"direction":_rule("enum",enum=_DIRECTION),
+            "density_falloff":_rule("enum",enum=_DISSIPATION),
+            "background":_rule("enum",enum=_BACKGROUND_TONE),
+        }, repeated=True),
         "spatial_guides": _shape({
             "kind":_rule("enum",required=True,enum=_GUIDES),
             "carrier":_rule("string",required=True),"cue":_rule("string",required=True),
@@ -115,11 +133,12 @@ _SHAPES = {
 
 def global_scene_controls_schema() -> dict:
     return {
-        "version":1,"scope":"visible_single_frame","defaults":None,
+        "version":2,"scope":"visible_single_frame","defaults":None,
         "envelope":"fields.<scene|focus|motion>.value.controls",
         "paths":deepcopy(_SHAPES),
         "boundaries":{
             "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
+            "light_interactions":"光源引用同帧 light.lights 的 ID；介质、亮纹及接收面为显式创作意图，不计算光路或从图片验证。热气的可见部分为凝结水滴而非不可见水蒸气。",
             "focus":"投影与镜头观感不替代焦距、感光面、光圈或对焦距离；焦面朝向不是机位朝向。",
             "motion":"分开相机、主体和环境在单帧中的表观痕迹。direction 指画面中的方向，不是机位或对象轨迹。",
             "optics":"明确的非理想投影不使用直线薄透镜估算；倾斜、分区或弯曲焦面只停用普通景深估算。",
@@ -191,6 +210,25 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
             issues.append(_issue("SCENE_CONTROL_INVALID_PROPERTY",f"{path}.{key}","属性值不符合已声明选项"+choice+"。"))
     if issues:
         return issues
+    if name == "light_interactions":
+        effect = row["effect"]
+        if effect == "volumetric_shafts" and row["medium"] not in _MEDIA:
+            issues.append(_issue("SCENE_CONTROL_MEDIUM_SCOPE",path+".medium","体积光束需选择有散射作用的已声明介质。"))
+        if effect == "thermal_steam":
+            if row["medium"] != "condensed_droplets":
+                issues.append(_issue("SCENE_CONTROL_MEDIUM_SCOPE",path+".medium","可见热气使用凝结小水滴。"))
+            for key in ("emitter","direction","density_falloff","background"):
+                if key not in row:
+                    issues.append(_issue("SCENE_CONTROL_REQUIRED_PROPERTY",path+"."+key,"热气须明确来源、表观方向、消散和衬底。"))
+        elif any(key in row for key in ("emitter","density_falloff")):
+            issues.append(_issue("SCENE_CONTROL_EFFECT_SCOPE",path,"热源与消散项仅用于热气。"))
+        if effect == "projected_caustic":
+            if row["medium"] not in {"glass","water"}:
+                issues.append(_issue("SCENE_CONTROL_MEDIUM_SCOPE",path+".medium","投射焦散需选择玻璃或水作为透光介质。"))
+            if "density" in row:
+                issues.append(_issue("SCENE_CONTROL_EFFECT_SCOPE",path+".density","此处的焦散不用空气粒子密度表示。"))
+            if row["receiver"].strip() == row["medium_region"].strip():
+                issues.append(_issue("SCENE_CONTROL_RECEIVER_SCOPE",path+".receiver","投射焦散须明确区别透光介质与接收亮纹的表面。"))
     if name == "projection" and "squeeze" in row and row["model"] != "anamorphic":
         issues.append(_issue("SCENE_CONTROL_SQUEEZE_SCOPE",path+".squeeze","只有变形宽银幕投影可声明压缩倍率。"))
     if name == "focal_plane":
@@ -206,6 +244,8 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
 
 def _scope(name: str, row: dict) -> tuple[str, ...] | None:
     match name:
+        case "light_interactions":
+            return row["effect"], row["source_light"], row["medium_region"].strip(), row["receiver"].strip()
         case "atmospheric_media":
             return row["medium"],row["region"].strip()
         case "subject_motion":
@@ -266,13 +306,36 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     if type(fields) is not dict:
         return []
     ids = _declared(fields) if subject_ids is None else set(subject_ids)
-    return [issue for path in _SHAPES
-            if type(value := _field_value(fields,path)) is dict and "controls" in value
-            for issue in _control_issues(path,value["controls"],ids)]
+    issues = [issue for path in _SHAPES
+              if type(value := _field_value(fields,path)) is dict and "controls" in value
+              for issue in _control_issues(path,value["controls"],ids)]
+    scene = _field_value(fields,"scene")
+    controls = scene.get("controls") if type(scene) is dict else None
+    rows = controls.get("light_interactions") if type(controls) is dict else None
+    light = _field_value(fields,"light")
+    lights = light.get("lights") if type(light) is dict else None
+    light_ids = {row.get("id") for row in lights if type(row) is dict and type(row.get("id")) is str} if type(lights) is list else set()
+    if type(rows) is list:
+        for index,row in enumerate(rows):
+            if type(row) is dict and type(row.get("source_light")) is str and row["source_light"] not in light_ids:
+                issues.append(_issue("SCENE_CONTROL_UNKNOWN_LIGHT",f"fields.scene.value.controls.light_interactions.{index}.source_light",
+                                     "光路须引用同帧已声明的光源 ID。"))
+    return issues
 
 
 def _scene_lines(controls: dict) -> list[str]:
     lines = []
+    for row in controls.get("light_interactions",[]):
+        parts = [f"{_LIGHT_EFFECTS[row['effect']]}：光源 {row['source_light']}（{_LIGHT_RELATION[row['light_relation']]}）",
+                 f"穿过{row['medium_region']}的{_LIGHT_MEDIA[row['medium']]}",
+                 f"接收区域：{row['receiver']}",f"可见形态：{row['visible_pattern']}"]
+        for key,label,choices in (("density","介质密度",_DENSITY),("direction","画面方向",_DIRECTION),
+                                  ("density_falloff","密度变化",_DISSIPATION),("background","衬底",_BACKGROUND_TONE)):
+            if key in row:
+                parts.append(label+"："+choices[row[key]])
+        if "emitter" in row:
+            parts.append("热气来源："+row["emitter"])
+        lines.append("；".join(parts))
     for row in controls.get("spatial_guides",[]):
         lines.append(f"空间导向（{_GUIDES[row['kind']]}｜{row['carrier']}）：{row['cue']}")
     for row in controls.get("atmospheric_media",[]):
