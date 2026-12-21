@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "goal": "清早走进海边植物温室，读出通道纵深和潮湿玻璃的通透感。",
+  "profile": "scene",
+  "fields": {
+    "scene": {
+      "value": "虚构的海边植物温室，石通道延伸到尽头玻璃窗，无人无字",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "通道线条汇向偏右的玻璃窗，左前景有局部叶片作遮挡",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "横幅全景，玻璃顶与石通道都进画面",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "16:9",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "沙黄、橄榄绿与淡灰蓝，绿叶暗部留青",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然建筑摄影，保留窗框线条与自然色偏",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "透明、安静，前中后层次明确",
+      "status": "specified"
+    },
+    "light": {
+      "value": "晨光从偏右后方透过雾玻璃，前景用环境反射补亮",
+      "status": "specified"
+    },
+    "material": {
+      "value": "有水汽的玻璃、粗糙石板、轻锈金属框",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "玻璃细水点、石板浅凹凸、宽叶局部反光",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 28,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "沿通道偏左的眼平高度，保持立柱垂直",
+      "status": "specified"
+    }
+  }
+}

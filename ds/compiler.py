@@ -1,0 +1,552 @@
+"""Validate and compile a local SceneSpec without guessing omitted details."""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from typing import Any
+
+__all__ = ["compile_scene", "scene_schema", "validate_scene"]
+
+_ACTIVE = ("specified", "inherited", "variable")
+_STATUSES = (*_ACTIVE, "unknown", "not_applicable")
+_PROFILES = ("portrait", "scene", "product")
+_REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
+_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs")
+_REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other")
+_ENTRY_KEYS = ("value", "status", "source", "locked")
+
+# Insertion order is the presentation order, not a dependency on input order.
+_SUBJECT_ATTRS = {
+    "appearance": "外貌",
+    "hair": "发型",
+    "clothing": "服装",
+    "pose": "动作与重心",
+    "expression": "神态",
+    "gaze": "视线",
+    "interaction": "交互动作",
+}
+_EARLY = {
+    "product": "物品",
+    "scene": "场景",
+}
+_DIMENSIONS = {
+    "interaction": "主体关系",
+    "continuity": "连续性",
+    "composition": "构图与动线",
+    "framing": "景别与裁切",
+    "aspect_ratio": "画幅",
+    "camera.angle": "机位角度",
+    "camera.lens_mm": "焦距",
+    "camera.distance": "拍摄距离",
+    "camera.aperture": "光圈",
+    "depth": "空间层次",
+    "occlusion": "遮挡关系",
+    "focus": "对焦与景深",
+    "motion": "快门与动感",
+    "light": "光线",
+    "palette": "配色",
+    "material": "材质",
+    "texture": "表面质感",
+    "style": "表现风格",
+    "aesthetics": "审美目标",
+    "post": "合成与后期",
+    "negative": "排除项",
+}
+_BASE_REQUIRED = {
+    "scene": False,
+    "composition": False,
+    "framing": False,
+    "aspect_ratio": False,
+    "palette": False,
+    "style": False,
+    "light": False,
+    "aesthetics": True,
+    "material": True,
+    "texture": True,
+    "camera.lens_mm": True,
+    "camera.angle": True,
+}
+_COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
+_SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
+_SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")
+_ALIAS_RE = re.compile(rf"character\.({'|'.join(_SUBJECT_ATTRS)})")
+_ASPECT_RE = re.compile(r"[1-9][0-9]{0,5}:[1-9][0-9]{0,5}")
+_KEY_LABELS = {
+    "description": "画面描述",
+    "direction": "方向",
+    "quality": "光质",
+    "participants": "主体",
+    "intensity": "强度",
+    "position": "位置",
+    "foreground": "前景",
+    "midground": "中景",
+    "background": "背景",
+    "visible": "需入画",
+    "excluded": "需出画",
+    "locked_fields": "固定字段",
+    "varied_fields": "变化字段",
+}
+
+
+def scene_schema() -> dict[str, Any]:
+    """Return the SceneSpec v1 machine-readable contract used by the CLI."""
+    return {
+        "schema_version": 1,
+        "top_level_keys": list(_TOP_KEYS),
+        "required_top_level_keys": list(_REQUIRED_TOP_KEYS),
+        "refs": {
+            "type": "array",
+            "required_record_keys": ["id", "role"],
+            "optional_record_keys": ["subject", "path", "note"],
+            "roles": list(_REF_ROLES),
+            "id_unique": True,
+            "prompt": False,
+            "dereferenced": False,
+        },
+        "profiles": list(_PROFILES),
+        "field_entry": {
+            "keys": list(_ENTRY_KEYS),
+            "active_statuses": list(_ACTIVE),
+            "inactive_statuses": ["unknown", "not_applicable"],
+            "lockable_statuses": ["specified", "inherited"],
+            "renderable_value": "nonempty UTF-8 JSON value",
+        },
+        "dimensions": dict(_COMMON_PATHS),
+        "required": {
+            "all_profiles": {
+                "with_value": sorted(path for path, na in _BASE_REQUIRED.items() if not na),
+                "or_not_applicable": sorted(path for path, na in _BASE_REQUIRED.items() if na),
+            },
+            "product_with_value": ["material", "texture"],
+            "portrait_min_subjects": 1,
+            "each_declared_subject_with_value": ["appearance"],
+            "each_declared_subject_or_not_applicable": [
+                "hair", "clothing", "pose", "expression", "gaze",
+            ],
+            "multiple_subjects": "interaction or an interaction entry for each subject",
+        },
+        "subject_path_pattern": rf"^{_SUBJECT_RE.pattern}$",
+        "single_subject_alias_pattern": rf"^{_ALIAS_RE.pattern}$",
+        "subject_attributes": dict(_SUBJECT_ATTRS),
+        "special_value_types": {
+            "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
+            "camera.lens_mm": "positive JSON number in mm",
+            "camera.aperture": "positive JSON f-number",
+        },
+        "structured_rules": {
+            "interaction.participants": "array of distinct, declared subject IDs; accompany with visible action",
+            "framing": "visible and excluded identifiers must not intersect",
+            "continuity": (
+                "locked_fields must reference entries with locked=true; varied_fields must reference "
+                "unlocked variable entries; the two sets cannot overlap"
+            ),
+        },
+    }
+
+
+def _issue(code: str, path: str, message: str, *, severity: str = "error") -> dict[str, str]:
+    return {"severity": severity, "code": code, "path": path, "message": message}
+
+
+def _is_text(value: Any) -> bool:
+    if type(value) is not str:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _sorted_keys(value: dict) -> list[str]:
+    return sorted(key for key in value if _is_text(key))
+
+
+def _clone_json(value: Any, depth: int = 0) -> Any:
+    """Validate structured input and copy without retaining references."""
+    if depth > 32:
+        raise ValueError("值嵌套超过 32 层，或存在循环引用。")
+    if value is None or type(value) is bool:
+        return value
+    if _is_text(value):
+        return value
+    if type(value) is int and value.bit_length() <= 4096:
+        return value
+    if type(value) is float and math.isfinite(value):
+        return value
+    if type(value) is list:
+        return [_clone_json(item, depth + 1) for item in value]
+    if type(value) is dict:
+        keys = _sorted_keys(value)
+        if len(keys) != len(value):
+            raise ValueError("对象键须为有效的 UTF-8 字符串。")
+        return {key: _clone_json(value[key], depth + 1) for key in keys}
+    raise ValueError("值须为有限数字或其他有效的 UTF-8 JSON 数据。")
+
+
+def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | None:
+    if type(raw) is not list:
+        issues.append(_issue("INVALID_REFS", "refs", "refs 须为引用记录数组。"))
+        return None
+    try:
+        refs = _clone_json(raw)
+    except ValueError as error:
+        issues.append(_issue("INVALID_REFS", "refs", str(error)))
+        return None
+
+    seen: set[str] = set()
+    for index, record in enumerate(refs):
+        path = f"refs[{index}]"
+        if type(record) is not dict:
+            issues.append(_issue("INVALID_REFS", path, "引用须为含 id、role 的对象。"))
+            continue
+        identity = record.get("id")
+        role = record.get("role")
+        if not _is_text(identity) or not identity or identity.strip() != identity:
+            issues.append(_issue("INVALID_REFS", path, "引用 id 须为非空字符串，且首尾无空格。"))
+        elif identity in seen:
+            issues.append(_issue("INVALID_REFS", path, "引用 id 不得重复。"))
+        else:
+            seen.add(identity)
+        if type(role) is not str or role not in _REF_ROLES:
+            issues.append(_issue("INVALID_REFS", path, f"引用 role 须为 {', '.join(_REF_ROLES)}。"))
+        if any(key not in ("id", "role", "subject", "path", "note") for key in record):
+            issues.append(_issue("INVALID_REFS", path, "引用只支持 id、role、subject、path、note。"))
+        for key in ("subject", "path", "note"):
+            if key in record and not _is_text(record[key]):
+                issues.append(_issue("INVALID_REFS", path, f"引用的 {key} 须为 UTF-8 字符串。"))
+    return refs
+
+
+def _meaningful(value: Any) -> bool:
+    if type(value) is str:
+        return bool(value.strip())
+    if type(value) is list:
+        return any(_meaningful(item) for item in value)
+    if type(value) is dict:
+        return any(_meaningful(item) for item in value.values())
+    return value is not None
+
+
+def _active(entry: dict[str, Any] | None) -> bool:
+    return entry is not None and entry["status"] in _ACTIVE
+
+
+def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | None:
+    if type(raw) is not dict:
+        issues.append(_issue("INVALID_FIELD", path, "字段须为含 status 和 value 的对象。"))
+        return None
+
+    keys = _sorted_keys(raw)
+    if len(keys) != len(raw) or any(key not in _ENTRY_KEYS for key in keys):
+        issues.append(_issue("INVALID_FIELD", path, "字段只支持 value、status、source、locked。"))
+        return None
+    status = raw.get("status")
+    if type(status) is not str or status not in _STATUSES:
+        issues.append(_issue("INVALID_STATUS", path, f"status 须为 {', '.join(_STATUSES)}。"))
+        return None
+    if "source" in raw and (not _is_text(raw["source"]) or not raw["source"].strip()):
+        issues.append(_issue("INVALID_SOURCE", path, "source 须为非空 UTF-8 字符串。"))
+        return None
+    if "locked" in raw and type(raw["locked"]) is not bool:
+        issues.append(_issue("INVALID_LOCK", path, "locked 须为布尔值。"))
+        return None
+    if raw.get("locked") and status not in ("specified", "inherited"):
+        issues.append(_issue("LOCK_CONFLICT", path, "仅有具体值的指定或继承字段可以锁定。"))
+        return None
+
+    value = raw.get("value")
+    if status not in _ACTIVE:
+        if value is not None:
+            issues.append(_issue("STATUS_VALUE_CONFLICT", path, "未决定或不适用状态不得携带画面值。"))
+            return None
+    else:
+        try:
+            value = _clone_json(value)
+        except ValueError as error:
+            issues.append(_issue("INVALID_VALUE", path, str(error)))
+            return None
+        if not _meaningful(value):
+            issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
+            return None
+        if path in ("camera.lens_mm", "camera.aperture"):
+            if type(value) not in (int, float) or value <= 0:
+                issues.append(_issue("INVALID_VALUE", path, "焦距、光圈数值须为正数。"))
+                return None
+        if path == "aspect_ratio" and (type(value) is not str or not _ASPECT_RE.fullmatch(value)):
+            issues.append(_issue("INVALID_ASPECT_RATIO", path, "填两个正整数，以冒号分隔，例如 3:2。"))
+            return None
+
+    entry = {"value": value, "status": status}
+    for key in ("source", "locked"):
+        if key in raw:
+            entry[key] = raw[key]
+    return entry
+
+
+def _known_path(path: str) -> bool:
+    return path in _COMMON_PATHS or bool(_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path))
+
+
+def _identifiers(value: Any, key: str, path: str, issues: list[dict[str, str]]) -> set[str]:
+    if type(value) is not list or any(type(item) is not str or not item.strip() for item in value):
+        issues.append(_issue("INVALID_RELATION", path, f"{key} 须为非空标识组成的数组。"))
+        return set()
+    if len(set(value)) != len(value):
+        issues.append(_issue("INVALID_RELATION", path, f"{key} 不得重复。"))
+    return set(value)
+
+
+def _check_relations(fields: dict, subject_ids: set[str], issues: list[dict[str, str]]) -> None:
+    common = fields.get("interaction")
+    common_na = common is not None and common["status"] == "not_applicable"
+    for path, entry in fields.items():
+        if not _active(entry):
+            continue
+        subject = _SUBJECT_RE.fullmatch(path)
+        alias = _ALIAS_RE.fullmatch(path)
+        local_interaction = (
+            (subject and subject[2] == "interaction") or (alias and alias[1] == "interaction")
+        )
+        if common_na and local_interaction:
+            issues.append(_issue("INTERACTION_CONFLICT", path, "全局交互标为不适用，但主体写有交互。"))
+        value = entry["value"]
+        if type(value) is not dict:
+            continue
+
+        if (path == "interaction" or local_interaction) and "participants" in value:
+            named = _identifiers(value["participants"], "participants", path, issues)
+            if not any(_meaningful(item) for key, item in value.items() if key != "participants"):
+                issues.append(_issue("MISSING_VISIBLE_RELATION", path, "列出主体时，也要说明可见的动作或关系。"))
+            unknown = sorted(named - subject_ids)
+            if unknown:
+                issues.append(_issue("UNDECLARED_SUBJECT", path, f"交互引用了未声明的主体：{', '.join(unknown)}。"))
+            elif path == "interaction" and len(named) < 2:
+                issues.append(_issue("INVALID_RELATION", path, "全局交互的 participants 至少列两个主体。"))
+            elif local_interaction and (subject[1] if subject else "main") not in named:
+                issues.append(_issue("INVALID_RELATION", path, "主体交互的 participants 须包含该主体。"))
+
+        if path == "framing":
+            visible = _identifiers(value["visible"], "visible", path, issues) if "visible" in value else set()
+            excluded = _identifiers(value["excluded"], "excluded", path, issues) if "excluded" in value else set()
+            if visible & excluded:
+                issues.append(_issue("FRAMING_CONFLICT", path, f"入画和出画要求冲突：{', '.join(sorted(visible & excluded))}。"))
+
+        if path == "continuity":
+            fixed = _identifiers(value["locked_fields"], "locked_fields", path, issues) if "locked_fields" in value else set()
+            varied = _identifiers(value["varied_fields"], "varied_fields", path, issues) if "varied_fields" in value else set()
+            undefined = sorted((fixed | varied) - fields.keys())
+            if undefined:
+                issues.append(_issue("UNDECLARED_FIELD", path, f"连续性引用了未定义的字段：{', '.join(undefined)}。"))
+            actual_locks = {key for key, field in fields.items() if field.get("locked", False)}
+            lock_mismatch = sorted((fixed & fields.keys()) - actual_locks)
+            if lock_mismatch:
+                issues.append(_issue(
+                    "CONTINUITY_LOCK_MISMATCH", path,
+                    f"连续性写为固定，但字段记录未设 locked=true：{', '.join(lock_mismatch)}。",
+                ))
+            conflicting = (fixed | actual_locks) & varied
+            if conflicting:
+                issues.append(_issue(
+                    "CONTINUITY_CONFLICT", path,
+                    f"固定字段与变化字段冲突：{', '.join(sorted(conflicting))}。",
+                ))
+            variation_mismatch = sorted(
+                key for key in (varied & fields.keys()) - conflicting
+                if fields[key]["status"] != "variable"
+            )
+            if variation_mismatch:
+                issues.append(_issue(
+                    "CONTINUITY_VARIATION_MISMATCH", path,
+                    f"连续性写为变化，但字段记录未设 status=variable：{', '.join(variation_mismatch)}。",
+                ))
+
+
+def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) -> dict[str, bool]:
+    required = dict(_BASE_REQUIRED)
+    if profile == "product":
+        required.update(material=False, texture=False)
+    if profile == "portrait" and not (members or aliased):
+        required["subjects"] = False
+    prefixes = [f"subjects.{key}." for key in sorted(members)]
+    if aliased:
+        prefixes.append("character.")
+    for prefix in prefixes:
+        for attr in _SUBJECT_ATTRS:
+            if attr != "interaction":
+                required[prefix + attr] = attr != "appearance"
+    if len(members) > 1:
+        common = fields.get("interaction")
+        if not all(
+            (item := fields.get(f"subjects.{key}.interaction")) is not None
+            and item["status"] != "unknown"
+            for key in members
+        ):
+            required["interaction"] = True
+        if _active(common) and type(common["value"]) is dict:
+            participants = common["value"].get("participants")
+            if type(participants) is list and all(type(item) is str for item in participants):
+                for key in members - set(participants):
+                    required[f"subjects.{key}.interaction"] = True
+    return required
+
+
+def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
+    issues: list[dict[str, str]] = []
+    fields: dict = {}
+    requirements: dict = {}
+    shape_ok = False
+    refs = None
+
+    if type(scene) is not dict:
+        issues.append(_issue("INVALID_SCENE", "$", "场景规格须为 JSON 对象。"))
+    else:
+        keys = _sorted_keys(scene)
+        for key in keys:
+            if key not in _TOP_KEYS:
+                issues.append(_issue("UNKNOWN_KEY", key, "不支持的顶层字段。"))
+        if len(keys) != len(scene):
+            issues.append(_issue("INVALID_SCENE", "$", "顶层键须为有效的 UTF-8 字符串。"))
+        if type(scene.get("schema_version")) is not int or scene["schema_version"] != 1:
+            issues.append(_issue("SCHEMA_VERSION", "schema_version", "仅支持整数版本 1。"))
+        goal = scene.get("goal")
+        if not _is_text(goal) or not goal.strip():
+            issues.append(_issue("INVALID_GOAL", "goal", "需要非空 UTF-8 画面目标。"))
+        profile = scene.get("profile")
+        profile_valid = type(profile) is str and profile in _PROFILES
+        if not profile_valid:
+            issues.append(_issue("INVALID_PROFILE", "profile", "profile 须为 portrait、scene 或 product。"))
+        if "refs" in scene:
+            refs = _reference_metadata(scene["refs"], issues)
+        raw_fields = scene.get("fields")
+        if type(raw_fields) is not dict:
+            issues.append(_issue("INVALID_FIELDS", "fields", "fields 须为按照字段路径索引的对象。"))
+        else:
+            paths = _sorted_keys(raw_fields)
+            if len(paths) != len(raw_fields):
+                issues.append(_issue("INVALID_FIELD_PATH", "fields", "路径须为有效的 UTF-8 字符串。"))
+            subject_ids: set[str] = set()
+            aliases = False
+            for path in paths:
+                if not _known_path(path):
+                    issues.append(_issue("UNKNOWN_PATH", path, "不支持的字段路径；请查阅场景规格。"))
+                    continue
+                match = _SUBJECT_RE.fullmatch(path)
+                if match:
+                    subject_ids.add(match[1])
+                elif _ALIAS_RE.fullmatch(path):
+                    aliases = True
+                normalized = _field_entry(path, raw_fields[path], issues)
+                if normalized is not None:
+                    fields[path] = normalized
+            if aliases and subject_ids:
+                issues.append(_issue("AMBIGUOUS_SUBJECT", "character", "单主体别名不得与 subjects.<id> 字段混用。"))
+            shape_ok = not issues
+            requirements = _requirements(profile, fields, subject_ids, aliases) if profile_valid else {}
+            declared_subject_ids = subject_ids | ({"main"} if aliases else set())
+            _check_relations(fields, declared_subject_ids, issues)
+
+    missing: list[str] = []
+    invalid_paths = {issue["path"] for issue in issues}
+    for path, allow_na in sorted(requirements.items()):
+        item = fields.get(path)
+        if _active(item) or (allow_na and item is not None and item["status"] == "not_applicable"):
+            continue
+        missing.append(path)
+        if path in invalid_paths:
+            continue
+        issue_code = "MISSING_REQUIRED"
+        message = "请明确画面值；如无关，可标为 not_applicable。" if allow_na else "请明确画面值。"
+        if path == "subjects":
+            message = "人像需要至少一个 subjects.<id>.<attr> 主体。"
+        elif path == "interaction":
+            message = "请说明全局交互，或为每个主体单独交代交互。"
+        if item is not None and item["status"] == "not_applicable":
+            issue_code = "REQUIRED_NOT_APPLICABLE"
+        issues.append(_issue(issue_code, path, message, severity="error" if strict else "warning"))
+
+    bins = {status: [path for path, item in fields.items() if item["status"] == status] for status in _STATUSES}
+    coverage = {
+        "required": sorted(requirements),
+        "missing": missing,
+        "resolved": sorted(path for path, item in fields.items() if _active(item)),
+        "not_applicable": bins["not_applicable"],
+        "unknown": bins["unknown"],
+        "by_status": bins,
+    }
+    issues.sort(key=lambda row: (row["path"], row["severity"], row["code"], row["message"]))
+    normalized_scene = (
+        {"schema_version": 1, "goal": scene["goal"], "profile": scene["profile"], "fields": fields}
+        if shape_ok
+        else None
+    )
+    if normalized_scene is not None and refs is not None:
+        normalized_scene["refs"] = refs
+    return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage}, normalized_scene
+
+
+def validate_scene(scene: Any, strict: bool = False) -> dict[str, Any]:
+    """Check type, modality coverage and explicitly structured conflicts."""
+    result, _ = _assess(scene, strict)
+    return result
+
+
+def _format_value(value: Any) -> str:
+    if type(value) is str:
+        return value
+    if type(value) is list:
+        return "、".join(
+            f"（{_format_value(item)}）" if type(item) in (dict, list) else _format_value(item)
+            for item in value
+        )
+    if type(value) is dict:
+        return "；".join(
+            f"{_KEY_LABELS.get(key, key)}：{_format_value(item)}"
+            if type(item) not in (list, dict)
+            else f"{_KEY_LABELS.get(key, key)}：（{_format_value(item)}）"
+            for key, item in value.items()
+        )
+    return json.dumps(value, allow_nan=False)
+
+
+def _sections(scene: dict[str, Any]) -> list[dict[str, str]]:
+    fields = scene["fields"]
+    result = [{"path": "goal", "label": "画面目标", "text": scene["goal"]}]
+
+    def append(path: str, label: str) -> None:
+        item = fields.get(path)
+        if not _active(item):
+            return
+        text = _format_value(item["value"])
+        if path == "camera.lens_mm":
+            text += " mm"
+        elif path == "camera.aperture":
+            text = "f/" + text
+        result.append({"path": path, "label": label, "text": text})
+
+    for path, label in _EARLY.items():
+        append(path, label)
+
+    identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
+    for identity in identities:
+        for attr, label in _SUBJECT_ATTRS.items():
+            append(f"subjects.{identity}.{attr}", f"主体 {identity} · {label}")
+    for attr, label in _SUBJECT_ATTRS.items():
+        append(f"character.{attr}", f"主体 · {label}")
+    for path, label in _DIMENSIONS.items():
+        append(path, label)
+    return result
+
+
+def compile_scene(scene: Any, strict: bool = True) -> dict[str, Any]:
+    """Produce a Chinese prompt and its sections; keep all resolved details."""
+    result, normalized_scene = _assess(scene, strict)
+    sections = _sections(normalized_scene) if result["ok"] and normalized_scene is not None else []
+    return {
+        **result,
+        "prompt": "\n".join(f"{row['label']}：{row['text']}" for row in sections) if sections else None,
+        "sections": sections,
+        "scene": normalized_scene,
+    }

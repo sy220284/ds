@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ds-visual-workflow"
+version = "0.1.0"
+description = "Offline scene specification and visual prompt compilation"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+ds = "ds.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ds", "ds.*"]
+namespaces = false

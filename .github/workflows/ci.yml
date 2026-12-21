@@ -1,0 +1,35 @@
+name: Test ds
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Ensure the suite is not empty
+        run: python -c 'import sys, unittest; n = unittest.defaultTestLoader.discover("tests").countTestCases(); print(f"{n} tests discovered"); sys.exit(not n)'
+      - run: python -m unittest discover -s tests
+      - name: Validate bundled synthetic scenes
+        run: |
+          python -m ds validate examples/01-portrait.json --strict --json
+          python -m ds validate examples/02-scene.json --strict --json
+          python -m ds validate examples/03-product.json --strict --json
+      - name: Exercise CLI entry point
+        run: python -m ds --help

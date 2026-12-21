@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "goal": "拍一只虚构无牌釉陶杯，杯沿、杯把及釉面微瑕在首图可辨。",
+  "profile": "product",
+  "fields": {
+    "scene": {
+      "value": "无字的素灰拍摄台，一只矮身陶杯",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "杯身偏左，右侧把手完整，杯口与杯底分开",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "近景，杯身完整，顶部留少量空白",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "4:5",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "小面积饱和松绿，暖砂灰环境，杯口内偏冷",
+      "status": "specified"
+    },
+    "style": {
+      "value": "干净的静物摄影，不加标题、标记或装饰边框",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "质朴，用明暗交界呈现坯体与釉面差别",
+      "status": "specified"
+    },
+    "light": {
+      "value": "左上方大面积柔光，右侧加黑卡，右边缘保留窄反光",
+      "status": "specified"
+    },
+    "material": {
+      "value": "松绿亮釉陶器，露足为无釉粗陶",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "亮釉细色差和轻微流釉，露足见微颗粒，不磨平",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 85,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "与杯把呈三分之四视角，略俯看见椭圆杯口",
+      "status": "specified"
+    }
+  }
+}

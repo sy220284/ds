@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.coverage
+htmlcov/
+.DS_Store
+
+# Local libraries, credentials, and production jobs never belong in this tree.
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.zip
+*.pdf
+*.skill
+private/
+local/
+out/
+outputs/
+work/
