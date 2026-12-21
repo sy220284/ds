@@ -1,0 +1,1683 @@
+[
+  {
+    "id": "atl-05-64180b8145da",
+    "name": "正面柔光",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "height_deg": {
+        "type": "integer",
+        "default": 18,
+        "min": 0,
+        "max": 45,
+        "unit": "°",
+        "label": "主光仰角"
+      },
+      "source_span_deg": {
+        "type": "integer",
+        "default": 42,
+        "min": 15,
+        "max": 100,
+        "unit": "°",
+        "label": "主体处看到的光源张角"
+      },
+      "off_axis_deg": {
+        "type": "integer",
+        "default": 6,
+        "min": 0,
+        "max": 25,
+        "unit": "°",
+        "label": "主光相对镜头轴的平面偏角"
+      },
+      "catchlight": {
+        "type": "enum",
+        "default": "上缘横向软亮块",
+        "choices": [
+          "上缘横向软亮块",
+          "上缘圆形柔亮斑",
+          "无显式高光，仅保留柔和明暗"
+        ],
+        "label": "高光形状"
+      }
+    },
+    "template": "主光从相机一侧正面照向主体，偏离镜头轴{off_axis_deg}°、高过主体视线{height_deg}°；让扩散面从主体位置看约张开{source_span_deg}°。眼球或釉面如有可见反光，呈{catchlight}。脸颊、鼻翼或物体折边留浅而宽的明暗过渡。",
+    "checks": [
+      "眼窝或凹面没有硬黑洞，鼻翼和材质边缘仍有层次。"
+    ]
+  },
+  {
+    "id": "atl-05-6abebc6447ca",
+    "name": "侧光分割",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "key_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "主光来向"
+      },
+      "azimuth_deg": {
+        "type": "integer",
+        "default": 88,
+        "min": 65,
+        "max": 110,
+        "unit": "°",
+        "label": "来光偏离相机方向的水平角"
+      },
+      "shadow_drop_ev": {
+        "type": "number",
+        "default": 2.5,
+        "min": 0.8,
+        "max": 5,
+        "unit": "EV",
+        "label": "影侧与亮侧差"
+      },
+      "split_edge": {
+        "type": "enum",
+        "default": "交界干净但有细窄过渡",
+        "choices": [
+          "交界干净但有细窄过渡",
+          "鼻梁投影边界清楚",
+          "沿轮廓形成较柔和的过渡"
+        ],
+        "label": "明暗交界表现"
+      }
+    },
+    "template": "主灯在{key_side}，相对正面方向水平转至{azimuth_deg}°；同一受光层上，影侧比亮侧低约{shadow_drop_ev} EV。让亮区和影区在鼻梁、折面或柱面中央分界，{split_edge}，暗侧不被平填光抹平。",
+    "checks": [
+      "两侧明暗可分，分界随体积走势而不呈后贴的黑色直线。"
+    ]
+  },
+  {
+    "id": "atl-05-8da5252e6c84",
+    "name": "逆光轮廓",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "back_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "背灯从哪一侧露出"
+      },
+      "back_angle_deg": {
+        "type": "integer",
+        "default": 150,
+        "min": 120,
+        "max": 178,
+        "unit": "°",
+        "label": "光源相对相机正面的水平夹角"
+      },
+      "edge_width": {
+        "type": "enum",
+        "default": "窄亮线",
+        "choices": [
+          "窄亮线",
+          "略宽的柔亮带",
+          "断续的纤细亮点"
+        ],
+        "label": "轮廓亮带的宽窄"
+      },
+      "front_fill_ev": {
+        "type": "number",
+        "default": 1.5,
+        "min": 0.5,
+        "max": 4,
+        "unit": "EV",
+        "label": "正面比缘光低的亮度差"
+      }
+    },
+    "template": "把背灯置于主体后方偏{back_side}，与相机正面方向约成{back_angle_deg}°；沿发丝、斜肩或物件边沿形成{edge_width}。正面只给弱补光，比缘光低约{front_fill_ev} EV，亮边不能连成大块溢白。",
+    "checks": [
+      "亮边只沿实际受光的边缘出现，正面仍有可读结构。"
+    ]
+  },
+  {
+    "id": "atl-05-e7e9ee49d08d",
+    "name": "剪影",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "background_delta_ev": {
+        "type": "number",
+        "default": 3.5,
+        "min": 2,
+        "max": 7,
+        "unit": "EV",
+        "label": "背景相对主体正面的亮差"
+      },
+      "key_outline": {
+        "type": "enum",
+        "default": "鼻尖、下巴与肩颈",
+        "choices": [
+          "鼻尖、下巴与肩颈",
+          "肘与腰间的空隙",
+          "物件把手与外壳之间的开口"
+        ],
+        "label": "承载识别的轮廓"
+      },
+      "shadow_detail": {
+        "type": "enum",
+        "default": "几乎不可见",
+        "choices": [
+          "几乎不可见",
+          "只保留最低限度的局部层次"
+        ],
+        "label": "主体正面暗部保留"
+      }
+    },
+    "template": "曝光优先顾及背景，背景比主体正面亮约{background_delta_ev} EV，正面细节{shadow_detail}。把能读懂主体的{key_outline}置于明亮背景，轮廓内部不出现与背光不符的亮面。",
+    "checks": [
+      "缩小预览时仍能凭外轮廓辨识主体或动作。",
+      "辨识轮廓不能和同色背景或相邻人物粘在一起。"
+    ]
+  },
+  {
+    "id": "atl-05-8ef63f2feb17",
+    "name": "硬光投影",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "source_span_deg": {
+        "type": "number",
+        "default": 2,
+        "min": 0.3,
+        "max": 8,
+        "unit": "°",
+        "label": "点状光源的表观张角"
+      },
+      "cast_direction": {
+        "type": "enum",
+        "default": "斜向画面右下",
+        "choices": [
+          "斜向画面右下",
+          "斜向画面左下",
+          "横向画面右侧",
+          "横向画面左侧"
+        ],
+        "label": "承影面上的投影走向"
+      },
+      "length_ratio": {
+        "type": "number",
+        "default": 1.4,
+        "min": 0.2,
+        "max": 6,
+        "unit": "倍",
+        "label": "影长相对遮光物高度"
+      },
+      "receiving_surface": {
+        "type": "string",
+        "default": "浅灰粗抹灰墙",
+        "label": "承影面"
+      }
+    },
+    "template": "让表观张角约{source_span_deg}°的小光源照到遮光物上；阴影投在{receiving_surface}，{cast_direction}，长度约为遮光物高度的{length_ratio}倍。沿投影边缘保留清楚轮廓，承影面本身的纹理继续透出。",
+    "checks": [
+      "投影背离光源，落在承影面的透视上；接近物体处的形状优先可读。"
+    ]
+  },
+  {
+    "id": "atl-05-4d25c7c404fb",
+    "name": "低位实景光",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "visible_fixture": {
+        "type": "enum",
+        "default": "暖黄矮台灯",
+        "choices": [
+          "暖黄矮台灯",
+          "中性白手提灯",
+          "昏暖蜡烛",
+          "冷白地灯"
+        ],
+        "label": "画面内的实际发光体"
+      },
+      "below_subject_cm": {
+        "type": "integer",
+        "default": 35,
+        "min": 10,
+        "max": 100,
+        "unit": "cm",
+        "label": "灯芯低于主要被照处的高差"
+      },
+      "source_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "实景灯在主体哪一侧"
+      },
+      "falloff_profile": {
+        "type": "enum",
+        "default": "照亮近侧，远侧迅速退暗",
+        "choices": [
+          "照亮近侧，远侧迅速退暗",
+          "桌面有窄亮区，墙面只吃少量反射",
+          "脚下最亮，亮度沿主体逐步衰减"
+        ],
+        "label": "离开光源后的变化"
+      }
+    },
+    "template": "让观者看到{visible_fixture}立在{source_side}，灯芯低于主要照亮的脸或物体中心{below_subject_cm} cm；亮斑就从那个位置向上打。离开光源后{falloff_profile}；鼻下、下巴或折边的投影方向要跟随低位灯。",
+    "checks": [
+      "能在画面中指出实际发光体，投影和亮斑位置能反推灯位。"
+    ]
+  },
+  {
+    "id": "atl-05-c808a8a8d8cf",
+    "name": "伦勃朗光",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "key_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "主光来向"
+      },
+      "azimuth_deg": {
+        "type": "integer",
+        "default": 48,
+        "min": 30,
+        "max": 72,
+        "unit": "°",
+        "label": "主灯的侧向偏角"
+      },
+      "elevation_deg": {
+        "type": "integer",
+        "default": 32,
+        "min": 15,
+        "max": 55,
+        "unit": "°",
+        "label": "主灯高于双眼的角度"
+      },
+      "triangle_pct": {
+        "type": "integer",
+        "default": 32,
+        "min": 15,
+        "max": 55,
+        "unit": "%",
+        "label": "影侧亮斑宽度占面颊比例"
+      }
+    },
+    "template": "人像主灯放在{key_side}，水平相对正面偏{azimuth_deg}°，高于双眼{elevation_deg}°。鼻影与影侧颊部暗面接上，在远侧眼下留一个宽约面颊{triangle_pct}%的小亮三角；其余影侧不补平。",
+    "checks": [
+      "三角位于远离主灯的眼下，并由鼻影与颧面边缘围合。"
+    ]
+  },
+  {
+    "id": "atl-05-1d520a8d7878",
+    "name": "蝴蝶光",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "elevation_deg": {
+        "type": "integer",
+        "default": 32,
+        "min": 18,
+        "max": 55,
+        "unit": "°",
+        "label": "正中主灯仰角"
+      },
+      "nose_shadow_pct": {
+        "type": "integer",
+        "default": 32,
+        "min": 10,
+        "max": 65,
+        "unit": "%",
+        "label": "鼻下投影长度占鼻高"
+      },
+      "fill_drop_ev": {
+        "type": "number",
+        "default": 2,
+        "min": 0.8,
+        "max": 4,
+        "unit": "EV",
+        "label": "下方补光弱于主光的差"
+      },
+      "light_shape": {
+        "type": "enum",
+        "default": "圆形扩散主灯",
+        "choices": [
+          "圆形扩散主灯",
+          "横向矩形柔光面",
+          "带窄扩散层的聚光主灯"
+        ],
+        "label": "光源边缘质感"
+      }
+    },
+    "template": "用{light_shape}置于脸正中线上方{elevation_deg}°，鼻尖在正下方留下约鼻高{nose_shadow_pct}%的对称短影；从下方使用比主光弱{fill_drop_ev} EV的反射补光，仅提下巴阴影，两边颧骨仍对称显形。",
+    "checks": [
+      "鼻下短影居中，不向一侧拖长，不与唇影连在一起。"
+    ]
+  },
+  {
+    "id": "atl-05-e732d82bc90e",
+    "name": "负补光",
+    "category": "05",
+    "target": "light",
+    "params": {
+      "blocked_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "削弱环境反射的一侧"
+      },
+      "panel_distance_cm": {
+        "type": "integer",
+        "default": 45,
+        "min": 10,
+        "max": 240,
+        "unit": "cm",
+        "label": "黑旗离主体的距离"
+      },
+      "panel_width_cm": {
+        "type": "integer",
+        "default": 75,
+        "min": 25,
+        "max": 240,
+        "unit": "cm",
+        "label": "黑旗有效宽度"
+      },
+      "target_drop_ev": {
+        "type": "number",
+        "default": 1.6,
+        "min": 0.5,
+        "max": 4,
+        "unit": "EV",
+        "label": "保留的明暗面亮度差"
+      }
+    },
+    "template": "保持主光不变，在主体{blocked_side}放一块约宽{panel_width_cm} cm的哑黑旗，离主体{panel_distance_cm} cm，用它挡掉该侧的环境反射，把同一材质两侧亮度差调至约{target_drop_ev} EV。黑旗不露入画，也不增加新的高光。",
+    "checks": [
+      "只压暗黑旗侧的反射亮区，保留那侧的真实结构和主光方向。"
+    ]
+  },
+  {
+    "id": "atl-06-13c4de06fe02",
+    "name": "单色层次",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "hue": {
+        "type": "string",
+        "default": "灰青蓝",
+        "label": "唯一主色相"
+      },
+      "dark_pct": {
+        "type": "integer",
+        "default": 23,
+        "min": 0,
+        "max": 70,
+        "unit": "%",
+        "label": "暗层相对明度"
+      },
+      "mid_pct": {
+        "type": "integer",
+        "default": 51,
+        "min": 10,
+        "max": 90,
+        "unit": "%",
+        "label": "中层相对明度"
+      },
+      "light_pct": {
+        "type": "integer",
+        "default": 83,
+        "min": 20,
+        "max": 100,
+        "unit": "%",
+        "label": "亮层相对明度"
+      }
+    },
+    "template": "让画面维持{hue}单一色相，用暗部{dark_pct}%、中调{mid_pct}%、亮部{light_pct}%三档相对明度拆开前景、主体与留白；改变深浅和色节，不另添第二个抢眼色相。",
+    "checks": [
+      "转成灰阶后仍能分辨三层；暗部保留主色的色感。"
+    ],
+    "constraints": [
+      {
+        "left": "dark_pct",
+        "op": "lt",
+        "right": "mid_pct",
+        "message": "暗层明度须低于中层。"
+      },
+      {
+        "left": "mid_pct",
+        "op": "lt",
+        "right": "light_pct",
+        "message": "中层明度须低于亮层。"
+      }
+    ]
+  },
+  {
+    "id": "atl-06-1ad1ee76b0d0",
+    "name": "邻近色",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "center_hue_deg": {
+        "type": "integer",
+        "default": 170,
+        "min": 0,
+        "max": 359,
+        "unit": "°",
+        "label": "色轮中心色相"
+      },
+      "half_span_deg": {
+        "type": "integer",
+        "default": 26,
+        "min": 8,
+        "max": 55,
+        "unit": "°",
+        "label": "两翼各自偏移角"
+      },
+      "dominant_pct": {
+        "type": "integer",
+        "default": 65,
+        "min": 40,
+        "max": 90,
+        "unit": "%",
+        "label": "中心色占有色面积"
+      },
+      "separator": {
+        "type": "enum",
+        "default": "靠明度分层",
+        "choices": [
+          "靠明度分层",
+          "靠材质光泽分层",
+          "靠前后景分层"
+        ],
+        "label": "邻近色区分手段"
+      }
+    },
+    "template": "在色轮上以{center_hue_deg}°为中心，从两侧各偏移约{half_span_deg}°选两个邻近色；中心色占有效有色面积约{dominant_pct}%。三个色区{separator}，边界不要被同一层平滑渐变涂掉。",
+    "checks": [
+      "在去掉摆件和细节后，三色仍相邻同族，主体不陷进同明度背景。"
+    ]
+  },
+  {
+    "id": "atl-06-5f3b9a77454d",
+    "name": "冷暖对照",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "warm_hue": {
+        "type": "string",
+        "default": "杏橙",
+        "label": "暖调选色"
+      },
+      "cool_hue": {
+        "type": "string",
+        "default": "青灰蓝",
+        "label": "冷调选色"
+      },
+      "warm_pct": {
+        "type": "integer",
+        "default": 25,
+        "min": 5,
+        "max": 95,
+        "unit": "%",
+        "label": "暖色区域面积占比"
+      },
+      "warm_position": {
+        "type": "enum",
+        "default": "主体上半部",
+        "choices": [
+          "主体上半部",
+          "主体旁的局部光斑",
+          "前景靠近画面边缘",
+          "远处光源及邻近表面"
+        ],
+        "label": "暖色主要所在区域"
+      }
+    },
+    "template": "把{warm_hue}主要留给{warm_position}，约占画面的{warm_pct}%；对照的{cool_hue}控制其外的大面。相接处让照明、阴影或材质过渡说得通，重点附近不要叠两个同时最亮的色块。",
+    "checks": [
+      "能清楚指出主暖区与主冷区，冷暖对照不靠全画面强滤镜。"
+    ]
+  },
+  {
+    "id": "atl-06-ae49eeb600de",
+    "name": "局部点色",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "base_hues": {
+        "type": "string",
+        "default": "灰青和水泥灰",
+        "label": "控制大面的底色"
+      },
+      "accent_hue": {
+        "type": "string",
+        "default": "珊瑚红",
+        "label": "局部醒目色"
+      },
+      "accent_placement": {
+        "type": "string",
+        "default": "袖口缝线及附近的一粒纽扣",
+        "label": "点色承载物"
+      },
+      "accent_area_pct": {
+        "type": "number",
+        "default": 3,
+        "min": 0.3,
+        "max": 18,
+        "unit": "%",
+        "label": "醒目色合计占图面积"
+      }
+    },
+    "template": "大面积维持{base_hues}；让{accent_hue}只出现于{accent_placement}，合计约占{accent_area_pct}%，并收掉不相关物件上的同色反光。观看顺序先遇到局部色点，再回到附近主体。",
+    "checks": [
+      "缩小后首先读到色点，但不会把整个主体看成同色块。"
+    ]
+  },
+  {
+    "id": "atl-06-d3ccce0b5d3d",
+    "name": "低饱和配色",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "scene_sat_limit_pct": {
+        "type": "integer",
+        "default": 28,
+        "min": 5,
+        "max": 50,
+        "unit": "%",
+        "label": "大面饱和度上限目标"
+      },
+      "accent_area_pct": {
+        "type": "integer",
+        "default": 4,
+        "min": 0,
+        "max": 20,
+        "unit": "%",
+        "label": "例外色最多覆盖画幅"
+      },
+      "exception_hue": {
+        "type": "string",
+        "default": "浅砖橙",
+        "label": "可保留的例外色"
+      },
+      "separation": {
+        "type": "enum",
+        "default": "利用亮暗差",
+        "choices": [
+          "利用亮暗差",
+          "利用冷暖偏向",
+          "利用不同纹理的粗细"
+        ],
+        "label": "减少饱和度后的主要分离手段"
+      }
+    },
+    "template": "将主要环境色的视觉饱和度收在{scene_sat_limit_pct}%以内，{exception_hue}作为局部例外，最多占画面的{accent_area_pct}%。主体与背景{separation}，不要统一压成无方向的灰雾。",
+    "checks": [
+      "低饱和仍可分颜色、肤色与布料；例外色没有扩散成全图滤镜。"
+    ]
+  },
+  {
+    "id": "atl-06-b5a77a947e00",
+    "name": "黑白明度",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "black_pct": {
+        "type": "integer",
+        "default": 12,
+        "min": 0,
+        "max": 42,
+        "unit": "%",
+        "label": "暗区目标灰度"
+      },
+      "subject_pct": {
+        "type": "integer",
+        "default": 57,
+        "min": 12,
+        "max": 92,
+        "unit": "%",
+        "label": "主体目标灰度"
+      },
+      "white_pct": {
+        "type": "integer",
+        "default": 89,
+        "min": 40,
+        "max": 100,
+        "unit": "%",
+        "label": "亮区目标灰度"
+      },
+      "structure": {
+        "type": "enum",
+        "default": "主体轮廓与后景的接缝",
+        "choices": [
+          "主体轮廓与后景的接缝",
+          "织物折边与细小起伏",
+          "窗框落到地面的图形"
+        ],
+        "label": "以灰阶突出哪个结构"
+      }
+    },
+    "template": "去掉可见色相，让暗区落在约{black_pct}%灰度、主体约{subject_pct}%、亮区约{white_pct}%。用这三档清楚区分{structure}，主角暗部和高光都保留必要的过渡。",
+    "checks": [
+      "灰阶层次能独立讲清空间和形体，而不是简单脱色或大片死黑。"
+    ],
+    "constraints": [
+      {
+        "left": "black_pct",
+        "op": "lt",
+        "right": "subject_pct",
+        "message": "暗区灰度须低于主体。"
+      },
+      {
+        "left": "subject_pct",
+        "op": "lt",
+        "right": "white_pct",
+        "message": "主体灰度须低于亮区。"
+      }
+    ]
+  },
+  {
+    "id": "atl-06-c3ca280ef77e",
+    "name": "分裂互补",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "base_hue_deg": {
+        "type": "integer",
+        "default": 206,
+        "min": 0,
+        "max": 359,
+        "unit": "°",
+        "label": "主色在色轮上的位置"
+      },
+      "split_deg": {
+        "type": "integer",
+        "default": 28,
+        "min": 10,
+        "max": 50,
+        "unit": "°",
+        "label": "辅色偏离补色轴的角度"
+      },
+      "base_area_pct": {
+        "type": "integer",
+        "default": 68,
+        "min": 45,
+        "max": 92,
+        "unit": "%",
+        "label": "主色占有效有色面积"
+      },
+      "secondary_use": {
+        "type": "enum",
+        "default": "第一辅色稍大，第二辅色只点一下",
+        "choices": [
+          "第一辅色稍大，第二辅色只点一下",
+          "两辅色都做小面积但彼此错开",
+          "一色入阴影，另一色留高光处"
+        ],
+        "label": "两辅色用量关系"
+      }
+    },
+    "template": "选色轮{base_hue_deg}°为主色，控制约{base_area_pct}%的有效有色面积；以主色的对宫为中心，向两侧各移{split_deg}°落两支辅色。{secondary_use}，不再加第四个抢眼色。",
+    "checks": [
+      "两个辅色不是同一色，也不占掉主色的面积优势。"
+    ]
+  },
+  {
+    "id": "atl-06-8da9c16389c7",
+    "name": "同时对比",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "shared_patch": {
+        "type": "string",
+        "default": "中性灰蓝",
+        "label": "两处保持相同的测试色块"
+      },
+      "surround_a": {
+        "type": "string",
+        "default": "偏暖土橙",
+        "label": "第一处色块的包围色"
+      },
+      "surround_b": {
+        "type": "string",
+        "default": "偏冷靛蓝",
+        "label": "第二处色块的包围色"
+      },
+      "patch_area_pct": {
+        "type": "integer",
+        "default": 7,
+        "min": 2,
+        "max": 25,
+        "unit": "%",
+        "label": "每块测试色单独占画面积"
+      }
+    },
+    "template": "在两个邻接区域中各放一块同样的{shared_patch}，每块约占画幅{patch_area_pct}%，大小、受光与材质保持一致。一块被{surround_a}环绕，另一块被{surround_b}环绕；色感差异依靠邻色，不改变测试块本身的画面色值。",
+    "checks": [
+      "遮住周围时，两块测试色看起来相同。"
+    ],
+    "constraints": [
+      {
+        "left": "surround_a",
+        "op": "ne",
+        "right": "surround_b",
+        "message": "两个包围色须不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-06-df1482dc1c65",
+    "name": "混合光分区",
+    "category": "06",
+    "target": "palette",
+    "params": {
+      "warm_kelvin": {
+        "type": "integer",
+        "default": 3000,
+        "min": 1800,
+        "max": 6000,
+        "unit": "K",
+        "label": "暖区光源参考色温"
+      },
+      "cool_kelvin": {
+        "type": "integer",
+        "default": 6800,
+        "min": 2500,
+        "max": 10000,
+        "unit": "K",
+        "label": "冷区光源参考色温"
+      },
+      "boundary": {
+        "type": "enum",
+        "default": "以门洞的遮挡作分界",
+        "choices": [
+          "以门洞的遮挡作分界",
+          "沿建筑转角分开",
+          "靠桌面与窗台的高低面交界"
+        ],
+        "label": "冷暖区域的分界依托"
+      },
+      "spill_pct": {
+        "type": "integer",
+        "default": 10,
+        "min": 0,
+        "max": 40,
+        "unit": "%",
+        "label": "两区明显混色的画幅占比上限"
+      }
+    },
+    "template": "暖区光源约{warm_kelvin} K，冷区光源约{cool_kelvin} K；{boundary}，使两个色区分别贴合各自受光面。两色都能显著影响画面的过渡区最多约占{spill_pct}%；统一白平衡参考，不把两区校成同色。",
+    "checks": [
+      "冷暖落到不同物面，交界处只出现符合传播和反射范围的染色。"
+    ],
+    "constraints": [
+      {
+        "left": "warm_kelvin",
+        "op": "lt",
+        "right": "cool_kelvin",
+        "message": "暖区参考色温应低于冷区。"
+      }
+    ]
+  },
+  {
+    "id": "atl-07-6f80759c986f",
+    "name": "丝缎光泽",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "fabric_color": {
+        "type": "string",
+        "default": "深松绿",
+        "label": "缎面底色"
+      },
+      "fold_flow": {
+        "type": "enum",
+        "default": "从肩部顺重力下垂",
+        "choices": [
+          "从肩部顺重力下垂",
+          "从握点向外呈放射状",
+          "横向铺开后微微起伏"
+        ],
+        "label": "褶线方向"
+      },
+      "light_incidence_deg": {
+        "type": "integer",
+        "default": 52,
+        "min": 25,
+        "max": 78,
+        "unit": "°",
+        "label": "主光与布面法线夹角"
+      },
+      "highlight_band": {
+        "type": "enum",
+        "default": "细长柔边",
+        "choices": [
+          "细长柔边",
+          "连续的中等宽度亮带",
+          "被褶面切成数段的细亮带"
+        ],
+        "label": "丝缎亮带边缘"
+      }
+    },
+    "template": "丝缎底色为{fabric_color}，褶线{fold_flow}。主光与布面主法线约成{light_incidence_deg}°，在转向光源的褶面上形成{highlight_band}，背光褶底保留深而有色的底。禁止出现漆皮般满面白浆高光。",
+    "checks": [
+      "高光跟随布料曲率移动，较深褶底的织物色仍清楚。"
+    ]
+  },
+  {
+    "id": "atl-07-7b1087dae1ae",
+    "name": "针织绒感",
+    "category": "07",
+    "target": "texture",
+    "params": {
+      "pile_mm": {
+        "type": "number",
+        "default": 1.2,
+        "min": 0.2,
+        "max": 6,
+        "unit": "mm",
+        "label": "纤维绒毛露出长度"
+      },
+      "knit_pitch_mm": {
+        "type": "number",
+        "default": 3.5,
+        "min": 0.8,
+        "max": 15,
+        "unit": "mm",
+        "label": "针目平均间隔"
+      },
+      "knit_direction": {
+        "type": "enum",
+        "default": "沿着主要布幅纵向排列",
+        "choices": [
+          "沿着主要布幅纵向排列",
+          "袖口针目绕手腕横向排开",
+          "花纹从领口中心放射展开"
+        ],
+        "label": "针目方向"
+      },
+      "key_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "照出绒毛的侧光"
+      }
+    },
+    "template": "针目约每{knit_pitch_mm} mm重复一次，{knit_direction}；短绒约{pile_mm} mm，在从{key_side}打来的掠光和轮廓处有细小亮毛，针目缝隙中保留漫暗纹。细绒不能密到糊成棉团。",
+    "checks": [
+      "可分别辨认针目的规律间距和覆盖其上的绒毛。"
+    ]
+  },
+  {
+    "id": "atl-07-9d12a5440831",
+    "name": "拉丝金属",
+    "category": "07",
+    "target": "texture",
+    "params": {
+      "brush_axis": {
+        "type": "enum",
+        "default": "斜向画面右上",
+        "choices": [
+          "斜向画面右上",
+          "沿物件长轴",
+          "环绕圆柱外周"
+        ],
+        "label": "平行拉丝线方向"
+      },
+      "groove_spacing_mm": {
+        "type": "number",
+        "default": 0.12,
+        "min": 0.02,
+        "max": 1.2,
+        "unit": "mm",
+        "label": "拉丝细线参考间隔"
+      },
+      "reflection_width_pct": {
+        "type": "integer",
+        "default": 22,
+        "min": 6,
+        "max": 65,
+        "unit": "%",
+        "label": "长条亮带相对物面宽度"
+      },
+      "substrate": {
+        "type": "string",
+        "default": "冷银灰",
+        "label": "金属底色"
+      }
+    },
+    "template": "让{substrate}金属面以约{groove_spacing_mm} mm间隔出细密拉丝，方向{brush_axis}。宽面反光只占该面横向约{reflection_width_pct}%，沿金属轮廓延伸但仍看得到拉丝，不出现镜子式完整的清晰物像。",
+    "checks": [
+      "明处可读出统一拉丝方向，局部反射没有把纹理抹掉。"
+    ]
+  },
+  {
+    "id": "atl-07-2d8e9bd44287",
+    "name": "透明玻璃",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "thickness_mm": {
+        "type": "number",
+        "default": 5,
+        "min": 0.8,
+        "max": 26,
+        "unit": "mm",
+        "label": "玻璃边缘厚度"
+      },
+      "edge_tint": {
+        "type": "enum",
+        "default": "极淡青绿",
+        "choices": [
+          "极淡青绿",
+          "中性近无色",
+          "浅琥珀"
+        ],
+        "label": "玻璃厚边色偏"
+      },
+      "background_detail": {
+        "type": "string",
+        "default": "窗外相邻的两根竖栏",
+        "label": "透过玻璃需保留的背景线索"
+      },
+      "refraction": {
+        "type": "enum",
+        "default": "中心清楚、厚边轻微错位",
+        "choices": [
+          "中心清楚、厚边轻微错位",
+          "曲面边缘将直线拉成浅弧",
+          "棱角附近仅出现一处小位移"
+        ],
+        "label": "透射细节怎样变形"
+      }
+    },
+    "template": "透明玻璃的边缘厚约{thickness_mm} mm，厚边有{edge_tint}；能透过玻璃辨认{background_detail}，且{refraction}。同一块玻璃保留随厚度变化的边缘轮廓与少量表面反射，主体中段不要乳白化。",
+    "checks": [
+      "同一画面能辨出轮廓、透射细节和局部表面反光三种不同信息。"
+    ]
+  },
+  {
+    "id": "atl-07-414ec40d6fac",
+    "name": "风化木纹",
+    "category": "07",
+    "target": "texture",
+    "params": {
+      "grain_axis": {
+        "type": "enum",
+        "default": "沿木板长边",
+        "choices": [
+          "沿木板长边",
+          "沿柱身纵向",
+          "沿断面呈弧形年轮"
+        ],
+        "label": "木纹主方向"
+      },
+      "groove_depth_mm": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0.08,
+        "max": 3.5,
+        "unit": "mm",
+        "label": "开放纹理参考深度"
+      },
+      "weathering": {
+        "type": "enum",
+        "default": "日晒面褪色",
+        "choices": [
+          "日晒面褪色",
+          "低处残留水渍",
+          "经常接触的凸棱被磨亮"
+        ],
+        "label": "风化痕迹类型"
+      },
+      "surface_tone": {
+        "type": "string",
+        "default": "灰褐",
+        "label": "未严重风化区域的底色"
+      }
+    },
+    "template": "{surface_tone}木料的纹理{grain_axis}，沟槽起伏约{groove_depth_mm} mm；局部出现{weathering}，与棱角、缝隙或受力位置相对应。掠光照出细阴影，木纹沿木材连续走，不用均匀噪点冒充老化。",
+    "checks": [
+      "风化、年轮、劈裂和表面阴影分别有自己的尺度与方向。"
+    ]
+  },
+  {
+    "id": "atl-07-8573f1f98cd8",
+    "name": "湿润皮革",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "wet_area_pct": {
+        "type": "integer",
+        "default": 30,
+        "min": 2,
+        "max": 90,
+        "unit": "%",
+        "label": "湿区占可见皮面比例"
+      },
+      "wet_region": {
+        "type": "string",
+        "default": "袖肘外侧和压弯的折边",
+        "label": "容易积水或沾水的位置"
+      },
+      "grain_type": {
+        "type": "enum",
+        "default": "细小荔枝纹",
+        "choices": [
+          "细小荔枝纹",
+          "不规则细粒面",
+          "稀疏自然毛孔"
+        ],
+        "label": "未湿区域的皮革颗粒"
+      },
+      "highlight": {
+        "type": "enum",
+        "default": "窄而连续的亮带",
+        "choices": [
+          "窄而连续的亮带",
+          "几处不连成片的水点反光",
+          "沿折边成弧的局部亮斑"
+        ],
+        "label": "湿区主要反光"
+      }
+    },
+    "template": "让皮革在{wet_region}局部湿润，约占可见表面{wet_area_pct}%；湿区变深并出现{highlight}。未湿区可辨{grain_type}，湿区也不把缝线和折痕糊掉，避免整体变成塑料。",
+    "checks": [
+      "光泽变化只跟随水和曲面，湿干交界两边仍属于同一块皮革。"
+    ]
+  },
+  {
+    "id": "atl-07-51d9431de0bc",
+    "name": "薄纱叠层",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "layer_count": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 6,
+        "unit": "层",
+        "label": "可见的薄纱叠层数"
+      },
+      "one_layer_transmission_pct": {
+        "type": "integer",
+        "default": 73,
+        "min": 28,
+        "max": 95,
+        "unit": "%",
+        "label": "单层透光表现目标"
+      },
+      "stagger_cm": {
+        "type": "number",
+        "default": 2,
+        "min": 0.3,
+        "max": 18,
+        "unit": "cm",
+        "label": "各层边缘视觉错开尺度"
+      },
+      "backlit_edge": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "纱边接到逆光的一侧"
+      }
+    },
+    "template": "布面由{layer_count}层薄纱叠出，各层边线错开约{stagger_cm} cm；单层透光表现约{one_layer_transmission_pct}%，重叠越多越能看出色密与轮廓变化。从{backlit_edge}打透光，纱纹若隐若现，底色不被纯白盖掉。",
+    "checks": [
+      "至少能辨认单层薄处、重叠深处及错开的边线。"
+    ]
+  },
+  {
+    "id": "atl-07-118e4d7e0c71",
+    "name": "皮肤透光",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "region": {
+        "type": "enum",
+        "default": "逆光侧耳轮",
+        "choices": [
+          "逆光侧耳轮",
+          "被照亮的指尖边缘",
+          "耳轮和指尖，各自小范围"
+        ],
+        "label": "允许局部透亮的薄部位"
+      },
+      "light_side": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "局部透光的光源来向"
+      },
+      "edge_width_mm": {
+        "type": "number",
+        "default": 2,
+        "min": 0.3,
+        "max": 10,
+        "unit": "mm",
+        "label": "薄部位透亮边缘宽度"
+      },
+      "translucent_tint": {
+        "type": "enum",
+        "default": "偏少量暖橙红",
+        "choices": [
+          "偏少量暖橙红",
+          "偏柔暖桃色",
+          "以附近肤色为底、微微偏红"
+        ],
+        "label": "透亮区相对于正常肤色的偏色"
+      }
+    },
+    "template": "仅在{region}出现约{edge_width_mm} mm宽的透亮边缘，光从{light_side}的后方进入，亮区{translucent_tint}；毛孔、轮廓和其他皮肤区域的原始光色保留，不能把整张脸都涂红。",
+    "checks": [
+      "暖亮仅落在背后有光且足够薄的位置，附近厚的部位不同比例增亮。"
+    ]
+  },
+  {
+    "id": "atl-07-c35e294eeba2",
+    "name": "镜面反射塑形",
+    "category": "07",
+    "target": "material",
+    "params": {
+      "reflection_setup": {
+        "type": "enum",
+        "default": "长条扩散板和紧邻黑卡",
+        "choices": [
+          "长条扩散板和紧邻黑卡",
+          "明亮窗口与暗窗框",
+          "高亮布幕与窄黑旗"
+        ],
+        "label": "生成可识别的反射源"
+      },
+      "light_stripe_pct": {
+        "type": "integer",
+        "default": 30,
+        "min": 8,
+        "max": 50,
+        "unit": "%",
+        "label": "镜面亮带占可见面宽度"
+      },
+      "dark_stripe_pct": {
+        "type": "integer",
+        "default": 18,
+        "min": 5,
+        "max": 45,
+        "unit": "%",
+        "label": "镜面暗带占可见面宽度"
+      },
+      "reflection_axis": {
+        "type": "enum",
+        "default": "沿物件最长的边延伸",
+        "choices": [
+          "沿物件最长的边延伸",
+          "横跨弧面并随曲率收窄",
+          "斜穿两段相邻折面"
+        ],
+        "label": "反射条带相对物件方向"
+      }
+    },
+    "template": "让镜面映出{reflection_setup}；亮带和暗带分别约占可见面宽度{light_stripe_pct}%和{dark_stripe_pct}%，条带{reflection_axis}。折面交角处应有方向或宽度变化，不把暗带画成涂黑边。",
+    "checks": [
+      "反射带能反推实际反射对象与表面曲率，改色不能代替镜面条带。"
+    ]
+  },
+  {
+    "id": "atl-08-b9848fbb764d",
+    "name": "前中后景",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "near_anchor": {
+        "type": "string",
+        "default": "贴近镜头的窗框边角",
+        "label": "前景锚点"
+      },
+      "middle_anchor": {
+        "type": "string",
+        "default": "站在光斑内的小提琴手",
+        "label": "中景主体"
+      },
+      "far_anchor": {
+        "type": "string",
+        "default": "留有暗窗的远处旧楼",
+        "label": "后景锚点"
+      },
+      "focus_layer": {
+        "type": "enum",
+        "default": "中景主体",
+        "choices": [
+          "中景主体",
+          "前景锚点",
+          "后景锚点"
+        ],
+        "label": "最清楚的焦点层"
+      },
+      "near_area_pct": {
+        "type": "integer",
+        "default": 14,
+        "min": 3,
+        "max": 42,
+        "unit": "%",
+        "label": "前景锚点占画面面积"
+      }
+    },
+    "template": "用{near_anchor}做前景，覆盖约{near_area_pct}%的画幅；{middle_anchor}安排在中景，{far_anchor}作为后景的空间落脚点，最清楚的焦点留给{focus_layer}。相邻层适度遮挡，三个锚点都能辨认。",
+    "checks": [
+      "缩小后可指出前中后三层，不以全图一层景深模糊代替空间排列。"
+    ]
+  },
+  {
+    "id": "atl-08-25fe6988b218",
+    "name": "尺度递减",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "matched_objects": {
+        "type": "string",
+        "default": "同一排列中的柱子",
+        "label": "同种尺度参照物"
+      },
+      "depth_axis": {
+        "type": "enum",
+        "default": "画面左下至右上",
+        "choices": [
+          "画面左下至右上",
+          "画面右下至左上",
+          "画面底部至中心"
+        ],
+        "label": "由近到远的走向"
+      },
+      "far_pct": {
+        "type": "integer",
+        "default": 32,
+        "min": 8,
+        "max": 82,
+        "unit": "%",
+        "label": "最远参照物高度相对最近参照物"
+      },
+      "stages": {
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 16,
+        "unit": "个",
+        "label": "从近到远可辨的参照数量"
+      }
+    },
+    "template": "将{matched_objects}沿{depth_axis}排出{stages}个可辨参照；最远一个的投影高度约为最近一个的{far_pct}%，中间尺度逐步下降。保持相同物理属性与接地依据，不把尺寸变化画成不同物种或随意的变形。",
+    "checks": [
+      "近远参照足够相似，可透过大小差而非样式差感知距离。"
+    ]
+  },
+  {
+    "id": "atl-08-accf11f5775d",
+    "name": "空气透视",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "start_distance_m": {
+        "type": "number",
+        "default": 18,
+        "min": 0.5,
+        "max": 1500,
+        "unit": "m",
+        "label": "雾化开始明显的观察距离"
+      },
+      "far_distance_m": {
+        "type": "number",
+        "default": 240,
+        "min": 2,
+        "max": 12000,
+        "unit": "m",
+        "label": "远景主体参考距离"
+      },
+      "far_contrast_pct": {
+        "type": "integer",
+        "default": 45,
+        "min": 10,
+        "max": 80,
+        "unit": "%",
+        "label": "远层反差相对前景"
+      },
+      "air_tint": {
+        "type": "string",
+        "default": "冷灰青",
+        "label": "远景空气色"
+      }
+    },
+    "template": "前景保留局部明暗。从约{start_distance_m} m开始，让空气把边缘和暗部色阶拉向{air_tint}；约{far_distance_m} m处的远景反差降至前景的{far_contrast_pct}%，轮廓仍连续可读，雾色沿深度渐进。",
+    "checks": [
+      "雾化幅度随距离增加而提高，紧邻镜头的物件不漂白。"
+    ],
+    "constraints": [
+      {
+        "left": "start_distance_m",
+        "op": "lt",
+        "right": "far_distance_m",
+        "message": "空气透视的起始位置应比远景更近。"
+      }
+    ]
+  },
+  {
+    "id": "atl-08-af21624133c6",
+    "name": "遮挡关系",
+    "category": "08",
+    "target": "occlusion",
+    "params": {
+      "occluder": {
+        "type": "string",
+        "default": "门边的窄木立框",
+        "label": "近处造成遮挡的物件"
+      },
+      "behind": {
+        "type": "string",
+        "default": "向内看去的行人",
+        "label": "退在后面的主体"
+      },
+      "overlap_pct": {
+        "type": "integer",
+        "default": 18,
+        "min": 3,
+        "max": 62,
+        "unit": "%",
+        "label": "被遮对象轮廓面积中遮住的比例"
+      },
+      "visible_anchor": {
+        "type": "string",
+        "default": "行人的双眼和朝内偏转的肩",
+        "label": "必须露出的识别点"
+      }
+    },
+    "template": "让{occluder}挡在{behind}之前，约遮去后者轮廓面积的{overlap_pct}%，保留{visible_anchor}完整可读。相交位置以前层硬边收住，后层轮廓在交点停止，不出现穿模或描线透过去。",
+    "checks": [
+      "遮与被遮的先后只读成一个方向，关键信息没有被裁掉。"
+    ]
+  },
+  {
+    "id": "atl-08-a77e44f28db0",
+    "name": "明暗分层",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "foreground_pct": {
+        "type": "integer",
+        "default": 26,
+        "min": 0,
+        "max": 97,
+        "unit": "%",
+        "label": "前层相对明度"
+      },
+      "subject_pct": {
+        "type": "integer",
+        "default": 65,
+        "min": 3,
+        "max": 100,
+        "unit": "%",
+        "label": "主体层相对明度"
+      },
+      "background_pct": {
+        "type": "integer",
+        "default": 44,
+        "min": 0,
+        "max": 98,
+        "unit": "%",
+        "label": "后层相对明度"
+      },
+      "transition": {
+        "type": "enum",
+        "default": "靠近主体一侧有清楚轮廓",
+        "choices": [
+          "靠近主体一侧有清楚轮廓",
+          "窗边环境光形成宽缓过渡",
+          "由建筑投影形成利落边界"
+        ],
+        "label": "层间亮暗交界的形状"
+      }
+    },
+    "template": "前层、主体层、后层分别约为{foreground_pct}%、{subject_pct}%和{background_pct}%相对明度；{transition}。保留每个层内的材质反差和中间色阶，不把每层压成一块均匀灰。",
+    "checks": [
+      "灰阶缩图能区分三层；各层的亮暗安排符合场景光向。"
+    ],
+    "constraints": [
+      {
+        "left": "foreground_pct",
+        "op": "ne",
+        "right": "subject_pct",
+        "message": "前层和主体层需有可辨的明度差。"
+      },
+      {
+        "left": "background_pct",
+        "op": "ne",
+        "right": "subject_pct",
+        "message": "后层和主体层需有可辨的明度差。"
+      },
+      {
+        "left": "foreground_pct",
+        "op": "ne",
+        "right": "background_pct",
+        "message": "前层和后层需有可辨的明度差。"
+      }
+    ]
+  },
+  {
+    "id": "atl-08-3c45cd6a777c",
+    "name": "曲线纵深",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "curve_shape": {
+        "type": "enum",
+        "default": "S形缓弯",
+        "choices": [
+          "S形缓弯",
+          "向左回转的C形",
+          "向右绕开的弧形",
+          "折向远处后再弯回的浅弧"
+        ],
+        "label": "远近引导线的走势"
+      },
+      "line_source": {
+        "type": "string",
+        "default": "石路边缘的低排水沟",
+        "label": "形成曲线的实物"
+      },
+      "entrance": {
+        "type": "enum",
+        "default": "画面左下",
+        "choices": [
+          "画面左下",
+          "画面右下",
+          "画面底部中央"
+        ],
+        "label": "曲线入画点"
+      },
+      "subject_location": {
+        "type": "enum",
+        "default": "第一次转折的外侧",
+        "choices": [
+          "第一次转折的外侧",
+          "转折后开始收窄的位置",
+          "后景消失前的最后一段"
+        ],
+        "label": "主体落在曲线哪个节点"
+      }
+    },
+    "template": "让{line_source}从{entrance}入画，以{curve_shape}随地形逐段缩向远处；主体放在{subject_location}，用相邻的另一条边线交代路径宽度，曲线不从主体旁边无故断开。",
+    "checks": [
+      "曲线起点、转折和远端都能追读，不形成脱离空间的装饰线。"
+    ]
+  },
+  {
+    "id": "atl-08-1d1538608b21",
+    "name": "纹理梯度",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "repeating_texture": {
+        "type": "string",
+        "default": "铺在地面的圆卵石",
+        "label": "用来表现距离的重复纹理"
+      },
+      "near_size_pct": {
+        "type": "number",
+        "default": 6,
+        "min": 0.6,
+        "max": 16,
+        "unit": "%",
+        "label": "前景代表单元占画幅宽度"
+      },
+      "far_scale_pct": {
+        "type": "integer",
+        "default": 22,
+        "min": 5,
+        "max": 75,
+        "unit": "%",
+        "label": "远端单元相对前端大小"
+      },
+      "depth_axis": {
+        "type": "enum",
+        "default": "画面左下至右上",
+        "choices": [
+          "画面左下至右上",
+          "画面右下至左上",
+          "画面底部至中心"
+        ],
+        "label": "由近到远的走向"
+      }
+    },
+    "template": "在同一连续表面铺出{repeating_texture}，沿{depth_axis}逐步密起来；近端单个纹理约占画幅宽的{near_size_pct}%，远端单元约为前端的{far_scale_pct}%，形态和材质属性保持同源。远处可略降反差，但不要让虚化替代尺度变化。",
+    "checks": [
+      "对焦不改变时，也能凭单元大小及密度变化感知远近。"
+    ]
+  },
+  {
+    "id": "atl-08-c4b660dbe054",
+    "name": "接触阴影",
+    "category": "08",
+    "target": "depth",
+    "params": {
+      "contact_patch": {
+        "type": "string",
+        "default": "鞋底前掌与地面交界",
+        "label": "物体承重点"
+      },
+      "key_side": {
+        "type": "enum",
+        "default": "从画面左上照来",
+        "choices": [
+          "从画面左上照来",
+          "从画面右上照来",
+          "从主体近上方照来"
+        ],
+        "label": "主光认定来向"
+      },
+      "spread_cm": {
+        "type": "number",
+        "default": 3,
+        "min": 0.2,
+        "max": 25,
+        "unit": "cm",
+        "label": "从接触处到阴影过渡区边侧的尺度"
+      },
+      "penumbra_cm": {
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 18,
+        "unit": "cm",
+        "label": "过渡区的软边宽度"
+      }
+    },
+    "template": "针对{contact_patch}压一条紧贴的局部暗带；主光{key_side}，阴影向背光侧延展，从接触处到过渡区边侧约{spread_cm} cm，过渡软边约{penumbra_cm} cm。保留地面纹理，勿以与主光无关的圆形阴圈代替。",
+    "checks": [
+      "暗带从实接触处开始，贴得最紧处最深，边缘随离地间隙变浅。"
+    ],
+    "constraints": [
+      {
+        "left": "penumbra_cm",
+        "op": "lte",
+        "right": "spread_cm",
+        "message": "接触阴影的软边不能比阴影自身更宽。"
+      }
+    ]
+  },
+  {
+    "id": "atl-08-b2bc0027c07e",
+    "name": "运动视差",
+    "category": "08",
+    "target": "motion",
+    "params": {
+      "camera_move": {
+        "type": "enum",
+        "default": "向画面右侧平移",
+        "choices": [
+          "向画面右侧平移",
+          "向画面左侧平移",
+          "向右前方斜向平移"
+        ],
+        "label": "横向镜头移动的方向"
+      },
+      "near_object": {
+        "type": "string",
+        "default": "镜头前的几根栏杆",
+        "label": "近层运动参照"
+      },
+      "far_object": {
+        "type": "string",
+        "default": "石墙背后的山线",
+        "label": "远层运动参照"
+      },
+      "near_travel_pct": {
+        "type": "number",
+        "default": 25,
+        "min": 3,
+        "max": 75,
+        "unit": "%",
+        "label": "近层在取样时间内扫过画幅的比例"
+      },
+      "far_travel_pct": {
+        "type": "number",
+        "default": 4,
+        "min": 0.5,
+        "max": 35,
+        "unit": "%",
+        "label": "远层在同一时间内扫过画幅的比例"
+      }
+    },
+    "template": "镜头{camera_move}；同一取样时段，{near_object}逆着相机位移扫过约{near_travel_pct}%画幅，{far_object}逆向只扫过约{far_travel_pct}%。以多帧对应位置表达时差；若是静帧，只给近层更强横向拖迹，远层仍辨得出。",
+    "checks": [
+      "近层位移或运动拖迹明显大于远层，同一固定场景的两层方向相符。"
+    ],
+    "constraints": [
+      {
+        "left": "near_travel_pct",
+        "op": "gt",
+        "right": "far_travel_pct",
+        "message": "固定场景的近层视差幅度应大于远层。"
+      }
+    ]
+  }
+]

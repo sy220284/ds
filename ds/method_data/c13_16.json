@@ -1,0 +1,1142 @@
+[
+  {
+    "id": "atl-13-e0ff6ac57af5",
+    "name": "推进",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "distance": {
+        "type": "integer",
+        "default": 25,
+        "min": 10,
+        "max": 55,
+        "unit": "%",
+        "label": "拍摄距离缩短比例"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "推进终点",
+        "choices": [
+          "推进起点",
+          "靠近途中",
+          "推进终点"
+        ],
+        "label": "本图关键帧"
+      },
+      "anchor": {
+        "type": "enum",
+        "default": "主体眼睛",
+        "choices": [
+          "主体眼睛",
+          "主体手部",
+          "核心道具"
+        ],
+        "label": "光轴指向"
+      }
+    },
+    "template": "从原机位直线靠近，终点比原拍摄距离缩短 {distance}%，焦距不变；本图截取{stage}，光轴对准{anchor}，靠近时近物与背景的大小比例可随透视改变。",
+    "checks": [
+      "镜头方向不因人物位移而反转",
+      "若为终点，主体相比起点明显放大"
+    ]
+  },
+  {
+    "id": "atl-13-bd4091831155",
+    "name": "拉远",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "distance": {
+        "type": "integer",
+        "default": 40,
+        "min": 15,
+        "max": 100,
+        "unit": "%",
+        "label": "拍摄距离增加比例"
+      },
+      "reveal": {
+        "type": "enum",
+        "default": "两侧环境",
+        "choices": [
+          "两侧环境",
+          "主体脚下",
+          "前方通路",
+          "周边人物"
+        ],
+        "label": "边界新增信息"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "拉远终点",
+        "choices": [
+          "后退途中",
+          "拉远终点"
+        ],
+        "label": "本图关键帧"
+      }
+    },
+    "template": "焦距保持不变，机位沿拍摄轴后撤，终点距主体增加 {distance}%；本图定在{stage}，从画面边界逐步显出{reveal}，主体仍是识别中心。",
+    "checks": [
+      "新增环境可辨且未遮住主体",
+      "人物变小来自距离变化"
+    ]
+  },
+  {
+    "id": "atl-13-e5dab95f5cb4",
+    "name": "水平摇摄",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "由左向右",
+        "choices": [
+          "由左向右",
+          "由右向左"
+        ],
+        "label": "画面扫视方向"
+      },
+      "degrees": {
+        "type": "integer",
+        "default": 30,
+        "min": 8,
+        "max": 100,
+        "unit": "°",
+        "label": "水平旋转角"
+      },
+      "cue": {
+        "type": "enum",
+        "default": "中景立柱",
+        "choices": [
+          "中景立柱",
+          "地面边线",
+          "水平建筑边缘",
+          "地平线"
+        ],
+        "label": "稳定空间参照"
+      }
+    },
+    "template": "保持脚架位置和焦距，从起始取景{direction}绕竖轴转 {degrees}°，用结束关键帧承接扫视；让{cue}在画内保持真实朝向，机位不产生横向位移。",
+    "checks": [
+      "垂直线不因摇摄而滚转",
+      "以旋转扫过视野，不画横移视差"
+    ]
+  },
+  {
+    "id": "atl-13-2a95a0038c36",
+    "name": "垂直摇摄",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "由下向上",
+        "choices": [
+          "由下向上",
+          "由上向下"
+        ],
+        "label": "仰俯扫描方向"
+      },
+      "degrees": {
+        "type": "integer",
+        "default": 24,
+        "min": 6,
+        "max": 75,
+        "unit": "°",
+        "label": "俯仰角度"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "扫描终点",
+        "choices": [
+          "扫描起点",
+          "扫描中段",
+          "扫描终点"
+        ],
+        "label": "本图关键帧"
+      }
+    },
+    "template": "相机高度与横向位置固定，镜头{direction}俯仰转动 {degrees}°，当前只表现{stage}；通过画框上下端更新可见区域，画面不模拟升降机的位移。",
+    "checks": [
+      "前后对照可见俯仰改变",
+      "没有额外旋转造成歪斜"
+    ]
+  },
+  {
+    "id": "atl-13-482a1b570a28",
+    "name": "横移",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "向画面右侧",
+        "choices": [
+          "向画面右侧",
+          "向画面左侧"
+        ],
+        "label": "横移方向"
+      },
+      "travel": {
+        "type": "number",
+        "default": 0.8,
+        "min": 0.2,
+        "max": 4,
+        "unit": "m",
+        "label": "机位横向位移"
+      },
+      "foreground": {
+        "type": "enum",
+        "default": "栏杆",
+        "choices": [
+          "栏杆",
+          "门框",
+          "树干",
+          "墙角"
+        ],
+        "label": "制造视差的近物"
+      }
+    },
+    "template": "镜位平行地面{direction}平移 {travel} 米，朝向与焦距保持；在横移结束关键帧安排{foreground}从主体边缘错开，近物比远处背景移得更明显。",
+    "checks": [
+      "近远景具有相对位移而非整体平移",
+      "遮挡变化不暴露错误的人体结构"
+    ]
+  },
+  {
+    "id": "atl-13-ea3c55730077",
+    "name": "升降",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "向上抬升",
+        "choices": [
+          "向上抬升",
+          "向下降低"
+        ],
+        "label": "相机升降方向"
+      },
+      "travel": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0.15,
+        "max": 3,
+        "unit": "m",
+        "label": "相机高度变化"
+      },
+      "cue": {
+        "type": "enum",
+        "default": "台面或地面水平边缘",
+        "choices": [
+          "台面或地面水平边缘",
+          "前景墙头",
+          "主体肩线",
+          "窗台"
+        ],
+        "label": "高度参照"
+      }
+    },
+    "template": "相机沿竖线{direction} {travel} 米，俯仰方向和焦距固定；用{cue}棱线与主体位置的关系交代升降后的视野，保留新露出的平面或新形成的遮挡。",
+    "checks": [
+      "取景变化与真实机位高低一致",
+      "不能用垂直摇摄的透视替代升降"
+    ]
+  },
+  {
+    "id": "atl-13-3069fbf8e741",
+    "name": "跟拍",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "position": {
+        "type": "enum",
+        "default": "主体斜后方",
+        "choices": [
+          "主体身后",
+          "主体同侧",
+          "主体斜前方",
+          "主体斜后方"
+        ],
+        "label": "相机跟随位置"
+      },
+      "gap": {
+        "type": "number",
+        "default": 2.5,
+        "min": 0.8,
+        "max": 12,
+        "unit": "m",
+        "label": "主体与机位距离"
+      },
+      "phase": {
+        "type": "enum",
+        "default": "前脚刚落地",
+        "choices": [
+          "前脚刚落地",
+          "抬脚将迈步",
+          "躯干越过支撑脚"
+        ],
+        "label": "步态取帧"
+      }
+    },
+    "template": "相机随主体等向移动，保持在{position}约 {gap} 米；定格{phase}，沿主体去向留下空间，通过步态和背景位置表达正在跟随。",
+    "checks": [
+      "去向与步态一致",
+      "主体不被挪到去向所在边缘"
+    ]
+  },
+  {
+    "id": "atl-13-b88b3a190b39",
+    "name": "环绕",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "沿俯视顺时针",
+        "choices": [
+          "沿俯视顺时针",
+          "沿俯视逆时针"
+        ],
+        "label": "弧形运动方向"
+      },
+      "degrees": {
+        "type": "integer",
+        "default": 45,
+        "min": 15,
+        "max": 180,
+        "unit": "°",
+        "label": "沿主体绕行角"
+      },
+      "radius": {
+        "type": "number",
+        "default": 2.5,
+        "min": 0.8,
+        "max": 12,
+        "unit": "m",
+        "label": "环绕半径"
+      }
+    },
+    "template": "以主体为中心，机位在半径 {radius} 米的弧线上{direction}走过 {degrees}°，镜头仍指向主体；选终点关键帧显示更换的可见侧面，并让远景位置随观察方向改变。",
+    "checks": [
+      "不原地摇镜冒充绕行",
+      "主体比例大致稳定且没有左右镜像翻转"
+    ]
+  },
+  {
+    "id": "atl-13-53d307892124",
+    "name": "光学变焦",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "start": {
+        "type": "integer",
+        "default": 35,
+        "min": 18,
+        "max": 200,
+        "unit": "mm",
+        "label": "起点焦距"
+      },
+      "end": {
+        "type": "integer",
+        "default": 70,
+        "min": 18,
+        "max": 200,
+        "unit": "mm",
+        "label": "终点焦距"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "终点焦段",
+        "choices": [
+          "起点焦段",
+          "终点焦段"
+        ],
+        "label": "本图焦段"
+      }
+    },
+    "template": "机位与朝向保持，镜头从 {start} 毫米调到 {end} 毫米；画面按{stage}取景，焦距短端包含更多边缘空间，长端缩小视野；同一机位可见物体间的透视遮挡关系不变。",
+    "checks": [
+      "取景变而机位未前后挪动",
+      "不添加额外透视压缩来冒充光学变焦"
+    ],
+    "constraints": [
+      {
+        "left": "start",
+        "op": "ne",
+        "right": "end",
+        "message": "起点和终点焦距必须不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-13-62841a4b3ff8",
+    "name": "滑动变焦",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "move": {
+        "type": "enum",
+        "default": "推进并缩短焦距",
+        "choices": [
+          "推进并缩短焦距",
+          "拉远并延长焦距"
+        ],
+        "label": "机位与焦距联动"
+      },
+      "share": {
+        "type": "integer",
+        "default": 52,
+        "min": 22,
+        "max": 75,
+        "unit": "%",
+        "label": "主体画面高度占比"
+      },
+      "travel": {
+        "type": "integer",
+        "default": 24,
+        "min": 10,
+        "max": 45,
+        "unit": "%",
+        "label": "机位到主体的初始距离变化比例"
+      }
+    },
+    "template": "相机沿光轴{move}，机位变化为初始主体距离的 {travel}%；用变焦把主体高度保持在画高约 {share}%，终点关键帧着重保留周围空间相对主体的尺度变化。",
+    "checks": [
+      "对照关键帧时主体大小基本不变",
+      "近处和远处的相对深度随移位发生变化"
+    ]
+  },
+  {
+    "id": "atl-13-f4209da30ba7",
+    "name": "焦点转移",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "from": {
+        "type": "enum",
+        "default": "前景手部",
+        "choices": [
+          "前景手部",
+          "中景面部",
+          "后景物体"
+        ],
+        "label": "原焦平面"
+      },
+      "to": {
+        "type": "enum",
+        "default": "中景面部",
+        "choices": [
+          "前景手部",
+          "中景面部",
+          "后景物体"
+        ],
+        "label": "目标焦平面"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "焦点落定",
+        "choices": [
+          "转焦之前",
+          "两焦面之间",
+          "焦点落定"
+        ],
+        "label": "关键帧阶段"
+      }
+    },
+    "template": "固定构图和机位，焦点由{from}转到{to}；当前截取{stage}，让焦点实际落处最清楚，其余层次按距焦平面的距离自然虚化。",
+    "checks": [
+      "两参照物处于不同深度",
+      "不是用遮罩把整个前景或后景一刀切"
+    ],
+    "constraints": [
+      {
+        "left": "from",
+        "op": "ne",
+        "right": "to",
+        "message": "原焦平面和目标焦平面必须不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-13-057d2a623c9e",
+    "name": "甩镜衔接",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "向右甩",
+        "choices": [
+          "向右甩",
+          "向左甩",
+          "向上甩",
+          "向下甩"
+        ],
+        "label": "相机甩动方向"
+      },
+      "streak": {
+        "type": "integer",
+        "default": 62,
+        "min": 15,
+        "max": 85,
+        "unit": "%",
+        "label": "方向性拖影覆盖"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "甩动峰值",
+        "choices": [
+          "离场拖影段",
+          "甩动峰值",
+          "入场拖影段"
+        ],
+        "label": "衔接关键帧"
+      }
+    },
+    "template": "画面为{stage}的设计静帧，相机{direction}，顺甩动方向的拖影覆盖画幅约 {streak}%；保留一处能与前后帧对上的轮廓或亮色，给急切换留下辨识线索。",
+    "checks": [
+      "拖影有单一主方向",
+      "匹配线索能在切换前后找到"
+    ]
+  },
+  {
+    "id": "atl-13-0682a44c0bc4",
+    "name": "地平线滚转",
+    "category": "13",
+    "target": "motion",
+    "params": {
+      "direction": {
+        "type": "enum",
+        "default": "顺时针",
+        "choices": [
+          "顺时针",
+          "逆时针"
+        ],
+        "label": "画面滚转方向"
+      },
+      "degrees": {
+        "type": "integer",
+        "default": 14,
+        "min": 4,
+        "max": 40,
+        "unit": "°",
+        "label": "滚转角度"
+      },
+      "anchor": {
+        "type": "enum",
+        "default": "人物头肩所在区域",
+        "choices": [
+          "人物头肩所在区域",
+          "中景门洞",
+          "主体物件中心"
+        ],
+        "label": "固定注意点"
+      }
+    },
+    "template": "机位沿镜头光轴{direction}滚转 {degrees}°，定格端点并把{anchor}留在主要注意区；原本的水平参照应整体倾斜，画面的仰俯与透视保持原状。",
+    "checks": [
+      "整张画面的水平参照朝同一方向倾斜",
+      "人物支撑脚仍与地面真实接触"
+    ]
+  },
+  {
+    "id": "atl-14-ede147f78ab1",
+    "name": "方形 1∶1",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "offset": {
+        "type": "enum",
+        "default": "正中",
+        "choices": [
+          "正中",
+          "略偏左",
+          "略偏右",
+          "略偏上"
+        ],
+        "label": "主焦点相对方框的位置"
+      },
+      "margin": {
+        "type": "integer",
+        "default": 12,
+        "min": 5,
+        "max": 28,
+        "unit": "%",
+        "label": "关键轮廓的四边安全区"
+      }
+    },
+    "template": "采用 1:1 方框，主体焦点落在{offset}，关键轮廓离最近边留约 {margin}% 的对应边长；四角的背景信息减少到不会和主体互抢注意。",
+    "checks": [
+      "左右上下安全区按同一边长测量",
+      "关键身体部位不贴边"
+    ],
+    "writes": {
+      "aspect_ratio": "1:1"
+    }
+  },
+  {
+    "id": "atl-14-aa82bdba44ab",
+    "name": "竖幅 4∶5",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "scale": {
+        "type": "integer",
+        "default": 72,
+        "min": 42,
+        "max": 89,
+        "unit": "%",
+        "label": "主体高度占画高的比例"
+      },
+      "neighbor": {
+        "type": "enum",
+        "default": "下方支撑关系",
+        "choices": [
+          "下方支撑关系",
+          "左侧环境线索",
+          "右侧环境线索",
+          "上方空间线索"
+        ],
+        "label": "保留的陪衬线索"
+      }
+    },
+    "template": "以 4:5 竖幅取景，主体高度约为画高的 {scale}%，边界腾出一处清楚的位置交代{neighbor}，留住完整的关键手势和轮廓。",
+    "checks": [
+      "主体和陪衬都能在竖幅内辨认",
+      "边缘没有误切关节或主体特征"
+    ],
+    "writes": {
+      "aspect_ratio": "4:5"
+    }
+  },
+  {
+    "id": "atl-14-4018e701c2ae",
+    "name": "竖屏 9∶16",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "hero": {
+        "type": "enum",
+        "default": "纵向中部",
+        "choices": [
+          "纵向上三分之一",
+          "纵向中部",
+          "纵向下三分之一"
+        ],
+        "label": "主体焦点的纵向位置"
+      },
+      "side": {
+        "type": "integer",
+        "default": 9,
+        "min": 5,
+        "max": 18,
+        "unit": "%",
+        "label": "两侧安全区占画宽的比例"
+      }
+    },
+    "template": "用 9:16 竖屏取景，把主体焦点放在{hero}；左右各留约 {side}% 画宽作为安全区，细长框内的动作方向和背景导线不能互相挤压。",
+    "checks": [
+      "窄边不切手部、肩线或关键轮廓",
+      "纵向信息有至少两个可区别的层次"
+    ],
+    "writes": {
+      "aspect_ratio": "9:16"
+    }
+  },
+  {
+    "id": "atl-14-f595550aeeda",
+    "name": "横幅 3∶2",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "subject": {
+        "type": "enum",
+        "default": "偏左",
+        "choices": [
+          "偏左",
+          "居中",
+          "偏右"
+        ],
+        "label": "主要主体的水平位置"
+      },
+      "space": {
+        "type": "enum",
+        "default": "人物视线方向",
+        "choices": [
+          "人物视线方向",
+          "运动前方",
+          "主体陪衬所在方向",
+          "故事线索所在方向"
+        ],
+        "label": "优先保留的横向空间"
+      }
+    },
+    "template": "在 3:2 横框把主要主体放在{subject}，沿{space}留下可读空间；确保同框次要内容不会碰断主体的剪影。",
+    "checks": [
+      "主要主体与横向线索关系清楚",
+      "局部裁切不破坏手势或道具功能"
+    ],
+    "writes": {
+      "aspect_ratio": "3:2"
+    }
+  },
+  {
+    "id": "atl-14-096e73f3b19e",
+    "name": "宽屏 16∶9",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "line": {
+        "type": "enum",
+        "default": "画高上三分之一",
+        "choices": [
+          "画高上三分之一",
+          "画高中部",
+          "画高下三分之一"
+        ],
+        "label": "主水平参照线的位置"
+      },
+      "space": {
+        "type": "integer",
+        "default": 25,
+        "min": 12,
+        "max": 42,
+        "unit": "%",
+        "label": "一侧叙事空间占宽"
+      }
+    },
+    "template": "采用 16:9 宽屏，主要水平参照放在{line}，在主体动作或视线一侧留约 {space}% 画宽作为叙事空间，让另一侧以低密度背景承接。",
+    "checks": [
+      "宽幅余量承载信息而非多出无关物件",
+      "主要人物或物件轮廓未被上下边缘误切"
+    ],
+    "writes": {
+      "aspect_ratio": "16:9"
+    }
+  },
+  {
+    "id": "atl-14-6ed9a3ae4175",
+    "name": "宽银幕 2.39∶1",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "band": {
+        "type": "enum",
+        "default": "画高中部",
+        "choices": [
+          "画高上部",
+          "画高中部",
+          "画高下部"
+        ],
+        "label": "连续视觉关系带的位置"
+      },
+      "separation": {
+        "type": "integer",
+        "default": 31,
+        "min": 12,
+        "max": 55,
+        "unit": "%",
+        "label": "两处画面焦点的水平间距"
+      }
+    },
+    "template": "将原始画面按约 2.39:1 的宽银幕比例设计；把主体与其次要叙事焦点分别排在{band}的横向关系带内，水平距离约为画宽的 {separation}%，上下边界保住完整的关键轮廓。",
+    "checks": [
+      "是画布本身的超宽比例，不靠画内黑边伪装",
+      "横向两焦点可理解为同一关系"
+    ],
+    "writes": {
+      "aspect_ratio": "239:100"
+    }
+  },
+  {
+    "id": "atl-14-95d3f899058f",
+    "name": "双联画",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "layout": {
+        "type": "enum",
+        "default": "左右并列",
+        "choices": [
+          "左右并列",
+          "上下分栏"
+        ],
+        "label": "两幅布局"
+      },
+      "relationship": {
+        "type": "enum",
+        "default": "同一动作前后",
+        "choices": [
+          "同一动作前后",
+          "同一时刻的正反视点",
+          "同一场景的全貌与局部"
+        ],
+        "label": "两幅之间的叙事关系"
+      },
+      "gap": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 9,
+        "unit": "%",
+        "label": "分隔带所占短边比例"
+      }
+    },
+    "template": "安排两个明确独立、{layout}的图框，以{relationship}建立关联；分隔带约占画布短边的 {gap}%，景物不会在隔带两侧意外接成一件。",
+    "checks": [
+      "两幅可以分读，也能看出对应关系",
+      "分隔带不压到脸、手或文字"
+    ]
+  },
+  {
+    "id": "atl-14-672c559e0646",
+    "name": "破框",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "edge": {
+        "type": "enum",
+        "default": "越过内框右缘",
+        "choices": [
+          "越过内框右缘",
+          "越过内框左缘",
+          "越过内框上缘",
+          "越过内框下缘"
+        ],
+        "label": "穿越的内框边"
+      },
+      "element": {
+        "type": "enum",
+        "default": "动态衣摆",
+        "choices": [
+          "动态衣摆",
+          "主体伸出的手",
+          "小道具轮廓",
+          "前景叶片"
+        ],
+        "label": "穿出内框的元素"
+      },
+      "amount": {
+        "type": "integer",
+        "default": 9,
+        "min": 3,
+        "max": 22,
+        "unit": "%",
+        "label": "穿出相对画布短边的距离"
+      }
+    },
+    "template": "在整张画布内设置清楚的内框，由{element}{edge}，穿出长度约占画布短边 {amount}%；越框部分仍完整留在最终画布内，交界处的前后遮挡一致。",
+    "checks": [
+      "只有指定元素跨过内框",
+      "穿出边缘的连接清楚且不被最外框再截断"
+    ]
+  },
+  {
+    "id": "atl-14-ee762739abee",
+    "name": "动态画幅",
+    "category": "14",
+    "target": "framing",
+    "params": {
+      "start": {
+        "type": "enum",
+        "default": "4:5",
+        "choices": [
+          "1:1",
+          "4:5",
+          "9:16",
+          "3:2",
+          "16:9",
+          "239:100"
+        ],
+        "label": "起始画幅"
+      },
+      "end": {
+        "type": "enum",
+        "default": "16:9",
+        "choices": [
+          "1:1",
+          "4:5",
+          "9:16",
+          "3:2",
+          "16:9",
+          "239:100"
+        ],
+        "label": "终点画幅"
+      },
+      "stage": {
+        "type": "enum",
+        "default": "后一个关键帧",
+        "choices": [
+          "前一个关键帧",
+          "后一个关键帧"
+        ],
+        "label": "本次取景阶段"
+      }
+    },
+    "template": "为画面边界从 {start} 变到 {end} 设计两个取景状态；本图只画{stage}，用同一主体或道具定位，保留它在边界转换时的相对位置。",
+    "checks": [
+      "单帧只呈现一种画幅",
+      "对应主体在改变边界后依然可读"
+    ],
+    "constraints": [
+      {
+        "left": "start",
+        "op": "ne",
+        "right": "end",
+        "message": "起始和终点画幅需不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-15-cb4cb8001760",
+    "name": "对立式站姿",
+    "category": "15",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "support": {
+        "type": "enum",
+        "default": "人物自身左腿",
+        "choices": [
+          "人物自身左腿",
+          "人物自身右腿"
+        ],
+        "label": "承重腿"
+      },
+      "load": {
+        "type": "integer",
+        "default": 72,
+        "min": 55,
+        "max": 90,
+        "unit": "%",
+        "label": "主要承重腿的负荷比例"
+      },
+      "twist": {
+        "type": "integer",
+        "default": 12,
+        "min": 4,
+        "max": 35,
+        "unit": "°",
+        "label": "肩线与骨盆的反向角差"
+      }
+    },
+    "template": "让{support}承担约 {load}% 的体重，另一脚轻触地面且膝盖松开；肩线和骨盆形成约 {twist}° 的反向角差，头颈自然回正。",
+    "checks": [
+      "重心投影落在主要支撑脚附近",
+      "两侧腿的力度清楚但非折断式扭腰"
+    ]
+  },
+  {
+    "id": "atl-15-8f455264550e",
+    "name": "预备动作",
+    "category": "15",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "intent": {
+        "type": "enum",
+        "default": "起步前",
+        "choices": [
+          "起步前",
+          "伸手接物前",
+          "转身之前",
+          "跳跃之前"
+        ],
+        "label": "即将发生的动作"
+      },
+      "lower": {
+        "type": "integer",
+        "default": 9,
+        "min": 3,
+        "max": 18,
+        "unit": "%",
+        "label": "重心相对自然站姿下降比例"
+      },
+      "gaze": {
+        "type": "enum",
+        "default": "动作目标",
+        "choices": [
+          "动作目标",
+          "最近的确认点",
+          "行进方向的远点"
+        ],
+        "label": "预备阶段的视线目标"
+      }
+    },
+    "template": "定格在{intent}的一瞬，重心比自然站姿降低约 {lower}%，支撑脚已经发力但主动作未完成；视线先确认{gaze}，另一侧手臂保有平衡空间。",
+    "checks": [
+      "能够判断下一步动作但当前仍处准备阶段",
+      "重心、支撑与视线属于同一动作"
+    ]
+  },
+  {
+    "id": "atl-15-51dd05a9d11a",
+    "name": "随动与滞后",
+    "category": "15",
+    "target": "subjects.{subject}.pose",
+    "params": {
+      "motion": {
+        "type": "enum",
+        "default": "回身末段",
+        "choices": [
+          "回身末段",
+          "前冲减速",
+          "跨步落地",
+          "收臂瞬间"
+        ],
+        "label": "主动作所处阶段"
+      },
+      "element": {
+        "type": "enum",
+        "default": "发梢",
+        "choices": [
+          "发梢",
+          "松袖口",
+          "外衣下摆",
+          "随身布带"
+        ],
+        "label": "延迟跟随的轮廓"
+      },
+      "angle": {
+        "type": "integer",
+        "default": 18,
+        "min": 5,
+        "max": 45,
+        "unit": "°",
+        "label": "滞后偏角"
+      }
+    },
+    "template": "把躯干定在{motion}，{element}相对附着点的实际运动方向因惯性迟约 {angle}°，形成可追溯的弧线；附着处仍贴合身体，末端回落保留重力趋势。",
+    "checks": [
+      "滞后元素与身体有明确连接",
+      "只有柔软或轻质部分明显落后"
+    ]
+  },
+  {
+    "id": "atl-16-06aa60028f92",
+    "name": "交接临界点",
+    "category": "16",
+    "target": "interaction",
+    "params": {
+      "object": {
+        "type": "enum",
+        "default": "短柄雨伞",
+        "choices": [
+          "短柄雨伞",
+          "信封",
+          "带柄小杯",
+          "薄册子",
+          "布袋提手"
+        ],
+        "label": "递交物"
+      },
+      "phase": {
+        "type": "enum",
+        "default": "双方同时接触",
+        "choices": [
+          "递出方承重且接收方刚触及",
+          "双方同时接触",
+          "接收方已接稳且递出方指尖仍贴着"
+        ],
+        "label": "接触阶段"
+      },
+      "sight": {
+        "type": "enum",
+        "default": "一人看物、一人看对方",
+        "choices": [
+          "双方看向接触处",
+          "一人看物、一人看对方",
+          "接收方看握点、递出方看接收方"
+        ],
+        "label": "两人视线分配"
+      }
+    },
+    "template": "两人交接{object}，定格在{phase}；安排{sight}，把两个握点分别露出，不让重叠的前臂掩盖正在传递的物件。",
+    "checks": [
+      "能指出双方各自的手与抓点",
+      "物品受力有来处，未悬空或穿掌"
+    ]
+  },
+  {
+    "id": "atl-16-d954318203f8",
+    "name": "共同承重",
+    "category": "16",
+    "target": "interaction",
+    "params": {
+      "object": {
+        "type": "enum",
+        "default": "带双把手的箱体",
+        "choices": [
+          "带双把手的箱体",
+          "两端可握的长杆",
+          "结实的布制提包"
+        ],
+        "label": "共抬的物件"
+      },
+      "share": {
+        "type": "integer",
+        "default": 56,
+        "min": 35,
+        "max": 65,
+        "unit": "%",
+        "label": "第一主体的负荷占比"
+      },
+      "height": {
+        "type": "enum",
+        "default": "髋部附近",
+        "choices": [
+          "膝上位置",
+          "髋部附近",
+          "腰线上方"
+        ],
+        "label": "两人协作抬举高度"
+      }
+    },
+    "template": "两人把{object}抬在{height}，第一主体承担约 {share}% 负荷，另一主体承担余量；靠两侧抓点、手腕和支撑脚显示负荷分配，物件按自身刚柔特性回应拉力。",
+    "checks": [
+      "两人各有稳定支撑与真实抓点",
+      "物件吊垂或倾斜与负荷比例一致"
+    ]
+  },
+  {
+    "id": "atl-16-732fbe8d8483",
+    "name": "牵拉与反向支撑",
+    "category": "16",
+    "target": "interaction",
+    "params": {
+      "link": {
+        "type": "enum",
+        "default": "短绳两端",
+        "choices": [
+          "短绳两端",
+          "布带两端",
+          "双手交握"
+        ],
+        "label": "传递拉力的连接"
+      },
+      "stance": {
+        "type": "enum",
+        "default": "脚步一前一后",
+        "choices": [
+          "脚步一前一后",
+          "两脚横向分开",
+          "借低台稳住后脚"
+        ],
+        "label": "受力方的反向支撑"
+      },
+      "lean": {
+        "type": "integer",
+        "default": 14,
+        "min": 5,
+        "max": 30,
+        "unit": "°",
+        "label": "反向借力的上身倾角"
+      }
+    },
+    "template": "在协作动作中让两人通过{link}建立清楚的力线；反向支撑者采用{stance}，躯干沿拉力反方向倾约 {lean}°，目光落在连接处，手部抓握清楚。",
+    "checks": [
+      "连接处不悬空、不穿过身体",
+      "脚部能阻住拉力，躯干不脱离支撑"
+    ]
+  }
+]

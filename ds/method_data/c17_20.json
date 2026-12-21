@@ -1,0 +1,633 @@
+[
+  {
+    "id": "atl-17-593af56a534d",
+    "name": "眼先头后",
+    "category": "17",
+    "target": "subjects.{subject}.gaze",
+    "params": {
+      "target": {
+        "type": "string",
+        "default": "门旁刚出现的人",
+        "label": "视线落点"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "画面左侧",
+        "choices": [
+          "画面左侧",
+          "画面右侧"
+        ],
+        "label": "转向"
+      },
+      "head_yaw": {
+        "type": "integer",
+        "default": 10,
+        "min": 0,
+        "max": 32,
+        "unit": "°",
+        "label": "头部已转角"
+      },
+      "eye_yaw": {
+        "type": "integer",
+        "default": 28,
+        "min": 5,
+        "max": 55,
+        "unit": "°",
+        "label": "视轴总转角"
+      }
+    },
+    "template": "定格在目光已经移开而头部还没转到位的一刻。相对上一刻的朝向，头只往{direction}转了{head_yaw}°，视轴已往同侧移了{eye_yaw}°，瞳孔明确落在{target}；肩线继续保持原朝向。",
+    "checks": [
+      "眼睛与头朝同侧，但视线比鼻尖更早落到目标；不要让脸和眼睛同时到位。"
+    ],
+    "constraints": [
+      {
+        "left": "head_yaw",
+        "op": "lt",
+        "right": "eye_yaw",
+        "message": "视轴转角必须大于头部转角，才有先后。"
+      }
+    ]
+  },
+  {
+    "id": "atl-17-314529bdb61a",
+    "name": "表情错拍",
+    "category": "17",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "trigger": {
+        "type": "string",
+        "default": "两人同时听见身后有人叫名字",
+        "label": "共同触发物或事件"
+      },
+      "partner": {
+        "type": "string",
+        "default": "面对面的同伴",
+        "label": "另一位人物"
+      },
+      "own_stage": {
+        "type": "enum",
+        "default": "刚察觉，表情尚未展开",
+        "choices": [
+          "刚察觉，表情尚未展开",
+          "情绪到峰值，面部已放开",
+          "反应已过峰值，表情正在回落"
+        ],
+        "label": "当前主体的反应阶段"
+      },
+      "partner_stage": {
+        "type": "enum",
+        "default": "情绪到峰值，面部已放开",
+        "choices": [
+          "刚察觉，表情尚未展开",
+          "情绪到峰值，面部已放开",
+          "反应已过峰值，表情正在回落"
+        ],
+        "label": "对方反应阶段"
+      },
+      "stage_shift": {
+        "type": "number",
+        "default": 0.45,
+        "min": 0.1,
+        "max": 1.5,
+        "unit": "秒",
+        "label": "反应时差"
+      }
+    },
+    "template": "把{trigger}之后的两个不同反应阶段同框表现：当前主体{own_stage}；{partner}{partner_stage}。两人错开约{stage_shift}秒，眉峰、眼睑和嘴角依各自阶段呈现，二人的注意力仍由同一件事触发。",
+    "checks": [
+      "检查同一触发能解释两人的反应；不要只复制一张表情再调强弱。"
+    ],
+    "constraints": [
+      {
+        "left": "own_stage",
+        "op": "ne",
+        "right": "partner_stage",
+        "message": "两人的反应阶段必须不同。"
+      }
+    ]
+  },
+  {
+    "id": "atl-17-e21e03f2006b",
+    "name": "笑意消退",
+    "category": "17",
+    "target": "subjects.{subject}.expression",
+    "params": {
+      "residue": {
+        "type": "integer",
+        "default": 24,
+        "min": 5,
+        "max": 55,
+        "unit": "%",
+        "label": "相对完整笑容的残留幅度"
+      },
+      "release_side": {
+        "type": "enum",
+        "default": "左嘴角先回落",
+        "choices": [
+          "左嘴角先回落",
+          "右嘴角先回落",
+          "两侧嘴角同时回落"
+        ],
+        "label": "回落顺序"
+      },
+      "eye_change": {
+        "type": "enum",
+        "default": "眼睑先放松，眼角笑纹已经变浅",
+        "choices": [
+          "眼睑先放松，眼角笑纹已经变浅",
+          "眨眼后重新睁开，下眼睑仍留少量笑意",
+          "眼神已转为中性，双眼不要眯成笑眼"
+        ],
+        "label": "眼睑变化"
+      },
+      "next_focus": {
+        "type": "string",
+        "default": "手边的杯沿",
+        "label": "消退后的注视点"
+      }
+    },
+    "template": "捕捉笑容回落而不是起笑：嘴角上扬幅度只保留完整笑容的{residue}%，{release_side}；{eye_change}，视线已经移到{next_focus}。面颊逐渐松开，下颌不绷紧。",
+    "checks": [
+      "嘴角有残余痕迹，眼神已经变化；不要摆出僵平的嘴或完整笑脸。"
+    ]
+  },
+  {
+    "id": "atl-18-2d76ccb74786",
+    "name": "支点放射褶",
+    "category": "18",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "anchor": {
+        "type": "string",
+        "default": "外套腰侧的扣结",
+        "label": "受力支点"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "朝画面右上方",
+        "choices": [
+          "朝画面右上方",
+          "朝画面左上方",
+          "朝画面右下方",
+          "朝画面左下方",
+          "沿画面水平方向"
+        ],
+        "label": "布面受力主方向"
+      },
+      "fan_angle": {
+        "type": "integer",
+        "default": 58,
+        "min": 15,
+        "max": 120,
+        "unit": "°",
+        "label": "主要褶带展开角"
+      },
+      "ridge_count": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 9,
+        "unit": "条",
+        "label": "主褶数量"
+      },
+      "fabric_response": {
+        "type": "enum",
+        "default": "薄棉布软边，折峰不尖",
+        "choices": [
+          "薄棉布软边，折峰不尖",
+          "挺织物的折峰明显，边缘清楚",
+          "细软织物的折峰低，过渡圆滑"
+        ],
+        "label": "材料褶边反应"
+      }
+    },
+    "template": "让{anchor}成为唯一显眼的受力起点，{ridge_count}条主褶以{direction}为主轴，在约{fan_angle}°的扇区内向外散开；靠近支点褶距小，远端拉开并逐渐消失。褶边按{fabric_response}表现。",
+    "checks": [
+      "主褶起点落在同一真实支点附近；远端不能每条等长、等深。"
+    ]
+  },
+  {
+    "id": "atl-18-0dda153bbe0c",
+    "name": "弯肘压缩褶",
+    "category": "18",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "arm": {
+        "type": "enum",
+        "default": "右臂",
+        "choices": [
+          "左臂",
+          "右臂"
+        ],
+        "label": "弯曲手臂"
+      },
+      "flexion": {
+        "type": "integer",
+        "default": 84,
+        "min": 25,
+        "max": 145,
+        "unit": "°",
+        "label": "屈肘角（伸直为零）"
+      },
+      "folds": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 9,
+        "unit": "层",
+        "label": "肘窝处短褶层数"
+      },
+      "fabric": {
+        "type": "enum",
+        "default": "偏挺的斜纹布",
+        "choices": [
+          "薄梭织布",
+          "柔软针织",
+          "偏挺的斜纹布",
+          "厚夹克面料"
+        ],
+        "label": "袖面组织"
+      }
+    },
+    "template": "{arm}从伸直位置屈肘约{flexion}°。{fabric}袖子的内弯被挤出{folds}层错开的短褶，短褶向袖缝处收掉；外弯布面被拉开，只留长而低的张力线，布料包覆肘部体积。",
+    "checks": [
+      "肘内侧短褶与外侧长张力分开；不要把褶横跨全袖，肘尖不靠新增尖角表现。"
+    ]
+  },
+  {
+    "id": "atl-18-e263a552f7a8",
+    "name": "分层迎风",
+    "category": "18",
+    "target": "subjects.{subject}.clothing",
+    "params": {
+      "wind_from": {
+        "type": "enum",
+        "default": "画面左后方",
+        "choices": [
+          "画面左前方",
+          "画面左后方",
+          "画面右前方",
+          "画面右后方"
+        ],
+        "label": "来风方向"
+      },
+      "outer": {
+        "type": "string",
+        "default": "薄罩衣的开襟下摆",
+        "label": "外层自由布片"
+      },
+      "inner": {
+        "type": "string",
+        "default": "较重的内裙下摆",
+        "label": "内层或重布片"
+      },
+      "outer_swing": {
+        "type": "integer",
+        "default": 42,
+        "min": 10,
+        "max": 85,
+        "unit": "°",
+        "label": "外层偏开角"
+      },
+      "inner_swing": {
+        "type": "integer",
+        "default": 12,
+        "min": 0,
+        "max": 55,
+        "unit": "°",
+        "label": "内层偏开角"
+      }
+    },
+    "template": "风从{wind_from}吹来。相对各自自然垂线，{outer}向下风侧掀开{outer_swing}°，先离开身体、边缘弯起；{inner}只向同侧偏{inner_swing}°，仍比外层靠近原位。两层从各自固定缝线起形，留出可见间隙。",
+    "checks": [
+      "两层能辨认谁在外、谁在内；偏向相同但幅度有别，布片不穿模。"
+    ],
+    "constraints": [
+      {
+        "left": "inner_swing",
+        "op": "lt",
+        "right": "outer_swing",
+        "message": "这一方案要求重内层的偏开角小于轻外层。"
+      },
+      {
+        "left": "inner",
+        "op": "ne",
+        "right": "outer",
+        "message": "内外层需要指向不同布片。"
+      }
+    ]
+  },
+  {
+    "id": "atl-19-48605ced8bd8",
+    "name": "轴线控制",
+    "category": "19",
+    "target": "continuity",
+    "params": {
+      "axis": {
+        "type": "string",
+        "default": "从站台左侧递伞者指向右侧接伞者的连线",
+        "label": "带起终点的动作轴"
+      },
+      "side": {
+        "type": "enum",
+        "default": "轴线右侧，起点落在画面左侧",
+        "choices": [
+          "轴线右侧，起点落在画面左侧",
+          "轴线左侧，终点落在画面左侧"
+        ],
+        "label": "机位半区与画面左右"
+      },
+      "reset": {
+        "type": "enum",
+        "default": "沿轴线取一个中性镜头",
+        "choices": [
+          "沿轴线取一个中性镜头",
+          "用一个全景重新交代人物位置",
+          "让观众看清跨过轴线的连续镜头"
+        ],
+        "label": "换侧前重建方式"
+      },
+      "eyeline": {
+        "type": "string",
+        "default": "两人的眼神指向彼此，交接时可落到伞柄",
+        "label": "跨镜视线关系"
+      }
+    },
+    "template": "先建立有方向的动作轴：{axis}。从动作轴起点朝终点看，相关镜头的连续关系为{side}，反切不调换这一落位；{eyeline}。必须换侧时，先{reset}，再用新画面建立左右。",
+    "checks": [
+      "连看各镜，确认人物站位没有无提示对调，两条视线仍能接上。"
+    ]
+  },
+  {
+    "id": "atl-19-c77a69885b49",
+    "name": "动作匹配剪接",
+    "category": "19",
+    "target": "continuity",
+    "params": {
+      "action": {
+        "type": "string",
+        "default": "抬起手臂接住递来的雨伞",
+        "label": "跨镜继续的动作"
+      },
+      "cut_phase": {
+        "type": "enum",
+        "default": "手与道具刚接触的一刻",
+        "choices": [
+          "动作刚脱离起始姿态的一刻",
+          "动作速度最大的一刻",
+          "手与道具刚接触的一刻",
+          "动作快要停稳的一刻"
+        ],
+        "label": "上一镜的切点"
+      },
+      "next_offset": {
+        "type": "integer",
+        "default": 5,
+        "min": 0,
+        "max": 12,
+        "unit": "%",
+        "label": "下一镜动作推进量"
+      },
+      "screen_direction": {
+        "type": "enum",
+        "default": "左向右",
+        "choices": [
+          "左向右",
+          "右向左",
+          "下向上",
+          "上向下",
+          "前景向画面深处",
+          "画面深处向前景"
+        ],
+        "label": "屏幕运动方向"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "右手虎口与伞柄相接的位置",
+        "label": "两镜共同定位部位"
+      }
+    },
+    "template": "用两个关键帧衔接{action}。上一镜切在{cut_phase}，下一镜从此进度至多再向前推进完整动作的{next_offset}%，继续沿{screen_direction}运动。两镜都能看清{anchor}，下一镜换景别也不把手、道具或动作复位。",
+    "checks": [
+      "逐对比动作相位、运动方向和接触点；观感是同一个动作延续，不是重演。"
+    ]
+  },
+  {
+    "id": "atl-19-71052e5e9766",
+    "name": "形状匹配转场",
+    "category": "19",
+    "target": "continuity",
+    "params": {
+      "from_shape": {
+        "type": "string",
+        "default": "正俯拍陶杯的圆形杯口",
+        "label": "上一镜被匹配的轮廓"
+      },
+      "to_shape": {
+        "type": "string",
+        "default": "低空淡雾中的圆月",
+        "label": "下一镜接续的轮廓"
+      },
+      "anchor": {
+        "type": "enum",
+        "default": "偏右上",
+        "choices": [
+          "画面中心",
+          "偏左上",
+          "偏右上",
+          "偏左下",
+          "偏右下"
+        ],
+        "label": "两轮廓的对齐区"
+      },
+      "scale": {
+        "type": "integer",
+        "default": 96,
+        "min": 65,
+        "max": 145,
+        "unit": "%",
+        "label": "新轮廓相对旧轮廓宽度"
+      },
+      "rotation": {
+        "type": "integer",
+        "default": 7,
+        "min": 0,
+        "max": 30,
+        "unit": "°",
+        "label": "主轮廓倾角差上限"
+      }
+    },
+    "template": "上一镜的{from_shape}和下一镜的{to_shape}都把轮廓中心对在{anchor}。让新轮廓宽度约为旧轮廓的{scale}%，有明显主轴的形状把倾角差控制在{rotation}°以内；在两镜切换处先认出相似轮廓，再由周围细节看出地点变化。",
+    "checks": [
+      "并排看切点，只描两条外轮廓仍能认出呼应；不能仅因为两镜颜色相同就判为匹配。"
+    ]
+  },
+  {
+    "id": "atl-20-06bff2374ae9",
+    "name": "双重曝光",
+    "category": "20",
+    "target": "post",
+    "params": {
+      "base": {
+        "type": "string",
+        "default": "背光人物的清晰侧脸轮廓",
+        "label": "首层图像"
+      },
+      "overlay": {
+        "type": "string",
+        "default": "微亮的枝叶和玻璃反光",
+        "label": "二次图像"
+      },
+      "strength": {
+        "type": "integer",
+        "default": 31,
+        "min": 5,
+        "max": 75,
+        "unit": "%",
+        "label": "第二层视觉权重"
+      },
+      "mask": {
+        "type": "enum",
+        "default": "限制在主体轮廓内部",
+        "choices": [
+          "限制在主体轮廓内部",
+          "限制在背景并避开主体轮廓",
+          "集中在画面上半部并向下渐隐",
+          "集中在画面中心并向四周渐隐"
+        ],
+        "label": "叠加区域"
+      },
+      "blend": {
+        "type": "enum",
+        "default": "只让二次图像中的亮部抬亮底图",
+        "choices": [
+          "只让二次图像中的亮部抬亮底图",
+          "二次图像只改变局部反差，保住底图亮度",
+          "让二次图像压在底图暗部，保住主体高光"
+        ],
+        "label": "亮度合成逻辑"
+      }
+    },
+    "template": "以{base}作为第一眼可认的主图，叠入{overlay}作为第二层；把二次层视觉权重压在约{strength}%，{mask}，并且{blend}。第二层不能在关键外缘制造一套重复的主体轮廓。",
+    "checks": [
+      "先读到主图，再看见第二层内容；交叠处仍能分辨深浅。"
+    ],
+    "constraints": [
+      {
+        "left": "base",
+        "op": "ne",
+        "right": "overlay",
+        "message": "双重曝光的两层应是能够区别的画面内容。"
+      }
+    ]
+  },
+  {
+    "id": "atl-20-9a2668c6bb56",
+    "name": "局部加深减淡",
+    "category": "20",
+    "target": "post",
+    "params": {
+      "lift_region": {
+        "type": "string",
+        "default": "脸颊的迎光面",
+        "label": "减淡区"
+      },
+      "shade_region": {
+        "type": "string",
+        "default": "人物右肩后的浅灰背景",
+        "label": "加深区"
+      },
+      "lift_ev": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0.05,
+        "max": 1.2,
+        "unit": "EV",
+        "label": "减淡幅度"
+      },
+      "shade_ev": {
+        "type": "number",
+        "default": 0.45,
+        "min": 0.05,
+        "max": 1.2,
+        "unit": "EV",
+        "label": "加深幅度"
+      },
+      "feather": {
+        "type": "integer",
+        "default": 14,
+        "min": 2,
+        "max": 40,
+        "unit": "%",
+        "label": "边缘过渡占区域短边比例"
+      }
+    },
+    "template": "只改画面的两个局部：在{lift_region}提高约{lift_ev} EV，在{shade_region}压低约{shade_ev} EV；遮罩的过渡宽度约为所在区域短边的{feather}%。保留原有光向、孔纹和中间色，其余区域维持基准明暗。",
+    "checks": [
+      "缩小看有注意力变化，放大看没有涂抹边、晕圈或纹理消失。"
+    ],
+    "constraints": [
+      {
+        "left": "lift_region",
+        "op": "ne",
+        "right": "shade_region",
+        "message": "减淡和加深区域不要写成同一块。"
+      }
+    ]
+  },
+  {
+    "id": "atl-20-0d8dc5c6e0fb",
+    "name": "曝光融合",
+    "category": "20",
+    "target": "post",
+    "params": {
+      "highlight_region": {
+        "type": "string",
+        "default": "窗外高亮的云与窗框交界",
+        "label": "高光恢复区"
+      },
+      "shadow_region": {
+        "type": "string",
+        "default": "室内背光桌下的木桌腿",
+        "label": "暗部恢复区"
+      },
+      "highlight_ev": {
+        "type": "number",
+        "default": -1.4,
+        "min": -3,
+        "max": -0.1,
+        "unit": "EV",
+        "label": "高光取样相对基准曝光"
+      },
+      "shadow_ev": {
+        "type": "number",
+        "default": 1.25,
+        "min": 0.1,
+        "max": 3,
+        "unit": "EV",
+        "label": "暗部取样相对基准曝光"
+      },
+      "feather": {
+        "type": "integer",
+        "default": 9,
+        "min": 2,
+        "max": 30,
+        "unit": "%",
+        "label": "锚点边缘融合带宽"
+      }
+    },
+    "template": "从同一机位的基准曝光开始，{highlight_region}取相对基准{highlight_ev} EV 的较暗帧保留高光，{shadow_region}取相对基准+{shadow_ev} EV 的较亮帧恢复细节。每个融合带占局部短边的约{feather}%，运动中的对象只留基准帧一次。保持原本高光比暗部亮，不平均拉平。",
+    "checks": [
+      "窗框和移动边缘没有重影或光晕，暗部可读而不灰浮。"
+    ],
+    "constraints": [
+      {
+        "left": "highlight_region",
+        "op": "ne",
+        "right": "shadow_region",
+        "message": "高光和暗部需对应不同的可定位区域。"
+      }
+    ]
+  }
+]

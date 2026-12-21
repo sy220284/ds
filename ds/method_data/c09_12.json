@@ -1,0 +1,1337 @@
+[
+  {
+    "id": "atl-09-c0cf259a2251",
+    "name": "浅景深与散景",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "aperture": {
+        "type": "number",
+        "default": 2,
+        "min": 1,
+        "max": 4,
+        "label": "光圈F值"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "离镜头最近的眼睫",
+        "label": "对焦锚点"
+      },
+      "gap": {
+        "type": "number",
+        "default": 4,
+        "min": 0.5,
+        "max": 50,
+        "label": "背景与主体间距",
+        "unit": "米"
+      },
+      "disc": {
+        "type": "enum",
+        "default": "边缘柔软的小圆斑",
+        "choices": [
+          "边缘柔软的小圆斑",
+          "画边略拉长的椭圆斑",
+          "轻微多边形光斑"
+        ],
+        "label": "散景形状"
+      }
+    },
+    "template": "用 f/{aperture} 把清晰面钉在{anchor}；背景拉到主体后方约 {gap} 米，细小亮点化成{disc}，不保留和主体争夺注意的硬边。",
+    "checks": [
+      "对焦锚点应当比后景光斑清晰；光斑不能穿盖关键轮廓。"
+    ]
+  },
+  {
+    "id": "atl-09-0f28f84a423f",
+    "name": "深景深",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "aperture": {
+        "type": "number",
+        "default": 8,
+        "min": 5.6,
+        "max": 22,
+        "label": "光圈F值"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "前中景交界的铺地接缝",
+        "label": "对焦锚点"
+      },
+      "near": {
+        "type": "number",
+        "default": 2,
+        "min": 0.3,
+        "max": 100,
+        "label": "最近可读层",
+        "unit": "米"
+      },
+      "far": {
+        "type": "number",
+        "default": 30,
+        "min": 0.8,
+        "max": 500,
+        "label": "最远可读层",
+        "unit": "米"
+      }
+    },
+    "template": "用 f/{aperture} 保持大段空间可读，对焦落在{anchor}；从离镜头约 {near} 米的近景到 {far} 米的远景，逐层检查主要结构边缘。",
+    "checks": [
+      "同时检查前后两层的轮廓；不靠全局锐化掩盖脱焦。"
+    ],
+    "constraints": [
+      {
+        "left": "near",
+        "op": "lt",
+        "right": "far",
+        "message": "远景距离须大于近景距离。"
+      }
+    ]
+  },
+  {
+    "id": "atl-09-6af9411c6431",
+    "name": "前景选择性对焦",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "prop": {
+        "type": "string",
+        "default": "钥匙牌",
+        "label": "前景物"
+      },
+      "detail": {
+        "type": "string",
+        "default": "编号凹槽",
+        "label": "要清晰的细节"
+      },
+      "subject_blur": {
+        "type": "enum",
+        "default": "可辨姿态、五官弱化",
+        "choices": [
+          "可辨姿态、五官弱化",
+          "只留明暗剪影",
+          "仍能辨认头部朝向"
+        ],
+        "label": "后方主体清晰度"
+      }
+    },
+    "template": "焦点落在前景{prop}的{detail}，脸或后方主体保留{subject_blur}；物件边缘避开后景关键轮廓，让线索先于人物被看见。",
+    "checks": [
+      "焦内细节是能说出名字的东西；背景弱化后仍不丢失叙事位置。"
+    ]
+  },
+  {
+    "id": "atl-09-4ee3bb0b0f70",
+    "name": "柔焦与辉光",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "bright": {
+        "type": "string",
+        "default": "窗边高亮轮廓",
+        "label": "发光位置"
+      },
+      "spread": {
+        "type": "number",
+        "default": 1.2,
+        "min": 0.1,
+        "max": 5,
+        "label": "光晕半径占短边",
+        "unit": "%"
+      },
+      "core": {
+        "type": "string",
+        "default": "眼睫与嘴唇交界",
+        "label": "清晰核心"
+      }
+    },
+    "template": "让{bright}产生轻薄光晕，光晕扩散幅度取画面短边约 {spread}%；{core}保持锐利，暗部保留局部反差。",
+    "checks": [
+      "光晕接在亮部边沿；关键细部仍清楚，暗处没有一层均匀白雾。"
+    ]
+  },
+  {
+    "id": "atl-09-f059c89a909a",
+    "name": "玻璃叠影",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "primary": {
+        "type": "string",
+        "default": "车厢里的乘客",
+        "label": "透视主层"
+      },
+      "reflection": {
+        "type": "string",
+        "default": "沿街灯牌的断续字影",
+        "label": "玻璃反射层"
+      },
+      "strength": {
+        "type": "integer",
+        "default": 25,
+        "min": 5,
+        "max": 60,
+        "label": "反射相对对比",
+        "unit": "%"
+      },
+      "protect": {
+        "type": "string",
+        "default": "双眼与鼻梁",
+        "label": "不得叠压的内容"
+      }
+    },
+    "template": "焦点落在玻璃之后的{primary}，玻璃上映出{reflection}作次层；次层只占主层对比约 {strength}%，反光轮廓避开{protect}。",
+    "checks": [
+      "同一片玻璃反射方向一致；主层特征不因重叠而变成双份。"
+    ]
+  },
+  {
+    "id": "atl-09-dbcba200bb1b",
+    "name": "星芒",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "aperture": {
+        "type": "number",
+        "default": 11,
+        "min": 8,
+        "max": 22,
+        "label": "光圈F值"
+      },
+      "occluder": {
+        "type": "string",
+        "default": "屋顶轮廓",
+        "label": "遮住一部分光的边沿"
+      },
+      "point": {
+        "type": "string",
+        "default": "一盏点状路灯",
+        "label": "亮点"
+      },
+      "position": {
+        "type": "enum",
+        "default": "画面边缘的空区",
+        "choices": [
+          "画面边缘的空区",
+          "主体外侧的间隙",
+          "远处地平线上方"
+        ],
+        "label": "芒线落区"
+      }
+    },
+    "template": "用 f/{aperture} 从{occluder}外露出{point}的一小截，把细尖星芒留在{position}；保持芒线与其亮核相接。",
+    "checks": [
+      "星芒来自可定位的点光，不在皮肤或哑光表面凭空生成。"
+    ]
+  },
+  {
+    "id": "atl-09-ac28d091ba5c",
+    "name": "分区近摄镜",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "near_subject": {
+        "type": "string",
+        "default": "桌角的一件金属物",
+        "label": "近区焦点"
+      },
+      "far_subject": {
+        "type": "string",
+        "default": "门后停住的人",
+        "label": "远区焦点"
+      },
+      "split": {
+        "type": "enum",
+        "default": "左右分区",
+        "choices": [
+          "左右分区",
+          "上下分区",
+          "斜向分区"
+        ],
+        "label": "焦区方向"
+      },
+      "seam": {
+        "type": "string",
+        "default": "一段深色结构边",
+        "label": "接缝掩体"
+      }
+    },
+    "template": "画面同时读清近区{near_subject}和远区{far_subject}，分区方向是{split}，两区交界藏进{seam}；不要把中间距离整体磨成锐利。",
+    "checks": [
+      "双清晰区在空间上分离；分隔带不割开人物眼睛或关键字形。"
+    ]
+  },
+  {
+    "id": "atl-09-f7da3ca3119d",
+    "name": "焦点堆栈",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "nearest": {
+        "type": "string",
+        "default": "器件最靠前的平面",
+        "label": "堆栈起点"
+      },
+      "farthest": {
+        "type": "string",
+        "default": "器件背面的刻字",
+        "label": "堆栈终点"
+      },
+      "frames": {
+        "type": "integer",
+        "default": 8,
+        "min": 2,
+        "max": 80,
+        "label": "参与合成的焦面数",
+        "unit": "档"
+      },
+      "leave_blur": {
+        "type": "string",
+        "default": "主体之后的桌面以外",
+        "label": "保留散焦的部分"
+      }
+    },
+    "template": "锁定取景和曝光，从{nearest}到{farthest}合成约 {frames} 档焦面；只合并稳定主体上的清晰区域，{leave_blur}继续脱焦。",
+    "checks": [
+      "首尾清晰区之间没有漏焦带；细边没有错位白边或双线。"
+    ]
+  },
+  {
+    "id": "atl-09-8184bf822c9c",
+    "name": "倾斜焦平面",
+    "category": "09",
+    "target": "focus",
+    "params": {
+      "plane": {
+        "type": "string",
+        "default": "斜切画面的木桌面",
+        "label": "目标清晰平面"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "向下俯倾",
+        "choices": [
+          "向下俯倾",
+          "侧向倾斜",
+          "向上仰倾"
+        ],
+        "label": "倾斜方向"
+      },
+      "tilt": {
+        "type": "number",
+        "default": 3,
+        "min": 0.5,
+        "max": 12,
+        "label": "倾斜起点",
+        "unit": "°"
+      },
+      "outlier": {
+        "type": "string",
+        "default": "竖起的立体把手",
+        "label": "离面内容"
+      }
+    },
+    "template": "把清晰带沿{plane}铺开，光轴相对常规焦面{direction}，从约 {tilt}° 微调；离开这片平面的{outlier}不强行补清。",
+    "checks": [
+      "目标平面的近端和远端都读得出；垂直凸出部分可自然离焦。"
+    ]
+  },
+  {
+    "id": "atl-10-9da784553e1d",
+    "name": "高速凝固",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "speed": {
+        "type": "integer",
+        "default": 1600,
+        "min": 250,
+        "max": 16000,
+        "label": "快门分母"
+      },
+      "phase": {
+        "type": "string",
+        "default": "落地前一刹",
+        "label": "动作峰值"
+      },
+      "zone": {
+        "type": "string",
+        "default": "画面中段可预判的位置",
+        "label": "动作发生区"
+      },
+      "tip": {
+        "type": "string",
+        "default": "速度最快的飞散小颗粒",
+        "label": "锐度检验物"
+      }
+    },
+    "template": "以约 1/{speed} 秒作为起点，把{phase}固定在{zone}；{tip}应当出现锐利独立轮廓而非拖尾。",
+    "checks": [
+      "最容易糊的高速边缘仍清晰；姿态保留动作峰值而不是定格后的静止。"
+    ]
+  },
+  {
+    "id": "atl-10-3282b86b994b",
+    "name": "慢门柔化",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "shutter": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0.08,
+        "max": 20,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "flow": {
+        "type": "string",
+        "default": "沿石面转弯的水流",
+        "label": "移动对象"
+      },
+      "trail": {
+        "type": "enum",
+        "default": "保留走势的柔丝",
+        "choices": [
+          "保留走势的柔丝",
+          "边缘轻拖的脉络",
+          "大面积连续雾带"
+        ],
+        "label": "运动痕迹"
+      },
+      "fixed": {
+        "type": "string",
+        "default": "岸边纹理清楚的石块",
+        "label": "静止参照"
+      }
+    },
+    "template": "机位保持静止，把约 {shutter} 秒内的{flow}叠成{trail}；作为参照的{fixed}边缘不跟着流动。",
+    "checks": [
+      "柔化方向服从流向，静态锚点不被运动模糊污染。"
+    ]
+  },
+  {
+    "id": "atl-10-fea310b59005",
+    "name": "横向追拍",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "speed": {
+        "type": "integer",
+        "default": 60,
+        "min": 10,
+        "max": 250,
+        "label": "快门分母"
+      },
+      "subject": {
+        "type": "string",
+        "default": "侧向通过的骑行者",
+        "label": "跟踪主体"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "由左至右",
+        "choices": [
+          "由左至右",
+          "由右至左"
+        ],
+        "label": "画面运动方向"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "头盔与躯干交界",
+        "label": "跟拍对准处"
+      }
+    },
+    "template": "用 1/{speed} 秒随{subject}沿{direction}转动取景，{anchor}随拍保持相对清晰，背景被横向拉成与运动一致的条带。",
+    "checks": [
+      "运动背景不应呈放射纹；主体仍有一处可读、稳定的轮廓。"
+    ]
+  },
+  {
+    "id": "atl-10-41f985967b2d",
+    "name": "静中有动",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "fixed": {
+        "type": "string",
+        "default": "停在站牌旁的一位人物",
+        "label": "静止主体"
+      },
+      "shutter": {
+        "type": "number",
+        "default": 0.3,
+        "min": 0.04,
+        "max": 2,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "前景横向",
+        "choices": [
+          "前景横向",
+          "后景斜向",
+          "侧前方掠向后景"
+        ],
+        "label": "穿行区域"
+      },
+      "moving": {
+        "type": "string",
+        "default": "稀疏经过的行人",
+        "label": "移动层"
+      }
+    },
+    "template": "让{fixed}稳在原处，以约 {shutter} 秒重叠从{direction}掠过的{moving}；不让重影彻底堵住静态主体。",
+    "checks": [
+      "画面中同时存在固定主体和可分辨的运动层；主体的关键部位不被盖住。"
+    ]
+  },
+  {
+    "id": "atl-10-8f93374b2b40",
+    "name": "长曝光光轨",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "shutter": {
+        "type": "number",
+        "default": 8,
+        "min": 1,
+        "max": 60,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "emitters": {
+        "type": "string",
+        "default": "沿路移动的车灯",
+        "label": "移动光源"
+      },
+      "path": {
+        "type": "enum",
+        "default": "由下方转入远方的弯线",
+        "choices": [
+          "由下方转入远方的弯线",
+          "沿画面两侧向远处汇拢",
+          "贯穿中景的长斜线"
+        ],
+        "label": "光轨路径"
+      },
+      "landmark": {
+        "type": "string",
+        "default": "路边静止栏杆",
+        "label": "静止参照"
+      }
+    },
+    "template": "固定取景并累积约 {shutter} 秒，让{emitters}在{path}上拉成连续亮线；{landmark}保持直立和锐利。",
+    "checks": [
+      "光轨跟随像中路径消失，不随意跨过实心标志物；背景静止结构无摇晃。"
+    ]
+  },
+  {
+    "id": "atl-10-9e6897e37d8e",
+    "name": "曝光中变焦",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "anchor": {
+        "type": "string",
+        "default": "远处拱门的中心亮点",
+        "label": "放射中心"
+      },
+      "shutter": {
+        "type": "number",
+        "default": 0.25,
+        "min": 0.06,
+        "max": 2,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "short": {
+        "type": "integer",
+        "default": 28,
+        "min": 14,
+        "max": 199,
+        "label": "较短焦距",
+        "unit": "毫米"
+      },
+      "long": {
+        "type": "integer",
+        "default": 56,
+        "min": 15,
+        "max": 200,
+        "label": "较长焦距",
+        "unit": "毫米"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "由广端向长端变焦",
+        "choices": [
+          "由广端向长端变焦",
+          "由长端向广端变焦"
+        ],
+        "label": "变焦方向"
+      }
+    },
+    "template": "把{anchor}压住在放射中心，以约 {shutter} 秒在 {short} 至 {long} 毫米之间{direction}，外围线条径向伸展，中心内容仍可辨认。",
+    "checks": [
+      "拖影的延长线共点；中心没有无方向的横向抖动。"
+    ],
+    "constraints": [
+      {
+        "left": "short",
+        "op": "lt",
+        "right": "long",
+        "message": "变焦的较短焦距须小于较长焦距。"
+      }
+    ]
+  },
+  {
+    "id": "atl-10-ba97a56853b5",
+    "name": "后帘同步",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "shutter": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.06,
+        "max": 5,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "subject": {
+        "type": "string",
+        "default": "横过暗处的步行者",
+        "label": "运动主体"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "左向右",
+        "choices": [
+          "左向右",
+          "右向左",
+          "近向远"
+        ],
+        "label": "运动方向"
+      },
+      "end_anchor": {
+        "type": "string",
+        "default": "最后一步时的脸和前脚",
+        "label": "终点锐利内容"
+      }
+    },
+    "template": "在约 {shutter} 秒内记录{subject}沿{direction}的余迹，临近曝光结束的一次闪光锁住{end_anchor}；光尾位于最终位置后方。",
+    "checks": [
+      "终点只有一组主轮廓；亮尾跟随过去路径，不拉在主体前面。"
+    ]
+  },
+  {
+    "id": "atl-10-9ffa86958298",
+    "name": "频闪分解",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "count": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 8,
+        "label": "清晰位置数",
+        "unit": "个"
+      },
+      "moving_part": {
+        "type": "string",
+        "default": "摆过身体一侧的前臂",
+        "label": "运动零件"
+      },
+      "gap": {
+        "type": "integer",
+        "default": 100,
+        "min": 40,
+        "max": 500,
+        "label": "相邻采样间隔",
+        "unit": "毫秒"
+      },
+      "fixed": {
+        "type": "string",
+        "default": "支撑脚与躯干",
+        "label": "固定锚点"
+      }
+    },
+    "template": "单画面里累计 {count} 个{moving_part}的清晰位置，按约 {gap} 毫秒等间隔采样；{fixed}在整段曝光中保持不位移。",
+    "checks": [
+      "相邻分解位置留出辨认间隙；不把一个人的动作误画成多个人。"
+    ]
+  },
+  {
+    "id": "atl-10-3d74d23ceef5",
+    "name": "旋转慢门",
+    "category": "10",
+    "target": "motion",
+    "params": {
+      "anchor": {
+        "type": "string",
+        "default": "居中的静止人物",
+        "label": "旋转中心"
+      },
+      "shutter": {
+        "type": "number",
+        "default": 0.25,
+        "min": 0.06,
+        "max": 3,
+        "label": "曝光时长",
+        "unit": "秒"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "顺时针",
+        "choices": [
+          "顺时针",
+          "逆时针"
+        ],
+        "label": "旋转方向"
+      },
+      "roll": {
+        "type": "number",
+        "default": 10,
+        "min": 2,
+        "max": 45,
+        "label": "转动角度",
+        "unit": "°"
+      }
+    },
+    "template": "让{anchor}稳定为旋转中心，在约 {shutter} 秒内沿{direction}绕光轴扫过约 {roll}°，画边运动线形成切向圆弧。",
+    "checks": [
+      "模糊弧环绕同一中心；不要把旋转做成变焦式径向拉丝。"
+    ]
+  },
+  {
+    "id": "atl-11-50e36abc7cc1",
+    "name": "空镜建立环境",
+    "category": "11",
+    "target": "composition",
+    "params": {
+      "view": {
+        "type": "enum",
+        "default": "能看清出入口关系的远景",
+        "choices": [
+          "能看清出入口关系的远景",
+          "顺着纵深展开的全景",
+          "标清路径转向的广角视野"
+        ],
+        "label": "建立视野"
+      },
+      "place": {
+        "type": "string",
+        "default": "被雨打湿的天桥出口",
+        "label": "先建立的空间"
+      },
+      "trace": {
+        "type": "string",
+        "default": "靠通道一边晃动的空布条",
+        "label": "无人物的叙事痕迹"
+      }
+    },
+    "template": "用{view}交代{place}，把{trace}当作人物还未出现的线索；画面不纳入正在行动的主角，留出可推断的进出方向。",
+    "checks": [
+      "无需字幕也能读出何处可进入、当前空间处于怎样的状态。"
+    ]
+  },
+  {
+    "id": "atl-11-2efd18f84e4f",
+    "name": "背影与视线",
+    "category": "11",
+    "target": "composition",
+    "params": {
+      "back": {
+        "type": "enum",
+        "default": "略偏一侧的后方",
+        "choices": [
+          "略偏一侧的后方",
+          "正后方",
+          "低位后方"
+        ],
+        "label": "镜头相对人物"
+      },
+      "object": {
+        "type": "string",
+        "default": "逐渐被雾遮掉的入口",
+        "label": "视线目标"
+      },
+      "zone": {
+        "type": "enum",
+        "default": "画面右上部的空区",
+        "choices": [
+          "画面右上部的空区",
+          "画面左侧的纵深",
+          "居中尽头的留白"
+        ],
+        "label": "视线终点位置"
+      }
+    },
+    "template": "从{back}读取人物朝向，把他所望的{object}布置在{zone}；背部轮廓引入画面，去向方向留出视线空间。",
+    "checks": [
+      "不靠画出眼睛也能读出在看哪里；背影不封死朝向的留白。"
+    ]
+  },
+  {
+    "id": "atl-11-6477a78b0b25",
+    "name": "道具插入",
+    "category": "11",
+    "target": "framing",
+    "params": {
+      "prop": {
+        "type": "string",
+        "default": "有磨痕的金属扣",
+        "label": "叙事道具"
+      },
+      "action": {
+        "type": "string",
+        "default": "手指将扣推入槽口",
+        "label": "当帧动作"
+      },
+      "mark": {
+        "type": "string",
+        "default": "手指压力造成的皮面凹陷",
+        "label": "可见的变化印记"
+      }
+    },
+    "template": "单独截取{prop}及{action}，用{mark}说明正在发生的事；周围留一处关系线索，但不把画面拉回完整人像。",
+    "checks": [
+      "道具而非手或装饰占主信息；特写仍看得懂动作的结果。"
+    ]
+  },
+  {
+    "id": "atl-11-2ddbce49d54a",
+    "name": "过肩关系",
+    "category": "11",
+    "target": "composition",
+    "params": {
+      "observer": {
+        "type": "string",
+        "default": "左侧近处的人",
+        "label": "镜头跟随方"
+      },
+      "share": {
+        "type": "integer",
+        "default": 24,
+        "min": 8,
+        "max": 48,
+        "label": "前景占画面宽度",
+        "unit": "%"
+      },
+      "recipient": {
+        "type": "string",
+        "default": "与其相望的远侧人物",
+        "label": "被观看方"
+      }
+    },
+    "template": "以{observer}的肩线锚住观察点，前景约占画面宽度 {share}%；{recipient}位于视线延长方向，保持眼和嘴可读。",
+    "checks": [
+      "能辨认谁在看谁；肩线不遮对方关键表情。"
+    ]
+  },
+  {
+    "id": "atl-11-2509475749f0",
+    "name": "反应特写",
+    "category": "11",
+    "target": "framing",
+    "params": {
+      "signal": {
+        "type": "string",
+        "default": "刚抬起的下睑和收紧的嘴角",
+        "label": "反应的微小动作"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "画面左外侧",
+        "choices": [
+          "画面左外侧",
+          "画面右外侧",
+          "略微低于镜头的画外位置"
+        ],
+        "label": "视线离画方向"
+      },
+      "cause": {
+        "type": "string",
+        "default": "刚被问到的往事",
+        "label": "画外诱因"
+      }
+    },
+    "template": "裁到能读见{signal}的反应特写，目光朝{direction}；诱因{cause}保持在画外，只让身体反馈说明情绪转折。",
+    "checks": [
+      "出现可见的反应，不只贴情绪标签；因果道具未抢走反应画面的重点。"
+    ]
+  },
+  {
+    "id": "atl-11-8755773cb6bf",
+    "name": "物件收尾",
+    "category": "11",
+    "target": "composition",
+    "params": {
+      "prop": {
+        "type": "string",
+        "default": "挂在空钩上的旧围巾",
+        "label": "收尾物件"
+      },
+      "motif": {
+        "type": "string",
+        "default": "重复出现的深橙色小块",
+        "label": "视觉回声"
+      },
+      "trace": {
+        "type": "string",
+        "default": "墙上被压平的一绺湿线",
+        "label": "余留痕迹"
+      }
+    },
+    "template": "让{prop}独占收尾画面的注意中心，以{motif}呼应前文；用{trace}留下人物行动的后果，不再露出人物正面。",
+    "checks": [
+      "物件与前文至少有一项可复述的照应；画面表现余波，不新增一段动作。"
+    ]
+  },
+  {
+    "id": "atl-11-cdcc45ac0e4d",
+    "name": "戏剧性反讽",
+    "category": "11",
+    "target": "occlusion",
+    "params": {
+      "clue": {
+        "type": "string",
+        "default": "敞开门内一闪的熟悉衣角",
+        "label": "观众知道的线索"
+      },
+      "reveal_zone": {
+        "type": "enum",
+        "default": "画面边缘的独立景层",
+        "choices": [
+          "画面边缘的独立景层",
+          "后景镜面的一小块",
+          "侧后方的清晰间隙"
+        ],
+        "label": "线索揭示区"
+      },
+      "distraction": {
+        "type": "string",
+        "default": "手中没对上扣位的皮夹",
+        "label": "人物注意对象"
+      },
+      "barrier": {
+        "type": "string",
+        "default": "主角背对线索形成的视线盲区",
+        "label": "镜头与角色的知情差"
+      }
+    },
+    "template": "把{clue}放在观众能看见的{reveal_zone}，主人公却正关注{distraction}；{barrier}切断主人公看见线索的路径，但不挡镜头。",
+    "checks": [
+      "线索对观众明确、对主角不可见；不要让主角目光落在线索上。"
+    ]
+  },
+  {
+    "id": "atl-11-7f4dbf3d3f64",
+    "name": "同机位省略",
+    "category": "11",
+    "target": "continuity",
+    "params": {
+      "stage": {
+        "type": "enum",
+        "default": "较晚时刻，原本活跃的位置已经空下",
+        "choices": [
+          "较晚时刻，原本活跃的位置已经空下",
+          "较早时刻，空间仍留有正在使用的迹象"
+        ],
+        "label": "单帧时间位置"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "窗框中线与书桌左角",
+        "label": "前后帧固定锚点"
+      },
+      "evidence": {
+        "type": "string",
+        "default": "桌面台灯及旁边的杯垫",
+        "label": "可由当前时间态激活的证据"
+      }
+    },
+    "template": "只表现{stage}的一帧，以{anchor}固定画面坐标和取景边界；在{evidence}上留下这个时刻可观察到的光亮、位置或去留，不增加过渡小格。",
+    "checks": [
+      "连续帧的位置参照可逐一对齐；当前帧只显示一个时间态。"
+    ]
+  },
+  {
+    "id": "atl-11-5126c308276a",
+    "name": "误导与揭底",
+    "category": "11",
+    "target": "framing",
+    "params": {
+      "stage": {
+        "type": "enum",
+        "default": "遮蔽视野：边界在决定真相的景层之前封住，保留可误读的局部",
+        "choices": [
+          "遮蔽视野：边界在决定真相的景层之前封住，保留可误读的局部",
+          "揭底视野：镜头跨过遮蔽边界，把决定真相的景层纳入单幅"
+        ],
+        "label": "当前叙事阶段"
+      },
+      "boundary": {
+        "type": "string",
+        "default": "两手拉开的纸边与纸下区域的交界",
+        "label": "决定真相的可见边界"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "撕口旁的蓝色圆贴",
+        "label": "前后共用识别物"
+      },
+      "evidence": {
+        "type": "string",
+        "default": "纸边下的礼盒和丝带",
+        "label": "合乎实际的揭底证据"
+      }
+    },
+    "template": "这一帧取{stage}；以{boundary}定位决定真相的景层，保留共同线索{anchor}。{evidence}仅在取景纳入该景层时可见，不做并排解释图。",
+    "checks": [
+      "遮蔽不是制造假物件；揭底需靠扩展可见关系解释同一线索。"
+    ]
+  },
+  {
+    "id": "atl-12-a13fcf090379",
+    "name": "电影感摄影",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "key": {
+        "type": "string",
+        "default": "从右侧擦过墙面的天光",
+        "label": "主光及方向"
+      },
+      "shadow": {
+        "type": "enum",
+        "default": "能读出背景结构的暗部",
+        "choices": [
+          "能读出背景结构的暗部",
+          "有低反差层次的深暗部",
+          "偏冷且保留面部起伏的暗部"
+        ],
+        "label": "阴影处理"
+      },
+      "rolloff": {
+        "type": "enum",
+        "default": "平顺不过曝的亮部过渡",
+        "choices": [
+          "平顺不过曝的亮部过渡",
+          "更柔缓的肩部过渡",
+          "利落但不截断的亮部过渡"
+        ],
+        "label": "高光过渡"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "近处带暖色的一角灯面",
+        "label": "局部注意锚点"
+      }
+    },
+    "template": "写实影像以{key}为主要光源，阴影保留{shadow}，高光用{rolloff}过渡；醒目的{anchor}作为画面色彩或明暗锚点。",
+    "checks": [
+      "光源有画面内或画面外的合理来处；面部不被统一滤色抹掉层次。"
+    ]
+  },
+  {
+    "id": "atl-12-a8712058ec68",
+    "name": "水彩湿画",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "wash": {
+        "type": "string",
+        "default": "背景天际的大块冷色",
+        "label": "湿染区域"
+      },
+      "bleed": {
+        "type": "enum",
+        "default": "细小的水缘回渗",
+        "choices": [
+          "细小的水缘回渗",
+          "软而开阔的交色云",
+          "不规则的淡色水痕"
+        ],
+        "label": "湿边形状"
+      },
+      "dry_edge": {
+        "type": "string",
+        "default": "主体抬起的手的侧缘",
+        "label": "叠色干后补的硬边"
+      }
+    },
+    "template": "在{wash}保留湿叠色造成的{bleed}，半透明底色允许纸面返亮；{dry_edge}用明确硬边收束视线。",
+    "checks": [
+      "湿边不在全图均匀铺开；干湿交界有可辨认的层次。"
+    ]
+  },
+  {
+    "id": "atl-12-397b6433984f",
+    "name": "厚涂油画",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "stroke": {
+        "type": "string",
+        "default": "沿曲面转折换向的大笔触",
+        "label": "笔触顺形方向"
+      },
+      "raised": {
+        "type": "string",
+        "default": "受光的岩石棱尖",
+        "label": "颜料厚起区"
+      },
+      "thin": {
+        "type": "string",
+        "default": "背光风景远层",
+        "label": "压低笔触的区块"
+      }
+    },
+    "template": "沿{stroke}组织厚颜料刮痕，凸起集中在{raised}；{thin}留作低起伏区域，让轮廓体积先于笔触颗粒。",
+    "checks": [
+      "能从笔触方向读出转面；厚颜料不是固定全图锐化。"
+    ]
+  },
+  {
+    "id": "atl-12-c6524110a0f6",
+    "name": "水墨与点彩",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "ink": {
+        "type": "enum",
+        "default": "近浓远淡的三段墨色",
+        "choices": [
+          "近浓远淡的三段墨色",
+          "黑墨与淡灰墨的两段对比",
+          "淡墨打底、焦墨压近层"
+        ],
+        "label": "墨阶组织"
+      },
+      "white": {
+        "type": "integer",
+        "default": 36,
+        "min": 10,
+        "max": 75,
+        "label": "留白面积占比",
+        "unit": "%"
+      },
+      "accent": {
+        "type": "string",
+        "default": "朱砂红",
+        "label": "点彩颜色"
+      },
+      "point": {
+        "type": "string",
+        "default": "小船靠岸的位置",
+        "label": "点彩位置"
+      }
+    },
+    "template": "用{ink}搭建近远实虚，画面留白约 {white}%；色点{accent}集中在{point}，不让颜色切断留白的连通。",
+    "checks": [
+      "留白形成空间而非未填色；颜色面积不盖过墨色的主结构。"
+    ]
+  },
+  {
+    "id": "atl-12-6d7f279b9e10",
+    "name": "限色版画",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "plates": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 6,
+        "label": "油墨色版数",
+        "unit": "版"
+      },
+      "paper": {
+        "type": "string",
+        "default": "带轻微纤维的暖白纸",
+        "label": "底纸"
+      },
+      "silhouette": {
+        "type": "string",
+        "default": "外沿不规则的山脊剪影",
+        "label": "最深色形"
+      },
+      "registration": {
+        "type": "enum",
+        "default": "整齐套准",
+        "choices": [
+          "整齐套准",
+          "局部轻微错版",
+          "由纸白细隙隔开"
+        ],
+        "label": "套版方式"
+      }
+    },
+    "template": "只用 {plates} 个油墨色版，底纸用{paper}；最深色雕出{silhouette}，色版交界采用{registration}，不补渐变作柔边。",
+    "checks": [
+      "有效油墨颜色有数目上限；远看仍读得出主剪影。"
+    ]
+  },
+  {
+    "id": "atl-12-420949270924",
+    "name": "微缩黏土",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "scale": {
+        "type": "integer",
+        "default": 12,
+        "min": 2,
+        "max": 100,
+        "label": "微缩比例分母"
+      },
+      "surface": {
+        "type": "enum",
+        "default": "细小指腹压痕与钝圆边",
+        "choices": [
+          "细小指腹压痕与钝圆边",
+          "局部刮痕与平滑厚边",
+          "软质接缝叠压"
+        ],
+        "label": "手作线索"
+      },
+      "contact": {
+        "type": "string",
+        "default": "人物鞋底与台面的接触处",
+        "label": "接地位置"
+      }
+    },
+    "template": "场景比例按约 1:{scale} 做成小物，{surface}给出手捏材质的痕迹；在{contact}加贴地短暗影，光滑度不做成硬塑料镜面。",
+    "checks": [
+      "尺度线索互相吻合；边缘和压痕是黏土质感，不像抛光树脂。"
+    ]
+  },
+  {
+    "id": "atl-12-caa084833483",
+    "name": "分层剪纸",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "layers": {
+        "type": "integer",
+        "default": 5,
+        "min": 2,
+        "max": 12,
+        "label": "纸片层数",
+        "unit": "层"
+      },
+      "spacing": {
+        "type": "number",
+        "default": 2,
+        "min": 0.2,
+        "max": 10,
+        "label": "层间距离",
+        "unit": "毫米"
+      },
+      "light": {
+        "type": "enum",
+        "default": "斜上方来的柔光",
+        "choices": [
+          "斜上方来的柔光",
+          "侧上方偏硬的光",
+          "由右上方入射的大面积光"
+        ],
+        "label": "投影光向"
+      },
+      "edge": {
+        "type": "enum",
+        "default": "纤细的纸纤维截边",
+        "choices": [
+          "纤细的纸纤维截边",
+          "直而利落的机械裁边",
+          "略起毛的手撕边"
+        ],
+        "label": "裁边质感"
+      }
+    },
+    "template": "把轮廓分为 {layers} 层纸片，相邻纸层约留 {spacing} 毫米间距；{light}统一给层间投影，露出{edge}。",
+    "checks": [
+      "投影方向跨层统一；纸片有厚度但不变成实体雕刻。"
+    ]
+  },
+  {
+    "id": "atl-12-e8784076f458",
+    "name": "钢笔排线",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "form": {
+        "type": "string",
+        "default": "圆柱形器身",
+        "label": "主要体块"
+      },
+      "direction": {
+        "type": "string",
+        "default": "轮廓线跨过受光面和侧面时的弧度",
+        "label": "排线顺形方向"
+      },
+      "layers": {
+        "type": "integer",
+        "default": 2,
+        "min": 1,
+        "max": 5,
+        "label": "阴影叠线层数",
+        "unit": "层"
+      },
+      "white": {
+        "type": "string",
+        "default": "朝光的一道纵向亮带",
+        "label": "纸白留区"
+      }
+    },
+    "template": "让钢笔细线在{form}上顺着{direction}转弯，阴影用 {layers} 层不同方向的密线；{white}保留纸白以区分曲率。",
+    "checks": [
+      "暗度主要随线密度变化；纹理走向表明表面起伏。"
+    ]
+  },
+  {
+    "id": "atl-12-530be39d5c9f",
+    "name": "赛璐璐平涂",
+    "category": "12",
+    "target": "style",
+    "params": {
+      "bands": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 5,
+        "label": "明暗色块档数",
+        "unit": "档"
+      },
+      "edge": {
+        "type": "enum",
+        "default": "边界锐利且宽窄有节奏的折面",
+        "choices": [
+          "边界锐利且宽窄有节奏的折面",
+          "更大而干净的硬边色面",
+          "局部带细描边的明暗交界"
+        ],
+        "label": "色块边界"
+      },
+      "force": {
+        "type": "string",
+        "default": "肘部屈曲时布料的受力方向",
+        "label": "色块折角驱动"
+      },
+      "highlight": {
+        "type": "string",
+        "default": "受光最高的折脊",
+        "label": "高亮局部"
+      }
+    },
+    "template": "采用 {bands} 档清晰色块，以{edge}处理明暗的交界；{force}决定阴影折角，{highlight}只放少量硬边高亮。",
+    "checks": [
+      "逐个色块可说清属于哪一表面；不以全局渐变替代硬边块面。"
+    ]
+  }
+]

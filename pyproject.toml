@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ds-visual-workflow"
-version = "0.1.0"
+version = "0.2.0"
 description = "Offline scene specification and visual prompt compilation"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,3 +17,6 @@ ds = "ds.cli:main"
 where = ["."]
 include = ["ds", "ds.*"]
 namespaces = false
+
+[tool.setuptools.package-data]
+"ds.method_data" = ["*.json"]

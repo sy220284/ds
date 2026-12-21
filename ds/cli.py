@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import json
 import math
 import os
 from pathlib import Path
+import re
 import sys
 import zipfile
 from collections.abc import Sequence
@@ -102,6 +104,26 @@ def _make_parser() -> argparse.ArgumentParser:
     import_.add_argument("--supplement-pdf", metavar="PATH")
 
     sub("schema", "Print machine-readable scene schema information.")
+    method = sub("method", "List and execute parameterized visual techniques without images.")
+    actions = method.add_subparsers(dest="method_action", required=True)
+    def method_sub(name: str, help_: str) -> argparse.ArgumentParser:
+        p = actions.add_parser(name, help=help_)
+        _json_flag(p)
+        return p
+    listing = method_sub("list", "List model-ready rendering rules.")
+    listing.add_argument("--query", default="")
+    listing.add_argument("--category")
+    spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
+    spec.add_argument("id")
+    render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
+    render.add_argument("id")
+    render.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
+    apply = method_sub("apply", "Apply a compiled rule to a scene without changing locked fields.")
+    scene_input(apply)
+    apply.add_argument("id")
+    apply.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
+    apply.add_argument("--subject", metavar="ID", help="bind a subject-specific rule")
+    apply.add_argument("--append", action="store_true", help="keep older plain-text field content")
     return root
 
 
@@ -174,8 +196,71 @@ def _checked_scene(scene: dict[str, Any], command: str, *,
     return scene
 
 
+def _method_command(ns: argparse.Namespace) -> Any:
+    from .methods import load_methods, method_schema, render_method
+
+    action = ns.method_action
+    if action == "list":
+        query = ns.query.strip().casefold()
+        rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
+                 "target": item["target"]} for item in load_methods().values()
+                if (not ns.category or item["category"] == ns.category)
+                and (not query or query in f'{item["id"]} {item["name"]}'.casefold())]
+        return sorted(rows, key=lambda row: (row["category"], row["id"]))
+    if action == "schema":
+        return method_schema(ns.id)
+    if action == "render":
+        return render_method(ns.id, _read_object(ns.params) if ns.params else None)
+    scene, params = (_read_pair(ns.scene, ns.params) if ns.params else (_read_object(ns.scene), None))
+    result = render_method(ns.id, params)
+    return _apply_method(scene, result, subject=ns.subject, append=ns.append)
+
+
+def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
+                  subject: str | None, append: bool) -> dict[str, Any]:
+    # A draft may be incomplete, but existing hard conflicts must not be concealed.
+    original = _checked_scene(scene, "method apply input")
+    fields = original["fields"]
+    paths = [result["target"], *result.get("writes", {})]
+    needs_subject = any("{subject}" in path for path in paths)
+    if needs_subject and not subject:
+        raise _CommandError("method_subject_required", "pass --subject ID for this subject rule")
+    if subject is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", subject):
+        raise _CommandError("method_subject_invalid", "subject must be a lowercase identifier")
+    if subject is not None and not needs_subject:
+        raise _CommandError("method_subject_unused", "this rule does not target a subject")
+    if needs_subject and not any(path.startswith(f"subjects.{subject}.") for path in fields):
+        raise _CommandError("method_subject_not_found", "declare the subject in the scene first", subject=subject)
+    resolve = lambda path: path.replace("{subject}", subject or "")
+    primary = resolve(result["target"])
+    writes = {resolve(path): value for path, value in result.get("writes", {}).items()}
+    if primary in writes:
+        raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
+    writes[primary] = result["instruction"]
+    candidate = deepcopy(scene)
+    for path, value in writes.items():
+        existing = fields.get(path, {})
+        if existing.get("locked"):
+            raise _CommandError("locked_field", f"rule cannot change locked field {path}", path=path)
+        if existing.get("status") == "not_applicable":
+            raise _CommandError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
+        source = f'method:{result["id"]}'
+        if append and path == primary and existing.get("value") is not None:
+            if not isinstance(existing["value"], str):
+                raise _CommandError("method_append_nontext", f"append requires an existing text field: {path}", path=path)
+            value = existing["value"] + "；" + value
+            if existing.get("source"):
+                source = existing["source"] + " + " + source
+        candidate["fields"][path] = {"value": value,
+                                     "status": "variable" if existing.get("status") == "variable" else "specified",
+                                     "source": source}
+    return _checked_scene(candidate, "method apply")
+
+
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    if command == "method":
+        return _method_command(ns)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         if not catalog_path:
@@ -278,8 +363,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ValueError as exc:
         status = 2
         detail = {"code": getattr(exc, "code", "invalid_input"), "message": str(exc)}
-        if getattr(exc, "path", None) is not None:
-            detail["path"] = exc.path
+        for attribute in ("path", "method_id", "parameter"):
+            if getattr(exc, attribute, None) is not None:
+                detail[attribute] = getattr(exc, attribute)
         error = {"ok": False, "error": detail}
     _emit_json(error, sys.stderr if plain_compile else sys.stdout)
     return status

@@ -1,0 +1,1452 @@
+[
+  {
+    "id": "atl-01-f2704a9ceb23",
+    "name": "超广角近摄",
+    "category": "01",
+    "target": "camera.distance",
+    "params": {
+      "focal_mm": {
+        "type": "integer",
+        "default": 18,
+        "min": 12,
+        "max": 23,
+        "label": "全画幅等效焦距",
+        "unit": "mm"
+      },
+      "near_distance_cm": {
+        "type": "integer",
+        "default": 55,
+        "min": 20,
+        "max": 150,
+        "label": "镜头至前景距离",
+        "unit": "cm"
+      },
+      "near_anchor": {
+        "type": "string",
+        "default": "斜伸入画面的前景道具",
+        "label": "贴近镜头的前景锚点"
+      },
+      "near_corner": {
+        "type": "enum",
+        "default": "画面左下角",
+        "choices": [
+          "画面左下角",
+          "画面右下角",
+          "画面下边缘中央"
+        ],
+        "label": "前景进入角落"
+      }
+    },
+    "template": "使用全画幅等效 {focal_mm} mm 广角，镜头距前景约 {near_distance_cm} cm；让{near_anchor}从{near_corner}进入，在近处撑大，人物留在后方非边缘区域，形成明显的近大远小。",
+    "checks": [
+      "前景物体放大而非整幅均匀拉伸；人物脸部没有被推到变形最强处。"
+    ],
+    "writes": {
+      "camera.lens_mm": {
+        "param": "focal_mm"
+      }
+    }
+  },
+  {
+    "id": "atl-01-94cae6be74d2",
+    "name": "广角环境人像",
+    "category": "01",
+    "target": "camera.distance",
+    "params": {
+      "focal_mm": {
+        "type": "integer",
+        "default": 28,
+        "min": 24,
+        "max": 35,
+        "label": "全画幅等效焦距",
+        "unit": "mm"
+      },
+      "context_feature": {
+        "type": "string",
+        "default": "沿墙延伸的空间结构",
+        "label": "需辨认的场所线索"
+      },
+      "subject_slot": {
+        "type": "enum",
+        "default": "内侧左三分附近",
+        "choices": [
+          "内侧左三分附近",
+          "内侧右三分附近",
+          "靠近画面中轴"
+        ],
+        "label": "人物画面定位"
+      }
+    },
+    "template": "以全画幅等效 {focal_mm} mm 同时收进人物和{context_feature}；人物站在{subject_slot}，保留场所可辨的边界，强透视只落在外侧环境。",
+    "checks": [
+      "场所不用靠文字才能认出；背景硬线未穿过头脸。"
+    ],
+    "writes": {
+      "camera.lens_mm": {
+        "param": "focal_mm"
+      }
+    }
+  },
+  {
+    "id": "atl-01-3ebfb6c88887",
+    "name": "标准镜头",
+    "category": "01",
+    "target": "camera.distance",
+    "params": {
+      "focal_mm": {
+        "type": "integer",
+        "default": 50,
+        "min": 40,
+        "max": 60,
+        "label": "全画幅等效焦距",
+        "unit": "mm"
+      },
+      "distance_m": {
+        "type": "number",
+        "default": 2,
+        "min": 0.8,
+        "max": 4,
+        "label": "镜头至主体起始距离",
+        "unit": "m"
+      },
+      "background_clue": {
+        "type": "string",
+        "default": "一处能说明地点的日常物件",
+        "label": "保留的背景提示"
+      }
+    },
+    "template": "以全画幅等效 {focal_mm} mm、镜头距主体约 {distance_m} m 起拍，保留自然的人体比例；画面只留{background_clue}提示地点，把与叙事无关的边缘杂物移出去。",
+    "checks": [
+      "被摄者没有广角脸部夸张；背景仍能回答人物在哪里。"
+    ],
+    "writes": {
+      "camera.lens_mm": {
+        "param": "focal_mm"
+      }
+    }
+  },
+  {
+    "id": "atl-01-de52e9d01f4b",
+    "name": "中长焦人像",
+    "category": "01",
+    "target": "camera.distance",
+    "params": {
+      "focal_mm": {
+        "type": "integer",
+        "default": 85,
+        "min": 70,
+        "max": 135,
+        "label": "全画幅等效焦距",
+        "unit": "mm"
+      },
+      "focus_target": {
+        "type": "enum",
+        "default": "靠镜头一侧的眼睛",
+        "choices": [
+          "靠镜头一侧的眼睛",
+          "正面两眼所在平面"
+        ],
+        "label": "眼部对焦目标"
+      },
+      "lower_crop": {
+        "type": "enum",
+        "default": "肩部以下少许",
+        "choices": [
+          "肩部以下少许",
+          "上胸口",
+          "锁骨以下少许"
+        ],
+        "label": "肖像下裁切"
+      },
+      "background_relation": {
+        "type": "enum",
+        "default": "背景压软但保留大色块",
+        "choices": [
+          "背景压软但保留大色块",
+          "背景仅留可辨的轮廓",
+          "背景保持均匀虚化"
+        ],
+        "label": "背景与人像的分离手法"
+      }
+    },
+    "template": "以全画幅等效 {focal_mm} mm 拉开拍摄距离，再取至{lower_crop}；{focus_target}清楚，{background_relation}，使注意力集中于五官。",
+    "checks": [
+      "眼睛是第一清晰面；脸部比例稳定，近处鼻尖不异常膨大。"
+    ],
+    "writes": {
+      "camera.lens_mm": {
+        "param": "focal_mm"
+      }
+    }
+  },
+  {
+    "id": "atl-01-61d1e85d673f",
+    "name": "长焦压缩感",
+    "category": "01",
+    "target": "depth",
+    "params": {
+      "focal_mm": {
+        "type": "integer",
+        "default": 180,
+        "min": 135,
+        "max": 400,
+        "label": "全画幅等效焦距",
+        "unit": "mm"
+      },
+      "camera_distance_m": {
+        "type": "number",
+        "default": 25,
+        "min": 8,
+        "max": 100,
+        "label": "镜头至主要主体起始距离",
+        "unit": "m"
+      },
+      "far_anchor": {
+        "type": "string",
+        "default": "远处山体的清晰边缘",
+        "label": "远景用来比较尺度的元素"
+      },
+      "overlap": {
+        "type": "enum",
+        "default": "远景只叠在主体侧后方",
+        "choices": [
+          "远景只叠在主体侧后方",
+          "远景从主体两侧包围",
+          "远景贴在主体脚边的后方"
+        ],
+        "label": "远景与主体的遮叠位置"
+      }
+    },
+    "template": "把远处的{far_anchor}纳入同一方向。从距主要主体约 {camera_distance_m} m 的站位用全画幅等效 {focal_mm} mm 维持主体大小，让{overlap}，远景轮廓在背景中显得更大更近。",
+    "checks": [
+      "压缩感来自退远后的观察位置；背景放大但没有遮掉主体脸部。"
+    ],
+    "writes": {
+      "camera.lens_mm": {
+        "param": "focal_mm"
+      }
+    }
+  },
+  {
+    "id": "atl-01-39129af7e1ef",
+    "name": "微距与放大率",
+    "category": "01",
+    "target": "focus",
+    "params": {
+      "magnification": {
+        "type": "number",
+        "default": 1,
+        "min": 0.25,
+        "max": 3,
+        "label": "光学成像放大率",
+        "unit": "倍"
+      },
+      "decisive_detail": {
+        "type": "string",
+        "default": "表面最细的凸起纹路",
+        "label": "最清楚的物体细节"
+      },
+      "plane": {
+        "type": "enum",
+        "default": "与关键细节表面尽量平行",
+        "choices": [
+          "与关键细节表面尽量平行",
+          "沿细节的斜向起伏略偏转"
+        ],
+        "label": "感光面相对细节"
+      },
+      "depth_mode": {
+        "type": "enum",
+        "default": "优先保留一条连续清晰带",
+        "choices": [
+          "优先保留一条连续清晰带",
+          "保留前缘与后缘的多层细节"
+        ],
+        "label": "清晰范围"
+      }
+    },
+    "template": "把{decisive_detail}作为对焦点，用约 {magnification} 倍的光学放大取局部，感光面{plane}；{depth_mode}，画面边缘可以渐失细节。",
+    "checks": [
+      "检查最重要的细节有没有落入清晰带；多层清晰版本没有明显的拼接边。"
+    ]
+  },
+  {
+    "id": "atl-01-149f78194379",
+    "name": "鱼眼投影",
+    "category": "01",
+    "target": "camera.angle",
+    "params": {
+      "center_anchor": {
+        "type": "string",
+        "default": "人物的脸部",
+        "label": "置于投影中心的主体锚点"
+      },
+      "curve_anchor": {
+        "type": "string",
+        "default": "两侧明显的建筑直线",
+        "label": "用于显示弧线的边缘结构"
+      },
+      "prominence": {
+        "type": "enum",
+        "default": "强弯曲，主轴更稳定",
+        "choices": [
+          "强弯曲，主轴更稳定",
+          "中等弯曲，场景仍可读",
+          "轻微弯曲，外圈仍有变形提示"
+        ],
+        "label": "弧形畸变程度"
+      }
+    },
+    "template": "使用鱼眼投影，让{center_anchor}靠近投影中心，{curve_anchor}靠外圈；外圈显示{prominence}的环抱关系，不用只靠拉伸整张图模拟。",
+    "checks": [
+      "通过投影中心附近的直线更稳定；远离中心的结构有一致的弯曲规律。"
+    ]
+  },
+  {
+    "id": "atl-01-a65b9b9ba4c2",
+    "name": "移轴校正",
+    "category": "01",
+    "target": "camera.angle",
+    "params": {
+      "shift_pct": {
+        "type": "integer",
+        "default": 20,
+        "min": 5,
+        "max": 40,
+        "label": "向上移轴量参考（相对画幅高）",
+        "unit": "%"
+      },
+      "roof_margin_pct": {
+        "type": "integer",
+        "default": 8,
+        "min": 3,
+        "max": 18,
+        "label": "顶部留空（相对画幅高）",
+        "unit": "%"
+      },
+      "vertical_reference": {
+        "type": "string",
+        "default": "建筑外侧的两条竖边",
+        "label": "垂直对齐参照"
+      }
+    },
+    "template": "相机保持水平，不仰头追高处；镜头向上平移约画幅高度的 {shift_pct}%，以{vertical_reference}作为竖直参照，最高点上方约留 {roof_margin_pct}% 画面高度。",
+    "checks": [
+      "竖向结构不向顶部聚成尖形；最高点未被画边切去。"
+    ]
+  },
+  {
+    "id": "atl-01-0d5b8076f24c",
+    "name": "强制透视",
+    "category": "01",
+    "target": "depth",
+    "params": {
+      "near_element": {
+        "type": "string",
+        "default": "近处摊开的手",
+        "label": "近处用来制造错觉的要素"
+      },
+      "far_element": {
+        "type": "string",
+        "default": "远方单独竖立的物体",
+        "label": "远处参与错觉的要素"
+      },
+      "visual_connection": {
+        "type": "enum",
+        "default": "远处底边落在近物上缘",
+        "choices": [
+          "远处底边落在近物上缘",
+          "远处一端恰好接上近物一角",
+          "远处侧缘贴住近物侧缘"
+        ],
+        "label": "画面中的假接触方式"
+      },
+      "gap_pct": {
+        "type": "number",
+        "default": 0,
+        "min": 0,
+        "max": 2,
+        "label": "两轮廓允许视觉留缝（相对画宽）",
+        "unit": "%"
+      }
+    },
+    "template": "同一视点让{near_element}靠前、{far_element}靠后，沿视轴对到{visual_connection}；轮廓接合处的视觉留缝控制在画宽 {gap_pct}% 以内。",
+    "checks": [
+      "乍看像接触或接续，但近物与远物的比例错觉不依赖对象真实接触。"
+    ]
+  },
+  {
+    "id": "atl-02-6c8fdaea6bfd",
+    "name": "大远景",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "subject_height_pct": {
+        "type": "integer",
+        "default": 8,
+        "min": 2,
+        "max": 16,
+        "label": "人物高度占画幅",
+        "unit": "%"
+      },
+      "horizon_pct": {
+        "type": "integer",
+        "default": 42,
+        "min": 18,
+        "max": 78,
+        "label": "地平线从上缘计的位置",
+        "unit": "%"
+      },
+      "visibility_cue": {
+        "type": "enum",
+        "default": "与周围明度反差",
+        "choices": [
+          "与周围明度反差",
+          "与周围色相不同",
+          "落在均匀背景形成剪影"
+        ],
+        "label": "微小主体的识别线索"
+      }
+    },
+    "template": "人物高度约占画幅 {subject_height_pct}%，地平线位于距上缘约 {horizon_pct}% 处；空间占主导，用{visibility_cue}让那个小主体仍能被找到。",
+    "checks": [
+      "缩成缩略图仍能在场景中找到主体，不用把主体做成大面积色团。"
+    ]
+  },
+  {
+    "id": "atl-02-3daa593fc128",
+    "name": "全景",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "headroom_pct": {
+        "type": "integer",
+        "default": 7,
+        "min": 3,
+        "max": 15,
+        "label": "头顶垂直余量",
+        "unit": "%"
+      },
+      "ground_margin_pct": {
+        "type": "integer",
+        "default": 10,
+        "min": 4,
+        "max": 22,
+        "label": "鞋底以下的画面余量",
+        "unit": "%"
+      },
+      "lead_space": {
+        "type": "enum",
+        "default": "朝行进方向多留一些",
+        "choices": [
+          "朝行进方向多留一些",
+          "两侧均衡，保留完整站姿",
+          "朝正在交流的对象多留一些"
+        ],
+        "label": "横向行动空间"
+      }
+    },
+    "template": "把人物从发顶取到鞋底并保留脚下落点；头顶余量约占画高 {headroom_pct}%，鞋底以下约占 {ground_margin_pct}%，横向{lead_space}。",
+    "checks": [
+      "看得见鞋底和地表的接触位置；人物运动时手脚不意外出框。"
+    ]
+  },
+  {
+    "id": "atl-02-48403ac293d7",
+    "name": "中全景",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "lower_boundary": {
+        "type": "enum",
+        "default": "膝盖以下的胫骨上段",
+        "choices": [
+          "膝盖以下的胫骨上段",
+          "膝盖上方的大腿末端",
+          "小腿中上段"
+        ],
+        "label": "下缘裁到哪里"
+      },
+      "gesture_zone": {
+        "type": "enum",
+        "default": "双手在躯干两侧完整呈现",
+        "choices": [
+          "双手在躯干两侧完整呈现",
+          "一只向前伸出的手完整呈现",
+          "手中道具连同握持手一并呈现"
+        ],
+        "label": "优先保留的手势范围"
+      },
+      "side_margin_pct": {
+        "type": "integer",
+        "default": 8,
+        "min": 3,
+        "max": 20,
+        "label": "动作外缘余量（相对画宽）",
+        "unit": "%"
+      }
+    },
+    "template": "取到{lower_boundary}而不压在关节正中；构图优先让{gesture_zone}，动作最外侧再留约画宽 {side_margin_pct}% 的余量。",
+    "checks": [
+      "膝部不被画边正好切断；关键手势和随身道具保持可读。"
+    ]
+  },
+  {
+    "id": "atl-02-9f5579e35c8b",
+    "name": "中景",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "lower_boundary": {
+        "type": "enum",
+        "default": "腰线附近",
+        "choices": [
+          "腰线附近",
+          "髋线稍上方",
+          "腰线以下少许"
+        ],
+        "label": "中景下缘"
+      },
+      "gesture_relation": {
+        "type": "enum",
+        "default": "手势落在脸的下方",
+        "choices": [
+          "手势落在脸的下方",
+          "手势进入人物朝向的一侧",
+          "两人手势之间留出空隙"
+        ],
+        "label": "手势与表情的位置"
+      },
+      "context_clue": {
+        "type": "string",
+        "default": "画边的一小段环境陈设",
+        "label": "一并入画的环境提示"
+      }
+    },
+    "template": "把下缘定在{lower_boundary}，让{gesture_relation}，读者不用离开脸部附近就能看清动作；边缘只保留{context_clue}作背景补充。",
+    "checks": [
+      "脸和主要手势都在中景有效范围，不被前景或画边遮住。"
+    ]
+  },
+  {
+    "id": "atl-02-d75a4d2a92ee",
+    "name": "近景与特写",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "crop_variant": {
+        "type": "enum",
+        "default": "头肩近景",
+        "choices": [
+          "头肩近景",
+          "脸部特写",
+          "脸和一侧肩部"
+        ],
+        "label": "收紧到何种范围"
+      },
+      "gaze_room_pct": {
+        "type": "integer",
+        "default": 12,
+        "min": 5,
+        "max": 25,
+        "label": "注视侧余量（相对画宽）",
+        "unit": "%"
+      },
+      "facial_anchor": {
+        "type": "enum",
+        "default": "眼睛",
+        "choices": [
+          "眼睛",
+          "视线所及的侧脸",
+          "嘴角及其附近表情"
+        ],
+        "label": "最先读到的细节"
+      }
+    },
+    "template": "画框收紧为{crop_variant}；注视方向前方留约画宽 {gaze_room_pct}% 的空间，把{facial_anchor}设为第一清晰区，放弃无关背景。",
+    "checks": [
+      "第一情绪线索能一眼读到；留出的视线空间没有被强高光填满。"
+    ]
+  },
+  {
+    "id": "atl-02-30a5ac89867c",
+    "name": "大特写",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "detail": {
+        "type": "enum",
+        "default": "单眼与紧邻眼睑",
+        "choices": [
+          "单眼与紧邻眼睑",
+          "嘴唇与邻近皮肤",
+          "手指触及的细小物件"
+        ],
+        "label": "填满画框的局部"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "可清楚区分的小轮廓交接处",
+        "label": "局部里最锐利的细节"
+      },
+      "edge_context_pct": {
+        "type": "integer",
+        "default": 12,
+        "min": 0,
+        "max": 30,
+        "label": "局部外的辅助细节面积",
+        "unit": "%"
+      }
+    },
+    "template": "让{detail}占据画框，焦点落在{anchor}；留约 {edge_context_pct}% 画面面积给紧邻细节，其余背景不在画框内。",
+    "checks": [
+      "不必看到完整人脸或物体，就能辨识展示的局部和视觉重点。"
+    ]
+  },
+  {
+    "id": "atl-02-1da560802298",
+    "name": "匿名裁切",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "hidden_region": {
+        "type": "enum",
+        "default": "锁骨以下的身段",
+        "choices": [
+          "锁骨以下的身段",
+          "肩下至肘部的局部",
+          "仅手掌与腕部"
+        ],
+        "label": "匿名人物用哪一段入画"
+      },
+      "identity_hint": {
+        "type": "string",
+        "default": "一处特别的袖口造型",
+        "label": "保留的可回收身份线索"
+      },
+      "linked_action": {
+        "type": "string",
+        "default": "把一个物件递向画面另一侧",
+        "label": "仍要读清的动作"
+      },
+      "remaining_face": {
+        "type": "enum",
+        "default": "只保留另一位主体可辨的表情",
+        "choices": [
+          "只保留另一位主体可辨的表情",
+          "所有脸部都不入画"
+        ],
+        "label": "其他脸部的处理"
+      }
+    },
+    "template": "匿名主体只展示{hidden_region}，不要露出五官；保留{identity_hint}与正在{linked_action}的动作。其他人物的脸部处理为：{remaining_face}。",
+    "checks": [
+      "动作可以辨认；确认没有从反射、亮边或剩余半张脸直接露出匿名主体。"
+    ]
+  },
+  {
+    "id": "atl-02-393d5390015d",
+    "name": "跨框接力",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "connector": {
+        "type": "string",
+        "default": "两幅中相同的扁平道具",
+        "label": "在两幅画中跨接的元素"
+      },
+      "stitch_tilt_deg": {
+        "type": "integer",
+        "default": 0,
+        "min": -35,
+        "max": 35,
+        "label": "跨接线倾斜角（向右上为正）",
+        "unit": "°"
+      },
+      "flow": {
+        "type": "enum",
+        "default": "左幅右边伸出，右幅左边接入",
+        "choices": [
+          "左幅右边伸出，右幅左边接入",
+          "上幅下边伸出，下幅上边接入"
+        ],
+        "label": "跨框阅读方向"
+      },
+      "stitch_offset_pct": {
+        "type": "integer",
+        "default": 55,
+        "min": 15,
+        "max": 85,
+        "label": "接点沿拼缝的位置",
+        "unit": "%"
+      }
+    },
+    "template": "用{connector}把两个画框串起来；{flow}。对齐两幅拼接边距该边起点约 {stitch_offset_pct}% 的对应位置（竖边由上数，横边由左数），主轮廓保持同一个 {stitch_tilt_deg}° 倾角（右上为正）。",
+    "checks": [
+      "把两幅并置后，拼接边上的轮廓能接上，动作像一次连续传递。"
+    ]
+  },
+  {
+    "id": "atl-02-8f6244c27d1a",
+    "name": "刻意挤压视线",
+    "category": "02",
+    "target": "framing",
+    "params": {
+      "facing": {
+        "type": "enum",
+        "default": "画面右侧",
+        "choices": [
+          "画面右侧",
+          "画面左侧"
+        ],
+        "label": "人物朝向"
+      },
+      "lead_margin_pct": {
+        "type": "integer",
+        "default": 5,
+        "min": 1,
+        "max": 20,
+        "label": "鼻尖前方的宽度占画面",
+        "unit": "%"
+      },
+      "back_margin_pct": {
+        "type": "integer",
+        "default": 30,
+        "min": 10,
+        "max": 65,
+        "label": "后脑一侧的留空宽度",
+        "unit": "%"
+      },
+      "obstruction": {
+        "type": "enum",
+        "default": "只用画框边缘",
+        "choices": [
+          "只用画框边缘",
+          "用靠近画框的暗色竖边",
+          "用靠近画框的静止遮挡面"
+        ],
+        "label": "限制感的画面边界"
+      }
+    },
+    "template": "人物朝{facing}，鼻尖前方仅留约画宽 {lead_margin_pct}%，后脑一侧保留约 {back_margin_pct}%；在注视侧{obstruction}压缩可通行的感觉。",
+    "checks": [
+      "注视方向明确且被画面边界压缩；后方仍留得出对比。"
+    ],
+    "constraints": [
+      {
+        "left": "lead_margin_pct",
+        "op": "lt",
+        "right": "back_margin_pct",
+        "message": "注视方向的前方留空应小于后方留空。"
+      }
+    ]
+  },
+  {
+    "id": "atl-03-e12a8d997102",
+    "name": "平视正面",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "eye_offset_cm": {
+        "type": "integer",
+        "default": 0,
+        "min": -12,
+        "max": 12,
+        "label": "光轴相对眼睛高度（上正下负）",
+        "unit": "cm"
+      },
+      "look": {
+        "type": "enum",
+        "default": "与镜头对视",
+        "choices": [
+          "与镜头对视",
+          "看向镜头旁的交流者",
+          "略偏向镜头外侧"
+        ],
+        "label": "正面机位下的人物注视目标"
+      },
+      "head_rotation": {
+        "type": "enum",
+        "default": "面部正对相机",
+        "choices": [
+          "面部正对相机",
+          "头部仅向交流对象微转"
+        ],
+        "label": "头部正面程度"
+      }
+    },
+    "template": "镜头光轴距人物眼睛高度约 {eye_offset_cm} cm（上为正），保持水平正拍；{head_rotation}，视线选择{look}。",
+    "checks": [
+      "两侧脸颊比例接近，眼高没有明显俯仰；机位正对与人物选择看哪里可以区分。"
+    ]
+  },
+  {
+    "id": "atl-03-0ed64c1f4d1f",
+    "name": "低机位仰拍",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "camera_height_cm": {
+        "type": "integer",
+        "default": 65,
+        "min": 20,
+        "max": 100,
+        "label": "镜头距地面高度",
+        "unit": "cm"
+      },
+      "tilt_up_deg": {
+        "type": "integer",
+        "default": 16,
+        "min": 6,
+        "max": 38,
+        "label": "向上仰角",
+        "unit": "°"
+      },
+      "backdrop": {
+        "type": "string",
+        "default": "干净的天空或浅色面",
+        "label": "衬出主体轮廓的上方背景"
+      },
+      "nearest_limb": {
+        "type": "enum",
+        "default": "保持鞋尖远离画面边缘",
+        "choices": [
+          "保持鞋尖远离画面边缘",
+          "减小近端手臂的伸展",
+          "让前脚略后撤"
+        ],
+        "label": "离镜头最近的部位处理"
+      }
+    },
+    "template": "把镜头放在距地面约 {camera_height_cm} cm、向上仰约 {tilt_up_deg}° 的位置，以{backdrop}衬出身体外缘；{nearest_limb}，避免近端四肢夺走脸部重心。",
+    "checks": [
+      "画面看得到必要的下颌细节，近端肢体不压过主体的表情。"
+    ]
+  },
+  {
+    "id": "atl-03-2797b6b61a18",
+    "name": "高机位俯拍",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "down_tilt_deg": {
+        "type": "integer",
+        "default": 35,
+        "min": 15,
+        "max": 65,
+        "label": "向下俯角",
+        "unit": "°"
+      },
+      "plane_anchor": {
+        "type": "string",
+        "default": "脚边的地面边界",
+        "label": "用于说明人物位置的地面标记"
+      },
+      "view_side": {
+        "type": "enum",
+        "default": "斜前上方",
+        "choices": [
+          "斜前上方",
+          "左斜上方",
+          "右斜上方"
+        ],
+        "label": "从主体哪侧斜上方看"
+      }
+    },
+    "template": "从人物{view_side}往下看，俯角约 {down_tilt_deg}°；保留{plane_anchor}与脚的位置关系，并留出轮廓空间让头肩与身体分开。",
+    "checks": [
+      "地面位置一眼能读出来；头肩和脚没有因挤在同一轮廓里而难辨。"
+    ]
+  },
+  {
+    "id": "atl-03-948d90b1b3b0",
+    "name": "垂直顶拍",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "roll_deg": {
+        "type": "integer",
+        "default": 0,
+        "min": -45,
+        "max": 45,
+        "label": "镜头绕垂线旋转角（顺时针为正）",
+        "unit": "°"
+      },
+      "ground_pattern": {
+        "type": "string",
+        "default": "相互平行的材质边线",
+        "label": "地面组织图形的线索"
+      },
+      "subject_spacing_pct": {
+        "type": "integer",
+        "default": 8,
+        "min": 3,
+        "max": 20,
+        "label": "主体轮廓最小间隔（相对画宽）",
+        "unit": "%"
+      }
+    },
+    "template": "光轴直指地面（约 90° 俯视），相机绕光轴旋转 {roll_deg}°（顺时针为正）；借{ground_pattern}组织俯视图形，让需单独辨认的轮廓至少隔开约画宽 {subject_spacing_pct}%。",
+    "checks": [
+      "物体平面关系清楚；没有因相邻或四肢贴身而失去关键轮廓。"
+    ]
+  },
+  {
+    "id": "atl-03-608b10a61e06",
+    "name": "正侧面",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "side": {
+        "type": "enum",
+        "default": "鼻尖朝画面右侧",
+        "choices": [
+          "鼻尖朝画面右侧",
+          "鼻尖朝画面左侧"
+        ],
+        "label": "人物轮廓的画内朝向"
+      },
+      "yaw_deg": {
+        "type": "integer",
+        "default": 90,
+        "min": 80,
+        "max": 100,
+        "label": "视点相对主体正面的偏转角",
+        "unit": "°"
+      },
+      "profile_room_pct": {
+        "type": "integer",
+        "default": 22,
+        "min": 8,
+        "max": 40,
+        "label": "鼻尖前方留空（相对画宽）",
+        "unit": "%"
+      }
+    },
+    "template": "机位绕到人物相对正面约 {yaw_deg}°，使{side}；轮廓前方保留约画宽 {profile_room_pct}% 的干净背景，读清鼻尖、嘴唇和下颌线。",
+    "checks": [
+      "近侧外轮廓连续；远侧眼睛和脸颊不会抢出第二张脸的感觉。"
+    ]
+  },
+  {
+    "id": "atl-03-2dffbd3d1a96",
+    "name": "荷兰角",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "roll_deg": {
+        "type": "integer",
+        "default": 13,
+        "min": 6,
+        "max": 35,
+        "label": "画框滚转角",
+        "unit": "°"
+      },
+      "roll_direction": {
+        "type": "enum",
+        "default": "顺时针",
+        "choices": [
+          "顺时针",
+          "逆时针"
+        ],
+        "label": "滚转方向"
+      },
+      "horizontal_ref": {
+        "type": "string",
+        "default": "后方明确的横向建筑边",
+        "label": "镜头内可作水平参照的元素"
+      }
+    },
+    "template": "围绕镜头光轴{roll_direction}滚转约 {roll_deg}°，保留{horizontal_ref}以显出画中倾斜；不额外把人物骨骼或墙体画成变形。",
+    "checks": [
+      "场景中的可靠水平线共同偏斜，观者能看出这是机位选择。"
+    ]
+  },
+  {
+    "id": "atl-03-d32307c01fe0",
+    "name": "第一人称视点",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "viewpoint": {
+        "type": "string",
+        "default": "接收物件的人",
+        "label": "眼位所代表的角色"
+      },
+      "self_cue": {
+        "type": "enum",
+        "default": "自己的袖腕",
+        "choices": [
+          "自己的袖腕",
+          "自己的手背",
+          "自己的衣物边缘"
+        ],
+        "label": "画面下沿的自身线索"
+      },
+      "counterpart_action": {
+        "type": "string",
+        "default": "把物件递向视点下方",
+        "label": "对方相对镜头的动作"
+      },
+      "receive_side": {
+        "type": "enum",
+        "default": "画面右下角",
+        "choices": [
+          "画面右下角",
+          "画面左下角",
+          "画面下沿中央"
+        ],
+        "label": "自身线索进入的边缘"
+      }
+    },
+    "template": "将镜头设为{viewpoint}的眼位，从{receive_side}露出{self_cue}；对面的人{counterpart_action}，动作朝向镜头所在空间而非对旁观者。",
+    "checks": [
+      "不用交代镜头外是谁，也能从身体线索与来向读懂观众在动作里。"
+    ]
+  },
+  {
+    "id": "atl-03-8690c920810d",
+    "name": "物件内部视点",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "container_cue": {
+        "type": "string",
+        "default": "容器内沿和靠边的连接结构",
+        "label": "帮助认出容器的内部线索"
+      },
+      "actor_entry": {
+        "type": "enum",
+        "default": "俯身从上边缘进入",
+        "choices": [
+          "俯身从上边缘进入",
+          "从开口左侧探进",
+          "从开口右侧探进"
+        ],
+        "label": "外部人物在开口的位置"
+      },
+      "opening_pct": {
+        "type": "integer",
+        "default": 62,
+        "min": 30,
+        "max": 85,
+        "label": "容器开口面积占画面",
+        "unit": "%"
+      }
+    },
+    "template": "相机置于容器内部向开口看，以{container_cue}作为近处遮边；开口约占画面面积 {opening_pct}%，外部人物{actor_entry}，脸部与近处容器边分开。",
+    "checks": [
+      "观众能同时辨认容器和外面的人，看到的是从内向外而非从上方往里拍。"
+    ]
+  },
+  {
+    "id": "atl-03-67d11c1aeedb",
+    "name": "镜中反打",
+    "category": "03",
+    "target": "camera.angle",
+    "params": {
+      "shoulder_position": {
+        "type": "enum",
+        "default": "左侧近景",
+        "choices": [
+          "左侧近景",
+          "右侧近景",
+          "下沿近景"
+        ],
+        "label": "实体肩背在画面中的位置"
+      },
+      "reflected_cut": {
+        "type": "enum",
+        "default": "倒影正脸及双眼",
+        "choices": [
+          "倒影正脸及双眼",
+          "倒影近正脸与嘴角",
+          "倒影头肩与清楚的眼睛"
+        ],
+        "label": "倒影中保留的范围"
+      },
+      "mirror_boundary": {
+        "type": "enum",
+        "default": "保留窄镜边",
+        "choices": [
+          "保留窄镜边",
+          "保留一角镜框",
+          "让反射与实体由镜缘分开"
+        ],
+        "label": "识别镜面的手段"
+      }
+    },
+    "template": "相机从人物肩后偏侧观察，让实体肩背留在{shoulder_position}，镜中显示{reflected_cut}；{mirror_boundary}，并让倒影发型和服装对应同一人。",
+    "checks": [
+      "实体与倒影不是两个独立角色；其朝向和肩线符合镜面位置。"
+    ]
+  },
+  {
+    "id": "atl-04-82cdb3b49e65",
+    "name": "中心对称",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "axis": {
+        "type": "enum",
+        "default": "垂直中轴",
+        "choices": [
+          "垂直中轴",
+          "水平中轴"
+        ],
+        "label": "镜像结构取哪条中轴"
+      },
+      "anchor": {
+        "type": "string",
+        "default": "画面最醒目的主体",
+        "label": "压在中轴上的视觉焦点"
+      },
+      "balance": {
+        "type": "enum",
+        "default": "形状、轮廓和明暗都接近",
+        "choices": [
+          "形状、轮廓和明暗都接近",
+          "重复形状相等、亮度只轻微不同",
+          "结构相当、材质细节允许有变化"
+        ],
+        "label": "两侧要呼应的视觉重量"
+      }
+    },
+    "template": "先按{axis}建立成对结构，把{anchor}稳定放在轴线上；两侧的视觉重量处理为{balance}。",
+    "checks": [
+      "遮住任意一侧对照，成对位置和面积能对应；镜线没有被强亮块带歪。"
+    ]
+  },
+  {
+    "id": "atl-04-cf9e3946d821",
+    "name": "三分与视线空间",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "subject_line": {
+        "type": "enum",
+        "default": "左侧纵向三分线",
+        "choices": [
+          "左侧纵向三分线",
+          "右侧纵向三分线"
+        ],
+        "label": "主体落在哪条三分线"
+      },
+      "gaze_room_pct": {
+        "type": "integer",
+        "default": 34,
+        "min": 22,
+        "max": 52,
+        "label": "视线侧主要开放区宽度",
+        "unit": "%"
+      },
+      "minor_clue": {
+        "type": "string",
+        "default": "一个不抢眼的环境线索",
+        "label": "视线侧的低权重元素"
+      }
+    },
+    "template": "把主体眼位附近压在{subject_line}，让视线向画面较宽的一侧延续；注视侧的主要开放区约占画宽 {gaze_room_pct}%，仅用{minor_clue}支撑阅读。",
+    "checks": [
+      "视线不会直接撞上近边缘；辅助线索不比人物更先被注意。"
+    ]
+  },
+  {
+    "id": "atl-04-61232d8de576",
+    "name": "大面积留白",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "empty_share_pct": {
+        "type": "integer",
+        "default": 72,
+        "min": 55,
+        "max": 90,
+        "label": "留白面积占画面",
+        "unit": "%"
+      },
+      "empty_surface": {
+        "type": "enum",
+        "default": "低纹理的天空",
+        "choices": [
+          "低纹理的天空",
+          "光线均匀的墙面",
+          "无杂物的地面",
+          "低对比的水面"
+        ],
+        "label": "作为留白的环境载体"
+      },
+      "anchor_position": {
+        "type": "enum",
+        "default": "画面左下",
+        "choices": [
+          "画面左下",
+          "画面右下",
+          "画面左侧偏中",
+          "画面下缘靠中"
+        ],
+        "label": "小主体在哪个边区"
+      }
+    },
+    "template": "让{empty_surface}占约 {empty_share_pct}% 的画面，压低这部分纹理和明度跳变；把小主体放在{anchor_position}，空处与主体形成明确面积反差。",
+    "checks": [
+      "留白确实没有抢眼物体，缩小观看也能保留小主体。"
+    ]
+  },
+  {
+    "id": "atl-04-05aa77ec19ba",
+    "name": "引导线",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "line_feature": {
+        "type": "string",
+        "default": "重复的地面与建筑边线",
+        "label": "实际承载视线的边线"
+      },
+      "edge_start": {
+        "type": "enum",
+        "default": "左下边缘",
+        "choices": [
+          "左下边缘",
+          "右下边缘",
+          "左右两侧边缘"
+        ],
+        "label": "线条从哪里进入画面"
+      },
+      "destination": {
+        "type": "string",
+        "default": "中景里唯一醒目的主体",
+        "label": "线条最终引向的元素"
+      },
+      "intensity": {
+        "type": "enum",
+        "default": "边缘清楚但不比主体亮",
+        "choices": [
+          "边缘清楚但不比主体亮",
+          "低对比，仅靠重复形成走向",
+          "前段清楚，越靠终点越柔"
+        ],
+        "label": "线条醒目程度"
+      }
+    },
+    "template": "让{line_feature}从{edge_start}伸入，走向集中在{destination}附近；{intensity}，不要另给更强的分岔线把视线拉出画面。",
+    "checks": [
+      "顺最明显的线看过去，先到主体而不是碰上空区、画框或无关物件。"
+    ]
+  },
+  {
+    "id": "atl-04-f67358ac8452",
+    "name": "框中框",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "frame_element": {
+        "type": "string",
+        "default": "近处有明确边界的开口",
+        "label": "充当内框的遮挡物"
+      },
+      "frame_weight_pct": {
+        "type": "integer",
+        "default": 23,
+        "min": 8,
+        "max": 45,
+        "label": "内框近处遮挡占画面比例",
+        "unit": "%"
+      },
+      "head_gap_pct": {
+        "type": "integer",
+        "default": 9,
+        "min": 3,
+        "max": 18,
+        "label": "主体顶端至内框顶边余量",
+        "unit": "%"
+      },
+      "separation": {
+        "type": "enum",
+        "default": "内框较暗，内景较亮",
+        "choices": [
+          "内框较暗，内景较亮",
+          "内框虚化，内景清晰",
+          "内框低饱和，内景略带颜色"
+        ],
+        "label": "内框与内景的分离方式"
+      }
+    },
+    "template": "在前层用{frame_element}围出内部画窗，内框遮挡约占画面 {frame_weight_pct}%；主体顶端与窗顶相隔约画高 {head_gap_pct}%，内外两层的分离方式：{separation}。",
+    "checks": [
+      "内框可辨，主体不贴框顶；边框不会吸走内景的视觉重点。"
+    ]
+  },
+  {
+    "id": "atl-04-7d2bebc94d76",
+    "name": "对角线",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "diagonal_direction": {
+        "type": "enum",
+        "default": "左下到右上",
+        "choices": [
+          "左下到右上",
+          "右下到左上",
+          "左上到右下",
+          "右上到左下"
+        ],
+        "label": "主对角线跨越方向"
+      },
+      "diagonal_element": {
+        "type": "string",
+        "default": "一条连续可见的空间斜边",
+        "label": "承载斜向构图的物理元素"
+      },
+      "figure_relation": {
+        "type": "enum",
+        "default": "沿斜向前进",
+        "choices": [
+          "沿斜向前进",
+          "身体朝同一斜向伸展",
+          "停在斜线的远端"
+        ],
+        "label": "主体相对主斜线的关系"
+      }
+    },
+    "template": "用{diagonal_element}把由{diagonal_direction}的两角联系起来，主体{figure_relation}；在继续移动或读取的一端留出画面余地。",
+    "checks": [
+      "斜走向在缩略图可见；背景斜边不会正好划破主体面部。"
+    ]
+  },
+  {
+    "id": "atl-04-75612c4f7aa2",
+    "name": "三角构图",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "apex": {
+        "type": "enum",
+        "default": "尖端向下",
+        "choices": [
+          "尖端向下",
+          "尖端向上",
+          "尖端向画面右侧",
+          "尖端向画面左侧"
+        ],
+        "label": "三角顶点方向"
+      },
+      "vertex_subject": {
+        "type": "string",
+        "default": "两人共同关注的物件",
+        "label": "占据尖端的叙事点"
+      },
+      "opposite_pair": {
+        "type": "string",
+        "default": "两个人物的脸部",
+        "label": "另两个可辨节点"
+      },
+      "cross_height_pct": {
+        "type": "integer",
+        "default": 28,
+        "min": 12,
+        "max": 50,
+        "label": "尖端相对另一边的明显距离",
+        "unit": "%"
+      }
+    },
+    "template": "用{vertex_subject}和{opposite_pair}建立三个不共线的焦点，{apex}；尖端与另两点连线分开约画面短边的 {cross_height_pct}%，让视线或动作能把这三处串起来。",
+    "checks": [
+      "三个重点在画面上能连成有面积的三角形，不读成一排。"
+    ]
+  },
+  {
+    "id": "atl-04-3a64a5e9f41e",
+    "name": "重复与破格",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "repeat_count": {
+        "type": "integer",
+        "default": 6,
+        "min": 3,
+        "max": 12,
+        "label": "重复单元数量（含破格单元）",
+        "unit": "个"
+      },
+      "repeated_unit": {
+        "type": "string",
+        "default": "大小接近的站立轮廓",
+        "label": "维持统一的轮廓或元素"
+      },
+      "exception_position": {
+        "type": "enum",
+        "default": "略偏中心",
+        "choices": [
+          "略偏中心",
+          "靠近序列起端",
+          "靠近序列末端"
+        ],
+        "label": "破格元素在节奏中出现的位置"
+      },
+      "exception_mode": {
+        "type": "enum",
+        "default": "改变朝向",
+        "choices": [
+          "改变朝向",
+          "改变间距",
+          "改变一个轮廓形态",
+          "改变一处明度"
+        ],
+        "label": "惟一主要破格变量"
+      }
+    },
+    "template": "排列 {repeat_count} 个同类元素，以{repeated_unit}建立可见节奏；让一个元素在{exception_position}用{exception_mode}打断节奏，其余属性尽量不变。",
+    "checks": [
+      "先看出重复，再能找到唯一主要例外；没有多个同强度的亮点竞争。"
+    ]
+  },
+  {
+    "id": "atl-04-25b87dc425d3",
+    "name": "负形构图",
+    "category": "04",
+    "target": "composition",
+    "params": {
+      "enclosing_edges": {
+        "type": "string",
+        "default": "相对摆放的两条近景轮廓",
+        "label": "限定空隙的两侧轮廓"
+      },
+      "silhouette_shape": {
+        "type": "enum",
+        "default": "清楚的窄拱形",
+        "choices": [
+          "清楚的窄拱形",
+          "一块倒三角区域",
+          "接近透光的椭圆状开口",
+          "一段可辨的折线开口"
+        ],
+        "label": "空隙需要形成的形状"
+      },
+      "narrowest_gap_pct": {
+        "type": "integer",
+        "default": 8,
+        "min": 3,
+        "max": 24,
+        "label": "负形最窄点的宽度占画面",
+        "unit": "%"
+      },
+      "separation": {
+        "type": "enum",
+        "default": "边缘深、空隙偏亮",
+        "choices": [
+          "边缘深、空隙偏亮",
+          "边缘亮、空隙偏深",
+          "轮廓和空隙以不同色相分开"
+        ],
+        "label": "轮廓与空隙的分离"
+      }
+    },
+    "template": "以{enclosing_edges}围出{silhouette_shape}，空隙最窄处约占画宽 {narrowest_gap_pct}%，并令{separation}；把背景小点远离负形边缘，保持空隙可辨。",
+    "checks": [
+      "把实体简化为剪影时，空隙仍是完整可辨的形状。"
+    ]
+  }
+]
