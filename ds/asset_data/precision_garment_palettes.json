@@ -1,0 +1,440 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "wardrobe-palette-analogous",
+      "name": "邻近色｜雾绿外层与浅青里层",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "雾松绿",
+            "region": "版面主层",
+            "hex": "#678D80",
+            "percent": 62,
+            "role": "dominant"
+          },
+          {
+            "color": "浅青瓷",
+            "region": "露出的内搭",
+            "hex": "#BCD1C9",
+            "percent": 30,
+            "role": "secondary"
+          },
+          {
+            "color": "深松灰",
+            "region": "袖口边缘",
+            "hex": "#36574F",
+            "percent": 8,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-cool-warm-dual",
+      "name": "冷暖双主｜雾蓝与蜜杏",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "雾海蓝",
+            "region": "上身外层",
+            "hex": "#6588A0",
+            "percent": 45,
+            "role": "dominant"
+          },
+          {
+            "color": "蜜杏褐",
+            "region": "下装主体",
+            "hex": "#C99570",
+            "percent": 45,
+            "role": "dominant"
+          },
+          {
+            "color": "柔白",
+            "region": "领口露层",
+            "hex": "#EDE6D6",
+            "percent": 10,
+            "role": "neutral"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-split-complement",
+      "name": "分裂互补｜靛蓝加浅赭与豆红",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "深湖靛",
+            "region": "主衣身",
+            "hex": "#354E79",
+            "percent": 68,
+            "role": "dominant"
+          },
+          {
+            "color": "浅赭金",
+            "region": "衣襟内层",
+            "hex": "#C9A05E",
+            "percent": 22,
+            "role": "secondary"
+          },
+          {
+            "color": "豆沙红",
+            "region": "窄幅装饰",
+            "hex": "#A85868",
+            "percent": 10,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-tone-on-tone",
+      "name": "同色异明度｜松墨绿深浅叠穿",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "松墨绿",
+            "region": "主衣身",
+            "hex": "#234A43",
+            "percent": 62,
+            "role": "dominant"
+          },
+          {
+            "color": "灰草绿",
+            "region": "内层和折边",
+            "hex": "#779B88",
+            "percent": 30,
+            "role": "secondary"
+          },
+          {
+            "color": "近黑绿",
+            "region": "扣缘细线",
+            "hex": "#132E2A",
+            "percent": 8,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-quiet-low-key",
+      "name": "低明度｜煤蓝底与暖铜点色",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "煤蓝",
+            "region": "主衣身",
+            "hex": "#202F3D",
+            "percent": 75,
+            "role": "dominant"
+          },
+          {
+            "color": "灰靛",
+            "region": "领口和下装次块",
+            "hex": "#535A68",
+            "percent": 20,
+            "role": "secondary"
+          },
+          {
+            "color": "旧铜棕",
+            "region": "小面积配件",
+            "hex": "#A56D47",
+            "percent": 5,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-traditional-cool-warm",
+      "name": "传统冷暖｜月白、花青与朱砂",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "月白",
+            "region": "主面料",
+            "hex": "#DDE7E7",
+            "percent": 72,
+            "role": "dominant"
+          },
+          {
+            "color": "低明度花青",
+            "region": "滚边与里层",
+            "hex": "#344E6C",
+            "percent": 24,
+            "role": "secondary"
+          },
+          {
+            "color": "朱砂红",
+            "region": "绳结点色",
+            "hex": "#B84937",
+            "percent": 4,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-near-equal",
+      "name": "近等比分色｜奶白与墨棕",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "暖米白",
+            "region": "外层一侧主色块",
+            "hex": "#E7DDC6",
+            "percent": 52,
+            "role": "dominant"
+          },
+          {
+            "color": "墨棕",
+            "region": "另一侧可见主色块",
+            "hex": "#47372F",
+            "percent": 48,
+            "role": "dominant"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-low-chroma-bright-accent",
+      "name": "低纯度底｜小块湖蓝突出",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "暖灰米",
+            "region": "主衣身",
+            "hex": "#BEB3A0",
+            "percent": 64,
+            "role": "dominant"
+          },
+          {
+            "color": "淡石灰",
+            "region": "内层",
+            "hex": "#D7D3C9",
+            "percent": 28,
+            "role": "secondary"
+          },
+          {
+            "color": "高纯湖蓝",
+            "region": "袖缘或一件配饰",
+            "hex": "#167DA5",
+            "percent": 8,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-three-hues",
+      "name": "三角色｜青绿为主，紫与杏作小块",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "低饱和灰青绿",
+            "region": "主衣身",
+            "hex": "#51877E",
+            "percent": 68,
+            "role": "dominant"
+          },
+          {
+            "color": "灰紫",
+            "region": "少量里层",
+            "hex": "#776591",
+            "percent": 22,
+            "role": "secondary"
+          },
+          {
+            "color": "亮杏",
+            "region": "局部边缘",
+            "hex": "#E6A66B",
+            "percent": 10,
+            "role": "accent"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "wardrobe-palette-single-light",
+      "name": "近单色｜象牙白配暖浅灰边",
+      "target": "subjects.{subject}.garment_palette",
+      "value": {
+        "colors": [
+          {
+            "color": "象牙白",
+            "region": "主衣身",
+            "hex": "#EEE8D9",
+            "percent": 89,
+            "role": "dominant"
+          },
+          {
+            "color": "暖浅灰",
+            "region": "暗一阶织边",
+            "hex": "#C6C0B0",
+            "percent": 11,
+            "role": "secondary"
+          }
+        ]
+      },
+      "tags": [
+        "服装配色",
+        "部位配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-garment-palette-v1"
+      }
+    },
+    {
+      "id": "material-tone-matte-midtones",
+      "name": "哑面深绿的明暗层",
+      "target": "material_tone_reference",
+      "value": {
+        "阴影参考": "#263830",
+        "过渡参考": "#526957",
+        "亮部参考": "#839984",
+        "可见效果": "同一底色下过渡宽，暗面保留纤维，亮面不变成第二种布料色。"
+      },
+      "tags": [
+        "色彩专项参考"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-local-color-reference-v1"
+      }
+    },
+    {
+      "id": "material-tone-satin-taper",
+      "name": "缎面窄亮带的明暗层",
+      "target": "material_tone_reference",
+      "value": {
+        "暗面参考": "#503B45",
+        "受光基底参考": "#876A72",
+        "亮边参考": "#C9AEB1",
+        "可见效果": "高光随弧面收窄，褶沟不变成金属反射。"
+      },
+      "tags": [
+        "色彩专项参考"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-local-color-reference-v1"
+      }
+    },
+    {
+      "id": "ambient-color-overcast-cool",
+      "name": "阴天浅青灰环境反射",
+      "target": "ambient_color_reference",
+      "value": {
+        "环境反射参考": "#9EADB5",
+        "可见效果": "只在向外的受光面留一层浅青灰，主体衣服的固有色与已声明光源保持。"
+      },
+      "tags": [
+        "色彩专项参考"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-local-color-reference-v1"
+      }
+    },
+    {
+      "id": "ambient-color-wood-warm",
+      "name": "浅木邻近面的暖反射",
+      "target": "ambient_color_reference",
+      "value": {
+        "反光表面参考": "浅木台沿",
+        "色值参考": "#C5A280",
+        "可见效果": "只在贴近木面的一侧加弱暖反光，与整幅色板和布料色分开。"
+      },
+      "tags": [
+        "色彩专项参考"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-local-color-reference-v1"
+      }
+    }
+  ]
+}

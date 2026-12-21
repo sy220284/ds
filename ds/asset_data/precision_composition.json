@@ -1,0 +1,434 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "visual-priority-local-contrast",
+      "name": "首读局部明度差",
+      "target": "visual_priority",
+      "value": "沿用已声明的第一视觉焦点，只让其紧邻明暗交界形成最清楚的局部对照；远离焦点的边缘略低反差，不改单独声明的镜头焦点。",
+      "description": "用焦点附近的局部明度差明确首读，不等同修改焦点、光源、调色或主体位置。",
+      "tags": [
+        "构图精细化",
+        "视觉重心",
+        "明度分层"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "visual-priority-scaled-mass",
+      "name": "首读大形与小形节奏",
+      "target": "visual_priority",
+      "value": "把已声明主体的主要轮廓读作一个连贯大形；既有附属部分保持小形，不拆碎主形或与其等权竞争，保持布局原有观画顺序。",
+      "description": "首读靠大形的完整率，不新增图形、调整主体面积或取代布局坐标。",
+      "tags": [
+        "构图精细化",
+        "视觉重心",
+        "体块",
+        "主次"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "visual-priority-quiet-neighborhood",
+      "name": "首读邻域减噪",
+      "target": "visual_priority",
+      "value": "既定首读区保持原轮廓和必要细节，在它紧邻的次要区域降低高频边缘与纹样密度；无须加光斑、描边或更换颜色。",
+      "description": "不加醒目特效，通过弱化焦点邻域的边缘竞争建立视觉隔离。",
+      "tags": [
+        "构图精细化",
+        "视觉重心",
+        "隔离",
+        "细节密度"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "secondary-read-prop-rhythm",
+      "name": "道具次读而不夺主",
+      "target": "secondary_read",
+      "value": "保留已有观画顺序；让已入画的{prop_label}沿现有动作方向逐步被注意到，反差比首读更低，不挪动道具或添加视线。",
+      "description": "要求选中已有入画的道具；只增强次读线索，不替换显式注意力锚点。",
+      "tags": [
+        "构图精细化",
+        "第二阅读",
+        "既有道具",
+        "引导线"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "secondary-read-return-echo",
+      "name": "次读形边回响",
+      "target": "secondary_read",
+      "value": "已声明第二焦点保留可辨的局部形边，与首读区现有边缘方向相呼应；用更短、更轻的轮廓把视线引回首读，不新增对称物件。",
+      "description": "适合主次层级已定的单图，回响来自现有形边而不是复制元素。",
+      "tags": [
+        "构图精细化",
+        "第二阅读",
+        "回响",
+        "轮廓"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "edge-treatment-clear-tangents",
+      "name": "边界切线让出主轮廓",
+      "target": "edge_treatment",
+      "value": "保留现有画边和主体轮廓；在背景线几乎贴住关键轮廓时降低背景线的局部反差，让两者分开可读，不缩小或移动主体。",
+      "description": "消解背景切线造成的粘连，不重排锚点，也不强做物理间隔。",
+      "tags": [
+        "构图精细化",
+        "画面边缘",
+        "切线",
+        "轮廓"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "edge-treatment-corner-rhythm",
+      "name": "角部降低细碎干扰",
+      "target": "edge_treatment",
+      "value": "角部延续已有大形，降低细碎亮点与短小锐边；若角部已经声明必保元素，保留其完整轮廓和可读反差。",
+      "description": "改善边角的视线外泄，不做机械暗角，也不消除已明确的重要角部对象。",
+      "tags": [
+        "构图精细化",
+        "画面边缘",
+        "四角",
+        "高频"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "edge-treatment-open-continuation",
+      "name": "允许非关键形体出框续读",
+      "target": "edge_treatment",
+      "value": "已允许裁切的次要轮廓在画边利落截断，让方向自然延伸到画外；已经要求完整入画的物件、接触点和肢体仍完整。",
+      "description": "只调整允许出框内容的边界读法，不改变景别、既有裁切许可或保护范围。",
+      "tags": [
+        "构图精细化",
+        "画面边缘",
+        "出框",
+        "画外延续"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "density-balance-concentrated-detail",
+      "name": "密度集中与两级递减",
+      "target": "density_balance",
+      "value": "沿既有视觉主次集中最细密的纹理，只在次读位置留一小组较疏细节；其余区域以连贯的大面过渡，不凭空增加装饰。",
+      "description": "用细节密度而不是新增物件建立紧、松、空三段节奏。",
+      "tags": [
+        "构图精细化",
+        "疏密",
+        "信息分层"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "density-balance-negative-contour",
+      "name": "负形边界干净连贯",
+      "target": "density_balance",
+      "value": "完整保留既有留白和物体之间的空隙，空区内保持连续低频色面；保留少量能说明实体轮廓的边界，别用纹理填满负形。",
+      "description": "强化已存在的负形，不创造新留空坐标、改变画幅或移动主体填补空白。",
+      "tags": [
+        "构图精细化",
+        "负形",
+        "留白",
+        "轮廓"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "depth-organization-overlap-order",
+      "name": "遮挡顺序与轮廓接力",
+      "target": "depth_organization",
+      "value": "沿当前前中后层的既有遮挡关系读顺序：前层边缘交代进入点，中层保持主动作，远层延续环境去向；不增加遮挡或改动已定轮廓。",
+      "description": "利用已有可见遮挡标记层位，和布置新前景、调散景或加镜头参数不同。",
+      "tags": [
+        "构图精细化",
+        "空间层次",
+        "遮挡",
+        "前中后景"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "depth-organization-distance-decay",
+      "name": "细节随纵深递减",
+      "target": "depth_organization",
+      "value": "近处纹理转折可辨，中层最关键的关系清楚，远处纹理与对比逐步减弱但大轮廓仍可辨；不改变焦段、光圈或既定合焦平面。",
+      "description": "通过边缘与纹理层次建立远近，不把远处直接抹成无信息的虚化。",
+      "tags": [
+        "构图精细化",
+        "空间层次",
+        "距离梯度",
+        "纹理递减"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "depth-organization-parallel-planes",
+      "name": "平行层面有间隔而都可读",
+      "target": "depth_organization",
+      "value": "既有近层和后层各保留一条清楚的方向边，两层用间隙和明度轻差区分；主动作仍在已有层位，不铺额外散景或雾。",
+      "description": "适合多层同时承担线索的画面；距离靠层平面关系说明，不改变光学景深参数。",
+      "tags": [
+        "构图精细化",
+        "空间层次",
+        "层间距",
+        "方向边"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-time-early-morning",
+      "name": "清晨时段",
+      "target": "time_of_day",
+      "value": "时段设为清晨，保留已有场所、人流和装饰条件；若画面没有能直接读时间的环境信号，不添加钟表、人群或太阳作说明。",
+      "description": "只约束叙事时段，不指定天气、室内灯位或必须出现的晨景物件。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "时段",
+        "清晨"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-time-midday",
+      "name": "正午时段",
+      "target": "time_of_day",
+      "value": "时段设为正午；室外和室内照明仍按各自已声明的光源，时段不意味着必须有直射阳光或硬阴影。",
+      "description": "正午不替换窗内光位或天气。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "时段",
+        "正午"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-time-dusk-transition",
+      "name": "日暮与夜间的过渡时段",
+      "target": "time_of_day",
+      "value": "时段设在日落前后与入夜之间；保留已选的天气与布光，既有亮处和暗处平稳过渡，不自动点亮街灯、店招或车灯。",
+      "description": "用于傍晚时间语义，不自动变成蓝色调、晴天、街景或人物夜拍。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "时段",
+        "日暮"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-weather-clear-stable",
+      "name": "无降水的清稳天气",
+      "target": "weather",
+      "value": "天气当前无降水；只有原画面包含可见天空时才呈现清稳的天况，不另外生成太阳、窗洞或云景。",
+      "description": "没有降水不推断光线硬度、时段或地点。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "天气",
+        "无降水"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-weather-overcast",
+      "name": "阴天、不指定降雨",
+      "target": "weather",
+      "value": "天气为阴天，已有可见天空为低反差云层；不凭空加雨滴、湿面或雾，也不替换已指定的室内灯。",
+      "description": "区分阴天和降雨；不从云层自动设置湿度、时段或全幅色温。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "天气",
+        "阴天"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-weather-after-rain",
+      "name": "刚停雨，不继续降水",
+      "target": "weather",
+      "value": "雨已经停下，画面不再降雨；只在原场景已有湿面或积水时保留其痕迹，不增加水洼、雨伞或雨衣。",
+      "description": "雨后状态是独立天气选择；不默认引入服装、道具、雾效或新的湿表面。",
+      "tags": [
+        "构图精细化",
+        "场景",
+        "天气",
+        "雨后"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-air-clean-contrast",
+      "name": "清透空气，远端形边轻减",
+      "target": "atmosphere",
+      "value": "空气清透且不额外浮雾，已给远端轮廓保持可辨，只比近处少一点纹理反差；不修改天气、快门或锐化。",
+      "description": "选择透明度偏高的空气层次，不把它等同晴天或加强锐化。",
+      "tags": [
+        "构图精细化",
+        "空气层次",
+        "清透"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-air-dry-distance-haze",
+      "name": "远层轻干霭",
+      "target": "atmosphere",
+      "value": "已声明的远层有一层轻薄干霭，深处黑白差稍减；近层和主体保持清楚，不出现大片雾团、湿地或降水。",
+      "description": "干霭是远层对比控制，不代表天气设定、色温变化或可见颗粒。",
+      "tags": [
+        "构图精细化",
+        "空气层次",
+        "干霭",
+        "远景"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "scene-air-low-thin-mist",
+      "name": "低位薄雾保留主体",
+      "target": "atmosphere",
+      "value": "薄雾只在既定空间的低位远层松散分布；主动作所在高度保持原反差，远端边界不消失，不加降水或濡湿衣物。",
+      "description": "区分低位空间雾感与全幅柔焦；不挪锚点、不改焦点。",
+      "tags": [
+        "构图精细化",
+        "空气层次",
+        "薄雾",
+        "高度分布"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      }
+    },
+    {
+      "id": "story-cue-prop-use-evidence",
+      "name": "既有道具上的使用证据",
+      "target": "story_cue",
+      "value": "让已入画的{prop_label}上已经说明的使用痕迹，在它本来的位置可辨；没有明示痕迹就保留原状态，不新造划伤、文字或图标。",
+      "description": "以同一个已有道具连接行为和痕迹；要求已登记入画，不从物件名猜经历。",
+      "tags": [
+        "构图精细化",
+        "视觉叙事",
+        "线索",
+        "道具"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "story-cue-prop-contact-state",
+      "name": "道具接触中的前后暗示",
+      "target": "story_cue",
+      "value": "保留已入画的{prop_label}及已经明确的接触关系；在已有动作阶段里读出握点、留空或受力方向，不写下一动作，也不改写物件状态。",
+      "description": "使用已声明的当前道具状态交代因果，不从静帧自动生成新动作、人物或剧情。",
+      "tags": [
+        "构图精细化",
+        "视觉叙事",
+        "工序",
+        "接触关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-composition-precision-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      }
+    }
+  ]
+}

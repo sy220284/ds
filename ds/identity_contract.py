@@ -10,6 +10,7 @@ import re
 import unicodedata
 from typing import Any, NamedTuple
 
+from .wardrobe_controls import WARDROBE_AXES
 from .appearance_controls import APPEARANCE_AXES, appearance_lock_owner, disabled_marks_instruction
 
 __all__ = ["audit_identity", "describe_identity", "validate_identity"]
@@ -349,7 +350,7 @@ def _compare_appearance_claims(
     scoped = {"fields": {}} if cast_policy else {"fields": before_fields, "coherence": baseline.get("coherence")}
     if cast_policy:
         scoped["production"] = _obj(baseline.get("production"))
-    axes = tuple(APPEARANCE_AXES) if cast_policy else ("appearance", "hair", *APPEARANCE_AXES)
+    axes = tuple(APPEARANCE_AXES) if cast_policy else ("appearance", "hair", "clothing", *APPEARANCE_AXES, *WARDROBE_AXES)
     checks = []
     for actor, before_head in sorted(before_heads.items()):
         if subject is not None and actor != subject:

@@ -10,6 +10,8 @@ from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES
 from .body_motion import BODY_MOTION_AXES
+from .wardrobe_controls import WARDROBE_AXES, format_garment_palette, garment_palette_problem
+from .scene_precision import SCENE_PRECISION_AXES, VISUAL_REFERENCE_AXES
 from .facial_controls import FACE_MOTION_AXES, face_prompt_parts, face_value_problem
 
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
@@ -29,6 +31,7 @@ _SUBJECT_ATTRS = {
     **APPEARANCE_AXES,
     "hair": "发型",
     "clothing": "服装",
+    **WARDROBE_AXES,
     "pose": "姿态与重心",
     **BODY_MOTION_AXES,
     "action": "动作",
@@ -39,7 +42,7 @@ _SUBJECT_ATTRS = {
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -48,6 +51,7 @@ _DIMENSIONS = {
     "interaction": "主体关系",
     "continuity": "连续性",
     "composition": "构图与动线",
+    **SCENE_PRECISION_AXES,
     "framing": "景别与裁切",
     "aspect_ratio": "画幅",
     "camera.angle": "机位角度",
@@ -65,6 +69,7 @@ _DIMENSIONS = {
     "motion": "快门与动感",
     "light": "光线",
     "palette": "配色",
+    **VISUAL_REFERENCE_AXES,
     "material": "材质",
     "texture": "表面质感",
     "style": "表现风格",
@@ -88,10 +93,10 @@ _BASE_REQUIRED = {
 }
 _COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
 _VISUAL_SCENE_PATHS = (
-    "goal", "scene", "product", "composition", "depth", "occlusion", "framing",
+    "goal", "scene", "product", "composition", "depth", "occlusion", "framing", *SCENE_PRECISION_AXES,
 )
 _VISUAL_DETAIL_PATHS = (
-    "light", "palette", "material", "texture", "style", "aesthetics", "focus", "motion", "post",
+    "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "focus", "motion", "post",
 )
 _TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
 _CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
@@ -119,6 +124,7 @@ _SUBJECT_PROMPT_LABELS = {
     **APPEARANCE_AXES,
     **FACE_MOTION_AXES,
     **BODY_MOTION_AXES,
+    **WARDROBE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
     "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
 }
@@ -208,6 +214,7 @@ def scene_schema() -> dict[str, Any]:
             "light": "legacy visible description, or typed rig with lights and optional reference_light",
             "subjects.*.eyelids": "visible prose or {state?: open|half_open|closed|blinking, description?: text}",
             "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|smile, teeth_visible?: bool, description?: text}",
+            "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
             "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
@@ -359,6 +366,9 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
         if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
             issues.append(_issue("FACE_INVALID_VALUE", path, problem))
+            return None
+        if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
+            issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
             return None
         if path in ("camera.lens_mm", "camera.aperture"):
             if type(value) not in (int, float) or value <= 0:
@@ -796,6 +806,8 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         ) is not None:
             phrases, other = facial
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
+            text = format_garment_palette(value, fields)
         elif path == "layout":
             from .layout import format_layout
 

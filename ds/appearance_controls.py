@@ -4,6 +4,8 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
+from .wardrobe_controls import WARDROBE_AXES
+
 APPEARANCE_AXES = {
     "face_shape": "脸型与骨相轮廓",
     "eye_shape": "基础眼型",
@@ -36,6 +38,7 @@ _SUBJECT_PATH = re.compile(r"(subjects\.([a-z0-9][a-z0-9_-]{0,47})|character)\.(
 _FACIAL_STRUCTURE = ("face_shape", "eye_shape", "brow_shape", "nose_shape", "lip_shape")
 _UMBRELLA = {
     **dict.fromkeys(_FACIAL_STRUCTURE, "appearance"),
+    **dict.fromkeys(WARDROBE_AXES, "clothing"),
     "iris_color": "appearance", "skin_tone": "appearance", "skin_finish": "appearance",
     "skin_detail": "appearance", "hair_style": "hair", "hair_color": "hair",
 }
@@ -81,19 +84,19 @@ def appearance_lock_owner(scene: Mapping, path: str) -> str | None:
         return None
     coherence = scene.get("coherence", {})
     fixed_fields = coherence.get("fixed", {}) if isinstance(coherence, Mapping) else {}
-    def fixed_facial_field(owner: str, knob: str) -> bool:
-        return knob in _FACIAL_STRUCTURE and isinstance(fixed_fields, Mapping) and owner in fixed_fields
+    def fixed_detail_owner(owner: str, knob: str) -> bool:
+        return (knob in _FACIAL_STRUCTURE or knob in WARDROBE_AXES) and isinstance(fixed_fields, Mapping) and owner in fixed_fields
 
     if axis in _UMBRELLA:
         umbrella = f"{head}.{_UMBRELLA[axis]}"
-        if fields.get(umbrella, {}).get("locked") is True or fixed_facial_field(umbrella, axis):
+        if fields.get(umbrella, {}).get("locked") is True or fixed_detail_owner(umbrella, axis):
             return umbrella
     else:
         # A broad legacy action must not bypass a narrower, explicit field lock.
         for knob, umbrella in _UMBRELLA.items():
             candidate = f"{head}.{knob}"
             if umbrella == axis and (
-                fields.get(candidate, {}).get("locked") is True or fixed_facial_field(candidate, knob)
+                fields.get(candidate, {}).get("locked") is True or fixed_detail_owner(candidate, knob)
             ):
                 return candidate
     if axis not in _CAST_AXIS:

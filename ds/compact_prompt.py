@@ -9,6 +9,8 @@ from typing import Any
 from .blocking_contract import describe_blocking
 from .appearance_controls import APPEARANCE_AXES
 from .body_motion import BODY_MOTION_AXES
+from .wardrobe_controls import WARDROBE_AXES
+from .scene_precision import SCENE_PRECISION_AXES
 from .facial_controls import FACE_MOTION_AXES
 from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
@@ -292,6 +294,8 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
             emit(label, value)
+    for key, label in SCENE_PRECISION_AXES.items():
+        emit(label, model.get(key))
     if compact:
         emit("布局与保护", *spatial)
     emit("镜头状态", *production.get("镜头状态", []))
@@ -312,7 +316,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     for identity, parts in people.items():
         emit(f"人物 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("appearance", "hair", "clothing") if key in parts), *_identity_text(scene, identity))
-        for key, caption in APPEARANCE_AXES.items():
+        for key, caption in {**APPEARANCE_AXES, **WARDROBE_AXES}.items():
             emit(f"{caption} {identity}", parts.get(key))
 
     emit("互动与接触", model.get("interaction"))

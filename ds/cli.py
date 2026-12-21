@@ -102,6 +102,11 @@ def _make_parser() -> argparse.ArgumentParser:
         return parser
 
     asset_filters(asset_sub("list", "列出候选素材，可用中文维度筛选。"))
+    asset_sub("coverage", "按维度盘点可选素材、参数方法、结构化规格及手填项。")
+    atlas = asset_sub("import-atlas", "把明确指定的本地色卡和材质 TSV 变为独立选值目录。")
+    atlas.add_argument("--colors", metavar="TSV", help="色彩主册/增补/补遗索引")
+    atlas.add_argument("--materials", metavar="TSV", help="材质分类索引")
+    atlas.add_argument("--pairs", metavar="TSV", help="材质搭配索引")
     asset_sub("show", "查看素材或预设的值、依赖和适用条件。").add_argument("asset_id", metavar="ID")
     asset_schema = asset_sub("schema", "查看素材格式或某项素材的完整结构。")
     asset_schema.add_argument("asset_id", metavar="ID", nargs="?")
@@ -881,9 +886,24 @@ def _asset_command(ns: argparse.Namespace) -> Any:
         raise _CommandError("asset_invalid_filters", "维度、标签和关键词只用于列出候选素材。")
     if _asset_bare(ns) or (action == "schema" and ns.asset_id is None):
         return asset_schema()
+    if action == "import-atlas":
+        from .atlas_import import import_atlas
+
+        if getattr(ns, "asset_catalog", None):
+            raise _CommandError("asset_invalid_input", "导入只读显式 TSV，不会写入或合并已有目录。")
+        filenames = {key: getattr(ns, key) for key in ("colors", "materials", "pairs")}
+        if sum(path == "-" for path in filenames.values()) > 1:
+            raise _CommandError("ambiguous_stdin", "最多一个图集索引从 stdin 读取。")
+        return import_atlas(**{key: None if path is None else (
+            sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+        ) for key, path in filenames.items()})
     catalog = load_asset_catalog(getattr(ns, "asset_catalog", None))
     if action in (None, "list"):
         return list_assets(catalog, **filters)
+    if action == "coverage":
+        from .assets import asset_coverage
+
+        return asset_coverage(catalog)
     if action in ("show", "schema"):
         return show_asset(catalog, ns.asset_id)
     if action == "compose":

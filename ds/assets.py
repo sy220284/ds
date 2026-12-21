@@ -13,13 +13,16 @@ from typing import Any
 from .appearance_controls import APPEARANCE_ALIASES, appearance_lock_owner
 from .facial_controls import FACE_MOTION_ALIASES
 from .body_motion import BODY_MOTION_ALIASES
+from .wardrobe_controls import WARDROBE_ALIASES
+from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
 from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
 from .relations import explicit_gaze_target, gaze_target_key
 
 __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
            "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
 
-_FILES = ("portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json")
+_FILES = ("portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
+          "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -47,7 +50,7 @@ _ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情"
             "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
             "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
             "脸型": "appearance", "脸部": "appearance",
-            **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES}.items() for alias in aliases}}
+            **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES, **WARDROBE_ALIASES, **SCENE_PRECISION_ALIASES, **VISUAL_REFERENCE_ALIASES}.items() for alias in aliases}}
 
 
 class AssetError(ValueError):
@@ -536,6 +539,31 @@ def _protected_owner(scene: dict, path: str) -> str | None:
     return None
 
 
+def _preserve_structured_look(scene: dict, path: str, value: Any) -> None:
+    look = _obj(_obj(scene.get("production")).get("look"))
+    if path in {"time_of_day", "weather"}:
+        axis = "time" if path == "time_of_day" else "weather"
+        existing = _obj(look.get("environment")).get(axis)
+        if existing is not None and not _same(existing, value):
+            raise AssetError("asset_conflict", "已有结构化时段或天气，请在该制作字段直接调整。", path,
+                             owner=f"production.look.environment.{axis}")
+    if not path.endswith(".garment_palette"):
+        return
+    match = _SUBJECT.fullmatch(path)
+    actor = match[1] if match else "main"
+    garments = _obj(_obj(look.get("subjects")).get(actor)).get("garments", [])
+    swatches = _obj(value).get("colors")
+    if not isinstance(swatches, list):
+        return  # The field validator reports malformed palettes without losing the exact field.
+    selectors = {item["region"].strip() for item in swatches
+                 if isinstance(item, dict) and isinstance(item.get("region"), str)}
+    for garment in garments:
+        colors = _obj(garment.get("colors"))
+        if colors and (garment.get("region") in selectors or colors.keys() & selectors):
+            raise AssetError("asset_conflict", "同一服装部位已有结构化色板绑定；请沿用或在原字段更新。", path,
+                             owner=f"production.look.subjects.{actor}.garments")
+
+
 def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dict) -> Any:
     if path.endswith(".gaze"):
         target = explicit_gaze_target(fields, path)
@@ -630,7 +658,9 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
                 raise AssetError("asset_locked_field", "该字段受锁定保护。", path, owner=owner or path)
             if old.get("status") == "not_applicable":
                 raise AssetError("asset_not_applicable", "该字段已明确不适用。", path)
-            value = _safe_value(path, _usable(old), _subst(raw, env, at), subjects, fields)
+            chosen = _subst(raw, env, at)
+            _preserve_structured_look(scene, path, chosen)
+            value = _safe_value(path, _usable(old), chosen, subjects, fields)
             edits[path] = value
             all_writes[path] = (entry["id"], value)
         prepared.append((at, entry, _scope(edits)))
@@ -664,3 +694,32 @@ def apply_asset(scene: Any, asset_id: str, *, subject: str | None = None,
     selection = {"id": asset_id, **({"subject": subject} if subject is not None else {}),
                  **({"bindings": bindings} if bindings is not None else {})}
     return apply_assets(scene, [selection], catalog)
+
+
+def asset_coverage(catalog: dict) -> dict:
+    """Inventory selectable options without mistaking a value for a render guarantee."""
+    from collections import Counter
+    from .methods import load_methods
+
+    assets = Counter(_axis(row["target"]) for row in catalog["assets"])
+    bound = Counter(_axis(row["target"]) for row in catalog["assets"]
+                    if any(name != "subject" for name in row.get("bindings", {}))
+                    or bool(row.get("requirements")))
+    methods = Counter(_axis(row["target"]) for row in load_methods().values())
+    structured = {
+        "aspect_ratio", "framing", "composition", "depth", "layout", "focus", "light",
+        "interaction", "subject.interaction", "gaze", "eyelids", "mouth_expression", "action",
+        "continuity", "camera.lens_mm", "camera.aperture", "camera.sensor", "camera.focus_distance_m",
+        "camera.orientation", "camera.circle_of_confusion_mm",
+    }
+    rows = [{
+        "dimension": dimension, "label": label,
+        "assets": len(catalog["presets"]) if dimension == "preset" else assets[dimension],
+        "conditional_assets": bound[dimension], "primary_methods": methods[dimension],
+        "structured": dimension in structured,
+        **({"manual_specification": True} if not assets[dimension] and not methods[dimension]
+           and dimension != "preset" and dimension not in structured else {}),
+    } for dimension, label in _DIMENSIONS.items()]
+    return {"scope":"specification_only", "dimensions": rows, "catalog_assets":len(catalog["assets"]),
+            "catalog_presets":len(catalog["presets"]),
+            "manual_production_domains":["cast", "reference_bindings", "blocking", "look", "capture", "delivery", "timeline"]}

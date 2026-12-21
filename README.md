@@ -84,6 +84,8 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。
 
+用 `ds assets coverage --json` 盘点每个维度有哪些独立素材与参数；`assets import-atlas` 可将个人色卡/材质/搭配 TSV 转成离线选值目录。详见 [全维度审计](docs/维度审计.md)。
+
 ## 可选子维度
 
 用 `python -m ds method list --dimension 笑容 --json` 等命令按子维度选方法；可把不同人物的姿势、动作、神情、笑容和眼神独立组合。详见 [可选子维度](docs/可选子维度.md)。虹膜、肤质、肤色、发型结构、发色与局部标记也可分开选择；雀斑默认无。见 [外貌独立控制](docs/外貌独立控制.md)。
