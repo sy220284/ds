@@ -36,12 +36,29 @@ _COC_DIVISOR = 1500
 _ASPECT = re.compile(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})")
 _UNSET = object()
 
+# These are complete unambiguous direction declarations, not keywords to
+# search for in descriptions, examples, comparisons or multi-shot notes.
+_VERTICAL_INTENT = re.compile(
+    r"(?:(?:(?:从|由)\s*(?P<site>[\w· -]{1,32}))?(?P<site_direction>正上方|正下方)\s*)?"
+    r"(?:镜头\s*)?(?P<direction>垂直俯拍|垂直顶拍|垂直仰拍|垂直向下拍摄|垂直向上拍摄)"
+    r"[。.!！]?"
+)
+_AMBIGUOUS_SITE = re.compile(r"不是|并非|而非|不要|避免|无需|非|除|或|如果|相对|基于|参考|假设|之前|之后")
+_DOWNWARD_TERMS = {"垂直俯拍", "垂直顶拍", "垂直向下拍摄"}
+_VERTICAL_TOLERANCE_DEG = 1
+
+# The maintained atlas rule commits to a vertical view independently of
+# its roll/composition parameters. Match its exact provenance AND invariant
+# wording, never an arbitrary sentence that happens to mention 90 degrees.
+_VERTICAL_PRESET_SOURCE = "method:atl-03-948d90b1b3b0"
+_VERTICAL_PRESET_LEAD = "光轴直指地面（约 90° 俯视），相机绕光轴旋转 "
+
 _ASSUMPTIONS = (
     "理想直线投影、薄透镜几何；鱼眼、变形镜头等不能据此计算真实视角。",
     "视场按明确给出的有效感光宽高计算；不按输出画幅自动假设裁切。",
     "景深是按所选弥散圈估计的可接受清晰范围；默认用有效感光对角线/1500，不是固定物理常量。",
     "景深按从薄透镜主平面测量的距离计算，不计衍射、像差、呼吸、计算摄影或生成模型误差；近摄需另行校准。",
-    "偏航、俯仰、横滚是相对作者设定的中性机位，不描述绝对方位。",
+    "俯仰以水平视线为零，向上为正；偏航和横滚按作者设定的机位参考方向，不推断绝对方位。",
 )
 
 
@@ -64,8 +81,14 @@ def camera_schema() -> dict[str, Any]:
         "orientation_min_axes": 1,
         "conventions": {
             "yaw_deg": "positive turns right",
-            "pitch_deg": "positive looks up",
+            "pitch_deg": "0 is level; positive looks up, negative looks down",
             "roll_deg": "positive rotates camera clockwise looking through it",
+        },
+        "angle_consistency": {
+            "vertical_down_deg": -90,
+            "vertical_up_deg": 90,
+            "tolerance_deg": _VERTICAL_TOLERANCE_DEG,
+            "scope": "explicit single-view vertical language or the vertical top-down atlas preset, with active typed pitch",
         },
         "model": "rectilinear_thin_lens",
     }
@@ -152,8 +175,47 @@ def _orientation_issues(orientation: Any) -> list[dict[str, str]]:
     return issues
 
 
+def _explicit_vertical_pitch(fields: dict) -> int | None:
+    angle = _value(fields, "camera.angle")
+    if not _text(angle):
+        return None
+    text = angle.strip()
+    match = _VERTICAL_INTENT.fullmatch(text)
+    if match is not None:
+        if _AMBIGUOUS_SITE.search(match["site"] or ""):
+            return None
+        down = match["direction"] in _DOWNWARD_TERMS
+        location = match["site_direction"]
+        if (down and location == "正下方") or (not down and location == "正上方"):
+            return None
+        return -90 if down else 90
+
+    source = fields["camera.angle"].get("source")
+    if source == _VERTICAL_PRESET_SOURCE and text.startswith(_VERTICAL_PRESET_LEAD):
+        return -90
+    return None
+
+
+def _angle_intent_issues(fields: dict, orientation: dict) -> list[dict[str, str]]:
+    if "pitch_deg" not in orientation:
+        return []
+    expected = _explicit_vertical_pitch(fields)
+    if expected is None:
+        return []
+    pitch = orientation["pitch_deg"]
+    if abs(pitch - expected) <= _VERTICAL_TOLERANCE_DEG:
+        return []
+    direction = "垂直俯拍" if expected < 0 else "垂直仰拍"
+    return [_issue(
+        "OPTICS_ANGLE_INTENT_CONFLICT",
+        "camera.orientation.pitch_deg",
+        f"机位文字明确要求{direction}，俯仰应接近 {expected:+d}°（容差 {_VERTICAL_TOLERANCE_DEG}°），"
+        f"但目前填写 {pitch:g}°。请统一机位描述和俯仰，或删去未确定的俯仰值。",
+    )]
+
+
 def validate_camera(fields: Any) -> list[dict[str, str]]:
-    """Check explicit typed values only; legacy free-text descriptions stay untouched."""
+    """Check typed values plus explicit vertical declarations; do not guess from prose."""
     if type(fields) is not dict:
         return [_issue("OPTICS_INVALID_FIELDS", "fields", "相机参数需在 SceneSpec 的 fields 对象中填写。")]
     issues = [
@@ -166,7 +228,8 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
         issues.extend(_sensor_issues(sensor))
     orientation = _value(fields, "camera.orientation")
     if orientation is not _UNSET:
-        issues.extend(_orientation_issues(orientation))
+        orientation_issues = _orientation_issues(orientation)
+        issues.extend(orientation_issues or _angle_intent_issues(fields, orientation))
 
     focal = _positive_float(_value(fields, "camera.lens_mm"))
     distance = _positive_float(_value(fields, "camera.focus_distance_m"))

@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
+from difflib import get_close_matches
 import json
 import math
 import os
 from pathlib import Path
 import re
 import sys
+import unicodedata
 import zipfile
 from collections.abc import Sequence
 from typing import Any
@@ -59,12 +61,12 @@ def _make_parser() -> argparse.ArgumentParser:
     def catalog(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--catalog", metavar="PATH", help="catalog directory or JSON (default: DS_CATALOG)")
 
-    search = sub("search", "Search the visual method catalog.")
+    search = sub("search", "Search local source references; use method list for runnable rules.")
     search.add_argument("query")
     search.add_argument("--limit", type=_positive_int, default=10, metavar="N")
     catalog(search)
 
-    show = sub("show", "Show the method with an exact catalog ID.")
+    show = sub("show", "Show a source reference by catalog ID; use method schema for rule parameters.")
     show.add_argument("id")
     catalog(show)
 
@@ -129,7 +131,7 @@ def _make_parser() -> argparse.ArgumentParser:
     listing = method_sub("list", "List model-ready rendering rules.")
     listing.add_argument("--query", default="")
     listing.add_argument("--category")
-    listing.add_argument("--dimension", help="filter by target dimension, e.g. smile, action, camera.angle")
+    listing.add_argument("--dimension", help="filter by dimension or Chinese label, e.g. 景别, framing; see method coverage")
     method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
     spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
     spec.add_argument("id")
@@ -210,11 +212,15 @@ def _source_call(func, *args, **kwargs):
 
 
 def _checked_scene(scene: dict[str, Any], command: str, *,
-                   candidate_index: int | None = None) -> dict[str, Any]:
+                   candidate_index: int | None = None,
+                   defer_angle_intent: bool = False) -> dict[str, Any]:
     from .compiler import validate_scene
 
     validation = validate_scene(scene, strict=False)
-    if not validation["ok"]:
+    errors = [item for item in validation["issues"] if item["severity"] == "error"]
+    deferred = (defer_angle_intent and errors and
+                all(item["code"] == "OPTICS_ANGLE_INTENT_CONFLICT" for item in errors))
+    if not validation["ok"] and not deferred:
         output = command if candidate_index is None else f"{command} candidate {candidate_index}"
         error = _CommandError("invalid_scene_output", f"{output} would return an invalid scene")
         if candidate_index is not None:
@@ -239,11 +245,63 @@ _DIMENSION_NAMES = {
     "camera.lens_mm": "焦距", "camera.distance": "拍摄距离", "camera.aperture": "光圈",
     "camera.sensor": "感光面", "camera.focus_distance_m": "实际对焦距离",
     "camera.orientation": "相机三轴朝向", "camera.circle_of_confusion_mm": "景深弥散圈",
+    "product": "物品", "negative": "排除项",
 }
-_DIMENSION_ALIASES = {"姿势": "pose", "姿态": "pose", "动作": "action", "眼神": "gaze",
-                      "视线": "gaze", "表情": "expression", "笑": "smile", "光线": "light",
-                      "布光": "light", "构图": "composition", "镜头": "camera.lens_mm",
-                      "镜头角度": "camera.angle", "角度": "camera.angle", "感光面尺寸": "camera.sensor"}
+_DIMENSION_ALIASES = {
+    "pose": ("姿势", "姿态", "静态姿态"), "action": ("动作", "动作阶段"),
+    "expression": ("表情", "神态"), "smile": ("笑",), "gaze": ("眼神", "视线", "目光"),
+    "appearance": ("长相",), "hair": ("头发",), "clothing": ("穿搭", "服饰"),
+    "interaction": ("互动", "人物互动", "全局互动"),
+    "subject.interaction": ("主体互动", "人物自身互动"),
+    "composition": ("构图", "视觉动线", "构图与视觉动线"),
+    "framing": ("景别", "裁切", "取景范围"), "layout": ("布局", "画面布局", "空间关系"),
+    "depth": ("空间纵深", "空间层次"), "occlusion": ("遮挡关系",),
+    "light": ("光线", "布光", "灯光"), "palette": ("色彩", "颜色"),
+    "material": ("材料",), "texture": ("纹理", "表面质感"),
+    "scene": ("场景", "环境"), "style": ("风格",), "aesthetics": ("审美",),
+    "focus": ("对焦", "景深", "对焦与景深"), "post": ("后期", "后期处理"),
+    "aspect_ratio": ("画幅比例", "画面比例", "宽高比"),
+    "continuity": ("连续性", "跨图连续性"), "motion": ("运镜", "镜头运动", "动势"),
+    "camera.angle": ("镜头角度", "机位角度", "角度"), "camera.lens_mm": ("镜头",),
+    "camera.distance": ("机位距离",), "camera.aperture": ("光圈值",),
+    "camera.sensor": ("感光面尺寸", "传感器尺寸"),
+    "camera.focus_distance_m": ("对焦距离",), "camera.orientation": ("相机朝向", "三轴朝向"),
+    "camera.circle_of_confusion_mm": ("弥散圈",), "product": ("物件",), "negative": ("排除",),
+}
+_AMBIGUOUS_DIMENSIONS = {
+    "质感": ("texture", "material"),
+    "视角": ("camera.angle", "camera.lens_mm"),
+    "镜头语言": ("camera.angle", "framing", "motion", "camera.lens_mm"),
+}
+
+
+def _dimension_key(value: str) -> str:
+    return unicodedata.normalize("NFKC", value).strip().casefold()
+
+
+_DIMENSION_FILTERS = {
+    _dimension_key(label): key
+    for key, canonical_label in _DIMENSION_NAMES.items()
+    for label in (key, canonical_label, *_DIMENSION_ALIASES.get(key, ()))
+}
+
+
+def _resolve_method_dimension(raw: str, paths: set[str]) -> str:
+    key = _dimension_key(raw)
+    if key in _DIMENSION_FILTERS:
+        return _DIMENSION_FILTERS[key]
+    if key in paths:
+        return key
+    alternatives = _AMBIGUOUS_DIMENSIONS.get(key)
+    if alternatives is None:
+        near = get_close_matches(key, sorted(_DIMENSION_FILTERS), n=10, cutoff=0.6)
+        alternatives = tuple(dict.fromkeys(_DIMENSION_FILTERS[name] for name in near))[:3]
+    raise _CommandError(
+        "unknown_dimension", "未识别该维度。可查看 method coverage，或用 --query 按手法名查找。",
+        dimension=raw,
+        suggestions=[{"dimension": option, "label": _DIMENSION_NAMES[option]} for option in alternatives],
+        next_command=["ds", "method", "coverage", "--json"],
+    )
 
 
 def _axis(path: str) -> str:
@@ -281,30 +339,26 @@ def _method_command(ns: argparse.Namespace) -> Any:
                             "structured" if v["dimension"] in {"layout", "camera.sensor",
                               "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm"}
                             else "scene_field_only",
-                 **v, "parameters": sorted(v["parameters"]), "options": sorted(v["options"]),
+                 **v, "aliases": list(_DIMENSION_ALIASES.get(v["dimension"], ())),
+                 "parameters": sorted(v["parameters"]), "options": sorted(v["options"]),
                  "linked_options": sorted(v["linked_options"]),
                  "linked_parameters": sorted(v["linked_parameters"])}
                 for v in groups.values()]
     if action == "list":
         query = ns.query.strip().casefold()
-        dimension = ns.dimension.casefold() if ns.dimension else None
-        if dimension is not None:
-            dimension = _DIMENSION_ALIASES.get(dimension, dimension)
-            dimension = next((key for key, label in _DIMENSION_NAMES.items() if label == dimension), dimension)
-            if dimension not in _DIMENSION_NAMES and dimension not in {m["target"] for m in load_methods().values()}:
-                raise _CommandError("unknown_dimension", "unknown dimension; use method coverage or search a name with --query",
-                                    dimension=ns.dimension)
+        recipes = load_methods()
+        paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
+        dimension = _resolve_method_dimension(ns.dimension, paths) if ns.dimension is not None else None
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
                  "target": item["target"], "dimension": _axis(item["target"])}
-                for item in load_methods().values()
+                for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
                 and (not dimension or dimension in {_axis(item["target"]), item["target"]}
-                     or any(dimension == _axis(p) for p in item.get("writes", {})))
+                     or any(dimension in {p, _axis(p)} for p in item.get("writes", {})))
                 and (not query or query in f'{item["id"]} {item["name"]}'.casefold())]
         if dimension:
-            recipe_map = load_methods()
             for row in rows:
-                method = recipe_map[row["id"]]
+                method = recipes[row["id"]]
                 primary_match = dimension in {_axis(method["target"]), method["target"]}
                 matched_writes = [p for p in method.get("writes", {}) if dimension in {p, _axis(p)}]
                 row.update(matched_by="primary" if primary_match else "linked",
@@ -322,7 +376,8 @@ def _method_command(ns: argparse.Namespace) -> Any:
     return _apply_method(scene, result, subject=ns.subject, append=ns.append, overrides=params)
 
 
-def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render) -> dict[str, Any]:
+def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
+                     defer_angle_intent: bool = False) -> dict[str, Any]:
     options = selection.get("selections")
     if set(selection) != {"selections"} or type(options) is not list or not 1 <= len(options) <= 64:
         raise _CommandError("invalid_selections", "expected selections array with 1–64 technique records")
@@ -344,7 +399,7 @@ def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render) -
             raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
                                 paths=sorted(overlap), selection_index=index)
         current = _apply_method(current, result, subject=subject, append=choice.get("append", False),
-                                overrides=choice.get("params"))
+                                overrides=choice.get("params"), defer_angle_intent=defer_angle_intent)
         touched |= paths
     return current
 
@@ -410,9 +465,10 @@ def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
 
 
 def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
-                  subject: str | None, append: bool, overrides: dict | None = None) -> dict[str, Any]:
+                  subject: str | None, append: bool, overrides: dict | None = None,
+                  defer_angle_intent: bool = False) -> dict[str, Any]:
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
-    original = _checked_scene(scene, "method apply input")
+    original = _checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent)
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
     needs_subject = any("{subject}" in path for path in paths)
@@ -496,13 +552,14 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         candidate["fields"][path] = {"value": value,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
-    return _checked_scene(candidate, "method apply")
+    return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
 def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
     from .series import audit_series
+    from .workflow import WorkflowError, revise_scene
 
     beats = spec.get("beats")
     if set(spec) != {"beats"} or type(beats) is not list or not 1 <= len(beats) <= 32:
@@ -510,20 +567,56 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
     indexes: set[str] = set()
     scenes, captions = [], []
     for index, beat in enumerate(beats, 1):
-        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections"}
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes"}
                 or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
                 or beat["id"] in indexes or type(beat.get("purpose")) is not str
                 or not beat["purpose"].strip() or len(beat["purpose"]) > 300
-                or type(beat.get("selections")) is not list):
-            raise _CommandError("invalid_series_beat", "beat needs unique id, purpose and selections",
+                or not {"selections", "changes"}.intersection(beat)
+                or type(beat.get("selections", [])) is not list
+                or type(beat.get("changes", {})) is not dict):
+            raise _CommandError("invalid_series_beat", "beat needs a unique id, purpose, and selections or changes",
                                 beat_index=index)
         indexes.add(beat["id"])
         # Each shot starts from the same locked source, never from the previous shot.
         work = deepcopy(base)
         work["goal"] = beat["purpose"]
-        if beat["selections"]:
+        changes, selections = beat.get("changes", {}), beat.get("selections", [])
+        try:
+            # Prove every explicit field belongs to the authored base and its locks.
+            # Do not validate half of a coordinated edit (e.g. gaze plus interaction).
+            revised = revise_scene(work, changes) if changes else work
+        except WorkflowError as exc:
+            raise _CommandError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
+        if selections:
+            def compose_with_beat_guard(source: dict[str, Any]) -> dict[str, Any]:
+                choices = iter(selections)
+
+                def checked_render(identity: str, params: dict | None) -> dict:
+                    # _compose_methods validates each selection before invoking this
+                    # callback. Guard its exact resolved paths before applying it.
+                    choice = next(choices)
+                    rule = render_method(identity, params)
+                    subject = choice.get("subject", "")
+                    for template in (rule["target"], *rule.get("writes", {})):
+                        path = template.replace("{subject}", subject)
+                        if path in changes:
+                            raise _CommandError(
+                                "beat_write_overlap",
+                                f"choose either a method or an explicit change for {path}",
+                                beat_index=index, path=path, method_id=identity,
+                            )
+                    return rule
+
+                return _compose_methods(source, {"selections": selections}, checked_render,
+                                        defer_angle_intent="camera.orientation" in changes)
+
             try:
-                work = _compose_methods(work, {"selections": beat["selections"]}, render_method)
+                if "camera.orientation" in changes:
+                    # Check the unchanged base. After that, defer only old-pitch
+                    # vs new-description conflicts until the prepared orientation
+                    # is restored and strict compilation checks the full beat.
+                    _checked_scene(work, "series-plan base")
+                work = compose_with_beat_guard(work)
             except _CommandError as exc:
                 exc.data["error"]["beat_index"] = index
                 raise
@@ -532,6 +625,12 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
                     getattr(exc, "code", "invalid_technique"), str(exc), beat_index=index,
                     method_id=getattr(exc, "method_id", None), parameter=getattr(exc, "parameter", None),
                 ) from exc
+            # Only disjoint, prevalidated edits survive; strict compilation below
+            # still checks the complete assembled beat.
+            for path in changes:
+                work["fields"][path] = revised["fields"][path]
+        else:
+            work = revised
         compiled = compile_scene(work)
         if not compiled["ok"]:
             error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
@@ -600,16 +699,26 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         series = _read_json(ns.series)
         if isinstance(series, dict):
-            if set(series) != {"scenes"}:
-                raise _CommandError("series_invalid", "expected a scene array or an object with only a scenes array")
+            is_plan = (set(series) == {"scenes", "shots", "audit"}
+                       and isinstance(series["shots"], list) and isinstance(series["audit"], dict))
+            if set(series) != {"scenes"} and not is_plan:
+                raise _CommandError("series_invalid", "expected a scene array, scenes object, or series-plan output")
+            # Recompute from scenes only; never trust a saved report or caption.
             series = series["scenes"]
         return audit_series(series)
     if command == "method":
         return _method_command(ns)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
+        runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"
+                    else ["ds", "method", "schema", ns.id, "--json"])
         if not catalog_path:
-            raise _CommandError("catalog_required", "pass --catalog PATH or set DS_CATALOG")
+            lookup = "method list" if command == "search" else "method schema"
+            raise _CommandError(
+                "catalog_required",
+                f"资料目录需通过 --catalog 或 DS_CATALOG 指定。若要查内置可执行手法，请用 ds {lookup}。",
+                next_command=runnable,
+            )
         if command == "search" and not ns.query.strip():
             raise _CommandError("invalid_query", "search query must not be blank")
         from .catalog import load_catalog
@@ -624,7 +733,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         try:
             return show_entry(loaded, ns.id)
         except KeyError as exc:
-            raise _CommandError("entry_not_found", f"no catalog entry: {ns.id}", id=ns.id) from exc
+            raise _CommandError("entry_not_found", f"资料目录没有该编号：{ns.id}。可用 method schema 查询内置手法。",
+                                id=ns.id, next_command=runnable) from exc
 
     if command == "import-skill":
         from .catalog import import_skill
@@ -655,11 +765,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
     if command == "variants":
         scene, options = _read_pair(ns.scene, ns.options)
+        from .compiler import validate_scene
         from .workflow import variants
 
-        candidates = variants(scene, options, count=ns.count, seed=ns.seed)
-        return [_checked_scene(candidate, command, candidate_index=index)
-                for index, candidate in enumerate(candidates, start=1)]
+        return variants(scene, options, count=ns.count, seed=ns.seed,
+                        validator=lambda candidate: validate_scene(candidate, strict=False))
 
     if command == "revise":
         scene, changes = _read_pair(ns.scene, ns.changes)

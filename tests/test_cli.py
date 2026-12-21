@@ -97,12 +97,16 @@ class ProcessTests(unittest.TestCase):
                     self.assertEqual(result.returncode, 2, result.stdout)
                     self.assertEqual(result.stderr, "")
                     response = json.loads(result.stdout)
-                    self.assertEqual(response["error"]["code"], "invalid_scene_output")
                     self.assertNotIn("fields", response)
-                    self.assertTrue(any(i["path"] == "aspect_ratio" and i["severity"] == "error"
-                                        for i in response["issues"]))
                     if command == "variants":
-                        self.assertIn(response["error"]["candidate_index"], (1, 2))
+                        self.assertEqual(response["error"]["code"], "insufficient_valid_variants")
+                        details = response["error"]["details"]
+                        self.assertEqual((details["examined"], details["valid"]), (2, 1))
+                        self.assertEqual(details["common_issues"][0]["path"], "aspect_ratio")
+                    else:
+                        self.assertEqual(response["error"]["code"], "invalid_scene_output")
+                        self.assertTrue(any(i["path"] == "aspect_ratio" and i["severity"] == "error"
+                                            for i in response["issues"]))
 
     def test_editing_can_preserve_incomplete_draft_and_repair_invalid_base(self):
         draft = {"schema_version": 1, "goal": "雨中路面", "profile": "scene",

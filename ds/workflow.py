@@ -5,7 +5,9 @@ from __future__ import annotations
 import math
 import random
 import re
-from collections.abc import Iterable, Mapping
+from bisect import bisect_right
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -15,15 +17,20 @@ ACTIVE = frozenset({"specified", "inherited", "variable"})
 INACTIVE = frozenset({"unknown", "not_applicable"})
 PROFILES = frozenset({"portrait", "scene", "product"})
 MAX_VARIANTS = 1000
+MAX_VARIANT_CHECKS = 4096
 _PATH_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_][A-Za-z0-9_-]*)*")
 
 
 class WorkflowError(ValueError):
     """A stable machine code and optional dot path, plus a human message."""
 
-    def __init__(self, code: str, message: str, path: str | None = None):
+    def __init__(
+        self, code: str, message: str, path: str | None = None, *,
+        details: dict[str, Any] | None = None,
+    ):
         self.code = code
         self.path = path
+        self.details = details
         super().__init__(f"{path}: {message}" if path is not None else message)
 
 
@@ -290,13 +297,23 @@ def _sample_indices(size: int, count: int, rng: random.Random) -> list[int]:
     return indices
 
 
+def _validation_errors(report: Mapping[str, Any]) -> list[dict[str, str]]:
+    return [issue for issue in report.get("issues", ()) if issue.get("severity") == "error"]
+
+
 def variants(
     scene: Mapping[str, Any],
     options: Mapping[str, list[Any]],
     count: int,
     seed: int,
+    *,
+    validator: Callable[[Scene], Mapping[str, Any]] | None = None,
 ) -> list[Scene]:
-    """Sample independent, distinct variants, excluding a fully unchanged scene."""
+    """Sample independent variants, optionally checking and refilling invalid draws.
+
+    The validator returns a report with `ok` and compiler-style `issues`.
+    No validator preserves the original structural-only library behavior.
+    """
     fields = _scene_fields(scene)
     options = _mapping(options, "options")
     if type(count) is not int or not 1 <= count <= MAX_VARIANTS:
@@ -306,6 +323,13 @@ def variants(
     if not options:
         raise WorkflowError("invalid_options", "至少需要一个变化维度")
     _no_overlap(options)
+    if validator is not None:
+        base = validator(dict(scene))
+        if not base["ok"]:
+            raise WorkflowError(
+                "invalid_variants_base", "场景底稿含有校验错误；先修正底稿，再生成变体。", "scene",
+                details={"issues": _validation_errors(base), "coverage": base.get("coverage")},
+            )
 
     axes: list[tuple[str, list[Any], int | None]] = []
     size, baseline_rank = 1, 0
@@ -338,19 +362,78 @@ def variants(
 
     available = size - int(baseline_in_options)
     if count > available:
-        raise WorkflowError("insufficient_variants", f"有 {available} 个不重复且不同于原图的组合，少于请求的 {count} 个")
+        raise WorkflowError(
+            "insufficient_variants", f"有 {available} 个不重复且不同于原图的组合，少于请求的 {count} 个",
+            details={
+                "requested": count, "available": available, "examined": 0,
+                "valid": None, "rejected": 0, "exhausted": False,
+                "suggestions": ["add_distinct_options", "reduce_count"],
+            },
+        )
 
-    result = []
-    for rank in _sample_indices(available, count, random.Random(seed)):
+    def make_candidate(rank: int) -> Scene:
         if baseline_in_options and rank >= baseline_rank:
             rank += 1
-        new_scene = deepcopy(dict(scene))
+        candidate = deepcopy(dict(scene))
         for path, choices, baseline_position in reversed(axes):
             rank, position = divmod(rank, len(choices))
-            _assign(
-                new_scene["fields"][path],
-                choices[position],
-                changed=position != baseline_position,
-            )
-        result.append(new_scene)
-    return result
+            _assign(candidate["fields"][path], choices[position], changed=position != baseline_position)
+        return candidate
+
+    rng = random.Random(seed)
+    initial_ranks = _sample_indices(available, count, rng)
+    if validator is None:
+        return [make_candidate(rank) for rank in initial_ranks]
+
+    budget = min(available, MAX_VARIANT_CHECKS, max(64, count * 8))
+    accepted: list[Scene] = []
+    rejections: Counter[tuple[str, str]] = Counter()
+    messages: dict[tuple[str, str], str] = {}
+    examined = 0
+
+    def check(rank: int) -> None:
+        nonlocal examined
+        candidate = make_candidate(rank)
+        report = validator(candidate)
+        examined += 1
+        if report["ok"]:
+            accepted.append(candidate)
+            return
+        errors = {}
+        for issue in _validation_errors(report):
+            key = issue["path"], issue["code"]
+            errors.setdefault(key, issue.get("message", ""))
+        rejections.update(errors.keys())
+        for key, message in errors.items():
+            messages.setdefault(key, message)
+
+    for rank in initial_ranks:
+        check(rank)
+    if len(accepted) == count:
+        return accepted
+
+    # Translate a sample from the complement of the initial ranks to the
+    # original rank space. Removing k earlier points shifts an index by k.
+    skip_edges = [rank - index for index, rank in enumerate(sorted(initial_ranks))]
+    for rank in _sample_indices(available - count, budget - count, rng):
+        check(rank + bisect_right(skip_edges, rank))
+        if len(accepted) == count:
+            return accepted
+
+    exhausted = examined == available
+    summary = [
+        {"path": path, "code": code, "count": rejected, "message": messages[(path, code)]}
+        for (path, code), rejected in sorted(rejections.items(), key=lambda item: (-item[1], item[0]))[:8]
+    ]
+    raise WorkflowError(
+        "insufficient_valid_variants" if exhausted else "variant_search_limit",
+        (f"已查完 {examined} 个组合，仅有 {len(accepted)} 个通过校验，少于请求的 {count} 个；调整候选值或减少数量。"
+         if exhausted else
+         f"校验到搜索上限 {budget} 个组合，找到 {len(accepted)} 个有效变体，未达到请求的 {count} 个；缩小候选范围或减少数量。"),
+        details={
+            "requested": count, "available": available, "examined": examined,
+            "valid": len(accepted), "rejected": examined - len(accepted),
+            "search_limit": budget, "exhausted": exhausted, "common_issues": summary,
+            "suggestions": ["adjust_options" if exhausted else "narrow_options", "reduce_count"],
+        },
+    )

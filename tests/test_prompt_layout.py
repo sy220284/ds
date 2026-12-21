@@ -43,7 +43,7 @@ class PromptLayoutTests(unittest.TestCase):
         self.assertTrue(result["ok"], result["issues"])
         self.assertEqual(
             result["prompt"],
-            "画面：雨后还伞；空车站，雨水沿候车棚滴下；构图：伞柄位于对角线交点；"
+            "画面：空车站，雨水沿候车棚滴下；方向：雨后还伞；构图：伞柄位于对角线交点；"
             "空间：前景：湿石板；中景：递伞的两人；背景：空站牌；景别与裁切：双人中景，完整入画双手\n"
             "人物：关系：宁右手接住伞柄，晴暂不松手。"
             "ning：椭圆脸、左颊浅痣；深棕长发低束；服装：灰棉外套；"
@@ -53,6 +53,65 @@ class PromptLayoutTests(unittest.TestCase):
             "拍摄参数：画幅：3:2；机位：平视；焦距：50 mm；光圈：f/4\n"
             "限制：排除：不加海报字；保持不变：ning 的外貌",
         )
+
+    def test_scene_first_and_different_intent_remains_in_direction(self):
+        narrated = "雨后傍晚的玻璃花房，叶尖挂着小水珠，两位朋友隔着门槛递一封未拆的信"
+        direction = "先看两只手与信封，再看眉眼"
+        scene = spec({"scene": narrated, "composition": "让门槛把两人的脚位分开"})
+        scene["goal"] = direction
+        output = compile_scene(scene, strict=False)
+        opening = output["prompt_blocks"][0]["text"]
+        self.assertTrue(opening.startswith(narrated), opening)
+        self.assertIn(f"方向：{direction}", opening)
+        self.assertEqual(opening.count(narrated), 1)
+        self.assertEqual(output["scene"], scene)
+
+    def test_exact_opening_clause_removed_only_from_model_goal(self):
+        scene = spec({"scene": "雨后玻璃花房。门边叶尖挂着水珠。", "composition": "两手交点靠近画面中线"})
+        scene["goal"] = "雨后玻璃花房；先看一封未拆的信，再看眉眼。"
+        output = compile_scene(scene, strict=False)
+        opening = output["prompt_blocks"][0]
+        self.assertEqual(opening["text"].count("雨后玻璃花房"), 1)
+        self.assertIn("门边叶尖挂着水珠。", opening["text"])
+        self.assertIn("方向：先看一封未拆的信，再看眉眼。", opening["text"])
+        traces = {trace["path"]: trace["text"] for trace in output["sections"]}
+        self.assertEqual(traces["goal"], scene["goal"])
+        self.assertEqual(traces["scene"], scene["fields"]["scene"]["value"])
+        self.assertEqual(opening["paths"], ["goal", "scene", "composition"])
+        self.assertEqual(output["scene"], scene)
+
+    def test_identical_complete_goal_exists_in_trace_but_not_a_second_time_in_prompt(self):
+        scene = spec({"scene": "相同的暖灰色石台"})
+        scene["goal"] = "相同的暖灰色石台。"
+        output = compile_scene(scene, strict=False)
+        self.assertEqual(output["prompt"], "画面：相同的暖灰色石台")
+        self.assertEqual([s["path"] for s in output["sections"]], ["goal", "scene"])
+        self.assertEqual(output["prompt_blocks"][0]["paths"], ["goal", "scene"])
+
+    def test_lookalike_goal_is_not_fuzzily_merged_with_specific_scene_facts(self):
+        scene = spec({"scene": "雨后傍晚的玻璃花房，叶尖挂着小水珠，两位朋友隔着门槛递一封未拆的信"})
+        scene["goal"] = "雨停后，两位朋友在玻璃花房门口交接一封未拆的信，让手先说话。"
+        text = compile_scene(scene, strict=False)["prompt"]
+        self.assertIn(scene["fields"]["scene"]["value"], text)
+        self.assertIn(f"方向：{scene['goal']}", text)
+        self.assertLess(text.index("叶尖挂着小水珠"), text.index("让手先说话"))
+
+    def test_quoted_punctuation_and_numbers_survive_model_prose_cleanup(self):
+        scene = spec({
+            "scene": "哑光木台。；玻璃标签原文是“等雨停。；再出发”。",
+            "product": "黄铜灯，底座宽 12.5 cm",
+            "light": {"description": "边缘受柔光。；保持灯罩内壁的暗调。"},
+        })
+        scene["profile"] = "product"
+        scene["goal"] = "先见黄铜开关，再见底座压线。"
+        output = compile_scene(scene, strict=False)
+        prompt = output["prompt"]
+        self.assertIn("哑光木台。玻璃标签原文是“等雨停。；再出发”。", prompt)
+        self.assertIn("黄铜灯，底座宽 12.5 cm", prompt)
+        self.assertIn("边缘受柔光。保持灯罩内壁的暗调。", prompt)
+        self.assertEqual(output["scene"], scene)
+        self.assertEqual(next(row["text"] for row in output["sections"] if row["path"]=="scene"),
+                         scene["fields"]["scene"]["value"])
 
     def test_model_blocks_partition_machine_sections_without_repetition(self):
         scene = spec({

@@ -16,7 +16,7 @@ python -m ds compile examples/01-portrait.json
 
 ## 智能体用法
 
-1. 写清目标与场景类型；按需查询目录，只选择能落到画面上的手法。
+1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
 3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
 
@@ -30,7 +30,7 @@ python -m ds merge examples/01-portrait.json examples/06-light-overlay.json --js
 python -m ds schema --json
 ```
 
-系列示例锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
+系列示例锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
 
 ### 规格长什么样
 
@@ -66,11 +66,13 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 ## 原图集 148 项与新增手法
 
-不导入图集也能从 `python -m ds method list --json` 查询固定 ID，查看每项的参数、默认值、范围，直接生成画面指令。详见 [手法参数化说明](docs/手法参数化.md)。
+不导入图集也能从 `python -m ds method list --dimension 景别 --json` 等命令查询固定 ID，再用 `method schema` 查看参数、默认值和范围。要查原 PDF 页码与参考用 `search` / `show`；直接应用规则不需要 PDF。详见 [手法参数化说明](docs/手法参数化.md)。
 
 ## 画面布局与系列复核
 
 需要精确安排主体、动作焦点和留白时，可在原规格加可选布局。编译先交代看见什么、各自在哪里，再写人物动作、光色质感和拍摄参数。旧规格不加布局也能用。见 [布局、改裁与系列复核](docs/画面布局.md)。
+
+每个系列镜头可以一次调整同一基底的机位、动作和锚点，而不用逐张手工复制规格。用 `series-plan BASE --beats FILE --json` 输出提示词与查重，或直接将结果交给 `audit-series - --json` 重算。
 
 ## 可选子维度
 
