@@ -16,6 +16,8 @@ python -m ds compile examples/01-portrait.json
 
 ## 智能体用法
 
+从短简报起稿可用 `draft BRIEF --json`，明确选择统一画风可用 `directions --json`。看 [人物创作流程](docs/人物创作流程.md) 的三镜示例；`validate --delivery`、`compile --delivery` 和 `audit-series --baseline` 负责出提示词前的交付校验。
+
 1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
 3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。

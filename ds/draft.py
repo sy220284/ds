@@ -1,0 +1,221 @@
+"""Scaffold a SceneSpec from explicitly authored brief data, without inference."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from copy import deepcopy
+import re
+from typing import Any
+
+from .compiler import scene_schema, validate_scene
+
+__all__ = ["DraftError", "build_draft"]
+
+_BRIEF_KEYS = {"schema_version", "profile", "goal", "subjects", "fields", "prepare", "refs", "coherence"}
+_PRIORITY = {
+    key: index for index, key in enumerate((
+        "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
+        "expression", "gaze", "smile", "interaction", "composition", "framing", "aspect_ratio",
+        "layout", "depth", "occlusion", "light", "palette", "material", "texture", "style",
+        "aesthetics", "camera.angle", "camera.lens_mm",
+    ))
+}
+
+
+class DraftError(ValueError):
+    """A malformed brief or an explicitly authored scene conflict."""
+
+    def __init__(
+        self, code: str, message: str, path: str | None = None, *, details: dict | None = None
+    ) -> None:
+        self.code = code
+        self.path = path
+        self.details = details
+        super().__init__(message)
+
+
+def _text(value: Any) -> bool:
+    if type(value) is not str or not value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _errors(report: Mapping[str, Any]) -> list[dict[str, str]]:
+    return [row for row in report.get("issues", ()) if row.get("severity") == "error"]
+
+
+def _path_key(path: str) -> tuple[int, str]:
+    attr = path.rsplit(".", 1)[-1] if path.startswith(("subjects.", "character.")) else path
+    return _PRIORITY.get(attr, len(_PRIORITY)), path
+
+
+def _label(path: str, schema: dict) -> str:
+    if path == "subjects":
+        return "人物主体"
+    if path.startswith("subjects.") and path.count(".") == 2:
+        _, subject, attr = path.split(".")
+        return f"主体 {subject} · {schema['subject_attributes'].get(attr, attr)}"
+    if path.startswith("character.") and path.count(".") == 1:
+        attr = path.split(".")[-1]
+        return f"主体 · {schema['subject_attributes'].get(attr, attr)}"
+    return schema["dimensions"].get(path, path)
+
+
+def _allow_na(path: str, schema: dict, profile: str) -> bool:
+    required = schema["required"]
+    if path.startswith(("subjects.", "character.")):
+        return path.rsplit(".", 1)[-1] in required["each_declared_subject_or_not_applicable"]
+    if profile == "product" and path in {"product", *required.get("product_with_value", [])}:
+        return False
+    return path in required["all_profiles"]["or_not_applicable"]
+
+
+def build_draft(
+    brief: Any,
+    *,
+    delivery_validator: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build an editable SceneSpec and a readiness list from a structured brief.
+
+    Required but unsupplied values and explicitly prepared optional paths are
+    unknown. A provided delivery validator may impose stricter readiness rules;
+    normal compiler validation remains the authority for editable scene shape.
+    """
+    schema = scene_schema()
+    if type(brief) is not dict:
+        raise DraftError("draft_invalid_brief", "简报须为 JSON 对象。", "brief")
+    extra = set(brief) - _BRIEF_KEYS
+    if extra:
+        key = min(extra, key=repr)
+        raise DraftError("draft_unknown_key", f"未知简报字段：{key!r}。", "brief")
+    if "schema_version" in brief and (
+        type(brief["schema_version"]) is not int or brief["schema_version"] != schema["schema_version"]
+    ):
+        raise DraftError("draft_invalid_brief", "只支持场景规格版本 1。", "schema_version")
+    goal, profile = brief.get("goal"), brief.get("profile")
+    if not _text(goal):
+        raise DraftError("draft_invalid_brief", "填写非空画面目标。", "goal")
+    if type(profile) is not str or profile not in schema["profiles"]:
+        raise DraftError("draft_invalid_brief", "选择 portrait、scene 或 product。", "profile")
+    fields = brief.get("fields", {})
+    if type(fields) is not dict:
+        raise DraftError("draft_invalid_brief", "fields 须为点路径到完整字段记录的对象。", "fields")
+    scene = {
+        "schema_version": schema["schema_version"], "goal": goal, "profile": profile,
+        "fields": deepcopy(fields),
+    }
+    if "refs" in brief:
+        scene["refs"] = deepcopy(brief["refs"])
+    if "coherence" in brief:
+        if "coherence" not in schema["top_level_keys"]:
+            raise DraftError("draft_unsupported_coherence", "当前编译器不识别 coherence。", "coherence")
+        scene["coherence"] = deepcopy(brief["coherence"])
+
+    subject_pattern = re.compile(schema["subject_path_pattern"])
+    alias_pattern = re.compile(schema["single_subject_alias_pattern"])
+    authored_ids = {
+        match[1] for path in fields if type(path) is str and (match := subject_pattern.fullmatch(path))
+    }
+    aliases = any(type(path) is str and alias_pattern.fullmatch(path) for path in fields)
+    declared = brief.get("subjects", [])
+    if type(declared) is not list or any(
+        type(name) is not str or not subject_pattern.fullmatch(f"subjects.{name}.appearance")
+        for name in declared
+    ) or len(set(declared)) != len(declared):
+        raise DraftError("draft_invalid_subjects", "subjects 须为无重复的小写主体 ID 数组。", "subjects")
+    if "subjects" in brief and (aliases or not authored_ids <= set(declared)):
+        raise DraftError(
+            "draft_subject_conflict", "字段只能使用已声明的主体 ID，不能与 character 别名混用。", "subjects",
+        )
+    subject_ids = set(declared) | authored_ids
+
+    prepare = brief.get("prepare", [])
+    if type(prepare) is not list or any(type(path) is not str for path in prepare) or len(set(prepare)) != len(prepare):
+        raise DraftError("draft_invalid_prepare", "prepare 须为无重复的字段路径数组。", "prepare")
+    for path in prepare:
+        if path in schema["dimensions"]:
+            continue
+        member = subject_pattern.fullmatch(path)
+        alias = alias_pattern.fullmatch(path)
+        if (member and member[1] in subject_ids) or (alias and aliases):
+            continue
+        if member or alias:
+            raise DraftError("draft_subject_conflict", "先声明主体，再为它准备字段。", path)
+        raise DraftError("draft_invalid_prepare", "编译器不识别所选字段路径。", path)
+
+    pending = scene["fields"]
+    scaffolded: set[str] = set()
+
+    def scaffold(path: str) -> None:
+        if path not in pending and path != "subjects":
+            pending[path] = {"status": "unknown", "value": None}
+            scaffolded.add(path)
+
+    # Unknown appearance registers explicitly declared people without inventing
+    # identity data. The compiler then derives their per-profile requirements.
+    for name in declared:
+        scaffold(f"subjects.{name}.appearance")
+    for path in prepare:
+        scaffold(path)
+    if profile == "product":
+        scaffold("product")
+    for path in validate_scene(scene, strict=False)["coverage"]["required"]:
+        scaffold(path)
+
+    editable = validate_scene(scene, strict=False)
+    if not editable["ok"]:
+        raise DraftError(
+            "draft_invalid_scene", "简报填写的场景数据存在冲突或格式错误；请修正原值。",
+            details={"issues": _errors(editable), "coverage": editable["coverage"]},
+        )
+    review = (delivery_validator(scene) if delivery_validator is not None
+              else validate_scene(scene, strict=True))
+    review_coverage = review.get("coverage") or {}
+    coverage = deepcopy(editable["coverage"])
+    required = set(coverage["required"]) | set(review_coverage.get("required", ()))
+    missing = set(coverage["missing"]) | set(review_coverage.get("missing", ()))
+    if profile == "product":
+        required.add("product")
+        if pending["product"]["status"] not in schema["field_entry"]["active_statuses"]:
+            missing.add("product")
+    coverage["required"] = sorted(required)
+    coverage["missing"] = sorted(missing)
+
+    actions = []
+    unresolved = _errors(review)
+    for path in sorted(missing, key=_path_key):
+        allow_na = _allow_na(path, schema, profile)
+        if path == "subjects":
+            action, message = "declare_subjects", "先声明至少一位人物的稳定 ID，再写人物字段。"
+        elif allow_na:
+            action, message = "fill_or_mark_not_applicable", "填写画面值；确实无关时，标为不适用。"
+        else:
+            action, message = "fill", "填写拍到或明确设计的画面值。"
+        actions.append({
+            "path": path, "label": _label(path, schema), "action": action,
+            "required": True, "message": message,
+        })
+    for issue in unresolved:
+        path = issue["path"]
+        if path in missing and issue["code"] in {"MISSING_REQUIRED", "REQUIRED_NOT_APPLICABLE"}:
+            continue
+        actions.append({
+            "path": path, "label": _label(path, schema), "action": "resolve_issue",
+            "required": True, "message": issue["message"], "code": issue["code"],
+        })
+    blocking_paths = {item["path"] for item in actions}
+    for path in sorted(set(prepare) - blocking_paths, key=_path_key):
+        if pending[path]["status"] == "unknown":
+            actions.append({
+                "path": path, "label": _label(path, schema), "action": "fill_optional",
+                "required": False, "message": "需要用到这个维度时再填写。",
+            })
+    return {
+        "scene": scene, "ready": bool(review["ok"]) and not missing,
+        "readiness": "delivery" if delivery_validator is not None else "strict",
+        "next": actions, "coverage": coverage, "scaffolded": sorted(scaffolded, key=_path_key),
+    }

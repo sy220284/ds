@@ -22,7 +22,7 @@ class SeriesPipelineTests(unittest.TestCase):
         self.assertEqual(code, 0, plan)
         result = plan["audit"]
         plan["audit"] = {"summary": {"total_pairs": 999}}
-        code, audited = run("audit-series", "-", "--json", data=json.dumps(plan))
+        code, audited = run("audit-series", "-", "--baseline", str(EXAMPLE), "--json", data=json.dumps(plan))
         self.assertEqual(code, 0, audited)
         self.assertEqual(result, audited)
         self.assertEqual(audited["summary"]["exact"], 1)

@@ -1,0 +1,224 @@
+{
+  "profile": "portrait",
+  "goal": "先看两人的手与伞柄，再看接伞者的眼神。",
+  "subjects": [
+    "a",
+    "b"
+  ],
+  "direction": "natural-raw",
+  "fields": {
+    "scene": {
+      "value": "雨后的旧站台，候车棚后是一条虚化的铁轨，两人在棚檐下碰面",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "接伞者偏左、递伞者偏右，手和伞柄在两人之间；下方留出湿石地",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "双人中景，两张脸和交接的手完整入画",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "variable"
+    },
+    "material": {
+      "value": "湿石板、哑面棉布、涂层伞布",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "石板细水膜，袖口有吸水后的暗边，伞布反光细碎",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "从站台正侧半步的位置平视",
+      "status": "specified"
+    },
+    "depth": {
+      "value": {
+        "foreground": "湿石地和低处的水光",
+        "midground": "两张脸与交接的手",
+        "background": "候车棚边缘与虚化铁轨"
+      },
+      "status": "specified"
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年女性，眼型偏长，左脸一粒浅痣",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "栗色长发低束",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.clothing": {
+      "value": "暖杏雨衣，米灰袖口",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.pose": {
+      "value": "半转身接伞，身体留在左侧",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "眉眼放松，闭唇浅笑",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": {
+        "target": "伞柄",
+        "description": "目光向中间下落"
+      },
+      "status": "specified"
+    },
+    "subjects.a.interaction": {
+      "value": "右手从下方握住伞柄下端",
+      "status": "specified"
+    },
+    "subjects.b.appearance": {
+      "value": "虚构成年男性，方圆脸、单眼皮",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.hair": {
+      "value": "黑色齐耳短发",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.clothing": {
+      "value": "青灰外衣，深棕裤",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.pose": {
+      "value": "站在右侧，左臂向左伸出",
+      "status": "specified"
+    },
+    "subjects.b.expression": {
+      "value": "神情安静，唇线放松",
+      "status": "specified"
+    },
+    "subjects.b.gaze": {
+      "value": {
+        "target": "接伞者的手",
+        "description": "视线沿递出的左臂落下"
+      },
+      "status": "specified"
+    },
+    "subjects.b.interaction": {
+      "value": "左手从上方递出伞柄，暂未松手",
+      "status": "specified"
+    },
+    "layout": {
+      "value": {
+        "anchors": [
+          {
+            "id": "receiver-face",
+            "label": "接伞者的脸",
+            "role": "人物",
+            "box": [
+              0.366,
+              0.235,
+              0.118,
+              0.194
+            ],
+            "layer": "midground",
+            "subject": "a"
+          },
+          {
+            "id": "giver-face",
+            "label": "递伞者的脸",
+            "role": "人物",
+            "box": [
+              0.525,
+              0.22,
+              0.118,
+              0.198
+            ],
+            "layer": "midground",
+            "subject": "b"
+          },
+          {
+            "id": "umbrella-handoff",
+            "label": "两手与伞柄交接处",
+            "role": "动作焦点",
+            "box": [
+              0.465,
+              0.455,
+              0.076,
+              0.172
+            ],
+            "layer": "midground",
+            "keep": true
+          },
+          {
+            "id": "side-sign",
+            "label": "棚柱后的无字站牌",
+            "role": "环境",
+            "box": [
+              0.053,
+              0.148,
+              0.15,
+              0.185
+            ],
+            "layer": "background",
+            "keep": false
+          }
+        ],
+        "safe": {
+          "left": 0.06,
+          "right": 0.06,
+          "top": 0.07,
+          "bottom": 0.12
+        },
+        "reserved": [
+          {
+            "id": "wet-ground-air",
+            "label": "下方湿石地留白",
+            "box": [
+              0.3,
+              0.72,
+              0.4,
+              0.13
+            ]
+          }
+        ]
+      },
+      "status": "specified"
+    },
+    "interaction": {
+      "value": {
+        "participants": [
+          "a",
+          "b"
+        ],
+        "description": "两人正在交接同一把伞，递伞者尚未松手",
+        "gaze_targets": {
+          "a": "伞柄",
+          "b": "接伞者的手"
+        }
+      },
+      "status": "specified"
+    }
+  },
+  "refs": [
+    {
+      "id": "fictional-a-face",
+      "role": "identity",
+      "subject": "a",
+      "note": "示例只演示分工，无图像文件。"
+    },
+    {
+      "id": "fictional-b-clothing",
+      "role": "clothing",
+      "subject": "b",
+      "note": "示例只演示分工，无图像文件。"
+    }
+  ]
+}

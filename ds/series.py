@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass
 from itertools import combinations
+import json
 import math
 import re
 import unicodedata
@@ -19,6 +20,8 @@ __all__ = ["audit_series"]
 _ACTIVE = {"specified", "inherited", "variable"}
 _AXES = ("shot", "arrangement", "angle", "orientation", "pose", "action", "layout")
 _MAX_FRAMES = 100
+_ASSESSMENTS = ("confirmed_distinct", "firm_duplicate", "potential_duplicate", "unconfirmed", "not_comparable")
+_FIELD_PATH = re.compile(r"[a-z][a-z0-9_-]*(?:\.[a-z0-9_][a-z0-9_-]*)*")
 _EXACT_DELTA = .005
 _MATERIAL_CENTER = .065
 _MATERIAL_SIZE = .075
@@ -342,6 +345,96 @@ def _compare_orientation(a: dict | None, b: dict | None) -> dict | None:
             "delta_deg": deltas, "complete": set(a) == set(b)}
 
 
+# These vocabularies recognize only conventional authored labels. A free-form
+# string in a dict is still prose; JSON nesting cannot make it optical evidence.
+_ENUMS = {
+    ("shot","scale"):(
+        ("大远景","极远景","extreme long shot"),("远景","long shot","wide shot"),
+        ("全景","全身","全身镜头","full shot"),("中全景","膝上景","medium full shot"),
+        ("中景","medium shot"),("中近景","medium close-up"),("近景","close shot"),
+        ("特写","close-up"),("大特写","extreme close-up"),
+    ),
+    ("arrangement","pattern"):(
+        ("并列","横向并列"),("居中","中心构图","正中"),("中心对称","对称"),
+        ("对角线","斜线","对角线构图"),("三角","三角形","三角构图"),("倒三角",),
+        ("环形","环形构图"),("放射","放射构图"),("框中框",),("s形",),("z形",),("c形",),("l形",),
+    ),
+    ("angle","vertical"):(
+        ("平视","平拍","eye level"),("俯视","俯拍","高机位"),("仰视","仰拍","低机位"),
+        ("垂直顶拍","垂直俯拍","顶拍"),("垂直仰拍",),
+    ),
+    ("angle","horizontal"):(
+        ("正面","正脸","正向","frontal"),("侧面","正侧","profile"),("背面","背向"),
+        ("左前","左前方"),("右前","右前方"),("左后","左后方"),("右后","右后方"),
+    ),
+    ("pose","stance"):(
+        ("站姿","站立"),("坐姿","坐着"),("蹲姿","下蹲","蹲着"),
+        ("跪姿","跪着"),("躺卧","躺姿"),("单腿站立",),
+    ),
+}
+_KNOWN_ENUMS = {key:{_normalize_text(value):index for index,group in enumerate(groups) for value in group}
+                for key,groups in _ENUMS.items()}
+
+
+def _coded_property(axis: str, key: str, value: Any) -> Any:
+    accepted = _KNOWN_ENUMS.get((axis,key))
+    if accepted is None or not isinstance(value,str):
+        return None
+    if axis == "shot" and key == "scale":
+        value = re.sub(r"^(?:双人|两人|单人|三人|四人|多人)","",value)
+    return accepted.get(value)
+
+
+def _grade_structured(axis: str, row: dict) -> tuple[bool, bool, bool]:
+    """Return known structural evidence, observed change, unverified prose change."""
+    method = row["method"]
+    if method in {"normalized_geometry", "relative_orientation"}:
+        return True, row["result"] != "same", False
+    if "subjects" in row:
+        details = [_grade_structured(axis, individual) for individual in row["subjects"].values()]
+        return (any(detail[0] for detail in details),any(detail[1] for detail in details),
+                any(detail[2] for detail in details))
+    if method != "structured":
+        return False, False, row["result"] != "same"
+    known = changed = prose = False
+    for key in row["matched_properties"]:
+        before, after = (_coded_property(axis,key,row[side][key]) for side in ("left","right"))
+        if before is not None and after is not None:
+            known = True
+            changed |= before != after
+        elif key in row["changed_properties"]:
+            prose = True
+    return known, changed, prose
+
+
+def _assess(raw_kind: str, evidence: list[dict]) -> dict:
+    structured, changed, prose = [], [], []
+    decisive = False
+    for row in evidence:
+        axis = row["dimension"]
+        known, verified_change, unverified_change = _grade_structured(axis,row)
+        if known:
+            structured.append(axis)
+        if verified_change:
+            changed.append(axis)
+            decisive |= (axis == "layout" and row["result"] == "different") or axis in {"shot","arrangement","angle"}
+        if unverified_change:
+            prose.append(axis)
+    if decisive:
+        kind = "confirmed_distinct"
+    elif raw_kind == "not_comparable":
+        kind = "not_comparable"
+    elif not changed and not prose and raw_kind == "exact" and len(structured) >= 3 and (
+        "layout" in structured or "arrangement" in structured
+    ):
+        kind = "firm_duplicate"
+    elif prose or raw_kind == "distinct":
+        kind = "unconfirmed"
+    else:
+        kind = "potential_duplicate"
+    return {"kind":kind,"structured_axes":structured,"structured_changed_axes":changed,"prose_changed_axes":prose}
+
+
 def _pair(left: dict, right: dict, i: int, j: int) -> dict:
     evidence = []
     for axis in _AXES:
@@ -412,7 +505,7 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
     a_mm, b_mm = left["lens_mm"], right["lens_mm"]
     return {"left":i,"right":j,"kind":kind,"reason":reason,"confidence":confidence,
             "compared_dimensions":compared,"changed_dimensions":changed,
-            "suggested_axes":suggestions,"evidence":evidence,
+            "suggested_axes":suggestions,"evidence":evidence,"assessment":_assess(kind,evidence),
             "optics":{"left_lens_mm":a_mm,"right_lens_mm":b_mm,
                       "changed":None if a_mm is None or b_mm is None else a_mm != b_mm}}
 
@@ -422,8 +515,90 @@ def _error(code: str, message: str, **details: Any) -> dict:
             "scenes":[],"pairs":[],"summary":{}}
 
 
-def audit_series(scenes: Any) -> dict:
-    """Audit a batch of SceneSpecs. Equality and difference describe author input only."""
+def _stable_path(path: str) -> str:
+    return "subjects.main." + path[len("character."):] if path.startswith("character.") else path
+
+
+def _stable_index(fields: dict) -> dict:
+    canonical = {}
+    for path, record in fields.items():
+        if isinstance(path,str):
+            key = _stable_path(path)
+            # An ambiguous pair of alias/concrete declarations cannot prove a match.
+            canonical[key] = record if key not in canonical else None
+    return canonical
+
+
+def _same_value(left: Any, right: Any) -> bool:
+    if isinstance(left,bool) or isinstance(right,bool):
+        return type(left) is type(right) and left == right
+    if type(left) is dict and type(right) is dict:
+        return left.keys() == right.keys() and all(_same_value(left[key],right[key]) for key in left)
+    if type(left) is list and type(right) is list:
+        return len(left) == len(right) and all(_same_value(a,b) for a,b in zip(left,right))
+    return left == right
+
+
+def _baseline_rules(baseline: dict | None) -> tuple[dict, dict | None]:
+    if baseline is None:
+        return {}, None
+    if type(baseline) is not dict or type(baseline.get("fields")) is not dict:
+        return {}, _error("invalid_series_baseline","基准须为包含 fields 的场景规格。")
+    known = _stable_index(baseline["fields"])
+    rules = {}
+    for path, record in baseline["fields"].items():
+        if isinstance(path,str) and isinstance(record,dict) and record.get("locked") is True:
+            key = _stable_path(path)
+            if known[key] is None or record.get("status") not in ("specified","inherited") or "value" not in record:
+                return {}, _error("invalid_series_baseline","基准锁定字段无效或重复。",path=key)
+            rules[key] = {"value":record["value"],"locked_status":record["status"]}
+    policy = baseline.get("coherence", {})
+    if type(policy) is not dict or set(policy)-{"fixed"} or type(policy.get("fixed", {})) is not dict:
+        return {}, _error("invalid_coherence","coherence 须为包含可选 fixed 路径映射的对象。")
+    explicit = set()
+    for raw, expected in policy.get("fixed", {}).items():
+        if not isinstance(raw,str) or not _FIELD_PATH.fullmatch(raw):
+            return {}, _error("invalid_coherence","固定值路径须使用 SceneSpec 点路径。")
+        path = _stable_path(raw)
+        try:
+            json.dumps(expected,ensure_ascii=False,allow_nan=False).encode("utf-8")
+        except (ValueError,TypeError,RecursionError):
+            return {}, _error("invalid_coherence","固定值须为有限的 JSON 值。",path=path)
+        if path in explicit:
+            return {}, _error("invalid_coherence","同一固定路径不能重复声明。",path=path)
+        explicit.add(path)
+        if path in rules and not _same_value(rules[path]["value"],expected):
+            return {}, _error("conflicting_fixed_baseline","显式固定值与基准已锁定的值冲突。",path=path)
+        rules.setdefault(path, {"value":expected})
+    return rules, None
+
+
+def _continuity(scenes: list, rules: dict, baseline_provided: bool) -> dict:
+    violations = []
+    for index, scene in enumerate(scenes):
+        actual = _stable_index(scene["fields"])
+        for path, rule in sorted(rules.items()):
+            record = actual.get(path)
+            codes = []
+            if not isinstance(record,dict) or "value" not in record:
+                codes.append("fixed_field_missing")
+            else:
+                if not _same_value(rule["value"],record["value"]):
+                    codes.append("fixed_value_changed")
+                if "locked_status" in rule:
+                    if record.get("locked") is not True:
+                        codes.append("baseline_lock_removed")
+                    if record.get("status") != rule["locked_status"]:
+                        codes.append("baseline_status_changed")
+                elif record.get("status") not in _ACTIVE:
+                    codes.append("fixed_field_inactive")
+            violations.extend({"index":index,"frame":index+1,"path":path,"code":code} for code in codes)
+    return {"ok":not violations,"baseline_provided":baseline_provided,
+            "checked_fields":sorted(rules),"violations":violations}
+
+
+def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
+    """Compare authored specifications and independently check fixed baseline values."""
     if not isinstance(scenes, list) or not 1 <= len(scenes) <= _MAX_FRAMES:
         return _error("invalid_series", f"需要 1 到 {_MAX_FRAMES} 个 SceneSpec 组成的数组。", max_frames=_MAX_FRAMES)
     frames = []
@@ -432,7 +607,12 @@ def audit_series(scenes: Any) -> dict:
             return _error("invalid_scene", f"第 {index + 1} 帧需要含 fields 对象的 SceneSpec。", index=index)
         frames.append(_frame(scene))
 
+    rules, error = _baseline_rules(baseline)
+    if error is not None:
+        return error
+    continuity = _continuity(scenes,rules,baseline is not None)
     pairs = [_pair(frames[a],frames[b],a,b) for a,b in combinations(range(len(frames)),2)]
+    assessed = Counter(pair["assessment"]["kind"] for pair in pairs)
     counts = Counter(pair["kind"] for pair in pairs)
     summary = {"frames":len(frames),"total_pairs":len(pairs),
                **{key:counts[key] for key in ("exact","near","distinct","not_comparable")}}
@@ -446,6 +626,7 @@ def audit_series(scenes: Any) -> dict:
                           "geometry":frame["geometry"],"subjects_with_poses":sorted(frame["poses"]),
                           "lens_mm":frame["lens_mm"]})
     return {"ok":True,"scenes":per_scene,"pairs":pairs,"summary":summary,
+            "continuity":continuity,"evidence_summary":{kind:assessed[kind] for kind in _ASSESSMENTS},
             "criteria":{"min_shared_axes":3,"near_center_cutoff":_MATERIAL_CENTER,
                         "material_box_size_delta":_MATERIAL_SIZE,"near_rounding_tolerance":_EXACT_DELTA,
                         "relative_material_box_size_delta":_MATERIAL_RELATIVE_SIZE,

@@ -1,0 +1,365 @@
+"""Deterministic checks for explicit cross-field art direction.
+
+This is not a prose interpreter. It checks an optional exact-value style policy,
+a small vocabulary of unequivocal whole-image declarations, and literal
+must/forbidden placement pairs. It never rewrites or scores a SceneSpec.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from math import isfinite
+import re
+from typing import Any
+
+__all__ = ["coherence_schema", "validate_coherence"]
+
+_ACTIVE = ("specified", "inherited", "variable")
+_PATH = re.compile(r"[a-z][a-z0-9_]*(?:\.[a-z0-9][a-z0-9_-]*)*")
+_COLOR_FIELDS = ("style", "palette", "aesthetics", "light", "post", "negative")
+_PLACEMENT_FIELDS = ("composition", "framing", "occlusion", "negative")
+_WHOLE_FRAME = r"(?:全画面|全图|整幅画面|整幅图|整张照片|最终成片|成片)"
+_CHOICE = r"(?:必须)?(?:只用|仅用|采用|使用|保持|呈现|为)?"
+_MONO = (
+    re.compile(r"(?:纯黑白|纯灰阶|无彩色灰阶)(?:摄影|影像|画面|照片|成片)?"),
+    re.compile(r"(?:黑白|灰阶)摄影"),
+    re.compile(_WHOLE_FRAME + _CHOICE + r"(?:纯?黑白(?:灰阶|影像|画面|摄影)?|纯?灰阶|黑白灰|无彩色(?:灰阶)?)"),
+    re.compile(_WHOLE_FRAME + r"(?:不得|禁止|不允许|不)(?:出现|加入|使用)(?:任何)?彩色"),
+)
+_CHROMA = (
+    re.compile(r"全彩(?:照片|摄影|画面|影像|成片)"),
+    re.compile(_WHOLE_FRAME + _CHOICE + (
+        r"(?:全彩(?:画面|影像|配色|照片)?|明确多彩(?:配色|画面)?"
+        r"|高饱和(?:度)?(?:的)?(?:多彩|鲜艳|彩色)?(?:配色|颜色|色彩|画面)?)"
+    )),
+)
+_STRUCTURED_COLOR = {
+    "black_and_white": "mono",
+    "grayscale": "mono",
+    "full_color": "chroma",
+}
+_MEDIUM_FIELDS = ("style", "aesthetics", "post")
+_MEDIUM_NAMES = {"photography": "实拍摄影", "illustration": "手绘插画", "3d": "三维渲染"}
+_MEDIUM_WORDS = {
+    "photography": r"(?:实拍摄影|真实摄影|实拍照片)",
+    "illustration": r"(?:手绘插画|手绘绘画|平面插画)",
+    "3d": r"(?:三维渲染|3D渲染)",
+}
+_EXCLUSIVE = r"(?:仅(?:采用|使用|保留)?|只(?:用|采用|允许|保留)|只能(?:采用|使用))"
+_MEDIUM_RULES = {
+    mode: re.compile(r"(?:纯|" + _WHOLE_FRAME + _EXCLUSIVE + r")" + word + r"(?:画面|成片)?")
+    for mode, word in _MEDIUM_WORDS.items()
+}
+_GRAY_RULE = "atl-06-b5a77a947e00"
+_SPLIT_RULE = "atl-06-c3ca280ef77e"
+
+_QUOTES = {"“": "”", "‘": "’", "「": "」", "『": "』", "《": "》", '"': '"', "'": "'", "`": "`"}
+_BRACKETS = {"（": "）", "【": "】", "(": ")", "[": "]", "{": "}"}
+_ZONE_ALIASES = {"中心": "中央", "左边": "左侧", "右边": "右侧"}
+_ZONE = r"(?P<zone>左上角|右上角|左下角|右下角|左侧|右侧|左边|右边|中央|中心|上方|下方|中)"
+_ENTITY = r'(?P<entity>[\w-]{1,18}|「[^「」。！？；]{1,28}」|“[^“”。！？；]{1,28}”|"[^"。！？；]{1,28}")'
+_ZONE_PAIR = re.compile(
+    _ENTITY + r"\s*(?P<modality>必须|务必|不得|禁止|不允许)\s*(?:出现在|位于|处于|在)\s*画面" + _ZONE
+)
+_FRAME_PAIR = re.compile(
+    _ENTITY + r"\s*(?P<modality>必须|务必|不得|禁止|不允许)\s*(?:完整)?(?:入画|进入画面|出现在画面)"
+)
+_FORBID_FIRST_ZONE = re.compile(
+    r"(?P<modality>禁止|不允许)\s*" + _ENTITY + r"\s*(?:出现在|位于|处于|在)\s*画面" + _ZONE
+)
+_NEGATED = ("不", "无", "非", "莫", "另", "除", "仅", "尽量", "可以", "建议", "如果")
+
+
+def coherence_schema() -> dict[str, Any]:
+    """Describe v1 optional policy and conservative automatic checks."""
+    return {
+        "policy_keys": ["fixed"],
+        "fixed": {
+            "meaning": "声明本场景必须保留的已有字段值，如 style、palette、light；只比对不覆盖。",
+            "shape": {"fixed": {"style": "自然纪实摄影"}},
+            "comparison": "对象键序无关、数组次序有关、布尔值不同于数字；字段必须存在且有实际值。",
+        },
+        "automatic": [
+            "明确整幅无彩与明确整幅彩色冲突；纯黑白不等于黑白基底配局部点色。",
+            "带对应来源且指令仍存在的黑白明度与分裂互补方法可作为色彩证据。",
+            "整幅成片被指定为两种不同的唯一制作媒介时冲突；有范围的混合媒介并不冲突。",
+            "同一名称的物件在同一区域被明确要求出现、又明确禁止时冲突。",
+        ],
+        "structured_color_hint": {
+            "scope": "whole_frame",
+            "color_modes": sorted(_STRUCTURED_COLOR),
+            "fields": list(_COLOR_FIELDS),
+        },
+        "structured_medium_hint": {
+            "scope": "whole_frame",
+            "render_medium": list(_MEDIUM_NAMES),
+            "fields": list(_MEDIUM_FIELDS),
+        },
+        "boundary": "不推断自然语言同义关系，不把自然与人工混光、局部接色或冷暖搭配判成冲突。",
+    }
+
+
+def _issue(code: str, path: str, message: str, related_paths: tuple[str, ...] = ()) -> dict[str, Any]:
+    return {
+        "severity": "error", "code": code, "path": path, "message": message,
+        "related_paths": sorted(set(related_paths) - {path}),
+    }
+
+
+def _text(value: Any) -> bool:
+    if type(value) is not str:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
+def _active(entry: Any) -> bool:
+    return type(entry) is dict and entry.get("status") in _ACTIVE and "value" in entry
+
+
+def _canonical_json(value: Any, depth: int = 0) -> Any:
+    """Type-tag equality to avoid True == 1 and ignore JSON object key order."""
+    if depth > 32:
+        raise ValueError("JSON 嵌套超过 32 层。")
+    kind = type(value)
+    if value is None:
+        return ("null",)
+    if kind is bool:
+        return "bool", value
+    if kind is int or (kind is float and isfinite(value)):
+        return "number", value
+    if _text(value):
+        return "string", value
+    if kind is list:
+        return "list", tuple(_canonical_json(item, depth + 1) for item in value)
+    if kind is dict and all(_text(key) for key in value):
+        return "object", tuple((key, _canonical_json(value[key], depth + 1)) for key in sorted(value))
+    raise ValueError("须为有限数值或其他有效 UTF-8 JSON 数据。")
+
+
+def _check_fixed(fields: dict, policy: Any) -> list[dict[str, Any]]:
+    if policy is None:
+        return []
+    if type(policy) is not dict:
+        return [_issue("COHERENCE_INVALID_POLICY", "coherence", "风格一致性须以对象声明。")]
+    issues = []
+    for key in policy.keys() - {"fixed"}:
+        suffix = key if _text(key) and key else "<无效键>"
+        issues.append(_issue("COHERENCE_UNKNOWN_POLICY_KEY", f"coherence.{suffix}", "只支持 fixed。"))
+    fixed = policy.get("fixed", {})
+    if type(fixed) is not dict:
+        issues.append(_issue("COHERENCE_INVALID_FIXED", "coherence.fixed", "固定项须为字段路径到预期值的对象。"))
+        return issues
+    for key, expected in fixed.items():
+        if not _text(key) or not _PATH.fullmatch(key):
+            issues.append(_issue("COHERENCE_INVALID_FIXED_PATH", "coherence.fixed", "固定项须使用实际字段路径。"))
+            continue
+        policy_path = f"coherence.fixed.{key}"
+        try:
+            if expected is None:
+                raise ValueError("固定项须填写明确的非空值。")
+            expected_key = _canonical_json(expected)
+        except ValueError as exc:
+            issues.append(_issue("COHERENCE_INVALID_FIXED_VALUE", policy_path, str(exc), (key,)))
+            continue
+        entry = fields.get(key)
+        if not _active(entry) or entry["value"] is None:
+            issues.append(_issue(
+                "COHERENCE_FIXED_UNRESOLVED", policy_path,
+                f"固定项 {key} 尚无有效值；请补齐，而不是让编译器猜测。", (key,),
+            ))
+            continue
+        try:
+            agrees = _canonical_json(entry["value"]) == expected_key
+        except ValueError:
+            agrees = False
+        if not agrees:
+            issues.append(_issue(
+                "COHERENCE_FIXED_MISMATCH", policy_path,
+                f"字段 {key} 与声明的固定值不一致；请改正字段，或明确更新风格基准。", (key,),
+            ))
+    return issues
+
+
+def _descriptions(value: Any) -> Iterator[str]:
+    """Only inspect direct descriptive text, not arbitrary nested keys or labels."""
+    if _text(value):
+        yield value
+    elif type(value) is list:
+        yield from (item for item in value if _text(item))
+    elif type(value) is dict and _text(value.get("description")):
+        yield value["description"]
+
+
+def _clauses(text: str) -> Iterator[str]:
+    """Split only definite top-level prose boundaries, not quoted signs or titles."""
+    start = 0
+    quote = ""
+    escaped = False
+    brackets: list[str] = []
+    for index, char in enumerate(text):
+        if quote:
+            if char == quote and not escaped:
+                quote = ""
+            escaped = char == "\\" and not escaped
+            continue
+        if char == "'" and 0 < index < len(text) - 1 and (
+            text[index - 1].isascii() and text[index - 1].isalnum()
+            and text[index + 1].isascii() and text[index + 1].isalnum()
+        ):
+            continue
+        if char in _QUOTES:
+            quote = _QUOTES[char]
+        elif brackets and char == brackets[-1]:
+            brackets.pop()
+        elif char in _BRACKETS:
+            brackets.append(_BRACKETS[char])
+        elif not brackets and char in "。；！？!?;\n":
+            if char not in "？?" and (clause := text[start:index].strip()):
+                yield clause  # Questions are not affirmative declarations.
+            start = index + 1
+    if (clause := text[start:].strip()):
+        yield clause
+
+
+def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
+    value = entry["value"]
+    found: set[tuple[str, str]] = set()
+    if type(value) is dict and value.get("scope") == "whole_frame":
+        mode = value.get("color_mode")
+        if type(mode) is str and mode in _STRUCTURED_COLOR:
+            found.add((_STRUCTURED_COLOR[mode], ""))
+    descriptions = [clause for text in _descriptions(value) for clause in _clauses(text)]
+    for clause in descriptions:
+        compact = "".join(clause.split())
+        if any(rule.fullmatch(compact) for rule in _MONO):
+            found.add(("mono", ""))
+        if any(rule.fullmatch(compact) for rule in _CHROMA):
+            found.add(("chroma", ""))
+
+    # A bare label or stale method ID is not evidence: require the recognizable
+    # active instruction generated by that known rule as well as its provenance.
+    source = entry.get("source")
+    if path == "palette" and _text(source):
+        parts = {item.strip() for item in source.split(" + ")}
+        if f"method:{_GRAY_RULE}" in parts and any(
+            part.startswith("去掉可见色相，让暗区落在约") and "灰度" in part for part in descriptions
+        ):
+            found.add(("mono", _GRAY_RULE))
+        if f"method:{_SPLIT_RULE}" in parts and any(
+            begin.startswith("选色轮") and "为主色" in begin and "有效有色面积" in begin
+            and follow.startswith("以主色的对宫为中心") and "落两支辅色" in follow
+            for begin, follow in zip(descriptions, descriptions[1:])
+        ):
+            found.add(("chroma", _SPLIT_RULE))
+    return found
+
+
+def _check_color(fields: dict) -> list[dict[str, Any]]:
+    found: dict[str, set[tuple[str, str]]] = {"mono": set(), "chroma": set()}
+    for path in _COLOR_FIELDS:
+        entry = fields.get(path)
+        if not _active(entry):
+            continue
+        for mode, method in _color_modes(entry, path):
+            found[mode].add((path, method))
+    if not found["mono"] or not found["chroma"]:
+        return []
+    paths = sorted({path for groups in found.values() for path, _ in groups})
+    origin = "palette" if "palette" in paths else paths[0]
+    methods = sorted({method for groups in found.values() for _, method in groups if method})
+    hint = f"涉及已应用手法：{'、'.join(methods)}。" if methods else ""
+    return [_issue(
+        "COHERENCE_COLOR_CONFLICT", origin,
+        "同一成片同时要求整幅黑白／灰阶和整幅多彩配色；请选择一种全局色彩方向。"
+        + hint,
+        tuple(paths),
+    )]
+
+
+def _check_medium(fields: dict) -> list[dict[str, Any]]:
+    matches: dict[str, set[str]] = {}
+    for path in _MEDIUM_FIELDS:
+        entry = fields.get(path)
+        if not _active(entry):
+            continue
+        value = entry["value"]
+        if type(value) is dict and value.get("scope") == "whole_frame":
+            mode = value.get("render_medium")
+            if type(mode) is str and mode in _MEDIUM_NAMES:
+                matches.setdefault(mode, set()).add(path)
+        for text in _descriptions(value):
+            for clause in _clauses(text):
+                compact = "".join(clause.split())
+                for mode, rule in _MEDIUM_RULES.items():
+                    if rule.fullmatch(compact):
+                        matches.setdefault(mode, set()).add(path)
+    if len(matches) < 2:
+        return []
+    paths = sorted(set().union(*matches.values()))
+    origin = "style" if "style" in paths else paths[0]
+    values = "、".join(label for mode, label in _MEDIUM_NAMES.items() if mode in matches)
+    return [_issue(
+        "COHERENCE_MEDIUM_CONFLICT", origin,
+        f"同一幅成片同时把{values}指定为唯一的整幅制作媒介；请统一媒介，或明确各媒介的局部范围。",
+        tuple(paths),
+    )]
+
+
+def _placement(clause: str) -> tuple[str, str, bool] | None:
+    found = _ZONE_PAIR.fullmatch(clause) or _FORBID_FIRST_ZONE.fullmatch(clause) or _FRAME_PAIR.fullmatch(clause)
+    if found is None:
+        return None
+    entity = found["entity"]
+    if entity.startswith(("「", "“", '"')):
+        entity = entity[1:-1].strip()
+    elif entity.startswith(_NEGATED):
+        return None  # Don't turn a compound qualifier or counterinstruction into a name.
+    if not entity:
+        return None
+    zone = found.groupdict().get("zone") or "画面中"
+    zone = _ZONE_ALIASES.get(zone, zone)
+    if zone != "画面中":
+        zone = f"画面{zone}"
+    required = found["modality"] in ("必须", "务必")
+    return entity, zone, required
+
+
+def _check_placement(fields: dict) -> list[dict[str, Any]]:
+    need: dict[tuple[str, str], set[str]] = {}
+    forbid: dict[tuple[str, str], set[str]] = {}
+    for path in _PLACEMENT_FIELDS:
+        entry = fields.get(path)
+        if not _active(entry):
+            continue
+        for text in _descriptions(entry["value"]):
+            for clause in _clauses(text):
+                fact = _placement(clause)
+                if fact is not None:
+                    name, zone, required = fact
+                    (need if required else forbid).setdefault((name, zone), set()).add(path)
+    issues = []
+    for name, zone in sorted(need.keys() & forbid.keys()):
+        banned_at = forbid[name, zone]
+        required_at = need[name, zone]
+        origin = "negative" if "negative" in banned_at else min(banned_at)
+        issues.append(_issue(
+            "COHERENCE_ZONE_CONFLICT", origin,
+            f"同一物件「{name}」在{zone}被同时要求出现与禁止出现；请统一构图与限制。",
+            tuple(banned_at | required_at),
+        ))
+    return issues
+
+
+def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
+    """Check declared invariants and narrow mechanical cross-field contradictions."""
+    if type(fields) is not dict:
+        return [_issue("COHERENCE_INVALID_FIELDS", "fields", "一致性检查需要 SceneSpec 的字段对象。")]
+    issues = _check_fixed(fields, policy)
+    issues.extend(_check_color(fields))
+    issues.extend(_check_medium(fields))
+    issues.extend(_check_placement(fields))
+    return sorted(issues, key=lambda item: (item["path"], item["code"], item["message"]))

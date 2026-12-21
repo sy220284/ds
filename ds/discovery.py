@@ -1,0 +1,101 @@
+"""Offline, curated discovery for the bundled method registry."""
+from __future__ import annotations
+
+from functools import lru_cache
+import unicodedata
+
+from ._discovery_data import ALIASES, ATLAS_IDS, INTENTS
+
+_LEAD = ("这组照片里", "这张照片里", "这张图里", "这张图", "这张", "这幅图里",
+         "这幅图", "人物的", "人物", "请问", "怎么处理", "如何处理")
+_TAIL = ("怎么优化", "怎么处理", "怎么解决", "怎么改", "怎么办", "如何处理",
+         "怎么修", "怎么拍", "了吗", "了", "吗", "呢", "呀")
+
+
+def _text(value: str) -> str:
+    return unicodedata.normalize("NFKC", value).strip().casefold()
+
+
+def _phrase(value: str) -> str:
+    return "".join(c for c in _text(value) if c.isalnum())
+
+
+def _intent_keys(key: str):
+    """Only peel small conversational wrappers; never infer negation or concepts."""
+    yield key
+    for _ in range(4):
+        old = key
+        lead = next((p for p in _LEAD if key.startswith(p) and len(key) > len(p)), "")
+        if lead:
+            key = key[len(lead):]
+        tail = next((s for s in _TAIL if key.endswith(s) and len(key) > len(s)), "")
+        if tail:
+            key = key[:-len(tail)]
+        if key == old:
+            break
+        yield key
+
+
+@lru_cache(maxsize=1)
+def _index():
+    aliases = {_phrase(term): (identity, term) for identity, terms in ALIASES for term in terms}
+    intents = {_phrase(term): (term, candidates) for terms, candidates in INTENTS for term in terms}
+    return aliases, intents
+
+
+def validate_index(registry: dict) -> None:
+    """Check frozen crosswalk and curated metadata against the actual registry."""
+    aliases, intents = _index()
+    assert len(ATLAS_IDS) == 148
+    assert ATLAS_IDS <= set(registry)
+    assert ATLAS_IDS == {i for i, m in registry.items() if m["category"] in {
+        f"{n:02}" for n in range(1, 21)
+    }}
+    assert len(aliases) == sum(len(terms) for _, terms in ALIASES) and "" not in aliases
+    assert len(intents) == sum(len(terms) for terms, _ in INTENTS) and "" not in intents
+    assert all(identity in registry for identity, _ in aliases.values())
+    for _, candidates in intents.values():
+        ids = [identity for identity, _ in candidates]
+        assert 1 <= len(ids) <= 3 and len(set(ids)) == len(ids)
+        assert all(identity in registry and why.strip() for identity, why in candidates)
+
+
+def origin_for(identifier: str) -> dict[str, str | None]:
+    """Report the frozen original-atlas crosswalk without accessing private files."""
+    if identifier in ATLAS_IDS:
+        return {"origin": "atlas", "source_method_id": identifier}
+    return {"origin": "builtin", "source_method_id": None}
+
+
+def discover_methods(rows: list[dict], query: str) -> list[dict]:
+    """Rank runnable rows already filtered by the requested category/axis."""
+    raw, key = _text(query), _phrase(query)
+    if not raw:
+        return [{**row, **origin_for(row["id"])}
+                for row in sorted(rows, key=lambda row: (row["category"], row["id"]))]
+    if not key:
+        return []
+    aliases, intents = _index()
+    alias = aliases.get(key)
+    intent = next((intents[k] for k in _intent_keys(key) if k in intents), None)
+    candidates = ({identity: (index, reason) for index, (identity, reason) in enumerate(intent[1])}
+                  if intent else {})
+    matches = []
+    for row in rows:
+        identity, title = row["id"], row["name"]
+        if raw == _text(identity):
+            rank, kind, term, reason = (0, 0), "id", identity, "编号完全命中。"
+        elif key == _phrase(title):
+            rank, kind, term, reason = (1, 0), "exact_name", title, "完整名称命中。"
+        elif alias and alias[0] == identity:
+            rank, kind, term, reason = (2, 0), "alias", alias[1], "命中此手法的常用别名。"
+        elif identity in candidates:
+            index, reason = candidates[identity]
+            rank, kind, term = (3, index), "intent", intent[0]
+        elif raw in _text(f"{identity} {title}"):
+            rank, kind, term, reason = (4, 0), "title", query.strip(), "命中名称或编号片段。"
+        else:
+            continue
+        hit = {"kind": kind, "term": term, "reason": reason, "candidate_only": kind == "intent"}
+        matches.append((rank, row["category"], identity, {**row, **origin_for(identity), "match": hit}))
+    return [row for _, _, _, row in sorted(matches, key=lambda match: match[:3])]

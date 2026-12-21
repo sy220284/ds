@@ -14,8 +14,9 @@ _ACTIVE = ("specified", "inherited", "variable")
 _STATUSES = (*_ACTIVE, "unknown", "not_applicable")
 _PROFILES = ("portrait", "scene", "product")
 _REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
-_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs")
-_REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other")
+_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence")
+_REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other",
+              "body", "hair", "expression", "scene", "camera", "edit_base")
 _ENTRY_KEYS = ("value", "status", "source", "locked")
 
 # Insertion order is the presentation order, not a dependency on input order.
@@ -134,6 +135,8 @@ _KEY_LABELS = {
 
 def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
+    from .coherence import coherence_schema
+
     return {
         "schema_version": 1,
         "top_level_keys": list(_TOP_KEYS),
@@ -146,6 +149,12 @@ def scene_schema() -> dict[str, Any]:
             "id_unique": True,
             "prompt": False,
             "dereferenced": False,
+        },
+        "coherence": {**coherence_schema(), "prompt": False},
+        "delivery": {
+            "strict": True,
+            "requires_explicit_product_identity": True,
+            "validates_reference_subjects": True,
         },
         "profiles": list(_PROFILES),
         "field_entry": {
@@ -452,7 +461,7 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
     return required
 
 
-def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
+def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dict | None]:
     issues: list[dict[str, str]] = []
     fields: dict = {}
     requirements: dict = {}
@@ -525,6 +534,17 @@ def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
 
                 issues.extend(check_gaze_relations(fields, declared_subject_ids))
 
+            from .coherence import validate_coherence
+            from .readiness import validate_readiness, validate_spatial_contract
+
+            if "coherence" in scene and scene["coherence"] is None:
+                issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
+            issues.extend(validate_coherence(fields, scene.get("coherence")))
+            if delivery:
+                issues.extend(validate_readiness({"profile": profile, "fields": fields, "refs": refs or []}))
+            else:
+                issues.extend(validate_spatial_contract(fields))
+
     missing: list[str] = []
     invalid_paths = {issue["path"] for issue in issues}
     for path, allow_na in sorted(requirements.items()):
@@ -561,12 +581,17 @@ def _assess(scene: Any, strict: bool) -> tuple[dict, dict | None]:
     )
     if normalized_scene is not None and refs is not None:
         normalized_scene["refs"] = refs
+    if normalized_scene is not None and "coherence" in scene:
+        try:
+            normalized_scene["coherence"] = _clone_json(scene["coherence"])
+        except ValueError:
+            normalized_scene = None
     return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage}, normalized_scene
 
 
-def validate_scene(scene: Any, strict: bool = False) -> dict[str, Any]:
+def validate_scene(scene: Any, strict: bool = False, *, delivery: bool = False) -> dict[str, Any]:
     """Check type, modality coverage and explicitly structured conflicts."""
-    result, _ = _assess(scene, strict)
+    result, _ = _assess(scene, strict or delivery, delivery)
     return result
 
 
@@ -651,6 +676,35 @@ def _format_gaze_projection(path: str, raw: Any, projection: Any) -> str | None:
     return _format_value(projection)
 
 
+_FRAME_COLOR_LANGUAGE = {
+    "black_and_white": "全幅黑白，不加局部色",
+    "grayscale": "全幅只用灰阶",
+    "full_color": "全幅保留彩色",
+}
+_FRAME_MEDIUM_LANGUAGE = {
+    "photography": "整幅呈现为摄影作品",
+    "illustration": "整幅呈现为插画",
+    "3d": "整幅呈现为三维渲染",
+}
+
+
+def _format_global_visual_modes(path: str, value: Any) -> str:
+    if not isinstance(value, dict) or value.get("scope") != "whole_frame":
+        return _format_value(value)
+    translated = []
+    for key, labels, axes in (
+        ("color_mode", _FRAME_COLOR_LANGUAGE, {"style", "palette"}),
+        ("render_medium", _FRAME_MEDIUM_LANGUAGE, {"style", "aesthetics", "post"}),
+    ):
+        mode = value.get(key)
+        if path in axes and isinstance(mode, str) and mode in labels:
+            translated.append((key, labels[mode]))
+    if not translated:
+        return _format_value(value)
+    kept = {key: item for key, item in value.items() if key not in {k for k, _ in translated} | {"scope"}}
+    return _join_clauses([label for _, label in translated] + ([_format_value(kept)] if kept else []))
+
+
 def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
     fields = scene["fields"]
@@ -684,7 +738,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
 
             text = format_light(value)
         else:
-            text = _format_value(value)
+            text = _format_global_visual_modes(path, value)
         if path == "camera.lens_mm":
             text += " mm"
         elif path == "camera.aperture":
@@ -918,9 +972,9 @@ def _prompt_blocks(
     return blocks
 
 
-def compile_scene(scene: Any, strict: bool = True) -> dict[str, Any]:
+def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) -> dict[str, Any]:
     """Compile visual-first Chinese prose without discarding active fields."""
-    result, normalized_scene = _assess(scene, strict)
+    result, normalized_scene = _assess(scene, strict or delivery, delivery)
     sections, blocks = [], []
     if result["ok"] and normalized_scene is not None:
         sections, model_text = _sections(normalized_scene)

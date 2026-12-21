@@ -70,12 +70,19 @@ def _make_parser() -> argparse.ArgumentParser:
     show.add_argument("id")
     catalog(show)
 
+    sub("directions", "List opt-in art-direction sets and their fixed visual language.")
+    draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
+    scene_input(draft, "brief")
+    draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
+
     validate = sub("validate", "Validate scene syntax and coverage.")
     scene_input(validate)
     validate.add_argument("--strict", action="store_true", help="require complete applicable scene fields")
+    validate.add_argument("--delivery", action="store_true", help="require delivery-ready content and coherent declared references")
 
     compile_ = sub("compile", "Compile a complete scene into a prompt.")
     scene_input(compile_)
+    compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
                           help="reject a prompt over N Unicode characters; never truncate it")
 
@@ -118,9 +125,11 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(layout_map)
     audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
     scene_input(audit_series_, "series")
+    audit_series_.add_argument("--baseline", metavar="SCENE", help="also audit locks and style against the specified scene")
     series_plan = sub("series-plan", "Build independent scenes from a base and authored shot beats.")
     scene_input(series_plan)
     series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array")
+    series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
     sub("schema", "Print machine-readable scene schema information.")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
@@ -345,7 +354,8 @@ def _method_command(ns: argparse.Namespace) -> Any:
                  "linked_parameters": sorted(v["linked_parameters"])}
                 for v in groups.values()]
     if action == "list":
-        query = ns.query.strip().casefold()
+        from .discovery import discover_methods
+
         recipes = load_methods()
         paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
         dimension = _resolve_method_dimension(ns.dimension, paths) if ns.dimension is not None else None
@@ -354,8 +364,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
                 for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
                 and (not dimension or dimension in {_axis(item["target"]), item["target"]}
-                     or any(dimension in {p, _axis(p)} for p in item.get("writes", {})))
-                and (not query or query in f'{item["id"]} {item["name"]}'.casefold())]
+                     or any(dimension in {p, _axis(p)} for p in item.get("writes", {})))]
         if dimension:
             for row in rows:
                 method = recipes[row["id"]]
@@ -363,7 +372,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
                 matched_writes = [p for p in method.get("writes", {}) if dimension in {p, _axis(p)}]
                 row.update(matched_by="primary" if primary_match else "linked",
                            matched_write_paths=matched_writes)
-        return sorted(rows, key=lambda row: (row["category"], row["id"]))
+        return discover_methods(rows, ns.query)
     if action == "schema":
         return method_schema(ns.id)
     if action == "render":
@@ -555,7 +564,7 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
-def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
+def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
     from .series import audit_series
@@ -631,14 +640,19 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any]) -> dict[str, Any]:
                 work["fields"][path] = revised["fields"][path]
         else:
             work = revised
-        compiled = compile_scene(work)
+        compiled = compile_scene(work, delivery=delivery)
         if not compiled["ok"]:
             error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
             error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
             raise error
         scenes.append(work)
         captions.append({"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]})
-    return {"scenes": scenes, "shots": captions, "audit": audit_series(scenes)}
+    audit = audit_series(scenes, baseline=base)
+    if not audit.get("ok") or not audit["continuity"]["ok"]:
+        failure = _CommandError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
+        failure.data["audit"] = audit
+        raise failure
+    return {"scenes": scenes, "shots": captions, "audit": audit}
 
 
 def _dispatch(ns: argparse.Namespace) -> Any:
@@ -681,7 +695,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
         return {"rig": value, "visual": format_light_visual(value), "settings": format_light_settings(value)}
     if command == "series-plan":
-        return _series_plan(*_read_pair(ns.scene, ns.beats))
+        return _series_plan(*_read_pair(ns.scene, ns.beats), delivery=ns.delivery)
     if command == "layout-map":
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
         entry = scene["fields"].get("layout", {})
@@ -697,6 +711,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "audit-series":
         from .series import audit_series
 
+        if ns.baseline is not None and ns.series == ns.baseline == "-":
+            raise _CommandError("ambiguous_stdin", "series and baseline cannot both read stdin")
         series = _read_json(ns.series)
         if isinstance(series, dict):
             is_plan = (set(series) == {"scenes", "shots", "audit"}
@@ -705,7 +721,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 raise _CommandError("series_invalid", "expected a scene array, scenes object, or series-plan output")
             # Recompute from scenes only; never trust a saved report or caption.
             series = series["scenes"]
-        return audit_series(series)
+        baseline = _checked_scene(_read_object(ns.baseline), "audit baseline") if ns.baseline else None
+        return audit_series(series, baseline=baseline)
     if command == "method":
         return _method_command(ns)
     if command in {"search", "show"}:
@@ -747,15 +764,31 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return scene_schema()
 
+    if command == "directions":
+        from .directions import list_directions
+
+        return list_directions()
+
+    if command == "draft":
+        from .compiler import validate_scene
+        from .draft import build_draft
+        from .directions import apply_direction
+
+        result = build_draft(apply_direction(_read_object(ns.brief)),
+                             delivery_validator=lambda scene: validate_scene(scene, delivery=True))
+        return result["scene"] if ns.scene_only else result
+
     if command in {"validate", "compile"}:
         scene = _read_object(ns.scene)
         if command == "validate":
             from .compiler import validate_scene
 
-            return validate_scene(scene, strict=ns.strict)
+            return (validate_scene(scene, delivery=True) if ns.delivery
+                    else validate_scene(scene, strict=ns.strict))
         from .compiler import compile_scene
 
-        result = compile_scene(scene, strict=True)
+        result = (compile_scene(scene, delivery=True) if ns.delivery
+                  else compile_scene(scene, strict=True))
         if result.get("ok") and ns.max_chars is not None:
             actual = len(result["prompt"])
             if actual > ns.max_chars:
@@ -805,6 +838,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
         failure = ns.command in {"compile", "validate", "audit-series"} and not result.get("ok")
+        if ns.command == "audit-series" and ns.baseline is not None:
+            failure = failure or not result.get("continuity", {}).get("ok")
         if plain_compile and not failure:
             print(result["prompt"])
             return 0

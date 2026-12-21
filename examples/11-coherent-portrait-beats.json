@@ -1,0 +1,286 @@
+{
+  "beats": [
+    {
+      "id": "context",
+      "purpose": "用站棚和湿石地说明环境，让两个人显得只占画面一小块。",
+      "changes": {
+        "layout": {
+          "anchors": [
+            {
+              "id": "receiver-face",
+              "label": "接伞者的脸",
+              "role": "人物",
+              "box": [
+                0.29,
+                0.318,
+                0.08,
+                0.14
+              ],
+              "layer": "midground",
+              "subject": "a"
+            },
+            {
+              "id": "giver-face",
+              "label": "递伞者的脸",
+              "role": "人物",
+              "box": [
+                0.6,
+                0.31,
+                0.08,
+                0.14
+              ],
+              "layer": "midground",
+              "subject": "b"
+            },
+            {
+              "id": "umbrella-handoff",
+              "label": "两手与伞柄交接处",
+              "role": "动作焦点",
+              "box": [
+                0.43,
+                0.535,
+                0.108,
+                0.135
+              ],
+              "layer": "midground",
+              "keep": true
+            },
+            {
+              "id": "side-sign",
+              "label": "棚柱后的无字站牌",
+              "role": "环境",
+              "box": [
+                0.053,
+                0.148,
+                0.15,
+                0.185
+              ],
+              "layer": "background",
+              "keep": false
+            }
+          ],
+          "safe": {
+            "left": 0.06,
+            "right": 0.06,
+            "top": 0.07,
+            "bottom": 0.12
+          },
+          "reserved": [
+            {
+              "id": "wet-ground-air",
+              "label": "下方湿石地留白",
+              "box": [
+                0.3,
+                0.72,
+                0.4,
+                0.13
+              ]
+            }
+          ],
+          "attention": [
+            "umbrella-handoff",
+            "receiver-face",
+            "giver-face"
+          ]
+        },
+        "camera.angle": "站棚入口斜向平视",
+        "framing": {
+          "shot": "全景",
+          "description": "站棚的顶梁、两人、地面水光一起入画"
+        },
+        "composition": {
+          "arrangement": "框中框",
+          "description": "棚柱构成前层框口，从远端看两人交接"
+        }
+      }
+    },
+    {
+      "id": "action",
+      "purpose": "先看两只手各自握住伞柄的哪个位置。",
+      "changes": {
+        "layout": {
+          "anchors": [
+            {
+              "id": "receiver-face",
+              "label": "接伞者的脸",
+              "role": "人物",
+              "box": [
+                0.366,
+                0.235,
+                0.118,
+                0.194
+              ],
+              "layer": "midground",
+              "subject": "a"
+            },
+            {
+              "id": "giver-face",
+              "label": "递伞者的脸",
+              "role": "人物",
+              "box": [
+                0.525,
+                0.22,
+                0.118,
+                0.198
+              ],
+              "layer": "midground",
+              "subject": "b"
+            },
+            {
+              "id": "umbrella-handoff",
+              "label": "两手与伞柄交接处",
+              "role": "动作焦点",
+              "box": [
+                0.465,
+                0.455,
+                0.076,
+                0.172
+              ],
+              "layer": "midground",
+              "keep": true
+            },
+            {
+              "id": "side-sign",
+              "label": "棚柱后的无字站牌",
+              "role": "环境",
+              "box": [
+                0.053,
+                0.148,
+                0.15,
+                0.185
+              ],
+              "layer": "background",
+              "keep": false
+            }
+          ],
+          "safe": {
+            "left": 0.06,
+            "right": 0.06,
+            "top": 0.07,
+            "bottom": 0.12
+          },
+          "reserved": [
+            {
+              "id": "wet-ground-air",
+              "label": "下方湿石地留白",
+              "box": [
+                0.3,
+                0.72,
+                0.4,
+                0.13
+              ]
+            }
+          ],
+          "attention": [
+            "umbrella-handoff",
+            "receiver-face",
+            "giver-face"
+          ]
+        },
+        "camera.angle": "跟交接位置等高，从外侧斜看",
+        "framing": {
+          "shot": "中景",
+          "description": "两张脸、两只手与交接处全入画"
+        },
+        "composition": {
+          "arrangement": "对角线",
+          "description": "袖口到伞柄形成斜向力线"
+        }
+      }
+    },
+    {
+      "id": "reaction",
+      "purpose": "先看接伞者的眼神，再从她的目光回到手里的伞。",
+      "changes": {
+        "layout": {
+          "anchors": [
+            {
+              "id": "receiver-face",
+              "label": "接伞者的脸",
+              "role": "人物",
+              "box": [
+                0.25,
+                0.185,
+                0.18,
+                0.245
+              ],
+              "layer": "midground",
+              "subject": "a"
+            },
+            {
+              "id": "giver-face",
+              "label": "递伞者的脸",
+              "role": "人物",
+              "box": [
+                0.6,
+                0.196,
+                0.15,
+                0.22
+              ],
+              "layer": "midground",
+              "subject": "b"
+            },
+            {
+              "id": "umbrella-handoff",
+              "label": "两手与伞柄交接处",
+              "role": "动作焦点",
+              "box": [
+                0.43,
+                0.425,
+                0.125,
+                0.225
+              ],
+              "layer": "midground",
+              "keep": true
+            },
+            {
+              "id": "side-sign",
+              "label": "棚柱后的无字站牌",
+              "role": "环境",
+              "box": [
+                0.053,
+                0.148,
+                0.15,
+                0.185
+              ],
+              "layer": "background",
+              "keep": false
+            }
+          ],
+          "safe": {
+            "left": 0.06,
+            "right": 0.06,
+            "top": 0.07,
+            "bottom": 0.12
+          },
+          "reserved": [
+            {
+              "id": "wet-ground-air",
+              "label": "下方湿石地留白",
+              "box": [
+                0.3,
+                0.72,
+                0.4,
+                0.13
+              ]
+            }
+          ],
+          "attention": [
+            "receiver-face",
+            "umbrella-handoff",
+            "giver-face"
+          ]
+        },
+        "camera.angle": "贴近接伞者一侧略偏正面",
+        "framing": {
+          "shot": "近景",
+          "description": "两人上半身，保留双手和两张脸"
+        },
+        "composition": {
+          "arrangement": "三分构图",
+          "description": "反应占左三分之一，视线落到伞柄"
+        }
+      }
+    }
+  ]
+}
