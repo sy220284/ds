@@ -1761,6 +1761,166 @@
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
       }
+    },
+    {
+      "id": "emotion-beat-anticipation-first",
+      "name": "欣喜期待｜回应前一刻",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "眉梢先抬起一点，唇角有尚未展开的弧度，面颊仍松；笑意停在将要出现的瞬间。",
+        "mouth": "smile",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "欣喜期待"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-anticipation-answer",
+      "name": "欣喜期待｜得到回应",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "眼周外缘和面颊一起轻轻抬起，嘴角向两侧自然展开，笑意柔和而不把眼睛刻意瞪大。",
+        "mouth": "smile",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "欣喜期待"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-surprise-question",
+      "name": "意外追问｜问题刚到唇边",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "眉头内侧稍抬，双唇打开窄缝，下颌轻轻松开，停在刚要问出口的瞬间。",
+        "mouth": "parted",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "意外追问"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-surprise-understand",
+      "name": "意外追问｜听见答案",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "眉梢还保留刚才的上扬，双唇已轻合，面颊放松，惊讶和理解停在同一张脸上。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "意外追问"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-sadness-contained",
+      "name": "低落克制｜收住情绪",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "内眉轻抬而眉尾放松，嘴角略向内收，双唇轻触，面颊不绷紧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "低落克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-sadness-resolve",
+      "name": "低落克制｜重新定住",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "唇线轻抿后稳定下来，下颌不再紧咬，眉间只留一线张力，眼周不刻意挤压。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "低落克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-smile-downcast",
+      "name": "含笑｜低头时的细小笑意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上睑边缘自然放松，双颊略抬，唇角收成小小的弧度；微笑不挤成用力的表情。",
+        "mouth": "smile",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "含笑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
+    },
+    {
+      "id": "emotion-beat-smile-subsiding",
+      "name": "含笑｜笑意尚未完全收回",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧嘴角比另一侧略高，面颊的笑弧渐松，唇线保留细小余韵。",
+        "mouth": "smile",
+        "teeth_visible": false
+      },
+      "description": "单张画面的局部反应；视线目标、头部方向、触发事件和身份继续使用已确定的独立字段。",
+      "tags": [
+        "面部动态",
+        "反应瞬间",
+        "含笑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-emotion-beats-v2"
+      }
     }
   ]
 }
