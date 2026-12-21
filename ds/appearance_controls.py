@@ -5,6 +5,11 @@ import re
 from collections.abc import Mapping
 
 APPEARANCE_AXES = {
+    "face_shape": "脸型与骨相轮廓",
+    "eye_shape": "基础眼型",
+    "brow_shape": "基础眉形",
+    "nose_shape": "基础鼻型",
+    "lip_shape": "基础唇形",
     "iris_color": "虹膜颜色",
     "skin_tone": "肤色深浅与底调",
     "skin_finish": "皮肤微质感",
@@ -13,6 +18,11 @@ APPEARANCE_AXES = {
     "hair_color": "发色",
 }
 APPEARANCE_ALIASES = {
+    "face_shape": ("脸型", "面部轮廓", "骨相"),
+    "eye_shape": ("眼型", "眼睛形状"),
+    "brow_shape": ("眉形", "眉型", "眉毛"),
+    "nose_shape": ("鼻型", "鼻形", "鼻子"),
+    "lip_shape": ("唇形", "唇型", "嘴唇"),
     "iris_color": ("虹膜", "瞳色", "眼睛颜色", "虹膜色"),
     "skin_tone": ("肤色", "肤色底调", "肤色深浅"),
     "skin_finish": ("肤质", "皮肤质感", "皮肤质地", "毛孔", "皮肤粗糙度", "皮肤润度"),
@@ -23,11 +33,14 @@ APPEARANCE_ALIASES = {
 
 _DETAIL_RULE_ID = "atl-24-c3831e358467"
 _SUBJECT_PATH = re.compile(r"(subjects\.([a-z0-9][a-z0-9_-]{0,47})|character)\.([a-z_]+)")
+_FACIAL_STRUCTURE = ("face_shape", "eye_shape", "brow_shape", "nose_shape", "lip_shape")
 _UMBRELLA = {
+    **dict.fromkeys(_FACIAL_STRUCTURE, "appearance"),
     "iris_color": "appearance", "skin_tone": "appearance", "skin_finish": "appearance",
     "skin_detail": "appearance", "hair_style": "hair", "hair_color": "hair",
 }
 _CAST_AXIS = {
+    **dict.fromkeys(_FACIAL_STRUCTURE, ("face",)),
     "iris_color": ("face",),
     "skin_tone": ("face", "body"),
     "skin_detail": ("marks",),
@@ -66,15 +79,22 @@ def appearance_lock_owner(scene: Mapping, path: str) -> str | None:
     fields = scene.get("fields", {})
     if not isinstance(fields, Mapping):
         return None
+    coherence = scene.get("coherence", {})
+    fixed_fields = coherence.get("fixed", {}) if isinstance(coherence, Mapping) else {}
+    def fixed_facial_field(owner: str, knob: str) -> bool:
+        return knob in _FACIAL_STRUCTURE and isinstance(fixed_fields, Mapping) and owner in fixed_fields
+
     if axis in _UMBRELLA:
         umbrella = f"{head}.{_UMBRELLA[axis]}"
-        if fields.get(umbrella, {}).get("locked") is True:
+        if fields.get(umbrella, {}).get("locked") is True or fixed_facial_field(umbrella, axis):
             return umbrella
     else:
         # A broad legacy action must not bypass a narrower, explicit field lock.
         for knob, umbrella in _UMBRELLA.items():
             candidate = f"{head}.{knob}"
-            if umbrella == axis and fields.get(candidate, {}).get("locked") is True:
+            if umbrella == axis and (
+                fields.get(candidate, {}).get("locked") is True or fixed_facial_field(candidate, knob)
+            ):
                 return candidate
     if axis not in _CAST_AXIS:
         return None

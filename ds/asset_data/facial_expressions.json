@@ -1,0 +1,1766 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "emotion-gentle",
+      "name": "温柔",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下睑弧线柔和地贴住虹膜下缘，面颊松开，不把笑容往外推。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-delighted",
+      "name": "欣喜",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双颊一下抬高，带出向外上方展开的嘴角。",
+        "mouth": "smile"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-curious",
+      "name": "好奇",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧内眉先抬半点，另一边保持原位，唇缝微微打开。",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-appreciative",
+      "name": "欣赏",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眼在既定落点从容停留；眉峰微抬后停住。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-playful",
+      "name": "俏皮",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧嘴角向上偏，另一侧几乎不动；对侧眉尾微挑。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-relieved",
+      "name": "安心",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下颌从绷紧回到松弛，双唇自然合拢，保持中间的轻软接触。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-assured",
+      "name": "笃定",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眼稳定汇向已给的落点，唇缘收稳，嘴角维持水平。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-pleasant-surprise",
+      "name": "惊喜",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上眼睑明显抬起，露出更多虹膜；双唇自然分开一小截。",
+        "lids": "open",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-satisfied",
+      "name": "心满意足",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下眼睑微松，双唇收回为很浅的闭唇弧线。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "正向"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-resting-neutral",
+      "name": "自然中性",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "口角在自然水平线上休息，眉间不挤压。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-listening-neutral",
+      "name": "安静倾听",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双唇轻合，内眉略有提振而不皱在一起。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-evaluating-neutral",
+      "name": "审视权衡",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两侧内眉轻靠拢，下唇向上轻贴而不鼓腮。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-focused-neutral",
+      "name": "凝神专注",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眼紧跟已经确定的落点，下眼睑轻托而不是瞪大。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-neutral-wait",
+      "name": "平静等待",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上睑自然垂下一点，下颌不再往上咬紧。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-reserved-warmth",
+      "name": "含蓄好感",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两颊只轻抬一线，唇角尚未明显挑起。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-reserved-doubt",
+      "name": "克制质疑",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧眉峰微高，另一侧眉位不变；上唇短短压平。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-held-disapproval",
+      "name": "不动声色的不赞同",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两唇压合，唇角微向内收，颊面不跟着绷紧。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-suppressed-concern",
+      "name": "压住担心",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "内眉先抬再轻轻向内收，口角不跟着往下垮。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-guarded-sadness",
+      "name": "收着的难过",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下睑轻轻绷起，嘴角只在外端稍往下落。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "克制"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tearful-smile",
+      "name": "泪中带笑",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下睑沿线积起一层泪光，闭合的双唇仍撑出浅浅向上的弧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-suppressed-laugh",
+      "name": "强忍笑",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "嘴角被轻抿住却仍向外拉，双颊已微微鼓起。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-unspoken",
+      "name": "欲言又止",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "唇缝刚张出窄口，下颌往下放松一点便停住。",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-bitter-smile",
+      "name": "苦笑",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧嘴角小幅上挑，另一侧短促下落，弧线不对称。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-surprise-softens",
+      "name": "惊喜转柔",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上睑仍留着一点惊喜时的抬高，唇缝正在回合但尚未闭紧。",
+        "lids": "open",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-backlight-squint",
+      "name": "逆光微眯",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上下睑靠拢把睑裂收窄，瞳孔仍露出；内眉轻聚。",
+        "lids": "half_open"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-thought-drifts",
+      "name": "专注转为走神",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "视线仍朝原来的方向，眼神由紧盯转为松散；上睑轻降。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-deliberate-poker",
+      "name": "刻意扑克脸",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眉停在自然位置，没有追着情绪上抬；双唇轻合成平线。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-laugh-fades",
+      "name": "笑意刚散",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双颊先回落，一侧嘴角还留着一点未消失的弧。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tension-uncoils",
+      "name": "绷紧后放松",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "咬紧的下颌退回休息位，唇缘松开但不必张大嘴。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "特殊瞬间"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-warm",
+      "name": "柔和停留",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "视线从容停在已确定的落点；不是搜寻式扫视。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-assured",
+      "name": "笃定凝住",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "双眼稳定汇向同一既定落点，维持清楚而持久的注视。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-appreciative",
+      "name": "欣赏式留目",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "在已给目标的一处细节停住，注视安静而不催迫。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-curious",
+      "name": "好奇地聚焦",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "双眼向已有目标准确收焦，目光带一点刚捕捉到细节的集中感。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-relaxed",
+      "name": "放松的视轴",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "保留原注视方向，视线的紧迫感减弱，不刻意盯住目标。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-quick-notice",
+      "name": "短暂捕捉",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "保留既定落点，眼神停在刚找到它的一瞬，注意力集中而短促。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-inward-drift",
+      "name": "轻微出神",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "目光仍在原方向，像是短暂停驻却没跟那一点继续较劲，不另换落点。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "gaze-tone-reserved-focus",
+      "name": "收敛的专注",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "两眼稳稳看着已经指定的位置，注意力集中却不逼视。",
+      "tags": [
+        "gaze_expression",
+        "面部动态",
+        "独立眼神"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-natural-open",
+      "name": "自然睁眼",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "上睑只遮住虹膜最上缘，下睑维持自然弧。",
+        "state": "open"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-attentive-lift",
+      "name": "上睑提亮",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "上眼睑略提，使虹膜上缘多露一线，不满圈露眼白。",
+        "state": "open"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-soft-half",
+      "name": "松弛半睁",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "上睑落在虹膜上部，眼睛仍可看清，下睑不挤紧。",
+        "state": "half_open"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-light-squint",
+      "name": "下睑托起的微眯",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "下睑向上托，使上下睑之间只剩窄缝，瞳孔仍露出。",
+        "state": "half_open"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-gentle-closed",
+      "name": "轻闭眼睑",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "上睑放下与下睑相合，接缝自然，不是用力挤眼。",
+        "state": "closed"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-blink-falling",
+      "name": "眨眼下落瞬间",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "双侧上睑正落下来，停在两侧仍留一线虹膜的瞬间。",
+        "state": "blinking"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-uneven-open",
+      "name": "一侧略多睁开",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "人物自身左上睑略高于右侧，两个眼睛都保持睁开。",
+        "state": "open"
+      },
+      "tags": [
+        "eyelids",
+        "面部动态",
+        "独立眼睑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-natural-rest",
+      "name": "眉位自然",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "眉峰维持静息位置，眉间皮肤平整。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-inner-up",
+      "name": "内眉轻抬",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "两侧内眉尖同步往上抬一点，外侧眉尾不跟着抬高。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-inner-in",
+      "name": "内眉轻收",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "两侧内眉向中间靠近一小段，眉尾保持自然。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-left-tail-up",
+      "name": "左眉尾上挑",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "人物自身左眉尾略起，右眉维持原来的高度。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-right-inner-up",
+      "name": "右内眉抬起",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "人物自身右侧内眉尖略高于另一侧，右侧眉尾没有同幅度上抬。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-even-raise",
+      "name": "双眉整体抬高",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "双眉一起向上抬，眉间间距保持原样。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "brow-motion-released",
+      "name": "眉间舒开",
+      "target": "subjects.{subject}.brow_expression",
+      "value": "眉间紧收处放松，左右内眉之间的皮肤平回去。",
+      "tags": [
+        "brow_expression",
+        "面部动态",
+        "独立动态眉"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-resting",
+      "name": "脸颊自然松弛",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "面颊软组织自然回落，不额外绷紧。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-small-lift",
+      "name": "双颊微提",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "两侧上颊只轻轻上提，轮廓变化集中在眼下位置。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-high-lift",
+      "name": "双颊明显上抬",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "双侧上颊向上挤出清楚的弧面，颊缘稍微变圆。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-one-side-lift",
+      "name": "单侧脸颊抬起",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "人物自身左侧上颊抬起，右侧保持静息高度。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-slight-puff",
+      "name": "两颊轻鼓",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "两侧面颊的软组织轻向外鼓起，只出现一点充气的圆度。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "cheek-motion-release",
+      "name": "脸颊回落",
+      "target": "subjects.{subject}.cheek_expression",
+      "value": "上颊已从扬起位置回落，近颧骨的动态弧线渐平。",
+      "tags": [
+        "cheek_expression",
+        "面部动态",
+        "独立面颊"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-level-closed",
+      "name": "闭唇平直",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "上下唇轻合，唇角保持原有水平位置。",
+        "state": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-subtle-closed-smile",
+      "name": "闭唇浅笑",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "唇线闭合，两侧嘴角各抬出一点小弧。",
+        "state": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-one-corner-flat",
+      "name": "单侧抬嘴角",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "双唇保持闭合，人物自身左嘴角微挑，右侧近乎平直。",
+        "state": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-press-light",
+      "name": "微抿双唇",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "唇线压紧一线，唇红略收，嘴角不必上挑。",
+        "state": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-part-small",
+      "name": "唇缝微分",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "上下唇分开形成窄缝，口内保留轻微暗部。",
+        "state": "parted"
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-part-soft-oval",
+      "name": "小幅张口",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "两唇分开成短小的椭圆口隙，嘴角未向两侧拉宽。",
+        "state": "parted"
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-teeth-tiny",
+      "name": "轻露上齿的笑",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "嘴角轻往外上方拉开，可以看见窄窄一线自然上齿。",
+        "state": "smile",
+        "teeth_visible": true
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-teeth-broad",
+      "name": "展开的露齿笑",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "唇角向两侧舒展，上排牙齿形成连贯自然的浅弧。",
+        "state": "smile",
+        "teeth_visible": true
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-corner-down",
+      "name": "闭唇嘴角轻下压",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "双唇并拢，左右嘴角仅在末端微微下压。",
+        "state": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "mouth_expression",
+        "面部动态",
+        "独立口唇与嘴角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-soft-rest",
+      "name": "下颌松放",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "下颌保持休息位置，两侧咬肌不鼓紧。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-slight-drop",
+      "name": "下颌轻落",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "下颌沿自然开合方向往下放一点，下巴不往前顶。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-short-brace",
+      "name": "咬肌短暂绷住",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "两侧咬肌轻绷，下巴与颈部连接保持原有位置。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-release-brace",
+      "name": "下颌卸力",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "咬肌轮廓逐渐松开，下颌从发力位回到自然状态。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-tiny-tuck",
+      "name": "颏端轻收",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "下巴轻向内收一点，不抬头，也不改动下颌原有边线。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "jaw-motion-settled",
+      "name": "下颌稳停",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": "下颌停在自然位置，颏端不晃动，肌肉只留一点支撑张力。",
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-coax-soft-ask",
+      "name": "撒娇｜软软商量",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "眉头向上轻抬成浅弧，双唇只留一条放松的窄缝。",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "撒娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-coax-protest",
+      "name": "撒娇｜佯装有点委屈",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下唇往前轻推一点，唇角仍停在自然高度，不做往下垮的哭相。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "撒娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-coax-smile-under",
+      "name": "撒娇｜带一点讨喜笑意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双颊靠近嘴角的部分轻轻鼓起，双唇轻合，两角向上收出小圆弧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "撒娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-coax-playful-face",
+      "name": "撒娇｜故意摆一秒小表情",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一边下眼睑俏皮地托高一线，另一边保持自然，唇线闭合但不抿紧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "撒娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-shy-attention-recedes",
+      "name": "害羞｜眼神一下松开",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "在原有方向上的注视由实转松，口角短短向内回收。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "害羞"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-shy-holds-lips",
+      "name": "害羞｜抿住嘴不说",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双唇轻抿成窄线，下颌往内轻轻收住。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "害羞"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-shy-one-cheek",
+      "name": "害羞｜笑意只露一边",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "人物自身左侧脸颊轻抬，右侧嘴角仍轻收在原位。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "害羞"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-shy-caught-off-guard",
+      "name": "害羞｜被注意到的半拍",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上睑短暂抬起，唇线已收回平而闭合的形状。",
+        "lids": "open",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "害羞"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tsun-proud-front",
+      "name": "傲娇｜端着一点小得意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧眉峰略挑，唇角刻意压在略低于静息的位置。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "傲娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tsun-cool-soft-eyes",
+      "name": "傲娇｜冷脸但眼神软",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "嘴角刻意拉平；在原有落点的注视松下来，没有逼视感。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "傲娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tsun-jaw-holds-smile",
+      "name": "傲娇｜下颌还端着",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两侧咬肌短短用着力，一侧嘴角却已挑出很小的角。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "傲娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-tsun-smile-escapes",
+      "name": "傲娇｜压住又漏出笑意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双唇抿得稍紧，一侧唇角压平，另一侧仍留着浅小弧线。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "傲娇"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-hesitant-answers",
+      "name": "欲拒还应｜迟疑着回应",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两侧唇角仍略往内收，只有唇线中段已经轻轻分开。",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "欲拒还应",
+        "欲拒还迎"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-hesitant-gaze-returns",
+      "name": "欲拒还应｜目光重新聚住",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "注意力重新聚在已指定的落点，眉间仍有很轻的收紧。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "欲拒还应",
+        "欲拒还迎"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-hesitant-jaw-softens",
+      "name": "欲拒还应｜矜持转软",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下颌卸去刚才的紧张，一侧嘴角稍提，但弧度没有完全展开。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "欲拒还应",
+        "欲拒还迎"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-hesitant-restraint-remains",
+      "name": "欲拒还应｜松眉却抿着唇",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "内眉由收拢回到中性位置，唇线仍维持浅浅的轻抿。",
+        "mouth": "pressed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "欲拒还应",
+        "欲拒还迎"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-ingratiating",
+      "name": "讨好式商量",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两侧眉头微提，嘴角展成礼貌小弧，只露一线自然上齿。",
+        "mouth": "smile",
+        "teeth_visible": true
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "商量"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-shy-praise",
+      "name": "腼腆受夸",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两颊提起来后停在半程，嘴唇轻轻往里卷，唇角还没来得及展开。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "受夸"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-tough-soft",
+      "name": "嘴硬心软",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上唇压成较直的一线，眼下颊肉却轻抬出软弧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "嘴硬心软"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-teasing",
+      "name": "调侃",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "人物自身右眉尾挑一下，另一侧嘴角向外斜拉，弧度短而轻。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "调侃"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-understanding",
+      "name": "会意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眼在既定的落点停稳，人物自身左下睑轻托一下，右侧自然。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "会意"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-indifferent",
+      "name": "故作不在意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "口角大致拉平，下睑一侧却有一点没完全放松的收紧。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "故作不在意"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-bright-joy",
+      "name": "明朗欢乐",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "上颊打开明亮的圆弧，嘴角舒展开来，上排齿沿唇内露出自然弧线。",
+        "mouth": "smile",
+        "teeth_visible": true
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "欢乐"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-playful-victory",
+      "name": "俏皮得意",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "一侧上颊轻提，另一侧眉尾略抬，嘴角不必继续加大笑弧。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "俏皮"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-caught-laughing",
+      "name": "被逗笑的开端",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下颌先放开，唇缝已经打开而两侧嘴角还没完全拉开。",
+        "mouth": "parted"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "被逗笑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-feigned-calm",
+      "name": "故作镇定",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "两侧咬肌微微用力，双眉却停在静息高度，额头保持平展。"
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "故作镇定"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-polite-refusal",
+      "name": "礼貌婉拒",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "下唇轻提使双唇合成小弧，两侧嘴角朝里收一点，脸颊仍松。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "婉拒"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    },
+    {
+      "id": "emotion-social-encouragement",
+      "name": "友善鼓励",
+      "target": "subjects.{subject}.expression",
+      "value": {
+        "description": "双眉一起微抬但眼睑并不撑大，两侧口角形成松弛的闭唇笑弧。",
+        "mouth": "closed",
+        "teeth_visible": false
+      },
+      "tags": [
+        "expression",
+        "面部动态",
+        "互动神态",
+        "鼓励"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      }
+    }
+  ]
+}

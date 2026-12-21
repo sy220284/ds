@@ -8,6 +8,8 @@ from typing import Any
 
 from .blocking_contract import describe_blocking
 from .appearance_controls import APPEARANCE_AXES
+from .body_motion import BODY_MOTION_AXES
+from .facial_controls import FACE_MOTION_AXES
 from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
@@ -317,7 +319,11 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     for identity, parts in people.items():
         emit(f"动作与接触 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
+        for axis, label in BODY_MOTION_AXES.items():
+            emit(f"{label} {identity}", parts.get(axis))
         emit(f"视线 {identity}", parts.get("gaze"), *_blocking_text(scene, identity, "gaze"))
+        for axis, label in FACE_MOTION_AXES.items():
+            emit(f"{label} {identity}", parts.get(axis))
         smile = f"笑容：{parts['smile']}" if "smile" in parts else None
         emit(f"神情 {identity}", parts.get("expression"), smile,
              *_blocking_text(scene, identity, "expression"))

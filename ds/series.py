@@ -662,4 +662,7 @@ def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict |
         from .series_variation import variation_report
         result["variation"] = variation_report(scenes, baseline, variation, pairs)
         result["ok"] = result["variation"]["ok"] and continuity["ok"]
+    from .facial_audit import audit_facial_performance
+    if report := audit_facial_performance(scenes, variation):
+        result["facial_performance"] = report
     return result

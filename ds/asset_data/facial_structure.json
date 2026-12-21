@@ -1,0 +1,845 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "face-shape-oval",
+      "name": "平缓收窄的椭圆脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "纵向略长，颊侧微宽，额侧到下颌平缓收窄",
+        "下颌线走向": "平缓内收",
+        "下巴末端": "窄圆弧"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-round",
+      "name": "圆弧颊缘的短圆脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "整体短圆，面颊饱满，额侧与颏侧以弧线相接",
+        "下颌线走向": "宽弧内收",
+        "下巴末端": "短圆弧"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-soft-square",
+      "name": "颌角圆转的圆方脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "额侧和下颌宽度接近，颊缘较平，下庭轮廓圆方",
+        "下颌线走向": "颌角圆转",
+        "下巴末端": "宽圆弧"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-long-rectangular",
+      "name": "两侧较直的长方脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "整体明显纵长，额宽与颌宽接近，两侧较直",
+        "下颌线走向": "由较直的下颌缘清楚转角",
+        "下巴末端": "较宽平钝端"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-long-oval",
+      "name": "上下圆收的长椭圆脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "整体纵长偏窄，轮廓上下均圆收",
+        "下颌线走向": "轻缓收窄，颌角不外突",
+        "下巴末端": "细长圆端"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-top-wide-tapered",
+      "name": "宽额窄颌的倒三角脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "额侧较宽，沿颧侧到下颌逐段收窄",
+        "下颌线走向": "沿颏部较明显内收",
+        "下巴末端": "窄锥形但尖端圆钝"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-jaw-wide",
+      "name": "额侧收窄的宽颌脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "下颌外缘比额侧宽，颌侧保留横向体积",
+        "下颌线走向": "颌角较外张，转折清楚",
+        "下巴末端": "平缓宽端"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "face-shape-diamond",
+      "name": "颧侧宽、两端窄的菱形脸",
+      "target": "subjects.{subject}.face_shape",
+      "value": {
+        "脸型轮廓": "颧侧最宽，额侧与下颌外缘都明显较窄",
+        "下颌线走向": "颧下收束，颌缘在转角后走短线",
+        "下巴末端": "微尖圆端"
+      },
+      "tags": [
+        "五官结构",
+        "脸型",
+        "face_shape",
+        "static-facial-structure"
+      ],
+      "description": "描述自然状态时的静态外轮廓。五官关键特征、表情张力与头部转角分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-clear-cupid",
+      "name": "清楚双唇峰、下唇略厚",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "双唇峰清楚，中线唇弓有浅凹",
+        "上下唇厚度关系": "上唇略薄、下唇略厚",
+        "唇缘横向宽度": "适中"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-soft-even",
+      "name": "双峰圆低、上下近等厚",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "双峰较低且圆润，中间转折平缓",
+        "上下唇厚度关系": "上下唇近等厚，体积柔和",
+        "唇缘横向宽度": "略宽"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-full-soft-arc",
+      "name": "浅唇弓、上下较饱满",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "中央弓形较浅，上缘从中部向两侧连成柔弧",
+        "上下唇厚度关系": "上下均较饱满，下唇中央略厚",
+        "唇缘横向宽度": "略窄"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-high-peaks",
+      "name": "唇峰较高、上唇中段略厚",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "双峰较高，中央凹口清楚但不尖锐",
+        "上下唇厚度关系": "上唇中段有清楚体积，下唇略薄",
+        "唇缘横向宽度": "偏窄"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-thin-even",
+      "name": "上缘平缓、上下薄唇",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "上缘大体平缓，中央只留轻微起伏",
+        "上下唇厚度关系": "上下唇均偏薄",
+        "唇缘横向宽度": "偏宽"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-centered-peaks",
+      "name": "近中线双峰、中央较饱满",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "双峰靠近中央，向两侧以较长弧线过渡",
+        "上下唇厚度关系": "上唇中央略厚、下唇自然较饱满",
+        "唇缘横向宽度": "略窄"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-minor-asymmetry",
+      "name": "双唇峰轻微高低差",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "左侧唇峰比右侧稍高，中央唇弓仍清楚",
+        "上下唇厚度关系": "两唇整体中等，下唇中央略圆",
+        "唇缘横向宽度": "适中"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "lip-shape-wide-spaced-peaks",
+      "name": "唇峰间距较宽、薄上厚下",
+      "target": "subjects.{subject}.lip_shape",
+      "value": {
+        "上唇轮廓": "唇峰分得较开，上缘在外侧逐渐变平",
+        "上下唇厚度关系": "上唇偏薄、下唇中部饱满且两侧渐薄",
+        "唇缘横向宽度": "偏宽"
+      },
+      "tags": [
+        "五官结构",
+        "唇形",
+        "lip_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的基础唇缘，笑容、开合、露齿、唇色与妆面分别设计。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-low-straight",
+      "name": "低起伏平直眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉头到眉中接近水平，向外保持低起伏",
+        "眉峰位置": "没有明确尖峰",
+        "眉尾形态": "细而直，休止在眉线延长方向"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-low-arch",
+      "name": "圆缓低弧眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "由眉头向外缓缓拱起，形成低圆弧",
+        "眉峰位置": "眉外侧约三分之一处轻起",
+        "眉尾形态": "细束缩短，沿弧线缓收"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-defined-break",
+      "name": "眉峰清楚的转折眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉中后段略上扬，之后出现清楚转折",
+        "眉峰位置": "靠眉外三分之一，转折明确",
+        "眉尾形态": "尖细且略向下回收"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-ascending",
+      "name": "外展缓上扬眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉身斜向外上方，整体是一条缓上扬线",
+        "眉峰位置": "外侧为宽缓高点，不起窄峰",
+        "眉尾形态": "短细，尾端保留向外上的方向"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-descending-tail",
+      "name": "外侧顺势下降眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉头与眉中略高，外侧轮廓顺势降低",
+        "眉峰位置": "高点靠眉中央，向外下行",
+        "眉尾形态": "自然下弯，末端逐渐疏开"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-high-rounded",
+      "name": "圆形高弧眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉线从近端起弯，外部连成较高但平滑的弧",
+        "眉峰位置": "在眉中偏外，弧顶连续",
+        "眉尾形态": "细长，向下柔收为圆钝端"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-late-break",
+      "name": "末端起峰的平眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉身前段水平，临近末端才轻微转折",
+        "眉峰位置": "较靠近眉尾，转折细小",
+        "眉尾形态": "偏短，末端近平并保留少量绒毛"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "brow-shape-two-plane",
+      "name": "眉中后段折线眉",
+      "target": "subjects.{subject}.brow_shape",
+      "value": {
+        "眉线走向": "眉身先沿较低轮廓走，眉中以后以两段小折线外展",
+        "眉峰位置": "在眉中稍外，两段转折保留自然间距",
+        "眉尾形态": "末端缓慢变细，外缘不画成单根硬线"
+      },
+      "tags": [
+        "五官结构",
+        "眉形",
+        "brow_shape",
+        "static-facial-structure"
+      ],
+      "description": "只写放松时的固有眉线，不指定瞬时抬眉、皱眉、眉毛颜色或妆容。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-straight-rounded",
+      "name": "近直鼻背、小圆鼻尖",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "山根至鼻尖前的侧面轮廓接近直线",
+        "鼻尖形态": "小圆端，侧面不明显上抬",
+        "鼻翼轮廓": "自然中等宽度，边缘弧度浅"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-soft-concave",
+      "name": "轻内弧鼻背、鼻尖微扬",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "鼻背中段轻微内弯，鼻尖前转折柔和",
+        "鼻尖形态": "鼻尖轻微上抬，端部圆润",
+        "鼻翼轮廓": "鼻翼收窄，鼻孔外侧有细弧"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-soft-convex",
+      "name": "中段微凸鼻背、鼻尖微向下",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "鼻背中段有连续微凸弧，往鼻尖方向回平",
+        "鼻尖形态": "鼻尖略向下，尖端仍圆钝",
+        "鼻翼轮廓": "鼻翼中等宽，外缘由浅弧逐步收回"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-low-bridge-rounded",
+      "name": "低山根、圆润鼻尖",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "山根较低，鼻背由平缓斜面过渡到鼻尖",
+        "鼻尖形态": "圆钝而有体积，正面过渡柔和",
+        "鼻翼轮廓": "鼻翼较宽，侧面为弧形小面"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-defined-narrow",
+      "name": "鼻背轮廓窄、鼻尖窄圆",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "山根起点清楚，鼻背两道边界较窄而挺直",
+        "鼻尖形态": "鼻尖轮廓窄，最前点弧形",
+        "鼻翼轮廓": "鼻翼外缘较直，底部弯回"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-broad-blunt",
+      "name": "宽鼻背与平钝圆鼻尖",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "鼻背较宽，中央线平缓，两侧不形成尖折",
+        "鼻尖形态": "鼻尖前端平钝，圆角饱满",
+        "鼻翼轮廓": "鼻翼外展，与面颊转接圆缓"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-short-tapered",
+      "name": "鼻背偏短、鼻尖细圆",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "鼻背纵向较短，进入鼻尖的过渡坡度变化明显",
+        "鼻尖形态": "端部略尖但保留小圆角",
+        "鼻翼轮廓": "鼻翼靠近鼻尖且不外张"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "nose-shape-long-horizontal",
+      "name": "长鼻背、鼻尖前伸",
+      "target": "subjects.{subject}.nose_shape",
+      "value": {
+        "鼻背线条": "鼻背纵向较长，上段平直，中下段轻缓转向",
+        "鼻尖形态": "鼻尖方向近水平，最前点向前伸出",
+        "鼻翼轮廓": "鼻翼与鼻尖相距稍长，边缘平稳收合"
+      },
+      "tags": [
+        "五官结构",
+        "鼻型",
+        "nose_shape",
+        "static-facial-structure"
+      ],
+      "description": "采用可观察的线形与比例，不由鼻形推断种族、年龄、性别或气质。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-balanced-almond",
+      "name": "眼角渐窄的椭圆眼",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "内外眼角渐窄，眼裂中段呈低椭圆",
+        "内外眼角相对走势": "两端高度接近",
+        "眼睑褶线结构": "上睑细褶浅而连续"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-elongated-fine-fold",
+      "name": "横长眼裂、窄上睑褶",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "沿横向较长，上下眼缘起伏都浅",
+        "内外眼角相对走势": "外眼角比内眼角略高",
+        "眼睑褶线结构": "上睑近睫毛根处有窄褶，外段稍可见"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-rounded-oval",
+      "name": "上缘圆弧的圆椭圆眼",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "眼裂高宽接近圆椭圆，上缘中段弧度较足",
+        "内外眼角相对走势": "外眼角比内眼角略低",
+        "眼睑褶线结构": "上睑褶线略宽、沿自然弧线延展"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-outer-wide",
+      "name": "外半段稍宽的眼裂",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "外侧半段比内侧稍宽，眼裂在靠外侧形成主弧",
+        "内外眼角相对走势": "外眼角比内眼角明显高",
+        "眼睑褶线结构": "上睑无明显连续褶线，外端可见少量转折"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-inner-wide",
+      "name": "内半段较宽的眼裂",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "内侧到中段较宽，靠外眼角处逐渐收细",
+        "内外眼角相对走势": "外眼角比内眼角明显低",
+        "眼睑褶线结构": "上睑褶线主在中外段，内侧不明显"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-inner-closed-edge",
+      "name": "内眼角收束的平弧眼",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "中外段平缓，内眼角附近的轮廓收束较明显",
+        "内外眼角相对走势": "两端高度接近",
+        "眼睑褶线结构": "上睑褶线不强调，靠内侧有一段浅折"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-arched-top",
+      "name": "上弧下直的眼裂",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "上缘较弧、下缘较直，上弧高点略偏内侧",
+        "内外眼角相对走势": "外眼角比内眼角略高",
+        "眼睑褶线结构": "上睑可见清晰的细褶，眼角处渐淡"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    },
+    {
+      "id": "eye-shape-curved-lower",
+      "name": "上平下弧的眼裂",
+      "target": "subjects.{subject}.eye_shape",
+      "value": {
+        "眼裂基础轮廓": "上缘中段较平，下缘在外半段形成舒缓弧线",
+        "内外眼角相对走势": "两端高度接近",
+        "眼睑褶线结构": "上睑褶线低且短，外段逐渐并入轮廓"
+      },
+      "tags": [
+        "五官结构",
+        "基础眼型",
+        "eye_shape",
+        "static-facial-structure"
+      ],
+      "description": "这里是自然睁眼时的固有结构，视线、瞬时眼睑张力、虹膜色和高光分别控制。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-structure-v1"
+      }
+    }
+  ]
+}

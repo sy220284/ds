@@ -11,7 +11,7 @@ import operator
 import re
 from typing import Any
 
-from .appearance_controls import disabled_marks_instruction
+from .appearance_controls import APPEARANCE_AXES, disabled_marks_instruction
 
 __all__ = ["MethodError", "load_methods", "method_schema", "render_method", "merge_sparse_appearance"]
 
@@ -249,7 +249,7 @@ def _validate_record(record: Any) -> str:
     if "gaze" in record:
         _check_gaze(record["gaze"], record["target"], params, identity)
     if "parameter_policy" in record:
-        allowed = {"iris_color", "skin_finish", "skin_tone", "hair_style", "hair_color"}
+        allowed = APPEARANCE_AXES.keys() - {"skin_detail"}
         if (record["parameter_policy"] != "explicit"
                 or record["target"] not in {"subjects.{subject}." + axis for axis in allowed}
                 or record.get("constraints") or record.get("writes") or "gaze" in record):

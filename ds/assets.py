@@ -11,13 +11,15 @@ from string import Formatter
 from typing import Any
 
 from .appearance_controls import APPEARANCE_ALIASES, appearance_lock_owner
+from .facial_controls import FACE_MOTION_ALIASES
+from .body_motion import BODY_MOTION_ALIASES
 from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
 from .relations import explicit_gaze_target, gaze_target_key
 
 __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
            "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
 
-_FILES = ("portraits.json", "portrait_presets.json")
+_FILES = ("portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -45,7 +47,7 @@ _ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情"
             "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
             "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
             "脸型": "appearance", "脸部": "appearance",
-            **{alias: axis for axis, aliases in APPEARANCE_ALIASES.items() for alias in aliases}}
+            **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES}.items() for alias in aliases}}
 
 
 class AssetError(ValueError):

@@ -9,6 +9,8 @@ from collections.abc import Iterator
 from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES
+from .body_motion import BODY_MOTION_AXES
+from .facial_controls import FACE_MOTION_AXES, face_prompt_parts, face_value_problem
 
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
 
@@ -28,14 +30,16 @@ _SUBJECT_ATTRS = {
     "hair": "发型",
     "clothing": "服装",
     "pose": "姿态与重心",
+    **BODY_MOTION_AXES,
     "action": "动作",
     "expression": "神态",
+    **FACE_MOTION_AXES,
     "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -113,6 +117,8 @@ _PROSE_KEYS = {
 }
 _SUBJECT_PROMPT_LABELS = {
     **APPEARANCE_AXES,
+    **FACE_MOTION_AXES,
+    **BODY_MOTION_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
     "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
 }
@@ -185,6 +191,7 @@ def scene_schema() -> dict[str, Any]:
                 attr for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items() if allow_na
             ],
             "multiple_subjects": "interaction or an interaction entry for each subject",
+            "expression_alternative": "If general expression is absent, any active authored facial motion axis can stand in for it.",
         },
         "subject_path_pattern": rf"^{_SUBJECT_RE.pattern}$",
         "single_subject_alias_pattern": rf"^{_ALIAS_RE.pattern}$",
@@ -199,6 +206,9 @@ def scene_schema() -> dict[str, Any]:
             "camera.orientation": "{yaw_deg?,pitch_deg?,roll_deg?}; camera orientation, not subject gaze",
             "camera.circle_of_confusion_mm": "positive optional criterion in mm",
             "light": "legacy visible description, or typed rig with lights and optional reference_light",
+            "subjects.*.eyelids": "visible prose or {state?: open|half_open|closed|blinking, description?: text}",
+            "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|smile, teeth_visible?: bool, description?: text}",
+            "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
         "layout": {
@@ -346,6 +356,10 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         if not _meaningful(value):
             issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
             return None
+        subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
+        if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
+            issues.append(_issue("FACE_INVALID_VALUE", path, problem))
+            return None
         if path in ("camera.lens_mm", "camera.aperture"):
             if type(value) not in (int, float) or value <= 0:
                 issues.append(_issue("INVALID_VALUE", path, "焦距、光圈数值须为正数。"))
@@ -450,6 +464,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
         prefixes.append("character.")
     for prefix in prefixes:
         for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
+            if attr == "expression" and prefix + attr not in fields and any(
+                _active(fields.get(prefix + axis)) for axis in FACE_MOTION_AXES
+            ):
+                continue  # An authored facial channel can replace a redundant general description.
             required[prefix + attr] = allow_na
     if len(members) > 1:
         common = fields.get("interaction")
@@ -562,6 +580,9 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 from .action_stages import validate_action_stages
 
                 issues.extend(validate_action_stages(checked_scene))
+            from .face_guards import validate_face_guards
+
+            issues.extend(validate_face_guards(fields, production))
             if delivery:
                 if "production" in checked_scene:
                     from .production import references_for_delivery
@@ -770,6 +791,11 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             text = _join_clauses(parts + ([cue] if cue else []))
             if not text:
                 return  # This exact phase is already projected by the active action row.
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and (
+            facial := face_prompt_parts(path.rsplit(".", 1)[1], value, item.get("source", ""))
+        ) is not None:
+            phrases, other = facial
+            text = _join_clauses(phrases + ([_format_value(other)] if other else []))
         elif path == "layout":
             from .layout import format_layout
 

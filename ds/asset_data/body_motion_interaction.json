@@ -1,0 +1,724 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "body-interact-handoff-hover",
+      "name": "递接｜接方还未碰到",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}左手稳住{prop_label}，{partner_label}右手朝可握处伸出，指腹和物件边缘之间仍有一线间隔。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "递接"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "hold",
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{partner}.phase": "reach",
+          "production.blocking.actors.{partner}.hands": {}
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-handoff-contact",
+      "name": "递接｜右手指腹刚碰到",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}左手仍握住{prop_label}，{partner_label}右手指腹刚搭上另一处可握边缘；递方手掌仍扣着握位，两个接触点各自清楚。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "接触确认"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "hold",
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{partner}.phase": "contact",
+          "production.blocking.actors.{partner}.hands.right": "object:{prop}"
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-handoff-release",
+      "name": "递接｜递方正在缓慢松手",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{partner_label}右手已经稳住{prop_label}；{subject_label}左拇指离开握位，仍有指尖轻搭边缘，左手尚未完全离物。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "松手"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "release",
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{partner}.phase": "hold",
+          "production.blocking.actors.{partner}.hands.right": "object:{prop}",
+          "production.timeline.props.{prop}.holder": "{partner}"
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-handoff-clear",
+      "name": "递接｜移交后接点分离",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{partner_label}右手持稳{prop_label}，{subject_label}的左手已离开，回到自身一侧；物件旁能看清两者间的空隙。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "接触之后"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "recover",
+          "production.blocking.actors.{subject}.hands": {},
+          "production.blocking.actors.{partner}.phase": "hold",
+          "production.blocking.actors.{partner}.hands.right": "object:{prop}",
+          "production.timeline.props.{prop}.holder": "{partner}"
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-offer-on-surface",
+      "name": "放下递取｜物件仍在台面上",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{prop_label}的底面贴住{support_label}。{subject_label}左手停在物件近边，{partner_label}右手离外边还有一小段，不把物件画成两人抬着。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "递接"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop",
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{partner}.phase": "reach",
+          "production.blocking.actors.{partner}.hands": {},
+          "production.timeline.props.{prop}.holder": null
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-steady-near-edges",
+      "name": "协作｜按住同一物件的不同边",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{prop_label}底部在{support_label}上；{subject_label}左手按着近边，{partner_label}右手指腹贴住远边，两手各在一处，不叠到一起。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "接触确认"
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop",
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.blocking.actors.{partner}.hands.right": "object:{prop}",
+          "production.timeline.props.{prop}.holder": null
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-wait-sideways",
+      "name": "等待｜同向但一前一后",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}先停在自己的落脚位置，{partner_label}稍前半步站住；两人肩线错开，各自有站稳的间距。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "等待"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-greet-lowered-elbow",
+      "name": "招呼｜抬前臂而不跨过对方",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}的近侧肘还靠在身体旁，前臂抬起做一个低幅招呼；{partner_label}上身在原地转来一点，两人不碰。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "招呼"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-reply-small-palm",
+      "name": "回应｜掌心微转代替重复手势",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}刚转过近侧肩，{partner_label}把身旁掌心轻转向对方作为短回应，两人的手势幅度和高度不一样。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "回应"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-step-side-offset",
+      "name": "并肩｜前脚落地错一步",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}的前脚刚落到地面，{partner_label}还在半步后；两条行进线并列但肩位不同步，脚步互不占道。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "并肩错步"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-offer-forearm-gap",
+      "name": "扶递｜前臂已递出但还没借力",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{partner_label}把前臂送到{subject_label}近侧可及处；{subject_label}的手还没落上去，手掌和前臂间有清楚间隔，双方仍各自站稳。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "扶递借力"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "reach",
+          "production.blocking.actors.{subject}.hands": {}
+        }
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-accept-forearm-balance",
+      "name": "借力｜已有一侧支撑",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}朝已登记的支撑侧轻靠，由{partner_label}供给稳定的接触点；另一侧身体仍保有自己的支撑线。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "扶递借力"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2,
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "subject:{partner}"
+        }
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-close-stop-room",
+      "name": "亲近｜近一步却停在接触前",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}站在离{partner_label}半步的近处，两人的近侧肩向彼此微转；仍留一段空隙，没有碰肩或手。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "亲近与分寸"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-give-back-space",
+      "name": "退让｜退半步为对方让空间",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}的后脚已落地，近侧肩向侧后方让开；{partner_label}保持原地，身体之间的空隙重新打开。"
+      },
+      "tags": [
+        "肢体动作",
+        "双人互动",
+        "互动动作",
+        "保留空间"
+      ],
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-prop-reach-open-gap",
+      "name": "摸索物件｜手边尚有空隙",
+      "target": "subjects.{subject}.action",
+      "value": {
+        "description": "{subject_label}张开的手指停在{prop_label}边缘前，拇指和指腹都尚未碰到物件。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "接触之前"
+      ],
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "reach",
+          "production.blocking.actors.{subject}.hands": {}
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-prop-lift-one-edge",
+      "name": "抬物件一角｜远侧仍贴面",
+      "target": "subjects.{subject}.action",
+      "value": {
+        "description": "{subject_label}的左手捏起{prop_label}可握的一角；只抬起近侧，较远的一边仍贴着{support_label}。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "道具与支撑"
+      ],
+      "bindings": {
+        "prop": "prop",
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.hands.left": "object:{prop}",
+          "production.timeline.props.{prop}.holder": null
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-prop-slide-with-base",
+      "name": "平移物件｜底部不离台面",
+      "target": "subjects.{subject}.action",
+      "value": {
+        "description": "{subject_label}的右掌贴在{prop_label}一侧平推，物件底部仍贴着{support_label}，不抬起或掀翻。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "道具与支撑"
+      ],
+      "bindings": {
+        "prop": "prop",
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.timeline.props.{prop}.holder": null
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-prop-release-on-surface",
+      "name": "放稳物件｜握指已张开",
+      "target": "subjects.{subject}.action",
+      "value": {
+        "description": "{prop_label}已经坐稳在{support_label}上，{subject_label}的右手握指松开，指腹仍轻贴侧缘，物件不悬在手下。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "松手"
+      ],
+      "bindings": {
+        "prop": "prop",
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "release",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}",
+          "production.timeline.props.{prop}.holder": null
+        },
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-support-forearm-rest",
+      "name": "倚靠｜前臂轻放而非悬空",
+      "target": "subjects.{subject}.interaction",
+      "value": {
+        "description": "{subject_label}把前臂轻放在{support_label}的可接触边缘，上半身保持自己的直立线，不把整个人压向这个接点。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "环境接触"
+      ],
+      "bindings": {
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "明确绑定当前镜头的人和对象。只补本镜的互动关系，不指定表情或相机。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-support-palm-brace",
+      "name": "扶稳｜掌根承担已标记重量",
+      "target": "subjects.{subject}.interaction",
+      "value": {
+        "description": "{subject_label}的右掌掌根贴实{support_label}，手臂与已登记的承重侧连成稳定的支撑线。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "环境承重"
+      ],
+      "bindings": {
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{support}",
+          "production.blocking.actors.{subject}.hands.right": "object:{support}"
+        }
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-support-seat-edge",
+      "name": "坐靠｜坐面确有支撑",
+      "target": "subjects.{subject}.interaction",
+      "value": {
+        "description": "{subject_label}的坐骨落实在{support_label}边缘，大腿后侧与坐面有真实接触；躯干不悬在坐面前方。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "环境承重"
+      ],
+      "bindings": {
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{support}"
+        }
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    },
+    {
+      "id": "body-interact-support-near-separate",
+      "name": "扶靠前｜手掌停在支撑边缘外",
+      "target": "subjects.{subject}.interaction",
+      "value": {
+        "description": "{subject_label}的手掌朝{support_label}靠近，掌根尚未贴实；重量仍留在原有支撑，不把近处物件当成已承重的接触面。"
+      },
+      "tags": [
+        "肢体动作",
+        "人和环境",
+        "互动动作",
+        "接触之前"
+      ],
+      "bindings": {
+        "support": "support"
+      },
+      "requirements": {
+        "min_actors": 1,
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "reach",
+          "production.blocking.actors.{subject}.hands": {}
+        }
+      },
+      "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-interaction-v1"
+      }
+    }
+  ]
+}

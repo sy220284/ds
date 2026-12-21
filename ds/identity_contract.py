@@ -346,7 +346,7 @@ def _compare_appearance_claims(
     after_heads = _subject_keys(shot)
     before_fields = _obj(baseline.get("fields"))
     after_fields = _obj(shot.get("fields"))
-    scoped = {"fields": {}} if cast_policy else {"fields": before_fields}
+    scoped = {"fields": {}} if cast_policy else {"fields": before_fields, "coherence": baseline.get("coherence")}
     if cast_policy:
         scoped["production"] = _obj(baseline.get("production"))
     axes = tuple(APPEARANCE_AXES) if cast_policy else ("appearance", "hair", *APPEARANCE_AXES)
