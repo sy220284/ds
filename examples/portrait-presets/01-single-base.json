@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "profile": "portrait",
+  "goal": "留下一张自然日常的单人自拍",
+  "fields": {
+    "scene": {
+      "value": "开敞步道一侧，较远处只有树影和铺地线条",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "主要人物在画面中央略偏左，身后留一处可辨的空间层次",
+      "status": "specified"
+    },
+    "framing": {
+      "value": null,
+      "status": "unknown"
+    },
+    "aspect_ratio": {
+      "value": "4:5",
+      "status": "specified",
+      "locked": true
+    },
+    "palette": {
+      "value": "低饱和灰蓝与中性青绿",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然生活摄影",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "不过分处理皮肤，人物动作清楚",
+      "status": "specified"
+    },
+    "light": {
+      "value": "天空漫射光从右前方照亮脸部，地面带来轻微补光",
+      "status": "specified",
+      "locked": true
+    },
+    "material": {
+      "value": null,
+      "status": "not_applicable"
+    },
+    "texture": {
+      "value": null,
+      "status": "not_applicable"
+    },
+    "camera.angle": {
+      "value": null,
+      "status": "unknown"
+    },
+    "camera.lens_mm": {
+      "value": null,
+      "status": "not_applicable"
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年人物，额前一枚浅痣，脸线偏长",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "偏分深棕发，耳后收起",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.clothing": {
+      "value": "宽松浅蓝棉衫",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.pose": {
+      "value": "上身放松，没有刻意挺胸",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "眼睑放松，嘴角略动",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": "目光自然落在画面中心附近",
+      "status": "specified"
+    }
+  }
+}

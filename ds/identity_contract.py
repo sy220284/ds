@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, NamedTuple
+
+from .appearance_controls import APPEARANCE_AXES, appearance_lock_owner, disabled_marks_instruction
 
 __all__ = ["audit_identity", "describe_identity", "validate_identity"]
 
@@ -294,6 +296,83 @@ def _revision_key(value: Any) -> str:
     return _norm(value) if _text(value) else str(value) if _revision(value) else ""
 
 
+class _AppearanceCheck(NamedTuple):
+    path: str
+    owner: str
+    change: str | None
+
+
+_NO_CLAIM = object()
+_MARKS_OFF = disabled_marks_instruction("atl-24-c3831e358467", {"pattern": "无"})
+
+
+def _appearance_key(value: Any) -> Any:
+    """Canonical authored equality, not a semantic or visual similarity test."""
+    if type(value) is str:
+        return ("text", _norm(value))
+    if type(value) is bool:
+        return ("boolean", value)
+    if type(value) in (int, float):
+        return ("number", value)
+    if type(value) is list:
+        return ("array", tuple(_appearance_key(item) for item in value))
+    if type(value) is dict:
+        return ("object", tuple((key, _appearance_key(value[key])) for key in sorted(k for k in value if _text(k))))
+    return ("null", value)
+
+
+def _appearance_claim(fields: dict, path: str, axis: str) -> Any:
+    entry = _obj(fields.get(path))
+    value = entry.get("value")
+    if entry.get("status") not in _ACTIVE or value is None:
+        return _NO_CLAIM
+    if axis == "skin_detail" and type(value) is str and _norm(value) == _MARKS_OFF:
+        # The exact built-in no-add instruction declares no new visual identity.
+        # Arbitrary prose such as "无雀斑" is not assumed to preserve a mark.
+        return _NO_CLAIM
+    return _appearance_key(value)
+
+
+def _compare_appearance_claims(
+    baseline: dict, shot: dict, *, cast_policy: bool = False, subject: str | None = None,
+) -> list[_AppearanceCheck]:
+    """Apply the same explicit lock ownership used by method/revise to a shot.
+
+    Field locks and cast policy are audited independently by their existing
+    report channels. A crop or absent observation cannot relax an authorship
+    lock, and no identity value is derived from framing prose.
+    """
+    before_heads = _subject_keys(baseline)
+    after_heads = _subject_keys(shot)
+    before_fields = _obj(baseline.get("fields"))
+    after_fields = _obj(shot.get("fields"))
+    scoped = {"fields": {}} if cast_policy else {"fields": before_fields}
+    if cast_policy:
+        scoped["production"] = _obj(baseline.get("production"))
+    axes = tuple(APPEARANCE_AXES) if cast_policy else ("appearance", "hair", *APPEARANCE_AXES)
+    checks = []
+    for actor, before_head in sorted(before_heads.items()):
+        if subject is not None and actor != subject:
+            continue
+        after_head = after_heads.get(actor, before_head)
+        for axis in axes:
+            before, after = f"{before_head}.{axis}", f"{after_head}.{axis}"
+            owner = appearance_lock_owner(scoped, before)
+            if owner is None:
+                continue
+            left = _appearance_claim(before_fields, before, axis)
+            right = _appearance_claim(after_fields, after, axis)
+            if left is _NO_CLAIM and right is _NO_CLAIM:
+                continue
+            change = (
+                "added" if left is _NO_CLAIM else
+                "missing" if right is _NO_CLAIM else
+                "changed" if left != right else None
+            )
+            checks.append(_AppearanceCheck(after, owner, change))
+    return checks
+
+
 def _audit_subject_fields(
     baseline: dict, shot: dict, subject: str, fixed: set[str], prefix: str,
 ) -> list[dict[str, str]]:
@@ -401,6 +480,14 @@ def audit_identity(baseline: Any, scenes: Any) -> list[dict[str, str]]:
                 elif approved is not None and key not in approved:
                     issues.append(_issue("IDENTITY_CHANGE_NOT_APPROVED", f"{right}.{key}", "此身份维度不在基准批准的变化范围内。", f"{left}.{key}"))
             issues.extend(_audit_subject_fields(_obj(baseline), _obj(shot), subject, fixed, prefix))
+            for check in _compare_appearance_claims(_obj(baseline), _obj(shot), cast_policy=True, subject=subject):
+                if check.change:
+                    label = {"added": "新增", "changed": "改动", "missing": "漏写"}[check.change]
+                    issues.append(_issue(
+                        "IDENTITY_APPEARANCE_AXIS_DRIFT", f"{prefix}.fields.{check.path}",
+                        f"受基准身份约束的外貌细分在此镜头被{label}。",
+                        f"baseline.{check.owner}",
+                    ))
             bindings = _fixed_bindings(_obj(baseline), subject, fixed)
             if bindings and bindings != _fixed_bindings(_obj(shot), subject, fixed):
                 issues.append(_issue(

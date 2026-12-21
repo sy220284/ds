@@ -1,0 +1,2028 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "face-soft-oval",
+      "name": "颌线圆收的椭圆脸",
+      "target": "subjects.{subject}.appearance",
+      "value": "脸部最宽处落在颊上，额侧到颌角平缓收窄，下巴为圆弧。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "椭圆轮廓",
+        "颌线"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-broad-jaw",
+      "name": "宽下颌平转角",
+      "target": "subjects.{subject}.appearance",
+      "value": "两侧下颌线下收不多，转角清楚，颏端稍平，颊缘不突出。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "宽下颌",
+        "平转角"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-short-round",
+      "name": "短圆形脸缘",
+      "target": "subjects.{subject}.appearance",
+      "value": "双颊外缘较饱满，下庭短，下巴不成尖点。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "圆脸",
+        "短下庭"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-defined-cheeks",
+      "name": "宽颧窄额窄颌",
+      "target": "subjects.{subject}.appearance",
+      "value": "颧侧比额侧略宽，颞侧和下颌较窄，保留颧下的柔过渡。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "颧骨",
+        "菱形轮廓"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-straight-bridge",
+      "name": "鼻梁直而鼻尖圆",
+      "target": "subjects.{subject}.appearance",
+      "value": "鼻根转折浅，鼻梁在侧面接近直线，鼻尖弧形，下缘不明显上挑。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "鼻梁",
+        "侧颜"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-shallow-crease",
+      "name": "浅上睑折与平眉",
+      "target": "subjects.{subject}.appearance",
+      "value": "平缓眉弧止于外眼角稍远处，上睑折线浅，睫毛根在外侧仍能辨出。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "眉形",
+        "眼部几何"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "face-low-cheek-rise",
+      "name": "颊侧柔起与短颏",
+      "target": "subjects.{subject}.appearance",
+      "value": "颊前轮廓柔起，颧下没有尖折；颏部短而微向前，闭口时下巴不抿紧。",
+      "tags": [
+        "appearance",
+        "脸部",
+        "脸部轮廓",
+        "颏部"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "iris-smoky-green",
+      "name": "灰绿虹膜",
+      "target": "subjects.{subject}.iris_color",
+      "value": "虹膜为低饱和苔灰绿，外缘一圈稍深，但瞳孔仍为深色。",
+      "tags": [
+        "iris_color",
+        "虹膜",
+        "灰绿",
+        "外环"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "iris-amber-brown",
+      "name": "琥珀棕虹膜",
+      "target": "subjects.{subject}.iris_color",
+      "value": "虹膜主体棕色，内圈稍偏琥珀，纹理向外细散，不把眼白染黄。",
+      "tags": [
+        "iris_color",
+        "虹膜",
+        "琥珀棕",
+        "内环"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "iris-deep-brown",
+      "name": "深棕虹膜",
+      "target": "subjects.{subject}.iris_color",
+      "value": "虹膜是自然深棕，在靠受光侧保留细棕纹，不画成纯黑色面。",
+      "tags": [
+        "iris_color",
+        "虹膜",
+        "深棕",
+        "微纹理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "iris-slate-blue",
+      "name": "低饱和蓝灰虹膜",
+      "target": "subjects.{subject}.iris_color",
+      "value": "虹膜呈蓝板岩灰，从瞳孔外缘到虹膜边逐渐变深，眼白保持原色。",
+      "tags": [
+        "iris_color",
+        "虹膜",
+        "蓝灰",
+        "渐层"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "tone-light-neutral",
+      "name": "浅明度中性底调",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "脸、颈与手的皮肤基色偏浅，底调中性，保留各处自然深浅差。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "浅肤色",
+        "中性"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "tone-light-warm",
+      "name": "浅明度暖桃底调",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "皮肤基色较浅，底调有轻微暖桃，受光与阴影不做一致漂白。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "浅肤色",
+        "暖桃"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "tone-medium-golden",
+      "name": "中明度金棕底调",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "皮肤基色为中等明度的金棕，面部和颈部保持同一底调。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "中等肤色",
+        "金棕"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "tone-medium-olive",
+      "name": "中明度橄榄底调",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "皮肤基色中等明度，底调中性略偏橄榄，不用偏绿环境光覆盖原基色。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "中等肤色",
+        "橄榄"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "tone-deep-neutral",
+      "name": "深明度中性棕底调",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "皮肤基色为较深的中性棕，受光面有层次，阴影不压成无细节的黑色块。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "深肤色",
+        "自然层次"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "finish-satin-grain",
+      "name": "哑润皮肤及局部微纹",
+      "target": "subjects.{subject}.skin_finish",
+      "value": "皮肤大面为低光泽，鼻翼和颊近处保留细微毛孔，高光不过度锐利。",
+      "tags": [
+        "skin_finish",
+        "肤质",
+        "低光泽",
+        "毛孔"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "finish-dry-matte",
+      "name": "偏干哑光肤质",
+      "target": "subjects.{subject}.skin_finish",
+      "value": "额头和颊缘没有成片反光，鼻侧与唇周保有细小皮肤起伏。",
+      "tags": [
+        "skin_finish",
+        "肤质",
+        "哑光",
+        "干爽"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "finish-tiny-moisture",
+      "name": "轻湿的局部肤质",
+      "target": "subjects.{subject}.skin_finish",
+      "value": "只有额缘与鼻梁两三处小而弱的湿点，其他区域不做油亮处理。",
+      "tags": [
+        "skin_finish",
+        "肤质",
+        "局部反光",
+        "润度"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "finish-natural-creasing",
+      "name": "眼缘细动态纹",
+      "target": "subjects.{subject}.skin_finish",
+      "value": "眼角动作形成两道淡短纹，鼻翼与下颏仍保留原有细小质地。",
+      "tags": [
+        "skin_finish",
+        "肤质",
+        "动态纹",
+        "不磨皮"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "marks-tiny-bridge-freckles",
+      "name": "明确选用：鼻梁细雀斑",
+      "target": "subjects.{subject}.skin_detail",
+      "value": "仅在鼻梁上段与两侧近颊补少量浅色细雀斑，点径不等，不扩到额头或脸颊外缘。",
+      "tags": [
+        "skin_detail",
+        "局部标记",
+        "雀斑",
+        "局部",
+        "opt-in"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "marks-actor-right-cheek-spot",
+      "name": "人物自身右颊的浅小痣",
+      "target": "subjects.{subject}.skin_detail",
+      "value": "在人物自身右边脸颊外缘留一枚浅小痣，不左右复制；若为镜像画面仍以人物解剖侧为准。",
+      "tags": [
+        "skin_detail",
+        "局部标记",
+        "小痣",
+        "人物自身右",
+        "opt-in"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "marks-actor-left-brow-trace",
+      "name": "人物自身左眉外缘浅旧痕",
+      "target": "subjects.{subject}.skin_detail",
+      "value": "人物自身左眉外三分位置留一小段很浅的旧痕，仅眉毛局部稀疏，不呈红色伤口。",
+      "tags": [
+        "skin_detail",
+        "局部标记",
+        "浅痕",
+        "人物自身左",
+        "opt-in"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "marks-one-cheek-dimple",
+      "name": "微笑时出现一侧颊窝",
+      "target": "subjects.{subject}.skin_detail",
+      "value": "只有两侧嘴角确实上扬时，在人物自身左颊出现一个轻浅颊窝；静止平唇时不刻出深坑。",
+      "tags": [
+        "skin_detail",
+        "局部标记",
+        "颊窝",
+        "动态标记",
+        "opt-in"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-detail-temple-fine-strands",
+      "name": "鬓侧少量细发丝",
+      "target": "subjects.{subject}.hair",
+      "value": "发际在鬓侧松出少量短丝，细丝从发根自然过渡，不穿过眼睛。",
+      "tags": [
+        "hair",
+        "发丝",
+        "鬓发",
+        "局部"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-detail-root-whorl",
+      "name": "发顶自然发旋",
+      "target": "subjects.{subject}.hair",
+      "value": "头顶发根沿一个小发旋分开，外轮廓仅有一点起伏，不改变整套发型。",
+      "tags": [
+        "hair",
+        "发丝",
+        "发旋",
+        "发根"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-long-center-straight",
+      "name": "长直发中分",
+      "target": "subjects.{subject}.hair_style",
+      "value": "发长至腰部，中分无刘海，两侧主要发束直下、发末稍收。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "长发",
+        "中分"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-low-braided-knot",
+      "name": "低位编束发髻",
+      "target": "subjects.{subject}.hair_style",
+      "value": "从两侧纵向收发，编束绕在后颈上方的低发髻，不占住耳廓。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "长发",
+        "低发髻"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-soft-high-ponytail",
+      "name": "高束长马尾",
+      "target": "subjects.{subject}.hair_style",
+      "value": "发束固定在后脑上部，长马尾后垂，顶发不贴成整体硬壳。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "长发",
+        "高马尾"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-long-loose-waves",
+      "name": "侧分大波长发",
+      "target": "subjects.{subject}.hair_style",
+      "value": "发缝靠一侧，耳下出现两至三段宽缓波形，过肩发尾向外散开。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "长发",
+        "波浪"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-collarbone-curved",
+      "name": "锁骨长度外弯",
+      "target": "subjects.{subject}.hair_style",
+      "value": "自然落至锁骨，外层发末转向外侧，头顶部厚度不过度抬高。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "中长发",
+        "发尾弯"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-style-curtain-fringe",
+      "name": "帘式刘海与长发",
+      "target": "subjects.{subject}.hair_style",
+      "value": "窄分缝附近稍短，两束刘海沿眉尾外侧转开，长发轮廓不遮整张脸。",
+      "tags": [
+        "hair_style",
+        "发型",
+        "刘海",
+        "长发"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-color-warm-chestnut",
+      "name": "暖栗色发",
+      "target": "subjects.{subject}.hair_color",
+      "value": "发色底为深栗棕，受光处略偏暖，不把发根统一提浅。",
+      "tags": [
+        "hair_color",
+        "发色",
+        "栗棕",
+        "暖调"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-color-natural-ink",
+      "name": "墨黑发的自然层次",
+      "target": "subjects.{subject}.hair_color",
+      "value": "底色近墨黑，反光处显极少冷棕，内层不抹成灰白。",
+      "tags": [
+        "hair_color",
+        "发色",
+        "自然黑",
+        "低饱和"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-color-ash-brown",
+      "name": "冷灰棕发",
+      "target": "subjects.{subject}.hair_color",
+      "value": "底调为偏冷的浅烟棕，发根略深，过渡不出现硬色界。",
+      "tags": [
+        "hair_color",
+        "发色",
+        "灰棕",
+        "发根"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-color-subtle-copper-strands",
+      "name": "深棕内层两绺铜色",
+      "target": "subjects.{subject}.hair_color",
+      "value": "深棕为底，只让靠内的两绺发丝有柔铜色，不做满头渐变。",
+      "tags": [
+        "hair_color",
+        "发色",
+        "挑染",
+        "控面积"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "hair-color-natural-silver",
+      "name": "自然银灰发",
+      "target": "subjects.{subject}.hair_color",
+      "value": "深灰底混少量清楚的银白细丝，保持各发束颜色有间隔。",
+      "tags": [
+        "hair_color",
+        "发色",
+        "银灰",
+        "细发丝"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "gaze-camera",
+      "name": "稳定看向成像镜头",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "camera:lens",
+        "description": "视轴朝成像镜头，不把视线落在屏幕上的预览。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "镜头",
+        "直视",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "gaze-off-camera-left",
+      "name": "看向画外左侧",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "画外左侧固定点",
+        "description": "瞳孔轻向画面左侧移，头部无需跟着整侧面转动。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "画外",
+        "视轴",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "gaze-screen-below-lens",
+      "name": "看镜头下方的预览",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "{prop_label}位于成像镜头下方的预览屏",
+        "description": "眼球微微下移，保留同一屏幕上的稳定近距离落点。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "自拍",
+        "屏幕",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      }
+    },
+    {
+      "id": "gaze-reflected-object",
+      "name": "看同一道具的反射",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "{prop_label}的反射",
+        "description": "视线集中在同一反射面上的倒影而非实物。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "反射",
+        "道具",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      }
+    },
+    {
+      "id": "gaze-track-named-prop",
+      "name": "注视已登记的道具",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "{prop_label}",
+        "description": "视线停在道具上清楚的边缘，不转向镜头。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "道具",
+        "特定落点",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      }
+    },
+    {
+      "id": "gaze-look-partner",
+      "name": "看向已声明同伴",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "subject:{partner}",
+        "description": "只指定当前人物的视线，不替对方选择眼神。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "双人",
+        "对话",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "gaze-own-fingertip",
+      "name": "看向自己的指尖",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "target": "自己前方的指尖",
+        "description": "视轴沿近端手臂轻垂，重点不是朝镜头看。"
+      },
+      "tags": [
+        "gaze",
+        "视线",
+        "近物",
+        "手部",
+        "gaze-visible-target"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "lids-released-half-open",
+      "name": "眼睑松弛半开",
+      "target": "subjects.{subject}.expression",
+      "value": "上下眼睑放松，上睑只略盖虹膜上缘，下睑不挤紧；不另设嘴角或视线方向。",
+      "tags": [
+        "expression",
+        "神情",
+        "眼睑",
+        "半开",
+        "lids"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "lids-brief-blink",
+      "name": "眨眼将闭未闭",
+      "target": "subjects.{subject}.expression",
+      "value": "上睑正在落下，仍保留一线虹膜轮廓，眉骨不随眼睑上抬；不改朝向或注视点。",
+      "tags": [
+        "expression",
+        "神情",
+        "眼睑",
+        "眨眼过渡",
+        "lids"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "lids-one-side-more-open",
+      "name": "一侧上睑略高",
+      "target": "subjects.{subject}.expression",
+      "value": "一侧上睑打开得略多，另一侧自然落下，不夸张成两眼大小差异。",
+      "tags": [
+        "expression",
+        "神情",
+        "眼睑",
+        "不对称",
+        "lids"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "expr-brow-release",
+      "name": "眉间松开且额头平",
+      "target": "subjects.{subject}.expression",
+      "value": "双眉回到自然位置，眉间没有竖纹，额头不因为抬眉出现整片折线。",
+      "tags": [
+        "expression",
+        "神情",
+        "眉间",
+        "放松"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "expr-inner-brow-check",
+      "name": "内眉收拢半拍",
+      "target": "subjects.{subject}.expression",
+      "value": "内侧眉尖稍向里靠，眉尾仍自然；不是整张脸同时皱紧。",
+      "tags": [
+        "expression",
+        "神情",
+        "眉峰",
+        "克制反应"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "expr-one-brow-lift",
+      "name": "单侧眉尾先抬",
+      "target": "subjects.{subject}.expression",
+      "value": "人物自身右侧眉尾提高一点，另一边额头不跟抬，反应留出轻微时差。",
+      "tags": [
+        "expression",
+        "神情",
+        "眉尾",
+        "动作时差"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "expr-jaw-tension-release",
+      "name": "下颌从用力回落",
+      "target": "subjects.{subject}.expression",
+      "value": "下颌线由绷直转为松开，颊下留微小张力，鼻翼没有夸张皱缩。",
+      "tags": [
+        "expression",
+        "神情",
+        "下颌",
+        "反应收束"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "smile-closed-small",
+      "name": "闭唇小弧笑",
+      "target": "subjects.{subject}.smile",
+      "value": "双唇轻合，两个嘴角只略向上，两侧弧度有很小差异。",
+      "tags": [
+        "smile",
+        "笑容",
+        "闭唇",
+        "轻笑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "smile-one-corner-up",
+      "name": "一侧嘴角先起",
+      "target": "subjects.{subject}.smile",
+      "value": "人物自身左嘴角小幅抬起，另一侧仍平，牙齿不出现。",
+      "tags": [
+        "smile",
+        "笑容",
+        "单侧",
+        "先后"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "smile-top-teeth-narrow",
+      "name": "微露一线自然上齿",
+      "target": "subjects.{subject}.smile",
+      "value": "唇缝展开很窄，只看到上排门齿的一部分，下齿基本不露。",
+      "tags": [
+        "smile",
+        "笑容",
+        "露齿",
+        "低幅"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "smile-broad-open",
+      "name": "大笑张口但自然",
+      "target": "subjects.{subject}.smile",
+      "value": "嘴角向外展开，上齿成一道自然弧线，可见唇内暗部；不要求眼睛闭合。",
+      "tags": [
+        "smile",
+        "笑容",
+        "大笑",
+        "张口"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "smile-fade",
+      "name": "笑弧快要回平",
+      "target": "subjects.{subject}.smile",
+      "value": "嘴角残留一点上扬，唇缝开始合上，不再继续扩展弧线。",
+      "tags": [
+        "smile",
+        "笑容",
+        "笑容消退",
+        "截帧"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-free-hand-brace",
+      "name": "主体做事时空手稳住支面",
+      "target": "subjects.{subject}.pose",
+      "value": "空手的掌根轻搭已有稳固的台沿，另一侧肘保留活动余量；重量仍主要由脚或座面承担。",
+      "tags": [
+        "pose",
+        "姿势",
+        "支点",
+        "空手"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-asymmetric-standing",
+      "name": "一侧负重的自然站姿",
+      "target": "subjects.{subject}.pose",
+      "value": "一只脚掌踩实，另一膝放松轻屈；肩线随髋发生轻微反向变化。",
+      "tags": [
+        "pose",
+        "姿势",
+        "承重",
+        "站姿"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-seated-side-offset",
+      "name": "坐缘斜放双腿",
+      "target": "subjects.{subject}.pose",
+      "value": "坐骨贴椅面前段，双腿沿同一斜向自然下落，至少一只脚掌完整踩地。",
+      "tags": [
+        "pose",
+        "姿势",
+        "侧坐",
+        "承重"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-elbow-knee-supported",
+      "name": "前倾用膝托前臂",
+      "target": "subjects.{subject}.pose",
+      "value": "坐姿略向前，前臂中段搭在同侧大腿上，肘不过度突向镜头。",
+      "tags": [
+        "pose",
+        "姿势",
+        "坐姿",
+        "膝支撑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-rail-staggered",
+      "name": "错脚靠近栏杆",
+      "target": "subjects.{subject}.pose",
+      "value": "一侧前臂靠栏顶，两脚前后交错且仍踏实，远侧肩不过度向上顶。",
+      "tags": [
+        "pose",
+        "姿势",
+        "栏杆",
+        "层次"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "pose-palm-rest-up",
+      "name": "膝上松开的手掌",
+      "target": "subjects.{subject}.pose",
+      "value": "一手掌心朝上落在膝旁，手指松曲并保持不同长度，另一臂不作镜像复制。",
+      "tags": [
+        "pose",
+        "姿势",
+        "手势",
+        "静态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "action-handoff-held-item",
+      "name": "递出方尚未松手",
+      "target": "subjects.{subject}.action",
+      "value": "递出方的领先手仍托住{prop_label}的一端，指腹接触没有中断；空手不去争同一握点。",
+      "tags": [
+        "action",
+        "动作",
+        "交接",
+        "阶段",
+        "道具"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "action-receiver-precontact",
+      "name": "接取前手指刚到另一端",
+      "target": "subjects.{subject}.action",
+      "value": "接取者朝{prop_label}尚无手指遮挡的一端伸手，指尖已接近但还未扣住；道具仍由递出者支撑。",
+      "tags": [
+        "action",
+        "动作",
+        "交接",
+        "接触前",
+        "道具"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "action-cup-lift-early",
+      "name": "杯底刚离桌面",
+      "target": "subjects.{subject}.action",
+      "value": "手指握稳{prop_label}，杯底刚离桌面一个窄缝，腕仍直立，另一只手留在桌边。",
+      "tags": [
+        "action",
+        "动作",
+        "举杯",
+        "道具",
+        "起始"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      }
+    },
+    {
+      "id": "action-door-turn-pause",
+      "name": "开门中肩线先转",
+      "target": "subjects.{subject}.action",
+      "value": "手仍压在既有门把，门扇刚让出缝；外侧肩先侧开，原支撑脚还未移动。",
+      "tags": [
+        "action",
+        "动作",
+        "开门",
+        "过渡"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "action-button-unfinished",
+      "name": "纽扣还未穿过扣眼",
+      "target": "subjects.{subject}.action",
+      "value": "指腹把纽扣带到扣眼边缘，扣眼两侧衣料略受拉，手腕尚未离开衣襟。",
+      "tags": [
+        "action",
+        "动作",
+        "衣襟",
+        "精细动作"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "action-half-rise-seat",
+      "name": "从椅面抬起之前",
+      "target": "subjects.{subject}.action",
+      "value": "坐骨刚要离开座缘，双脚先吃住重量，前肩向前；椅子保持原位。",
+      "tags": [
+        "action",
+        "动作",
+        "起身",
+        "预备"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "action-step-stop-turn",
+      "name": "步幅将停而肩已转",
+      "target": "subjects.{subject}.action",
+      "value": "较前的脚掌刚落稳，后脚跟尚离地；肩线已经回转而髋仍沿原行进方向。",
+      "tags": [
+        "action",
+        "动作",
+        "回身",
+        "截帧"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "interaction-asymmetric-handoff",
+      "name": "不同握点的双人交接",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}仍支撑{prop_label}的一端；{partner_label}接触对端。两处手与物件的接点各自露出，尚未完全转移负荷。"
+      },
+      "tags": [
+        "interaction",
+        "交互",
+        "双人",
+        "交接",
+        "不同握点"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "interaction-open-shoulder-conversation",
+      "name": "错半肩位的交谈",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}在半肩位前用低幅手势表达；{partner_label}落后半步，只向对方转近侧肩。两人脸和手不重叠。"
+      },
+      "tags": [
+        "interaction",
+        "交互",
+        "双人",
+        "交谈",
+        "不同步"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "interaction-read-different-pages",
+      "name": "双人同读分开支点",
+      "target": "interaction",
+      "value": {
+        "participants": [
+          "{subject}",
+          "{partner}"
+        ],
+        "description": "{subject_label}压住{prop_label}一侧翘边，{partner_label}只从对侧指向一处；手指不覆盖指向的位置。"
+      },
+      "tags": [
+        "interaction",
+        "交互",
+        "双人",
+        "纸面",
+        "支点"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "interaction-move-aside",
+      "name": "先侧身给同伴让出路径",
+      "target": "subjects.{subject}.interaction",
+      "value": "当前人物在原地让开近侧肩，给{partner_label}让出足够过身间距，没有同时朝镜头并排。",
+      "tags": [
+        "subject-interaction",
+        "交互",
+        "双人",
+        "错身",
+        "非接触"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "interaction-respond-not-mirror",
+      "name": "回应略晚半拍",
+      "target": "subjects.{subject}.interaction",
+      "value": "当前人物对{partner_label}作回应时手还压在自身一侧，躯干先往前一点，不复制对方当下手势。",
+      "tags": [
+        "subject-interaction",
+        "交互",
+        "双人",
+        "反应",
+        "各自动作"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "interaction-shared-rail-two-contacts",
+      "name": "同一栏杆各有支点",
+      "target": "subjects.{subject}.interaction",
+      "value": "当前人物以前臂触及栏杆近端，和{partner_label}接触的另一段留有间隔；两个人各自踩地。",
+      "tags": [
+        "subject-interaction",
+        "交互",
+        "双人",
+        "支点",
+        "轮廓分离"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "partner": "subject"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "clothing-cotton-workshirt",
+      "name": "直身棉布工作衫",
+      "target": "subjects.{subject}.clothing",
+      "value": "厚棉直身短外套，袖筒稍宽，翻起的一折袖口露出内层深色缝边。",
+      "tags": [
+        "clothing",
+        "服装",
+        "棉布",
+        "袖口",
+        "直身"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-loose-rib-knit",
+      "name": "松量明显的罗纹针织",
+      "target": "subjects.{subject}.clothing",
+      "value": "落肩的罗纹针织衫，粗细纹沿衣身竖向延伸，收紧处只在袖口。",
+      "tags": [
+        "clothing",
+        "服装",
+        "针织",
+        "罗纹",
+        "落肩"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-linen-open-collar",
+      "name": "小翻领亚麻衫",
+      "target": "subjects.{subject}.clothing",
+      "value": "小翻领亚麻衫，肩线不过宽，肘部有零散细褶，门襟只留一处浅开合。",
+      "tags": [
+        "clothing",
+        "服装",
+        "亚麻",
+        "领型",
+        "褶皱"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-belted-twill",
+      "name": "斜纹束带长外套",
+      "target": "subjects.{subject}.clothing",
+      "value": "长身棉斜纹外套，腰带从一侧环扣折回，余端自然向下，不做对称蝴蝶结。",
+      "tags": [
+        "clothing",
+        "服装",
+        "斜纹",
+        "束带",
+        "长身"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-high-neck-wool",
+      "name": "薄围住颈侧的毛料高领",
+      "target": "subjects.{subject}.clothing",
+      "value": "细毛料高领贴颈但低于下颌，边缘向内卷一圈，不遮住轮廓。",
+      "tags": [
+        "clothing",
+        "服装",
+        "毛料",
+        "高领"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-short-rain-shell",
+      "name": "短身防雨外壳",
+      "target": "subjects.{subject}.clothing",
+      "value": "腰部长度的涂层雨衣，拉链附近压实，肩线受光处仅有细碎水点。",
+      "tags": [
+        "clothing",
+        "服装",
+        "雨衣",
+        "涂层",
+        "短身"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "clothing-round-wire-glasses",
+      "name": "浅细金属镜框",
+      "target": "subjects.{subject}.clothing",
+      "value": "小圆细金属眼镜框；视线仍透过清洁镜面可辨，不把双眼全盖成反光。",
+      "tags": [
+        "clothing",
+        "服装",
+        "眼镜",
+        "配饰",
+        "可辨眼睛"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "angle-oblique-eye-level",
+      "name": "稍侧的眼高机位",
+      "target": "camera.angle",
+      "value": "镜头与近侧人物双眼约同高，从场景侧前方斜看；画面垂线保持正常。",
+      "tags": [
+        "camera.angle",
+        "机位",
+        "平视",
+        "侧前"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "angle-front-selfie-elevated",
+      "name": "真前摄轻高机位",
+      "target": "camera.angle",
+      "value": "前摄在持机者眼睛稍高处朝回，俯角轻微；不从第三人位置拍摄。",
+      "tags": [
+        "camera.angle",
+        "机位",
+        "自拍",
+        "前摄",
+        "高机位"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "angle-low-near-ground",
+      "name": "贴近地面看脚步",
+      "target": "camera.angle",
+      "value": "镜头贴近通道地表，从前侧看鞋底落地和衣摆；近物透视清楚，躯干不居主焦点。",
+      "tags": [
+        "camera.angle",
+        "机位",
+        "低机位",
+        "脚步"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "angle-step-side-elevated",
+      "name": "从一阶之上侧俯",
+      "target": "camera.angle",
+      "value": "机位在人物斜侧的上一级台阶，轻俯看肩线与双足站位，不做垂直鸟瞰。",
+      "tags": [
+        "camera.angle",
+        "机位",
+        "俯拍",
+        "台阶",
+        "斜侧"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "angle-over-shoulder-slight",
+      "name": "过肩保留窄前景",
+      "target": "camera.angle",
+      "value": "从观察者近肩斜后侧取景，肩部只占一侧窄边，不遮住交互物件。",
+      "tags": [
+        "camera.angle",
+        "机位",
+        "过肩",
+        "前景",
+        "双人"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "framing-waist-up",
+      "name": "腰上中景保留动作手",
+      "target": "framing",
+      "value": {
+        "shot": "腰上中景",
+        "description": "腰部以上为主体，脸和正在动作的手都入画，手腕和手指不切断。"
+      },
+      "tags": [
+        "framing",
+        "景别",
+        "中景",
+        "手部"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "framing-chest-up-headroom",
+      "name": "胸上近景留发顶空间",
+      "target": "framing",
+      "value": {
+        "shot": "胸上近景",
+        "description": "胸以上，发顶之外有一点自然空气；以眉眼和衣领为主要细节。"
+      },
+      "tags": [
+        "framing",
+        "景别",
+        "近景",
+        "发顶"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "framing-environment-fullbody",
+      "name": "环境中全身完整",
+      "target": "framing",
+      "value": {
+        "shot": "环境全身",
+        "description": "人体由头到鞋完整可辨，下方保留支撑面，边缘还看得见场所结构。"
+      },
+      "tags": [
+        "framing",
+        "景别",
+        "全身",
+        "环境"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "framing-pair-action-medium",
+      "name": "两人动作中景",
+      "target": "framing",
+      "value": {
+        "shot": "双人中景",
+        "description": "双方至少保留肩和脸的轮廓，关联道具与两边的握点同框。"
+      },
+      "tags": [
+        "framing",
+        "景别",
+        "双人",
+        "中景"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "framing-hand-detail-join",
+      "name": "交接局部的手部近景",
+      "target": "framing",
+      "value": {
+        "shot": "手部近景",
+        "description": "同框保留道具、两侧接触手和腕部去向；脸和眼睛在画外，背景简化成有方向的色块。"
+      },
+      "tags": [
+        "framing",
+        "景别",
+        "手部",
+        "交接"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 2
+      },
+      "conflicts": {
+        "ids": [
+          "focus-near-eye-crisp"
+        ]
+      }
+    },
+    {
+      "id": "light-diffuse-window",
+      "name": "斜前窗面漫射光",
+      "target": "light",
+      "value": "较宽的窗面光从画面侧前方进入，脸颊转折有柔和过渡，手与衣纹仍有分离。",
+      "tags": [
+        "light",
+        "布光",
+        "窗光",
+        "柔光"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "light-side-back-strand",
+      "name": "侧后薄亮边",
+      "target": "light",
+      "value": "侧后方给几根发丝与远肩窄亮边；前脸仍有环境反射的暗层，不做整圈白边。",
+      "tags": [
+        "light",
+        "布光",
+        "侧逆光",
+        "发丝"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "light-table-lamp-local",
+      "name": "暖灯只照到局部",
+      "target": "light",
+      "value": "桌边画内灯只在手背和桌沿留暖色反射；另一侧仍主要由中性的环境光照亮。",
+      "tags": [
+        "light",
+        "布光",
+        "实景灯",
+        "局部"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "light-cloud-cut-shade",
+      "name": "阴天主光与阴侧暗层",
+      "target": "light",
+      "value": "均匀的阴天亮面来自一侧，离窗一侧保留低对比暗面，不把两个面都照成同一亮度。",
+      "tags": [
+        "light",
+        "布光",
+        "漫射光",
+        "保暗"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "light-screen-gentle-spill",
+      "name": "屏幕弱反射不主导",
+      "target": "light",
+      "value": "预览屏在近侧指腹留一点偏冷反光，人物整体仍由环境主光决定，不把整张脸染蓝。",
+      "tags": [
+        "light",
+        "布光",
+        "屏幕",
+        "局部反射"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "palette-mist-brown-muted",
+      "name": "雾蓝底配淡茶棕",
+      "target": "palette",
+      "value": "场景大面用低饱和雾蓝灰，小片木色为淡茶棕；两色不同时占很高亮度。",
+      "tags": [
+        "palette",
+        "配色",
+        "冷暖",
+        "低饱和"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "palette-green-ivory-accent",
+      "name": "墨绿主色加少量米白",
+      "target": "palette",
+      "value": "墨绿集中在环境深部，米白只作近处衣缘和道具轮廓的明亮分离。",
+      "tags": [
+        "palette",
+        "配色",
+        "墨绿",
+        "米白"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "palette-olive-clay-zone",
+      "name": "橄榄背景与陶土点色",
+      "target": "palette",
+      "value": "背景偏低明度橄榄灰，陶土红留在一处可见的近端物件，其余用不抢眼的中性色。",
+      "tags": [
+        "palette",
+        "配色",
+        "橄榄",
+        "陶土",
+        "点色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "palette-warm-grey-tone",
+      "name": "暖灰的明度组织",
+      "target": "palette",
+      "value": "大面维持暖灰中性色，亮暗差用于切出手和衣缘，不另添大块纯色。",
+      "tags": [
+        "palette",
+        "配色",
+        "暖灰",
+        "中性色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "palette-graphite-teal-breath",
+      "name": "石墨暗面与少量深青",
+      "target": "palette",
+      "value": "石墨灰控制背景暗部，保留深青色的局部布料层次，受光区保持克制。",
+      "tags": [
+        "palette",
+        "配色",
+        "低明度",
+        "深青"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "focus-near-eye-crisp",
+      "name": "真实入画的近侧眼为焦点",
+      "target": "focus",
+      "value": "焦点落在画面所标的近侧眼及睫毛根，另一眼与耳侧逐渐变柔，鼻缘不锐过近眼。",
+      "tags": [
+        "focus",
+        "对焦",
+        "眼部",
+        "焦点"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "visible": [
+          "near-eye"
+        ]
+      }
+    },
+    {
+      "id": "focus-prop-contact",
+      "name": "清楚分辨道具接触点",
+      "target": "focus",
+      "value": "焦点放在{prop_label}与主要接触手的交界，远侧肩部降清晰度但轮廓仍可认。",
+      "tags": [
+        "focus",
+        "对焦",
+        "道具",
+        "手部",
+        "焦点"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "focus-face-hand-separated",
+      "name": "手与脸都能辨认",
+      "target": "focus",
+      "value": "脸部和靠近主动作的指尖都保留可读轮廓，以可见层级而非极浅虚化区别主次。",
+      "tags": [
+        "focus",
+        "对焦",
+        "双焦点",
+        "手脸"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "focus-background-soft-context",
+      "name": "后景柔化但保留场所线索",
+      "target": "focus",
+      "value": "焦点和最清楚的边缘在主体，远处的窗柱或墙线柔化但大轮廓仍然完整。",
+      "tags": [
+        "focus",
+        "对焦",
+        "场景",
+        "虚化",
+        "有线索"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "depth-rim-near-interior",
+      "name": "边缘前景与门内后景",
+      "target": "depth",
+      "value": {
+        "foreground": "靠边的门沿只露窄块",
+        "midground": "动作与人物",
+        "background": "门内较暗的场所轮廓"
+      },
+      "tags": [
+        "depth",
+        "纵深",
+        "三层",
+        "门框"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "depth-blank-floor-distance",
+      "name": "用地面空隙拉开远近",
+      "target": "depth",
+      "value": {
+        "foreground": "留一块可辨的近地空面",
+        "midground": "主体脚下的接触点",
+        "background": "更远处的低反差立面"
+      },
+      "tags": [
+        "depth",
+        "纵深",
+        "地面"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "depth-oblique-table-plane",
+      "name": "斜桌沿交代前后",
+      "target": "depth",
+      "value": {
+        "foreground": "桌沿侧角",
+        "midground": "可辨的手与小道具",
+        "background": "桌后留低细节空隙"
+      },
+      "tags": [
+        "depth",
+        "纵深",
+        "桌面",
+        "接触"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "depth-soft-rear-plants",
+      "name": "植物为后层环境",
+      "target": "depth",
+      "value": {
+        "foreground": "少量近侧叶缘，避开手和脸",
+        "midground": "人物在主受光层",
+        "background": "错开的叶团与较暗空隙"
+      },
+      "tags": [
+        "depth",
+        "纵深",
+        "三层",
+        "植物"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "negative-no-layout-icons",
+      "name": "不出现版式叠加和界面符号",
+      "target": "negative",
+      "value": "画面内不加后贴的边框、角标、界面按钮或多格拼接。",
+      "tags": [
+        "negative",
+        "排除项",
+        "无版式",
+        "无UI"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "negative-no-plastic-skin",
+      "name": "保留自然皮肤，不滤镜磨平",
+      "target": "negative",
+      "value": "不使用抹平皮肤的滤镜或塑料般高光；留住已明确的皮肤局部标记。",
+      "tags": [
+        "negative",
+        "排除项",
+        "不磨皮",
+        "肤质"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "negative-no-unowned-limbs",
+      "name": "不增添无归属的手指或手",
+      "target": "negative",
+      "value": "不要添加多余的手脚、重复指节或与躯干没有连接的手；已明确接触点仍须可读。",
+      "tags": [
+        "negative",
+        "排除项",
+        "排除穿帮",
+        "手部"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    },
+    {
+      "id": "negative-no-imposed-watermarks",
+      "name": "不加水印或未指定标识",
+      "target": "negative",
+      "value": "不加水印、签名或未明确指定的品牌标记；画面内的物理结构不受影响。",
+      "tags": [
+        "negative",
+        "排除项",
+        "水印",
+        "标识"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
+      }
+    }
+  ]
+}

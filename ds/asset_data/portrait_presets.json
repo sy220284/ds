@@ -1,0 +1,331 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "angle-selfie-direct-front",
+      "name": "前摄直接视点",
+      "target": "camera.angle",
+      "value": "从单人手持的前置镜头直接拍到本人，不经过镜面取景；靠近而不过度贴脸，脸部重要特征避开画面边缘。",
+      "tags": [
+        "selfie",
+        "front-camera"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "angle-selfie-direct-front-wide-26eq",
+      "name": "前摄广角观感（约 26mm 等效）",
+      "target": "camera.angle",
+      "value": "从单人手持的前置镜头直接拍到本人，取约 35 毫米等效 26mm 的手机广角观感；脸避开画边，边缘对象可有轻微透视伸展。",
+      "tags": [
+        "selfie",
+        "front-camera",
+        "equivalent-view"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "frame-selfie-direct-no-phone",
+      "name": "直接前摄取景，拍摄手机不入画",
+      "target": "framing",
+      "value": {
+        "description": "只保留一位人物与原场景的背景层；可见手臂只延至画边，不让正在拍摄的手机或它的反射入画。镜面不是取景路径，也不额外布置镜子。",
+        "visible": [],
+        "excluded": [
+          "capture-phone",
+          "reflected-capture-phone"
+        ]
+      },
+      "tags": [
+        "selfie",
+        "front-camera",
+        "crop"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "angle-selfie-direct-front-secondary-reflection",
+      "name": "直摄主体，镜中保留拍摄手机反射",
+      "target": "camera.angle",
+      "value": "前置镜头直接拍到单人本人；画面一侧为次级反射，只在侧边镜面看到正在拍摄的同一部手机，不添加第二位人物或第二部手机。",
+      "tags": [
+        "selfie",
+        "front-camera",
+        "secondary-reflection"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "frame-selfie-direct-secondary-reflection",
+      "name": "直摄保留侧边镜面与手机反射",
+      "target": "framing",
+      "value": {
+        "description": "主体仍由前置镜头直接看到；侧边保留一段镜面和拍摄手机的次级反射，与脸部主轮廓分开。不把正在拍摄的手机画成镜外的实体。",
+        "visible": [
+          "mirror",
+          "reflected-capture-phone"
+        ],
+        "excluded": [
+          "capture-phone"
+        ]
+      },
+      "tags": [
+        "selfie",
+        "front-camera",
+        "secondary-reflection"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "angle-selfie-intentional-mirror",
+      "name": "主动借镜面反射自拍",
+      "target": "camera.angle",
+      "value": "相机朝向镜面，单一人物经镜面反射进入主画面；不并置镜外的第二张脸。接触手以人物自身的左右为准，镜中落在画面哪边随实际反射对应。",
+      "tags": [
+        "mirror",
+        "selfie"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "frame-selfie-mirror-phone-visible",
+      "name": "镜面取景，保留反射里的拍摄手机",
+      "target": "framing",
+      "value": {
+        "description": "保留镜面中的脸、持手机的手和同一部拍摄手机的倒影；手机偏离五官，不强求镜框完整。镜外不出现另一部所持手机。",
+        "visible": [
+          "mirror",
+          "reflected-capture-phone"
+        ],
+        "excluded": [
+          "capture-phone"
+        ]
+      },
+      "tags": [
+        "mirror",
+        "selfie",
+        "device-visible"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "frame-selfie-mirror-phone-cropped",
+      "name": "镜面取景，拍摄手机倒影裁出画外",
+      "target": "framing",
+      "value": {
+        "description": "保留人物可读的镜面反射，把正在拍摄的手机及其镜中倒影裁出画外；保持脸部和必要的动作边界，镜框并非必须完整。",
+        "visible": [
+          "mirror"
+        ],
+        "excluded": [
+          "capture-phone",
+          "reflected-capture-phone"
+        ]
+      },
+      "tags": [
+        "mirror",
+        "selfie",
+        "device-cropped"
+      ],
+      "requirements": {
+        "min_actors": 1,
+        "max_actors": 1
+      }
+    },
+    {
+      "id": "action-handoff-receive-before-release",
+      "name": "接取者先接触再等对方松手",
+      "target": "subjects.{subject}.action",
+      "value": "接取者在对方仍支撑时，先让一只手接触{prop_label}前侧可握的一处，不替另一只手添加动作；两人的手不在同一落点堆叠，也不更换道具。",
+      "tags": [
+        "handoff",
+        "receiver"
+      ],
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    },
+    {
+      "id": "frame-handoff-shared-light",
+      "name": "同一主光下读清两人交接",
+      "target": "framing",
+      "value": {
+        "description": "保留交接双方的反应、各自真正接触的手和同一个{prop_label}。两手落点有可读间隔；两人、手部与道具的亮暗来自同一主光与环境反射，各自转面决定局部受光。",
+        "visible": [
+          "{prop}"
+        ],
+        "excluded": []
+      },
+      "tags": [
+        "handoff",
+        "shared-light",
+        "framing"
+      ],
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "min_actors": 2
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "portrait-direct-selfie",
+      "name": "单人前摄直拍：手机在画外",
+      "tags": [
+        "selfie",
+        "front-camera"
+      ],
+      "description": "前摄直拍本人，拍摄手机与其反射不入画；不假设房间、镜子或光位。",
+      "selections": [
+        {
+          "id": "angle-selfie-direct-front"
+        },
+        {
+          "id": "frame-selfie-direct-no-phone"
+        }
+      ]
+    },
+    {
+      "id": "portrait-direct-selfie-wide-look",
+      "name": "单人前摄广角：约 26mm 等效观感",
+      "tags": [
+        "selfie",
+        "front-camera",
+        "equivalent-view"
+      ],
+      "description": "视觉上可追求约 26mm 的 35mm 等效广角感；不写实际焦距、感光区、光圈或对焦距离。",
+      "selections": [
+        {
+          "id": "angle-selfie-direct-front-wide-26eq"
+        },
+        {
+          "id": "frame-selfie-direct-no-phone"
+        }
+      ]
+    },
+    {
+      "id": "portrait-front-selfie-reflected-phone",
+      "name": "前摄直拍＋侧镜回返",
+      "tags": [
+        "selfie",
+        "front-camera",
+        "mirror"
+      ],
+      "description": "明确选择一段次级镜面；依然直拍单人，拍摄手机只能在次级反射里出现。",
+      "selections": [
+        {
+          "id": "angle-selfie-direct-front-secondary-reflection"
+        },
+        {
+          "id": "frame-selfie-direct-secondary-reflection"
+        }
+      ]
+    },
+    {
+      "id": "portrait-mirror-selfie-visible-phone",
+      "name": "主动镜拍：手机倒影可见",
+      "tags": [
+        "selfie",
+        "mirror",
+        "device-visible"
+      ],
+      "description": "人物通过镜面入画，手机只在同一镜像中可见，不再生成额外的手机或人物。",
+      "selections": [
+        {
+          "id": "angle-selfie-intentional-mirror"
+        },
+        {
+          "id": "frame-selfie-mirror-phone-visible"
+        }
+      ]
+    },
+    {
+      "id": "portrait-mirror-selfie-cropped-phone",
+      "name": "主动镜拍：手机倒影出画",
+      "tags": [
+        "selfie",
+        "mirror",
+        "device-cropped"
+      ],
+      "description": "仍以镜面反射取景，按裁切意图把正在拍摄的手机留在边界外。",
+      "selections": [
+        {
+          "id": "angle-selfie-intentional-mirror"
+        },
+        {
+          "id": "frame-selfie-mirror-phone-cropped"
+        }
+      ]
+    },
+    {
+      "id": "portrait-two-person-handoff",
+      "name": "双人同场：单一道具交接",
+      "tags": [
+        "handoff",
+        "interaction",
+        "shared-light"
+      ],
+      "description": "所选主体是交出方，partner 是接取方，prop 是已声明的同一道具；两人的可见联系用原有同场光线描述。",
+      "selections": [
+        {
+          "id": "action-handoff-held-item",
+          "subject": "{subject}",
+          "bindings": {
+            "prop": "{prop}"
+          }
+        },
+        {
+          "id": "action-handoff-receive-before-release",
+          "subject": "{partner}",
+          "bindings": {
+            "prop": "{prop}"
+          }
+        },
+        {
+          "id": "interaction-asymmetric-handoff",
+          "subject": "{subject}",
+          "bindings": {
+            "partner": "{partner}",
+            "prop": "{prop}"
+          }
+        },
+        {
+          "id": "frame-handoff-shared-light",
+          "bindings": {
+            "prop": "{prop}"
+          }
+        }
+      ],
+      "bindings": {
+        "partner": "subject",
+        "prop": "prop"
+      }
+    }
+  ]
+}

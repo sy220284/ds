@@ -77,8 +77,62 @@ def _layout_prose(layout: dict) -> tuple[list[str], list[str], list[dict]]:
     return priority, details, trace
 
 
-def _framing_text(raw: Any) -> str:
-    if type(raw) is not dict or "shot" not in raw:
+_CANONICAL_VISIBILITY = {
+    "mirror": "镜面",
+    "capture-phone": "实际拍摄手机",
+    "reflected-capture-phone": "拍摄手机的镜中倒影",
+}
+
+
+def _visible_labels(raw: dict, scene: dict) -> dict:
+    """Project only exact typed IDs with a known, unambiguous display label."""
+    typed = ("visible", "excluded")
+    ids = {name for key in typed if isinstance(raw.get(key), list)
+           for name in raw[key] if isinstance(name, str)}
+    if not ids:
+        return raw
+
+    labels: dict[str, set[str]] = {}
+
+    def remember(identity: Any, label: Any) -> None:
+        if isinstance(identity, str) and identity in ids and isinstance(label, str) and label.strip():
+            labels.setdefault(identity, set()).add(label.strip())
+
+    layout = scene["fields"].get("layout", {})
+    if layout.get("status") in ("specified", "inherited", "variable"):
+        for anchor in layout["value"].get("anchors", ()):
+            remember(anchor.get("id"), anchor.get("label"))
+
+    objects = scene.get("production", {}).get("blocking", {}).get("objects", {})
+    for identity, item in objects.items():
+        remember(identity, item.get("label"))
+
+    candidates = {}
+    for identity in ids:
+        if identity in _CANONICAL_VISIBILITY:
+            candidates[identity] = _CANONICAL_VISIBILITY[identity]
+        elif len(options := labels.get(identity, set())) == 1:
+            candidates[identity] = next(iter(options))
+        else:
+            candidates[identity] = identity
+    counts = Counter(candidates.values())
+    replacements = {
+        identity: label if counts[label] == 1 else (
+            f"{label}（{identity}）" if identity in _CANONICAL_VISIBILITY else identity
+        )
+        for identity, label in candidates.items()
+    }
+    return {**raw, **{
+        key: [replacements.get(value, value) if isinstance(value, str) else value for value in raw[key]]
+        for key in typed if isinstance(raw.get(key), list)
+    }}
+
+
+def _framing_text(raw: Any, scene: dict) -> str:
+    if type(raw) is not dict:
+        return _format_value(raw)
+    raw = _visible_labels(raw, scene)
+    if "shot" not in raw:
         return _format_value(raw)
     # This is the known FramingSpec key, not a search and replace on scene prose.
     shot = _format_value(raw["shot"])
@@ -157,7 +211,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     for path in ("product", "composition", "framing", "depth", "occlusion"):
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
-            value = _framing_text(fields[path]["value"]) if path == "framing" else model[path]
+            value = _framing_text(fields[path]["value"], scene) if path == "framing" else model[path]
             emit(label, value)
     if compact:
         emit("布局与保护", *spatial)

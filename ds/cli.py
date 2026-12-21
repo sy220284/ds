@@ -77,9 +77,49 @@ def _make_parser() -> argparse.ArgumentParser:
     catalog(show)
 
     sub("directions", "List opt-in art-direction sets and their fixed visual language.")
+    assets = sub("assets", "人物与摄影选值素材库：查找、查看和显式应用，离线运行。")
+
+    def asset_catalog_arg(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--catalog", dest="asset_catalog", default=argparse.SUPPRESS,
+                            metavar="JSON", help="使用指定本地素材目录，默认使用内置目录")
+
+    def asset_filters(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--dimension", dest="asset_dimension", default=argparse.SUPPRESS,
+                            help="按维度查找，例如 发型、hair、subjects.a.hair")
+        parser.add_argument("--tag", dest="asset_tag", default=argparse.SUPPRESS,
+                            help="按素材标签筛选")
+        parser.add_argument("--query", dest="asset_query", default=argparse.SUPPRESS,
+                            help="在名称、描述或标签中搜索")
+
+    asset_catalog_arg(assets)
+    asset_filters(assets)
+    asset_actions = assets.add_subparsers(dest="asset_action")
+
+    def asset_sub(name: str, description: str) -> argparse.ArgumentParser:
+        parser = asset_actions.add_parser(name, help=description, description=description)
+        _json_flag(parser)
+        asset_catalog_arg(parser)
+        return parser
+
+    asset_filters(asset_sub("list", "列出候选素材，可用中文维度筛选。"))
+    asset_sub("show", "查看素材或预设的值、依赖和适用条件。").add_argument("asset_id", metavar="ID")
+    asset_schema = asset_sub("schema", "查看素材格式或某项素材的完整结构。")
+    asset_schema.add_argument("asset_id", metavar="ID", nargs="?")
+    asset_apply = asset_sub("apply", "把一项明确选择的素材应用到一份场景。")
+    scene_input(asset_apply)
+    asset_apply.add_argument("asset_id", metavar="ID")
+    asset_apply.add_argument("--subject", metavar="ID", help="绑定已声明的目标主体")
+    asset_apply.add_argument("--bindings", metavar="JSON", help="道具、对象或角色的绑定文件（- 读 stdin）")
+    asset_compose = asset_sub("compose", "原子应用一批选择；出错时不返回部分场景。")
+    scene_input(asset_compose)
+    asset_compose.add_argument("--selections", required=True, metavar="JSON",
+                               help="含 selections 列表的对象文件（- 读 stdin）")
+
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
+    draft.add_argument("--assets", metavar="JSON", help="显式素材选值文件，格式为 {selections:[...]}（- 读 stdin）")
+    draft.add_argument("--asset-catalog", metavar="JSON", help="为 --assets 使用指定本地素材目录")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
@@ -156,6 +196,8 @@ def _make_parser() -> argparse.ArgumentParser:
                              help="layered full, layered compact, or legacy for every shot")
     series_plan.add_argument("--backend", metavar="JSON",
                              help="refuse all prompts if any shot fails renderer preflight")
+    series_plan.add_argument("--asset-catalog", metavar="JSON",
+                             help="为每镜明确选择的 assets 使用指定本地素材目录")
     sub("schema", "Print machine-readable scene schema information.")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
@@ -632,16 +674,20 @@ def _prepare_render_prompt(compiled: dict[str, Any], prompt_style: str,
 
 
 def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,
-                 prompt_style: str = "full", backend: dict[str, Any] | None = None) -> dict[str, Any]:
+                 prompt_style: str = "full", backend: dict[str, Any] | None = None,
+                 asset_catalog_path: str | None = None) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
     from .series import audit_series
-    from .workflow import WorkflowError, revise_scene
+    from .workflow import WorkflowError, diff_scenes, revise_scene
     from .production import apply_production_patch, production_series_audit
 
     beats = spec.get("beats")
     if set(spec) != {"beats"} or type(beats) is not list or not 1 <= len(beats) <= 32:
         raise _CommandError("invalid_series_beats", "expected an object with 1–32 beats")
+    if asset_catalog_path is not None and not any(type(beat) is dict and "assets" in beat for beat in beats):
+        raise _CommandError("asset_selection_required", "--asset-catalog 需搭配至少一镜明确的 assets。")
+    chosen_catalog = None
     base = _checked_scene(base, "series-plan base")
     production = base.get("production", {})
     count = production.get("delivery", {}).get("count") if isinstance(production, dict) else None
@@ -652,20 +698,23 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
     indexes: set[str] = set()
     scenes, captions = [], []
     for index, beat in enumerate(beats, 1):
-        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production"}
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production", "assets"}
                 or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
                 or beat["id"] in indexes or type(beat.get("purpose")) is not str
                 or not beat["purpose"].strip() or len(beat["purpose"]) > 300
-                or not {"selections", "changes", "production"}.intersection(beat)
+                or not {"selections", "changes", "production", "assets"}.intersection(beat)
                 or type(beat.get("selections", [])) is not list
-                or type(beat.get("changes", {})) is not dict):
-            raise _CommandError("invalid_series_beat", "beat needs a unique id, purpose, and selections or changes",
+                or type(beat.get("changes", {})) is not dict
+                or ("assets" in beat and (type(beat["assets"]) is not list or not beat["assets"]))):
+            raise _CommandError("invalid_series_beat", "每镜需唯一 ID、画面目标和至少一种明确改动；assets 须为非空列表。",
                                 beat_index=index)
         indexes.add(beat["id"])
         # Each shot starts from the same locked source, never from the previous shot.
         work = deepcopy(base)
         work["goal"] = beat["purpose"]
         changes, selections = beat.get("changes", {}), beat.get("selections", [])
+        asset_selections = beat.get("assets", [])
+        method_paths: set[str] = set()
         try:
             # Prove every explicit field belongs to the authored base and its locks.
             # Do not validate half of a coordinated edit (e.g. gaze plus interaction).
@@ -684,6 +733,7 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
                     subject = choice.get("subject", "")
                     for template in (rule["target"], *rule.get("writes", {})):
                         path = template.replace("{subject}", subject)
+                        method_paths.add(path)
                         if path in changes:
                             raise _CommandError(
                                 "beat_write_overlap",
@@ -721,6 +771,29 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
                 work = apply_production_patch(work, beat["production"], beat=True)
             except WorkflowError as exc:
                 raise _CommandError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
+        actual_asset_writes = []
+        if asset_selections:
+            from .assets import apply_assets, load_asset_catalog
+
+            forbidden = set(changes) | method_paths | {f"production.{key}" for key in beat.get("production", {})}
+            try:
+                if chosen_catalog is None:
+                    chosen_catalog = load_asset_catalog(asset_catalog_path)
+                applied = apply_assets(work, asset_selections, catalog=chosen_catalog,
+                                       forbidden_paths=sorted(forbidden))
+            except ValueError as exc:
+                code = getattr(exc, "code", "invalid_asset_selection")
+                path = getattr(exc, "path", None)
+                details = getattr(exc, "details", None) or {}
+                related = details.get("related_path")
+                collision = code == "asset_conflict" and related in forbidden
+                info = {"paths": sorted({path, related} - {None})} if collision else {}
+                if details:
+                    info["details"] = details
+                raise _CommandError("beat_write_overlap" if collision else code, str(exc),
+                                    beat_index=index, path=path, **info) from exc
+            actual_asset_writes = [row["path"] for row in diff_scenes(work, applied)]
+            work = applied
         compiled = compile_scene(work, delivery=delivery)
         if not compiled["ok"]:
             error = _CommandError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
@@ -729,6 +802,8 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
         compiled = _prepare_render_prompt(compiled, prompt_style, backend, beat_index=index)
         scenes.append(work)
         shot = {"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]}
+        if asset_selections:
+            shot["asset_changes"] = actual_asset_writes
         if "render_preflight" in compiled:
             shot["render_preflight"] = compiled["render_preflight"]
         if "prompt_style" in compiled:
@@ -749,8 +824,60 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
     return {"scenes": scenes, "shots": captions, "audit": audit}
 
 
+_ASSET_FILTERS = ("asset_dimension", "asset_tag", "asset_query")
+
+
+def _asset_bare(ns: argparse.Namespace) -> bool:
+    return ns.asset_action is None and not any(hasattr(ns, name) for name in (*_ASSET_FILTERS, "asset_catalog"))
+
+
+def _asset_selections(data: dict[str, Any]) -> list[dict[str, Any]]:
+    choices = data.get("selections")
+    if set(data) != {"selections"} or type(choices) is not list or not choices:
+        raise _CommandError("asset_invalid_selections", "素材选择须为含非空 selections 列表的 JSON 对象。")
+    # The engine checks individual selections, expansion bounds and blockages.
+    return choices
+
+
+def _asset_command(ns: argparse.Namespace) -> Any:
+    from .assets import apply_asset, apply_assets, asset_schema, list_assets, load_asset_catalog, show_asset
+
+    action = ns.asset_action
+    filters = {name.removeprefix("asset_"): getattr(ns, name, None) for name in _ASSET_FILTERS}
+    if action not in (None, "list") and any(value is not None for value in filters.values()):
+        raise _CommandError("asset_invalid_filters", "维度、标签和关键词只用于列出候选素材。")
+    if _asset_bare(ns) or (action == "schema" and ns.asset_id is None):
+        return asset_schema()
+    catalog = load_asset_catalog(getattr(ns, "asset_catalog", None))
+    if action in (None, "list"):
+        return list_assets(catalog, **filters)
+    if action in ("show", "schema"):
+        return show_asset(catalog, ns.asset_id)
+    if action == "compose":
+        scene, selections = _read_pair(ns.scene, ns.selections)
+        result = apply_assets(scene, _asset_selections(selections), catalog=catalog)
+    else:
+        scene, bindings = (_read_pair(ns.scene, ns.bindings) if ns.bindings else (_read_object(ns.scene), None))
+        result = apply_asset(scene, ns.asset_id, subject=ns.subject, bindings=bindings, catalog=catalog)
+    return _checked_scene(result, f"assets {action}")
+
+
+def _plain_asset_guide(schema: dict[str, Any]) -> str:
+    labels = "、".join(schema["dimensions"].values())
+    return (
+        "人物与摄影选值素材库（离线）\n"
+        "查发型：ds assets --dimension 发型 --json\n"
+        "查看素材：ds assets show ID --json\n"
+        "填入简报：ds draft BRIEF --assets SELECTIONS --json\n"
+        "查看字段：ds assets schema --json\n"
+        f"可查维度：{labels}"
+    )
+
+
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    if command == "assets":
+        return _asset_command(ns)
     if command == "reframe":
         from .layout import reframe_plan
 
@@ -792,7 +919,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if [ns.scene, ns.beats, ns.backend].count("-") > 1:
             raise _CommandError("ambiguous_stdin", "场景、镜头计划和生成端规格至多一项可从 stdin 读取。")
         return _series_plan(*_read_pair(ns.scene, ns.beats), delivery=ns.delivery, prompt_style=ns.prompt_style,
-                            backend=_read_object(ns.backend) if ns.backend else None)
+                            backend=_read_object(ns.backend) if ns.backend else None,
+                            asset_catalog_path=ns.asset_catalog)
     if command == "layout-map":
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
         entry = scene["fields"].get("layout", {})
@@ -903,8 +1031,28 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .draft import build_draft
         from .directions import apply_direction
 
-        result = build_draft(apply_direction(_read_object(ns.brief)),
-                             delivery_validator=lambda scene: validate_scene(scene, delivery=True))
+        if ns.asset_catalog and not ns.assets:
+            raise _CommandError("asset_selection_required", "--asset-catalog 需与显式的 --assets 一起使用。")
+        brief, asset_data = (_read_pair(ns.brief, ns.assets) if ns.assets else (_read_object(ns.brief), None))
+        prepared = apply_direction(brief)
+
+        def review(scene):
+            return validate_scene(scene, delivery=True)
+
+        result = build_draft(prepared, delivery_validator=review)
+        if asset_data is not None:
+            from .assets import apply_assets, load_asset_catalog
+
+            selections = _asset_selections(asset_data)
+            applied = apply_assets(result["scene"], selections, catalog=load_asset_catalog(ns.asset_catalog))
+            checked_brief = {**applied}
+            if "prepare" in prepared:
+                checked_brief["prepare"] = prepared["prepare"]
+            filled = build_draft(checked_brief, delivery_validator=review)
+            scaffolded = dict.fromkeys([*result["scaffolded"], *filled["scaffolded"]])
+            filled["scaffolded"] = [path for path in scaffolded
+                                    if filled["scene"]["fields"][path]["status"] == "unknown"]
+            result = filled
         return result["scene"] if ns.scene_only else result
 
     if command in {"validate", "compile"}:
@@ -987,6 +1135,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             failure = failure or not result.get("continuity", {}).get("ok")
         if plain_compile and not failure:
             print(result["prompt"])
+            return 0
+        if ns.command == "assets" and _asset_bare(ns) and not getattr(ns, "json", False):
+            print(_plain_asset_guide(result))
             return 0
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0

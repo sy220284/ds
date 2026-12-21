@@ -12,6 +12,8 @@ from math import isfinite
 import re
 from typing import Any
 
+from .explicit_visibility import validate_explicit_visibility
+
 __all__ = ["coherence_schema", "validate_coherence"]
 
 _ACTIVE = ("specified", "inherited", "variable")
@@ -84,6 +86,8 @@ def coherence_schema() -> dict[str, Any]:
             "带对应来源且指令仍存在的黑白明度与分裂互补方法可作为色彩证据。",
             "整幅成片被指定为两种不同的唯一制作媒介时冲突；有范围的混合媒介并不冲突。",
             "同一名称的物件在同一区域被明确要求出现、又明确禁止时冲突。",
+            "明确禁止手机或倒影时，与已知手机标识或无歧义的入画句冲突；仅禁止实体不等同于禁止倒影。",
+            "同一主体同时明确闭唇和露齿时冲突，仅校验少量无歧义的单镜短句。",
         ],
         "structured_color_hint": {
             "scope": "whole_frame",
@@ -362,4 +366,12 @@ def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
     issues.extend(_check_color(fields))
     issues.extend(_check_medium(fields))
     issues.extend(_check_placement(fields))
+
+    def authored_clauses(path: str) -> Iterator[str]:
+        entry = fields.get(path)
+        if _active(entry):
+            for text in _descriptions(entry["value"]):
+                yield from _clauses(text)
+
+    issues.extend(validate_explicit_visibility(fields, authored_clauses))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item["message"]))

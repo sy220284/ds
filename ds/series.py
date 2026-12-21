@@ -11,6 +11,7 @@ import re
 import unicodedata
 from typing import Any
 
+from .identity_contract import _compare_appearance_claims
 from .layout import validate_layout
 from .optics import validate_camera
 from .spatial import spatial_anchor_ids
@@ -573,8 +574,9 @@ def _baseline_rules(baseline: dict | None) -> tuple[dict, dict | None]:
     return rules, None
 
 
-def _continuity(scenes: list, rules: dict, baseline_provided: bool) -> dict:
+def _continuity(scenes: list, rules: dict, baseline: dict | None) -> dict:
     violations = []
+    checked = set(rules)
     for index, scene in enumerate(scenes):
         actual = _stable_index(scene["fields"])
         for path, rule in sorted(rules.items()):
@@ -593,8 +595,20 @@ def _continuity(scenes: list, rules: dict, baseline_provided: bool) -> dict:
                 elif record.get("status") not in _ACTIVE:
                     codes.append("fixed_field_inactive")
             violations.extend({"index":index,"frame":index+1,"path":path,"code":code} for code in codes)
-    return {"ok":not violations,"baseline_provided":baseline_provided,
-            "checked_fields":sorted(rules),"violations":violations}
+        if baseline is not None:
+            for check in _compare_appearance_claims(baseline, scene):
+                path = _stable_path(check.path)
+                if path in rules:
+                    continue  # Exact locks and coherence.fixed retain their existing contract.
+                checked.add(path)
+                if check.change:
+                    violations.append({
+                        "index": index, "frame": index + 1, "path": path,
+                        "code": f"protected_appearance_{check.change}",
+                        "related_path": _stable_path(check.owner),
+                    })
+    return {"ok":not violations,"baseline_provided":baseline is not None,
+            "checked_fields":sorted(checked),"violations":violations}
 
 
 def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
@@ -610,7 +624,7 @@ def audit_series(scenes: Any, baseline: dict | None = None) -> dict:
     rules, error = _baseline_rules(baseline)
     if error is not None:
         return error
-    continuity = _continuity(scenes,rules,baseline is not None)
+    continuity = _continuity(scenes,rules,baseline)
     pairs = [_pair(frames[a],frames[b],a,b) for a,b in combinations(range(len(frames)),2)]
     assessed = Counter(pair["assessment"]["kind"] for pair in pairs)
     counts = Counter(pair["kind"] for pair in pairs)

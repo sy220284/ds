@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "profile": "portrait",
+  "goal": "记录纸夹即将交接的瞬间",
+  "fields": {
+    "scene": {
+      "value": "庭院侧面一条通道，两人停步交换一件夹着纸的灰蓝纸夹",
+      "status": "specified",
+      "locked": true
+    },
+    "composition": {
+      "value": "人物分居两侧，主要动作位于中间",
+      "status": "specified"
+    },
+    "framing": {
+      "value": null,
+      "status": "unknown"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "specified",
+      "locked": true
+    },
+    "palette": {
+      "value": "低饱和灰蓝与中性青绿",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然生活摄影",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "不过分处理皮肤，人物动作清楚",
+      "status": "specified"
+    },
+    "light": {
+      "value": "天空漫射光从右前方照亮脸部，地面带来轻微补光",
+      "status": "specified",
+      "locked": true
+    },
+    "material": {
+      "value": null,
+      "status": "not_applicable"
+    },
+    "texture": {
+      "value": null,
+      "status": "not_applicable"
+    },
+    "camera.angle": {
+      "value": "从两人的斜前方平视",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 45,
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年交出方，左边眉梢有浅色缺口",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "中分短深发",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.clothing": {
+      "value": "宽松浅蓝棉衫",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.pose": {
+      "value": "在画面左侧稳定站住",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "眼睑放松，嘴角略动",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": "注视两手临近的位置",
+      "status": "specified"
+    },
+    "subjects.b.appearance": {
+      "value": "虚构成年接取方，脸颊较圆",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.hair": {
+      "value": "小卷发自然垂到耳边",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.clothing": {
+      "value": "深绿绒外衣",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.b.pose": {
+      "value": "在画面右侧向中间略转身",
+      "status": "specified"
+    },
+    "subjects.b.expression": {
+      "value": "神情专注而克制",
+      "status": "specified"
+    },
+    "subjects.b.gaze": {
+      "value": "注视正在近前的交接物",
+      "status": "specified"
+    },
+    "interaction": {
+      "value": null,
+      "status": "unknown"
+    }
+  },
+  "production": {
+    "blocking": {
+      "objects": {
+        "folder": {
+          "kind": "prop",
+          "label": "灰蓝纸夹"
+        }
+      },
+      "actors": {}
+    }
+  }
+}

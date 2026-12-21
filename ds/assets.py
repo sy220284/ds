@@ -1,0 +1,664 @@
+"""Versioned local portrait assets with explicit, atomic SceneSpec application."""
+from __future__ import annotations
+
+from collections.abc import Collection
+from copy import deepcopy
+from importlib import resources
+import json
+from pathlib import Path
+import re
+from string import Formatter
+from typing import Any
+
+from .appearance_controls import APPEARANCE_ALIASES, appearance_lock_owner
+from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
+from .relations import explicit_gaze_target, gaze_target_key
+
+__all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
+           "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
+
+_FILES = ("portraits.json", "portrait_presets.json")
+_ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
+_SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
+_SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
+_SUBJECT = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.([a-z_]+)\Z")
+_TARGET = re.compile(r"subjects\.\{([a-z][a-z0-9_]{0,31})\}\.([a-z_]+)\Z")
+_ACTIVE = ("specified", "inherited", "variable")
+_MAX_ITEMS = 2048
+_MAX_SELECTIONS = 64
+_RESERVED = {"subject"}
+_CATALOG_KEYS = {"schema_version", "catalog_version", "assets", "presets"}
+_ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirements", "bindings",
+               "conflicts", "patches", "provenance"}
+_PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
+_SELECTION_KEYS = {"id", "subject", "bindings"}
+_REQ_KEYS = {"min_actors", "max_actors", "visible", "fields"}
+_BIND_TYPES = {"subject", "prop", "support"}
+_MISSING = object()
+_PROD_PATH = re.compile(
+    r"production\.(?:cast|reference_bindings|blocking|look|delivery|timeline)"
+    r"(?:\.[a-z0-9_{}-]+)+\Z"
+)
+_DIMENSIONS = {**_COMMON_PATHS, **{k: v for k, v in _SUBJECT_ATTRS.items() if k != "interaction"},
+               "subject.interaction": _SUBJECT_ATTRS["interaction"], "preset": "组合预设"}
+_ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情": "expression",
+            "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
+            "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
+            "脸型": "appearance", "脸部": "appearance",
+            **{alias: axis for axis, aliases in APPEARANCE_ALIASES.items() for alias in aliases}}
+
+
+class AssetError(ValueError):
+    def __init__(self, code: str, message: str, path: str = "", **details: Any):
+        super().__init__(message)
+        self.code, self.path, self.details = code, path, details
+
+
+def asset_schema() -> dict:
+    return {
+        "schema_version": 1, "dimensions": dict(_DIMENSIONS),
+        "catalog_keys": sorted(_CATALOG_KEYS), "asset_keys": sorted(_ASSET_KEYS),
+        "required_asset_keys": ["id", "name", "target", "value"],
+        "preset_keys": sorted(_PRESET_KEYS), "selection_keys": sorted(_SELECTION_KEYS),
+        "binding_types": sorted(_BIND_TYPES),
+        "requirements": {
+            "min_actors": "minimum count of declared subjects",
+            "max_actors": "maximum count of declared subjects",
+            "visible": "exact visible identifiers in framing or kept anchor IDs; no prose inference",
+            "fields": "mapping from SceneSpec fields to exact, active expected values",
+        },
+        "conflicts": {"ids": "other asset IDs", "tags": "exact other asset tags",
+                      "scope": "intersecting actors unless a rule writes a global field"},
+        "provenance": {"kind": ["synthetic", "local"], "source_id": "optional opaque source entry"},
+        "placeholder_examples": ["{subject}", "{subject_label}", "{partner}", "{prop_label}"],
+    }
+
+
+def _bad(path: str, message: str) -> AssetError:
+    return AssetError("asset_invalid_catalog", message, path)
+
+
+def _obj(value: Any) -> dict:
+    return value if type(value) is dict else {}
+
+
+def _text(value: Any) -> bool:
+    return type(value) is str and bool(value.strip())
+
+
+def _ident(value: Any) -> bool:
+    return type(value) is str and bool(_ID.fullmatch(value))
+
+
+def _uniq_text(value: Any, path: str) -> list[str]:
+    if type(value) is not list or len(value) > _MAX_ITEMS or any(not _text(x) for x in value):
+        raise _bad(path, "须为文本数组。")
+    if len(set(value)) != len(value):
+        raise _bad(path, "数组中有重复值。")
+    return value
+
+
+def _keys(value: Any, allowed: set[str], path: str, required=()) -> None:
+    if type(value) is not dict or not set(required) <= value.keys() or value.keys() - allowed:
+        raise _bad(path, "对象包含未定义属性，或缺少必填属性。")
+
+
+def _placeholders(value: Any, path: str) -> set[str]:
+    if type(value) is str:
+        try:
+            fields = list(Formatter().parse(value))
+        except ValueError as exc:
+            raise _bad(path, "花括号不是有效占位符；原样花括号请成对转义。") from exc
+        if any(slot is not None and (not _SLOT.fullmatch(slot) or fmt or conv)
+               for _, slot, fmt, conv in fields):
+            raise _bad(path, "模板仅支持 {slot}；不支持属性读取或格式表达式。")
+        return {slot for _, slot, _, _ in fields if slot is not None}
+    if type(value) is dict:
+        return set().union(*(_placeholders(x, path) for pair in value.items() for x in pair))
+    if type(value) is list:
+        return set().union(*(_placeholders(x, path) for x in value))
+    return set()
+
+
+def _templates(value: Any, allowed: set[str], path: str) -> None:
+    missing = _placeholders(value, path) - allowed
+    if missing:
+        raise _bad(path, f"模板引用了未声明占位符：{', '.join(sorted(missing))}。")
+
+
+def _target(path: Any, slots: dict[str, str], error_path: str) -> None:
+    if type(path) is str and path in _COMMON_PATHS:
+        return
+    match = _TARGET.fullmatch(path) if type(path) is str else None
+    if not match or match[2] not in _SUBJECT_ATTRS or slots.get(match[1]) != "subject":
+        raise _bad(error_path, "目标须为已知全局字段，或按主体占位符绑定的场景字段。")
+
+
+def _selection_shape(value: Any, path: str, *, definition: bool) -> None:
+    if type(value) is not dict or value.keys() - _SELECTION_KEYS or not _ident(value.get("id")):
+        err = _bad if definition else lambda p,m: AssetError("asset_invalid_selection", m, p)
+        raise err(path, "每个选择须写明有效 id，且只能另附 subject、bindings。")
+    if ("subject" in value and not _text(value["subject"])) or (
+        "bindings" in value and (type(value["bindings"]) is not dict or any(
+            type(k) is not str or not _SLOT.fullmatch(k) or not _text(v)
+            for k, v in value["bindings"].items()
+        ))
+    ):
+        err = _bad if definition else lambda p,m: AssetError("asset_invalid_selection", m, p)
+        raise err(path, "subject 和绑定值须明确指定为文本。")
+
+
+def _requirements(value: Any, slots: dict, allowed: set[str], path: str) -> None:
+    _keys(value, _REQ_KEYS, path)
+    bounds = {k: value[k] for k in ("min_actors", "max_actors") if k in value}
+    if (any(type(n) is not int or not 0 <= n <= 64 for n in bounds.values())
+            or bounds.get("min_actors", 0) > bounds.get("max_actors", 64)):
+        raise _bad(path, "主体数量范围须为 0–64 的有序整数。")
+    if "visible" in value:
+        _uniq_text(value["visible"], f"{path}.visible")
+        _templates(value["visible"], allowed, f"{path}.visible")
+    if "fields" in value:
+        if type(value["fields"]) is not dict:
+            raise _bad(f"{path}.fields", "字段要求须写成字段到明确期望值的映射。")
+        for field, expected in value["fields"].items():
+            if type(field) is str and _PROD_PATH.fullmatch(field):
+                _templates(field, allowed, f"{path}.fields")
+            else:
+                _target(field, slots, f"{path}.fields")
+            _templates(expected, allowed, f"{path}.fields")
+
+
+def _record(record: Any, path: str, *, kind: str, default_origin: str) -> dict:
+    preset = kind == "preset"
+    _keys(record, _PRESET_KEYS if preset else _ASSET_KEYS, path,
+          ("id", "name", "selections") if preset else ("id", "name", "target", "value"))
+    if not _ident(record["id"]) or not _text(record["name"]):
+        raise _bad(path, "资产/预设须有稳定的小写 ID 和可读名称。")
+    if "description" in record and not _text(record["description"]):
+        raise _bad(f"{path}.description", "说明须为非空文本。")
+    if "tags" in record:
+        _uniq_text(record["tags"], f"{path}.tags")
+    origin = record.get("provenance", {"kind": default_origin})
+    _keys(origin, {"kind", "source_id"}, f"{path}.provenance", ("kind",))
+    if origin["kind"] not in ("synthetic", "local") or (
+        "source_id" in origin and not _text(origin["source_id"])
+    ):
+        raise _bad(f"{path}.provenance", "来源类别须为 synthetic 或 local，源编号须为文本。")
+    slots = record.get("bindings", {})
+    if type(slots) is not dict or any(
+        type(k) is not str or not _SLOT.fullmatch(k) or k.endswith("_label")
+        or type(v) is not str or v not in _BIND_TYPES or (k in _RESERVED and v != "subject")
+        for k, v in slots.items()
+    ):
+        raise _bad(f"{path}.bindings", "绑定须为 subject、prop 或 support 槽位映射。")
+    slots = {"subject": "subject", **slots}
+    allowed = set(slots) | {f"{s}_label" for s in slots}
+    _requirements(record.get("requirements", {}), slots, allowed, f"{path}.requirements")
+    if preset:
+        selections = record["selections"]
+        if type(selections) is not list or not 1 <= len(selections) <= _MAX_SELECTIONS:
+            raise _bad(f"{path}.selections", "组合须有 1–64 个资产选择。")
+        for i, selection in enumerate(selections):
+            at = f"{path}.selections[{i}]"
+            _selection_shape(selection, at, definition=True)
+            _templates(selection, set(slots), at)
+    else:
+        _target(record["target"], slots, f"{path}.target")
+        value = record["value"]
+        if value is None or (type(value) in (str, dict, list) and not value) or (
+            type(value) is str and not value.strip()
+        ):
+            raise _bad(f"{path}.value", "资产不能写入空值。")
+        _templates(value, allowed, f"{path}.value")
+        patches = record.get("patches", {})
+        if type(patches) is not dict or record["target"] in patches:
+            raise _bad(f"{path}.patches", "联动须为目标之外的字段和值。")
+        for field, patch in patches.items():
+            _target(field, slots, f"{path}.patches")
+            _templates(patch, allowed, f"{path}.patches")
+        conflicts = record.get("conflicts", {})
+        _keys(conflicts, {"ids", "tags"}, f"{path}.conflicts")
+        for key, values in conflicts.items():
+            _uniq_text(values, f"{path}.conflicts.{key}")
+            if key == "ids" and (record["id"] in values or any(not _ident(v) for v in values)):
+                raise _bad(f"{path}.conflicts.ids", "冲突只能指向另一个有效资产 ID。")
+    return {**record, "provenance": origin, "tags": record.get("tags", [])}
+
+
+def normalize_asset_catalog(raw: Any, *, default_origin: str = "local") -> dict:
+    """Validate a normalized pack; unknown legacy data is never silently ignored."""
+    try:
+        raw = _clone_json(raw)
+    except ValueError as exc:
+        raise _bad("catalog", str(exc)) from exc
+    _keys(raw, _CATALOG_KEYS, "catalog", ("schema_version",))
+    if type(raw["schema_version"]) is not int or raw["schema_version"] != 1:
+        raise _bad("catalog.schema_version", "仅支持规范化资产目录版本 1。")
+    if "catalog_version" in raw and not _text(raw["catalog_version"]):
+        raise _bad("catalog.catalog_version", "目录版本标记须为非空文本。")
+    out = {**raw, "assets": [], "presets": []}
+    used: set[str] = set()
+    for plural, kind in (("assets", "asset"), ("presets", "preset")):
+        rows = raw.get(plural, [])
+        if type(rows) is not list or len(rows) > _MAX_ITEMS:
+            raise _bad(plural, "目录条目须为有界数组。")
+        for i, row in enumerate(rows):
+            path = f"{plural}[{i}]"
+            normalized = _record(row, path, kind=kind, default_origin=default_origin)
+            if normalized["id"] in used:
+                raise _bad(f"{path}.id", "资产和预设 ID 不能重复。")
+            used.add(normalized["id"])
+            out[plural].append(normalized)
+    if not used:
+        raise _bad("catalog", "目录至少需要一项资产或预设。")
+    atom_ids = {a["id"] for a in out["assets"]}
+    for atom in out["assets"]:
+        if set(atom.get("conflicts", {}).get("ids", [])) - atom_ids:
+            raise _bad(f"assets.{atom['id']}.conflicts.ids", "冲突引用了目录中没有的资产。")
+    for preset in out["presets"]:
+        if any(x["id"] not in atom_ids for x in preset["selections"]):
+            raise _bad(f"presets.{preset['id']}.selections", "组合只能引用目录中已有的原子资产。")
+    return out
+
+
+def _unique_pairs(pairs):
+    doc = {}
+    for key, value in pairs:
+        if key in doc:
+            raise _bad("catalog", f"对象的键重复：{key}。")
+        doc[key] = value
+    return doc
+
+
+def _read(path):
+    try:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique_pairs)
+    except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise _bad("catalog", "无法将目录读取为 UTF-8 JSON。") from exc
+
+
+def load_asset_catalog(path: str | Path | None = None) -> dict:
+    if path is not None:
+        return normalize_asset_catalog(_read(Path(path)))
+    root = resources.files("ds").joinpath("asset_data")
+    combined = {"schema_version": 1, "assets": [], "presets": []}
+    for filename in _FILES:
+        doc = _read(root.joinpath(filename))
+        _keys(doc, _CATALOG_KEYS, filename, ("schema_version",))
+        if type(doc["schema_version"]) is not int or doc["schema_version"] != 1:
+            raise _bad(filename, "捆绑目录须使用版本 1。")
+        if "catalog_version" in doc and not _text(doc["catalog_version"]):
+            raise _bad(filename, "捆绑目录的版本标记须为非空文本。")
+        for group in ("assets", "presets"):
+            values = doc.get(group, [])
+            if type(values) is not list:
+                raise _bad(f"{filename}.{group}", "目录条目须为数组。")
+            combined[group].extend(values)
+    return normalize_asset_catalog(combined, default_origin="synthetic")
+
+
+def _axis(target: str) -> str:
+    if not target.startswith(("subjects.", "character.")):
+        return target
+    attr = target.rsplit(".", 1)[-1]
+    return "subject.interaction" if attr == "interaction" else attr
+
+
+def _dimension(key: str) -> str:
+    normalized = key.strip().casefold()
+    resolved = _ALIASES.get(normalized, _axis(normalized))
+    if resolved in _DIMENSIONS:
+        return resolved
+    named = next((key for key, label in _DIMENSIONS.items() if label == normalized), None)
+    if named is None:
+        raise AssetError("asset_unknown_dimension", "未知维度，请查 assets schema。", "dimension", dimension=key)
+    return named
+
+
+def _by_id(catalog: dict) -> dict:
+    return {r["id"]: {**r, "kind": kind, "dimension": _axis(r["target"]) if kind == "asset" else "preset"}
+            for group, kind in (("assets", "asset"), ("presets", "preset")) for r in catalog[group]}
+
+
+def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None = None,
+                query: str | None = None) -> list[dict]:
+    resolved = _dimension(dimension) if dimension is not None else None
+    needle = (query or "").strip().casefold()
+    axes = {"hair", "hair_style"} if resolved == "hair" else {resolved}
+    rows = [r for r in _by_id(catalog).values()
+            if (resolved is None or r["dimension"] in axes)
+            and (tag is None or tag in r["tags"])
+            and (not needle or any(needle in s.casefold()
+                                  for s in (r["id"], r["name"], r.get("description", ""), *r["tags"])))]
+    return deepcopy(sorted(rows, key=lambda r: (r["dimension"], r["id"])))
+
+
+def show_asset(catalog: dict, asset_id: str) -> dict:
+    matches = _by_id(catalog)
+    if not _ident(asset_id) or asset_id not in matches:
+        raise AssetError("asset_not_found", "未找到该资产或预设。", "id", id=asset_id)
+    return deepcopy(matches[asset_id])
+
+
+def _subst(value: Any, values: dict[str, str], path: str) -> Any:
+    if type(value) is str:
+        try:
+            return value.format_map(values)
+        except KeyError as exc:
+            code = "asset_missing_subject" if exc.args[0] in {"subject", "subject_label"} else "asset_invalid_binding"
+            raise AssetError(code, f"缺少明确的占位符绑定：{exc.args[0]}。", path) from exc
+    if type(value) is list:
+        return [_subst(x, values, path) for x in value]
+    if type(value) is dict:
+        out = {}
+        for key, item in value.items():
+            mapped = _subst(key, values, path)
+            if mapped in out:
+                raise AssetError("asset_conflict", "绑定后对象的键重复。", path, key=mapped)
+            out[mapped] = _subst(item, values, path)
+        return out
+    return value
+
+
+def _bindings(record: dict, selection: dict, path: str) -> tuple[str | None, dict]:
+    supplied = selection.get("bindings", {})
+    declared = record.get("bindings", {})
+    required = declared.keys() - {"subject"}
+    if supplied.keys() != required:
+        raise AssetError("asset_invalid_binding", "绑定必须完整且只包含已声明槽位。", path,
+                         required=sorted(required), supplied=sorted(supplied))
+    subject = selection.get("subject")
+    if "subject" in declared and subject is None:
+        raise AssetError("asset_missing_subject", "该资产需要明确选择主体。", path)
+    return subject, supplied
+
+
+def expand_preset(catalog: dict, asset_id: str, *, subject: str | None = None,
+                  bindings: dict | None = None) -> list[dict]:
+    preset = show_asset(catalog, asset_id)
+    if preset["kind"] != "preset":
+        raise AssetError("asset_invalid_selection", "该编号不是组合预设。", "id", id=asset_id)
+    selection = {"id": asset_id, **({"subject": subject} if subject is not None else {}),
+                 **({"bindings": bindings} if bindings is not None else {})}
+    _selection_shape(selection, "selection", definition=False)
+    selected, slots = _bindings(preset, selection, "selection.bindings")
+    return _expand(preset, selected, slots, "selection")
+
+
+def _expand(preset: dict, subject: str | None, bindings: dict, path: str) -> list[dict]:
+    args = {**bindings, **({"subject": subject} if subject is not None else {})}
+    rows = _subst(preset["selections"], args, path)
+    for row in rows:
+        if subject is not None and "subject" not in row:
+            row["subject"] = subject
+    return rows
+
+
+def _subjects(scene: dict) -> set[str]:
+    ids = {m[1] for p in scene["fields"] if (m := _SUBJECT.fullmatch(p))}
+    if any(p.startswith("character.") for p in scene["fields"]):
+        ids.add("main")
+    return ids
+
+
+def _named(records: dict, key: str, fallback: str) -> str:
+    label = _obj(records.get(key)).get("label")
+    return " ".join(label.split()) if _text(label) else fallback
+
+
+def _context(record: dict, selection: dict, scene: dict, subjects: set[str], path: str) -> dict:
+    subject, given = _bindings(record, selection, f"{path}.bindings")
+    production = _obj(scene.get("production"))
+    cast = _obj(production.get("cast"))
+    objects = _obj(_obj(production.get("blocking")).get("objects"))
+    props = {k for k, record in objects.items() if _obj(record).get("kind") == "prop"}
+    props.update(_obj(_obj(production.get("timeline")).get("props")))
+    supports = {k for k, record in objects.items() if _obj(record).get("kind") == "support"}
+    out = {}
+    if subject is not None:
+        if subject not in subjects:
+            raise AssetError("asset_missing_subject", "请选择已声明的主体。", f"{path}.subject", subject=subject)
+        out.update(subject=subject, subject_label=_named(cast, subject, "主体" if subject == "main" else f"主体 {subject}"))
+    for slot, kind in record.get("bindings", {}).items():
+        if slot == "subject":
+            continue
+        bound = given[slot]
+        allowed = {"subject": subjects, "prop": props, "support": supports}[kind]
+        if bound not in allowed or (kind == "subject" and slot == "partner" and bound == subject):
+            raise AssetError("asset_invalid_binding", "绑定须指向已声明的不同人物或已有道具。",
+                             f"{path}.bindings.{slot}", binding=bound, binding_type=kind)
+        out[slot] = bound
+        out[f"{slot}_label"] = (_named(cast, bound, f"主体 {bound}") if kind == "subject"
+                                else _named(objects, bound, f"道具 {bound}"))
+    return out
+
+
+def _concrete(template: str, env: dict, fields: dict, at: str) -> str:
+    field = _subst(template, env, at)
+    if field.startswith("subjects.main.") and any(key.startswith("character.") for key in fields):
+        return field.replace("subjects.main.", "character.", 1)
+    return field
+
+
+def _same(a: Any, b: Any) -> bool:
+    if type(a) is not type(b):
+        return False
+    if type(a) is list:
+        return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b))
+    if type(a) is dict:
+        return a.keys() == b.keys() and all(_same(v, b[k]) for k, v in a.items())
+    return a == b
+
+
+def _usable(entry: dict) -> Any:
+    return entry.get("value") if entry.get("status") in _ACTIVE else None
+
+
+def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str, *,
+              final_visibility: bool = False) -> None:
+    req = record.get("requirements", {})
+    n = len(subjects)
+    if not req.get("min_actors", 0) <= n <= req.get("max_actors", 64):
+        raise AssetError("asset_requirement", "已声明的主体数量不满足该资产。", at, actual_actors=n)
+    fields = scene["fields"]
+    framing = _obj(_usable(_obj(fields.get("framing"))))
+    visibility = {x for x in framing.get("visible", []) if type(x) is str} if type(framing.get("visible")) is list else set()
+    excluded = {x for x in framing.get("excluded", []) if type(x) is str} if type(framing.get("excluded")) is list else set()
+    layout = _obj(_usable(_obj(fields.get("layout")))).get("anchors", [])
+    if type(layout) is list:
+        visibility |= {x["id"] for x in layout if type(x) is dict and type(x.get("id")) is str
+                       and x.get("keep", True) is True}
+    for label in req.get("visible", []):
+        resolved = _subst(label, env, at)
+        if resolved in excluded or (final_visibility and resolved not in visibility):
+            raise AssetError("asset_requirement", "该资产需要已明确保留的可见锚点。", at, required_visible=resolved)
+    for template, wanted in req.get("fields", {}).items():
+        path = _concrete(template, env, fields, at)
+        if path.startswith("production."):
+            found: Any = scene
+            for key in path.split("."):
+                found = _obj(found).get(key, _MISSING)
+        else:
+            entry = _obj(fields.get(path))
+            found = entry.get("value", _MISSING) if entry.get("status") in _ACTIVE else _MISSING
+        if found is _MISSING or not _same(found, _subst(wanted, env, at)):
+            raise AssetError("asset_requirement", "已有说明与资产要求的明确字段不一致。", path)
+
+
+def _overlap_scope(left: set | None, right: set | None) -> bool:
+    return left is None or right is None or bool(left & right)
+
+
+def _scope(paths) -> set | None:
+    out = set()
+    for path in paths:
+        if path.startswith("character."):
+            out.add("main")
+        elif (found := _SUBJECT.fullmatch(path)):
+            out.add(found[1])
+        else:
+            return None
+    return out
+
+
+def _is_conflict(left: dict, right: dict) -> bool:
+    for one, other in ((left, right), (right, left)):
+        rule = one.get("conflicts", {})
+        if other["id"] in rule.get("ids", ()) or set(other["tags"]).intersection(rule.get("tags", ())):
+            return True
+    return False
+
+
+def _checked_scene(scene: Any, code: str) -> None:
+    checked = validate_scene(scene, strict=False)
+    if not checked["ok"]:
+        raise AssetError(code, "场景包含明确矛盾或无效规格，未应用任何资产。",
+                         "scene", issues=checked["issues"])
+
+
+def _protected_owner(scene: dict, path: str) -> str | None:
+    owner = appearance_lock_owner(scene, path)
+    if owner is not None:
+        return owner
+    # A broad value cannot be proved to preserve one expressly fixed feature.
+    axis = path.rsplit(".", 1)[-1]
+    if axis not in ("appearance", "hair") or _scope([path]) is None:
+        return None
+    actor = next(iter(_scope([path])))
+    cast = _obj(_obj(_obj(scene.get("production")).get("cast")).get(actor))
+    known = ("face", "body", "marks") if axis == "appearance" else ("hair",)
+    fixed, approved = cast.get("fixed", []), cast.get("approved_changes")
+    for detail in known:
+        if detail in fixed or (type(approved) is list and detail in cast and detail not in approved):
+            return f"production.cast.{actor}.{detail}"
+    return None
+
+
+def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dict) -> Any:
+    if path.endswith(".gaze"):
+        target = explicit_gaze_target(fields, path)
+        if target is not None:
+            if type(value) is not dict or "target" not in value or (
+                gaze_target_key(target, subjects) != gaze_target_key(value["target"], subjects)
+            ):
+                raise AssetError("asset_conflict", "资产不能用未经验证的描述替换已有的明确视线。", path)
+            return {**_obj(old), **value, "target": target}
+    if path == "light" and type(old) is dict and "lights" in old and (
+        type(value) is not dict or "lights" not in value
+    ):
+        raise AssetError("asset_conflict", "文字不能替换已声明的结构化灯组。", path)
+    if (path in ("framing", "interaction") or path.endswith(".interaction")) and type(old) is dict:
+        aliases = ("description", "shot", "shot_size", "scale", "kind", "setting") if path == "framing" else (
+            "description", "action", "relation", "scene")
+        if type(value) is str:
+            value = {"description": value}
+        if type(value) is dict:
+            explicit_prose = any(k in value for k in aliases)
+            out = {**{k: v for k, v in old.items() if not explicit_prose or k not in aliases}, **value}
+            if path == "framing":
+                for name in ("visible", "excluded"):
+                    before, after = old.get(name), value.get(name)
+                    if type(before) is list and type(after) is list and all(type(x) is str for x in before+after):
+                        out[name] = list(dict.fromkeys(before+after))
+            else:
+                before, after = old.get("participants"), value.get("participants")
+                if type(before) is list and type(after) is list and (
+                    any(type(x) is not str for x in after) or set(before) != set(after)
+                ):
+                    raise AssetError("asset_conflict", "该资产不能改写原有明确交互主体。", path)
+                before, after = old.get("gaze_targets"), value.get("gaze_targets")
+                if type(before) is dict and type(after) is dict:
+                    if any(gaze_target_key(before[k], subjects) != gaze_target_key(after[k], subjects)
+                           for k in before.keys() & after.keys()):
+                        raise AssetError("asset_conflict", "该资产不能改写原有明确的交互视线。", path)
+                    out["gaze_targets"] = {**before, **after}
+            return out
+    return value
+
+
+def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
+                 forbidden_paths: Collection[str] = ()) -> dict:
+    """Apply one explicit batch or preset to a copy; errors never commit partial writes."""
+    catalog = load_asset_catalog() if catalog is None else catalog
+    indexed = _by_id(catalog)
+    _checked_scene(scene, "asset_invalid_input")
+    if type(selections) is not list or not 1 <= len(selections) <= _MAX_SELECTIONS:
+        raise AssetError("asset_invalid_selection", "请提供 1–64 项明确的资产选择。", "selections")
+    subjects = _subjects(scene)
+    prepared, gates = [], []
+    queue = []
+    for i, selection in enumerate(selections):
+        at = f"selections[{i}]"
+        _selection_shape(selection, at, definition=False)
+        entry = indexed.get(selection["id"])
+        if entry is None:
+            raise AssetError("asset_not_found", "目录里没有该资产或预设。", at, id=selection["id"])
+        if entry["kind"] == "preset":
+            env = _context(entry, selection, scene, subjects, at)
+            _requires(entry, env, scene, subjects, at)
+            gates.append((entry, env, at))
+            queue.extend((f"{at}.selections[{n}]", row) for n, row in enumerate(
+                _expand(entry, selection.get("subject"), selection.get("bindings", {}), at)))
+        else:
+            queue.append((at, selection))
+        if len(queue) > _MAX_SELECTIONS:
+            raise AssetError("asset_invalid_selection", "展开后最多允许 64 个原子资产。", at)
+    fields = scene["fields"]
+    all_writes = {}
+    for at, selected in queue:
+        _selection_shape(selected, at, definition=False)
+        entry = indexed[selected["id"]]
+        env = _context(entry, selected, scene, subjects, at)
+        _requires(entry, env, scene, subjects, at)
+        gates.append((entry, env, at))
+        edits = {}
+        for field, raw in ((entry["target"], entry["value"]), *entry.get("patches", {}).items()):
+            path = _concrete(field, env, fields, at)
+            overlap = next((p for p in sorted(forbidden_paths)
+                            if p == path or p.startswith(path + ".") or path.startswith(p + ".")), None)
+            if overlap is not None:
+                raise AssetError("asset_conflict", "资产的写入与同一操作中其他字段编辑相交。", path,
+                                 related_path=overlap, requested=entry["id"])
+            if path in all_writes:
+                raise AssetError("asset_conflict", "同批选择不能重复写同一个字段。", path,
+                                 existing=all_writes[path][0], requested=entry["id"])
+            old = _obj(fields.get(path))
+            owner = _protected_owner(scene, path)
+            if owner or old.get("locked") is True:
+                raise AssetError("asset_locked_field", "该字段受锁定保护。", path, owner=owner or path)
+            if old.get("status") == "not_applicable":
+                raise AssetError("asset_not_applicable", "该字段已明确不适用。", path)
+            value = _safe_value(path, _usable(old), _subst(raw, env, at), subjects, fields)
+            edits[path] = value
+            all_writes[path] = (entry["id"], value)
+        prepared.append((at, entry, _scope(edits)))
+    active = {}
+    for path, raw in fields.items():
+        source = raw.get("source") if type(raw) is dict else None
+        if path not in all_writes and type(source) is str and source.startswith("asset:") and _usable(raw) is not None:
+            identity = source.removeprefix("asset:")
+            if identity in indexed and indexed[identity]["kind"] == "asset":
+                active.setdefault(identity, []).append(path)
+    related = [(f"fields.{path}", indexed[identity], _scope(paths))
+               for identity, paths in active.items() for path in paths[:1]]
+    for at, entry, scope in prepared:
+        for earlier, other, other_scope in related:
+            if _overlap_scope(scope, other_scope) and _is_conflict(entry, other):
+                raise AssetError("asset_conflict", "这两项资产的明确冲突条件相交。", at,
+                                 asset=entry["id"], other_asset=other["id"], related_path=earlier)
+        related.append((at, entry, scope))
+    result = deepcopy(scene)
+    for path, (identity, value) in all_writes.items():
+        result["fields"][path] = {"value": deepcopy(value), "source": f"asset:{identity}",
+                                  "status": "variable" if _obj(fields.get(path)).get("status") == "variable" else "specified"}
+    for entry, env, at in gates:
+        _requires(entry, env, result, subjects, at, final_visibility=True)
+    _checked_scene(result, "asset_invalid_output")
+    return result
+
+
+def apply_asset(scene: Any, asset_id: str, *, subject: str | None = None,
+                bindings: dict | None = None, catalog: dict | None = None) -> dict:
+    selection = {"id": asset_id, **({"subject": subject} if subject is not None else {}),
+                 **({"bindings": bindings} if bindings is not None else {})}
+    return apply_assets(scene, [selection], catalog)
