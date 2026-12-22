@@ -156,6 +156,8 @@ def _make_parser() -> argparse.ArgumentParser:
     sheet = sub("contact-sheet", "按镜头 ID 规划独立图片的六格拼版坐标。")
     scene_input(sheet, "images")
     sheet.add_argument("--ratio", required=True, metavar="W:H")
+    sheet.add_argument("--layout", choices=("2x3", "3x2"), default="2x3",
+                       help="columns x rows: 2x3 (default) or 3x2; keeps six independent frames")
     sheet.add_argument("--order", nargs=6, metavar="SHOT_ID", help="row-major custom sequence of six shot IDs")
     sheet.add_argument("--files", metavar="JSON", help="explicit shot ID to local image path map for PNG assembly")
     sheet.add_argument("--output", metavar="PNG", help="new PNG output; requires --files")
@@ -1045,9 +1047,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             images, image_paths = _read_pair(ns.images, ns.files)
             return assemble_contact_sheet(images, image_paths, ns.output,
                                           aspect_ratio=ns.ratio, shot_order=ns.order,
-                                          margin_px=ns.margin, gap_px=ns.gap)
+                                          margin_px=ns.margin, gap_px=ns.gap, layout=ns.layout)
         return plan_contact_sheet(_read_object(ns.images), aspect_ratio=ns.ratio, shot_order=ns.order,
-                                  margin_px=ns.margin, gap_px=ns.gap)
+                                  margin_px=ns.margin, gap_px=ns.gap, layout=ns.layout)
     if command == "series-review":
         from .series_receipt import review_series, series_review_plan
 

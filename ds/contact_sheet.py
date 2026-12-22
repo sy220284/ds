@@ -23,7 +23,8 @@ __all__ = ["ContactSheetError", "assemble_contact_sheet", "build_light_study", "
 _RECIPE = "portrait-light-study"
 _ASPECT = re.compile(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})")
 _SHOT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}")
-_COLUMNS, _ROWS = 2, 3
+_LAYOUTS = {"2x3": (2, 3), "3x2": (3, 2)}
+_FRAME_COUNT = 6
 _MARGIN_PX, _GAP_PX = 32, 16
 _MAX_SPACING_PX = 4096
 _MAX_SOURCE_EDGE_PX = 32768
@@ -202,7 +203,7 @@ def _image_id(value: Any) -> bool:
 def _shot_ids(shot_order: Any) -> tuple[str, ...]:
     if shot_order is None:
         return tuple(variant.shot_id for variant in _VARIANTS)
-    if (type(shot_order) not in (list, tuple) or len(shot_order) != _ROWS * _COLUMNS
+    if (type(shot_order) not in (list, tuple) or len(shot_order) != _FRAME_COUNT
             or any(type(key) is not str or not _SHOT_ID.fullmatch(key) for key in shot_order)
             or len(set(shot_order)) != len(shot_order)):
         raise ContactSheetError(
@@ -265,17 +266,23 @@ def _check_sources(images: Any, ratio: tuple[int, int], order: tuple[str, ...]) 
 
 def plan_contact_sheet(
     images: Any, *, aspect_ratio: str, shot_order: list[str] | tuple[str, ...] | None = None,
-    margin_px: int = _MARGIN_PX, gap_px: int = _GAP_PX,
+    margin_px: int = _MARGIN_PX, gap_px: int = _GAP_PX, layout: str = "2x3",
 ) -> dict[str, Any]:
-    """Return two-column by three-row placements for the prescribed shot IDs.
+    """Return six placements in an explicit columns-by-rows layout.
 
+    Layout defaults to 2x3; 3x2 makes a wider sheet without changing any tile.
     The default order is the classic lighting recipe. Supply six distinct
-    shot IDs explicitly for another authored sequence. Dimensional agreement
+    shot IDs explicitly for another authored row-major sequence. Dimensional agreement
     is checked using caller-supplied metadata. Tiles inherit the smallest
     source's size and preserve the whole framing. Set margin and gap to
     zero for edge-to-edge tiles.
     The return value is layout data, not an image or a generation prompt.
     """
+    if type(layout) is not str or layout not in _LAYOUTS:
+        raise ContactSheetError(
+            "CONTACT_SHEET_LAYOUT", "排版请用 2x3（两列三行）或 3x2（三列两行）。", "layout",
+        )
+    columns, rows = _LAYOUTS[layout]
     for key, value in (("margin_px", margin_px), ("gap_px", gap_px)):
         if type(value) is not int or not 0 <= value <= _MAX_SPACING_PX:
             raise ContactSheetError(
@@ -289,7 +296,7 @@ def plan_contact_sheet(
     labels = {variant.shot_id: variant.label for variant in _VARIANTS} if shot_order is None else {}
     slots = []
     for index, (shot_id, asset) in enumerate(zip(order, ordered, strict=True)):
-        row, column = divmod(index, _COLUMNS)
+        row, column = divmod(index, columns)
         slots.append({
             "shot_id": shot_id, "label": labels.get(shot_id, shot_id),
             "row": row + 1, "column": column + 1, "source": asset,
@@ -302,10 +309,10 @@ def plan_contact_sheet(
         "status": "planned", "scope": "provided_metadata_only",
         "source_kind": "independent_images", "source_aspect_ratio": f"{ratio[0]}:{ratio[1]}",
         "layout": {
-            "columns": _COLUMNS, "rows": _ROWS, "order": "row-major",
+            "columns": columns, "rows": rows, "order": "row-major",
             "margin_px": margin_px, "gap_px": gap_px,
-            "width_px": _COLUMNS * width + (_COLUMNS - 1) * gap_px + 2 * margin_px,
-            "height_px": _ROWS * height + (_ROWS - 1) * gap_px + 2 * margin_px,
+            "width_px": columns * width + (columns - 1) * gap_px + 2 * margin_px,
+            "height_px": rows * height + (rows - 1) * gap_px + 2 * margin_px,
             "fit": "whole_image_no_crop_or_upscale",
         },
         "slots": slots,
@@ -379,7 +386,7 @@ def _write_sheet(canvas: Any, destination: Path, color: tuple, png_info_type: An
 def assemble_contact_sheet(
     images: Any, image_paths: Any, output: str | os.PathLike[str], *,
     aspect_ratio: str, shot_order: list[str] | tuple[str, ...] | None = None,
-    margin_px: int = _MARGIN_PX, gap_px: int = _GAP_PX,
+    margin_px: int = _MARGIN_PX, gap_px: int = _GAP_PX, layout: str = "2x3",
 ) -> dict[str, Any]:
     """Decode six explicit files and write a new PNG; requires optional Pillow.
 
@@ -388,7 +395,8 @@ def assemble_contact_sheet(
     alpha conversion or caption drawing is performed.
     """
     plan = plan_contact_sheet(
-        images, aspect_ratio=aspect_ratio, shot_order=shot_order, margin_px=margin_px, gap_px=gap_px,
+        images, aspect_ratio=aspect_ratio, shot_order=shot_order,
+        margin_px=margin_px, gap_px=gap_px, layout=layout,
     )
     slots = plan["slots"]
     if type(image_paths) is not dict or image_paths.keys() != {slot["shot_id"] for slot in slots}:
