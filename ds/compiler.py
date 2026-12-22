@@ -597,9 +597,9 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
 
                 issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
             if _has_structured_gaze(fields):
-                from .relations import check_gaze_relations
+                from .relations import check_gaze_relations, gaze_object_labels
 
-                issues.extend(check_gaze_relations(fields, declared_subject_ids))
+                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene)))
 
             from .coherence import validate_coherence
             from .readiness import validate_readiness, validate_spatial_contract
@@ -817,10 +817,12 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
     model_text: dict[str, str | None] = {}
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
     gaze_handler = None
+    object_labels = {}
     if _has_structured_gaze(fields):
-        from .relations import prepare_gaze_prompt_value
+        from .relations import gaze_object_labels, prepare_gaze_prompt_value
 
         gaze_handler = prepare_gaze_prompt_value
+        object_labels = gaze_object_labels(scene)
     gaze_subjects = set(identities)
     if any(_ALIAS_RE.fullmatch(path) for path in fields):
         gaze_subjects.add("main")
@@ -894,7 +896,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         elif path == "continuity":
             model_text[path] = _format_value(_continuity_for_prompt(value))
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
-            prepared = gaze_handler(path, value, fields, gaze_subjects)
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
             model_text[path] = text

@@ -18,12 +18,12 @@
       },
       "mass": {
         "type": "string",
-        "default": "递伞者的深色上半身",
+        "default": "已声明的主要视觉块面",
         "label": "既有主重量"
       },
       "counter": {
         "type": "string",
-        "default": "对侧接伞者的明亮脸部",
+        "default": "已有的次要视觉块面",
         "label": "既有对侧砝码"
       },
       "margin_pct": {
@@ -59,17 +59,17 @@
     "params": {
       "left_shape": {
         "type": "string",
-        "default": "左侧伞沿与接伞者手臂之间的空隙",
+        "default": "左侧现有轮廓之间的留白",
         "label": "左侧负形边界"
       },
       "right_shape": {
         "type": "string",
-        "default": "右侧递伞者腰侧与棚柱之间的空隙",
+        "default": "右侧现有轮廓之间的留白",
         "label": "右侧负形边界"
       },
       "channel": {
         "type": "string",
-        "default": "两人交接伞柄周围的开放空隙",
+        "default": "画面已保留的连续空隙",
         "label": "两侧空隙连接的呼吸通道"
       },
       "relation": {
@@ -91,7 +91,7 @@
         "max": 30
       }
     },
-    "template": "同时读出{left_shape}和{right_shape}两块背景负形，安排为{relation}；以{channel}把它们接通，主通道目标宽度约为画宽{gap_pct}%。以真实轮廓围出空白，通道内保持低细节，让主动作和两个人仍各自可读。",
+    "template": "同时读出{left_shape}和{right_shape}两块背景负形，安排为{relation}；以{channel}把它们接通，主通道目标宽度约为画宽{gap_pct}%。以真实轮廓围出空白，通道内保持低细节，让主体动作及各关键轮廓仍可辨认。",
     "checks": [
       "负形是主体之间留下的空间，不是额外绘制两个色块。",
       "检查{channel}未被无关道具堵住，宽窄变化没有挤掉原有关键动作。"
@@ -105,12 +105,12 @@
     "params": {
       "near": {
         "type": "string",
-        "default": "前景弯曲的伞沿",
+        "default": "现有前景轮廓",
         "label": "既有近层元素"
       },
       "far": {
         "type": "string",
-        "default": "远处候车棚的弧形边线",
+        "default": "现有远景中相呼应的轮廓",
         "label": "既有远层元素"
       },
       "feature": {
@@ -158,12 +158,12 @@
     "params": {
       "near_object": {
         "type": "string",
-        "default": "前景的旧伞柄",
+        "default": "已声明的近景物",
         "label": "已声明近处物件"
       },
       "far_subject": {
         "type": "string",
-        "default": "远层接伞者的脸和肩部",
+        "default": "原有主体在远层的可见部分",
         "label": "已声明远处主体"
       },
       "near_width_pct": {
@@ -176,7 +176,7 @@
       },
       "bridge": {
         "type": "string",
-        "default": "手臂从近处伞柄延伸到远层身体",
+        "default": "已经存在的轮廓走向或遮叠关系",
         "label": "两层之间的可见空间连接"
       },
       "separation": {
@@ -204,12 +204,12 @@
     "params": {
       "subject_detail": {
         "type": "string",
-        "default": "交接中的手背与伞柄",
+        "default": "已经设定的视觉焦点细节",
         "label": "亮带中必须读清的具体内容"
       },
       "carrier": {
         "type": "string",
-        "default": "棚檐缝隙投下的光",
+        "default": "场景中已声明的方向光与遮光边",
         "label": "形成亮带的已有光源与遮挡"
       },
       "band_pct": {
@@ -254,7 +254,7 @@
     "params": {
       "source": {
         "type": "string",
-        "default": "远处的小型暖灯",
+        "default": "背景中已声明的暖色点状光源",
         "label": "背景散景来源"
       },
       "warm_color": {
@@ -274,7 +274,7 @@
       },
       "rim_source": {
         "type": "string",
-        "default": "棚外柔和环境光",
+        "default": "原有的柔和环境光",
         "label": "暗衣轮廓分离的真实来源"
       },
       "density": {
@@ -302,17 +302,17 @@
     "params": {
       "source": {
         "type": "string",
-        "default": "棚内一盏暖灯",
+        "default": "场景中已声明的局部暖光源",
         "label": "已声明局部暖光来源"
       },
       "members": {
         "type": "string",
-        "default": "两人的脸与交接的手",
+        "default": "该光源照到的相邻可见区域",
         "label": "共同落入暖岛的可见部分"
       },
       "background": {
         "type": "string",
-        "default": "冷青灰站台与远处铁轨",
+        "default": "周围已声明的背景区域",
         "label": "暖岛外围的既有环境"
       },
       "share_pct": {
@@ -348,17 +348,17 @@
     "params": {
       "circle": {
         "type": "string",
-        "default": "候车亭的圆形窗洞",
+        "default": "场景中已有的圆形开口",
         "label": "画内圆形边界来源"
       },
       "inside": {
         "type": "string",
-        "default": "两位成人的脸与肩部",
+        "default": "原有主体须保留的可见部分",
         "label": "圆内需要保留的主体部分"
       },
       "horizon": {
         "type": "string",
-        "default": "远处站台水平栏杆",
+        "default": "远层已存在的水平线条",
         "label": "画内水平线来源"
       },
       "height_pct": {
@@ -380,7 +380,7 @@
         ]
       }
     },
-    "template": "用{circle}作为画内圆形内框，{relation}，使{inside}完整落在开口内。{horizon}在开口上沿向下约{height_pct}%高度处穿过远层，形成弧线与水平线的层次对照；线条避开双眼、下颌与手部关节，保留边界来源和前后遮叠。",
+    "template": "用{circle}作为画内圆形内框，{relation}，使{inside}完整落在开口内。{horizon}在开口上沿向下约{height_pct}%高度处穿过远层，形成弧线与水平线的层次对照；线条避开原有的关键可见轮廓，保留边界来源和前后遮叠。",
     "checks": [
       "圆形是场景物件而非照片外贴的边框，不能替代整体画幅比例。",
       "核对所有其他必入画部分仍然可见；圆内安排必须服从原有主体数量与裁切。"
@@ -394,27 +394,27 @@
     "params": {
       "first": {
         "type": "string",
-        "default": "交接中的伞柄",
+        "default": "已声明的第一视觉焦点",
         "label": "第一节点"
       },
       "second": {
         "type": "string",
-        "default": "递伞者的袖口",
+        "default": "与主焦点相接的既有局部",
         "label": "第二节点"
       },
       "third": {
         "type": "string",
-        "default": "递伞者的脸",
+        "default": "画面中已有的次级阅读点",
         "label": "第三节点"
       },
       "fourth": {
         "type": "string",
-        "default": "接伞者朝向伞柄的手臂",
+        "default": "朝向主焦点的既有轮廓",
         "label": "第四节点"
       },
       "carriers": {
         "type": "string",
-        "default": "手臂边缘、身体朝向与伞面的斜线",
+        "default": "画内已有的边缘、朝向和线条",
         "label": "依次连接节点的既有可见方向"
       },
       "emphasis": {

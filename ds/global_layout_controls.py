@@ -392,6 +392,21 @@ def _display_label(name: Any, anchors: dict) -> str:
     return " ".join(_text(_mapping(anchors.get(_text(name))).get("label")).split())
 
 
+def layout_object_labels(scene: Any) -> dict[str, str | None]:
+    """Return exact object bindings and any unambiguous direct anchor label."""
+    _, _, anchors, _, _, controls = _structure(scene)
+    names: dict[str, set[str]] = {}
+    for anchor_id, target in _bindings(anchors, controls).items():
+        direct = target.removeprefix("reflection:")
+        if not direct.startswith("object:"):
+            continue
+        labels = names.setdefault(direct.removeprefix("object:"), set())
+        if target == direct and (label := _display_label(anchor_id, anchors)):
+            labels.add(label)
+    return {identity: next(iter(labels)) if len(labels) == 1 else None
+            for identity, labels in names.items()}
+
+
 def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, cast: dict) -> str:
     if target == _CAMERA:
         return "拍摄镜头"

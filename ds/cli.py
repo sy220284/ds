@@ -542,20 +542,23 @@ def _with_framing_text(current: Any, description: str) -> Any:
             "description": description}
 
 
-def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
+def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
                        rule: dict, overrides: dict | None, append: bool) -> Any:
     from .methods import render_method
     from .relations import (
-        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_target_key, gaze_target_label,
+        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_object_labels, gaze_target_key, gaze_target_label,
     )
 
+    fields = scene["fields"]
+    object_labels = gaze_object_labels(scene)
     target = explicit_gaze_target(fields, path)
     subjects = {key.split(".")[1] for key in fields if key.startswith("subjects.") and key.count(".") == 2}
     directive = rule.get("gaze", {})
     mode = directive.get("mode")
 
     def ensure_compatible(requested: str) -> None:
-        if target is not None and gaze_target_key(requested, subjects) != gaze_target_key(target, subjects):
+        if (target is not None and gaze_target_key(requested, subjects, object_labels)
+                != gaze_target_key(target, subjects, object_labels)):
             raise _CommandError(
                 "method_gaze_target_conflict",
                 "technique gaze target conflicts with the declared target; revise both declarations first",
@@ -569,7 +572,7 @@ def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
         param = directive["param"]
         if overrides is not None and param in overrides:
             ensure_compatible(overrides[param])
-        values = {**rule["parameters"], param: gaze_target_label(target, subjects)}
+        values = {**rule["parameters"], param: gaze_target_label(target, subjects, object_labels)}
         instruction = render_method(rule["id"], values)["instruction"]
     elif target is not None:
         raise _CommandError(
@@ -654,13 +657,21 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         elif path.startswith("subjects.") and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(
-                fields, path, current, value, gaze_rule, overrides if path == primary else None,
+                original, path, current, value, gaze_rule, overrides if path == primary else None,
                 append and path == primary,
             )
             if append and path == primary and current is not None and existing.get("source"):
                 source = existing["source"] + " + " + source
-        elif path == primary == "light" and isinstance(current, dict) and "lights" in current:
-            raise _CommandError("method_structured_light", "a text recipe cannot replace an authored light rig; edit the rig explicitly", path=path)
+        elif (path == "light" and type(current) is dict and type(value) is str
+              and {"lights", "controls"} & current.keys()):
+            raise _CommandError("method_structured_light",
+                                "文字配方不能替换已声明的灯组或光区关系；用 method render 查看做法，再在结构化光线字段中调整。",
+                                path=path)
+        elif (path == "palette" and type(current) is dict and type(value) is str
+              and current.keys() - {"description"}):
+            raise _CommandError("method_structured_palette",
+                                "文字配方不能替换已声明的配色关系；用 method render 查看做法，再在 palette 中调整色彩角色及光源绑定。",
+                                path=path)
         elif path == primary == "interaction" and (actors or isinstance(current, dict)):
             value_before = deepcopy(current) if isinstance(current, dict) else {}
             declared = value_before.get("participants", [])

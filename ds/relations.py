@@ -1,8 +1,9 @@
 """Explicit gaze relations for normalized SceneSpec fields.
 
 Only opted-in fields are compared.  A target is a declared bare subject ID,
-an explicit subject:<id> reference, the camera:lens role, or a literal
-string. 镜头 is the exact legacy camera label; other labels are not inferred.
+an explicit subject:<id> reference, the camera:lens role, a declared
+object:<id> reference, or a literal string. 镜头 is the exact legacy camera
+label; other labels are not inferred.
 """
 from __future__ import annotations
 
@@ -11,13 +12,14 @@ from typing import Any
 
 __all__ = [
     "CAMERA_GAZE_TARGET", "check_gaze_relations", "explicit_gaze_target",
-    "gaze_target_key", "gaze_target_label", "prepare_gaze_prompt_value",
+    "gaze_target_key", "gaze_target_label", "prepare_gaze_prompt_value", "gaze_object_labels",
 ]
 
 _ACTIVE = ("specified", "inherited", "variable")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SUBJECT_GAZE = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.gaze\Z")
 _SUBJECT_PREFIX = "subject:"
+_OBJECT_PREFIX = "object:"
 _INTERACTION = "interaction"
 _MAP = "gaze_targets"
 CAMERA_GAZE_TARGET = "camera:lens"
@@ -60,7 +62,30 @@ def _local_gaze_target(entry: Any) -> Any:
     return None
 
 
-def _target(value: Any, subject_ids: set[str]) -> tuple[Target | None, Problem | None]:
+def gaze_object_labels(scene: Any) -> dict[str, str]:
+    """Find explicit blocking or layout objects without inferring a label."""
+    from .global_layout_controls import layout_object_labels
+
+    labels = {identity: label or "所绑定物件" for identity, label in layout_object_labels(scene).items()}
+    owner = scene
+    for key in ("production", "blocking", "objects"):
+        if not isinstance(owner, dict):
+            return labels
+        owner = owner.get(key)
+    if not isinstance(owner, dict):
+        return labels
+    labels.update({
+        identity: " ".join(item["label"].split())
+        for identity, item in owner.items()
+        if isinstance(identity, str) and _SUBJECT_ID.fullmatch(identity)
+        and isinstance(item, dict) and item.get("kind") in ("prop", "support")
+        and _text(item.get("label"))
+    })
+    return labels
+
+
+def _target(value: Any, subject_ids: set[str],
+            object_labels: dict[str, str] | None = None) -> tuple[Target | None, Problem | None]:
     if not _text(value) or value.strip() != value:
         return None, ("INVALID_GAZE_TARGET", "视线目标须为首尾无空白的非空字符串。")
     if value.startswith(_SUBJECT_PREFIX):
@@ -70,6 +95,13 @@ def _target(value: Any, subject_ids: set[str]) -> tuple[Target | None, Problem |
         if identity not in subject_ids:
             return None, ("UNDECLARED_SUBJECT", f"视线指向未声明的主体：{identity}。")
         return ("subject", identity), None
+    if object_labels is not None and value.startswith(_OBJECT_PREFIX):
+        identity = value[len(_OBJECT_PREFIX):]
+        if not _SUBJECT_ID.fullmatch(identity):
+            return None, ("INVALID_GAZE_TARGET", "物件引用应写为 object:<id>，且 <id> 格式须有效。")
+        if identity not in object_labels:
+            return None, ("UNDECLARED_OBJECT", f"视线物件未登记：{identity}；请登记到动作物件表，或将现有布局锚点绑定到此 ID。")
+        return ("object", identity), None
     if value in subject_ids:
         return ("subject", value), None
     if value in (CAMERA_GAZE_TARGET, _CAMERA_LABEL):
@@ -77,22 +109,26 @@ def _target(value: Any, subject_ids: set[str]) -> tuple[Target | None, Problem |
     return ("literal", value), None
 
 
-def _label(target: Target) -> str:
+def _label(target: Target, object_labels: dict[str, str] | None = None) -> str:
     kind, value = target
     if kind == "subject":
         return f"主体 {value}"
+    if kind == "object" and object_labels is not None:
+        return object_labels[value]
     return _CAMERA_LABEL if kind == "camera" else value
 
 
-def gaze_target_key(value: Any, subject_ids: set[str]) -> Target | None:
+def gaze_target_key(value: Any, subject_ids: set[str],
+                    object_labels: dict[str, str] | None = None) -> Target | None:
     """Return a comparable key for an explicit target, not for containing prose."""
-    return _target(value, subject_ids)[0]
+    return _target(value, subject_ids, object_labels)[0]
 
 
-def gaze_target_label(value: str, subject_ids: set[str]) -> str:
+def gaze_target_label(value: str, subject_ids: set[str],
+                      object_labels: dict[str, str] | None = None) -> str:
     """Project a valid target to the same human label used by the compiler."""
-    target = gaze_target_key(value, subject_ids)
-    return _label(target) if target is not None else value
+    target = gaze_target_key(value, subject_ids, object_labels)
+    return _label(target, object_labels) if target is not None else value
 
 
 def explicit_gaze_target(fields: dict, path: str) -> str | None:
@@ -115,7 +151,8 @@ def _portable_path(source: str, base: str) -> str:
     return f"{base}.{source}" if _SUBJECT_ID.fullmatch(source) else base
 
 
-def check_gaze_relations(fields: dict, subject_ids: set[str]) -> list[dict[str, str]]:
+def check_gaze_relations(fields: dict, subject_ids: set[str],
+                         object_labels: dict[str, str] | None = None) -> list[dict[str, str]]:
     """Validate active opt-in declarations without inspecting descriptions."""
     issues = []
     local: dict[str, tuple[str, Target]] = {}
@@ -133,7 +170,7 @@ def check_gaze_relations(fields: dict, subject_ids: set[str]) -> list[dict[str, 
                 add("INVALID_GAZE_DESCRIPTION", path, "结构化视线的 description 须为非空文字。")
         elif _local_gaze_target(entry) != CAMERA_GAZE_TARGET:
             continue
-        target, problem = _target(_local_gaze_target(entry), subject_ids)
+        target, problem = _target(_local_gaze_target(entry), subject_ids, object_labels)
         if problem:
             add(problem[0], path, problem[1])
         elif target is not None:
@@ -154,7 +191,7 @@ def check_gaze_relations(fields: dict, subject_ids: set[str]) -> list[dict[str, 
                 if actor not in subject_ids:
                     add("UNDECLARED_SUBJECT", path, f"gaze_targets 指定了未声明的注视主体：{actor}。")
                     continue
-                mapped, problem = _target(value, subject_ids)
+                mapped, problem = _target(value, subject_ids, object_labels)
                 if problem:
                     add(problem[0], path, problem[1])
                     continue
@@ -162,8 +199,8 @@ def check_gaze_relations(fields: dict, subject_ids: set[str]) -> list[dict[str, 
                 if mapped is not None and paired is not None and paired[1] != mapped:
                     local_path, local_target = paired
                     add("GAZE_TARGET_CONFLICT", local_path,
-                        f"主体 {actor} 的视线目标不一致：全局为「{_label(mapped)}」，"
-                        f"主体字段为「{_label(local_target)}」。")
+                        f"主体 {actor} 的视线目标不一致：全局为「{_label(mapped, object_labels)}」，"
+                        f"主体字段为「{_label(local_target, object_labels)}」。")
     return sorted(issues, key=lambda row: (row["path"], row["code"], row["message"]))
 
 
@@ -173,7 +210,8 @@ def _caption_key(base: str, remaining: dict) -> str:
     return base
 
 
-def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: set[str]) -> Any:
+def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: set[str],
+                              object_labels: dict[str, str] | None = None) -> Any:
     """Return a human-readable projection, preserving the input and old prose.
 
     None means the interaction held only gaze declarations already presented
@@ -184,10 +222,10 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
     if type(value) is not dict:
         return value
     if _local_subject(path) is not None and "target" in value:
-        target, _ = _target(value["target"], subject_ids)
+        target, _ = _target(value["target"], subject_ids, object_labels)
         if target is not None:
             remaining = {key: item for key, item in value.items() if key != "target"}
-            return {_caption_key("视线目标", remaining): _label(target), **remaining}
+            return {_caption_key("视线目标", remaining): _label(target, object_labels), **remaining}
     if path != _INTERACTION or type(value.get(_MAP)) is not dict:
         return value
 
@@ -196,15 +234,15 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
         return value
     sentences = []
     for actor in sorted(pairs):
-        target, _ = _target(pairs[actor], subject_ids)
+        target, _ = _target(pairs[actor], subject_ids, object_labels)
         if target is None:
             return value
         local_path = f"subjects.{actor}.gaze"
         if actor == "main" and local_path not in fields:
             local_path = "character.gaze"
-        local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids)
+        local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids, object_labels)
         if target != local_target:
-            sentences.append(f"主体 {actor} 看向{_label(target)}")
+            sentences.append(f"主体 {actor} 看向{_label(target, object_labels)}")
     remaining = {key: item for key, item in value.items() if key != _MAP}
     if sentences:
         remaining[_caption_key("视线关系", remaining)] = "；".join(sentences)
