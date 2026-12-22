@@ -154,6 +154,7 @@ _KEY_LABELS = {
 def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
     from .coherence import coherence_schema
+    from .frame_visibility import visibility_schema
     from .production import production_schema
 
     from .physiology import physiology_schema
@@ -219,6 +220,7 @@ def scene_schema() -> dict[str, Any]:
         "subject_attributes": dict(_SUBJECT_ATTRS),
         "optional_subject_attributes": list(_OPTIONAL_SUBJECT_ATTRS),
         "physiology": physiology_schema(),
+        "frame_visibility": visibility_schema(),
         "special_value_types": {
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive JSON number in mm",
@@ -627,6 +629,9 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
             issues.extend(validate_global_layout(checked_scene))
+            from .frame_visibility import validate_frame_visibility
+
+            issues.extend(validate_frame_visibility(checked_scene))
 
             from .face_guards import validate_face_guards
 
@@ -1155,17 +1160,23 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
     result, normalized_scene = _assess(scene, strict or delivery, delivery)
     sections, blocks = [], []
     production_text = {}
+    frame_projection = None
     if result["ok"] and normalized_scene is not None:
-        sections, model_text = _sections(normalized_scene)
-        blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"], scene_spec=normalized_scene)
+        from .frame_visibility import project_frame
+
+        visible_scene, frame_projection = project_frame(normalized_scene)
+        visible_sections, model_text = _sections(visible_scene)
+        sections = _sections(normalized_scene)[0] if frame_projection is not None else visible_sections
+        blocks = _prompt_blocks(visible_sections, model_text, visible_scene["fields"], scene_spec=visible_scene)
         if "production" in normalized_scene:
             from .production import describe_production
 
-            production_text = describe_production(normalized_scene)
+            production_text = describe_production(visible_scene)
     return {
         **result,
         "prompt": _assembled_prompt(blocks, production_text),
         "sections": sections,
         "prompt_blocks": blocks,
         "scene": normalized_scene,
+        **({"frame_projection": frame_projection} if frame_projection is not None else {}),
     }

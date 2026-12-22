@@ -266,7 +266,9 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
     from .global_look_controls import split_look_controls
 
-    scene = compiled["scene"]
+    from .frame_visibility import project_frame
+
+    scene, _ = project_frame(compiled["scene"])
     fields = scene["fields"]
     sections, model = _sections(scene)
     labels = {section["path"]: section["label"] for section in sections}

@@ -35,6 +35,7 @@ _SHOT = {
     "scale": ("shot", "scale", "shot_size", "shot_scale", "distance_class", "size"),
     "visible": ("visible",),
     "excluded": ("excluded",),
+    "subject_visibility": ("subject_visibility",),
     "crop": ("crop", "crop_boundaries", "cut"),
 }
 _ARRANGEMENT = {
