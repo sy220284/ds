@@ -7,6 +7,7 @@ from typing import Any
 
 from .action_stages import actor_stage_text, validate_action_stages
 from .relations import gaze_target_key
+from .onboarding import blocking_hint
 
 __all__ = ["validate_blocking", "describe_blocking", "describe_shared_holds"]
 
@@ -39,6 +40,12 @@ _CAMERA = "camera:lens"
 
 
 def _issue(code: str, path: str, message: str) -> dict[str,str]:
+    if (code in {"BLOCKING_INVALID_POLICY", "BLOCKING_INVALID_OBJECTS", "BLOCKING_INVALID_OBJECT",
+                "BLOCKING_INVALID_ACTORS", "BLOCKING_INVALID_ACTOR",
+                "BLOCKING_INVALID_SUPPORT", "BLOCKING_INVALID_WEIGHT", "BLOCKING_NOT_SUPPORT"}
+            or (code in {"BLOCKING_UNKNOWN_KEY", "BLOCKING_INVALID_TARGET", "BLOCKING_UNKNOWN_TARGET"}
+                and (".support" in path or ".objects" in path))):
+        message += " " + blocking_hint()
     return {"severity":"error","code":code,"path":path,"message":message}
 
 

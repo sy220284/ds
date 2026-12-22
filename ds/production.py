@@ -14,6 +14,7 @@ _REVISION_SECTIONS = frozenset(SECTIONS) - {"cast"}
 
 
 def production_schema() -> dict:
+    from .onboarding import blocking_example
     from .action_stages import action_stage_schema
     from .look_contract import look_schema
     from .timeline_contract import timeline_schema
@@ -32,6 +33,8 @@ def production_schema() -> dict:
             "kind": "prop | support", "label": "visible object or part name",
             "part_of?": "object:<parent-id>; optional explicit membership in another declared object; no self-reference or cycles",
         },
+        "blocking_example": blocking_example(),
+        "blocking_support": {"target": "object:<已声明支撑物ID>", "weight": "left | right | both"},
         "blocking_shared_holds": {
             "items": "{object: object:<prop-id>, grips: [{actor, hand: left|right, part: object:<part-id>}, ...]}",
             "participants": "exactly two distinct declared actors, one explicit hand each, two distinct declared parts",

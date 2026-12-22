@@ -1,6 +1,8 @@
 """Opt-in composition recipes for a current SceneSpec, not an image analyser."""
 from __future__ import annotations
 
+from .onboarding import blocking_hint
+
 from copy import deepcopy
 from math import isfinite
 import re
@@ -173,7 +175,7 @@ def _bind(scene: dict, template: dict, params: dict) -> dict:
             continue
         identity = params[key]
         if identity not in objects:
-            raise WorkflowError("template_binding", "物件 ID 未声明；先补 production.blocking.objects。", f"params.{key}")
+            raise WorkflowError("template_binding", "物件 ID 未声明；先补 production.blocking.objects。" + blocking_hint(), f"params.{key}")
         framing = fields.get("framing", {}).get("value")
         if isinstance(framing, dict) and "object:" + identity in _frame_excluded(framing):
             raise WorkflowError("template_framing_conflict", "模板需要的已绑定物件被指定出画，请先调整取景。", "framing.excluded")

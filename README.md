@@ -7,12 +7,20 @@
 只需 Python 3.11 或更新版本。在仓库根目录执行，无须安装、联网或配置账号：
 
 ```sh
+python -m ds start
 python -m ds --help
 python -m ds validate examples/00-portrait-single.json --strict --json
 python -m ds compile examples/00-portrait-single.json
 ```
 
 如果本机已装好 setuptools（≥61）及 wheel，可运行 `python -m pip install --no-index --no-deps --no-build-isolation .`，之后用 `ds` 替换 `python -m ds`。直接从源码运行不依赖这些打包工具。
+
+## 第一次使用：从一张图开始
+
+运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
+`start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
+无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。
+这些是主动选取的教学设定，不会成为其他任务的默认人物、风格或生理状态。
 
 ## 智能体用法
 

@@ -4,6 +4,7 @@ from copy import deepcopy
 from math import cos, sin, pi, sqrt, isfinite
 from typing import Any
 import re
+from . import layout_ratio_geometry as ratio_geometry
 
 BASE = 'fields.layout.value.controls.geometry'
 NAMES = {'parallel_lines':'平行斜线簇', 'nested_arches':'嵌套拱形', 'golden_triangle':'黄金三角',
@@ -11,13 +12,15 @@ NAMES = {'parallel_lines':'平行斜线簇', 'nested_arches':'嵌套拱形', 'go
 PARAMS = {'parallel_lines':{'count','angle_deg','spacing'}, 'nested_arches':{'count','shrink'},
           'golden_triangle':{'diagonal'}, 'golden_spiral':{'turns','rotation_deg','clockwise'}, 'spiral_curve':{'turns','rotation_deg','clockwise'}, 'finite_diagonal':{'diagonal'},
           'root_two':{'levels'}, 'asymmetric_cross':{'at','weights'}}
+NAMES.update(ratio_geometry.NAMES)
+PARAMS.update(ratio_geometry.PARAMS)
 ID=re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
 
 def schema() -> dict:
     return {'items':'{id,kind,box:[x,y,width,height],...kind parameters}', 'max_items':16,
         'coordinate_space':'normalized whole-frame xy; angles and distances use declared aspect_ratio',
         'kinds':{k:sorted(v) for k,v in PARAMS.items()},
-        'defaults':{'parallel_lines':{'count':3,'angle_deg':35,'spacing':.15},
+        'defaults':{**ratio_geometry.DEFAULTS,'parallel_lines':{'count':3,'angle_deg':35,'spacing':.15},
         'nested_arches':{'count':3,'shrink':.72},'golden_triangle':{'diagonal':'down'}, 'finite_diagonal':{'diagonal':'down'},
         'golden_spiral':{'turns':2,'rotation_deg':0,'clockwise':True},
         'spiral_curve':{'turns':1.5,'rotation_deg':90,'clockwise':True},
@@ -55,6 +58,8 @@ def validate(controls:dict,fields:dict)->list[dict]:
             errors.append(_error(path+'.kind','未知单图几何类型。'));continue
         for key in row.keys()-({'id','kind','box'}|PARAMS[kind]):
             errors.append(_error(path+'.'+str(key),'此几何类型不接受该参数。'))
+        if kind in ratio_geometry.PARAMS:
+            errors.extend(_error(path+'.'+key,message) for key,message in ratio_geometry.validate_parameters(row))
         box=row.get('box')
         if not _seq(box,4) or min(box)<0 or min(box[2:])<1e-6 or box[0]+box[2]>1+1e-9 or box[1]+box[3]>1+1e-9:
             errors.append(_error(path+'.box','box 须是画内归一化矩形，宽高不小于 0.000001。'))
@@ -90,7 +95,9 @@ def _clip_line(p,d,w,h):
 def _build(row,aspect):
     x,y,bw,bh=row['box'];w,h=bw*aspect,bh
     kind=row['kind']; paths=[];extra={}
-    if kind=='parallel_lines':
+    if kind in ratio_geometry.PARAMS:
+        paths=ratio_geometry.build(row,w,h)
+    elif kind=='parallel_lines':
         angle=row.get('angle_deg',35)*pi/180;d=(cos(angle),sin(angle));n=(-d[1],d[0]);count=row.get('count',3)
         for i in range(count):
             offset=(i-(count-1)/2)*row.get('spacing',.15)*min(w,h)
@@ -158,7 +165,8 @@ def format_clauses(controls,fields):
     for row,plan in zip(controls.get('geometry',[]),records):
         x,y,w,h=row['box']; prefix=f"在画面归一化区域 [{x:g},{y:g},{w:g},{h:g}] 安排{plan['label']}"
         kind=row['kind']
-        if kind=='parallel_lines':prefix+=f"，{row.get('count',3)} 条线沿画面右向为零度的 {row.get('angle_deg',35):g}° 方向等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
+        if kind in ratio_geometry.PARAMS:prefix+=ratio_geometry.clause(row)
+        elif kind=='parallel_lines':prefix+=f"，{row.get('count',3)} 条线沿画面右向为零度的 {row.get('angle_deg',35):g}° 方向等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
         elif kind=='nested_arches':prefix+=f"，{row.get('count',3)} 重拱门共用底部中轴，向内尺度逐重乘 {row.get('shrink',.72):g}，顶部拱弧与两侧立柱连续"
         elif kind=='finite_diagonal':prefix+='，单线连接'+('该区域左上端与右下端' if row.get('diagonal','down')=='down' else '该区域左下端与右上端')
         elif kind=='golden_triangle':prefix+='，主对角线连接'+('左上与右下' if row.get('diagonal','down')=='down' else '左下与右上')+'，其余两角向主线落垂足，以三角分区组织主次'

@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from .compiler import scene_schema, validate_scene
+from .onboarding import brief_help
 
 __all__ = ["DraftError", "build_draft"]
 
@@ -87,23 +88,23 @@ def build_draft(
     """
     schema = scene_schema()
     if type(brief) is not dict:
-        raise DraftError("draft_invalid_brief", "简报须为 JSON 对象。", "brief")
+        raise DraftError("draft_invalid_brief", "简报须为 JSON 对象；运行 ds start 查看填写路径。", "brief", details=brief_help())
     extra = set(brief) - _BRIEF_KEYS
     if extra:
         key = min(extra, key=repr)
-        raise DraftError("draft_unknown_key", f"未知简报字段：{key!r}。", "brief")
+        raise DraftError("draft_unknown_key", f"未知简报字段：{key!r}。使用 profile/goal/subjects/fields；运行 ds start 查看示例。", "brief", details=brief_help())
     if "schema_version" in brief and (
         type(brief["schema_version"]) is not int or brief["schema_version"] != schema["schema_version"]
     ):
         raise DraftError("draft_invalid_brief", "只支持场景规格版本 1。", "schema_version")
     goal, profile = brief.get("goal"), brief.get("profile")
     if not _text(goal):
-        raise DraftError("draft_invalid_brief", "填写非空画面目标。", "goal")
+        raise DraftError("draft_invalid_brief", "填写非空画面目标 goal。", "goal", details=brief_help())
     if type(profile) is not str or profile not in schema["profiles"]:
-        raise DraftError("draft_invalid_brief", "选择 portrait、scene 或 product。", "profile")
+        raise DraftError("draft_invalid_brief", "profile 选择 portrait、scene 或 product。", "profile", details=brief_help())
     fields = brief.get("fields", {})
     if type(fields) is not dict:
-        raise DraftError("draft_invalid_brief", "fields 须为点路径到完整字段记录的对象。", "fields")
+        raise DraftError("draft_invalid_brief", "fields 须为点路径到完整字段记录的对象。", "fields", details=brief_help())
     scene = {
         "schema_version": schema["schema_version"], "goal": goal, "profile": profile,
         "fields": deepcopy(fields),

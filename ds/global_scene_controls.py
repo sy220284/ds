@@ -49,7 +49,7 @@ _EVENT_PHASES = {
 }
 _PROJECTIONS = {
     "rectilinear": "直线投影", "anamorphic": "变形宽银幕投影",
-    "fisheye": "鱼眼投影", "orthographic": "正交投影",
+    "fisheye": "鱼眼投影", "orthographic": "正交投影", "oblique": "斜投影",
 }
 _DISTORTION = {"none": "不强化畸变", "barrel": "桶形畸变", "pincushion": "枕形畸变"}
 _BOKEH = {"round": "圆形虚焦亮斑", "oval": "椭圆虚焦亮斑",

@@ -353,6 +353,8 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
     for name, value in values.items():
         _validate_value(name, value, schema[name], method_id)
     _check_constraints(record.get("constraints", []), values, method_id)
+    from .spatial_perception import validate_parameters, construction_plan
+    validate_parameters(method_id, values)
     checks = record.get("checks", [])
     if type(checks) is str:
         checks = [checks]
@@ -375,13 +377,18 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
             "writes": {},
         }
     raw_writes = record.get("writes", {})
+    from .shape_rhythm_patterns import scaffold, prompt_scaffold
+    pattern = scaffold(method_id, values)
+    plan = construction_plan(method_id, values)
     return {
         "id": method_id,
         "name": record["name"],
         "category": record["category"],
         "target": record["target"],
         "parameters": values,
-        "instruction": disabled_marks_instruction(method_id, values) or _expand(record["template"], values),
+        "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], values)) + (" " + prompt_scaffold(pattern) if pattern else ""),
+        **({"scaffold": pattern} if pattern else {}),
+        **({"construction_plan": plan} if plan is not None else {}),
         "checks": [_expand(check, values) for check in checks],
         **({"gaze": deepcopy(record["gaze"])} if "gaze" in record else {}),
         "writes": {

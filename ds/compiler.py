@@ -626,6 +626,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 from .action_stages import validate_action_stages
 
                 issues.extend(validate_action_stages(checked_scene))
+            from .spatial_perception import validate_selected_methods
+            issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
             issues.extend(validate_global_layout(checked_scene))

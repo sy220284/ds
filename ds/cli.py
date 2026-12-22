@@ -35,6 +35,8 @@ class _Parser(argparse.ArgumentParser):
         super().__init__(*args, allow_abbrev=False, **kwargs)
 
     def error(self, message: str) -> None:
+        if "required: command" in message:
+            message += "；新手从 ds start 开始，查看可复制的三步流程。"
         raise _CommandError("usage_error", message)
 
 
@@ -52,7 +54,7 @@ def _json_flag(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_parser() -> argparse.ArgumentParser:
-    root = _Parser(prog="ds", description="Local visual scene design and prompt compilation.")
+    root = _Parser(prog="ds", description="新手先运行 ds start：简报 → 素材/模板 → 校验/导出。离线编译单张画面的提示词。")
     _json_flag(root)
     commands = root.add_subparsers(dest="command", required=True)
 
@@ -71,6 +73,16 @@ def _make_parser() -> argparse.ArgumentParser:
 
     def catalog(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--catalog", metavar="PATH", help="catalog directory or JSON (default: DS_CATALOG)")
+
+    start = sub("start", "新手三步：简报 → 素材/模板 → 校验/导出；不生成图片。")
+    start.add_argument("--example", choices=("brief", "params", "selections", "blocking"),
+                       help="输出可复制的教学样例 JSON；不修改任何场景")
+
+    discover = sub("discover", "用日常词跨素材、手法与模板查找候选；只检索，不应用或出图。")
+    discover.add_argument("query", help="例如 回眸、睁眼、螺旋楼梯；离线别名与关键词检索")
+    discover.add_argument("--kind", choices=("asset", "method", "template"))
+    discover.add_argument("--dimension", help="按实际写入维度筛选，例如 头部朝向、gaze、expression")
+    discover.add_argument("--limit", type=_positive_int, default=12, metavar="N")
 
     search = sub("search", "Search local source references; use method list for runnable rules.")
     search.add_argument("query")
@@ -94,7 +106,7 @@ def _make_parser() -> argparse.ArgumentParser:
         parser.add_argument("--tag", dest="asset_tag", default=argparse.SUPPRESS,
                             help="按素材标签筛选")
         parser.add_argument("--query", dest="asset_query", default=argparse.SUPPRESS,
-                            help="在名称、描述或标签中搜索")
+                            help="按名称、值、标签或常用别名搜索，如 回头、期待、屏息")
 
     asset_catalog_arg(assets)
     asset_filters(assets)
@@ -126,6 +138,7 @@ def _make_parser() -> argparse.ArgumentParser:
                                help="含 selections 列表的对象文件（- 读 stdin）")
 
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
+    draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
     draft.add_argument("--assets", metavar="JSON", help="显式素材选值文件，格式为 {selections:[...]}（- 读 stdin）")
@@ -145,6 +158,8 @@ def _make_parser() -> argparse.ArgumentParser:
         _json_flag(action)
         if name in {"preview", "apply"}:
             scene_input(action)
+        if name == "list":
+            action.add_argument("--query", default="", help="按模板名或别名搜索，如 螺旋楼梯")
         if name != "list":
             action.add_argument("template_id", metavar="ID")
         if name in {"preview", "apply"}:
@@ -180,6 +195,7 @@ def _make_parser() -> argparse.ArgumentParser:
     frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
+    frame_review.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
 
 
     validate = sub("validate", "Validate scene syntax and coverage.")
@@ -672,6 +688,11 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         if path == primary and "parameter_mode" in result:
             from .methods import merge_sparse_appearance
             value, source = merge_sparse_appearance(existing, result)
+        elif path == primary == "focus" and result["id"] in {
+            "ds-spatial-parallel-projection", "ds-spatial-oblique-projection", "ds-spatial-isometric-projection"
+        }:
+            from .spatial_perception import projection_value
+            value = projection_value(result, current, append=append)
         elif path.startswith("subjects.") and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(
@@ -1009,6 +1030,16 @@ def _plain_asset_guide(schema: dict[str, Any]) -> str:
 
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    if command == "start":
+        from .onboarding import example, guide
+        return example(ns.example) if ns.example else guide()
+
+
+    if command == "discover":
+        from .intent_search import discover_choices
+        if not ns.query.strip():
+            raise _CommandError("invalid_query", "请填写动作、状态或构图词，例如 回眸、屏息、螺旋楼梯。")
+        return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit)
     if command == "assets":
         return _asset_command(ns)
     if command == "art-plan":
@@ -1030,7 +1061,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
 
         if ns.template_action == "list":
-            return list_scene_templates()
+            from .intent_search import search_templates
+            return search_templates(ns.query)
         if ns.template_action == "show":
             return get_scene_template(ns.template_id)
         scene, params = _read_pair(ns.scene, ns.params)
@@ -1220,10 +1252,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "frame-review":
         from .frame_review import frame_review_plan, review_frame
 
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure)) > 1:
+            raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
+        measurements = _read_object(ns.measure) if ns.measure else None
         if ns.observed is None:
-            return frame_review_plan(_read_object(ns.scene))
+            return frame_review_plan(_read_object(ns.scene), measurements=measurements)
         scene, observations = _read_pair(ns.scene, ns.observed)
-        return review_frame(scene, observations)
+        return review_frame(scene, observations, measurements=measurements)
     if command == "manifest":
         from .delivery_contract import audit_delivery, expected_manifest
 
@@ -1372,6 +1407,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.command == "assets" and _asset_bare(ns) and not getattr(ns, "json", False):
             print(_plain_asset_guide(result))
             return 0
+        if ns.command == "start" and not ns.example and not getattr(ns, "json", False):
+            from .onboarding import plain_guide
+            print(plain_guide(result))
+            return 0
+
+        if result == [] and not getattr(ns, "json", False):
+            query = (getattr(ns, "asset_query", "") if ns.command == "assets"
+                     else getattr(ns, "query", "") if ns.command in {"method", "template"} else "")
+            if query:
+                import shlex
+                print("当前筛选未找到候选；可跨维度查看：ds discover "
+                      + shlex.quote(query) + " --json。未自动放宽筛选或修改场景。", file=sys.stderr)
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0
     except _CommandError as exc:

@@ -41,7 +41,10 @@ def frame_review_schema() -> dict[str, Any]:
         "media_read": False,
         "states": list(_STATES),
         "observation": {"required": ["plan_id", "items"], "optional": ["frame_id"],
-                        "item_required": ["id", "state"], "item_optional": ["note"]},
+                        "item_required": ["id", "state"], "item_optional": ["note", "measured (explicit quantitative criteria only)"]},
+        "measurements": {"optional": True, "example": {"anchors": {"tpl-stair-person": {"height_fraction": 0.02}}},
+                         "metrics": ["height_fraction", "width_fraction", "center_x", "center_y", "area_fraction"],
+                         "unit": "fraction of frame; tolerance is absolute difference"},
         "status": ["passed", "failed", "incomplete", "not_configured", "not_reviewable"],
         "rules": [
             "每项由观察者填写；缺项和 unknown 不算通过。",
@@ -82,7 +85,7 @@ def _compact_json(node: Any) -> bytes:
     return json.dumps(node, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def frame_review_plan(scene: Any) -> dict[str, Any]:
+def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
     from .compiler import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
@@ -213,6 +216,9 @@ def frame_review_plan(scene: Any) -> dict[str, Any]:
                      "palette_id": palette_id, "color": color},
                     f"production.look.subjects.{subject}.garments", required=False)
 
+    from .frame_measurements import requirements as numeric_requirements
+    for row in numeric_requirements(measurements, visual_anchors):
+        requirements[row["id"]] = row
     rows = [requirements[k] for k in sorted(requirements)]
     # Match the submitted checklist to the current authored scene. The digest
     # is an opaque identity, never a claim that a particular image was read.
@@ -243,7 +249,7 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
     records = {}
     for index, item in enumerate(raw_items):
         path = f"observations.items.{index}"
-        if type(item) is not dict or not {"id", "state"} <= item.keys() or item.keys() - {"id", "state", "note"}:
+        if type(item) is not dict or not {"id", "state"} <= item.keys() or item.keys() - {"id", "state", "note", "measured"}:
             raise FrameReviewError("FRAME_REVIEW_INVALID_ITEM", "观察项须包含 id、state，可附 note。", path)
         identity, state = item["id"], item["state"]
         if type(identity) is not str or identity not in lookup:
@@ -259,13 +265,15 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
                 raise FrameReviewError("FRAME_REVIEW_REQUIRED_NA", "必须验收的要求不能标记为不适用；不确定请填 unknown。", path + ".state")
             if "note" not in item:
                 raise FrameReviewError("FRAME_REVIEW_NA_REASON_REQUIRED", "不适用项须写清理由。", path + ".note")
+        from .frame_measurements import validate_item
+        validate_item(item, lookup[identity], path)
         records[identity] = dict(item)
     return records, node.get("frame_id")
 
 
-def review_frame(scene: Any, observations: Any) -> dict[str, Any]:
+def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> dict[str, Any]:
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
-    plan = frame_review_plan(scene)
+    plan = frame_review_plan(scene, measurements=measurements)
     records, frame_id = _observation(observations, plan)
     counts = {state: 0 for state in (*_STATES, "missing")}
     results = []
@@ -274,11 +282,17 @@ def review_frame(scene: Any, observations: Any) -> dict[str, Any]:
         identity = requirement["id"]
         record = records.get(identity)
         state = record["state"] if record else "unknown"
+        from .frame_measurements import evaluate
+        numerical = evaluate(record, requirement)
+        if numerical is not None:
+            state = numerical["state"]
         counts[state] += 1
         counts["missing"] += int(record is None)  # Counts as a subset of unknown.
         result = {**requirement, "state": state, "submitted": record is not None}
         if record and "note" in record:
             result["note"] = record["note"]
+        if numerical is not None:
+            result["measurement"] = numerical
         results.append(result)
         if state in {"fail", "unknown"}:
             issues.append({
@@ -286,7 +300,12 @@ def review_frame(scene: Any, observations: Any) -> dict[str, Any]:
                 "code": ("FRAME_REVIEW_FAILED" if state == "fail" else
                          "FRAME_REVIEW_UNKNOWN" if record else "FRAME_REVIEW_MISSING"),
                 "path": requirement["source"], "requirement_id": identity,
-                "message": f"{requirement['label']}：{'未通过' if state == 'fail' else '待确认'}。",
+                "message": (
+                    f"{requirement['label']}：目标 {numerical['target']:.2%}，手工观测 {numerical['measured']:.2%}，"
+                    f"允许偏差 ±{numerical['tolerance']*100:g} 个百分点，实际偏差 {numerical['absolute_error']*100:g} 个百分点。"
+                    if numerical is not None and numerical.get("within_tolerance") is False and state == "fail"
+                    else f"{requirement['label']}：{'未通过' if state == 'fail' else '待确认'}。"
+                ),
             })
     status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
               else "passed" if counts["pass"] else "not_reviewable")
