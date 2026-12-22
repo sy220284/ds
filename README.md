@@ -36,6 +36,17 @@ python -m ds schema --json
 
 系列示例有意选择 [双人交接](examples/01-portrait.json)，锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
 
+### 艺术指导与样图复用
+
+```sh
+python -m ds art-plan examples/15-lighthouse-art-plan.json --json
+python -m ds visual-cards lighthouse-six-light --json
+python -m ds.atlas_coverage --summary
+python -m ds relocate examples/00-portrait-single.json --json
+```
+
+从三个灯塔方向中明确选择一条，把该路线的 `brief` 交给 `draft`，调整后再严格校验。样图卡区分锁定手法、可换槽位与验看点；索引中的候选对应关系不是已经复刻的样图。改地点时先用 `relocate` 列出旧场景相关项，再用 `--plan` 确认保留、替换或清空。见 [单图艺术路线](docs/单图艺术路线.md)、[明确换景](docs/明确换景.md)、[图集覆盖索引](docs/atlas-coverage.md)。
+
 ### 规格长什么样
 
 以下是结构片段。可运行的完整样例见 [单人人像](examples/00-portrait-single.json)、[双人交接](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。

@@ -130,6 +130,13 @@ def _make_parser() -> argparse.ArgumentParser:
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
     draft.add_argument("--assets", metavar="JSON", help="显式素材选值文件，格式为 {selections:[...]}（- 读 stdin）")
     draft.add_argument("--asset-catalog", metavar="JSON", help="为 --assets 使用指定本地素材目录")
+    art = sub("art-plan", "为明确登记的艺术方向生成可编辑画面方案。")
+    scene_input(art, "request")
+    relocate = sub("relocate", "换景前列出要复核的字段，或应用逐项确认的换景方案。")
+    scene_input(relocate)
+    relocate.add_argument("--plan", metavar="JSON")
+    cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
+    cards.add_argument("card_id", nargs="?", metavar="ID")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
@@ -961,6 +968,21 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
     if command == "assets":
         return _asset_command(ns)
+    if command == "art-plan":
+        from .art_plan import build_art_plan
+
+        return build_art_plan(_read_object(ns.request))
+    if command == "relocate":
+        from .relocate import relocate_scene, relocation_requirements
+
+        if ns.plan is None:
+            return relocation_requirements(_read_object(ns.scene))
+        scene, plan = _read_pair(ns.scene, ns.plan)
+        return _checked_scene(relocate_scene(scene, plan), command)
+    if command == "visual-cards":
+        from .visual_cards import get_visual_card, list_visual_cards
+
+        return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
     if command == "reframe":
         from .layout import reframe_plan
 
