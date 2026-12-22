@@ -269,3 +269,12 @@ class FrameVisibilityTests(unittest.TestCase):
             self.assertFalse(out['ok'],out)
             self.assertIsNone(out['prompt'])
             self.assertTrue(any('VISIBILITY_CONFLICT' in issue['code'] for issue in out['issues']))
+
+    def test_structured_framing_description_survives_scope_projection(self):
+        scene=fixture()
+        description={'visual_cue':'作者原始构图描述','details':['原文细节一','原文细节二']}
+        scene['fields']['framing']=field({'description':description,'subject_visibility':{'a':{'mode':'partial','parts':['hands']}}})
+        for out in prompts(scene):
+            self.assertIn('作者原始构图描述',out['prompt'])
+            self.assertIn('原文细节二',out['prompt'])
+            self.assertEqual(out['scene']['fields']['framing']['value']['description'],description)

@@ -11,7 +11,7 @@ from .composition_guards import _hands
 from .layout import LayoutError, _ratio
 from .workflow import WorkflowError
 
-__all__ = ["list_scene_templates", "get_scene_template", "plan_scene_template"]
+__all__ = ["list_scene_templates", "get_scene_template", "plan_scene_template", "register_scene_templates"]
 
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _ACTOR = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[^.]+\Z")
@@ -111,7 +111,8 @@ def get_scene_template(identity: str) -> dict:
     if row is None:
         raise WorkflowError("template_unknown", "请从 ds template list 选择模板 ID。", "template")
     return deepcopy({
-        "id": identity, **row, "actor_count": 1, "write_fields": list(_WRITES),
+        "id": identity, **row, "actor_count": row.get("actor_count", 1), "write_fields": list(_WRITES),
+        "framing_policy": row.get("framing_policy", "partial" if identity == "split-waterline-continuity" else "full_figure"),
         "replaceable": list(_REPLACE),
         "requires": ["fields.aspect_ratio", "production.blocking.objects"],
         "scope": "authored_single_frame",
@@ -167,6 +168,9 @@ def _bind(scene: dict, template: dict, params: dict) -> dict:
         identity = params[key]
         if identity not in objects:
             raise WorkflowError("template_binding", "物件 ID 未声明；先补 production.blocking.objects。", f"params.{key}")
+        framing = fields.get("framing", {}).get("value")
+        if isinstance(framing, dict) and "object:" + identity in framing.get("excluded", []):
+            raise WorkflowError("template_framing_conflict", "模板需要的已绑定物件被指定出画，请先调整取景。", "framing.excluded")
         selected[key] = objects[identity]
     if "stair" in selected:
         if selected["stair"]["kind"] != "support":
@@ -300,7 +304,9 @@ def _check_framing(scene: dict, identity: str, args: dict) -> None:
     excluded = framing.get("excluded", [])
     owners = {f"subjects.{actor}", "character"} if actor == "main" else {f"subjects.{actor}"}
     code = "template_framing_conflict"
-    if identity != "split-waterline-continuity":
+    if any(item in owners or item in {f"subject:{actor}", f"actor:{actor}"} for item in excluded):
+        raise WorkflowError(code, "模板人物已被明确指定出画，请先调整主体取景。", "framing.excluded")
+    if get_scene_template(identity)["framing_policy"] == "full_figure":
         for key in _FRAME_SCALE_KEYS:
             shot = framing.get(key)
             if isinstance(shot, str) and re.sub(r"[-_\s]+", " ", shot.strip().casefold()) in _FULL_FIGURE_INCOMPATIBLE:
@@ -308,9 +314,10 @@ def _check_framing(scene: dict, identity: str, args: dict) -> None:
                                     "framing." + key)
         feet = {"feet", "left_foot", "right_foot", "left-foot", "right-foot",
                 "脚", "双脚", "左脚", "右脚", "足部"}
-        feet |= {f"{owner}.{part}" for owner in owners for part in ("feet", "left_foot", "right_foot")}
+        feet |= {"head", "头", "头部", "legs", "left_leg", "right_leg", "双腿", "腿", "左腿", "右腿"}
+        feet |= {f"{owner}.{part}" for owner in owners for part in ("feet", "left_foot", "right_foot", "head", "legs", "left_leg", "right_leg")}
         if any(item in feet for item in excluded):
-            raise WorkflowError(code, "模板需要完整人物和可见落脚点，但脚已被指定出画。", "framing.excluded")
+            raise WorkflowError(code, "模板需要完整人物和可见落脚点，但头、腿或脚已被指定出画。", "framing.excluded")
     if identity == "remote-anchor-negative-space" and args["guide_origin"] == "hand":
         blocked_hands = {side for item in excluded for owner, side in _hands(item) if owner in owners or owner == "*"}
         if blocked_hands == {"left", "right"}:
@@ -403,7 +410,10 @@ def plan_scene_template(scene: Any, identity: str, supplied: Any, replace: tuple
             raise WorkflowError("template_existing_recipe", "布局已有另一模板。请回到未套用模板的原场景，或先逐项移除原模板构图。",
                                 "layout.anchors", details={"existing_template": other})
     _check_framing(scene, identity, args)
-    payload = _BUILD[identity](args, _bind(scene, template, args), aspect)
+    names = _bind(scene, template, args)
+    if identity in _CHECK:
+        _CHECK[identity](scene, args)
+    payload = _BUILD[identity](args, names, aspect)
     result = deepcopy(scene)
     used: set[str] = set()
     changes = []
@@ -411,6 +421,8 @@ def plan_scene_template(scene: Any, identity: str, supplied: Any, replace: tuple
     for path in _WRITES:
         before = scene["fields"].get(path)
         new = payload[path]
+        if (before and before.get("locked") or path in fixed) and (before is None or before["status"] == "unknown"):
+            raise WorkflowError("template_locked", "字段已固定；模板不能填充或解锁该字段。", path)
         if before is None or before["status"] == "unknown":
             after = {"status": "specified", "value": new, "source": f"template:{identity}"}
         elif before["status"] == "not_applicable":
@@ -439,3 +451,192 @@ def plan_scene_template(scene: Any, identity: str, supplied: Any, replace: tuple
     _check_scene(result, "template_invalid_result")
     return {"template": identity, "parameters": args, "changes": changes, "checks": template["checks"],
             "actual_image": "not_inspected", "scene": result}
+
+
+_CHECK: dict = {}
+
+
+def register_scene_templates(recipes: dict, builders: dict | None = None,
+                             validators: dict | None = None) -> None:
+    """Register built-in recipe modules, never load arbitrary user/plugin code.
+
+    A recipe uses the existing parameter schema; it may carry ``builder`` and
+    ``check_scene`` callables or receive them in the parallel dictionaries.
+    ``prefix`` owns its generated anchor IDs and prevents stacking recipes.
+    Validators raise WorkflowError before any proposed scene is returned.
+    All recipes stay single-actor and may only write composition/framing/layout.
+    """
+    pending = []
+    for identity, source in recipes.items():
+        row = dict(source)
+        builder = row.pop("builder", (builders or {}).get(identity))
+        validator = row.pop("check_scene", (validators or {}).get(identity))
+        prefix = row.pop("prefix", None)
+        if (not isinstance(identity, str) or not _ID.fullmatch(identity) or identity in _RECIPES
+                or not callable(builder) or (validator is not None and not callable(validator))
+                or not isinstance(prefix, str) or not prefix.startswith("tpl-") or not _ID.fullmatch(prefix)
+                or any(prefix.startswith(old) or old.startswith(prefix) for old in _PREFIX.values())
+                or any(prefix.startswith(old[2]) or old[2].startswith(prefix) for old in pending)
+                or row.get("actor_count", 1) != 1 or row.get("actor_parameters", ["actor"]) != ["actor"]
+                or row.get("framing_policy", "partial") not in {"partial", "full_figure"}):
+            raise ValueError("Invalid or duplicate built-in scene recipe")
+        row.setdefault("framing_policy", "partial")
+        pending.append((identity, row, prefix, builder, validator))
+    for identity, row, prefix, builder, validator in pending:
+        _RECIPES[identity], _PREFIX[identity], _BUILD[identity] = row, prefix, builder
+        if validator is not None:
+            _CHECK[identity] = validator
+
+
+def _container_check(scene: dict, p: dict) -> None:
+    angle = scene["fields"].get("camera.angle", {}).get("value")
+    if isinstance(angle, dict):
+        incompatible = {"outside", "external", "container exterior", "exterior", "容器外", "容器外部", "外部", "背面", "背后", "rear", "rear view", "back view"}
+        for key in ("viewpoint", "position", "location", "机位位置", "视点", "horizontal"):
+            value = angle.get(key)
+            if isinstance(value, str) and re.sub(r"[-_\s]+", " ", value.strip().casefold()) in incompatible:
+                raise WorkflowError("template_framing_conflict", "当前明确机位与容器内部向外看清人物面部冲突，请先调整机位。", "camera.angle." + key)
+    framing = scene["fields"].get("framing", {}).get("value")
+    if not isinstance(framing, dict):
+        return
+    actor = p["actor"]
+    owners = {f"subjects.{actor}", "character"} if actor == "main" else {f"subjects.{actor}"}
+    hidden = {"face", "head", "脸", "脸部", "面部", "头", "头部", "eyes", "眼睛", "双眼"}
+    hidden |= {f"{owner}.{part}" for owner in owners for part in ("face", "head", "eyes")}
+    if any(item in hidden for item in framing.get("excluded", [])):
+        raise WorkflowError("template_framing_conflict", "容器内视角需要看清开口外的人脸，但脸或头已被指定出画。", "framing.excluded")
+    full = {"full shot", "full body", "wide shot", "long shot", "extreme long shot", "全景", "全身", "远景", "极远景"}
+    for key in _FRAME_SCALE_KEYS:
+        shot = framing.get(key)
+        if isinstance(shot, str) and re.sub(r"[-_\s]+", " ", shot.strip().casefold()) in full:
+            raise WorkflowError("template_framing_conflict", "容器内窥视模板保留脸和局部上身，不能同时承诺已有全身远景。", "framing." + key)
+
+
+def _support_check(scene: dict, p: dict) -> None:
+    key = "corridor" if "corridor" in p else "stair"
+    blocking = scene.get("production", {}).get("blocking", {})
+    obj = blocking["objects"][p[key]]
+    actor = blocking.get("actors", {}).get(p["actor"], {})
+    if obj["kind"] != "support":
+        raise WorkflowError("template_binding", "完整人物需要当前通道或阶梯作为承重面；物件 kind 应为 support。", f"params.{key}")
+    if actor.get("airborne") or actor.get("support", {}).get("target", "object:" + p[key]) != "object:" + p[key]:
+        raise WorkflowError("template_binding", "人物已声明的支撑与当前通道或阶梯不符；请先调整调度。", f"params.{key}")
+
+
+def _container(p: dict, names: dict, aspect: float) -> dict:
+    actor, container = p["actor"], names["container"]
+    x, y, w, h = (1-p["opening_width"])/2, .12, p["opening_width"], p["opening_height"]
+    fh = p["face_height"]
+    fw = min(fh * .72 / aspect, w * .45)
+    face_y = y + .055
+    torso_y = face_y + fh * .92
+    torso_w = min(fw * 2.1, w * .8)
+    opening, face, torso = "tpl-container-opening", "tpl-container-face", "tpl-container-torso"
+    rim, lid, left, right = ["tpl-container-" + name for name in ("rim", "lid", "left-wall", "right-wall")]
+    anchors = [
+        _anchor(opening, container + "的可见开口", [x, y, w, h], "朝向外部的开口边界", "background"),
+        _anchor(face, "开口外清楚可读的同一人物面部", [.5-fw/2, face_y, fw, fh], "第一视觉焦点", "midground", actor),
+        _anchor(torso, "开口外被近侧边缘部分遮住的上身", [.5-torso_w/2, torso_y, torso_w, y+h+.045-torso_y], "面部下方的同一人物局部", "midground", actor),
+        _anchor(lid, container + "的内侧上边缘", [x, y-.045, w, .045], "上部内框", "foreground"),
+        _anchor(left, container + "的左内壁", [x-.055, y, .055, h+.055], "近景左侧厚度", "foreground"),
+        _anchor(right, container + "的右内壁", [x+w, y, .055, h+.055], "近景右侧厚度", "foreground"),
+        _anchor(rim, container + "的近侧口沿", [x, y+h, w, .055], "遮住上身下缘的近景边界", "foreground"),
+    ]
+    bindings = {a["id"]: (f"subject:{actor}" if a.get("subject") else f"object:{p['container']}") for a in anchors}
+    return _values(
+        f"视点位于当前「{container}」内部，向开口外看。内壁、内侧上缘和近侧口沿构成有厚度的前景框，"
+        "人物脸部在开口内完整可读；近侧口沿只遮住上身下缘，不切过眼睛、鼻口或下巴。人物仍在容器外，不是缩小后装进容器。",
+        "单帧容器内视角，保留开口、内壁、近侧口沿及外部人物脸和局部上身；不要求人物全身入画。",
+        anchors, [face, rim, opening], bindings,
+        visible=["脸部"],
+        relations=[_relation("occludes", rim, torso)] +
+                  [_relation("no_overlap", edge, face) for edge in (lid, left, right, rim)] +
+                  [_relation("in_front_of", edge, face) for edge in (lid, left, right, rim)],
+    )
+
+
+def _mirror_box(box: list, mirrored: bool) -> list:
+    return [round(1-box[0]-box[2], 6), *box[1:]] if mirrored else box
+
+
+def _corridor(p: dict, names: dict, aspect: float) -> dict:
+    actor, corridor, h = p["actor"], names["corridor"], p["actor_height"]
+    mirrored = p["actor_side"] == "right"
+    width = h * .36 / aspect
+    vx, vy = .73, p["vanishing_y"]
+    person, route, vanishing = "tpl-corridor-person", "tpl-corridor-route", "tpl-corridor-vanishing"
+    rows = [(person, "偏侧完整单人轮廓", [.25-width/2,.88-h,width,h], "第一视觉焦点", "foreground", actor),
+            (route, corridor + "的未被人物挡住的连续通道", [.5,vy-.03,.44,.93-vy], "可见通道与两侧收束边", "midground", None),
+            (vanishing, corridor + "的可见远端收束处", [vx-.025,vy-.025,.05,.05], "偏轴透视终点", "background", None)]
+    anchors = [_anchor(i,l,_mirror_box(b,mirrored),r,layer,who) for i,l,b,r,layer,who in rows]
+    geometry = []
+    for suffix, sx in (("inner",.51),("outer",.94)):
+        box = [min(sx,vx),vy,abs(vx-sx),.90-vy]
+        diagonal = "up" if sx<vx else "down"
+        if mirrored: diagonal = "down" if diagonal == "up" else "up"
+        geometry.append({"id":"tpl-corridor-"+suffix,"kind":"finite_diagonal", "box":_mirror_box(box,mirrored), "diagonal":diagonal})
+    return _values(
+        f"「{corridor}」中采用偏轴的完整单人环境构图：人物在画面{_SIDE[p['actor_side']]}侧，"
+        f"全身约占画高 {h:.0%}，脚底与当前通道地面接触；对侧通道两条透视边收束到可见远端。"
+        "人物与远端收束处错开，身体不堵住连续的地面通路；不是人物与建筑中轴重合的对称摆拍。",
+        "保留完整人物、脚下地面、通道近端和远端收束位置；地面动线连续可读。",
+        anchors, [person, route, vanishing], {person:f"subject:{actor}",route:f"object:{p['corridor']}",vanishing:f"object:{p['corridor']}"},
+        geometry=geometry,visible=["双脚"],
+        relations=[_relation("no_overlap",person,route),_relation("no_overlap",person,vanishing),_relation("in_front_of",route,vanishing)],
+    )
+
+
+def _open_stair(p: dict, names: dict, aspect: float) -> dict:
+    stair, actor, h = names["stair"], p["actor"], p["actor_height"]
+    mirrored = p["actor_side"] == "right"
+    width = h * .42 / aspect
+    person, arc, landing = "tpl-open-stair-person", "tpl-open-stair-curve", "tpl-open-stair-landing"
+    anchors = [
+        _anchor(person,"近处较大完整人物",_mirror_box([.36-width/2,.84-h,width,h],mirrored),"可辨动作与神情的主体","foreground",actor),
+        _anchor(arc,stair+"的开口半圈弧边",_mirror_box([.06,.14,.70,.70],mirrored),"开放曲线而非多层旋井","background"),
+        _anchor(landing,stair+"的可见落脚阶面",_mirror_box([.08,.84,.60,.09],mirrored),"脚下承重面","midground"),
+    ]
+    return _values(
+        f"在「{stair}」以开放半圈弧形台阶引出近处人物：人物位于画面{_SIDE[p['actor_side']]}侧，"
+        f"全身约占画高 {h:.0%}，人物动作和神情有可读尺度。台阶转弯后向对侧的开敞背景释放空间，"
+        "不生成多层旋井，不用中央小人充当建筑比例尺；栏边绕开面部，脚落在当前阶面。",
+        "较近的完整人物与开放曲梯同框，保留落脚阶面和一侧开敞空间，不裁断脚部。",
+        anchors,[person,arc,landing],{person:f"subject:{actor}",arc:f"object:{p['stair']}",landing:f"object:{p['stair']}"},
+        geometry=[{"id":"tpl-open-stair-arc","kind":"spiral_curve","turns":.5,"rotation_deg":90,
+                   "clockwise":not mirrored,"box":_mirror_box([.06,.14,.70,.70],mirrored)}],
+        reserved=[_reserve("tpl-open-stair-clear","曲梯开口侧的低干扰空间",_mirror_box([.79,.14,.17,.64],mirrored))],
+        visible=["双脚"],relations=[_relation("touch",person,landing),_relation("in_front_of",person,arc)],
+    )
+
+
+register_scene_templates({
+    "inside-container-viewpoint": {
+        "title":"从容器内部向外看", "prefix":"tpl-container-", "framing_policy":"partial",
+        "parameters":{**_ACTOR_PARAM,"container":_binding("object_id","当前场景中有可见开口的容器"),
+                      "opening_width":_number("开口宽度占画宽",.72,.58,.84),
+                      "opening_height":_number("开口高度占画高",.62,.46,.68),
+                      "face_height":_number("面部高度占画高",.20,.16,.26)},
+        "checks":["视点确实处在容器内部，前景边缘有厚度，不是普通正面人像加边框。",
+                  "人物仍在容器外；开口内眼鼻口下巴完整，口沿只遮住局部上身。",
+                  "内壁、开口、人物使用一致空间关系，无遮挡贴脸或额外人物。"],
+        "builder":_container,"check_scene":_container_check},
+    "off-center-corridor": {
+        "title":"偏侧全身与可见通道", "prefix":"tpl-corridor-", "framing_policy":"full_figure",
+        "parameters":{**_ACTOR_PARAM,"corridor":_binding("object_id","当前场景中承重的廊道或通路"),
+                      "actor_side":_choice("人物一侧","left",_SIDE),
+                      "actor_height":_number("全身高度占画高",.48,.35,.58),
+                      "vanishing_y":_number("透视收束点距画顶",.43,.35,.50)},
+        "checks":["完整人物偏于一侧，远端收束点在对侧，不被身体挡住。",
+                  "脚下地面与远端通路连续，近远透视边同向收束。",
+                  "保留当前天气和材质，没有因样例擅加降雨、积水或倒影。"],
+        "builder":_corridor,"check_scene":_support_check},
+    "open-curve-stair-close": {
+        "title":"近人物与开放曲梯", "prefix":"tpl-open-stair-", "framing_policy":"full_figure",
+        "parameters":{**_ACTOR_PARAM,"stair":_binding("object_id","当前场景中承重的开放曲梯"),
+                      "actor_side":_choice("人物与曲梯所在一侧","left",_SIDE),
+                      "actor_height":_number("全身高度占画高",.47,.32,.58)},
+        "checks":["人物有足够大小呈现神情和动作，保留完整脚部与真实落脚点。",
+                  "构图是开放半圈转弯，开口侧环境可读，不误成多层旋梯井。",
+                  "栏线避开人脸；画面有一侧呼吸空间，保持当前地点、光色和人物。"],
+        "builder":_open_stair,"check_scene":_support_check},
+})

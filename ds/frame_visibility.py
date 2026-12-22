@@ -243,7 +243,11 @@ def project_frame(scene):
         else:labels.append(f'人物 {actor} 本镜入画')
     if labels:
         # Keep original descriptive text exactly, with a separate explicit scope clause.
-        framing['description']='；'.join([*([framing['description']] if isinstance(framing.get('description'),str) else []),*labels])
+        original_description = framing.get('description')
+        if original_description is not None and not isinstance(original_description, str):
+            framing['description'] = [original_description, *labels]
+        else:
+            framing['description'] = '；'.join([*([original_description] if original_description else []), *labels])
     p=_obj(projected.get('production'))
     cast=_obj(p.get('cast'))
     for actor,spec in restricted.items():

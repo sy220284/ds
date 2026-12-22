@@ -72,10 +72,10 @@ class SceneTemplateCliTests(unittest.TestCase):
                 path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
             return self.command(op, str(scene_file), identity, "--params", str(params_file), *flags)
 
-    def test_list_and_show_publish_only_three_opt_in_recipes(self):
+    def test_list_and_show_keep_original_three_opt_in_recipes(self):
         code, recipes = self.command("list")
         self.assertEqual(code, 0, recipes)
-        self.assertEqual({item["id"] for item in recipes}, set(IDS))
+        self.assertTrue(set(IDS) <= {item["id"] for item in recipes})
         for identity in IDS:
             with self.subTest(identity=identity):
                 code, details = self.command("show", identity)
