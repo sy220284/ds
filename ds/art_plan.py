@@ -65,19 +65,23 @@ _APPROACHES = {
             "anchors": (
                 ("paper", "压住的信纸和指尖", [.36, .56, .23, .19], _F, True),
                 ("face", "自然垂目的侧脸", [.20, .30, .21, .18], _L, True),
-                ("tower", "上方背景的远塔轮廓", [.74, .18, .09, .18], _B, False),
+                ("tower", "右上清楚可认的灯塔轮廓", [.71, .17, .105, .18], _B, False),
+                ("head", "访客完整头顶与发际轮廓", [.14, .10, .35, .39], _L, True),
             ),
+            "attention": ("paper", "face", "tower"),
+            "safe": {"top": .08},
+            "focus": "纸与指尖最清楚，近侧眼清楚；远处细节略柔，但塔顶灯室与白塔身轮廓可辨，不用重虚化。",
             "lighting": "乳白云层透下左侧柔光，浅石台给手和下颌少量回光；只让纸角边缘略亮。",
             "light_angles": (-55, 34),
             "color": "燕麦白、低饱和雾绿与浅海蓝；纸白保持细节，远塔不比纸亮。",
             "scene": "一处虚构海岸，访客坐在面朝灯塔的宽石台旁，只一张没有字的薄信纸。",
             "guide": ("leading_line", "前臂与石台侧边", "先落指尖与翘纸角，再看低垂的眼和远塔"),
             "depth": {"foreground": "指尖、薄信纸与石台近沿", "midground": "访客近侧眼",
-                      "background": "玻璃般平静的浅海和远塔"},
-            "framing": "竖幅侧上方半身近景，纸角、指尖、近侧眼完整；背景塔远小而仍可认。",
+                      "background": "平静的浅海；右上远塔与天空分开，较人物次要"},
+            "framing": "竖幅稍松的侧上方半身景，纸角、指尖、近侧眼与发顶完整；头顶留空约一成画高。灯塔留在右上，约占画高六分之一，低反差但不是模糊小点。",
             "aspect": "4:5",
-            "lens": 58,
-            "camera": "从侧前方高于眼平略向下看，构图围绕手与脸，不做俯瞰平铺",
+            "lens": 50,
+            "camera": "从侧前方高于眼平略向下看，机位稍退，不贴面裁切；保留指尖动作与右上远塔",
             "wardrobe": "燕麦白棉麻长袖，浅雾绿上衣，只在接触处留真实袖褶",
             "pose": "坐骨落在坐面、身体自然微前倾，右手食指压在同一张纸上，左手留在近侧腿面",
             "expression": "眼睑自然下垂、眉心松开，嘴唇轻合",
@@ -144,10 +148,16 @@ def _build_route(data: dict, goal: str, subject: str) -> dict:
     anchors = []
     for name, label, box, layer, person in data["anchors"]:
         anchor = {"id": name, "label": label, "box": box, "layer": layer,
-                  "role": "人物" if name == "face" else "视觉线索", "keep": True}
+                  "role": "人物" if name in {"face", "head"} else "视觉线索", "keep": True}
         if person:
             anchor["subject"] = subject
         anchors.append(anchor)
+    anchor_labels = {anchor["id"]: anchor["label"] for anchor in anchors}
+    attention = list(data.get("attention", anchor_labels))
+    layout = {"anchors": anchors, "attention": attention,
+              "reserved": [{"id": "negative-space", "label": negative_title, "box": negative_box}]}
+    if "safe" in data:
+        layout["safe"] = data["safe"]
     controls = {
         "event_beat": {"event": event["name"], "phase": event["phase"], "evidence": cue},
         "spatial_guides": [{"kind": guide, "carrier": carrier, "cue": effect}],
@@ -159,8 +169,7 @@ def _build_route(data: dict, goal: str, subject: str) -> dict:
         "composition": _field(f"保留{negative_title}；{effect}。"),
         "framing": _field(data["framing"]),
         "aspect_ratio": _field(data["aspect"]),
-        "layout": _field({"anchors": anchors, "attention": [a["id"] for a in anchors],
-                          "reserved": [{"id": "negative-space", "label": negative_title, "box": negative_box}]}),
+        "layout": _field(layout),
         "depth": _field(data["depth"]),
         "palette": _field(data["color"]),
         "style": _field("自然环境人像摄影，保留实景质感，轻后期"),
@@ -180,6 +189,8 @@ def _build_route(data: dict, goal: str, subject: str) -> dict:
         f"subjects.{subject}.expression": _field(data["expression"]),
         f"subjects.{subject}.gaze": _field({"target": data["gaze"]}),
     }
+    if "focus" in data:
+        fields["focus"] = _field(data["focus"])
     brief = {"profile": "portrait", "goal": goal, "subjects": [subject], "fields": fields}
     review = build_draft(brief)
     if not review["ready"]:
@@ -187,7 +198,7 @@ def _build_route(data: dict, goal: str, subject: str) -> dict:
                            details={"route": data["id"], "issues": review["next"]})
     return {
         "id": data["id"], "label": data["label"], "event": event, "visual_cue": cue,
-        "focal_order": [a["label"] for a in anchors],
+        "focal_order": [anchor_labels[name] for name in attention],
         "negative_space": {"label": negative_title, "box": negative_box},
         "lighting": data["lighting"], "color": data["color"], "brief": brief,
     }

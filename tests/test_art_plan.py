@@ -2,6 +2,7 @@ import copy
 import importlib.util
 import unittest
 
+from ds.compact_prompt import compact_prompt
 from ds.compiler import compile_scene, validate_scene
 from ds.draft import build_draft
 
@@ -46,6 +47,24 @@ class ArtPlanTests(unittest.TestCase):
                 self.assertIn(route["event"]["name"], prompt)
                 self.assertIn(route["visual_cue"], prompt)
                 self.assertIn("灯塔", prompt)
+
+    def test_wind_route_protects_crown_and_tower_without_changing_focus_order(self):
+        route = next(r for r in self.build(self.request)["routes"] if r["id"] == "wind-caught-letter")
+        scene = build_draft(route["brief"])["scene"]
+        layout = scene["fields"]["layout"]["value"]
+        anchors = {a["id"]: a for a in layout["anchors"]}
+        self.assertEqual(layout["attention"], ["paper", "face", "tower"])
+        self.assertGreaterEqual(layout.get("safe", {}).get("top", 0), .08)
+        self.assertTrue(anchors["head"]["keep"])
+        self.assertGreaterEqual(anchors["head"]["box"][1], layout["safe"]["top"])
+        self.assertTrue(anchors["tower"]["keep"])
+        self.assertGreaterEqual(anchors["tower"]["box"][3], .17)
+        self.assertLessEqual(anchors["tower"]["box"][1] + anchors["tower"]["box"][3], .40)
+        compact = compact_prompt(compile_scene(scene))["prompt"]
+        self.assertIn("观画顺序：" + " → ".join(route["focal_order"]), compact)
+        self.assertIn("头顶留空", compact)
+        self.assertIn("塔顶灯室与白塔身轮廓可辨", compact)
+        self.assertIn("不用重虚化", compact)
 
     def test_rejects_invalid_and_inferred_approaches(self):
         for request, path in (
