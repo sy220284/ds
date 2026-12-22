@@ -78,11 +78,23 @@ class SharedHoldsTests(unittest.TestCase):
 
     def test_cli_validates_and_compiles_real_shared_hold_and_rejects_mismatch(self):
         scene=shared_scene()
+        scene['goal']='两位既有人物'
+        for key,value in {'interaction':'两人并列','composition':'单张画面','framing':'单张完整画面'}.items():
+            scene['fields'][key]={'status':'specified','value':value}
+        scene['production']['cast']={
+            'a':{'id':'traveler-a','revision':1,'label':'旅人甲'},
+            'b':{'id':'traveler-b','revision':1,'label':'旅人乙'},
+        }
+        markers={'case':'CASE-CONTRACT','near-handle':'LEFT-PART-CONTRACT','far-handle':'RIGHT-PART-CONTRACT'}
+        for key,label in markers.items():scene['production']['blocking']['objects'][key]['label']=label
         for style in ('full','compact','legacy'):
             command=[sys.executable,'-m','ds','compile','-','--delivery','--prompt-style',style,'--json']
             result=subprocess.run(command,cwd=ROOT,input=json.dumps(scene),capture_output=True,text=True)
             out=json.loads(result.stdout);self.assertEqual(result.returncode,0,out)
-            self.assertIn('共同持稳',out['prompt']);self.assertIn('旅行箱',out['prompt'])
+            self.assertIn('共同持稳',out['prompt'])
+            for marker in markers.values():self.assertIn(marker,out['prompt'])
+            self.assertIn('旅人甲的左手握住LEFT-PART-CONTRACT',out['prompt'])
+            self.assertIn('旅人乙的右手握住RIGHT-PART-CONTRACT',out['prompt'])
         scene['production']['blocking']['actors']['b']['hands']['right']='object:case'
         result=subprocess.run([sys.executable,'-m','ds','compile','-','--json'],cwd=ROOT,input=json.dumps(scene),capture_output=True,text=True)
         out=json.loads(result.stdout);self.assertNotEqual(result.returncode,0,out)
@@ -90,3 +102,39 @@ class SharedHoldsTests(unittest.TestCase):
 
     def test_schema_describes_explicit_shared_hold_contract(self):
         self.assertIn('blocking_shared_holds',production_schema())
+
+    def test_frame_visibility_removes_shared_statement_but_keeps_visible_individual_hand(self):
+        for scope in ({'mode':'offscreen'},{'mode':'partial','parts':['eyes']},{'mode':'partial','parts':['right_hand']}):
+            for style in ('full','compact','legacy'):
+                with self.subTest(scope=scope,style=style):
+                    scene=shared_scene();scene['goal']='现有画面'
+                    scene['fields']['interaction']={'status':'specified','value':'两人并列'}
+                    scene['fields']['composition']={'status':'specified','value':'单张画面'}
+                    scene['fields']['framing']={'status':'specified','value':{'description':'当前取景','subject_visibility':{'a':scope}}}
+                    objects=scene['production']['blocking']['objects']
+                    objects['near-handle']['label']='LEFT-PART-CONTRACT';objects['far-handle']['label']='RIGHT-PART-CONTRACT'
+                    before=deepcopy(scene)
+                    process=subprocess.run([sys.executable,'-m','ds','compile','-','--delivery','--prompt-style',style,'--json'],cwd=ROOT,input=json.dumps(scene),capture_output=True,text=True)
+                    out=json.loads(process.stdout);self.assertEqual(process.returncode,0,out)
+                    self.assertNotIn('共同持稳',out['prompt']);self.assertNotIn('LEFT-PART-CONTRACT',out['prompt'])
+                    self.assertIn('RIGHT-PART-CONTRACT',out['prompt']);self.assertEqual(scene,before)
+                    self.assertEqual(out['scene']['production'],before['production'])
+
+    def test_two_visible_hands_keep_shared_contract_even_without_faces(self):
+        scene=shared_scene();scene['goal']='现有画面'
+        scene['fields']['interaction']={'status':'specified','value':'两人并列'}
+        scene['fields']['framing']={'status':'specified','value':{'description':'手部取景','subject_visibility':{
+            'a':{'mode':'partial','parts':['left_hand']},'b':{'mode':'partial','parts':['right_hand']}}}}
+        for style in ('full','compact','legacy'):
+            process=subprocess.run([sys.executable,'-m','ds','compile','-','--delivery','--prompt-style',style,'--json'],cwd=ROOT,input=json.dumps(scene),capture_output=True,text=True)
+            out=json.loads(process.stdout);self.assertEqual(process.returncode,0,out)
+            self.assertIn('共同持稳',out['prompt']);self.assertIn('旅行箱近侧把手',out['prompt']);self.assertIn('旅行箱远侧把手',out['prompt'])
+
+    def test_both_offscreen_omit_all_holds_and_person_parts(self):
+        scene=shared_scene();scene['goal']='空镜'
+        for key in ('scene','interaction','composition'):scene['fields'][key]={'status':'specified','value':'现有环境'}
+        scene['fields']['framing']={'status':'specified','value':{'description':'环境空镜','subject_visibility':{'a':{'mode':'offscreen'},'b':{'mode':'offscreen'}}}}
+        for style in ('full','compact','legacy'):
+            process=subprocess.run([sys.executable,'-m','ds','compile','-','--delivery','--prompt-style',style,'--json'],cwd=ROOT,input=json.dumps(scene),capture_output=True,text=True)
+            out=json.loads(process.stdout);self.assertEqual(process.returncode,0,out)
+            for text in ('共同持稳','近侧把手','远侧把手'):self.assertNotIn(text,out['prompt'])

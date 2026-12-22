@@ -1,4 +1,8 @@
 from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
 import unittest
 
 from ds.visual_cards import (
@@ -49,7 +53,7 @@ class VisualCardTests(unittest.TestCase):
             "small-subject-vast-setting": 107, "near-prop-distant-setting": 109,
         })
 
-    def test_lighthouse_is_six_independent_panels_not_a_single_frame(self):
+    def test_lighthouse_keeps_the_comparative_source_for_reference(self):
         lighthouse = get_visual_card("lighthouse-six-light")
         self.assertIsNone(lighthouse["source"]["page"])
         layout = lighthouse["layout"]
@@ -62,6 +66,23 @@ class VisualCardTests(unittest.TestCase):
         for card_id in ("nested-arches", "circular-frame-horizon"):
             self.assertEqual(get_visual_card(card_id)["layout"]["kind"], "single_frame")
             self.assertFalse(get_visual_card(card_id)["layout"]["panels"])
+
+    def test_lighthouse_cli_only_recommends_one_light_for_the_current_frame(self):
+        repo = Path(__file__).resolve().parents[1]
+        result = subprocess.run(
+            [sys.executable, "-m", "ds", "visual-cards", "lighthouse-six-light", "--json"],
+            cwd=repo, text=True, capture_output=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        card = json.loads(result.stdout)
+        self.assertEqual(card, get_visual_card("lighthouse-six-light"))
+        self.assertNotIn("comparison_grid", card["locked_axes"])
+        self.assertNotIn("组图", card["title"])
+        active_guidance = json.dumps({key: value for key, value in card.items() if key not in {"source", "layout"}},
+                                     ensure_ascii=False)
+        self.assertIn("本张单图只选一种光型", active_guidance)
+        for retired in ("组版", "三行两列", "六格", "通栏", "逐格", "整组"):
+            self.assertNotIn(retired, active_guidance)
 
     def test_detached_data_and_unknown_id(self):
         card = get_visual_card("nested-arches")

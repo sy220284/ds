@@ -181,6 +181,20 @@ class RedRelationshipTemplatesTests(unittest.TestCase):
             with self.subTest(identity=identity):
                 with self.assertRaises(WorkflowError):built(identity,scene=source)
 
+    def test_frame_local_scope_rejects_hidden_parts_and_accepts_seated_hands_torso(self):
+        for identity in IDS:
+            for scope in ({'mode':'offscreen'}, {'mode':'partial','parts':['hair']}):
+                source=example();source['fields']['framing']=specified({'subject_visibility':{'a':scope}})
+                with self.subTest(identity=identity,scope=scope):
+                    with self.assertRaises(WorkflowError):built(identity,scene=source)
+        source=example();source['fields']['framing']=specified({'subject_visibility':{'a':{'mode':'partial','parts':['hands','torso']}}})
+        built(IDS[2],{'stance':'seated'},source)
+        with self.assertRaises(WorkflowError):built(IDS[2],{'stance':'standing'},source)
+
+    def test_explicit_scalar_half_body_cannot_hide_standing_support(self):
+        source=example();source['fields']['framing']=specified('半身')
+        with self.assertRaises(WorkflowError):built(IDS[2],scene=source)
+
     def test_parameters_reject_boolean_nan_unknown_and_out_of_range(self):
         from ds.red_relationship_templates import RECIPES
         for override in ({'target_height':True},{'target_height':float('nan')},{'target_height':.99},{'clothes':'red'}):

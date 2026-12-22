@@ -280,6 +280,18 @@ def project_frame(scene):
         if old!=kept:omit('production.blocking.actors.'+actor,old)
         if kept:actors[actor]=kept
         else:actors.pop(actor)
+    # A shared relation is visible only when both participating hand contacts
+    # survived this frame's projection. Keep each surviving person's own hand.
+    if isinstance(blocking.get('shared_holds'), list):
+        old_shared = blocking['shared_holds']
+        kept_shared = [hold for hold in old_shared if all(
+            _obj(_obj(actors.get(grip['actor'])).get('hands')).get(grip['hand']) == grip['part']
+            for grip in hold.get('grips', [])
+        )]
+        if kept_shared != old_shared:
+            omit('production.blocking.shared_holds', old_shared)
+            if kept_shared:blocking['shared_holds'] = kept_shared
+            else:blocking.pop('shared_holds')
     if _obj(blocking.get('frame_action')).get('subject') in restricted:
         discard(blocking,'frame_action','production.blocking.frame_action')
     look=_obj(p.get('look')); people=_obj(look.get('subjects'))

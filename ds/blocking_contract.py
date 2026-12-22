@@ -8,7 +8,7 @@ from typing import Any
 from .action_stages import actor_stage_text, validate_action_stages
 from .relations import gaze_target_key
 
-__all__ = ["validate_blocking", "describe_blocking"]
+__all__ = ["validate_blocking", "describe_blocking", "describe_shared_holds"]
 
 _BASE = "production.blocking"
 _ID = r"[a-z0-9][a-z0-9_-]{0,47}"
@@ -386,8 +386,23 @@ def describe_blocking(scene: Any) -> list[str]:
                 clauses.append(prefix+mapping[gaze[key]])
         if clauses:
             descriptions.append(f"主体 {identity}："+"；".join(clauses)+"。")
-    for hold in policy.get('shared_holds', []):
-        grips = hold['grips']
-        links = [f"主体 {g['actor']} 的{_HANDS[g['hand']]}手握住{_label(g['part'], objects)}" for g in grips]
-        descriptions.append('两位人物共同持稳'+_label(hold['object'], objects)+'；'+'；'.join(links)+'。')
+    descriptions.extend(describe_shared_holds(scene))
     return descriptions
+
+
+def describe_shared_holds(scene: Any) -> list[str]:
+    """Describe only an explicit, valid shared contract once per full scene."""
+    present, policy = _policy(scene)
+    if not present or not isinstance(policy, dict) or not policy.get('shared_holds') or validate_blocking(scene):
+        return []
+    objects = policy.get('objects', {})
+    cast = scene.get('production', {}).get('cast', {})
+    def person(identity):
+        record = cast.get(identity, {})
+        label = record.get('label') if isinstance(record, dict) else None
+        return ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物 '+identity
+    lines = []
+    for hold in policy['shared_holds']:
+        links = [f"{person(g['actor'])}的{_HANDS[g['hand']]}手握住{_label(g['part'], objects)}" for g in hold['grips']]
+        lines.append('两位人物共同持稳'+_label(hold['object'], objects)+'；'+'；'.join(links)+'。')
+    return lines

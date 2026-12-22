@@ -151,6 +151,18 @@ def _make_parser() -> argparse.ArgumentParser:
             action.add_argument("--params", required=True, metavar="JSON", help="模板参数对象（- 读 stdin）")
             action.add_argument("--replace", action="append", default=[], metavar="PATH",
                                 help="重复指定要主动替换的精确路径；不会解除锁定")
+    frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
+    frame_actions = frame_recipe.add_subparsers(dest="frame_recipe_action", required=True)
+    for name in ("list", "show", "preview", "apply"):
+        action = frame_actions.add_parser(name)
+        _json_flag(action)
+        if name in {"preview", "apply"}:
+            scene_input(action)
+        if name != "list":
+            action.add_argument("recipe_id", metavar="ID")
+        if name in {"preview", "apply"}:
+            action.add_argument("--params", required=True, metavar="JSON")
+            action.add_argument("--replace", action="append", default=[], metavar="PATH")
     study = sub("light-study", "为同一构图编排六种布光的独立画面。")
     scene_input(study)
     receipt = sub("series-review", "生成逐镜验收单，或检查成图文件与人工观察回执。")
@@ -1024,6 +1036,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene, params = _read_pair(ns.scene, ns.params)
         plan = plan_scene_template(scene, ns.template_id, params, ns.replace)
         return plan if ns.template_action == "preview" else plan["scene"]
+    if command == "frame-recipe":
+        from .frame_recipes import get_frame_recipe, list_frame_recipes, plan_frame_recipe
+
+        if ns.frame_recipe_action == "list":
+            return list_frame_recipes()
+        if ns.frame_recipe_action == "show":
+            return get_frame_recipe(ns.recipe_id)
+        scene, params = _read_pair(ns.scene, ns.params)
+        plan = plan_frame_recipe(scene, ns.recipe_id, params, ns.replace)
+        return plan if ns.frame_recipe_action == "preview" else plan["scene"]
     if command == "light-study":
         from .light_study import build_light_study
 

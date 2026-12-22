@@ -81,6 +81,15 @@ RECIPES = {
 }
 
 
+for _identity, _parts in {
+    'palm-far-object-alignment': ['{hand}_hand', 'torso'],
+    'window-plane-separation': ['face'],
+    'two-hand-prop-support': ['left_hand', 'right_hand', 'torso'],
+    'supported-reach-to-prop': ['{hand}_hand', 'torso', 'feet'],
+}.items():
+    RECIPES[_identity]['required_parts'] = _parts
+
+
 def _fail(message, path):
     raise WorkflowError('template_relationship_conflict',message,path)
 
@@ -103,9 +112,16 @@ def _context(scene, identity, p):
     return fields,objects,blocking.get('actors',{}).get(p['actor'],{})
 
 
-def _visible(fields, actor, hands=(), head=False, feet=False):
+def _visible(scene, fields, actor, hands=(), head=False, feet=False, torso=False):
+    from .scene_templates import _require_visible_parts
+    needed = [side+'_hand' for side in hands]
+    if head:needed.append('face')
+    if feet:needed.append('feet')
+    if torso:needed.append('torso')
+    _require_visible_parts(scene, actor, needed)
     entry=fields.get('framing',{})
     value=entry.get('value') if entry.get('status') in _ACTIVE else None
+    if isinstance(value,str):value={'shot':value}
     if not isinstance(value,dict):return
     excluded=value.get('excluded',[])
     owners={f'subjects.{actor}'} | ({'character'} if actor=='main' else set())
@@ -153,14 +169,14 @@ def _action_stage_guard(scene, fields, actor, p):
 def _check_palm(scene,p):
     fields,objects,actor=_context(scene,'palm-far-object-alignment',p)
     _action_stage_guard(scene,fields,actor,p)
-    _visible(fields,p['actor'],(p['hand'],))
+    _visible(scene,fields,p['actor'],(p['hand'],),torso=True)
     if p['hand'] in actor.get('hands',{}):
         _fail('借位的摊开手已有实际接触目标，不能同时虚托远物。','production.blocking.actors')
 
 
 def _check_pane(scene,p):
     fields,objects,actor=_context(scene,'window-plane-separation',p)
-    _visible(fields,p['actor'],head=True)
+    _visible(scene,fields,p['actor'],head=True)
     if 'object:'+p['target'] in actor.get('hands',{}).values():
         _fail('人物已经声明接触窗另一侧对象，请先解除冲突。','production.blocking.actors')
 
@@ -168,7 +184,7 @@ def _check_pane(scene,p):
 def _check_hold(scene,p):
     fields,objects,actor=_context(scene,'two-hand-prop-support',p)
     _action_stage_guard(scene,fields,actor,p)
-    _visible(fields,p['actor'],('left','right'),feet=p['stance']=='standing')
+    _visible(scene,fields,p['actor'],('left','right'),feet=p['stance']=='standing',torso=True)
     _support(objects,actor,p)
     for key in ('grip_part','bearing_part'):
         if objects[p[key]].get('part_of') != 'object:'+p['prop']:
@@ -184,7 +200,7 @@ def _check_hold(scene,p):
 def _check_reach(scene,p):
     fields,objects,actor=_context(scene,'supported-reach-to-prop',p)
     _action_stage_guard(scene,fields,actor,p)
-    _visible(fields,p['actor'],(p['hand'],),feet=True)
+    _visible(scene,fields,p['actor'],(p['hand'],),feet=True,torso=True)
     _support(objects,actor,p)
     if actor.get('phase',p['stage'])!=p['stage']:
         _fail('伸手或接触阶段与当前已声明阶段不同。','production.blocking.actors')
@@ -230,7 +246,7 @@ def _pane(p,names,aspect):
         '同时保留人物近侧面部、可见玻璃分隔和已声明的另一侧对象；不追加动物或第二个人。',
         anchors,['tpl-pane-face','tpl-pane-boundary','tpl-pane-target'],
         {'tpl-pane-face':'subject:'+p['actor'],'tpl-pane-boundary':'object:'+p['pane'],'tpl-pane-target':'object:'+p['target']},
-        visible=[f"subjects.{p['actor']}.head"],
+        visible=[f"subjects.{p['actor']}.face"],
         relations=[_relation('no_overlap',a,'tpl-pane-boundary'),_relation('no_overlap',b,'tpl-pane-boundary'),
                    _relation('left_of',a,'tpl-pane-boundary'),_relation('left_of','tpl-pane-boundary',b),
                    _relation('in_front_of','tpl-pane-face','tpl-pane-boundary'),_relation('in_front_of','tpl-pane-boundary','tpl-pane-target')])

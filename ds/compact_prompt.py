@@ -6,7 +6,7 @@ from collections import Counter
 from copy import deepcopy
 from typing import Any
 
-from .blocking_contract import describe_blocking
+from .blocking_contract import describe_blocking, describe_shared_holds
 from .appearance_controls import APPEARANCE_AXES
 from .body_motion import BODY_MOTION_AXES
 from .wardrobe_controls import WARDROBE_AXES
@@ -196,8 +196,11 @@ def _blocking_text(
         selected = {"gaze": focus} if focus else {}
     if not selected:
         return []
+    # A per-person row must not revalidate the two-owner contract after scoping
+    # away its other actor. Shared instructions are projected once below.
+    individual = {key:value for key,value in blocking.items() if key != "shared_holds"}
     scoped = {**scene, "production": {**production, "blocking": {
-        **blocking, "actors": {identity: selected},
+        **individual, "actors": {identity: selected},
     }}}
     return [line.removeprefix(f"主体 {identity}：") for line in describe_blocking(scoped)]
 
@@ -331,6 +334,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
             emit(f"{caption} {identity}", parts.get(key))
 
     emit("互动与接触", model.get("interaction"))
+    emit("共同持物", *describe_shared_holds(scene))
     for identity, parts in people.items():
         emit(f"动作与接触 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
