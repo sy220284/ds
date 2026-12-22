@@ -21,6 +21,32 @@ SHOTS = {
 }
 ORIGINAL_DIRECTIONS = "f524512ea820c5794979e94ee1841601941da878a5a2b45bb909b92ad9f71cda"
 
+# Intentional product-safety metadata additions to the original 114 entries.
+# Values are the exact pre-existing requirements (None means no key existed).
+# Do not exclude requirements wholesale: visibility and every other original
+# field must still participate in the unchanged historical digest below.
+ORIGINAL_ACTOR_GUARDS = {
+    "angle-oblique-eye-level": None,
+    "angle-front-selfie-elevated": None,
+    "angle-low-near-ground": None,
+    "angle-step-side-elevated": None,
+    "framing-waist-up": None,
+    "framing-chest-up-headroom": None,
+    "framing-environment-fullbody": None,
+    "light-diffuse-window": None,
+    "light-side-back-strand": None,
+    "light-table-lamp-local": None,
+    "light-screen-gentle-spill": None,
+    "palette-warm-grey-tone": None,
+    "focus-near-eye-crisp": {"visible": ["near-eye"]},
+    "focus-prop-contact": {"visible": ["{prop}"]},
+    "focus-face-hand-separated": None,
+    "depth-rim-near-interior": None,
+    "depth-blank-floor-distance": None,
+    "depth-oblique-table-plane": None,
+    "depth-soft-rear-plants": None,
+}
+
 
 def scene():
     value = make_scene("portrait")
@@ -34,7 +60,21 @@ def scene():
 class VisualDiversityTests(unittest.TestCase):
     def test_original_portrait_entries_are_preserved_word_for_word(self):
         entries = json.loads((ROOT / "ds/asset_data/portraits.json").read_text())["assets"]
-        digest = hashlib.sha256(json.dumps(entries[:114], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+        originals = deepcopy(entries[:114])
+        restored_guards = set()
+        for entry in originals:
+            if entry["id"] not in ORIGINAL_ACTOR_GUARDS:
+                continue
+            previous = ORIGINAL_ACTOR_GUARDS[entry["id"]]
+            self.assertEqual(entry.get("requirements"), {**(previous or {}), "min_actors": 1},
+                             f"Unexpected applicability change for {entry['id']}")
+            if previous is None:
+                del entry["requirements"]
+            else:
+                entry["requirements"] = deepcopy(previous)
+            restored_guards.add(entry["id"])
+        self.assertEqual(restored_guards, set(ORIGINAL_ACTOR_GUARDS))
+        digest = hashlib.sha256(json.dumps(originals, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         self.assertEqual(digest, "b36a21368e0278b1b5443a0f2b11d056efc090bfc1d3574da9fb9d811f3dad4e")
         self.assertGreater(len(entries), 114)
 

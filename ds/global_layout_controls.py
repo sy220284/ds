@@ -428,10 +428,12 @@ def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, ca
 
 def project_global_framing(scene: Any) -> Any:
     """Return original framing or a human-labelled copy of its explicit lists."""
+    from .frame_visibility import project_part_labels
+
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     value = _val(fields, "framing")
     if "controls" not in layout or type(value) is not dict:
-        return value
+        return project_part_labels(value, scene)
     bindings = _bindings(anchors, controls)
     cast = _mapping(_mapping(_mapping(scene).get("production")).get("cast"))
     remaining = deepcopy(value)
@@ -453,7 +455,7 @@ def project_global_framing(scene: Any) -> Any:
                 if label not in names:
                     names.append(label)
         remaining[side] = names
-    return remaining
+    return project_part_labels(remaining, scene)
 
 
 def _protected(fields: dict, layout: dict, anchors: dict, controls: dict) -> tuple[set[str], set[str]]:

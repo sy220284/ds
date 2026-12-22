@@ -182,7 +182,8 @@ def _bind(scene: dict, template: dict, params: dict) -> dict:
         if selected["stair"]["kind"] != "support":
             raise WorkflowError("template_binding", "旋梯是脚下承重位置，请将该物件声明为 support。", "params.stair")
         block_actor = scene.get("production", {}).get("blocking", {}).get("actors", {}).get(params["actor"], {})
-        if block_actor.get("airborne") or block_actor.get("support", {}).get("target", "object:" + params["stair"]) != "object:" + params["stair"]:
+        if (block_actor.get("airborne") or block_actor.get("phase") == "airborne"
+                or block_actor.get("support", {}).get("target", "object:" + params["stair"]) != "object:" + params["stair"]):
             raise WorkflowError("template_binding", "人物现有支撑关系与旋梯不符；先调整动作调度。", "params.stair")
     if "guide" in selected and params["guide"] == params["target"]:
         raise WorkflowError("template_binding", "导线和远物请绑定不同的已有物件。", "params.target")
@@ -573,7 +574,8 @@ def _support_check(scene: dict, p: dict) -> None:
     actor = blocking.get("actors", {}).get(p["actor"], {})
     if obj["kind"] != "support":
         raise WorkflowError("template_binding", "完整人物需要当前通道或阶梯作为承重面；物件 kind 应为 support。", f"params.{key}")
-    if actor.get("airborne") or actor.get("support", {}).get("target", "object:" + p[key]) != "object:" + p[key]:
+    if (actor.get("airborne") or actor.get("phase") == "airborne"
+            or actor.get("support", {}).get("target", "object:" + p[key]) != "object:" + p[key]):
         raise WorkflowError("template_binding", "人物已声明的支撑与当前通道或阶梯不符；请先调整调度。", f"params.{key}")
 
 

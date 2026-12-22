@@ -1463,6 +1463,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1480,6 +1483,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1496,6 +1502,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1513,6 +1522,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1552,6 +1564,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1571,6 +1586,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1590,6 +1608,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1655,6 +1676,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1671,6 +1695,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1687,6 +1714,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1719,6 +1749,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1784,6 +1817,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1820,7 +1856,8 @@
       "requirements": {
         "visible": [
           "near-eye"
-        ]
+        ],
+        "min_actors": 1
       }
     },
     {
@@ -1845,7 +1882,8 @@
       "requirements": {
         "visible": [
           "{prop}"
-        ]
+        ],
+        "min_actors": 1
       }
     },
     {
@@ -1862,6 +1900,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1899,6 +1940,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1918,6 +1962,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1938,6 +1985,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -1958,6 +2008,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-portraits-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -2707,6 +2760,9 @@
           "gaze-camera",
           "focus-near-eye-crisp"
         ]
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -2737,6 +2793,9 @@
           "gaze-camera",
           "focus-near-eye-crisp"
         ]
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -2754,6 +2813,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-diversity-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -2771,6 +2833,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-diversity-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {
@@ -2809,6 +2874,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-diversity-v1"
+      },
+      "requirements": {
+        "min_actors": 1
       }
     },
     {

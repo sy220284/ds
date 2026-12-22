@@ -46,7 +46,7 @@ def face_value_problem(axis: str, value: Any) -> str | None:
             return f"state 须为 {'、'.join(states)}。"
     elif axis in FACE_MOTION_AXES:
         return "请用一段清楚的可见描述。"
-    elif axis == "expression" and isinstance(value, dict) and _FACT_KEYS & value.keys():
+    elif axis in ("expression", "smile") and isinstance(value, dict) and _FACT_KEYS & value.keys():
         for key, states in (("lids", EYE_STATES), ("mouth", MOUTH_STATES)):
             if key in value and (not isinstance(value[key], str) or value[key] not in states):
                 return f"{key} 须为 {'、'.join(states)}。"
@@ -63,7 +63,7 @@ def face_prompt_parts(axis: str, value: Any, source: str = "") -> tuple[list[str
     """Translate typed facts, keep author's prose, and return unrelated legacy keys."""
     if not isinstance(value, dict):
         return None
-    if axis not in _TYPED_KEYS and not (axis == "expression" and (
+    if axis not in _TYPED_KEYS and not (axis in ("expression", "smile") and (
         _FACT_KEYS & value.keys() or (source.startswith("asset:emotion-") and _text(value.get("description")))
     )):
         return None

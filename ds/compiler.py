@@ -873,7 +873,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             from .layout import format_layout
 
             text = format_layout(layout_for_global_prompt(scene))
-        elif path == "framing" and layout_controls:
+        elif path == "framing":
             text = _format_global_visual_modes(path, project_global_framing(scene))
         elif path in _TYPED_CAMERA_PATHS:
             from .optics import format_camera_field

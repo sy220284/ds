@@ -66,8 +66,11 @@ def _actor_facts(
                 facts["typed_closed_lips"].add(path)
             elif value == "parted":
                 facts["typed_parted_lips"].add(path)
-        elif key == "teeth_visible" and value is True:
-            facts["visible_teeth"].add(path)
+        elif key == "teeth_visible":
+            if value is True:
+                facts["visible_teeth"].add(path)
+            elif value is False:
+                facts["hidden_teeth"].add(path)
 
     for axis in _FACE_AXES:
         path = f"{prefix}.{axis}"
@@ -163,6 +166,9 @@ def validate_face_guards(fields: Any, production: Any = None) -> list[dict]:
         if facts["typed_closed_lips"] and facts["typed_parted_lips"]:
             issues.append(_issue("FACE_MOUTH_STATE_CONFLICT", actor, facts["typed_closed_lips"], facts["typed_parted_lips"],
                                  "同一画面把嘴唇同时设为闭合或轻抿和微张；请统一嘴唇状态。"))
+        if facts["hidden_teeth"] and facts["visible_teeth"]:
+            issues.append(_issue("FACE_TEETH_VISIBILITY_CONFLICT", actor, facts["hidden_teeth"], facts["visible_teeth"],
+                                 "同一画面把牙齿同时设为不可见和可见；请统一神态、笑容与嘴部状态。"))
         old_expression = _mouth_fact(_active(fields.get(f"{prefix}.expression")))
         old_smile = _mouth_fact(_active(fields.get(f"{prefix}.smile")))
         legacy_conflict = {old_expression, old_smile} == {"closed", "exposed"}

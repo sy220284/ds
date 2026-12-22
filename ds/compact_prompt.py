@@ -301,7 +301,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
             raw = fields[path]["value"]
-            if path == "framing" and layout is not None and "controls" in layout:
+            if path == "framing":
                 raw = project_global_framing(scene)
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))

@@ -263,11 +263,19 @@ def _framing_anchor_ids(fields: dict, layout: dict) -> tuple[set[str], set[str]]
     value = entry.get("value")
     if not isinstance(value, dict):
         return set(), set()
-    ids = {item["id"] for item in layout["anchors"]}
+    # Typed framing tokens are part of the scene contract even when the
+    # author has not opted into additional layout.controls. Resolve them with
+    # the same anchor/entity rules used by the structured layout handoff.
+    from .global_layout_controls import _bindings, _token_anchors
+
+    anchors = {item["id"]: item for item in layout["anchors"]}
+    bindings = _bindings(anchors, layout.get("controls", {}))
 
     def names(key: str) -> set[str]:
         items = value.get(key)
-        return {item for item in items if isinstance(item, str) and item in ids} if isinstance(items, list) else set()
+        if not isinstance(items, list):
+            return set()
+        return set().union(*(_token_anchors(item, anchors, bindings) for item in items))
 
     return names("visible"), names("excluded")
 

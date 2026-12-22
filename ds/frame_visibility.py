@@ -84,11 +84,53 @@ def _token(raw):
     return ((match[1] or match[2] or 'main'),match[3]) if match else None
 
 
+def project_part_labels(value, scene):
+    """Translate only declared, typed framing-list body parts, never free prose."""
+    if not isinstance(value, dict):
+        return value
+    owners = {subject[0] for path in _obj(scene.get('fields')) if (subject := _subject(path))}
+    cast = _obj(_obj(scene.get('production')).get('cast'))
+
+    def label(raw):
+        owner = _token(raw)
+        if not owner or owner[0] not in owners or owner[1] not in _PARTS:
+            return raw
+        actor, part = owner
+        name = _obj(cast.get(actor)).get('label')
+        name = ' '.join(name.split()) if isinstance(name, str) and name.strip() else '人物 ' + actor
+        return name + '的' + _PARTS[part]
+
+    projected = deepcopy(value)
+    for container in (projected, _obj(projected.get('controls'))):
+        for key in ('visible', 'excluded'):
+            if isinstance(container.get(key), list):
+                container[key] = [label(raw) for raw in container[key]]
+    return projected
+
+
 def _expand(parts):
     out=set(parts)
     for part in parts:
         out.update(_GROUPS.get(part,()))
     return out
+
+
+def _covers(parts, required):
+    """A group requirement may be met by every declared child, not only its label."""
+    expanded = _expand(parts)
+    if required in expanded:
+        return True
+    # Only bilateral groups are exhausted by their two named children.
+    # Cuffs do not imply an entire outfit; listed face features do not imply
+    # the rest of the face merely because no finer schema keys exist for it.
+    if required in {'eyes', 'hands', 'arms', 'feet', 'cuffs'}:
+        return _GROUPS[required] <= expanded
+    return False
+
+
+def _overlaps(parts, excluded):
+    """Excluding a group also excludes any of its explicitly visible children."""
+    return bool(_expand(parts) & _expand([excluded]))
 
 
 def _lists(framing, key):
@@ -155,7 +197,7 @@ def validate_frame_visibility(scene):
         declared=raw.get(actor,{})
         if part is None and declared.get('mode') in {'full','partial'}:
             error(path+'.'+actor,'人物不能同时声明入画与整人出画。')
-        if part and declared.get('mode')=='partial' and part in _expand(declared['parts']):
+        if part and declared.get('mode')=='partial' and _overlaps(declared['parts'], part):
             error(path+'.'+actor,'同一部位不能同时列为唯一可见范围与出画。')
     for token in _lists(framing,'visible'):
         owner=_token(token)
@@ -163,7 +205,7 @@ def validate_frame_visibility(scene):
         actor,part=owner; spec=scopes.get(actor,{})
         if spec.get('mode')=='offscreen':
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
-        elif part and spec.get('mode')=='partial' and part in _PARTS and part not in _expand(spec['parts']):
+        elif part and spec.get('mode')=='partial' and part in _PARTS and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
     # New/nested spellings must not bypass the established typed layout contract.
     # Ordinary top-level excluded already went through that validator unchanged.
@@ -221,7 +263,16 @@ def project_frame(scene):
         relation=_value(fields,'interaction')
         participants=_obj(relation).get('participants')
         if not isinstance(participants,list) or set(participants)&restricted.keys():
+            # Broad interaction prose may describe hidden bodies. Explicit gaze
+            # targets remain meaningful when the *looking* actor's eyes survive,
+            # even if the person being looked at is offscreen.
+            visible_targets = {actor:target for actor,target in _obj(_obj(relation).get('gaze_targets')).items()
+                               if actor not in restricted or
+                               (restricted[actor]['mode'] == 'partial' and 'gaze' in _allowed(restricted[actor]))}
+            record = fields['interaction']
             deactivate('interaction')
+            if visible_targets:
+                fields['interaction'] = {**record, 'value': {'gaze_targets': visible_targets}}
     continuity=_value(fields,'continuity')
     if isinstance(continuity,dict):
         for key in ('locked_fields','varied_fields'):
