@@ -47,7 +47,7 @@ python -m ds relocate examples/00-portrait-single.json --json
 
 从三个灯塔方向中明确选择一条，把该路线的 `brief` 交给 `draft`，调整后再严格校验。样图卡区分锁定手法、可换槽位与验看点；索引中的候选对应关系不是已经复刻的样图。改地点时先用 `relocate` 列出旧场景相关项，再用 `--plan` 确认保留、替换或清空。见 [单图艺术路线](docs/单图艺术路线.md)、[明确换景](docs/明确换景.md)、[图集覆盖索引](docs/atlas-coverage.md)。
 
-对照实验用 `light-study`：同一构图和身份，仅明确改变主光位置。主题多格则用 [灯塔六格示例](docs/contact-sheet-light-study.md)，允许逐镜换场景和道具，再按镜头 ID 规划拼版。可选 [系列成图验收](docs/series-artifact-review.md) 读取实际文件元数据与指纹，人工观察仍须单独提供；不把文件存在当作画面通过。
+对照实验用 `light-study`：保留构图和人物身份，分别编译不同主光位置的单图提示词。[灯塔六镜示例](docs/light-study.md) 展示如何逐镜更换场景与光线。ds 只输出独立的画面规格和提示词，不拼接图片。[系列成图验收](docs/series-artifact-review.md) 可读取外部已生成图片的文件元数据与指纹，以镜头 ID 对应人工观察。
 
 ### 规格长什么样
 

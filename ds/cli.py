@@ -153,16 +153,6 @@ def _make_parser() -> argparse.ArgumentParser:
                                 help="重复指定要主动替换的精确路径；不会解除锁定")
     study = sub("light-study", "为同一构图编排六种布光的独立画面。")
     scene_input(study)
-    sheet = sub("contact-sheet", "按镜头 ID 规划独立图片的六格拼版坐标。")
-    scene_input(sheet, "images")
-    sheet.add_argument("--ratio", required=True, metavar="W:H")
-    sheet.add_argument("--layout", choices=("2x3", "3x2"), default="2x3",
-                       help="columns x rows: 2x3 (default) or 3x2; keeps six independent frames")
-    sheet.add_argument("--order", nargs=6, metavar="SHOT_ID", help="row-major custom sequence of six shot IDs")
-    sheet.add_argument("--files", metavar="JSON", help="explicit shot ID to local image path map for PNG assembly")
-    sheet.add_argument("--output", metavar="PNG", help="new PNG output; requires --files")
-    sheet.add_argument("--margin", type=int, default=32, metavar="PX", help="outer margin, zero for seamless grids")
-    sheet.add_argument("--gap", type=int, default=16, metavar="PX", help="cell gap, zero for seamless grids")
     receipt = sub("series-review", "生成逐镜验收单，或检查成图文件与人工观察回执。")
     scene_input(receipt, "series")
     receipt.add_argument("--receipt", metavar="JSON")
@@ -1035,21 +1025,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         plan = plan_scene_template(scene, ns.template_id, params, ns.replace)
         return plan if ns.template_action == "preview" else plan["scene"]
     if command == "light-study":
-        from .contact_sheet import build_light_study
+        from .light_study import build_light_study
 
         return build_light_study(_read_object(ns.scene))
-    if command == "contact-sheet":
-        from .contact_sheet import assemble_contact_sheet, plan_contact_sheet
-
-        if (ns.files is None) != (ns.output is None):
-            raise _CommandError("missing_contact_sheet_io", "PNG 拼版须同时指定 --files 与 --output。")
-        if ns.files is not None:
-            images, image_paths = _read_pair(ns.images, ns.files)
-            return assemble_contact_sheet(images, image_paths, ns.output,
-                                          aspect_ratio=ns.ratio, shot_order=ns.order,
-                                          margin_px=ns.margin, gap_px=ns.gap, layout=ns.layout)
-        return plan_contact_sheet(_read_object(ns.images), aspect_ratio=ns.ratio, shot_order=ns.order,
-                                  margin_px=ns.margin, gap_px=ns.gap, layout=ns.layout)
     if command == "series-review":
         from .series_receipt import review_series, series_review_plan
 

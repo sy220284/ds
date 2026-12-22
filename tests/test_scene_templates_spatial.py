@@ -178,6 +178,49 @@ class SpatialTemplateTests(unittest.TestCase):
             code,error=self.operation('apply',identity,copy,params)
             self.assertEqual(code,2,error);self.assertEqual(error['error']['code'],'template_binding')
 
+    def test_named_string_crop_and_camera_conflicts_are_not_hidden_by_replace(self):
+        for identity in NEW_IDS:
+            scene,params,_=sample(identity)
+            scene['fields']['framing']=specified('全身' if identity==NEW_IDS[0] else '半身')
+            code,error=self.operation('apply',identity,scene,params,'--replace','framing.description')
+            self.assertEqual(code,2,error)
+            self.assertEqual(error['error']['code'],'template_framing_conflict')
+        scene,params,_=sample(NEW_IDS[0])
+        scene['fields']['camera.angle']=specified('容器外部')
+        code,error=self.operation('apply',NEW_IDS[0],scene,params)
+        self.assertEqual(code,2,error)
+        self.assertEqual(error['error']['code'],'template_framing_conflict')
+
+    def test_explicit_frame_scope_cannot_contradict_template_required_anatomy(self):
+        for identity in NEW_IDS:
+            scene,params,_=sample(identity)
+            for scope in ({'mode':'offscreen'}, {'mode':'partial','parts':['hands']}):
+                scene['fields']['framing']=specified({'subject_visibility':{params['actor']:scope}})
+                code,error=self.operation('apply',identity,scene,params)
+                self.assertEqual(code,2,error)
+                self.assertEqual(error['error']['code'],'template_framing_conflict')
+                self.assertNotIn('scene',error)
+        scene,params,_=sample(NEW_IDS[0])
+        scene['fields']['framing']=specified({'subject_visibility':{params['actor']:{'mode':'partial','parts':['face','torso']}}})
+        code,result=self.operation('apply',NEW_IDS[0],scene,params)
+        self.assertEqual(code,0,result)
+        for identity in NEW_IDS:
+            scene,params,_=sample(identity)
+            scene['fields']['framing']=specified({'subject_visibility':{params['actor']:{'mode':'full'}}})
+            code,result=self.operation('apply',identity,scene,params)
+            self.assertEqual(code,0,result)
+
+    def test_partial_waterline_requires_both_sided_arm_and_hand(self):
+        from tests.test_scene_templates import _example
+        identity,scene,params,_=_example(4)
+        for parts in (['left_arm'],['left_hand'],['right_arm','right_hand']):
+            scene['fields']['framing']=specified({'subject_visibility':{params['actor']:{'mode':'partial','parts':parts}}})
+            code,error=self.operation('apply',identity,scene,params)
+            self.assertEqual(code,2,error);self.assertEqual(error['error']['code'],'template_framing_conflict')
+        scene['fields']['framing']=specified({'subject_visibility':{params['actor']:{'mode':'partial','parts':['arms','hands']}}})
+        code,result=self.operation('apply',identity,scene,params)
+        self.assertEqual(code,0,result)
+
     def test_new_template_conflicts_are_atomic_and_locks_preserved(self):
         for identity in NEW_IDS:
             scene,params,_=sample(identity)

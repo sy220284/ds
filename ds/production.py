@@ -28,6 +28,16 @@ def production_schema() -> dict:
         "reference_bindings": "array of {ref_id,subject?,parts,regions?,priority?}; metadata only",
         "reference_edits": reference_edit_schema(),
         "blocking": "actors: typed support, contacts, action phase, gaze; objects: declared props and supports",
+        "blocking_objects": {
+            "kind": "prop | support", "label": "visible object or part name",
+            "part_of?": "object:<parent-id>; optional explicit membership in another declared object; no self-reference or cycles",
+        },
+        "blocking_shared_holds": {
+            "items": "{object: object:<prop-id>, grips: [{actor, hand: left|right, part: object:<part-id>}, ...]}",
+            "participants": "exactly two distinct declared actors, one explicit hand each, two distinct declared parts",
+            "ownership": "each part.part_of equals the shared object; each actor's blocking.hands[hand] equals their part",
+            "scope": "optional authored contact contract; no force calculation or scene mutation",
+        },
         "action_stages": action_stage_schema(),
         "capture": {
             "shutter_seconds": "positive finite reference exposure time in seconds",

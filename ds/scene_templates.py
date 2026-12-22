@@ -151,6 +151,12 @@ def _check_scene(scene: Any, code: str) -> None:
         raise WorkflowError(code, errors[0]["message"], errors[0]["path"], details={"issues": errors})
 
 
+def _frame_excluded(framing: dict) -> list:
+    nested = framing.get("controls", {})
+    return [*framing.get("excluded", []),
+            *(nested.get("excluded", []) if isinstance(nested, dict) and isinstance(nested.get("excluded"), list) else [])]
+
+
 def _bind(scene: dict, template: dict, params: dict) -> dict:
     fields = scene["fields"]
     subjects = {match[1] for path in fields if (match := _ACTOR.fullmatch(path))}
@@ -169,7 +175,7 @@ def _bind(scene: dict, template: dict, params: dict) -> dict:
         if identity not in objects:
             raise WorkflowError("template_binding", "物件 ID 未声明；先补 production.blocking.objects。", f"params.{key}")
         framing = fields.get("framing", {}).get("value")
-        if isinstance(framing, dict) and "object:" + identity in framing.get("excluded", []):
+        if isinstance(framing, dict) and "object:" + identity in _frame_excluded(framing):
             raise WorkflowError("template_framing_conflict", "模板需要的已绑定物件被指定出画，请先调整取景。", "framing.excluded")
         selected[key] = objects[identity]
     if "stair" in selected:
@@ -296,12 +302,56 @@ _BUILD = {"spiral-stair-scale": _spiral, "remote-anchor-negative-space": _remote
           "split-waterline-continuity": _waterline}
 
 
-def _check_framing(scene: dict, identity: str, args: dict) -> None:
+def _require_visible_parts(scene: dict, actor: str, parts: list | tuple, *, full_figure: bool = False) -> None:
+    """Respect the explicit frame-local projection without editing that policy.
+
+    Missing/full scope leaves legacy templates unchanged. Partial is an exclusive
+    list, whereas framing.visible is only a requirement and is not used here.
+    """
     framing = scene["fields"].get("framing", {}).get("value")
     if not isinstance(framing, dict):
         return
+    scopes = framing.get("subject_visibility", {})
+    scope = scopes.get(actor, {}) if isinstance(scopes, dict) else {}
+    if not isinstance(scope, dict):
+        return  # Scene validation owns malformed declarations.
+    path = f"framing.subject_visibility.{actor}"
+    if scope.get("mode") == "offscreen":
+        raise WorkflowError("template_framing_conflict", "模板需要该人物或其局部入画，但本镜已指定整人出画。", path)
+    if scope.get("mode") != "partial":
+        return
+    if full_figure:
+        raise WorkflowError("template_framing_conflict", "模板需要完整人物，而本镜只允许局部入画；请先调整本镜可见范围。", path)
+    # Same elementary groups as frame_visibility; intentionally no body/identity
+    # inference and no assumption that an arm automatically includes a hand.
+    groups = {"hands": {"left_hand", "right_hand"}, "arms": {"left_arm", "right_arm"},
+              "feet": {"left_foot", "right_foot"}, "eyes": {"left_eye", "right_eye"},
+              "face": {"eyes", "left_eye", "right_eye", "brows", "nose", "mouth"},
+              "cuffs": {"left_cuff", "right_cuff"}, "clothing": {"cuffs", "left_cuff", "right_cuff"}}
+    def expand(items):
+        return set(items) | {part for item in items for part in groups.get(item, ())}
+    allowed = expand(scope.get("parts", []))
+    needed = expand(parts)
+    # A grouped requirement can be met by its individual explicit leaf parts.
+    needed -= {group for group, children in groups.items() if group in needed and children <= allowed}
+    if missing := sorted(needed - allowed):
+        raise WorkflowError("template_framing_conflict", "本镜可见范围没有包含模板所需部位：" + "、".join(missing) + "。", path + ".parts")
+
+
+def _check_framing(scene: dict, identity: str, args: dict) -> None:
+    framing = scene["fields"].get("framing", {}).get("value")
+    if isinstance(framing, str):
+        framing = {"shot": framing}
+    if not isinstance(framing, dict):
+        return
     actor = args["actor"]
-    excluded = framing.get("excluded", [])
+    template = get_scene_template(identity)
+    required = [part.format(**args) for part in template.get("required_parts", [])]
+    if identity == "split-waterline-continuity":
+        side = args["limb"].split("_", 1)[0]
+        required += [side + "_arm", side + "_hand"]
+    _require_visible_parts(scene, actor, required, full_figure=template["framing_policy"] == "full_figure")
+    excluded = _frame_excluded(framing)
     owners = {f"subjects.{actor}", "character"} if actor == "main" else {f"subjects.{actor}"}
     code = "template_framing_conflict"
     if any(item in owners or item in {f"subject:{actor}", f"actor:{actor}"} for item in excluded):
@@ -490,6 +540,8 @@ def register_scene_templates(recipes: dict, builders: dict | None = None,
 
 def _container_check(scene: dict, p: dict) -> None:
     angle = scene["fields"].get("camera.angle", {}).get("value")
+    if isinstance(angle, str):
+        angle = {"viewpoint": angle}
     if isinstance(angle, dict):
         incompatible = {"outside", "external", "container exterior", "exterior", "容器外", "容器外部", "外部", "背面", "背后", "rear", "rear view", "back view"}
         for key in ("viewpoint", "position", "location", "机位位置", "视点", "horizontal"):
@@ -497,13 +549,15 @@ def _container_check(scene: dict, p: dict) -> None:
             if isinstance(value, str) and re.sub(r"[-_\s]+", " ", value.strip().casefold()) in incompatible:
                 raise WorkflowError("template_framing_conflict", "当前明确机位与容器内部向外看清人物面部冲突，请先调整机位。", "camera.angle." + key)
     framing = scene["fields"].get("framing", {}).get("value")
+    if isinstance(framing, str):
+        framing = {"shot": framing}
     if not isinstance(framing, dict):
         return
     actor = p["actor"]
     owners = {f"subjects.{actor}", "character"} if actor == "main" else {f"subjects.{actor}"}
     hidden = {"face", "head", "脸", "脸部", "面部", "头", "头部", "eyes", "眼睛", "双眼"}
     hidden |= {f"{owner}.{part}" for owner in owners for part in ("face", "head", "eyes")}
-    if any(item in hidden for item in framing.get("excluded", [])):
+    if any(item in hidden for item in _frame_excluded(framing)):
         raise WorkflowError("template_framing_conflict", "容器内视角需要看清开口外的人脸，但脸或头已被指定出画。", "framing.excluded")
     full = {"full shot", "full body", "wide shot", "long shot", "extreme long shot", "全景", "全身", "远景", "极远景"}
     for key in _FRAME_SCALE_KEYS:
@@ -612,6 +666,7 @@ def _open_stair(p: dict, names: dict, aspect: float) -> dict:
 register_scene_templates({
     "inside-container-viewpoint": {
         "title":"从容器内部向外看", "prefix":"tpl-container-", "framing_policy":"partial",
+        "required_parts":["face", "torso"],
         "parameters":{**_ACTOR_PARAM,"container":_binding("object_id","当前场景中有可见开口的容器"),
                       "opening_width":_number("开口宽度占画宽",.72,.58,.84),
                       "opening_height":_number("开口高度占画高",.62,.46,.68),
@@ -640,3 +695,7 @@ register_scene_templates({
                   "栏线避开人脸；画面有一侧呼吸空间，保持当前地点、光色和人物。"],
         "builder":_open_stair,"check_scene":_support_check},
 })
+
+# Relationship recipes are registered, never automatically applied to a scene.
+from .red_relationship_templates import RECIPES as _RED_RECIPES, BUILD as _RED_BUILD, CHECK as _RED_CHECK
+register_scene_templates(_RED_RECIPES, _RED_BUILD, _RED_CHECK)
