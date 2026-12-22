@@ -42,6 +42,11 @@ class VisualCardTests(unittest.TestCase):
         self.assertEqual(pages, {
             "nested-arches": 49, "circular-frame-horizon": 50, "woodland-light-shafts": 73,
             "warm-light-island": 85, "side-backlit-steam": 97,
+            "foreground-midground-background": 99, "receding-scale-markers": 100,
+            "atmospheric-depth-gradient": 101, "occlusion-depth-order": 102,
+            "subject-luminance-separation": 103, "receding-s-curve": 104,
+            "continuous-texture-gradient": 105, "ground-contact-shadow": 106,
+            "small-subject-vast-setting": 107, "near-prop-distant-setting": 109,
         })
 
     def test_lighthouse_is_six_independent_panels_not_a_single_frame(self):
