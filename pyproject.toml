@@ -10,6 +10,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
 
+[project.optional-dependencies]
+review = ["Pillow>=11"]
+
 [project.scripts]
 ds = "ds.cli:main"
 

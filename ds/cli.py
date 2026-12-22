@@ -137,6 +137,20 @@ def _make_parser() -> argparse.ArgumentParser:
     relocate.add_argument("--plan", metavar="JSON")
     cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
     cards.add_argument("card_id", nargs="?", metavar="ID")
+    study = sub("light-study", "为同一构图编排六种布光的独立画面。")
+    scene_input(study)
+    sheet = sub("contact-sheet", "按镜头 ID 规划独立图片的六格拼版坐标。")
+    scene_input(sheet, "images")
+    sheet.add_argument("--ratio", required=True, metavar="W:H")
+    sheet.add_argument("--order", nargs=6, metavar="SHOT_ID", help="row-major custom sequence of six shot IDs")
+    sheet.add_argument("--files", metavar="JSON", help="explicit shot ID to local image path map for PNG assembly")
+    sheet.add_argument("--output", metavar="PNG", help="new PNG output; requires --files")
+    sheet.add_argument("--margin", type=int, default=32, metavar="PX", help="outer margin, zero for seamless grids")
+    sheet.add_argument("--gap", type=int, default=16, metavar="PX", help="cell gap, zero for seamless grids")
+    receipt = sub("series-review", "生成逐镜验收单，或检查成图文件与人工观察回执。")
+    scene_input(receipt, "series")
+    receipt.add_argument("--receipt", metavar="JSON")
+    receipt.add_argument("--artifact-root", metavar="DIR")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
@@ -983,6 +997,31 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .visual_cards import get_visual_card, list_visual_cards
 
         return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
+    if command == "light-study":
+        from .contact_sheet import build_light_study
+
+        return build_light_study(_read_object(ns.scene))
+    if command == "contact-sheet":
+        from .contact_sheet import assemble_contact_sheet, plan_contact_sheet
+
+        if (ns.files is None) != (ns.output is None):
+            raise _CommandError("missing_contact_sheet_io", "PNG 拼版须同时指定 --files 与 --output。")
+        if ns.files is not None:
+            images, image_paths = _read_pair(ns.images, ns.files)
+            return assemble_contact_sheet(images, image_paths, ns.output,
+                                          aspect_ratio=ns.ratio, shot_order=ns.order,
+                                          margin_px=ns.margin, gap_px=ns.gap)
+        return plan_contact_sheet(_read_object(ns.images), aspect_ratio=ns.ratio, shot_order=ns.order,
+                                  margin_px=ns.margin, gap_px=ns.gap)
+    if command == "series-review":
+        from .series_receipt import review_series, series_review_plan
+
+        if ns.receipt is None:
+            if ns.artifact_root is not None:
+                raise _CommandError("missing_series_receipt", "指定 --artifact-root 时亦须提供 --receipt。")
+            return series_review_plan(_read_object(ns.series))
+        series, receipt = _read_pair(ns.series, ns.receipt)
+        return review_series(series, receipt, artifact_root=ns.artifact_root)
     if command == "reframe":
         from .layout import reframe_plan
 
@@ -1282,6 +1321,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
         failure = ns.command in {"compile", "validate", "audit-series", "coordination", "preflight"} and not result.get("ok")
+        if ns.command == "series-review" and ns.receipt is not None:
+            failure = not result.get("ready")
         if ns.command in {"manifest", "frame-review"} and ns.observed:
             failure = not result.get("ok")
         if ns.command == "audit-series" and "production" in result:

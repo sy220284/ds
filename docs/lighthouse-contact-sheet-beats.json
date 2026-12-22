@@ -1,0 +1,150 @@
+{
+  "variation": {
+    "must_lock": [
+      "subjects.a.appearance",
+      "subjects.a.hair",
+      "subjects.a.clothing",
+      "framing",
+      "composition",
+      "aspect_ratio",
+      "camera.lens_mm",
+      "camera.angle"
+    ],
+    "allow": [
+      "scene",
+      "time_of_day",
+      "subjects.a.pose",
+      "subjects.a.gaze",
+      "light"
+    ],
+    "max_changed_axes": 5
+  },
+  "beats": [
+    {
+      "id": "front-soft",
+      "purpose": "正面柔光：海雾把清晨天光铺平，同一位成年灯塔看守脸部明暗柔和。",
+      "changes": {
+        "scene": {
+          "description": "灯塔外的石砌平台，身后海雾层次克制，石栏沿画边后退",
+          "must_show": [
+            "两侧面颊都有柔和亮度，鼻影边缘不硬"
+          ]
+        },
+        "time_of_day": "阴云初亮的清晨",
+        "subjects.a.pose": {
+          "description": "肩背放松，躯干与脸近正面",
+          "head_turn": "脸正向镜头，头不歪斜"
+        },
+        "subjects.a.gaze": "看向镜头左侧的远处海面",
+        "light": {
+          "description": "镜头方向宽而散的天光均匀照亮两侧面颊，鼻影浅软，眼窝仍有层次；背景海雾单独保持亮而不白"
+        }
+      }
+    },
+    {
+      "id": "split",
+      "purpose": "分割光：塔内单侧采光口切分半脸，暗处不变成整片死黑。",
+      "changes": {
+        "scene": {
+          "description": "灯塔旋梯转角，右侧石墙近黑，画面左侧只有一扇窄高侧窗透入天光",
+          "must_show": [
+            "明暗分界贴近鼻梁，右颊保留暗部细节"
+          ]
+        },
+        "time_of_day": "午后天光偏亮时",
+        "subjects.a.pose": {
+          "description": "停在旋梯平台，肩部略左侧转，脸回正",
+          "head_turn": "鼻尖仍朝前，保留两侧脸颊"
+        },
+        "subjects.a.gaze": "看向台阶前沿上方",
+        "light": {
+          "description": "来自画面正左侧的窗光打亮半边脸；明暗交界靠着鼻梁下落，右颊保留轻微环境回光"
+        }
+      }
+    },
+    {
+      "id": "rim",
+      "purpose": "逆向轮廓光：外侧海天把头发与肩缘从旧塔墙上分离，暗面表情仍看得见。",
+      "changes": {
+        "scene": {
+          "description": "灯塔外廊入口，暗石墙衬在肩后，海平线在门洞的靠右边缘退开",
+          "must_show": [
+            "发丝和外侧肩缘存在窄暖亮边，面部仍可辨"
+          ]
+        },
+        "time_of_day": "落日最后一线光仍高过海面时",
+        "subjects.a.pose": {
+          "description": "躯干未移位，脸朝画面左前方偏转，远侧肩背向海面",
+          "head_turn": "向画面左侧转约四分之一圈"
+        },
+        "subjects.a.gaze": "看向塔外沿海路径的转角",
+        "light": {
+          "description": "右后方较暖的低角光只擦亮发丝与外侧肩缘，窄亮边连续；面部靠低亮度冷色天光回填，不能变成完整剪影"
+        }
+      }
+    },
+    {
+      "id": "right-profile-silhouette",
+      "purpose": "右侧脸剪影：在灯塔海侧门里，她的额鼻唇颏轮廓与亮海一线分明。",
+      "changes": {
+        "scene": {
+          "description": "灯塔临海门框内侧，门外亮海形成平整底色，不让海平线穿过鼻尖或嘴唇",
+          "must_show": [
+            "完整朝右的额鼻唇颏深色轮廓，轮廓背后是亮海"
+          ]
+        },
+        "time_of_day": "太阳已落、海天尚亮的蓝调时刻",
+        "subjects.a.pose": {
+          "description": "站位保持，肩和脸侧向画面右方，向前伸颈幅度很小",
+          "head_turn": "完整的右向侧脸，远侧眼睛不露出"
+        },
+        "subjects.a.gaze": "向画面右方望海",
+        "light": {
+          "description": "门外亮海逆光，人物正面无直接补光；眉弓、鼻背、双唇、下巴形成清楚的深色侧脸轮廓，肩背低于脸的亮度"
+        }
+      }
+    },
+    {
+      "id": "slatted-stripes",
+      "purpose": "格栅条光：百叶将单缝日光筛成横向窄条，条纹随脸的曲面改变宽窄。",
+      "changes": {
+        "scene": {
+          "description": "塔内值守室，狭长百叶窗在画面外侧，石灰墙接收一两条快速变暗的余光",
+          "must_show": [
+            "面颊与外套的窄横向条光及眼部高光"
+          ]
+        },
+        "time_of_day": "太阳较低、光可穿入百叶的傍晚",
+        "subjects.a.pose": {
+          "description": "身体靠近但不碰窗，脸微向近侧窗转，不遮住眼眉",
+          "head_turn": "微侧并轻抬下颌"
+        },
+        "subjects.a.gaze": "看向两片百叶之间透出的海",
+        "light": {
+          "description": "百叶过滤侧前方硬光，窄条横切面颊和帆布；一侧眼部保留清楚的高光，不用规则条纹覆盖满脸"
+        }
+      }
+    },
+    {
+      "id": "lantern-uplight",
+      "purpose": "提灯上照：熄灯的塔室只剩低于脸的暖灯，目光落到自己的提灯。",
+      "changes": {
+        "scene": {
+          "description": "夜间的塔室值守入口，塔窗外海面几乎没入深蓝，提灯本体落在画面下沿内侧",
+          "must_show": [
+            "提灯本体、提灯的手与由下向上的暖色脸部亮区"
+          ]
+        },
+        "time_of_day": "天黑之后",
+        "subjects.a.pose": {
+          "description": "右手提灯柄至胸前，灯身停在下巴下方，肘贴近身侧，脸略向灯俯去",
+          "head_turn": "低头不藏起整张脸"
+        },
+        "subjects.a.gaze": "低头看提灯罩顶的光",
+        "light": {
+          "description": "胸前提灯是靠下的暖色实际光源，由下向上照亮下巴、鼻翼下和近手；眼窝阴影朝上移动，窗外留下少量冷蓝背景光"
+        }
+      }
+    }
+  ]
+}
