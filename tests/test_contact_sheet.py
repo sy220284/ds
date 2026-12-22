@@ -302,10 +302,33 @@ class ContactSheetTests(unittest.TestCase):
         self.assertTrue(series["audit"]["variation"]["ok"])
 
         assets = {
-            shot_id: {"id": f"synthetic-{shot_id}", "width_px": 800, "height_px": 1000,
+            shot_id: {"id": f"synthetic-{shot_id}", "width_px": 800, "height_px": 800,
                       "independent": True, "frame_count": 1}
             for shot_id in reversed(order)
         }
-        sheet = plan_contact_sheet(assets, aspect_ratio=fields[0]["aspect_ratio"]["value"], shot_order=order)
+        ratio = fields[0]["aspect_ratio"]["value"]
+        self.assertEqual(ratio, "1:1")
+        command = [sys.executable, "-m", "ds", "contact-sheet", "-", "--ratio", ratio,
+                   "--order", *order, "--margin", "0", "--gap", "0", "--json"]
+        planned = subprocess.run(command, cwd=repo, input=json.dumps(assets), text=True,
+                                 capture_output=True, check=False)
+        self.assertEqual(planned.returncode, 0, planned.stderr + planned.stdout)
+        sheet = json.loads(planned.stdout)
+        self.assertEqual(sheet["source_aspect_ratio"], "1:1")
+        layout = sheet["layout"]
+        self.assertEqual((layout["width_px"], layout["height_px"]), (1600, 2400))
+        self.assertEqual((layout["margin_px"], layout["gap_px"]), (0, 0))
+        self.assertEqual(layout["fit"], "whole_image_no_crop_or_upscale")
         self.assertEqual([slot["shot_id"] for slot in sheet["slots"]], order)
-        self.assertEqual(sheet["slots"][3]["box_px"], [848, 1048, 800, 1000])
+        self.assertEqual([slot["box_px"] for slot in sheet["slots"]], [
+            [0, 0, 800, 800], [800, 0, 800, 800], [0, 800, 800, 800],
+            [800, 800, 800, 800], [0, 1600, 800, 800], [800, 1600, 800, 800],
+        ])
+
+        assets["front-soft"]["height_px"] = 1000
+        rejected = subprocess.run(command, cwd=repo, input=json.dumps(assets), text=True,
+                                  capture_output=True, check=False)
+        self.assertEqual(rejected.returncode, 2, rejected.stderr + rejected.stdout)
+        error = json.loads(rejected.stdout)["error"]
+        self.assertEqual((error["code"], error["path"]),
+                         ("CONTACT_SHEET_IMAGE_ASPECT", "images.front-soft"))
