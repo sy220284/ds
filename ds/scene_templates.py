@@ -1,0 +1,441 @@
+"""Opt-in composition recipes for a current SceneSpec, not an image analyser."""
+from __future__ import annotations
+
+from copy import deepcopy
+from math import isfinite
+import re
+from typing import Any
+
+from .compiler import validate_scene
+from .composition_guards import _hands
+from .layout import LayoutError, _ratio
+from .workflow import WorkflowError
+
+__all__ = ["list_scene_templates", "get_scene_template", "plan_scene_template"]
+
+_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
+_ACTOR = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[^.]+\Z")
+_REPLACE = ("composition.description", "framing.description", "layout.attention")
+_WRITES = ("composition", "framing", "layout")
+_PREFIX = {"spiral-stair-scale": "tpl-stair-", "remote-anchor-negative-space": "tpl-remote-",
+           "split-waterline-continuity": "tpl-water"}
+_SIDE = {"left": "左", "right": "右"}
+_LIMBS = {"left_forearm": "左前臂", "right_forearm": "右前臂"}
+# Mirrors the conventional scale aliases in series.py; only exact labels
+# are classified, never arbitrary prose.
+_FRAME_SCALE_KEYS = ("shot", "scale", "shot_size", "shot_scale", "distance_class", "size", "景别")
+_FULL_FIGURE_INCOMPATIBLE = {
+    "中全景", "膝上景", "中景", "medium full shot", "medium shot", "close shot",
+    "极特写", "大特写", "超近景", "特写", "脸部特写", "面部特写", "头肩", "头肩近景", "头像",
+    "近景", "中近景", "半身", "上半身", "胸部以上", "close up", "closeup", "extreme close up",
+    "headshot", "head and shoulders", "medium close up", "upper body", "chest up",
+}
+
+
+def _binding(kind: str, label: str) -> dict:
+    return {"type": kind, "label": label, "required": True}
+
+
+def _number(label: str, default: float, minimum: float, maximum: float) -> dict:
+    return {"type": "number", "label": label, "default": default,
+            "min": minimum, "max": maximum, "unit": "normalized_frame"}
+
+
+def _choice(label: str, default: str, options: dict) -> dict:
+    return {"type": "enum", "label": label, "default": default, "choices": options}
+
+
+_ACTOR_PARAM = {"actor": _binding("subject_id", "当前场景中唯一的人物")}
+_RECIPES = {
+    "spiral-stair-scale": {
+        "title": "旋梯与单人尺度",
+        "parameters": {
+            **_ACTOR_PARAM,
+            "stair": _binding("object_id", "当前场景中能支撑人物的旋梯或环形阶道"),
+            "actor_side": _choice("人物所在梯段", "left", _SIDE),
+            "actor_height": _number("全身高度占画高", .12, .08, .20),
+            "curve_direction": _choice("由近梯向远梯的旋向", "clockwise",
+                                       {"clockwise": "顺时针", "counterclockwise": "逆时针"}),
+        },
+        "checks": [
+            "从上层弧边顺着台阶读到较近梯段，能看到同一座阶梯的转折和层次。",
+            "中部开口干净，栏线不横切人物；没有额外的高亮道具抢走注意力。",
+            "人物保留全身，脚落在真实梯面，用较小体量交代建筑尺度。",
+        ],
+    },
+    "remote-anchor-negative-space": {
+        "title": "人物、引导线与远物留白",
+        "parameters": {
+            **_ACTOR_PARAM,
+            "guide": _binding("object_id", "形成可见引导线的当前物件，如路径、栏杆或沙脊"),
+            "target": _binding("object_id", "与引导线不同的当前远端物件"),
+            "side": _choice("人物所在画面一侧", "right", _SIDE),
+            "guide_origin": _choice("导线人物端", "hand", {"hand": "靠导线侧的手", "ground": "人物脚边地面"}),
+            "target_y": _number("远物中心距画面上沿", .27, .20, .36),
+            "target_height": _number("远物高度占画高", .12, .07, .20),
+            "empty_height": _number("上方连续留白框的高度", .34, .24, .37),
+        },
+        "checks": [
+            "依次看到完整人物、方向清楚的实体导线、独立可辨的远物；导线不是孤立装饰。",
+            "两端不重叠、不相切，远物没有被裁掉或虚化成不可辨的一点。",
+            "上方留白连续；没有凭空增加第三主体，也没有把观看动线当作人物视线。",
+        ],
+    },
+    "split-waterline-continuity": {
+        "title": "跨水线同一肢段连续",
+        "parameters": {
+            **_ACTOR_PARAM,
+            "water": _binding("object_id", "当前场景中可见的稳定水面边界"),
+            "limb": _choice("穿过水线的唯一肢段", "left_forearm", _LIMBS),
+            "waterline_y": _number("水线距画面上沿", .48, .28, .72),
+            "limb_x": _number("跨线处距画面左沿", .55, .22, .78),
+            "refraction_shift": _number("水下段水平偏移量（向右为正）", .02, -.04, .04),
+        },
+        "checks": [
+            "水线上下属于同一张画、同一个人、同一侧前臂；交界两端相接，掌腕位于水侧。",
+            "穿水线的轮廓只发生轻微连续偏折，衣缘、肤色和手脚方向具有对应关系。",
+            "倒影及水波不复制肢体或制造第二个人，水下轮廓仍可读。",
+        ],
+    },
+}
+
+
+def list_scene_templates() -> list[dict]:
+    """List only registered recipes, with no inferred selection."""
+    return [{"id": identity, "title": row["title"]} for identity, row in sorted(_RECIPES.items())]
+
+
+def get_scene_template(identity: str) -> dict:
+    """Expose exact input types, ranges, scope and visible quality checks."""
+    row = _RECIPES.get(identity) if isinstance(identity, str) else None
+    if row is None:
+        raise WorkflowError("template_unknown", "请从 ds template list 选择模板 ID。", "template")
+    return deepcopy({
+        "id": identity, **row, "actor_count": 1, "write_fields": list(_WRITES),
+        "replaceable": list(_REPLACE),
+        "requires": ["fields.aspect_ratio", "production.blocking.objects"],
+        "scope": "authored_single_frame",
+        "actual_image": "not_inspected",
+    })
+
+
+def _args(schema: dict, supplied: Any) -> dict:
+    if type(supplied) is not dict:
+        raise WorkflowError("template_parameter", "参数文件须为 JSON 对象。", "params")
+    if unknown := sorted(supplied.keys() - schema.keys(), key=repr):
+        raise WorkflowError("template_parameter", "参数未登记；请查看 template show。", f"params.{unknown[0]}")
+    result = {}
+    for name, spec in schema.items():
+        path, kind = f"params.{name}", spec["type"]
+        if spec.get("required") and name not in supplied:
+            raise WorkflowError("template_parameter", "请填写当前场景中已声明的 ID。", path)
+        value = supplied.get(name, spec.get("default"))
+        if kind in {"subject_id", "object_id"}:
+            valid = isinstance(value, str) and _ID.fullmatch(value) is not None
+        elif kind == "number":
+            valid = (type(value) in (int, float) and spec["min"] <= value <= spec["max"]
+                     and isfinite(value))
+        else:
+            valid = isinstance(value, str) and value in spec["choices"]
+        if not valid:
+            raise WorkflowError("template_parameter", "参数类型、选项或范围不符；请查看 template show。", path)
+        result[name] = value
+    return result
+
+
+def _check_scene(scene: Any, code: str) -> None:
+    result = validate_scene(scene)
+    if not result["ok"]:
+        errors = [row for row in result["issues"] if row["severity"] == "error"]
+        raise WorkflowError(code, errors[0]["message"], errors[0]["path"], details={"issues": errors})
+
+
+def _bind(scene: dict, template: dict, params: dict) -> dict:
+    fields = scene["fields"]
+    subjects = {match[1] for path in fields if (match := _ACTOR.fullmatch(path))}
+    if any(key.startswith("character.") for key in fields):
+        subjects.add("main")
+    if params["actor"] not in subjects:
+        raise WorkflowError("template_binding", "人物 ID 不在当前 SceneSpec；使用 fields 中已声明主体。", "params.actor")
+    if len(subjects) != template["actor_count"]:
+        raise WorkflowError("template_actor_count", "此模板只接受明确的单人场景，不会删减或新增人物。", "params.actor")
+    objects = scene.get("production", {}).get("blocking", {}).get("objects", {})
+    selected = {}
+    for key, spec in template["parameters"].items():
+        if spec["type"] != "object_id":
+            continue
+        identity = params[key]
+        if identity not in objects:
+            raise WorkflowError("template_binding", "物件 ID 未声明；先补 production.blocking.objects。", f"params.{key}")
+        selected[key] = objects[identity]
+    if "stair" in selected:
+        if selected["stair"]["kind"] != "support":
+            raise WorkflowError("template_binding", "旋梯是脚下承重位置，请将该物件声明为 support。", "params.stair")
+        block_actor = scene.get("production", {}).get("blocking", {}).get("actors", {}).get(params["actor"], {})
+        if block_actor.get("airborne") or block_actor.get("support", {}).get("target", "object:" + params["stair"]) != "object:" + params["stair"]:
+            raise WorkflowError("template_binding", "人物现有支撑关系与旋梯不符；先调整动作调度。", "params.stair")
+    if "guide" in selected and params["guide"] == params["target"]:
+        raise WorkflowError("template_binding", "导线和远物请绑定不同的已有物件。", "params.target")
+    return {key: " ".join(row["label"].split()) for key, row in selected.items()}
+
+
+def _anchor(identity: str, label: str, box: list, role: str, layer: str, actor: str | None = None) -> dict:
+    return {"id": identity, "label": label[:160], "box": [round(v, 6) for v in box], "role": role,
+            "layer": layer, "keep": True, **({"subject": actor} if actor else {})}
+
+
+def _reserve(identity: str, label: str, box: list) -> dict:
+    return {"id": identity, "label": label, "box": box}
+
+
+def _relation(kind: str, a: str, b: str) -> dict:
+    return {"kind": kind, "a": a, "b": b}
+
+
+def _values(text: str, frame: str, anchors: list, attention: list, bindings: dict, *,
+            geometry: list | None = None, visible: list | None = None, **layout_parts) -> dict:
+    return {
+        "composition": {"description": text},
+        "framing": {"description": frame, "visible": ["anchor:" + row["id"] for row in anchors] + (visible or [])},
+        "layout": {"anchors": anchors, "attention": attention,
+                   "controls": {"bindings": bindings, **({"geometry": geometry} if geometry else {})}, **layout_parts},
+    }
+
+
+def _spiral(p: dict, names: dict, aspect: float) -> dict:
+    stair, actor, size = names["stair"], p["actor"], p["actor_height"]
+    upper, lower, figure = "tpl-stair-upper", "tpl-stair-landing", "tpl-stair-person"
+    x = .18 if p["actor_side"] == "left" else .82
+    width = size * .42 / aspect
+    anchors = [
+        _anchor(upper, stair + "的远层弧边", [.12, .12, .76, .16], "连续弧形引导线", "background"),
+        _anchor(lower, stair + "的近侧承重梯段", [.09, .76, .82, .14], "台阶曲线与落脚面", "midground"),
+        _anchor(figure, "梯面上完整的单人轮廓", [x - width / 2, .76 - size, width, size],
+                "人物尺度标尺", "midground", actor),
+    ]
+    return _values(
+        f"以「{stair}」的连续旋梯弧线为构图主轴：从远层弧边绕开中部开口，接到近侧承重梯段，"
+        f"再读到画面{_SIDE[p['actor_side']]}侧单人。人物全身约占画高 {size:.0%}，脚落在梯面，栏线避开头部。",
+        "环境尺度取景，远层弧边、近侧梯段和完整人物同框，空心区保持连贯。",
+        anchors, [upper, lower, figure], {upper: f"object:{p['stair']}", lower: f"object:{p['stair']}",
+                                          figure: f"subject:{actor}"},
+        geometry=[{"id": "tpl-stair-curve", "kind": "spiral_curve", "turns": 1.5,
+                   "rotation_deg": 90, "clockwise": p["curve_direction"] == "clockwise",
+                   "box": [.09, .12, .82, .68]}],
+        reserved=[_reserve("tpl-stair-open-center", "旋梯中心开口与连续负形", [.35, .34, .30, .27])],
+        relations=[_relation("in_front_of", lower, upper), _relation("touch", figure, lower)],
+    )
+
+
+def _remote(p: dict, names: dict, aspect: float) -> dict:
+    guide, object_name, actor = names["guide"], names["target"], p["actor"]
+    figure, path, target = "tpl-remote-person", "tpl-remote-guide", "tpl-remote-target"
+    lhs = p["side"] == "left"
+    x_actor, x_target = (.185, .815) if lhs else (.815, .185)
+    figure_width = .09 / aspect
+    size, target_y = p["target_height"], p["target_y"]
+    hand = p["guide_origin"] == "hand"
+    start_x = x_actor + ((.33 if lhs else -.33) * figure_width if hand else 0)
+    start_y = .64 + .18 * .34 if hand else .82
+    guide_x, guide_y = (start_x + x_target) / 2, (target_y + start_y) / 2
+    origin = "人物靠导线侧的手" if hand else "人物脚边地面"
+    anchors = [
+        _anchor(figure, "前部完整单人", [x_actor - figure_width / 2, .64, figure_width, .18], "第一视觉锚点", "foreground", actor),
+        _anchor(path, guide + "的清晰导向段", [guide_x - .05, guide_y - .05, .10, .10], "串起两端的实体引导线", "midground"),
+        _anchor(target, object_name, [x_target - .045, target_y - size / 2, .09, size], "远端第二实体锚点", "background"),
+    ]
+    return _values(
+        f"人物在画面{_SIDE[p['side']]}下侧，远端「{object_name}」在对侧上方。"
+        f"先读完整人物，再沿从{origin}接至远物中心的细导线「{guide}」，看清该远物；"
+        "两个实体锚点彼此分离，导线承担视觉连接而不成为第三个主角，上方保留连续大片留白。",
+        f"环境取景，把人物、可见导线「{guide}」与远端目标「{object_name}」收入同一画面，远物仍清楚可辨。",
+        anchors, [figure, path, target], {figure: f"subject:{actor}", path: f"object:{p['guide']}",
+                                          target: f"object:{p['target']}"},
+        geometry=[{"id": path, "kind": "finite_diagonal", "diagonal": "up" if lhs else "down",
+                   "box": [round(min(start_x, x_target), 6), target_y, round(abs(start_x - x_target), 6),
+                           round(start_y - target_y, 6)]}],
+        reserved=[_reserve("tpl-remote-upper-empty", "连续低干扰的上部留白",
+                           [.05 if lhs else .47, .03, .48, p["empty_height"]])],
+        relations=[_relation("no_overlap", figure, target), _relation("in_front_of", figure, path),
+                   _relation("in_front_of", path, target)],
+    )
+
+
+def _waterline(p: dict, names: dict, _aspect: float) -> dict:
+    water, limb, actor = names["water"], _LIMBS[p["limb"]], p["actor"]
+    upper, line, lower, hand = "tpl-water-upper", "tpl-waterline", "tpl-water-lower", "tpl-water-hand"
+    hand_label = "左手" if p["limb"] == "left_forearm" else "右手"
+    y, x, shift = p["waterline_y"], p["limb_x"], p["refraction_shift"]
+    anchors = [
+        _anchor(upper, "水线上方的" + limb + "轮廓", [x - .07, y - .18, .14, .18],
+                "同一肢段的露出部分", "midground", actor),
+        _anchor(line, water + "的交界带", [.09, y - .012, .82, .024], "跨界接续位置", "midground"),
+        _anchor(lower, "同一" + limb + "的水下轮廓", [x - .07 + shift, y, .14, .20],
+                "同一肢段的浸水部分", "midground", actor),
+        _anchor(hand, "水下接在同一前臂末端的" + hand_label, [x - .06 + shift, y + .20, .12, .06],
+                "同一侧腕掌的可见轮廓", "midground", actor),
+    ]
+    offset = ("对齐，不添加偏移" if not shift else
+              f"相对水上段向{'右' if shift > 0 else '左'}轻微偏移，约占画宽 {abs(shift):.1%}")
+    return _values(
+        f"利用「{water}」把同一画面分出水上与水下。当前人物的{limb}穿过水线，上下两段共用同一交界；"
+        f"水下段{offset}，交界处保持轮廓、衣缘与前臂方向的连续关系，手与对应前臂自然接续。",
+        f"一个连贯画面保留{limb}水上段、交界和水下段，{hand_label}与腕部完整在水下；不切成拼图，不把倒影当作额外人物或肢体。",
+        anchors, [upper, line, lower, hand], {upper: f"subject:{actor}", line: f"object:{p['water']}",
+                                              lower: f"subject:{actor}", hand: f"subject:{actor}"},
+        visible=[hand_label],
+        relations=[_relation("touch", upper, lower), _relation("touch", lower, hand)],
+    )
+
+
+_BUILD = {"spiral-stair-scale": _spiral, "remote-anchor-negative-space": _remote,
+          "split-waterline-continuity": _waterline}
+
+
+def _check_framing(scene: dict, identity: str, args: dict) -> None:
+    framing = scene["fields"].get("framing", {}).get("value")
+    if not isinstance(framing, dict):
+        return
+    actor = args["actor"]
+    excluded = framing.get("excluded", [])
+    owners = {f"subjects.{actor}", "character"} if actor == "main" else {f"subjects.{actor}"}
+    code = "template_framing_conflict"
+    if identity != "split-waterline-continuity":
+        for key in _FRAME_SCALE_KEYS:
+            shot = framing.get(key)
+            if isinstance(shot, str) and re.sub(r"[-_\s]+", " ", shot.strip().casefold()) in _FULL_FIGURE_INCOMPATIBLE:
+                raise WorkflowError(code, "模板需要完整人物和环境。请先显式改当前景别，不能只替换取景说明。",
+                                    "framing." + key)
+        feet = {"feet", "left_foot", "right_foot", "left-foot", "right-foot",
+                "脚", "双脚", "左脚", "右脚", "足部"}
+        feet |= {f"{owner}.{part}" for owner in owners for part in ("feet", "left_foot", "right_foot")}
+        if any(item in feet for item in excluded):
+            raise WorkflowError(code, "模板需要完整人物和可见落脚点，但脚已被指定出画。", "framing.excluded")
+    if identity == "remote-anchor-negative-space" and args["guide_origin"] == "hand":
+        blocked_hands = {side for item in excluded for owner, side in _hands(item) if owner in owners or owner == "*"}
+        if blocked_hands == {"left", "right"}:
+            raise WorkflowError(code, "手部导线需要至少一只手入画；请调整裁切或选 guide_origin=ground。",
+                                "framing.excluded")
+    if identity == "split-waterline-continuity":
+        side = args["limb"].split("_", 1)[0]
+        # Only match explicit part identifiers; do not guess prose equivalence.
+        blocked = {args["limb"], args["limb"].replace("_", "-"), _LIMBS[args["limb"]], "前臂", "双前臂", "forearms"}
+        blocked |= {f"{owner}.{args['limb']}" for owner in owners}
+        if any(item in blocked for item in excluded):
+            raise WorkflowError(code, f"模板要求{_SIDE[side]}前臂穿过水线，但该部位已指定出画。", "framing.excluded")
+
+
+def _overlap(a: list, b: list) -> bool:
+    return all(min(a[i] + a[i+2], b[i] + b[i+2]) - max(a[i], b[i]) > 1e-8 for i in (0, 1))
+
+
+def _layout_fit(value: dict, changed: dict) -> None:
+    """Reject new conflicts with authored safe areas instead of deleting old anchors."""
+    new_anchors = {item["id"] for item in changed["anchors"]}
+    new_reserves = {item["id"] for item in changed.get("reserved", [])}
+    for anchor in value["anchors"]:
+        box, identity = anchor["box"], anchor["id"]
+        needed = anchor.get("keep", True) or identity in value.get("attention", ())
+        if not needed:
+            continue
+        if identity in new_anchors:
+            safe = value.get("safe", {})
+            if (box[0] < safe.get("left", 0) or box[1] < safe.get("top", 0)
+                    or box[0] + box[2] > 1 - safe.get("right", 0) + 1e-8
+                    or box[1] + box[3] > 1 - safe.get("bottom", 0) + 1e-8):
+                raise WorkflowError("template_geometry_conflict", "模板入画框碰到已设置的安全留边；调整留边或换模板。",
+                                    f"layout.anchors.{identity}")
+        for reserve in value.get("reserved", []):
+            if ((identity in new_anchors or reserve["id"] in new_reserves)
+                    and _overlap(box, reserve["box"])):
+                raise WorkflowError("template_geometry_conflict", "保留锚点碰到留白区；先复核锚点和空白位置。",
+                                    f"layout.anchors.{identity}", details={"reserved": reserve["id"]})
+
+
+def _merge(old: Any, new: Any, path: str, replace: set[str], used: set[str]) -> Any:
+    if old == new:
+        return old
+    if isinstance(old, dict) and isinstance(new, dict):
+        result = deepcopy(old)
+        for key, value in new.items():
+            result[key] = _merge(old[key], value, f"{path}.{key}", replace, used) if key in old else deepcopy(value)
+        return result
+    if path in {"framing.visible", "layout.relations"}:
+        return old + [deepcopy(row) for row in new if row not in old]
+    if path in {"layout.anchors", "layout.reserved", "layout.controls.geometry"}:
+        result = deepcopy(old)
+        by_id = {row["id"]: row for row in old}
+        for row in new:
+            identity = row["id"]
+            if identity not in by_id:
+                result.append(deepcopy(row))
+            elif by_id[identity] != row:
+                raise WorkflowError("template_conflict", "已有同名布局锚点且框位不同；请先复核原锚点或在新一轮另行编排。",
+                                    f"{path}.{identity}")
+        return result
+    if path in replace:
+        used.add(path)
+        return deepcopy(new)
+    message = ("已有内容不同；预览后如确需修改，请显式使用 --replace " + path + "。"
+               if path in _REPLACE else "已有内容与模板冲突；请先在当前场景中逐项协调。")
+    raise WorkflowError("template_conflict", message, path,
+                        details={"before": deepcopy(old), "proposed": deepcopy(new)})
+
+
+def plan_scene_template(scene: Any, identity: str, supplied: Any, replace: tuple | list = ()) -> dict:
+    """Return the exact new SceneSpec used by both preview and apply, atomically."""
+    template = get_scene_template(identity)
+    args = _args(template["parameters"], supplied)
+    if (type(replace) not in (tuple, list) or any(type(p) is not str or p not in _REPLACE for p in replace)
+            or len(set(replace)) != len(replace)):
+        raise WorkflowError("template_replace", "只可指定 template show 中的精确替换路径，且不能重复。", "replace")
+    _check_scene(scene, "template_invalid_input")
+    try:
+        aspect = float(_ratio(scene["fields"].get("aspect_ratio", {}).get("value"), "fields.aspect_ratio"))
+    except LayoutError as exc:
+        raise WorkflowError("template_ratio", "请先指定当前画面的宽高比。", exc.path) from exc
+    if not .5 <= aspect <= 2.5:
+        raise WorkflowError("template_ratio", "当前构图模板适用于宽高比 1:2 至 5:2。", "fields.aspect_ratio")
+    layout = scene["fields"].get("layout", {}).get("value") or {}
+    anchors = layout.get("anchors", [])
+    for other, prefix in _PREFIX.items():
+        if other != identity and any(item["id"].startswith(prefix) for item in anchors):
+            raise WorkflowError("template_existing_recipe", "布局已有另一模板。请回到未套用模板的原场景，或先逐项移除原模板构图。",
+                                "layout.anchors", details={"existing_template": other})
+    _check_framing(scene, identity, args)
+    payload = _BUILD[identity](args, _bind(scene, template, args), aspect)
+    result = deepcopy(scene)
+    used: set[str] = set()
+    changes = []
+    fixed = scene.get("coherence", {}).get("fixed", {})
+    for path in _WRITES:
+        before = scene["fields"].get(path)
+        new = payload[path]
+        if before is None or before["status"] == "unknown":
+            after = {"status": "specified", "value": new, "source": f"template:{identity}"}
+        elif before["status"] == "not_applicable":
+            raise WorkflowError("template_not_applicable", "字段已标为不适用；请先重新确认适用性。", path)
+        else:
+            previous = before["value"]
+            merge_value = {"description": previous} if isinstance(previous, str) and path != "layout" else previous
+            frozen = before.get("locked") or path in fixed
+            try:
+                merged = _merge(merge_value, new, path, set() if frozen else set(replace), used)
+            except WorkflowError as exc:
+                if not frozen:
+                    raise
+                raise WorkflowError("template_locked", "字段已锁定；请在新一轮按要求重设，不由模板解锁。", path) from exc
+            if frozen:
+                if merged == merge_value:
+                    continue
+                raise WorkflowError("template_locked", "字段已锁定；模板不能在其中添加内容。", path)
+            after = {**deepcopy(before), "value": merged}
+        if after != before:
+            changes.append({"path": path, "before": deepcopy(before), "after": deepcopy(after)})
+            result["fields"][path] = after
+    if unused := sorted(set(replace) - used):
+        raise WorkflowError("template_replace", "没有需替换的现有值；移除无效的 --replace 参数再试。", unused[0])
+    _layout_fit(result["fields"]["layout"]["value"], payload["layout"])
+    _check_scene(result, "template_invalid_result")
+    return {"template": identity, "parameters": args, "changes": changes, "checks": template["checks"],
+            "actual_image": "not_inspected", "scene": result}

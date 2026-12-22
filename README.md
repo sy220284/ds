@@ -95,6 +95,10 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 [人物工作流快速索引](docs/人物工作流快速索引.md) 汇总如何分开选画风、镜头与人物细节，以及怎样做系列和单变量复核。 借用旧规格时用 `round` 另起一条提示词，默认不沿用原锁；详见 [提示词单轮锁定](docs/提示词单轮锁定.md)。
 
+## 可执行构图模板
+
+使用 `ds template list` / `show` 查参数；`preview` 预览结构化差异和验收项，再由 `apply` 输出同一新场景。内置旋梯单人尺度、人物导线与远物留白、跨水线前臂连续三套。均需显式选用、绑定当前人物和物件，保留外貌、服装、媒介和光色。见[构图模板](docs/构图模板.md)。
+
 ## 人物选值素材
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。

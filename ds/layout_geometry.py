@@ -7,9 +7,9 @@ import re
 
 BASE = 'fields.layout.value.controls.geometry'
 NAMES = {'parallel_lines':'平行斜线簇', 'nested_arches':'嵌套拱形', 'golden_triangle':'黄金三角',
-         'golden_spiral':'黄金螺旋', 'root_two':'根号二矩形分割', 'asymmetric_cross':'非对称交叉构图'}
+         'golden_spiral':'黄金螺旋', 'spiral_curve':'逐圈收束的旋线', 'finite_diagonal':'端点明确的单线引导', 'root_two':'根号二矩形分割', 'asymmetric_cross':'非对称交叉构图'}
 PARAMS = {'parallel_lines':{'count','angle_deg','spacing'}, 'nested_arches':{'count','shrink'},
-          'golden_triangle':{'diagonal'}, 'golden_spiral':{'turns','rotation_deg','clockwise'},
+          'golden_triangle':{'diagonal'}, 'golden_spiral':{'turns','rotation_deg','clockwise'}, 'spiral_curve':{'turns','rotation_deg','clockwise'}, 'finite_diagonal':{'diagonal'},
           'root_two':{'levels'}, 'asymmetric_cross':{'at','weights'}}
 ID=re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
 
@@ -18,8 +18,9 @@ def schema() -> dict:
         'coordinate_space':'normalized whole-frame xy; angles and distances use declared aspect_ratio',
         'kinds':{k:sorted(v) for k,v in PARAMS.items()},
         'defaults':{'parallel_lines':{'count':3,'angle_deg':35,'spacing':.15},
-        'nested_arches':{'count':3,'shrink':.72},'golden_triangle':{'diagonal':'down'},
+        'nested_arches':{'count':3,'shrink':.72},'golden_triangle':{'diagonal':'down'}, 'finite_diagonal':{'diagonal':'down'},
         'golden_spiral':{'turns':2,'rotation_deg':0,'clockwise':True},
+        'spiral_curve':{'turns':1.5,'rotation_deg':90,'clockwise':True},
         'root_two':{'levels':2},'asymmetric_cross':{'at':[.4,.4],'weights':[1,2,1,3]}},
         'scope':'single-frame construction intent, not generated pixels; reframe requires explicit redesign'}
 
@@ -103,12 +104,23 @@ def _build(row,aspect):
             path=[[left,h],[left,spring]]
             path += [[w/2+(aw/2)*cos(pi+j*pi/24),spring+(ah/2)*sin(pi+j*pi/24)] for j in range(25)]
             path += [[left+aw,h]];paths.append(path)
+    elif kind=='finite_diagonal':
+        paths.append([[0,0],[w,h]] if row.get('diagonal','down')=='down' else [[0,h],[w,0]])
     elif kind=='golden_triangle':
         a,b=([0,0],[w,h]) if row.get('diagonal','down')=='down' else ([0,h],[w,0])
         paths.append([a,b]);d=(b[0]-a[0],b[1]-a[1]);norm=d[0]**2+d[1]**2
         for p in ([[w,0],[0,h]] if row.get('diagonal','down')=='down' else [[0,0],[w,h]]):
             t=((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/norm
             paths.append([p,[a[0]+t*d[0],a[1]+t*d[1]]])
+    elif kind=='spiral_curve':
+        turns=row.get('turns',1.5); count=max(12,round(turns*48))
+        sign=1 if row.get('clockwise',True) else -1
+        rotation=row.get('rotation_deg',90)*pi/180
+        # Elliptical frame for a linear spiral: retains a central opening.
+        paths.append([[w/2+(w/2)*(1-.42*j/count)*cos(rotation+sign*j/count*2*pi*turns),
+                       h/2+(h/2)*(1-.42*j/count)*sin(rotation+sign*j/count*2*pi*turns)]
+                      for j in range(count+1)])
+        extra['center']=[x+bw/2,y+bh/2]
     elif kind=='golden_spiral':
         # Exact logarithmic golden spiral: radial ratio phi^-1 each quarter turn.
         count=max(12,round(row.get('turns',2)*48));sign=1 if row.get('clockwise',True) else -1
@@ -148,7 +160,9 @@ def format_clauses(controls,fields):
         kind=row['kind']
         if kind=='parallel_lines':prefix+=f"，{row.get('count',3)} 条线沿画面右向为零度的 {row.get('angle_deg',35):g}° 方向等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
         elif kind=='nested_arches':prefix+=f"，{row.get('count',3)} 重拱门共用底部中轴，向内尺度逐重乘 {row.get('shrink',.72):g}，顶部拱弧与两侧立柱连续"
+        elif kind=='finite_diagonal':prefix+='，单线连接'+('该区域左上端与右下端' if row.get('diagonal','down')=='down' else '该区域左下端与右上端')
         elif kind=='golden_triangle':prefix+='，主对角线连接'+('左上与右下' if row.get('diagonal','down')=='down' else '左下与右上')+'，其余两角向主线落垂足，以三角分区组织主次'
+        elif kind=='spiral_curve':prefix+=f"，以{row.get('turns',1.5):g}圈逐层收束，保留中心开口，起始方向 {row.get('rotation_deg',90):g}°，"+('顺时针' if row.get('clockwise',True) else '逆时针')
         elif kind=='golden_spiral':prefix+=f"，由外向内旋转 {row.get('turns',2):g} 圈，每四分之一圈半径缩至约 0.618 倍，"+('顺时针' if row.get('clockwise',True) else '逆时针')+f"，起始方向 {row.get('rotation_deg',0):g}°"
         elif kind=='root_two':prefix+=f"，区域内先居中放入实像宽高比 √2 的矩形，再沿长边对半分割 {row.get('levels',2)} 层，子矩形旋转后保持同类比例"
         else:prefix+=f"，交点位于该区域 {row.get('at',[.4,.4])}，左、右、上、下四臂视觉权重为 {plan['weights']}，权重表示注意力分配而非线宽或已测像素"

@@ -137,6 +137,20 @@ def _make_parser() -> argparse.ArgumentParser:
     relocate.add_argument("--plan", metavar="JSON")
     cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
     cards.add_argument("card_id", nargs="?", metavar="ID")
+    templates = sub("template", "显式预览和应用可复用构图模板；不生成图片。")
+    template_actions = templates.add_subparsers(dest="template_action", required=True)
+    for name, label in (("list", "列出构图模板"), ("show", "查看参数与验收"),
+                        ("preview", "模拟应用并返回场景与差异"), ("apply", "应用并只输出新场景")):
+        action = template_actions.add_parser(name, help=label)
+        _json_flag(action)
+        if name in {"preview", "apply"}:
+            scene_input(action)
+        if name != "list":
+            action.add_argument("template_id", metavar="ID")
+        if name in {"preview", "apply"}:
+            action.add_argument("--params", required=True, metavar="JSON", help="模板参数对象（- 读 stdin）")
+            action.add_argument("--replace", action="append", default=[], metavar="PATH",
+                                help="重复指定要主动替换的精确路径；不会解除锁定")
     study = sub("light-study", "为同一构图编排六种布光的独立画面。")
     scene_input(study)
     sheet = sub("contact-sheet", "按镜头 ID 规划独立图片的六格拼版坐标。")
@@ -1008,6 +1022,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .visual_cards import get_visual_card, list_visual_cards
 
         return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
+    if command == "template":
+        from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
+
+        if ns.template_action == "list":
+            return list_scene_templates()
+        if ns.template_action == "show":
+            return get_scene_template(ns.template_id)
+        scene, params = _read_pair(ns.scene, ns.params)
+        plan = plan_scene_template(scene, ns.template_id, params, ns.replace)
+        return plan if ns.template_action == "preview" else plan["scene"]
     if command == "light-study":
         from .contact_sheet import build_light_study
 
