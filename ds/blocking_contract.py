@@ -7,8 +7,9 @@ from typing import Any
 
 from .action_stages import actor_stage_text, validate_action_stages
 from .relations import gaze_target_key
+from .onboarding import blocking_hint
 
-__all__ = ["validate_blocking", "describe_blocking"]
+__all__ = ["validate_blocking", "describe_blocking", "describe_shared_holds"]
 
 _BASE = "production.blocking"
 _ID = r"[a-z0-9][a-z0-9_-]{0,47}"
@@ -39,6 +40,12 @@ _CAMERA = "camera:lens"
 
 
 def _issue(code: str, path: str, message: str) -> dict[str,str]:
+    if (code in {"BLOCKING_INVALID_POLICY", "BLOCKING_INVALID_OBJECTS", "BLOCKING_INVALID_OBJECT",
+                "BLOCKING_INVALID_ACTORS", "BLOCKING_INVALID_ACTOR",
+                "BLOCKING_INVALID_SUPPORT", "BLOCKING_INVALID_WEIGHT", "BLOCKING_NOT_SUPPORT"}
+            or (code in {"BLOCKING_UNKNOWN_KEY", "BLOCKING_INVALID_TARGET", "BLOCKING_UNKNOWN_TARGET"}
+                and (".support" in path or ".objects" in path))):
+        message += " " + blocking_hint()
     return {"severity":"error","code":code,"path":path,"message":message}
 
 
@@ -199,6 +206,88 @@ def _validate_gaze(gaze: Any, path: str, actor: str, objects: dict, subjects: se
             issues.append(_issue("BLOCKING_INVALID_GAZE",f"{path}.{name}","使用此项目可选的方向或可见状态。"))
 
 
+def _validate_object_parts(objects: dict, issues: list) -> None:
+    """Validate only authored membership; labels do not establish ownership."""
+    parents = {}
+    for identity, item in objects.items():
+        if 'part_of' not in item:
+            continue
+        target = item['part_of']
+        path = f'{_BASE}.objects.{identity}.part_of'
+        if not isinstance(target, str) or not target.startswith('object:') or not _slug(target[7:]):
+            issues.append(_issue('BLOCKING_PART_INVALID_PARENT', path, '部件归属须为 object:<已声明对象ID>。'))
+            continue
+        parent = target[7:]
+        if parent not in objects or parent == identity:
+            issues.append(_issue('BLOCKING_PART_INVALID_PARENT', path, '部件须归属于另一个已声明对象。'))
+            continue
+        parents[identity] = parent
+    reported = set()
+    for identity in parents:
+        trail = []
+        node = identity
+        while node in parents:
+            if node in trail:
+                cycle = frozenset(trail[trail.index(node):])
+                if cycle not in reported:
+                    issues.append(_issue('BLOCKING_PART_CYCLE', f'{_BASE}.objects.{node}.part_of',
+                                         '部件归属形成循环；请指向真实的上级对象。'))
+                    reported.add(cycle)
+                break
+            trail.append(node)
+            node = parents[node]
+
+
+def _validate_shared_holds(value: Any, objects: dict, subjects: set, actors: dict, issues: list) -> None:
+    """Validate opt-in two-owner contact bookkeeping, not force or balance."""
+    base = f'{_BASE}.shared_holds'
+    if not isinstance(value, list) or len(value) > 16:
+        issues.append(_issue('BLOCKING_SHARED_INVALID', base, '共同持物须为最多16项的数组。'))
+        return
+    seen_objects, seen_hands = set(), set()
+    for index, hold in enumerate(value):
+        path = f'{base}.{index}'
+        if not isinstance(hold, dict) or set(hold) != {'object', 'grips'}:
+            issues.append(_issue('BLOCKING_SHARED_INVALID', path, '共同持物项仅包含 object 与 grips。'))
+            continue
+        target = hold['object']
+        if not isinstance(target, str) or not target.startswith('object:') or target[7:] not in objects:
+            issues.append(_issue('BLOCKING_SHARED_OBJECT', path+'.object', '共同道具须为已声明的 object:<id>。'))
+            continue
+        if objects[target[7:]]['kind'] != 'prop' or target in seen_objects:
+            issues.append(_issue('BLOCKING_SHARED_OBJECT', path+'.object', '共同道具须为 prop，且每个道具仅声明一次。'))
+        seen_objects.add(target)
+        grips = hold['grips']
+        if not isinstance(grips, list) or len(grips) != 2:
+            issues.append(_issue('BLOCKING_SHARED_GRIPS', path+'.grips', '为恰好两个人分别填写一只手和一个握位。'))
+            continue
+        owners, parts = set(), set()
+        for j, grip in enumerate(grips):
+            loc = f'{path}.grips.{j}'
+            if not isinstance(grip, dict) or set(grip) != {'actor', 'hand', 'part'}:
+                issues.append(_issue('BLOCKING_SHARED_GRIP', loc, '握位仅包含 actor、hand 与 part。'))
+                continue
+            who, hand, part = grip['actor'], grip['hand'], grip['part']
+            if not isinstance(who, str) or who not in subjects or who in owners:
+                issues.append(_issue('BLOCKING_SHARED_ACTOR', loc+'.actor', '参与者须为两个不同且已声明的人物。'))
+                continue
+            owners.add(who)
+            if not isinstance(hand, str) or hand not in _HANDS or (who, hand) in seen_hands:
+                issues.append(_issue('BLOCKING_SHARED_HAND', loc+'.hand', '每位人物使用明确的 left 或 right 手，不能重复分配。'))
+                continue
+            seen_hands.add((who, hand))
+            if not isinstance(part, str) or not part.startswith('object:') or part[7:] not in objects:
+                issues.append(_issue('BLOCKING_SHARED_PART', loc+'.part', '握位须为已声明的 object:<部位ID>。'))
+                continue
+            if part in parts or objects[part[7:]].get('part_of') != target:
+                issues.append(_issue('BLOCKING_SHARED_PART', loc+'.part', '两个握位须不同，且 part_of 均明确指向共同道具。'))
+            parts.add(part)
+            actor = actors.get(who, {})
+            hands = actor.get('hands', {}) if isinstance(actor, dict) else {}
+            if not isinstance(hands, dict) or hands.get(hand) != part:
+                issues.append(_issue('BLOCKING_SHARED_CONTACT', loc, '该人物的 blocking.hands 接触须精确指向对应握位。'))
+
+
 def validate_blocking(scene: Any) -> list[dict[str,str]]:
     """Check only explicitly authored targets, phases, and support consistency."""
     present, policy = _policy(scene)
@@ -207,7 +296,7 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
     if not isinstance(policy,dict):
         return [_issue("BLOCKING_INVALID_POLICY",_BASE,"动作关系须为包含 actors 和可选 objects 的对象。")]
     issues: list[dict[str,str]] = []
-    _extra(policy,{"objects","actors","frame_action"},_BASE,issues)
+    _extra(policy,{"objects","actors","frame_action","shared_holds"},_BASE,issues)
     raw_objects = policy.get("objects",{})
     actors = policy.get("actors")
     if not isinstance(raw_objects,dict) or len(raw_objects) > 64:
@@ -223,12 +312,13 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
         if not _slug(identity) or not isinstance(item,dict):
             issues.append(_issue("BLOCKING_INVALID_OBJECT",path,"物件须使用稳定 ID 和对象信息。"))
             continue
-        _extra(item,{"kind","label"},path,issues)
+        _extra(item,{"kind","label","part_of"},path,issues)
         kind = item.get("kind")
         if kind not in ("prop","support") or not _text(item.get("label"),limit=160):
             issues.append(_issue("BLOCKING_INVALID_OBJECT",path,"物件需写可见称呼，kind 为 prop 或 support。"))
             continue
         objects[identity] = item
+    _validate_object_parts(objects, issues)
     for identity,actor in actors.items():
         path = f"{_BASE}.actors.{identity}"
         if not _slug(identity) or identity not in subjects:
@@ -254,6 +344,8 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
             _validate_hands(actor["hands"],f"{path}.hands",identity,objects,subjects,issues)
         if "gaze" in actor:
             _validate_gaze(actor["gaze"],f"{path}.gaze",identity,objects,subjects,fields,issues)
+    if "shared_holds" in policy:
+        _validate_shared_holds(policy["shared_holds"], objects, subjects, actors, issues)
     issues.extend(validate_action_stages(scene))
     return issues
 
@@ -301,4 +393,23 @@ def describe_blocking(scene: Any) -> list[str]:
                 clauses.append(prefix+mapping[gaze[key]])
         if clauses:
             descriptions.append(f"主体 {identity}："+"；".join(clauses)+"。")
+    descriptions.extend(describe_shared_holds(scene))
     return descriptions
+
+
+def describe_shared_holds(scene: Any) -> list[str]:
+    """Describe only an explicit, valid shared contract once per full scene."""
+    present, policy = _policy(scene)
+    if not present or not isinstance(policy, dict) or not policy.get('shared_holds') or validate_blocking(scene):
+        return []
+    objects = policy.get('objects', {})
+    cast = scene.get('production', {}).get('cast', {})
+    def person(identity):
+        record = cast.get(identity, {})
+        label = record.get('label') if isinstance(record, dict) else None
+        return ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物 '+identity
+    lines = []
+    for hold in policy['shared_holds']:
+        links = [f"{person(g['actor'])}的{_HANDS[g['hand']]}手握住{_label(g['part'], objects)}" for g in hold['grips']]
+        lines.append('两位人物共同持稳'+_label(hold['object'], objects)+'；'+'；'.join(links)+'。')
+    return lines

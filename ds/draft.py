@@ -1,4 +1,4 @@
-"""Scaffold a SceneSpec from explicitly authored brief data, without inference."""
+"""Scaffold a SceneSpec from a brief; only portrait draft may seed one role ID."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import re
 from typing import Any
 
 from .compiler import scene_schema, validate_scene
+from .onboarding import brief_help
 
 __all__ = ["DraftError", "build_draft"]
 
@@ -87,23 +88,23 @@ def build_draft(
     """
     schema = scene_schema()
     if type(brief) is not dict:
-        raise DraftError("draft_invalid_brief", "简报须为 JSON 对象。", "brief")
+        raise DraftError("draft_invalid_brief", "简报须为 JSON 对象；运行 ds start 查看填写路径。", "brief", details=brief_help())
     extra = set(brief) - _BRIEF_KEYS
     if extra:
         key = min(extra, key=repr)
-        raise DraftError("draft_unknown_key", f"未知简报字段：{key!r}。", "brief")
+        raise DraftError("draft_unknown_key", f"未知简报字段：{key!r}。使用 profile/goal/subjects/fields；运行 ds start 查看示例。", "brief", details=brief_help())
     if "schema_version" in brief and (
         type(brief["schema_version"]) is not int or brief["schema_version"] != schema["schema_version"]
     ):
         raise DraftError("draft_invalid_brief", "只支持场景规格版本 1。", "schema_version")
     goal, profile = brief.get("goal"), brief.get("profile")
     if not _text(goal):
-        raise DraftError("draft_invalid_brief", "填写非空画面目标。", "goal")
+        raise DraftError("draft_invalid_brief", "填写非空画面目标 goal。", "goal", details=brief_help())
     if type(profile) is not str or profile not in schema["profiles"]:
-        raise DraftError("draft_invalid_brief", "选择 portrait、scene 或 product。", "profile")
+        raise DraftError("draft_invalid_brief", "profile 选择 portrait、scene 或 product。", "profile", details=brief_help())
     fields = brief.get("fields", {})
     if type(fields) is not dict:
-        raise DraftError("draft_invalid_brief", "fields 须为点路径到完整字段记录的对象。", "fields")
+        raise DraftError("draft_invalid_brief", "fields 须为点路径到完整字段记录的对象。", "fields", details=brief_help())
     scene = {
         "schema_version": schema["schema_version"], "goal": goal, "profile": profile,
         "fields": deepcopy(fields),
@@ -133,6 +134,8 @@ def build_draft(
         raise DraftError(
             "draft_subject_conflict", "字段只能使用已声明的主体 ID，不能与 character 别名混用。", "subjects",
         )
+    if "subjects" not in brief and not authored_ids and not aliases:
+        declared = schema["draft_subject_defaults"][profile]
     subject_ids = set(declared) | authored_ids
 
     prepare = brief.get("prepare", [])
@@ -157,8 +160,8 @@ def build_draft(
             pending[path] = {"status": "unknown", "value": None}
             scaffolded.add(path)
 
-    # Unknown appearance registers explicitly declared people without inventing
-    # identity data. The compiler then derives their per-profile requirements.
+    # Unknown appearance registers the selected (or default solo) role without
+    # choosing any identity data. The compiler derives its field requirements.
     for name in declared:
         scaffold(f"subjects.{name}.appearance")
     for path in prepare:
@@ -189,6 +192,10 @@ def build_draft(
 
     actions = []
     unresolved = _errors(review)
+    product_identity_issue = next((
+        issue for issue in unresolved
+        if issue["path"] == "product" and issue["code"] == "DELIVERY_PRODUCT_IDENTITY_REQUIRED"
+    ), None) if "product" in missing else None
     for path in sorted(missing, key=_path_key):
         allow_na = _allow_na(path, schema, profile)
         if path == "subjects":
@@ -197,13 +204,19 @@ def build_draft(
             action, message = "fill_or_mark_not_applicable", "填写画面值；确实无关时，标为不适用。"
         else:
             action, message = "fill", "填写拍到或明确设计的画面值。"
-        actions.append({
+        item = {
             "path": path, "label": _label(path, schema), "action": action,
             "required": True, "message": message,
-        })
+        }
+        if path == "product" and product_identity_issue is not None:
+            # Filling the missing value also resolves the delivery diagnostic.
+            item.update(message=product_identity_issue["message"], code=product_identity_issue["code"])
+        actions.append(item)
     for issue in unresolved:
         path = issue["path"]
-        if path in missing and issue["code"] in {"MISSING_REQUIRED", "REQUIRED_NOT_APPLICABLE"}:
+        if issue is product_identity_issue or (
+            path in missing and issue["code"] in {"MISSING_REQUIRED", "REQUIRED_NOT_APPLICABLE"}
+        ):
             continue
         actions.append({
             "path": path, "label": _label(path, schema), "action": "resolve_issue",

@@ -1,0 +1,1291 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "pw-silhouette-a-coat",
+      "name": "A 型外套：上收下放",
+      "target": "subjects.{subject}.silhouette",
+      "value": "外套从窄肩向下平缓外张，腰部不束紧，衣摆向下逐渐展宽，两侧外缘形成清楚的 A 形。",
+      "tags": [
+        "服装精细",
+        "服装轮廓",
+        "silhouette",
+        "版型",
+        "外套"
+      ],
+      "description": "只写已指定成衣的大轮廓与衣长，其他部件、材质、配色和人物体态沿用原规格。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-silhouette-boxy-short",
+      "name": "短箱形上衣：齐腰直落",
+      "target": "subjects.{subject}.silhouette",
+      "value": "上衣两侧从腋下接近垂直落到腰际，胸腰段留出直向松量，下缘近水平，衣长不拖入胯下。",
+      "tags": [
+        "服装精细",
+        "服装轮廓",
+        "silhouette",
+        "版型",
+        "衣长"
+      ],
+      "description": "只写已指定成衣的大轮廓与衣长，其他部件、材质、配色和人物体态沿用原规格。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-silhouette-cocoon",
+      "name": "茧形外套：中段饱满、下缘回收",
+      "target": "subjects.{subject}.silhouette",
+      "value": "外层从肩部圆顺过渡，体积集中在躯干中段，两侧在衣摆前重新收向身体，下缘不向外撑开。",
+      "tags": [
+        "服装精细",
+        "服装轮廓",
+        "silhouette",
+        "版型",
+        "外套"
+      ],
+      "description": "只写已指定成衣的大轮廓与衣长，其他部件、材质、配色和人物体态沿用原规格。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-silhouette-long-panel",
+      "name": "小幅开衩的长直衣摆",
+      "target": "subjects.{subject}.silhouette",
+      "value": "外衣两侧形成连续的长竖线，衣摆落到小腿下段；一侧开衩在下摆处分出两片窄衣缘，保留从肩到长摆的比例。",
+      "tags": [
+        "服装精细",
+        "服装轮廓",
+        "silhouette",
+        "版型",
+        "长衣摆"
+      ],
+      "description": "用于已选长外衣；取景先明确保留 long_coat_hem（长衣摆），不能只写胸上景别，再凭布料文字补出衣摆。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      },
+      "requirements": {
+        "visible": [
+          "long_coat_hem"
+        ]
+      }
+    },
+    {
+      "id": "pw-detail-square-neck",
+      "name": "方领：内翻窄包边",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "领口横线和两侧直边形成浅方形，靠颈一圈用窄内翻包边收口，转角处平顺，不另加外翻领片。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "领口",
+        "包边"
+      ],
+      "description": "选已指定成衣对应部位的局部构造，不另外添加一件衣服。领、肩、袖和门襟的多个细节可在同一字段按部位组合。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-detail-diagonal-placket",
+      "name": "斜襟：不对称内叠",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "领口从一侧锁骨斜向胸前扣合，斜襟内层窄窄露出一线，接缝随胸前衣片而非贴在皮肤上。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "领口",
+        "门襟"
+      ],
+      "description": "选已指定成衣对应部位的局部构造，不另外添加一件衣服。领、肩、袖和门襟的多个细节可在同一字段按部位组合。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-detail-raglan-seam",
+      "name": "插肩缝：领窝至腋下",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "插肩缝从领窝两侧斜向腋下，不另加一条横过肩峰的装饰缝；袖身在抬臂一侧留下连贯布面。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "肩线",
+        "插肩袖",
+        "缝线"
+      ],
+      "description": "选已指定成衣对应部位的局部构造，不另外添加一件衣服。领、肩、袖和门襟的多个细节可在同一字段按部位组合。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-detail-gathered-sleeve",
+      "name": "收腕宽袖：褶量在袖口聚拢",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "袖筒中段保留松量，到腕前由几条短抽褶收进袖口窄束带；未收紧处维持宽弧，褶不贯穿整条袖。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "袖型",
+        "袖口",
+        "抽褶"
+      ],
+      "description": "选已指定成衣对应部位的局部构造，不另外添加一件衣服。领、肩、袖和门襟的多个细节可在同一字段按部位组合。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-detail-flush-button",
+      "name": "暗扣门襟：外表只见压线",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "扣件藏在门襟内层，外面只留一条细直压线；领口附近两片布有真实的叠层和微薄阴影。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "门襟",
+        "暗扣",
+        "压线"
+      ],
+      "description": "选已指定成衣对应部位的局部构造，不另外添加一件衣服。领、肩、袖和门襟的多个细节可在同一字段按部位组合。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-linen-slub",
+      "name": "亚麻：干哑纱节与断续折痕",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "亚麻纱",
+        "织物组织": "平纹",
+        "表面纹理": "近处见零星不均的纱节",
+        "反光表现": "低光泽漫反射",
+        "垂坠与褶形": "压折短且断续，松开处回到平阔布面"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "亚麻",
+        "纤维",
+        "哑光",
+        "褶皱"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-silk-satin",
+      "name": "丝缎：窄带反光与流动垂褶",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "真丝",
+        "织物组织": "缎纹",
+        "反光表现": "受光一侧沿弧面形成移动的窄亮带，暗侧保留织面",
+        "垂坠与褶形": "向下垂坠成连贯长弧"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "丝缎",
+        "反光",
+        "垂坠"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-brushed-wool",
+      "name": "短绒毛呢：细绒消光与厚而缓折",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "羊毛",
+        "表面纹理": "边缘有细密、低伏的短绒",
+        "反光表现": "亮面漫散、边界柔软",
+        "厚薄与支撑": "偏厚，受压会保留圆润截面",
+        "垂坠与褶形": "受力处形成少量宽缓折线"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "毛呢",
+        "纤维",
+        "厚度",
+        "柔光泽"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-ripstop-matte",
+      "name": "防撕裂织面：暗格与局部反射",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "锦纶长丝",
+        "织物组织": "底布内间隔织入较粗经纬加强线",
+        "表面纹理": "近处见低对比防撕裂暗格",
+        "反光表现": "折角出现疏稀的细窄反射",
+        "垂坠与褶形": "压缝附近的短褶顺拉力集中"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "防撕裂织物",
+        "织纹",
+        "反光",
+        "压褶"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-organza-shell",
+      "name": "欧根纱罩层：叠边微透、内层全覆盖",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "紧密平纹硬挺纱",
+        "厚薄与支撑": "薄而挺，单层折线边界清楚",
+        "透光层次": "仅现有外罩单层微透内层颜色，叠边叠厚；内层保持完整不透明"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "欧根纱",
+        "透光",
+        "挺度",
+        "衣层"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-bias-crepe",
+      "name": "斜裁绉面：微颗粒、贴重力弯折",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "绉组织，已选衣片为斜裁",
+        "表面纹理": "细密微颗粒",
+        "反光表现": "低光泽",
+        "垂坠与褶形": "沿重力软垂，受牵时斜向分褶，松弛侧连成圆弧"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "绉织物",
+        "斜裁",
+        "纹理",
+        "垂坠"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pattern-cuff-border",
+      "name": "袖口窄边绣：小纹沿边不断开",
+      "target": "subjects.{subject}.garment_pattern",
+      "value": "袖口只在边缘保留一道窄刺绣带，宽约袖口布面四分之一，小纹沿边连续，逢袖褶自然缩短透视。",
+      "tags": [
+        "服装精细",
+        "服装纹样",
+        "garment_pattern",
+        "刺绣",
+        "袖口",
+        "边饰",
+        "纹样尺度"
+      ],
+      "description": "只设计已指定成衣上的纹样位置、大小和密度。纹样沿已有织物曲面变化，不替换人物、底色或布料。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pattern-offset-diamond",
+      "name": "胸侧单处菱纹：离门襟留空",
+      "target": "subjects.{subject}.garment_pattern",
+      "value": "胸前仅在门襟外侧放一枚小菱形几何纹，尺寸小于同侧掌心，离扣位留出空隙；背面和袖子不重复这一纹。",
+      "tags": [
+        "服装精细",
+        "服装纹样",
+        "garment_pattern",
+        "几何纹",
+        "胸部",
+        "局部纹样",
+        "纹样尺度"
+      ],
+      "description": "只设计已指定成衣上的纹样位置、大小和密度。纹样沿已有织物曲面变化，不替换人物、底色或布料。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pattern-vertical-pinstripe",
+      "name": "纵向细条：顺片成组，对褶不漂浮",
+      "target": "subjects.{subject}.garment_pattern",
+      "value": "主衣片用窄而低反差的纵条，条宽细于相邻间距；折进褶里的线自然变窄或被遮住，拼缝两侧各从所属衣片延续。",
+      "tags": [
+        "服装精细",
+        "服装纹样",
+        "garment_pattern",
+        "条纹",
+        "织物曲面",
+        "间距"
+      ],
+      "description": "只设计已指定成衣上的纹样位置、大小和密度。纹样沿已有织物曲面变化，不替换人物、底色或布料。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pattern-sparse-bias-motif",
+      "name": "下摆稀疏斜列：留出大块净布",
+      "target": "subjects.{subject}.garment_pattern",
+      "value": "少量织纹小单元布在下摆附近，沿斜向错列，间距约为单个纹样的三倍；上半幅留净布，不把花纹铺满整件。",
+      "tags": [
+        "服装精细",
+        "服装纹样",
+        "garment_pattern",
+        "下摆",
+        "错列",
+        "纹样密度",
+        "留空"
+      ],
+      "description": "只设计已指定成衣上的纹样位置、大小和密度。纹样沿已有织物曲面变化，不替换人物、底色或布料。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-ornament-thin-brow-frame",
+      "name": "窄眉线框：眼睛不被镜面盖住",
+      "target": "subjects.{subject}.ornament",
+      "value": "轻薄方圆镜框的上边沿略直，下缘较细，镜片只在外上方留小片反射，两眼轮廓仍透过镜片可辨。",
+      "tags": [
+        "服装精细",
+        "配饰",
+        "ornament",
+        "眼镜",
+        "镜片反射",
+        "眼睛可读"
+      ],
+      "description": "仅供显式选择；配饰的可见与细节取决于相应景别，不改变眼型、视线、人物标记或布光。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-ornament-flat-silver-ear-clip",
+      "name": "平面银耳夹：只留一粒亮边",
+      "target": "subjects.{subject}.ornament",
+      "value": "人物自身左耳外侧夹一枚小而扁的哑银耳夹，接触处贴合耳廓；只在边角留一粒小亮边，不做整圈白光。",
+      "tags": [
+        "服装精细",
+        "配饰",
+        "ornament",
+        "银饰",
+        "耳夹",
+        "局部高光"
+      ],
+      "description": "仅供显式选择；配饰的可见与细节取决于相应景别，不改变眼型、视线、人物标记或布光。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-ornament-silver-pin",
+      "name": "拉丝银胸针：斜边短亮线",
+      "target": "subjects.{subject}.ornament",
+      "value": "上身外层衣片别一枚小拉丝银胸针，针座压住布面形成微小阴影；亮线停在受光斜边，金属大面仍哑。",
+      "tags": [
+        "服装精细",
+        "配饰",
+        "ornament",
+        "银饰",
+        "胸针",
+        "局部高光",
+        "接触阴影"
+      ],
+      "description": "仅供显式选择；配饰的可见与细节取决于相应景别，不改变眼型、视线、人物标记或布光。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-ornament-leather-tab-buckle",
+      "name": "皮带尾与小哑扣：保留真实交叠",
+      "target": "subjects.{subject}.ornament",
+      "value": "薄皮扣带穿过一枚窄哑扣，余端压在带环下面；扣角只出现一处弱亮点，两片皮面有明确交叠厚度。",
+      "tags": [
+        "服装精细",
+        "配饰",
+        "ornament",
+        "皮革",
+        "扣具",
+        "接触阴影"
+      ],
+      "description": "仅供显式选择；配饰的可见与细节取决于相应景别，不改变眼型、视线、人物标记或布光。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-doupion-slub-glint",
+      "name": "双宫绸：不规则结节与细亮点",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "双宫丝",
+        "织物组织": "平纹绸",
+        "表面纹理": "纬向偶有长短不等的纱结，底布不磨平",
+        "反光表现": "结节边与平顺丝面有细亮度差"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "蚕丝",
+        "纱节",
+        "平纹"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-lyocell-twill",
+      "name": "莱赛尔斜纹：平顺斜线与顺势回落",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "莱赛尔纤维",
+        "织物组织": "细斜纹",
+        "表面纹理": "近处斜向纱路连续，布面没有毛茸茸的边",
+        "反光表现": "浅且宽的反射随折面偏移",
+        "垂坠与褶形": "柔垂，有长褶而不形成尖硬折"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "再生纤维",
+        "斜纹",
+        "垂坠"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-polyester-filament",
+      "name": "涤纶长丝平纹：规整布面与细锐折边",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "涤纶长丝",
+        "织物组织": "细密平纹",
+        "表面纹理": "表面纱路均匀，视觉细部少",
+        "反光表现": "受光折角有短细亮边，大面低对比"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "合成纤维",
+        "平纹",
+        "长丝"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-quilted-loft",
+      "name": "绗缝填充：隔格起伏和压实沟道",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "不透明面布与柔软填充层",
+        "表面纹理": "填充体积在既有绗线之间隆起，针缝位置压薄",
+        "厚薄与支撑": "层间圆厚，绗线处减薄，不露出内部填充"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "保暖填充",
+        "绗缝",
+        "体积"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-cotton-poplin",
+      "name": "高密府绸：细平纹与短脆折",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "棉纱",
+        "织物组织": "经向较密的平纹",
+        "表面纹理": "布面细密，织粒不抢轮廓",
+        "厚薄与支撑": "偏薄但有轻微挺度",
+        "垂坠与褶形": "转折形成短小棱线，不垂成湿缎的大光面"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "基础织物",
+        "棉",
+        "平纹"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-worsted-herringbone",
+      "name": "精纺人字呢：双向斜纹与稳挺衣面",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "精纺羊毛",
+        "织物组织": "斜纹方向成组翻转形成窄人字",
+        "表面纹理": "纱面齐整，浮绒很少",
+        "厚薄与支撑": "稳挺，折弯边缘保持较完整体积"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "毛呢",
+        "西装料",
+        "人字斜纹"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-rib-knit-recovery",
+      "name": "罗纹针织：竖槽与受力展开",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "凹凸相间的纵向罗纹线圈",
+        "表面纹理": "凸棱比凹沟亮一点，细部随衣面弯曲",
+        "垂坠与褶形": "横向受力时纵槽疏开，松弛区域自然回收"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "针织",
+        "线圈",
+        "弹性"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-spacer-knit",
+      "name": "空气夹层针织：弹厚截面与圆弯边",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "双层针织面之间有间隔层",
+        "表面纹理": "两面平顺，卷边可见厚而圆的布料截面",
+        "厚薄与支撑": "件身有弹厚支撑，不贴成单层薄膜",
+        "垂坠与褶形": "折处保持宽弯，回弹不留锐角"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "针织",
+        "间隔织物",
+        "空气层"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-directional-velvet",
+      "name": "方向绒：顺逆毛造成明暗翻转",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "起绒表面，短绒有一致倒伏方向",
+        "表面纹理": "绒毛在边缘形成柔细轮廓",
+        "反光表现": "不同毛向的相邻衣片明暗可明显分开，不做镜面",
+        "垂坠与褶形": "重垂成较宽的折谷"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "绒面",
+        "毛向",
+        "天鹅绒"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-lace-on-mesh",
+      "name": "软网蕾丝：孔径一致、花提浮起",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "可见细网孔的柔性网底",
+        "表面纹理": "花样线圈略凸出底网，孔径随曲面透视收缩",
+        "透光层次": "只用于已选叠层，现有内层仍完整覆盖"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "网眼",
+        "蕾丝",
+        "镂空"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-traditional-open-luo",
+      "name": "罗织物：有序透孔与轻弯纱边",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "罗组织，交绞经纱间形成重复细孔",
+        "表面纹理": "孔眼列跟着衣片曲面变化，远看并成细密面",
+        "透光层次": "透光局限于原有外层，内层仍维持不透明",
+        "垂坠与褶形": "薄织面沿身形形成轻缓长褶"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "传统丝织",
+        "罗",
+        "纱孔"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-jacquard-brocade-body",
+      "name": "织锦：浮纬层次与轻硬折角",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "织物组织": "不同浮纬长度组织花地，纹样形状另选",
+        "表面纹理": "花部织面比底组织稍高，转面处可辨纱路",
+        "厚薄与支撑": "衣片有支撑，悬垂褶线转角较清楚"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "传统织锦",
+        "提花",
+        "浮纬"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-fine-grain-leather",
+      "name": "细粒面皮革：毛孔细点与圆缓弯折",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "细粒面的皮革",
+        "表面纹理": "细散粒点跟随衣片弯曲，非按平面复制",
+        "反光表现": "转折边有连续柔亮，正面保留亚光粒面",
+        "垂坠与褶形": "弯折处宽圆，边沿保留真实片厚"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "天然皮革",
+        "粒面",
+        "弯折"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-coated-imitation-leather",
+      "name": "涂光合成革：薄亮膜与均匀基底",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "织物基底的合成革",
+        "表面纹理": "转折处显均匀细纹，截边可分基底与表层",
+        "反光表现": "涂膜在曲面上形成局部清亮反射，未受光处不发光"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "合成革",
+        "表层膜",
+        "光泽"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-metallic-yarn-textile",
+      "name": "织入金属丝：沿纱路的断续点闪",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "布基纱线与少量金属丝",
+        "织物组织": "金属丝仅间隔织入，随原织物弯折",
+        "反光表现": "亮点沿金属线方向断续分布，不画成整片镜面"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "金属丝",
+        "微闪",
+        "纱路"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-pearlescent-coated-cloth",
+      "name": "贝母珠光布：转角变亮不自行发光",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "柔性布基与珠光薄层",
+        "表面纹理": "原底织纹仍可见，不堆成亮片",
+        "反光表现": "斜角有一层细软珠光，反射沿褶面变强或变弱"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "珠光",
+        "薄层",
+        "转面"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-frosted-flex-film",
+      "name": "磨砂软膜：漫散高光与半透小片",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "柔性磨砂薄膜",
+        "厚薄与支撑": "薄片可弯，折角有圆边",
+        "反光表现": "高光边缘被散开，呈宽而低对比的亮面",
+        "透光层次": "只在已选袋盖或实色内衬之外的小块使用，不把整体衣物变透明"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "功能膜",
+        "磨砂",
+        "透光"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-translucent-resin-trim",
+      "name": "半透树脂辅件：厚边透亮与夹层结构",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "半透树脂小片",
+        "厚薄与支撑": "边缘可见实体厚度，贴合原有衣物连接点",
+        "透光层次": "薄区透光强于厚边，仅呈现既有照明下的透光，不声称主动发光"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "树脂",
+        "透光",
+        "辅料"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-laminated-shell",
+      "name": "多层复合壳料：梯级截边与压边痕",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "面布与内侧薄膜的复合层",
+        "表面纹理": "衣片截面有分层，接合处有窄压边",
+        "厚薄与支撑": "薄而有支撑，未受力处不会贴成透明膜"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "复合层",
+        "功能材料",
+        "压边"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-material-cupro-lining",
+      "name": "铜氨里料：内侧微亮与贴随外层",
+      "target": "subjects.{subject}.garment_material",
+      "value": {
+        "纤维或基材": "铜氨纤维里料",
+        "织物组织": "细密平纹里布",
+        "反光表现": "只在现有翻开的衣缘出现柔微亮，外层纹理不受影响",
+        "垂坠与褶形": "轻薄里布短段贴随外片下垂"
+      },
+      "tags": [
+        "服装精细",
+        "服装材质",
+        "garment_material",
+        "内部结构",
+        "里布",
+        "再生纤维"
+      ],
+      "description": "指定这件衣物或所写部位的材料；纤维和织法分别说明。没有填写的后整理、服装颜色、相机光源和皮肤质感不变。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-finish-brushed-matte",
+      "name": "轻起绒哑面",
+      "target": "subjects.{subject}.garment_finish",
+      "value": {
+        "后整理工艺": "布面做轻度起绒磨毛",
+        "可见变化": "粗亮斑被软化，近处见贴伏短毛，织纹仍在"
+      },
+      "tags": [
+        "服装精细",
+        "表面整理",
+        "garment_finish",
+        "起绒",
+        "磨毛",
+        "哑光"
+      ],
+      "description": "仅添加到选定布面或部位的后整理/工艺效果，不替换底布纤维、版型、底色或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-finish-calendered-line",
+      "name": "压光局部：表纹仍在",
+      "target": "subjects.{subject}.garment_finish",
+      "value": {
+        "后整理工艺": "只对已指定窄面做轧光",
+        "可见变化": "平面纱纹被压平一层，转面变成细长亮带，旁边未压面保持原光泽"
+      },
+      "tags": [
+        "服装精细",
+        "表面整理",
+        "garment_finish",
+        "轧光",
+        "后整理",
+        "反光"
+      ],
+      "description": "仅添加到选定布面或部位的后整理/工艺效果，不替换底布纤维、版型、底色或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-finish-thin-matte-coating",
+      "name": "薄膜涂层：柔反射、折处见膜厚",
+      "target": "subjects.{subject}.garment_finish",
+      "value": {
+        "后整理工艺": "对已有外表做薄涂层，保留底织纹",
+        "可见变化": "未折处柔哑，折角略亮并见很窄的膜厚，不新增水珠也不判断防护性能"
+      },
+      "tags": [
+        "服装精细",
+        "表面整理",
+        "garment_finish",
+        "涂层",
+        "后整理",
+        "光泽"
+      ],
+      "description": "仅添加到选定布面或部位的后整理/工艺效果，不替换底布纤维、版型、底色或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-finish-embossed-relief",
+      "name": "压花：浮起浅纹与阴影",
+      "target": "subjects.{subject}.garment_finish",
+      "value": {
+        "后整理工艺": "对已指定片区做浅压花，不额外着色",
+        "可见变化": "微凸凸棱和凹边形成短阴影，低面仍保持原布色"
+      },
+      "tags": [
+        "服装精细",
+        "表面整理",
+        "garment_finish",
+        "热压",
+        "压花",
+        "平立"
+      ],
+      "description": "仅添加到选定布面或部位的后整理/工艺效果，不替换底布纤维、版型、底色或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-finish-resist-boundary",
+      "name": "防染边界：色块沿纱路微散",
+      "target": "subjects.{subject}.garment_finish",
+      "value": {
+        "后整理工艺": "指定纹样区做局部防染边界效果",
+        "可见变化": "已有两色交界处只略沿经纬渗出，不重选颜色或图样"
+      },
+      "tags": [
+        "服装精细",
+        "表面整理",
+        "garment_finish",
+        "传统染织",
+        "防染",
+        "染整"
+      ],
+      "description": "仅添加到选定布面或部位的后整理/工艺效果，不替换底布纤维、版型、底色或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-gloss-matte",
+      "name": "光哑：大面低光泽、窄边细亮",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "光哑反差",
+        "主体部位": "大面用哑光棉麻纱面，亮区漫开而无硬边",
+        "局部部位": "沿已有窄饰边用丝缎，转面出现清楚的短亮带",
+        "交界表现": "亮带留在窄面，哑光主片不追着同样提亮"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "光哑",
+        "缎面",
+        "漫反射"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-soft-structured",
+      "name": "软硬：软纱曲线与挺口转角",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "软硬反差",
+        "主体部位": "软垂雪纺在既有悬垂片上形成细长弧线",
+        "局部部位": "选定收口处用片状皮料，边界硬而稳",
+        "交界表现": "软料回落，硬口保持位置；在已有接缝处分清两种形态"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "软硬",
+        "曲线",
+        "结构边"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-sheer-solid",
+      "name": "虚实：疏薄外层与织实内层",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "虚实反差",
+        "主体部位": "原有内层用不透明织锦，保持完整覆盖",
+        "局部部位": "外罩薄纱仅透内层色影与纹样大形",
+        "交界表现": "两层分别有轮廓；叠边加深，不把内层也变成透明"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "虚实",
+        "透明层次",
+        "遮挡"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-coarse-fine",
+      "name": "粗细：粗线花呢与细密里布",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "粗细反差",
+        "主体部位": "粗花呢大面留出能辨的纱束起伏",
+        "局部部位": "翻边见细密平滑的缎里，不做同样的颗粒",
+        "交界表现": "粗细纹理在真实衣缘交接，大小差明显但不夸张成贴图"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "粗细",
+        "织粒",
+        "布面交界"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-air-heavy",
+      "name": "轻重：薄挺局部与重垂下部",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "轻重反差",
+        "主体部位": "现有下半片用重垂丝绒，宽褶顺重力落下",
+        "局部部位": "上部薄纱层轻起，在已有支撑边留短弯",
+        "交界表现": "上层离开底面少许，下层紧随重力，不自动添加风势"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "轻重",
+        "体积",
+        "重力"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-cool-warm",
+      "name": "冷暖：清亮硬反射与柔暖漫反射",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "冷暖质感反差",
+        "主体部位": "柔软羊绒大面漫反射，沿已定暖区保留柔和色感",
+        "局部部位": "金属小件取已有较冷环境反射，亮点窄且清楚",
+        "交界表现": "只对照材料和已有光色的响应，不新增主光、改色板或推断物品温度"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "冷暖",
+        "色感",
+        "环境反射"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pair-flat-raised",
+      "name": "平立：平布大面与凸起线迹",
+      "target": "subjects.{subject}.garment_pairing",
+      "value": {
+        "对照维度": "平立反差",
+        "主体部位": "平顺素色布面留出连续不打断的轮廓",
+        "局部部位": "同片局部用立体线绣，线迹微突而非亮片",
+        "交界表现": "既有侧光在凸起侧留下短投影，大面其他位置仍平整"
+      },
+      "tags": [
+        "服装精细",
+        "材质搭配",
+        "garment_pairing",
+        "平立",
+        "绣线",
+        "立体纹理"
+      ],
+      "description": "写明两种材质在已有主体区域与局部区域的分工，只控制材质关系；先有相应裁片、覆层或辅件，不凭空增加衣物或灯光。不等于只改变一个织物。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-pattern-raised-cord-local",
+      "name": "局部绳绣：沿既有外缘走一条凸线",
+      "target": "subjects.{subject}.garment_pattern",
+      "value": "只在选定衣缘通一条柔细的绳绣线，转折跟着衣片曲率，凸线旁留短软影，其他布面保持原纹样。",
+      "tags": [
+        "服装精细",
+        "服装纹样",
+        "garment_pattern",
+        "绳绣",
+        "镂空与刺绣",
+        "边缘"
+      ],
+      "description": "这项描述工艺形成的局部纹样，不默认改底色和现有底布。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-ornament-tiny-pearl-border",
+      "name": "窄边珠缀：间隔点光不过界",
+      "target": "subjects.{subject}.ornament",
+      "value": "在已有边条上间隔布置少量小珠缀，珠点随折面疏密变化；只在朝光上沿保留小圆亮点，缝线回接同一边条。",
+      "tags": [
+        "服装精细",
+        "配饰",
+        "ornament",
+        "珠缀",
+        "辅料",
+        "装饰与贴花",
+        "局部高光"
+      ],
+      "description": "只在已选局部展示辅饰，不添加人体标记、不修改灯位和服装底色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    },
+    {
+      "id": "pw-detail-crochet-join",
+      "name": "钩编窄花边：边缘挂线与连接针脚",
+      "target": "subjects.{subject}.clothing_detail",
+      "value": "已选衣缘与钩编窄花边由一行细针脚连接，近处可辨交错钩线和边缘小孔，接缝内侧只露窄窄一折。",
+      "tags": [
+        "服装精细",
+        "领肩袖",
+        "clothing_detail",
+        "钩编",
+        "辅料",
+        "花边与连接"
+      ],
+      "description": "保留原成衣结构，只写已有花边的物理连接。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-wardrobe-v1"
+      }
+    }
+  ]
+}

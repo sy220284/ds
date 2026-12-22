@@ -9,6 +9,10 @@ from collections.abc import Iterator
 from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES
+from .body_motion import BODY_MOTION_AXES
+from .wardrobe_controls import WARDROBE_AXES, format_garment_palette, garment_palette_problem
+from .scene_precision import SCENE_PRECISION_AXES, VISUAL_REFERENCE_AXES
+from .facial_controls import FACE_MOTION_AXES, face_prompt_parts, face_value_problem
 
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
 
@@ -27,15 +31,19 @@ _SUBJECT_ATTRS = {
     **APPEARANCE_AXES,
     "hair": "发型",
     "clothing": "服装",
+    **WARDROBE_AXES,
     "pose": "姿态与重心",
+    **BODY_MOTION_AXES,
     "action": "动作",
     "expression": "神态",
+    **FACE_MOTION_AXES,
+    "physiology": "即时生理状态",
     "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", *APPEARANCE_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -44,6 +52,7 @@ _DIMENSIONS = {
     "interaction": "主体关系",
     "continuity": "连续性",
     "composition": "构图与动线",
+    **SCENE_PRECISION_AXES,
     "framing": "景别与裁切",
     "aspect_ratio": "画幅",
     "camera.angle": "机位角度",
@@ -61,6 +70,7 @@ _DIMENSIONS = {
     "motion": "快门与动感",
     "light": "光线",
     "palette": "配色",
+    **VISUAL_REFERENCE_AXES,
     "material": "材质",
     "texture": "表面质感",
     "style": "表现风格",
@@ -84,10 +94,10 @@ _BASE_REQUIRED = {
 }
 _COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
 _VISUAL_SCENE_PATHS = (
-    "goal", "scene", "product", "composition", "depth", "occlusion", "framing",
+    "goal", "scene", "product", "composition", "depth", "occlusion", "framing", *SCENE_PRECISION_AXES,
 )
 _VISUAL_DETAIL_PATHS = (
-    "light", "palette", "material", "texture", "style", "aesthetics", "focus", "motion", "post",
+    "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "focus", "motion", "post",
 )
 _TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
 _CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
@@ -113,6 +123,10 @@ _PROSE_KEYS = {
 }
 _SUBJECT_PROMPT_LABELS = {
     **APPEARANCE_AXES,
+    **FACE_MOTION_AXES,
+    "physiology": "即时生理状态",
+    **BODY_MOTION_AXES,
+    **WARDROBE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
     "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
 }
@@ -140,7 +154,13 @@ _KEY_LABELS = {
 def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
     from .coherence import coherence_schema
+    from .frame_visibility import visibility_schema
     from .production import production_schema
+
+    from .physiology import physiology_schema
+    from .global_layout_controls import global_layout_controls_schema
+    from .global_look_controls import global_look_controls_schema
+    from .global_scene_controls import global_scene_controls_schema
 
     return {
         "schema_version": 1,
@@ -163,6 +183,9 @@ def scene_schema() -> dict[str, Any]:
             "validates_reference_subjects": True,
         },
         "profiles": list(_PROFILES),
+        # Only `draft` uses this placeholder policy when no subjects are supplied.
+        # A supplied SceneSpec is never rewritten by validation or compilation.
+        "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},
         "field_entry": {
             "keys": list(_ENTRY_KEYS),
             "active_statuses": list(_ACTIVE),
@@ -171,6 +194,11 @@ def scene_schema() -> dict[str, Any]:
             "renderable_value": "nonempty UTF-8 JSON value",
         },
         "dimensions": dict(_COMMON_PATHS),
+        "global_controls": {
+            "layout": global_layout_controls_schema(),
+            "look": global_look_controls_schema(),
+            "scene": global_scene_controls_schema(),
+        },
         "required": {
             "all_profiles": {
                 "with_value": sorted(path for path, na in _BASE_REQUIRED.items() if not na),
@@ -185,11 +213,14 @@ def scene_schema() -> dict[str, Any]:
                 attr for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items() if allow_na
             ],
             "multiple_subjects": "interaction or an interaction entry for each subject",
+            "expression_alternative": "If general expression is absent, any active authored facial motion axis can stand in for it.",
         },
         "subject_path_pattern": rf"^{_SUBJECT_RE.pattern}$",
         "single_subject_alias_pattern": rf"^{_ALIAS_RE.pattern}$",
         "subject_attributes": dict(_SUBJECT_ATTRS),
         "optional_subject_attributes": list(_OPTIONAL_SUBJECT_ATTRS),
+        "physiology": physiology_schema(),
+        "frame_visibility": visibility_schema(),
         "special_value_types": {
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive JSON number in mm",
@@ -199,6 +230,10 @@ def scene_schema() -> dict[str, Any]:
             "camera.orientation": "{yaw_deg?,pitch_deg?,roll_deg?}; camera orientation, not subject gaze",
             "camera.circle_of_confusion_mm": "positive optional criterion in mm",
             "light": "legacy visible description, or typed rig with lights and optional reference_light",
+            "subjects.*.eyelids": "visible prose or {state?: open|half_open|closed|blinking, description?: text}",
+            "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|smile, teeth_visible?: bool, description?: text}",
+            "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
+            "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
         "layout": {
@@ -343,8 +378,21 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         except ValueError as error:
             issues.append(_issue("INVALID_VALUE", path, str(error)))
             return None
+        subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
+        if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
+            issues.append(_issue("FACE_INVALID_VALUE", path, problem))
+            return None
+        if subject_path and path.endswith(".physiology"):
+            from .physiology import physiology_value_problem
+
+            if problem := physiology_value_problem(value):
+                issues.append(_issue("PHYSIOLOGY_INVALID_VALUE", path, problem))
+                return None
         if not _meaningful(value):
             issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
+            return None
+        if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
+            issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
             return None
         if path in ("camera.lens_mm", "camera.aperture"):
             if type(value) not in (int, float) or value <= 0:
@@ -448,8 +496,18 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
     prefixes = [f"subjects.{key}." for key in sorted(members)]
     if aliased:
         prefixes.append("character.")
+    from .global_layout_controls import layout_gaze_actor_ids
+
+    layout_gaze = layout_gaze_actor_ids(fields)
     for prefix in prefixes:
+        actor = "main" if prefix == "character." else prefix.split(".")[1]
         for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
+            if attr == "gaze" and prefix + attr not in fields and actor in layout_gaze:
+                continue
+            if attr == "expression" and prefix + attr not in fields and any(
+                _active(fields.get(prefix + axis)) for axis in FACE_MOTION_AXES
+            ):
+                continue  # An authored facial channel can replace a redundant general description.
             required[prefix + attr] = allow_na
     if len(members) > 1:
         common = fields.get("interaction")
@@ -468,6 +526,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
 
 
 def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dict | None]:
+    from .global_layout_controls import validate_global_layout
+    from .global_look_controls import split_look_controls, validate_global_look
+    from .global_scene_controls import validate_global_scene
+
     issues: list[dict[str, str]] = []
     fields: dict = {}
     requirements: dict = {}
@@ -530,16 +592,16 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             if _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
                 from .lighting import validate_light
 
-                issues.extend(validate_light(light["value"], subject_ids=declared_subject_ids))
+                issues.extend(validate_light(split_look_controls("light", light["value"])[0], subject_ids=declared_subject_ids))
             layout = fields.get("layout")
             if _active(layout):
                 from .layout import validate_layout
 
                 issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
             if _has_structured_gaze(fields):
-                from .relations import check_gaze_relations
+                from .relations import check_gaze_relations, gaze_object_labels
 
-                issues.extend(check_gaze_relations(fields, declared_subject_ids))
+                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene)))
 
             from .coherence import validate_coherence
             from .readiness import validate_readiness, validate_spatial_contract
@@ -548,6 +610,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
             issues.extend(validate_coherence(fields, scene.get("coherence")))
             checked_scene = {"profile": profile, "fields": fields, "refs": refs or []}
+            if "coherence" in scene:
+                checked_scene["coherence"] = scene["coherence"]
             if "production" in scene:
                 from .production import validate_production
 
@@ -562,6 +626,18 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 from .action_stages import validate_action_stages
 
                 issues.extend(validate_action_stages(checked_scene))
+            from .spatial_perception import validate_selected_methods
+            issues.extend(validate_selected_methods(fields))
+            issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
+            issues.extend(validate_global_look(fields))
+            issues.extend(validate_global_layout(checked_scene))
+            from .frame_visibility import validate_frame_visibility
+
+            issues.extend(validate_frame_visibility(checked_scene))
+
+            from .face_guards import validate_face_guards
+
+            issues.extend(validate_face_guards(fields, production))
             if delivery:
                 if "production" in checked_scene:
                     from .production import references_for_delivery
@@ -736,16 +812,24 @@ def _format_global_visual_modes(path: str, value: Any) -> str:
 def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
     from .action_stages import field_stage_text, frame_stage_text, has_field_stage
+    from .global_layout_controls import layout_for_global_prompt, project_global_framing
+    from .global_look_controls import format_look_controls, split_look_controls
+    from .global_scene_controls import format_global_scene, split_scene_controls
 
     fields = scene["fields"]
+    layout_entry = fields.get("layout")
+    layout_controls = (_active(layout_entry) and isinstance(layout_entry["value"], dict)
+                       and "controls" in layout_entry["value"])
     result: list[dict[str, str]] = []
     model_text: dict[str, str | None] = {}
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
     gaze_handler = None
+    object_labels = {}
     if _has_structured_gaze(fields):
-        from .relations import prepare_gaze_prompt_value
+        from .relations import gaze_object_labels, prepare_gaze_prompt_value
 
         gaze_handler = prepare_gaze_prompt_value
+        object_labels = gaze_object_labels(scene)
     gaze_subjects = set(identities)
     if any(_ALIAS_RE.fullmatch(path) for path in fields):
         gaze_subjects.add("main")
@@ -755,6 +839,12 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         if path != "goal" and not _active(item):
             return
         value = scene["goal"] if path == "goal" else item["value"]
+        supplements = []
+        if path != "goal":
+            original = value
+            value, _ = split_look_controls(path, value)
+            value, _ = split_scene_controls(path, value)
+            supplements = format_look_controls(path, original, fields) + format_global_scene(path, original, fields)
         if path == "goal":
             focus = frame_stage_text(scene)
             text = _join_clauses([value, focus]) if focus else _format_value(value)
@@ -770,10 +860,23 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             text = _join_clauses(parts + ([cue] if cue else []))
             if not text:
                 return  # This exact phase is already projected by the active action row.
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and (
+            facial := face_prompt_parts(path.rsplit(".", 1)[1], value, item.get("source", ""))
+        ) is not None:
+            phrases, other = facial
+            text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
+            from .physiology import format_physiology
+
+            text = format_physiology(value)
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
+            text = format_garment_palette(value, fields)
         elif path == "layout":
             from .layout import format_layout
 
-            text = format_layout(value)
+            text = format_layout(layout_for_global_prompt(scene))
+        elif path == "framing":
+            text = _format_global_visual_modes(path, project_global_framing(scene))
         elif path in _TYPED_CAMERA_PATHS:
             from .optics import format_camera_field
 
@@ -782,22 +885,25 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             from .lighting import format_light
 
             text = format_light(value)
+        elif supplements and (value is None or value == {}):
+            text = ""
         else:
             text = _format_global_visual_modes(path, value)
         if path == "camera.lens_mm":
             text += " mm"
         elif path == "camera.aperture":
             text = "f/" + text
+        text = _join_clauses([part for part in (text, *supplements) if part])
         result.append({"path": path, "label": label, "text": text})
 
         if path == "light" and type(value) is dict and "lights" in value:
             from .lighting import format_light_visual
 
-            model_text[path] = format_light_visual(value)
+            model_text[path] = _join_clauses([part for part in (format_light_visual(value), *supplements) if part])
         elif path == "continuity":
             model_text[path] = _format_value(_continuity_for_prompt(value))
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
-            prepared = gaze_handler(path, value, fields, gaze_subjects)
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
             model_text[path] = text
@@ -931,6 +1037,7 @@ def _prompt_blocks(
     sections: list[dict[str, str]],
     model_text: dict[str, str | None],
     fields: dict,
+    *, scene_spec: dict | None = None,
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     by_path = {section["path"]: section for section in sections}
@@ -961,7 +1068,16 @@ def _prompt_blocks(
         goal = _remaining_goal(goal, scene)
     parts = ([scene] if scene is not None else []) + ([f"方向：{goal}"] if goal else []) + details
     if "layout" in by_path:
-        parts.append(_layout_preview(fields["layout"]["value"], needs_position="composition" not in by_path))
+        from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt
+
+        layout = fields["layout"]["value"]
+        owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
+        projected = layout_for_global_prompt(owned_scene)
+        parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
+        controls_text = format_global_layout_controls(owned_scene)
+        if controls_text:
+            parts.append(controls_text)
+            paths.append("layout")
     block("visual_scene", paths, parts)
 
     by_subject: dict[str, list[str]] = {}
@@ -995,9 +1111,10 @@ def _prompt_blocks(
         parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
     light_value = fields.get("light", {}).get("value")
     if "light" in by_path and type(light_value) is dict and "lights" in light_value:
+        from .global_look_controls import split_look_controls
         from .lighting import format_light_settings
 
-        settings = format_light_settings(light_value)
+        settings = format_light_settings(split_look_controls("light", light_value)[0])
         if settings:
             parts = [f"{_join_clauses(parts)}\n灯位参数：{settings}"] if parts else [f"灯位参数：{settings}"]
     block("camera", paths, parts)
@@ -1022,7 +1139,7 @@ _PRODUCTION_BLOCKS = {
     "subjects": ("人物设定", "动作与接触"),
     "visual_details": ("环境与造型",),
     "camera": ("成像意图",),
-    "constraints": ("输出要求",),
+    "constraints": ("参考编辑范围", "输出要求"),
 }
 
 
@@ -1045,17 +1162,23 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
     result, normalized_scene = _assess(scene, strict or delivery, delivery)
     sections, blocks = [], []
     production_text = {}
+    frame_projection = None
     if result["ok"] and normalized_scene is not None:
-        sections, model_text = _sections(normalized_scene)
-        blocks = _prompt_blocks(sections, model_text, normalized_scene["fields"])
+        from .frame_visibility import project_frame
+
+        visible_scene, frame_projection = project_frame(normalized_scene)
+        visible_sections, model_text = _sections(visible_scene)
+        sections = _sections(normalized_scene)[0] if frame_projection is not None else visible_sections
+        blocks = _prompt_blocks(visible_sections, model_text, visible_scene["fields"], scene_spec=visible_scene)
         if "production" in normalized_scene:
             from .production import describe_production
 
-            production_text = describe_production(normalized_scene)
+            production_text = describe_production(visible_scene)
     return {
         **result,
         "prompt": _assembled_prompt(blocks, production_text),
         "sections": sections,
         "prompt_blocks": blocks,
         "scene": normalized_scene,
+        **({"frame_projection": frame_projection} if frame_projection is not None else {}),
     }

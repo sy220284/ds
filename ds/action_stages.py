@@ -10,12 +10,29 @@ _ID = r'[a-z0-9][a-z0-9_-]{0,47}'
 _SUBJECT = re.compile(rf'(?:subjects\.({_ID})|character)\.[a-z_]+')
 _ACTION_FIELD = re.compile(rf'(?:subjects\.({_ID})|character)\.(?:action|pose)')
 _TARGET = re.compile(rf'object:({_ID})')
+_HAND_TARGET = re.compile(rf'(object|subject):({_ID})')
+_HANDS_REQUIRED = {'jar_open': 2, 'prop_lift': 2, 'luggage_lift': 1}
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
 
 # Each family below models exclusive physical states of the same prop. Never
 # infer these from the goal, an asset's display name, or arbitrary description.
 _PHASE_TEXT = {
+    'jar_open': {
+        'grip': '罐盖仍完整旋合，一只手稳住罐身，另一只手包住盖缘，尚未开始转动',
+        'twist': '罐身由一只手反向稳住，另一只手旋动盖缘，盖仍与螺纹接合，没有同时拿离',
+        'separated': '盖已经离开罐口，罐口与盖之间存在可见间隙，一手持盖、另一手稳住罐身',
+    },
+    'prop_lift': {
+        'supported': '物件底部仍接触原支撑面，双手托住两侧受力点，还没有离面',
+        'clearance': '物件刚离开原支撑面，底缘留出窄小间隙，双手继续托住且前臂承担重量',
+        'held': '物件完全离开原支撑面并被双手持稳，手指贴合受力边缘，肘部靠近身体',
+    },
+    'luggage_lift': {
+        'grounded': '行李底部仍落地，手指已环住提柄，提柄尚未拉紧',
+        'tension': '行李底部仍接触地面，提柄已经拉紧，手腕与提柄受力方向连成一线',
+        'clearance': '行李底部刚离地，手臂沿提柄承受向下的重量，身体向另一侧作小幅配重',
+    },
     'umbrella_close': {
         'collapse': '伞面仍部分张开，伞骨正在向中杆收拢，尚未开始绕束带',
         'fasten_strap': '伞面已合拢，手正把束带绕向伞布，束带尚未扣好',
@@ -33,6 +50,9 @@ def action_stage_schema() -> dict:
         'target': 'object:<id>，已声明的 blocking 道具或 timeline 道具。',
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
         'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
+        'hand_contacts': {'minimum': dict(_HANDS_REQUIRED),
+                          'scope': '只按已声明的接触判冲突；未填的一侧保持未知，不自动添手。'},
+        'optional_part': '仅 jar_open/separated 可写 part: object:<盖ID>，目标必须为不同且已声明的道具；由同一静帧的声明共享。',
     }
 
 
@@ -93,9 +113,13 @@ def validate_action_stages(scene: dict) -> list[dict]:
     props = _props(scene)
     issues: list[dict] = []
     joined = defaultdict(list)
+    valid_claims = []
+    parts = defaultdict(list)
+    actors = _mapping(layers.get('actors'))
+    objects = _mapping(layers.get('objects'))
     for path, raw, subject, frame in claims:
         required = _STAGE_KEYS | ({'subject'} if frame else set())
-        if not isinstance(raw, dict) or set(raw) != required:
+        if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - {'part'}:
             issues.append(_issue('ACTION_STAGE_INVALID_DECLARATION', path,
                                  '动作阶段需 action、phase、target；整镜焦点还需 subject。'))
             continue
@@ -116,7 +140,66 @@ def validate_action_stages(scene: dict) -> list[dict]:
         if match[1] not in props:
             issues.append(_issue('ACTION_STAGE_UNKNOWN_TARGET', f'{path}.target', '先声明该动作对应的道具。'))
             continue
+        if 'part' in raw:
+            part = raw['part']
+            part_id = _TARGET.fullmatch(part) if isinstance(part, str) else None
+            if action != 'jar_open' or phase != 'separated' or not part_id or part == target or part_id[1] not in props:
+                issues.append(_issue('ACTION_STAGE_INVALID_PART', f'{path}.part',
+                                     '独立的盖只在盖已分离时声明，并且必须是与罐身不同的已登记道具。'))
+                continue
+            parts[(target, action, phase)].append((path, part))
         joined[(target, action)].append((path, phase))
+        valid_claims.append((path, subject, target, action, phase))
+    chosen_parts = {}
+    part_conflicts = set()
+    for scope, rows in parts.items():
+        values = {part for _, part in rows}
+        if len(values) == 1:
+            chosen_parts[scope] = next(iter(values))
+        else:
+            part_conflicts.add(scope)
+            first, *other = sorted(f'{path}.part' for path, _ in rows)
+            issues.append(_issue('ACTION_STAGE_PART_CONFLICT', first,
+                                 '同一静帧的同一罐身不能声明两个不同的盖。', related_paths=other))
+    checked = set()
+    for path, subject, target, action, phase in valid_claims:
+        key = (subject, target, action, phase)
+        scope = (target, action, phase)
+        if action not in _HANDS_REQUIRED or key in checked or scope in part_conflicts:
+            continue
+        checked.add(key)
+        hands = _mapping(_mapping(actors.get(subject)).get('hands'))
+        contacts = {}
+        for side in ('left', 'right'):
+            contact = hands.get(side)
+            explicit = _HAND_TARGET.fullmatch(contact) if isinstance(contact, str) else None
+            if explicit:
+                kind, identity = explicit.groups()
+                if (kind == 'subject' and identity in subjects) or (
+                    kind == 'object' and _mapping(objects.get(identity)).get('kind') in ('prop', 'support')
+                ):
+                    contacts[side] = contact
+        part = chosen_parts.get(scope)
+        needed = _HANDS_REQUIRED[action]
+        if part:
+            # Two distinct roles; an unspecified side may fill either without
+            # adding its contact to the specification or to the blocking prose.
+            fits = any(all(side not in contacts or contacts[side] == ref
+                           for side, ref in zip(('left', 'right'), pair))
+                       for pair in ((target, part), (part, target)))
+            conflicting = [side for side, ref in contacts.items() if ref not in (target, part)]
+            if not fits and not conflicting:
+                conflicting = list(contacts)  # both hands assigned the same role
+        else:
+            conflicting = [side for side, ref in contacts.items() if ref != target]
+            fits = 2 - len(conflicting) >= needed
+        if not fits:
+            issues.append(_issue(
+                'ACTION_STAGE_HAND_CONTACT_CONFLICT', path,
+                f'此瞬间需要 {needed} 只手完成指定道具动作，当前明确的手部接触与动作不相容。',
+                related_paths=[f'{_BASE}.actors.{subject}.hands.{side}' for side in conflicting],
+                target=target, subject=subject, required_hands=needed,
+            ))
     for (target, action), rows in sorted(joined.items()):
         distinct_phases = {phase for _, phase in rows}
         if len(distinct_phases) == 1:
@@ -142,6 +225,14 @@ def stage_text(scene: dict, raw: Any) -> str:
     return f'{label}：{state}'
 
 
+def _same_stage(left: Any, right: Any) -> bool:
+    # Optional part metadata constrains the same shared stage; it does not
+    # create a second visible beat when declared in another envelope.
+    return isinstance(left, dict) and isinstance(right, dict) and all(
+        key in left and key in right and left[key] == right[key] for key in _STAGE_KEYS
+    )
+
+
 def _field_stage_owner(scene: dict, subject: str, raw: dict) -> str | None:
     fields = _mapping(scene.get('fields'))
     roots = (f'subjects.{subject}', 'character') if subject == 'main' else (f'subjects.{subject}',)
@@ -150,7 +241,7 @@ def _field_stage_owner(scene: dict, subject: str, raw: dict) -> str | None:
             path = f'{root}.{attribute}'
             record = _mapping(fields.get(path))
             if (record.get('status') in _ACTIVE
-                    and _mapping(record.get('value')).get('action_stage') == raw):
+                    and _same_stage(_mapping(record.get('value')).get('action_stage'), raw)):
                 return path
     return None
 
@@ -169,7 +260,7 @@ def frame_stage_text(scene: dict) -> str:
         return ''
     raw = {key: record.get(key) for key in _STAGE_KEYS}
     if (_field_stage_owner(scene, subject, raw)
-            or _mapping(_mapping(blocking.get('actors')).get(subject)).get('action_stage') == raw):
+            or _same_stage(_mapping(_mapping(blocking.get('actors')).get(subject)).get('action_stage'), raw)):
         return ''
     text = stage_text(scene, raw)
     return f'本镜停在主体 {subject} 的这一刻，{text}' if text else ''

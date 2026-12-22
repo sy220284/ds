@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "goal": "单人肖像：一位虚构成年人在窗畔停下阅读，画面只出现这位人物。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "素净的窗边，有一张浅木桌和一本翻开的书，背景无其他人物",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "人物位于画面右侧，左侧留出视线空间，视线和书页形成斜线",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "竖幅单人半身，保留近侧眼、扶书页的手和部分窗框",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "4:5",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "浅暖木色和低饱和蓝灰，窗外少量青绿",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实摄影，轻后期",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "一处清楚的视觉焦点，背景克制",
+      "status": "specified"
+    },
+    "light": {
+      "value": "左前方窗光，右侧暗部仍可辨认",
+      "status": "specified"
+    },
+    "material": {
+      "value": "棉布、木桌、纸页",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "棉布细纹，木纹柔和，保留纸页边缘",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "在人物左前侧平视",
+      "status": "specified"
+    },
+    "subjects.a.appearance": {
+      "value": "一位虚构成年人，眉形自然，脸部保留细小肤质差异",
+      "status": "specified"
+    },
+    "subjects.a.hair": {
+      "value": "深棕发向后松束",
+      "status": "specified"
+    },
+    "subjects.a.clothing": {
+      "value": "蓝灰色棉布衬衣",
+      "status": "specified"
+    },
+    "subjects.a.pose": {
+      "value": "半身侧向窗，一只手轻压翻开的书页",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "面部放松，刚把注意力从书页移开",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": {
+        "target": "窗外"
+      },
+      "status": "specified"
+    }
+  }
+}

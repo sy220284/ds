@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "goal": "同一位虚构成年灯塔看守，在同一座海边灯塔经历六种自然光与实景灯光。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "虚构海岸的旧石灯塔，海面和石墙组成环境基底，画面只有这一人",
+      "status": "variable"
+    },
+    "time_of_day": {
+      "value": "清晨",
+      "status": "variable"
+    },
+    "composition": {
+      "value": "头与肩留在画幅中部，眼线略高于中心；侧转时不移动机位，保持鼻前留白",
+      "status": "specified",
+      "locked": true
+    },
+    "framing": {
+      "value": {
+        "shot": "胸上中近景",
+        "crop": "胸部中段至头顶留边，发顶和双肩不裁断",
+        "must_show": [
+          "完整发顶与近侧肩线，保持这一组同样的头肩裁切",
+          "同一人物可见的轮廓辨识特征、低束长发与针织领口"
+        ]
+      },
+      "status": "specified",
+      "locked": true
+    },
+    "aspect_ratio": {
+      "value": "1:1",
+      "status": "specified",
+      "locked": true
+    },
+    "palette": {
+      "value": "海盐灰、深海军蓝、自然肤色，允许局部光源有低面积暖色",
+      "status": "specified"
+    },
+    "style": {
+      "value": "克制的电影纪实摄影，同一组写实摄影质感，不做海报化",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "视觉焦点是人物与入射光的关系；海和灯塔提供环境，不压过面部轮廓",
+      "status": "specified"
+    },
+    "light": {
+      "value": "中性基准，按各镜光型明确变化",
+      "status": "variable"
+    },
+    "material": {
+      "value": "海盐侵蚀的石墙，粗纹帆布外套，细针织领口",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "真实肤质和衣物细纹，盐渍仅在粗糙石面可见",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 65,
+      "status": "specified",
+      "locked": true
+    },
+    "camera.angle": {
+      "value": "镜头固定平视，人物转身由姿态表达，不改变机位",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年女性，椭圆脸、平直鼻梁、深棕眼，左眉尾一处浅色小痕记",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "深棕长发低束，中分，一侧鬓边有松散细发",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.clothing": {
+      "value": "深海军蓝帆布防风衣叠穿米白针织高领，保持原本领口、袖口和色泽",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.pose": {
+      "value": "肩背自然放松，躯干近正面",
+      "status": "variable"
+    },
+    "subjects.a.expression": {
+      "value": "眉间放松，闭唇，自然平静",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": "落在镜头邻侧的远处",
+      "status": "variable"
+    }
+  },
+  "production": {
+    "delivery": {
+      "count": 6,
+      "independent": true,
+      "format": "png",
+      "text": {
+        "mode": "none"
+      }
+    }
+  }
+}

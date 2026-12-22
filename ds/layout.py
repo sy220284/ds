@@ -82,7 +82,7 @@ def validate_layout(
     """
     if not isinstance(value, dict):
         return [_issue("LAYOUT_INVALID_OBJECT", _BASE, "布局须为包含 anchors 的对象。")]
-    issues = _extra(value, {"anchors", "safe", "reserved", "relations", "attention"}, _BASE)
+    issues = _extra(value, {"anchors", "safe", "reserved", "relations", "attention", "controls"}, _BASE)
     seen: set[str] = set()
     for kind, lower, upper in (("anchors", 1, 64), ("reserved", 0, 16)):
         if kind == "reserved" and kind not in value:
@@ -263,11 +263,19 @@ def _framing_anchor_ids(fields: dict, layout: dict) -> tuple[set[str], set[str]]
     value = entry.get("value")
     if not isinstance(value, dict):
         return set(), set()
-    ids = {item["id"] for item in layout["anchors"]}
+    # Typed framing tokens are part of the scene contract even when the
+    # author has not opted into additional layout.controls. Resolve them with
+    # the same anchor/entity rules used by the structured layout handoff.
+    from .global_layout_controls import _bindings, _token_anchors
+
+    anchors = {item["id"]: item for item in layout["anchors"]}
+    bindings = _bindings(anchors, layout.get("controls", {}))
 
     def names(key: str) -> set[str]:
         items = value.get(key)
-        return {item for item in items if isinstance(item, str) and item in ids} if isinstance(items, list) else set()
+        if not isinstance(items, list):
+            return set()
+        return set().union(*(_token_anchors(item, anchors, bindings) for item in items))
 
     return names("visible"), names("excluded")
 
@@ -355,7 +363,7 @@ def _orientation_warnings(fields: dict, ratio: Fraction) -> list[dict[str, str]]
     return warnings
 
 
-def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
+def _reframe_geometry_plan(scene: dict, ratio: str) -> dict[str, Any]:
     """Return a normalized largest crop plan, preserving must-keep authored boxes.
 
     The viewport is in the source frame; box coordinates in result.scene are
@@ -556,6 +564,13 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
         "clipped_anchor_ids": clipped,
         "warnings": warnings,
     }
+
+
+def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
+    """Plan the crop, honoring opt-in authored visibility and crop controls."""
+    from .global_layout_controls import reframe_global_layout
+
+    return reframe_global_layout(scene, ratio, _reframe_geometry_plan)
 
 
 def reframe_scene(scene: dict, ratio: str) -> dict:

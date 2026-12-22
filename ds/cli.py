@@ -35,6 +35,8 @@ class _Parser(argparse.ArgumentParser):
         super().__init__(*args, allow_abbrev=False, **kwargs)
 
     def error(self, message: str) -> None:
+        if "required: command" in message:
+            message += "；新手从 ds start 开始，查看可复制的三步流程。"
         raise _CommandError("usage_error", message)
 
 
@@ -52,7 +54,7 @@ def _json_flag(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_parser() -> argparse.ArgumentParser:
-    root = _Parser(prog="ds", description="Local visual scene design and prompt compilation.")
+    root = _Parser(prog="ds", description="新手先运行 ds start：简报 → 素材/模板 → 校验/导出。离线编译单张画面的提示词。")
     _json_flag(root)
     commands = root.add_subparsers(dest="command", required=True)
 
@@ -64,8 +66,23 @@ def _make_parser() -> argparse.ArgumentParser:
     def scene_input(parser: argparse.ArgumentParser, name: str = "scene") -> None:
         parser.add_argument(name, metavar=name.upper(), help="path to a JSON object (or - for stdin)")
 
+    def layout_control(parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--layout-control", action="append", default=[],
+                            metavar="FEATURE=POLICY",
+                            help="regions or geometry = required or preferred (repeatable)")
+
     def catalog(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--catalog", metavar="PATH", help="catalog directory or JSON (default: DS_CATALOG)")
+
+    start = sub("start", "新手三步：简报 → 素材/模板 → 校验/导出；不生成图片。")
+    start.add_argument("--example", choices=("brief", "params", "selections", "blocking"),
+                       help="输出可复制的教学样例 JSON；不修改任何场景")
+
+    discover = sub("discover", "用日常词跨素材、手法与模板查找候选；只检索，不应用或出图。")
+    discover.add_argument("query", help="例如 回眸、睁眼、螺旋楼梯；离线别名与关键词检索")
+    discover.add_argument("--kind", choices=("asset", "method", "template"))
+    discover.add_argument("--dimension", help="按实际写入维度筛选，例如 头部朝向、gaze、expression")
+    discover.add_argument("--limit", type=_positive_int, default=12, metavar="N")
 
     search = sub("search", "Search local source references; use method list for runnable rules.")
     search.add_argument("query")
@@ -89,7 +106,7 @@ def _make_parser() -> argparse.ArgumentParser:
         parser.add_argument("--tag", dest="asset_tag", default=argparse.SUPPRESS,
                             help="按素材标签筛选")
         parser.add_argument("--query", dest="asset_query", default=argparse.SUPPRESS,
-                            help="在名称、描述或标签中搜索")
+                            help="按名称、值、标签或常用别名搜索，如 回头、期待、屏息")
 
     asset_catalog_arg(assets)
     asset_filters(assets)
@@ -102,6 +119,11 @@ def _make_parser() -> argparse.ArgumentParser:
         return parser
 
     asset_filters(asset_sub("list", "列出候选素材，可用中文维度筛选。"))
+    asset_sub("coverage", "按维度盘点可选素材、参数方法、结构化规格及手填项。")
+    atlas = asset_sub("import-atlas", "把明确指定的本地色卡和材质 TSV 变为独立选值目录。")
+    atlas.add_argument("--colors", metavar="TSV", help="色彩主册/增补/补遗索引")
+    atlas.add_argument("--materials", metavar="TSV", help="材质分类索引")
+    atlas.add_argument("--pairs", metavar="TSV", help="材质搭配索引")
     asset_sub("show", "查看素材或预设的值、依赖和适用条件。").add_argument("asset_id", metavar="ID")
     asset_schema = asset_sub("schema", "查看素材格式或某项素材的完整结构。")
     asset_schema.add_argument("asset_id", metavar="ID", nargs="?")
@@ -116,10 +138,52 @@ def _make_parser() -> argparse.ArgumentParser:
                                help="含 selections 列表的对象文件（- 读 stdin）")
 
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
+    draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
     draft.add_argument("--assets", metavar="JSON", help="显式素材选值文件，格式为 {selections:[...]}（- 读 stdin）")
     draft.add_argument("--asset-catalog", metavar="JSON", help="为 --assets 使用指定本地素材目录")
+    art = sub("art-plan", "为明确登记的艺术方向生成可编辑画面方案。")
+    scene_input(art, "request")
+    relocate = sub("relocate", "换景前列出要复核的字段，或应用逐项确认的换景方案。")
+    scene_input(relocate)
+    relocate.add_argument("--plan", metavar="JSON")
+    cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
+    cards.add_argument("card_id", nargs="?", metavar="ID")
+    templates = sub("template", "显式预览和应用可复用构图模板；不生成图片。")
+    template_actions = templates.add_subparsers(dest="template_action", required=True)
+    for name, label in (("list", "列出构图模板"), ("show", "查看参数与验收"),
+                        ("preview", "模拟应用并返回场景与差异"), ("apply", "应用并只输出新场景")):
+        action = template_actions.add_parser(name, help=label)
+        _json_flag(action)
+        if name in {"preview", "apply"}:
+            scene_input(action)
+        if name == "list":
+            action.add_argument("--query", default="", help="按模板名或别名搜索，如 螺旋楼梯")
+        if name != "list":
+            action.add_argument("template_id", metavar="ID")
+        if name in {"preview", "apply"}:
+            action.add_argument("--params", required=True, metavar="JSON", help="模板参数对象（- 读 stdin）")
+            action.add_argument("--replace", action="append", default=[], metavar="PATH",
+                                help="重复指定要主动替换的精确路径；不会解除锁定")
+    frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
+    frame_actions = frame_recipe.add_subparsers(dest="frame_recipe_action", required=True)
+    for name in ("list", "show", "preview", "apply"):
+        action = frame_actions.add_parser(name)
+        _json_flag(action)
+        if name in {"preview", "apply"}:
+            scene_input(action)
+        if name != "list":
+            action.add_argument("recipe_id", metavar="ID")
+        if name in {"preview", "apply"}:
+            action.add_argument("--params", required=True, metavar="JSON")
+            action.add_argument("--replace", action="append", default=[], metavar="PATH")
+    study = sub("light-study", "为同一构图编排六种布光的独立画面。")
+    scene_input(study)
+    receipt = sub("series-review", "生成逐镜验收单，或检查成图文件与人工观察回执。")
+    scene_input(receipt, "series")
+    receipt.add_argument("--receipt", metavar="JSON")
+    receipt.add_argument("--artifact-root", metavar="DIR")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
@@ -127,6 +191,12 @@ def _make_parser() -> argparse.ArgumentParser:
     manifest = sub("manifest", "List planned output slots or check supplied file metadata; does not open images.")
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
+
+    frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
+    scene_input(frame_review)
+    frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
+    frame_review.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
+
 
     validate = sub("validate", "Validate scene syntax and coverage.")
     scene_input(validate)
@@ -137,6 +207,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(preflight)
     preflight.add_argument("--backend", required=True, metavar="JSON",
                            help="declared or observed renderer sizes, without calling it")
+    layout_control(preflight)
 
     compile_ = sub("compile", "Compile a complete scene into a prompt.")
     scene_input(compile_)
@@ -144,6 +215,7 @@ def _make_parser() -> argparse.ArgumentParser:
     compile_.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
                           help="layered full prompt, shorter layered prompt, or legacy grouping")
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
+    layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
                           help="reject a prompt over N Unicode characters; never truncate it")
 
@@ -504,20 +576,23 @@ def _with_framing_text(current: Any, description: str) -> Any:
             "description": description}
 
 
-def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
+def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
                        rule: dict, overrides: dict | None, append: bool) -> Any:
     from .methods import render_method
     from .relations import (
-        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_target_key, gaze_target_label,
+        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_object_labels, gaze_target_key, gaze_target_label,
     )
 
+    fields = scene["fields"]
+    object_labels = gaze_object_labels(scene)
     target = explicit_gaze_target(fields, path)
     subjects = {key.split(".")[1] for key in fields if key.startswith("subjects.") and key.count(".") == 2}
     directive = rule.get("gaze", {})
     mode = directive.get("mode")
 
     def ensure_compatible(requested: str) -> None:
-        if target is not None and gaze_target_key(requested, subjects) != gaze_target_key(target, subjects):
+        if (target is not None and gaze_target_key(requested, subjects, object_labels)
+                != gaze_target_key(target, subjects, object_labels)):
             raise _CommandError(
                 "method_gaze_target_conflict",
                 "technique gaze target conflicts with the declared target; revise both declarations first",
@@ -531,7 +606,7 @@ def _apply_gaze_method(fields: dict, path: str, current: Any, instruction: str,
         param = directive["param"]
         if overrides is not None and param in overrides:
             ensure_compatible(overrides[param])
-        values = {**rule["parameters"], param: gaze_target_label(target, subjects)}
+        values = {**rule["parameters"], param: gaze_target_label(target, subjects, object_labels)}
         instruction = render_method(rule["id"], values)["instruction"]
     elif target is not None:
         raise _CommandError(
@@ -613,16 +688,29 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         if path == primary and "parameter_mode" in result:
             from .methods import merge_sparse_appearance
             value, source = merge_sparse_appearance(existing, result)
+        elif path == primary == "focus" and result["id"] in {
+            "ds-spatial-parallel-projection", "ds-spatial-oblique-projection", "ds-spatial-isometric-projection"
+        }:
+            from .spatial_perception import projection_value
+            value = projection_value(result, current, append=append)
         elif path.startswith("subjects.") and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(
-                fields, path, current, value, gaze_rule, overrides if path == primary else None,
+                original, path, current, value, gaze_rule, overrides if path == primary else None,
                 append and path == primary,
             )
             if append and path == primary and current is not None and existing.get("source"):
                 source = existing["source"] + " + " + source
-        elif path == primary == "light" and isinstance(current, dict) and "lights" in current:
-            raise _CommandError("method_structured_light", "a text recipe cannot replace an authored light rig; edit the rig explicitly", path=path)
+        elif (path == "light" and type(current) is dict and type(value) is str
+              and {"lights", "controls"} & current.keys()):
+            raise _CommandError("method_structured_light",
+                                "文字配方不能替换已声明的灯组或光区关系；用 method render 查看做法，再在结构化光线字段中调整。",
+                                path=path)
+        elif (path == "palette" and type(current) is dict and type(value) is str
+              and current.keys() - {"description"}):
+            raise _CommandError("method_structured_palette",
+                                "文字配方不能替换已声明的配色关系；用 method render 查看做法，再在 palette 中调整色彩角色及光源绑定。",
+                                path=path)
         elif path == primary == "interaction" and (actors or isinstance(current, dict)):
             value_before = deepcopy(current) if isinstance(current, dict) else {}
             declared = value_before.get("participants", [])
@@ -662,19 +750,37 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
+def _layout_policy(options: list[str]) -> dict[str, str] | None:
+    if not options:
+        return None
+    from .render_preflight import LAYOUT_FEATURES, LAYOUT_POLICIES
+
+    policy = {}
+    for option in options:
+        feature, _, setting = option.partition("=")
+        if feature not in LAYOUT_FEATURES or setting not in LAYOUT_POLICIES or feature in policy:
+            raise _CommandError("invalid_layout_control",
+                                "每个 regions 或 geometry 只能设置一次，取 required 或 preferred。")
+        policy[feature] = setting
+    return policy
+
+
 def _prepare_render_prompt(compiled: dict[str, Any], prompt_style: str,
-                           backend: dict[str, Any] | None, *, beat_index: int | None = None) -> dict[str, Any]:
+                           backend: dict[str, Any] | None, *, beat_index: int | None = None,
+                           layout_policy: dict[str, str] | None = None) -> dict[str, Any]:
     if not compiled.get("ok"):
         return compiled
     preflight = None
     if backend is not None:
         from .render_preflight import preflight_render
 
-        preflight = preflight_render(compiled["scene"], backend)
+        preflight = preflight_render(compiled["scene"], backend, layout_policy=layout_policy)
         if not preflight["ok"]:
             position = {} if beat_index is None else {"beat_index": beat_index}
-            error = _CommandError("render_preflight_blocked", "预检未确认原生尺寸，不输出可直接投送的提示词。",
-                                  **position)
+            message = ("必需的布局控制未通过，不输出纯文字提示词作为替代。"
+                       if preflight["status"] == "layout_blocked"
+                       else "预检未确认原生尺寸，不输出可直接投送的提示词。")
+            error = _CommandError("render_preflight_blocked", message, **position)
             error.data["preflight"] = preflight
             raise error
     if isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
@@ -881,9 +987,24 @@ def _asset_command(ns: argparse.Namespace) -> Any:
         raise _CommandError("asset_invalid_filters", "维度、标签和关键词只用于列出候选素材。")
     if _asset_bare(ns) or (action == "schema" and ns.asset_id is None):
         return asset_schema()
+    if action == "import-atlas":
+        from .atlas_import import import_atlas
+
+        if getattr(ns, "asset_catalog", None):
+            raise _CommandError("asset_invalid_input", "导入只读显式 TSV，不会写入或合并已有目录。")
+        filenames = {key: getattr(ns, key) for key in ("colors", "materials", "pairs")}
+        if sum(path == "-" for path in filenames.values()) > 1:
+            raise _CommandError("ambiguous_stdin", "最多一个图集索引从 stdin 读取。")
+        return import_atlas(**{key: None if path is None else (
+            sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+        ) for key, path in filenames.items()})
     catalog = load_asset_catalog(getattr(ns, "asset_catalog", None))
     if action in (None, "list"):
         return list_assets(catalog, **filters)
+    if action == "coverage":
+        from .assets import asset_coverage
+
+        return asset_coverage(catalog)
     if action in ("show", "schema"):
         return show_asset(catalog, ns.asset_id)
     if action == "compose":
@@ -909,8 +1030,67 @@ def _plain_asset_guide(schema: dict[str, Any]) -> str:
 
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    if command == "start":
+        from .onboarding import example, guide
+        return example(ns.example) if ns.example else guide()
+
+
+    if command == "discover":
+        from .intent_search import discover_choices
+        if not ns.query.strip():
+            raise _CommandError("invalid_query", "请填写动作、状态或构图词，例如 回眸、屏息、螺旋楼梯。")
+        return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit)
     if command == "assets":
         return _asset_command(ns)
+    if command == "art-plan":
+        from .art_plan import build_art_plan
+
+        return build_art_plan(_read_object(ns.request))
+    if command == "relocate":
+        from .relocate import relocate_scene, relocation_requirements
+
+        if ns.plan is None:
+            return relocation_requirements(_read_object(ns.scene))
+        scene, plan = _read_pair(ns.scene, ns.plan)
+        return _checked_scene(relocate_scene(scene, plan), command)
+    if command == "visual-cards":
+        from .visual_cards import get_visual_card, list_visual_cards
+
+        return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
+    if command == "template":
+        from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
+
+        if ns.template_action == "list":
+            from .intent_search import search_templates
+            return search_templates(ns.query)
+        if ns.template_action == "show":
+            return get_scene_template(ns.template_id)
+        scene, params = _read_pair(ns.scene, ns.params)
+        plan = plan_scene_template(scene, ns.template_id, params, ns.replace)
+        return plan if ns.template_action == "preview" else plan["scene"]
+    if command == "frame-recipe":
+        from .frame_recipes import get_frame_recipe, list_frame_recipes, plan_frame_recipe
+
+        if ns.frame_recipe_action == "list":
+            return list_frame_recipes()
+        if ns.frame_recipe_action == "show":
+            return get_frame_recipe(ns.recipe_id)
+        scene, params = _read_pair(ns.scene, ns.params)
+        plan = plan_frame_recipe(scene, ns.recipe_id, params, ns.replace)
+        return plan if ns.frame_recipe_action == "preview" else plan["scene"]
+    if command == "light-study":
+        from .light_study import build_light_study
+
+        return build_light_study(_read_object(ns.scene))
+    if command == "series-review":
+        from .series_receipt import review_series, series_review_plan
+
+        if ns.receipt is None:
+            if ns.artifact_root is not None:
+                raise _CommandError("missing_series_receipt", "指定 --artifact-root 时亦须提供 --receipt。")
+            return series_review_plan(_read_object(ns.series))
+        series, receipt = _read_pair(ns.series, ns.receipt)
+        return review_series(series, receipt, artifact_root=ns.artifact_root)
     if command == "reframe":
         from .layout import reframe_plan
 
@@ -940,6 +1120,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene = _checked_scene(_read_object(ns.scene), "camera-report")
         return camera_report(scene["fields"])
     if command == "lighting-report":
+        from .global_look_controls import format_look_controls, split_look_controls
         from .lighting import format_light_settings, format_light_visual, is_typed_light
 
         scene = _checked_scene(_read_object(ns.scene), "lighting-report")
@@ -947,7 +1128,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         value = entry.get("value")
         if entry.get("status") not in {"specified", "inherited", "variable"} or not is_typed_light(value):
             raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
-        return {"rig": value, "visual": format_light_visual(value), "settings": format_light_settings(value)}
+        base, controls = split_look_controls("light", value)
+        result = {"rig": value, "visual": format_light_visual(base), "settings": format_light_settings(base)}
+        if controls is not None:
+            result["authored_controls"] = format_look_controls("light", value, scene["fields"])
+        return result
     if command == "series-plan":
         if [ns.scene, ns.beats, ns.backend].count("-") > 1:
             raise _CommandError("ambiguous_stdin", "场景、镜头计划和生成端规格至多一项可从 stdin 读取。")
@@ -961,11 +1146,24 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("layout_required", "declare fields.layout before exporting regions")
         authored = entry["value"]
         ratio = scene["fields"].get("aspect_ratio", {}).get("value")
-        return {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
+        result = {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
                 "aspect_ratio": ratio,
                 "regions": [{**item, "keep": item.get("keep", True)} for item in authored["anchors"]],
                 "safe": authored.get("safe", {}), "reserved": authored.get("reserved", []),
                 "relations": authored.get("relations", []), "attention": authored.get("attention", [])}
+        from .global_layout_controls import global_layout_report, layout_for_global_prompt
+
+        authored_controls = global_layout_report(scene)
+        if authored_controls:
+            # Export the same frame that the compiler describes, not off-frame
+            # working anchors or unprotected source coordinates as controls.
+            projected = layout_for_global_prompt(scene)
+            kept_ids = {item["id"] for item in projected["anchors"]}
+            result["excluded_region_ids"] = sorted(item["id"] for item in authored["anchors"]
+                                                  if item["id"] not in kept_ids)
+            result["regions"] = [{**item, "keep": item.get("keep", True)} for item in projected["anchors"]]
+            result["authored_controls"] = authored_controls
+        return result
     if command == "audit-series":
         from .series import audit_series
 
@@ -1044,13 +1242,23 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "preflight":
         from .render_preflight import preflight_render
 
-        return preflight_render(*_read_pair(ns.scene, ns.backend))
+        return preflight_render(*_read_pair(ns.scene, ns.backend), layout_policy=_layout_policy(ns.layout_control))
 
     if command == "resolutions":
         from .delivery_contract import resolution_presets
 
         return resolution_presets(ns.ratio)
 
+    if command == "frame-review":
+        from .frame_review import frame_review_plan, review_frame
+
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure)) > 1:
+            raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
+        measurements = _read_object(ns.measure) if ns.measure else None
+        if ns.observed is None:
+            return frame_review_plan(_read_object(ns.scene), measurements=measurements)
+        scene, observations = _read_pair(ns.scene, ns.observed)
+        return review_frame(scene, observations, measurements=measurements)
     if command == "manifest":
         from .delivery_contract import audit_delivery, expected_manifest
 
@@ -1084,6 +1292,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             selections = _asset_selections(asset_data)
             applied = apply_assets(result["scene"], selections, catalog=load_asset_catalog(ns.asset_catalog))
             checked_brief = {**applied}
+            if "subjects" in prepared:
+                # Preserve an explicit empty roster as well as explicit IDs
+                # when rebuilding readiness after asset application.
+                checked_brief["subjects"] = prepared["subjects"]
             if "prepare" in prepared:
                 checked_brief["prepare"] = prepared["prepare"]
             filled = build_draft(checked_brief, delivery_validator=review)
@@ -1094,8 +1306,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return result["scene"] if ns.scene_only else result
 
     if command in {"validate", "compile"}:
-        if command == "compile" and ns.scene == ns.backend == "-":
-            raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
+        policy = None
+        if command == "compile":
+            if ns.scene == ns.backend == "-":
+                raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
+            policy = _layout_policy(ns.layout_control)
+            if policy is not None:
+                if not ns.backend:
+                    raise _CommandError("layout_control_backend_required", "使用 --layout-control 时须提供 --backend。")
+                if not getattr(ns, "json", False):
+                    raise _CommandError("layout_control_json_required", "使用 --layout-control 时须加 --json，保留结构化投送数据。")
         scene = _read_object(ns.scene)
         if command == "validate":
             from .compiler import validate_scene
@@ -1106,7 +1326,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         result = (compile_scene(scene, delivery=True) if ns.delivery
                   else compile_scene(scene, strict=True))
-        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None)
+        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
+                                        layout_policy=policy)
         if result.get("ok") and ns.max_chars is not None:
             actual = len(result["prompt"])
             if actual > ns.max_chars:
@@ -1172,7 +1393,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
         failure = ns.command in {"compile", "validate", "audit-series", "coordination", "preflight"} and not result.get("ok")
-        if ns.command == "manifest" and ns.observed:
+        if ns.command == "series-review" and ns.receipt is not None:
+            failure = not result.get("ready")
+        if ns.command in {"manifest", "frame-review"} and ns.observed:
             failure = not result.get("ok")
         if ns.command == "audit-series" and "production" in result:
             failure = failure or not result["production"].get("ok")
@@ -1184,6 +1407,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.command == "assets" and _asset_bare(ns) and not getattr(ns, "json", False):
             print(_plain_asset_guide(result))
             return 0
+        if ns.command == "start" and not ns.example and not getattr(ns, "json", False):
+            from .onboarding import plain_guide
+            print(plain_guide(result))
+            return 0
+
+        if result == [] and not getattr(ns, "json", False):
+            query = (getattr(ns, "asset_query", "") if ns.command == "assets"
+                     else getattr(ns, "query", "") if ns.command in {"method", "template"} else "")
+            if query:
+                import shlex
+                print("当前筛选未找到候选；可跨维度查看：ds discover "
+                      + shlex.quote(query) + " --json。未自动放宽筛选或修改场景。", file=sys.stderr)
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0
     except _CommandError as exc:

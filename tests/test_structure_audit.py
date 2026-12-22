@@ -61,9 +61,14 @@ class StructureAuditTests(unittest.TestCase):
         code, rows = run("method","coverage","--json")
         self.assertEqual(code,0)
         report = {r["dimension"]:r for r in rows}
-        self.assertEqual(len(report),43)
+        self.assertEqual(len(report), len(rows), "each axis must have exactly one coverage row")
+        for axis in ("density_balance", "depth_organization", "edge_treatment", "secondary_read", "visual_priority"):
+            with self.subTest(axis=axis):
+                self.assertEqual(report[axis]["coverage"], "selectable")
+                self.assertGreater(report[axis]["primary_rules"], 0)
         self.assertTrue(all(report[axis]["coverage"] == "selectable" for axis in
-            ("iris_color", "skin_tone", "skin_finish", "skin_detail", "hair_style", "hair_color")))
+            ("iris_color", "skin_tone", "skin_finish", "skin_detail", "hair_style", "hair_color",
+             "face_shape", "eye_shape", "brow_shape", "nose_shape", "lip_shape")))
         self.assertGreater(report["subject.interaction"]["primary_rules"],0)
         self.assertGreater(report["interaction"]["primary_rules"],0)
         self.assertTrue(report["camera.lens_mm"]["linked_options"])

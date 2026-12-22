@@ -1,0 +1,59 @@
+# 手工量化验收：主体真的只有画高12%吗
+
+`frame-review` 默认沿用人工 `pass/fail/unknown/not_applicable` 清单。需要核对主体占比时，显式添加 `--measure`。它比较你填入的测量数值与当前计划，不读取图片、不自动测量、不把勾选“通过”当作尺寸证据。
+
+## 旋梯例子
+
+将 `spiral-stair-scale` 模板应用后的场景保存为 `scene.json`。默认人物锚点为 `tpl-stair-person`，目标全身高度是画高的0.12。
+
+1. 新建 `measure.json`，为需核对的锚点选择维度和容差：
+
+```json
+{"anchors":{"tpl-stair-person":{"height_fraction":0.02,"width_fraction":0.01}}}
+```
+
+0.02是**2个百分点绝对容差**，不是目标值的2%。目标12%、容差2个百分点，允许10%–14%。容差要在看成图前按需求确定，不为了让失败图片通过而事后放宽。
+
+2. 导出清单：
+
+```bash
+ds frame-review scene.json --measure measure.json --json > review-plan.json
+```
+
+新增检查项 `layout.measure:tpl-stair-person:height_fraction`，`expected.target` 从当前人物锚点的外接框高度读取，避免另写一份目标导致漂移。修改场景、选择的维度或容差会改变计划指纹，旧记录不能套用。
+
+3. 查看图片并手工记录**整个对应人物外接框**高度除以画高。如果1200像素高画面中人物高720像素，填写0.60。不要把脸部高度、实际身高或整图其他人的外接框当成该人物高度。
+
+```json
+{
+  "plan_id":"复制本轮review-plan.json中的plan_id",
+  "frame_id":"自行填写这张成图的标记",
+  "items":[
+    {"id":"layout.measure:tpl-stair-person:height_fraction","state":"pass","measured":0.60,"note":"手工量取全身外接框720像素，画高1200像素"}
+  ]
+}
+```
+
+这是**数值用法示例**，不是已完成的图片测量。实际应填自己观察的数字，并完成计划中的其余检查项。遗漏仍为 unknown。
+
+4. 运行验收：
+
+```bash
+ds frame-review scene.json --measure measure.json --observed observed.json --json
+```
+
+即使上例勾了 `pass`，60%对12%的偏差48个百分点远大于2个百分点容差，该项仍判 `fail`，整体 `failed`、`ready=false`，CLI退出码2。
+
+## 可选维度
+
+- `height_fraction`：外接框高度 / 画高。
+- `width_fraction`：外接框宽度 / 画宽。
+- `center_x`：外接框中心距左边 / 画宽。
+- `center_y`：外接框中心距上边 / 画高。
+- `area_fraction`：外接框宽×高 / 画面面积；**不是人体像素掩码面积**。
+
+所有数值都用0–1的小数。不接受字符串`60%`、布尔值、NaN、Infinity或越界值。非量化检查项不能填写 `measured`。
+
+没有测量时填 `state:"unknown"`，可不填 measured；不会通过。量化项的 `pass/fail` 要提供 measured；人工明确 `fail` 不会被合格数值反转成 pass。即使 unknown 附了数字，仍保留待确认。选入的量化项均是必须项，不接受 not_applicable。
+
+未指定 `--measure` 时，旧计划指纹、旧观察记录、旧提示词保持原样。量化参数不写回场景，也不改变人物构图。`media_read=false` 始终保留；结果来源明确标记 `manual_numeric_observation`。

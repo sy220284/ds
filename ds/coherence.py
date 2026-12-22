@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .explicit_visibility import validate_explicit_visibility
+from .eastern_composition import validate_eastern_composition
 from .composition_guards import composition_guard_schema, validate_composition_guards
 
 __all__ = ["coherence_schema", "validate_coherence"]
@@ -375,6 +376,7 @@ def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
             for text in _descriptions(entry["value"]):
                 yield from _clauses(text)
 
+    issues.extend(validate_eastern_composition(fields, authored_clauses))
     issues.extend(validate_explicit_visibility(fields, authored_clauses))
     issues.extend(validate_composition_guards(fields, authored_clauses))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item["message"]))

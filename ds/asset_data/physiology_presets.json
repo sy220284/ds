@@ -1,0 +1,452 @@
+{
+  "schema_version": 1,
+  "presets": [
+    {
+      "id": "preset-phys-run-recovery",
+      "name": "运动停步后的恢复",
+      "description": "适用于选择表现运动刚止、呼吸尚未完全平稳的瞬间：颈侧泛红、鬓角汗珠和上胸吸气三处同框。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "运动后"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-flush-effort-neck",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-sweat-run-temples",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-breath-run-upper-chest",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-cold-pause",
+      "name": "受凉后短暂停留",
+      "description": "在既定低温情境中可选择鼻尖泛红、指尖轻颤、上臂细小鸡皮；各部位按本镜实际可见程度使用。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "受凉"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-flush-cold-nose",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tremor-cold-knuckles",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-goosebumps-cold-upper-arm",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-just-woke",
+      "name": "疲倦醒来时的缓慢聚拢",
+      "description": "给慢节奏醒来画面参考：眼角一点红、眼下轻肿、浅吸气。保持原有眼睑、目光目标和姿势。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "刚醒"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-redness-wake-eye-corners",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-under-eye-wake-puff",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-breath-quiet-inhale",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-wind-eye-wetness",
+      "name": "风中眼周微湿",
+      "description": "定格眼缘薄泪膜、外眼缘微红与颈侧细小鸡皮。风、景别和身体朝向由原规格决定。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "风中"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-tear-wind-waterline",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-redness-wind-outer-edge",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-goosebumps-wind-neck",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-tear-held",
+      "name": "眼眶含泪但还没落下",
+      "description": "用眼缘积泪、喉部极短吞咽和下唇微颤三个可见信号表现克制。原有嘴角和凝视不改写。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "强忍泪"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-tear-well-not-fall",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-swallow-throat-crest",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tremor-cold-lower-lip",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-pre-speech-pause",
+      "name": "说话前的临时停顿",
+      "description": "选短暂屏息、吞咽后的喉部回落与临近停下的指尖微颤。是否开口、是否看对方仍由原规格决定。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "开口前"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-breath-held-throat",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-swallow-throat-release",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tremor-release-fingertip",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-bright-warm-stop",
+      "name": "亮处停留的轻热感",
+      "description": "适用于已经明确的较亮环境：小瞳孔、上唇少量汗光和双颊热红。不会改光线、气候或基础肤色。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "亮处停留"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-pupil-bright-small",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-sweat-upper-lip",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-flush-heat-cheeks",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-wet-cool-recovery",
+      "name": "湿后回暖的一口长呼气",
+      "description": "用前臂细小鸡皮、指节偏白与呼气线索写湿后暂歇；不添加水面、湿衣物或新的手势。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "湿后恢复"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-goosebumps-wet-forearm",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-pallor-cool-knuckles",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-breath-relief-exhale",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-tension-ebbs",
+      "name": "余紧张散去时的残留",
+      "description": "内眼角留一小点泪光、下颌边缘微微褪色，指尖最后一点细颤尚未消失。保留原表情的强弱选择。",
+      "tags": [
+        "physiology",
+        "生理状态",
+        "情境组合",
+        "回稳"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "phys-tear-relief-inner-pool",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-pallor-jaw-fade",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tremor-release-fingertip",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-physiology-presets-v1"
+      }
+    },
+    {
+      "id": "preset-phys-mixed-before-speaking",
+      "name": "欲言又止｜眼角微红",
+      "description": "内眉、唇缝和眼角三个部位独立。只选这一拍，不绑定任何话语、动作或注视对象。",
+      "tags": [
+        "混合神态",
+        "面部和生理组合"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "brow-motion-inner-in",
+          "subject": "{subject}"
+        },
+        {
+          "id": "mouth-motion-part-small",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-redness-inner-corner",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "mixed-visible-affect-v1"
+      }
+    },
+    {
+      "id": "preset-phys-mixed-smile-through-tears",
+      "name": "笑意轻起｜泪膜尚在",
+      "description": "闭唇浅笑可以与下睑清楚的泪膜并存，不因笑自动删掉湿润线索。",
+      "tags": [
+        "混合神态",
+        "面部和生理组合"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "brow-motion-right-inner-up",
+          "subject": "{subject}"
+        },
+        {
+          "id": "mouth-motion-subtle-closed-smile",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tear-well-not-fall",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "mixed-visible-affect-v1"
+      }
+    },
+    {
+      "id": "preset-phys-mixed-steady-face",
+      "name": "面上先稳住｜手指微颤",
+      "description": "眉间松开、嘴唇轻抿，变化落在已可见的手指细节；不改变原本的手持物、脸型或目光。",
+      "tags": [
+        "混合神态",
+        "面部和生理组合"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "brow-motion-released",
+          "subject": "{subject}"
+        },
+        {
+          "id": "mouth-motion-press-light",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-tremor-adrenaline-finger",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "mixed-visible-affect-v1"
+      }
+    },
+    {
+      "id": "preset-phys-mixed-unsaid-and-warm",
+      "name": "没接着说｜颊侧热意明显",
+      "description": "眼睑、嘴唇与肤下泛红分别控制。强的只是泛红，保持嘴唇平直，不把整体表情一起推强。",
+      "tags": [
+        "混合神态",
+        "面部和生理组合"
+      ],
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "selections": [
+        {
+          "id": "eyelid-motion-light-squint",
+          "subject": "{subject}"
+        },
+        {
+          "id": "mouth-motion-level-closed",
+          "subject": "{subject}"
+        },
+        {
+          "id": "phys-flush-cheek-ear-spread",
+          "subject": "{subject}"
+        }
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "mixed-visible-affect-v1"
+      }
+    }
+  ]
+}

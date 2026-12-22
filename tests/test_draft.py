@@ -56,8 +56,8 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(revised["fields"]["subjects.a.gaze"], supplied({"target":"伞柄"}))
         self.assertEqual(brief,old)
 
-    def test_no_declared_person_is_not_guessed(self):
-        out = build_draft({"goal":"静候一个人","profile":"portrait"})
+    def test_explicit_empty_people_are_not_filled(self):
+        out = build_draft({"goal":"静候一个人","profile":"portrait","subjects":[]})
         self.assertFalse(out["ready"])
         self.assertFalse(any(k.startswith("subjects.") for k in out["scene"]["fields"]))
         self.assertEqual(out["next"][0]["path"], "subjects")

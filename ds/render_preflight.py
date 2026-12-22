@@ -1,7 +1,8 @@
-"""Compare a planned target with caller-supplied native-size evidence offline."""
+"""Offline renderer preflight for native size and opt-in structured layout."""
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from .delivery_contract import DeliveryError, expected_manifest
@@ -11,18 +12,38 @@ __all__ = ["backend_profile_schema", "preflight_render"]
 _MAX_DIMENSION = 32768
 _MAX_ROWS = 256
 _EVIDENCE = ("declared", "observed")
+LAYOUT_FEATURES = ("regions", "geometry")
+LAYOUT_POLICIES = ("required", "preferred")
+_LAYOUT_MODES = ("conditioned", "prompt_only", "unsupported")
+_ACTIVE = ("specified", "inherited", "variable")
 
 
 def backend_profile_schema() -> dict[str, Any]:
     """A declared list is closed; observations never imply a closed capability set."""
     return {
         "required_keys": ["name", "evidence", "sizes"],
+        "optional_keys": ["layout_controls"],
         "evidence": {
             "declared": "caller-provided complete native sizes for this backend and configuration",
             "observed": "caller-provided previously seen sizes, possibly incomplete",
         },
         "sizes": {"keys": ["width_px", "height_px"], "min_px": 1, "max_px": _MAX_DIMENSION,
                   "maximum_items": _MAX_ROWS},
+        "layout_controls": {
+            "keys": ["evidence", "features"],
+            "features": {
+                "regions": "adapter can receive normalized xywh anchor boxes",
+                "geometry": "adapter can receive normalized xy outline/guide paths",
+            },
+            "modes": list(_LAYOUT_MODES),
+            "evidence": {
+                "declared": "caller states capability for this named backend configuration",
+                "observed": "caller previously observed the named configuration accepting this input mode",
+            },
+            "missing_feature": "unknown",
+            "scope": "input capability only; does not inspect pixels",
+        },
+        "layout_policy": dict.fromkeys(LAYOUT_FEATURES, list(LAYOUT_POLICIES)),
         "scope": "offline_metadata",
     }
 
@@ -45,11 +66,31 @@ def _pixel(value: Any) -> bool:
     return type(value) is int and 1 <= value <= _MAX_DIMENSION
 
 
+def _layout_profile_issues(value: Any) -> list[dict[str, str]]:
+    path = "backend.layout_controls"
+    if type(value) is not dict or set(value) != {"evidence", "features"}:
+        return [_issue("BACKEND_INVALID_LAYOUT_CONTROL", path, "布局能力须包含 evidence 和 features。")]
+    issues = []
+    if type(value["evidence"]) is not str or value["evidence"] not in _EVIDENCE:
+        issues.append(_issue("BACKEND_INVALID_LAYOUT_EVIDENCE", path + ".evidence",
+                             "布局能力证据须为 declared 或 observed。"))
+    features = value["features"]
+    if type(features) is not dict:
+        return issues + [_issue("BACKEND_INVALID_LAYOUT_FEATURES", path + ".features",
+                                "布局能力 features 须为对象。")]
+    for name in sorted(features, key=repr):
+        mode = features[name]
+        if name not in LAYOUT_FEATURES or type(mode) is not str or mode not in _LAYOUT_MODES:
+            issues.append(_issue("BACKEND_INVALID_LAYOUT_FEATURE", f"{path}.features.{name}",
+                                 "只接受 regions 或 geometry，能力值选 conditioned、prompt_only 或 unsupported。"))
+    return issues
+
+
 def _backend(value: Any) -> tuple[dict | None, set[tuple[int, int]], list[dict[str, str]]]:
     if type(value) is not dict:
         return None, set(), [_issue("BACKEND_INVALID_PROFILE", "backend", "后端档案须为 JSON 对象。")]
     issues = []
-    for key in sorted(set(value) - {"name", "evidence", "sizes"}, key=repr):
+    for key in sorted(set(value) - {"name", "evidence", "sizes", "layout_controls"}, key=repr):
         issues.append(_issue("BACKEND_UNKNOWN_KEY", f"backend.{key}", "后端档案含有未定义的属性。"))
     name, evidence, raw_sizes = value.get("name"), value.get("evidence"), value.get("sizes")
     if not _name(name):
@@ -69,6 +110,8 @@ def _backend(value: Any) -> tuple[dict | None, set[tuple[int, int]], list[dict[s
                 ))
             else:
                 sizes.add((row["width_px"], row["height_px"]))
+    if "layout_controls" in value:
+        issues.extend(_layout_profile_issues(value["layout_controls"]))
     backend = {"name": name.strip(), "evidence": evidence} if not issues else None
     return backend, sizes, issues
 
@@ -84,7 +127,7 @@ def _nearest(expected: tuple[int, int], sizes: set[tuple[int, int]]) -> tuple[in
     return min(same_ratio, key=lambda size: (abs(max(size) - target), -max(size)), default=None)
 
 
-def preflight_render(scene: Any, backend: Any) -> dict[str, Any]:
+def _preflight_size(scene: Any, backend: Any) -> dict[str, Any]:
     """Compare an exact planned size to declared capabilities or observations.
 
     No service is called and no images are read. A successful status confirms
@@ -146,3 +189,120 @@ def preflight_render(scene: Any, backend: Any) -> dict[str, Any]:
         "unverified", "现有观察不能确认目标尺寸，也不能证明不支持；保留原目标，不自动缩放或降档。",
         "confirm_exact_size_with_backend",
     )
+
+
+def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
+    """Gather only requested authored controls; no data is sent to a renderer."""
+    fields = scene.get("fields", {}) if type(scene) is dict else {}
+    entry = fields.get("layout", {}) if type(fields) is dict else {}
+    if type(entry) is not dict or entry.get("status") not in _ACTIVE:
+        return {}, []
+
+    from .compiler import validate_scene
+    from .global_layout_controls import (
+        _bindings, _protected, _structure, global_layout_report, layout_for_global_prompt,
+    )
+    from .spatial import spatial_anchor_ids
+
+    checked = validate_scene(scene, strict=False)
+    if not checked["ok"]:
+        return {}, [row for row in checked["issues"] if row["severity"] == "error"]
+
+    authored = {}
+    if "geometry" in policy:
+        authored["geometry"] = global_layout_report(scene).get("geometry_guides", [])
+    if "regions" in policy:
+        fields, base, by_id, _, _, controls = _structure(scene)
+        bindings = _bindings(by_id, controls)
+        protected, excluded = _protected(fields, base, by_id, controls)
+        linked = spatial_anchor_ids(base) | protected
+        fixed = linked | {name for name, anchor in by_id.items() if anchor.get("keep", True) is True}
+        if conflicts := sorted(fixed & excluded):
+            # The legacy compiler only cross-checks these tokens when the
+            # layout already has opt-in controls. Never admit a handoff that
+            # drops a region its source prompt protects.
+            labels = "、".join(by_id[name]["label"] for name in conflicts)
+            return {}, [{
+                **_issue("LAYOUT_CONTROL_VISIBILITY_CONFLICT", "fields.framing.value.excluded",
+                         f"「{labels}」同时被要求入画保留和出画。"),
+                "anchor_ids": conflicts,
+            }]
+        authored["regions"] = [
+            {**deepcopy(row), "keep": row.get("keep", True) or row["id"] in linked,
+             **({"entity": bindings[row["id"]]} if row["id"] in bindings else {})}
+            for row in layout_for_global_prompt(scene)["anchors"] if row["id"] not in excluded
+        ]
+    return authored, []
+
+
+def preflight_render(scene: Any, backend: Any, *, layout_policy: Any = None) -> dict[str, Any]:
+    """Check supplied evidence offline, optionally requiring structured inputs.
+
+    A conditioned capability describes what the named adapter can receive.
+    This function never invokes a backend and never verifies a rendered frame.
+    """
+    report = _preflight_size(scene, backend)
+    if layout_policy is None or (type(layout_policy) is dict and not layout_policy):
+        return report
+    if type(layout_policy) is not dict or any(
+            feature not in LAYOUT_FEATURES or type(setting) is not str or setting not in LAYOUT_POLICIES
+            for feature, setting in layout_policy.items()):
+        return {**report, "ok": False, "status": "invalid_layout_policy",
+                "issues": [*report["issues"], _issue(
+                    "BACKEND_INVALID_LAYOUT_POLICY", "layout_policy",
+                    "布局策略由 regions 或 geometry 指定，取 required 或 preferred。")],
+                "message": "布局策略无效。", "action": "fix_layout_policy"}
+    # A malformed profile or delivery has its original diagnostic and cannot be
+    # turned into success merely by adding a layout policy.
+    if report["backend"] is None or report["expected_size"] is None:
+        return report
+
+    capability = backend.get("layout_controls", {})
+    features, evidence = capability.get("features", {}), capability.get("evidence")
+    inputs, problems = _layout_inputs(scene, layout_policy)
+    if problems:
+        report["issues"].append({
+            **_issue("BACKEND_LAYOUT_INVALID_SCENE", "fields.layout", "场景有无效规格，不能导出结构化布局。"),
+            "details": {"issues": problems},
+        })
+
+    items, available = {}, {}
+    layout_ok = not problems
+    for name in LAYOUT_FEATURES:
+        if name not in layout_policy:
+            continue
+        policy = layout_policy[name]
+        mode = features.get(name, "unknown")
+        source = inputs.get(name) or []
+        if problems:
+            state = "invalid_scene"
+        elif not source:
+            state = "missing_authored_control"
+        elif mode != "conditioned":
+            state = "not_conditioned"
+        else:
+            state = "available"
+            available[name] = source
+        items[name] = {"policy": policy, "capability": mode, "evidence": evidence if name in features else None,
+                       "authored": bool(source), "admission": state}
+        if state not in ("available", "invalid_scene"):
+            severity = "error" if policy == "required" else "warning"
+            layout_ok = layout_ok and severity != "error"
+            report["issues"].append(_issue(
+                "BACKEND_LAYOUT_NOT_ADMITTED", "layout_policy." + name,
+                f"{name} 缺少可投送的结构化布局输入或已知的结构化输入能力。",
+                severity=severity,
+            ))
+
+    handoff = None
+    if report["ok"] and layout_ok and available:
+        handoff = {"version": 1, "purpose": "authored_conditioning_input",
+                   "coordinate_system": "normalized, top-left origin; regions=xywh, geometry=xy paths",
+                   "frame_size": dict(report["expected_size"]), **available}
+    report["layout_preflight"] = {"ok": layout_ok, "size_status": report["status"], "items": items,
+                                  "handoff": handoff, "backend_called": False, "actual_image": "not_inspected"}
+    if report["ok"] and not layout_ok:
+        report.update(ok=False, status="layout_blocked",
+                      message="尺寸已核对，但结构化布局没有通过。不以文字提示词代替必需的控制输入。",
+                      action="fix_layout_or_choose_conditioned_backend")
+    return report

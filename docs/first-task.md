@@ -1,0 +1,111 @@
+# 第一次使用：女生在螺旋楼梯上回眸
+
+目标是一张完整画面的提示词，串起简报、人物素材、即时生理状态和构图模板。
+命令可在仓库根目录直接运行；已安装命令时可把 `python -m ds` 换成 `ds`。
+请在新的工作目录保存样例，别覆盖已有同名文件。命令成功后再执行下一条；失败时先修正报错，不把错误 JSON 当作下一步场景。
+
+## 1. 写简报
+
+```sh
+python -m ds start --example brief > brief.json
+python -m ds draft brief.json --json
+python -m ds draft brief.json --scene-only > scene.json
+```
+
+第一个命令提供**明确选择的教学样例**：25岁成年女性、灰白旧建筑、奶油白衬衫和深蓝裤。
+可先编辑 `brief.json` 再执行后两条；不会自动把这些设定带入其他任务。
+`draft --json` 显示缺项与修法；`--scene-only` 输出可传入下一步的场景对象。
+主体外貌和瞬时表情/生理状态分别填写，没有选择的内容继续留空，不能通过“预设”静默补齐。
+
+最小格式如下，填写之后会继续提示剩余缺项：
+
+```json
+{
+  "profile": "portrait",
+  "goal": "女生在螺旋楼梯上回眸",
+  "subjects": ["a"],
+  "fields": {
+    "aspect_ratio": {"status": "specified", "value": "3:4"}
+  }
+}
+```
+
+`subjects` 是 ID 数组，具体描述放 `fields["subjects.a.appearance"]`。
+`fields` 的点路径是一个完整键，不要改写成逐层嵌套的 `subjects: {a: ...}`。
+每个值使用 `{ "status": "specified", "value": ... }`，尚未确认的值保持 `unknown`。
+
+## 2. 选人物素材，再选构图
+
+```sh
+python -m ds assets list --dimension expression --query 欣喜 --json
+python -m ds assets show emotion-beat-anticipation-first --json
+python -m ds assets show gaze-camera --json
+python -m ds assets show phys-breath-held-throat --json
+python -m ds start --example selections > selections.json
+python -m ds assets compose scene.json --selections selections.json > selected.json
+python -m ds template show spiral-stair-scale --json
+python -m ds start --example params > params.json
+python -m ds template preview selected.json spiral-stair-scale --params params.json
+python -m ds template apply selected.json spiral-stair-scale --params params.json > ready.json
+```
+
+样例选值是“欣喜期待｜回应前一刻”、看向成像镜头、轻微停住换气的可见线索。
+屏息不是“欣喜”的必然生理反应，这只是三项独立的示范选择；不用它就从 selections 中移除。
+选值不会替你添加人物或改变身份。
+
+模板先要求已声明的旋梯、画幅和人物，再提供构图。**完整支撑结构**放在简报或场景顶层的 `production`：
+
+```json
+{
+  "production": {
+    "blocking": {
+      "objects": {
+        "stair": {"kind": "support", "label": "螺旋楼梯"}
+      },
+      "actors": {
+        "a": {"support": {"target": "object:stair", "weight": "both"}}
+      }
+    }
+  }
+}
+```
+
+- `a` 必须对应已有的人物 ID；`stair` 是稳定的物件 ID，可按需改名。
+- `objects` 是字典，不是数组。字典键不带 `object:`；`target` 引用才带该前缀。
+- `kind` 支持 `prop`（道具）、`support`（承重物），这里用 `support`。
+- `weight` 可用 `left`、`right`、`both`，分别表示左侧、右侧、双侧承重。
+- 对现有场景单改支撑关系，可将这段 JSON 的 `production` 内部保存为补丁，执行 `ds revise SCENE --production PATCH`。不要拿完整简报当修订补丁。
+- `ds start --example blocking` 也可随时导出以上完整结构。
+
+本例的模板参数是：
+
+```json
+{"actor":"a","stair":"stair","actor_side":"left","actor_height":0.12}
+```
+
+先看 `preview` 的差异，确认再 `apply`。如果已有构图文案，模板会拒绝静默覆盖。
+仅确认要替换的路径可显式加 `--replace composition.description` 等参数；以报错和 `template show` 的路径为准。
+`--replace` 不解除锁定，也不能绕过人物、画幅、遮挡等冲突。
+
+## 3. 校验、导出、交接
+
+```sh
+python -m ds validate ready.json --strict --json
+python -m ds compile ready.json > prompt.txt
+python -m ds frame-review ready.json > review-plan.json
+```
+
+`prompt.txt` 是可以直接复制给生图工具的提示词，不夹带 CLI 日志。
+DS 不调用生成服务，也不处理外部账号、凭证或工具注入方式。更换生成工具不需要改写这条 CLI 链。
+如果生成器支持区域布局，可另用 `ds layout-map ready.json` 导出结构，按该生成器接口提交；
+仅靠文本提示的框位仍需成图后核查。
+
+### 特别检查：小人物与细表情的取舍
+
+`actor_height=0.12` 指**人物全身高度约为画高的12%**，不是面积12%。
+这是一张建筑尺度图，主体很小，不能同时承诺看清胸骨、唇角等微小变化。
+若任务重点是神态，要主动选择更近的景别/另一模板，而不是把“脸部清晰”硬塞进远景需求。
+
+对实际图按 `review-plan.json` 逐项记录，未观察的项留 `unknown`。
+若人物实际占60%画高，尺度项应记失败；其他项通过不能替代这项验收。
+CLI 的参数校验通过，只说明规格合法，不是生成结果已经满足规格。

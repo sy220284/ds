@@ -1,0 +1,1341 @@
+[
+  {
+    "id": "pattern-t",
+    "name": "T形交汇骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "junction": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 0.9,
+        "label": "横向交汇点比例"
+      }
+    },
+    "template": "T形交汇骨架：用横向展开与纵向支撑形成T形，将主焦点放在交汇处，横臂不可压过主体。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。横向交汇点比例={junction}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-v",
+    "name": "V形汇聚骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "vertex": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 0.9,
+        "label": "底部汇聚点横向比例"
+      }
+    },
+    "template": "V形汇聚骨架：两侧轮廓斜向汇入底端焦点，保留V形内部负空间。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。底部汇聚点横向比例={vertex}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-wave",
+    "name": "波浪曲线节奏",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "cycles": {
+        "type": "integer",
+        "default": 2,
+        "min": 1,
+        "max": 6,
+        "label": "完整波周期数"
+      },
+      "amplitude": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0.05,
+        "max": 0.5,
+        "label": "波幅占区域高度"
+      }
+    },
+    "template": "波浪曲线节奏：以连续柔和起伏引导视线；不是S形单次转折，也不添加可见辅助线。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。完整波周期数={cycles}；波幅占区域高度={amplitude}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-zigzag",
+    "name": "锯齿折返节奏",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "teeth": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 8,
+        "label": "折返齿数"
+      }
+    },
+    "template": "锯齿折返节奏：交替尖转形成有方向的折返，折点对应既有视觉节点，避免全部节点同强度。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。折返齿数={teeth}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-triangle",
+    "name": "三角节点坐标细化",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "apex": {
+        "type": "enum",
+        "default": "down",
+        "choices": [
+          "down",
+          "up",
+          "left",
+          "right"
+        ],
+        "label": "尖端朝向"
+      }
+    },
+    "template": "三角节点坐标细化：在既有三角构图上显式定位三个节点，不增加人物；可选倒三角，顶点不可共线。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。尖端朝向={apex}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-diamond",
+    "name": "菱形环路骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      }
+    },
+    "template": "菱形环路骨架：四个节点形成闭合菱形观看路线，区别于三角；主节点比其余节点更清晰。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-concentric",
+    "name": "同心椭圆层级",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "rings": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 6,
+        "label": "同心层数"
+      },
+      "inner_ratio": {
+        "type": "number",
+        "default": 0.3,
+        "min": 0.05,
+        "max": 0.8,
+        "label": "内圈与外圈半径比"
+      }
+    },
+    "template": "同心椭圆层级：同心轮廓由小到大围合，横纵跨度分别服从画幅归一化宽高，中心保留可辨焦点。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。同心层数={rings}；内圈与外圈半径比={inner_ratio}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-quadrants",
+    "name": "四象限配重",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "split_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.2,
+        "max": 0.8,
+        "label": "竖向分界在区域内比例"
+      },
+      "split_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.2,
+        "max": 0.8,
+        "label": "横向分界在区域内比例"
+      },
+      "primary": {
+        "type": "enum",
+        "default": "top-left",
+        "choices": [
+          "top-left",
+          "top-right",
+          "bottom-left",
+          "bottom-right"
+        ],
+        "label": "主象限"
+      }
+    },
+    "template": "四象限配重：把同一完整画面的视觉重量分配到四区，只有主象限承担主焦点；不是四宫格、分屏或四张图。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。竖向分界在区域内比例={split_x}；横向分界在区域内比例={split_y}；主象限={primary}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-radial",
+    "name": "向心离心方向坐标细化",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 7,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "direction": {
+        "type": "enum",
+        "default": "inward",
+        "choices": [
+          "inward",
+          "outward"
+        ],
+        "label": "读图方向"
+      },
+      "phase_deg": {
+        "type": "number",
+        "default": 0,
+        "min": -180,
+        "max": 180,
+        "label": "首条方向的归一化轴角"
+      }
+    },
+    "template": "向心离心方向坐标细化：细化既有放射法：向心从周边汇入，离心从中心散开；这是轮廓引导方向，不改变人物视线。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；读图方向={direction}；首条方向的归一化轴角={phase_deg}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-off-axis",
+    "name": "偏轴视觉骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "offset": {
+        "type": "number",
+        "default": 0.2,
+        "min": -0.4,
+        "max": 0.4,
+        "label": "轴偏离区域中线比例"
+      },
+      "tilt": {
+        "type": "number",
+        "default": 0.1,
+        "min": -0.4,
+        "max": 0.4,
+        "label": "上下端横向倾斜量"
+      }
+    },
+    "template": "偏轴视觉骨架：主轴有意偏离画面中心，用相对留白平衡重量，避免把偏轴写成居中。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。轴偏离区域中线比例={offset}；上下端横向倾斜量={tilt}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-dual-axis",
+    "name": "双轴交织骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "axis_a_deg": {
+        "type": "number",
+        "default": 0,
+        "min": -180,
+        "max": 180,
+        "label": "主轴归一化方向角"
+      },
+      "axis_b_deg": {
+        "type": "number",
+        "default": 65,
+        "min": -180,
+        "max": 180,
+        "label": "辅轴归一化方向角"
+      }
+    },
+    "template": "双轴交织骨架：主辅两条轴在区域中心相交，主轴先读、辅轴后读；两轴不可重合或反向重合。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。主轴归一化方向角={axis_a_deg}；辅轴归一化方向角={axis_b_deg}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": [
+      {
+        "left": "axis_a_deg",
+        "op": "ne",
+        "right": "axis_b_deg",
+        "message": "双轴必须是不同方向。"
+      }
+    ]
+  },
+  {
+    "id": "pattern-odd",
+    "name": "奇数节点分组",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 63,
+        "label": "元素数量（非人物数量）"
+      }
+    },
+    "template": "奇数节点分组：把既有元素按奇数节点分组，一个中心节拍配两侧呼应，数量不是审美评分，也不增加人物。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-grid",
+    "name": "点阵均距节奏",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "rows": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 8,
+        "label": "行数"
+      },
+      "columns": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 8,
+        "label": "列数"
+      }
+    },
+    "template": "点阵均距节奏：以行列点位形成有序背景或物件阵列，保持焦点与阵列的主次关系，不制作组图。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。行数={rows}；列数={columns}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-scatter",
+    "name": "散点分布与间距",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 9,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "min": 0,
+        "max": 2147483647,
+        "label": "随机种子"
+      },
+      "min_gap": {
+        "type": "number",
+        "default": 0.07,
+        "min": 0.001,
+        "max": 0.8,
+        "label": "节点归一化最小欧氏间距"
+      }
+    },
+    "template": "散点分布与间距：点位不等距地散布，保持明确间隔和疏密，随机只改变位置，不改变已声明人物身份。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；随机种子={seed}；节点归一化最小欧氏间距={min_gap}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-checkerboard",
+    "name": "棋盘交替节奏",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "rows": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 8,
+        "label": "行数"
+      },
+      "columns": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 8,
+        "label": "列数"
+      },
+      "trait_a": {
+        "type": "string",
+        "default": "疏朗浅色",
+        "label": "A单元特征"
+      },
+      "trait_b": {
+        "type": "string",
+        "default": "紧凑深色",
+        "label": "B单元特征"
+      }
+    },
+    "template": "棋盘交替节奏：相邻行列交替两类明确特征，用于地面、物件或色块节奏；不是多图拼版。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。行数={rows}；列数={columns}；A单元特征={trait_a}；B单元特征={trait_b}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": [
+      {
+        "left": "trait_a",
+        "op": "ne",
+        "right": "trait_b",
+        "message": "A与B须有明确不同的可见特征。"
+      }
+    ]
+  },
+  {
+    "id": "pattern-stair",
+    "name": "阶梯递进骨架",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "steps": {
+        "type": "integer",
+        "default": 4,
+        "min": 2,
+        "max": 12,
+        "label": "台阶节拍数"
+      }
+    },
+    "template": "阶梯递进骨架：水平段与竖向段交替升降，形成连续的阶梯观看路径；节点不凭空制造实体台阶。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。台阶节拍数={steps}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-cascade",
+    "name": "级联落点与尺度",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "start_scale": {
+        "type": "number",
+        "default": 1,
+        "min": 0.1,
+        "max": 2,
+        "label": "首节点相对尺度"
+      },
+      "end_scale": {
+        "type": "number",
+        "default": 0.45,
+        "min": 0.1,
+        "max": 2,
+        "label": "末节点相对尺度"
+      },
+      "spacing_power": {
+        "type": "number",
+        "default": 1.6,
+        "min": 0.4,
+        "max": 3,
+        "label": "纵向间距递进指数"
+      }
+    },
+    "template": "级联落点与尺度：沿主方向层层错开，位置间距与尺度有明确递进，形成级联而不是均匀点阵。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；首节点相对尺度={start_scale}；末节点相对尺度={end_scale}；纵向间距递进指数={spacing_power}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": [
+      {
+        "left": "start_scale",
+        "op": "ne",
+        "right": "end_scale",
+        "message": "渐进起止尺度不可相同；均匀节奏请用点阵或交替方法。"
+      }
+    ]
+  },
+  {
+    "id": "pattern-branch",
+    "name": "分支树形阅读路线",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "branches": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 8,
+        "label": "分支数"
+      },
+      "junction_level": {
+        "type": "number",
+        "default": 0.45,
+        "min": 0.2,
+        "max": 0.8,
+        "label": "分叉位置高度比例"
+      }
+    },
+    "template": "分支树形阅读路线：由一条主干分向明确的次级末端，先读主干再读枝端，分支表示画内元素关系而非新增物件。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。分支数={branches}；分叉位置高度比例={junction_level}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "pattern-alternating",
+    "name": "交替节拍",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 6,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "trait_a": {
+        "type": "string",
+        "default": "疏朗浅色",
+        "label": "A单元特征"
+      },
+      "trait_b": {
+        "type": "string",
+        "default": "紧凑深色",
+        "label": "B单元特征"
+      }
+    },
+    "template": "交替节拍：顺序形成A-B交替，两类区别落实到所选属性，整体仍只有一个主焦点。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；A单元特征={trait_a}；B单元特征={trait_b}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": [
+      {
+        "left": "trait_a",
+        "op": "ne",
+        "right": "trait_b",
+        "message": "A与B须有明确不同的可见特征。"
+      }
+    ]
+  },
+  {
+    "id": "pattern-progressive",
+    "name": "渐进尺度节拍",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 5,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "start_scale": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0.1,
+        "max": 2,
+        "label": "首节点相对尺度"
+      },
+      "end_scale": {
+        "type": "number",
+        "default": 1,
+        "min": 0.1,
+        "max": 2,
+        "label": "末节点相对尺度"
+      }
+    },
+    "template": "渐进尺度节拍：节点尺度单调递增或递减，形成方向性；相对尺度需要绑定既有元素，不是自动改变人物身高。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；首节点相对尺度={start_scale}；末节点相对尺度={end_scale}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": [
+      {
+        "left": "start_scale",
+        "op": "ne",
+        "right": "end_scale",
+        "message": "渐进起止尺度不可相同；均匀节奏请用点阵或交替方法。"
+      }
+    ]
+  },
+  {
+    "id": "pattern-random",
+    "name": "随机节拍受控扰动",
+    "category": "30",
+    "target": "composition",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的物件、环境轮廓或色块",
+        "label": "承担骨架的既有画面元素"
+      },
+      "center_x": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心横坐标"
+      },
+      "center_y": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 1,
+        "label": "中心纵坐标"
+      },
+      "width": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布宽度占画宽"
+      },
+      "height": {
+        "type": "number",
+        "default": 0.6,
+        "min": 0.02,
+        "max": 1,
+        "label": "分布高度占画高"
+      },
+      "count": {
+        "type": "integer",
+        "default": 7,
+        "min": 3,
+        "max": 64,
+        "label": "元素数量（非人物数量）"
+      },
+      "seed": {
+        "type": "integer",
+        "default": 1,
+        "min": 0,
+        "max": 2147483647,
+        "label": "随机种子"
+      },
+      "jitter": {
+        "type": "number",
+        "default": 0.25,
+        "min": 0.01,
+        "max": 0.45,
+        "label": "相对单元间距的横向扰动上限"
+      },
+      "scale_jitter": {
+        "type": "number",
+        "default": 0.2,
+        "min": 0.01,
+        "max": 0.6,
+        "label": "相对尺度扰动上限"
+      }
+    },
+    "template": "随机节拍受控扰动：在有序基准上添加有界位置与尺度扰动，保留可读方向，随机不等于无边界散乱。 承载元素：{elements}。分布中心({center_x},{center_y})，区域宽{width}、高{height}，坐标按画宽与画高分别归一化。元素数量（非人物数量）={count}；随机种子={seed}；相对单元间距的横向扰动上限={jitter}；相对尺度扰动上限={scale_jitter}。",
+    "checks": [
+      "缩小画面核对该骨架是否确实由{elements}形成，保留原有主次焦点。",
+      "坐标是单画面设计目标；成图后另核位置、遮挡和主体完整度。不绘制坐标、标号、连线或分屏。"
+    ],
+    "constraints": []
+  }
+]

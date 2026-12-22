@@ -7,24 +7,34 @@
 只需 Python 3.11 或更新版本。在仓库根目录执行，无须安装、联网或配置账号：
 
 ```sh
+python -m ds start
 python -m ds --help
-python -m ds validate examples/01-portrait.json --strict --json
-python -m ds compile examples/01-portrait.json
+python -m ds validate examples/00-portrait-single.json --strict --json
+python -m ds compile examples/00-portrait-single.json
 ```
 
 如果本机已装好 setuptools（≥61）及 wheel，可运行 `python -m pip install --no-index --no-deps --no-build-isolation .`，之后用 `ds` 替换 `python -m ds`。直接从源码运行不依赖这些打包工具。
 
+## 第一次使用：从一张图开始
+
+运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
+`start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
+无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。
+这些是主动选取的教学设定，不会成为其他任务的默认人物、风格或生理状态。
+
 ## 智能体用法
 
 从短简报起稿可用 `draft BRIEF --json`，明确选择统一画风可用 `directions --json`。看 [人物创作流程](docs/人物创作流程.md) 的三镜示例；`validate --delivery`、`compile --delivery` 和 `audit-series --baseline` 负责出提示词前的交付校验。
+
+普通人像简报省略 `subjects` 时，`draft` 默认只准备一位人物 `a`，其外貌、发型等仍待填写。已有主体、显式名单和角色别名不变；场景和商品简报不默认加人。编译既有规格时按你声明的人数，不替换也不添加人物。
 
 1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
 3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
 
 ```sh
-# 从 stdin 读规格，合法 JSON 输出到 stdout；脚本同时检查退出码。
-cat examples/01-portrait.json | python -m ds compile - --json
+# 从 stdin 读单人规格；接下来的 variants、revise 和 merge 使用明确指定的双人演示数据。
+cat examples/00-portrait-single.json | python -m ds compile - --json
 python -m ds variants examples/01-portrait.json --options examples/04-series-options.json --count 4 --seed 7 --json
 python -m ds revise examples/01-portrait.json --changes examples/05-expression-change.json --json > portrait-revised.json
 python -m ds diff examples/01-portrait.json portrait-revised.json --json
@@ -32,20 +42,33 @@ python -m ds merge examples/01-portrait.json examples/06-light-overlay.json --js
 python -m ds schema --json
 ```
 
-系列示例锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
+系列示例有意选择 [双人交接](examples/01-portrait.json)，锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
+
+### 艺术指导与样图复用
+
+```sh
+python -m ds art-plan examples/15-lighthouse-art-plan.json --json
+python -m ds visual-cards lighthouse-six-light --json
+python -m ds.atlas_coverage --summary
+python -m ds relocate examples/00-portrait-single.json --json
+```
+
+从三个灯塔方向中明确选择一条，把该路线的 `brief` 交给 `draft`，调整后再严格校验。样图卡区分锁定手法、可换槽位与验看点；索引中的候选对应关系不是已经复刻的样图。改地点时先用 `relocate` 列出旧场景相关项，再用 `--plan` 确认保留、替换或清空。见 [单图艺术路线](docs/单图艺术路线.md)、[明确换景](docs/明确换景.md)、[图集覆盖索引](docs/atlas-coverage.md)。
+
+对照实验用 `light-study`：保留构图和人物身份，分别编译不同主光位置的单图提示词。[灯塔六镜示例](docs/light-study.md) 展示如何逐镜更换场景与光线。ds 只输出独立的画面规格和提示词，不拼接图片。[系列成图验收](docs/series-artifact-review.md) 可读取外部已生成图片的文件元数据与指纹，以镜头 ID 对应人工观察。
 
 ### 规格长什么样
 
-以下是结构片段。可运行的完整样例见 [人像](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。
+以下是结构片段。可运行的完整样例见 [单人人像](examples/00-portrait-single.json)、[双人交接](examples/01-portrait.json)、[场景](examples/02-scene.json)、[产品](examples/03-product.json)。
 
 ```json
 {
   "schema_version": 1,
-  "goal": "突出雨后站台上双人递伞的动作",
+  "goal": "突出窗边一位人物的目光",
   "profile": "portrait",
   "fields": {
     "camera.lens_mm": {"value": 50, "status": "specified"},
-    "composition": {"value": "接伞动作落在斜线交点", "status": "variable"},
+    "composition": {"value": "人物偏右，左侧留出视线空间", "status": "variable"},
     "subjects.a.hair": {"value": "栗色长发低束", "status": "specified", "locked": true}
   }
 }
@@ -80,13 +103,23 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 [人物工作流快速索引](docs/人物工作流快速索引.md) 汇总如何分开选画风、镜头与人物细节，以及怎样做系列和单变量复核。 借用旧规格时用 `round` 另起一条提示词，默认不沿用原锁；详见 [提示词单轮锁定](docs/提示词单轮锁定.md)。
 
+## 可执行构图模板
+
+使用 `ds template list` / `show` 查参数；`preview` 预览结构化差异和验收项，再由 `apply` 输出同一新场景。内置 10 套单帧单人模板：6 套空间构图，以及掌缘远物借位、透窗对位、双手持物、有支撑伸手 4 套人物物件关系。均需显式选用、绑定当前人物和物件，保留外貌、服装、媒介和光色。见[全部构图模板](docs/构图模板.md)与[人物物件关系说明](docs/人物物件关系模板.md)。
+
 ## 人物选值素材
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。
 
+用 `ds assets coverage --json` 盘点每个维度有哪些独立素材与参数；`assets import-atlas` 可将个人色卡/材质/搭配 TSV 转成离线选值目录。详见 [全维度审计](docs/维度审计.md)。
+
 ## 可选子维度
 
 用 `python -m ds method list --dimension 笑容 --json` 等命令按子维度选方法；可把不同人物的姿势、动作、神情、笑容和眼神独立组合。详见 [可选子维度](docs/可选子维度.md)。虹膜、肤质、肤色、发型结构、发色与局部标记也可分开选择；雀斑默认无。见 [外貌独立控制](docs/外貌独立控制.md)。
+
+脸型、基础唇形、眉形、眼型与鼻型，以及单帧眼神、眼睑、嘴角状态现可独立选择；见 [人物五官与神态](docs/人物五官与神态.md)。
+
+人物汗、潮红、呼吸可见形态等请独立用 `physiology`，不写成永久肤色或面部结构。见 [人物即时生理状态](docs/人物即时生理状态.md)。
 
 ## 光学与多灯
 
@@ -96,6 +129,33 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 `preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --prompt-style compact` 可得突出首读焦点的短版，模型参数、保持项和交付规格仍保留。
 
+### 明确要求结构化构图
+
+仅核对尺寸时不加布局参数。若场景已有 `layout.anchors` 框位或 `layout.controls.geometry` 构图路径，可按需重复添加 `--layout-control`：
+
+```sh
+ds preflight scene.json --backend backend.json --layout-control geometry=required --json
+ds compile scene.json --backend backend.json --layout-control geometry=required --layout-control regions=preferred --json
+```
+
+例如，场景声明 3:2、2K 交付时，`backend.json` 可以这样记录所选生成端的能力：
+
+```json
+{
+  "name": "示例适配器",
+  "evidence": "declared",
+  "sizes": [{"width_px": 2049, "height_px": 1366}],
+  "layout_controls": {
+    "evidence": "declared",
+    "features": {"geometry": "conditioned", "regions": "prompt_only"}
+  }
+}
+```
+
+`required` 要求场景有对应控制数据，生成端也能接收结构化输入；仅支持提示词、明确不支持或能力未知时拦截。相同情况对 `preferred` 只告警。能力证据可分别标为 `declared`（调用者声明，可能尚未实测）或 `observed`（调用者曾观察到该配置接收这类输入）。
+
+通过后，把 `layout_preflight.handoff`（编译结果中位于 `render_preflight` 下）连同提示词交给兼容的外部适配器；仅复制提示词不会传递框位或路径。预检不调用生成端，也不核验成图是否匹配。
+
 ## 回归和边界
 
 ```sh
@@ -103,3 +163,7 @@ python -m unittest discover -s tests
 ```
 
 验证的是字段完整、变体受控、编译可复现，并非保证生成器照做。画面另按 [验收方法](docs/验收.md) 看图；实现边界见 [实现路线](docs/实现计划.md)。
+
+## 准确描述一张图
+
+需要把视线落点、裁切许可、介质、焦平面、局部明暗和纹理单独控制时，按需使用[全局单图控制](docs/全局单图控制.md)。已有字段及默认行为保留，无需给每个维度填值。

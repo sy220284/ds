@@ -6,8 +6,12 @@ from collections import Counter
 from copy import deepcopy
 from typing import Any
 
-from .blocking_contract import describe_blocking
+from .blocking_contract import describe_blocking, describe_shared_holds
 from .appearance_controls import APPEARANCE_AXES
+from .body_motion import BODY_MOTION_AXES
+from .wardrobe_controls import WARDROBE_AXES
+from .scene_precision import SCENE_PRECISION_AXES
+from .facial_controls import FACE_MOTION_AXES
 from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
@@ -37,7 +41,7 @@ def _omitted(path: str, value: Any) -> dict[str, Any]:
     return {"path": path, "reason": "exact_placement_metadata", "value": deepcopy(value)}
 
 
-def _layout_prose(layout: dict) -> tuple[list[str], list[str], list[dict]]:
+def _layout_prose(layout: dict, source: dict | None = None) -> tuple[list[str], list[str], list[dict]]:
     """Separate visual instructions from exact anchor arithmetic and margins."""
     root = "fields.layout.value"
     anchors = layout["anchors"]
@@ -50,8 +54,9 @@ def _layout_prose(layout: dict) -> tuple[list[str], list[str], list[dict]]:
     attention = [names[key] for key in layout.get("attention", ())]
     priority = ["观画顺序：" + " → ".join(attention)] if attention else []
     details, trace = [], []
-    for index, item in enumerate(anchors):
+    for index, item in enumerate((source or layout)["anchors"]):
         trace.append(_omitted(f"{root}.anchors.{index}.box", item["box"]))
+    for item in anchors:
         label = names[item["id"]]
         flags = [_place(item["box"])]
         if layer := _LAYERS.get(item.get("layer")):
@@ -191,8 +196,11 @@ def _blocking_text(
         selected = {"gaze": focus} if focus else {}
     if not selected:
         return []
+    # A per-person row must not revalidate the two-owner contract after scoping
+    # away its other actor. Shared instructions are projected once below.
+    individual = {key:value for key,value in blocking.items() if key != "shared_holds"}
     scoped = {**scene, "production": {**production, "blocking": {
-        **blocking, "actors": {identity: selected},
+        **individual, "actors": {identity: selected},
     }}}
     return [line.removeprefix(f"主体 {identity}：") for line in describe_blocking(scoped)]
 
@@ -258,13 +266,19 @@ def _plain_display(path: str, fields: dict, model: dict) -> str | None:
 
 
 def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
-    scene = compiled["scene"]
+    from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
+    from .global_look_controls import split_look_controls
+
+    from .frame_visibility import project_frame
+
+    scene, _ = project_frame(compiled["scene"])
     fields = scene["fields"]
     sections, model = _sections(scene)
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
-    priority, spatial, omissions = _layout_prose(layout) if layout is not None else ([], [], [])
+    projected = layout_for_global_prompt(scene) if layout is not None else None
+    priority, spatial, omissions = _layout_prose(projected, source=layout) if projected is not None else ([], [], [])
     rows: list[str] = []
 
     def emit(label: str, *values: str | None, verbatim: bool = False) -> None:
@@ -287,11 +301,17 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
             raw = fields[path]["value"]
+            if path == "framing":
+                raw = project_global_framing(scene)
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
             emit(label, value)
+    for key, label in SCENE_PRECISION_AXES.items():
+        emit(label, model.get(key))
     if compact:
         emit("布局与保护", *spatial)
+    if layout is not None and "controls" in layout:
+        emit("构图与视线控制", format_global_layout_controls(scene))
     emit("镜头状态", *production.get("镜头状态", []))
 
     people: dict[str, dict[str, str]] = {}
@@ -310,17 +330,23 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     for identity, parts in people.items():
         emit(f"人物 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("appearance", "hair", "clothing") if key in parts), *_identity_text(scene, identity))
-        for key, caption in APPEARANCE_AXES.items():
+        for key, caption in {**APPEARANCE_AXES, **WARDROBE_AXES}.items():
             emit(f"{caption} {identity}", parts.get(key))
 
     emit("互动与接触", model.get("interaction"))
+    emit("共同持物", *describe_shared_holds(scene))
     for identity, parts in people.items():
         emit(f"动作与接触 {identity}", *(f"{_SUBJECT_ATTRS[key]}：{parts[key]}"
              for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
+        for axis, label in BODY_MOTION_AXES.items():
+            emit(f"{label} {identity}", parts.get(axis))
         emit(f"视线 {identity}", parts.get("gaze"), *_blocking_text(scene, identity, "gaze"))
+        for axis, label in FACE_MOTION_AXES.items():
+            emit(f"{label} {identity}", parts.get(axis))
         smile = f"笑容：{parts['smile']}" if "smile" in parts else None
         emit(f"神情 {identity}", parts.get("expression"), smile,
              *_blocking_text(scene, identity, "expression"))
+        emit(f"即时生理状态 {identity}", parts.get("physiology"))
 
     readable_labels = {"light":"光线", "palette":"配色", "material":"材质", "texture":"纹理",
                        "style":"风格与媒介", "aesthetics":"审美目标"}
@@ -339,7 +365,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         emit("位置参数", model["layout"])
     light = fields.get("light", {}).get("value")
     if isinstance(light, dict) and "lights" in light:
-        emit("灯位参数", format_light_settings(light))
+        emit("灯位参数", format_light_settings(split_look_controls("light", light)[0]))
 
     emit("排除项", model.get("negative"), verbatim=True)
     # Reuse the canonical continuity/lock paragraph, without the already isolated exclusions.
@@ -350,9 +376,10 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         if normalized != continuity:
             constraints["continuity"] = _format_value(_continuity_for_prompt(normalized)) or None
     tail = next((block["text"] for block in _prompt_blocks(
-        sections, constraints, fields,
+        sections, constraints, fields, scene_spec=scene,
     ) if block["id"] == "constraints"), None)
     emit("连续性与锁定", tail, verbatim=True)
+    emit("参考编辑范围", *production.get("参考编辑范围", []))
     emit("交付要求", *production.get("输出要求", []), verbatim=True)
     return rows, omissions if compact else []
 

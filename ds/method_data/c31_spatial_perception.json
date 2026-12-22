@@ -1,0 +1,695 @@
+[
+  {
+    "id": "ds-spatial-parallel-projection",
+    "name": "平行投影｜正交与等尺度",
+    "category": "31",
+    "target": "focus",
+    "params": {
+      "carrier": {
+        "type": "string",
+        "default": "已声明场景的建筑体块",
+        "label": "承载结构"
+      },
+      "view": {
+        "type": "enum",
+        "default": "正面",
+        "choices": [
+          "正面",
+          "侧面",
+          "俯视"
+        ],
+        "label": "正交视点"
+      },
+      "scale": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.01,
+        "max": 1,
+        "label": "主体高度占画高"
+      },
+      "margin": {
+        "type": "number",
+        "default": 0.08,
+        "min": 0,
+        "max": 0.4,
+        "label": "四边最小留量"
+      }
+    },
+    "template": "对{carrier}采用{view}正交平行投影，画高占比约{scale}，四边留量至少{margin}画幅；同方向平行线不向消失点收敛，同尺寸物件不因距离缩小。此为插画或三维正交视图规划。",
+    "checks": [
+      "检查等尺度与平行关系，不把长焦摄影的近似压缩当作严格正交。",
+      "检查主体没有超出所声明的留边。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-oblique-projection",
+    "name": "斜投影｜正面保形与退深",
+    "category": "31",
+    "target": "focus",
+    "params": {
+      "carrier": {
+        "type": "string",
+        "default": "已声明的有前后面的物体",
+        "label": "承载结构"
+      },
+      "recede_angle": {
+        "type": "number",
+        "default": 45,
+        "min": 5,
+        "max": 85,
+        "label": "退深轴角度",
+        "unit": "度"
+      },
+      "depth_scale": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.1,
+        "max": 1,
+        "label": "退深轴相对缩尺"
+      },
+      "front": {
+        "type": "enum",
+        "default": "正面",
+        "choices": [
+          "正面",
+          "侧面"
+        ],
+        "label": "保形面"
+      }
+    },
+    "template": "将{carrier}的{front}保持为平行画面的保形面，退深轴在画面中与水平成{recede_angle}°，退深长度乘{depth_scale}；同向退深线保持平行，不设置消失点。这是斜投影插画/图解，区别于真实相机的透视。",
+    "checks": [
+      "保形面内部角度和比例不随深度改变。",
+      "缩尺为0.5可形成柜式观感，为1可形成骑士式观感，不能与消失点透视同时强制。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-isometric-projection",
+    "name": "等距轴测｜三轴等缩短",
+    "category": "31",
+    "target": "focus",
+    "params": {
+      "carrier": {
+        "type": "string",
+        "default": "已声明的空间结构",
+        "label": "承载结构"
+      },
+      "axis_length": {
+        "type": "number",
+        "default": 0.25,
+        "min": 0.02,
+        "max": 0.6,
+        "label": "单位轴投影长度占画面短边"
+      },
+      "rotation_deg": {
+        "type": "number",
+        "default": 0,
+        "min": -180,
+        "max": 180,
+        "label": "整组三轴平面旋转",
+        "unit": "度"
+      },
+      "center": {
+        "type": "string",
+        "default": "画面中央偏下",
+        "label": "投影原点"
+      }
+    },
+    "template": "以{center}为原点对{carrier}采用等距轴测，三条正向轴投影互成120°，三轴等缩短，单位轴投影长度为画面短边的{axis_length}，整组在画面内旋转{rotation_deg}°；平行边不汇聚，作为插画或三维正交相机视图。",
+    "checks": [
+      "等距不是任意三条斜线：等长单位轴的投影须等长。",
+      "整体转动不改变三轴120°夹角；真实照片只可近似其观感。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-flat-space",
+    "name": "平面化空间｜层次压平",
+    "category": "31",
+    "target": "depth_organization",
+    "params": {
+      "carrier": {
+        "type": "string",
+        "default": "已声明的人物和背景形块",
+        "label": "处理对象"
+      },
+      "layers": {
+        "type": "integer",
+        "default": 2,
+        "min": 1,
+        "max": 3,
+        "label": "可读平面层数"
+      },
+      "scale_change": {
+        "type": "number",
+        "default": 0.05,
+        "min": 0,
+        "max": 0.2,
+        "label": "同尺寸参照的尺度变化上限"
+      },
+      "overlap": {
+        "type": "number",
+        "default": 0.1,
+        "min": 0,
+        "max": 0.35,
+        "label": "局部遮挡占被挡物比例"
+      },
+      "separator": {
+        "type": "enum",
+        "default": "轮廓色差",
+        "choices": [
+          "轮廓色差",
+          "负形间隙",
+          "明度边界"
+        ],
+        "label": "分离方式"
+      }
+    },
+    "template": "把{carrier}组织为{layers}个浅层平面，同尺寸参照的前后尺度变化不超过{scale_change}，局部遮挡比例约{overlap}；靠{separator}分离形块，压低纵深汇聚，保留可辨的边界。",
+    "checks": [
+      "背景和主体仍可辨，不把平面化等同于糊成一片。",
+      "同一区域不同时要求强烈近大远小的深空间。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-deep-space",
+    "name": "深空间｜前中远尺度递进",
+    "category": "31",
+    "target": "depth_organization",
+    "params": {
+      "near_m": {
+        "type": "number",
+        "default": 1,
+        "min": 0.05,
+        "max": 10000,
+        "label": "前景距离",
+        "unit": "米"
+      },
+      "middle_m": {
+        "type": "number",
+        "default": 4,
+        "min": 0.1,
+        "max": 10000,
+        "label": "中景距离",
+        "unit": "米"
+      },
+      "far_m": {
+        "type": "number",
+        "default": 20,
+        "min": 0.2,
+        "max": 100000,
+        "label": "远景距离",
+        "unit": "米"
+      },
+      "carriers": {
+        "type": "string",
+        "default": "已声明的前景参照、主体与远景参照",
+        "label": "前中远承载物（按顺序）"
+      },
+      "near_size": {
+        "type": "number",
+        "default": 0.5,
+        "min": 0.01,
+        "max": 0.95,
+        "label": "同尺寸前景参照画高占比"
+      },
+      "far_size": {
+        "type": "number",
+        "default": 0.1,
+        "min": 0.001,
+        "max": 0.8,
+        "label": "同尺寸远景参照画高占比"
+      }
+    },
+    "template": "将{carriers}依序安排在前景{near_m}米、中景{middle_m}米、远景{far_m}米；同尺寸参照从近侧约{near_size}画高递减到远侧约{far_size}画高，以遮叠、尺度和层间通道建立深空间。上述是创作目标，不是光学测量值。",
+    "checks": [
+      "前中远各有可见锚点，遮挡不能抹掉中景主体。",
+      "若要求严格透视，尺寸还须与距离和实际物体大小配套；景深不等于空间纵深。"
+    ],
+    "constraints": [
+      {
+        "left": "near_m",
+        "op": "lt",
+        "right": "middle_m",
+        "message": "前景距离须小于中景。"
+      },
+      {
+        "left": "middle_m",
+        "op": "lt",
+        "right": "far_m",
+        "message": "中景距离须小于远景。"
+      },
+      {
+        "left": "far_size",
+        "op": "lt",
+        "right": "near_size",
+        "message": "深空间同尺寸参照的远景占比须小于近景。"
+      }
+    ]
+  },
+  {
+    "id": "ds-spatial-layered-foreground",
+    "name": "前景层层遮挡｜错位开口",
+    "category": "31",
+    "target": "occlusion",
+    "params": {
+      "layers": {
+        "type": "integer",
+        "default": 3,
+        "min": 2,
+        "max": 5,
+        "label": "前景遮挡层数"
+      },
+      "carriers": {
+        "type": "string",
+        "default": "已有的三层前景边缘",
+        "label": "遮挡物从近到远"
+      },
+      "max_occlusion": {
+        "type": "number",
+        "default": 0.15,
+        "min": 0,
+        "max": 0.6,
+        "label": "每个主体允许遮挡比例上限"
+      },
+      "protected": {
+        "type": "string",
+        "default": "简报中要求完整保留的主体关键部位",
+        "label": "必须可见部位"
+      },
+      "opening": {
+        "type": "number",
+        "default": 0.35,
+        "min": 0.1,
+        "max": 0.9,
+        "label": "各层共同可见通道宽占画宽"
+      },
+      "offset": {
+        "type": "number",
+        "default": 0.08,
+        "min": 0.01,
+        "max": 0.3,
+        "label": "相邻开口错位占画宽"
+      }
+    },
+    "template": "由近到远用{carriers}形成{layers}层前景，每层开口横向错开约{offset}画宽；共同视线通道至少保留{opening}画宽，主体被遮挡比例不超过{max_occlusion}，{protected}保持完整可见。",
+    "checks": [
+      "共同开口须连通到主体，不只是每一层单独有洞。",
+      "前景边线避开面部和关键关节，实际像素遮挡留待成图复核。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-crystalline-balance",
+    "name": "晶体式平衡｜满幅均布",
+    "category": "31",
+    "target": "density_balance",
+    "params": {
+      "elements": {
+        "type": "string",
+        "default": "已声明的重复视觉单元",
+        "label": "视觉单元"
+      },
+      "zones": {
+        "type": "integer",
+        "default": 9,
+        "min": 4,
+        "max": 25,
+        "label": "验看区域数"
+      },
+      "min_weight": {
+        "type": "number",
+        "default": 0.8,
+        "min": 0.1,
+        "max": 2,
+        "label": "区域视觉重量下限（相对均值）"
+      },
+      "max_weight": {
+        "type": "number",
+        "default": 1.2,
+        "min": 0.1,
+        "max": 3,
+        "label": "区域视觉重量上限（相对均值）"
+      },
+      "coverage": {
+        "type": "number",
+        "default": 0.8,
+        "min": 0.4,
+        "max": 0.98,
+        "label": "满幅覆盖面积目标"
+      },
+      "edge": {
+        "type": "enum",
+        "default": "连续出边",
+        "choices": [
+          "连续出边",
+          "边缘完整收束"
+        ],
+        "label": "画边处理"
+      }
+    },
+    "template": "以{elements}构成晶体式满幅均布，覆盖面积目标{coverage}；用{zones}个区域验看分布，每区视觉重量相对整体区域均值控制在{min_weight}到{max_weight}，{edge}。这是创作权重而非已测显著图，不设置唯一压倒性中心。",
+    "checks": [
+      "满幅不等于机械网格，区域中允许自然形状变化。",
+      "缩小查看是否存在意外黑洞或大块空洞。"
+    ],
+    "constraints": [
+      {
+        "left": "min_weight",
+        "op": "lt",
+        "right": "max_weight",
+        "message": "视觉重量下限须小于上限。"
+      }
+    ]
+  },
+  {
+    "id": "ds-spatial-figure-ground-reversal",
+    "name": "图底互换｜共边双读",
+    "category": "31",
+    "target": "composition",
+    "params": {
+      "figure": {
+        "type": "string",
+        "default": "已声明主体的外轮廓",
+        "label": "第一读图形"
+      },
+      "ground": {
+        "type": "string",
+        "default": "该轮廓之间的负形",
+        "label": "第二读图形"
+      },
+      "shared_pct": {
+        "type": "number",
+        "default": 65,
+        "min": 25,
+        "max": 100,
+        "label": "共享可读边界比例",
+        "unit": "%"
+      },
+      "contrast": {
+        "type": "number",
+        "default": 0.7,
+        "min": 0.1,
+        "max": 1,
+        "label": "两侧相对明度差目标"
+      },
+      "first_read": {
+        "type": "enum",
+        "default": "先图后底",
+        "choices": [
+          "先图后底",
+          "先底后图",
+          "两读近似等权"
+        ],
+        "label": "观看先后"
+      }
+    },
+    "template": "使{figure}与{ground}共用约{shared_pct}%可读边界，以相对明度差{contrast}分离，按{first_read}组织：同一条边分别成为正形和负形轮廓，第二读来自空隙而不是额外增加一个人物。",
+    "checks": [
+      "两种读法都能独立辨认，不额外添加轮廓线把负形封死。",
+      "单图中的知觉双读不是两格拼图，也不自动增加主体人数。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-gestalt-closure",
+    "name": "闭合补全｜断边成形",
+    "category": "31",
+    "target": "composition",
+    "params": {
+      "shape": {
+        "type": "string",
+        "default": "已有物体的闭合外轮廓",
+        "label": "被补全形状"
+      },
+      "visible_pct": {
+        "type": "number",
+        "default": 70,
+        "min": 30,
+        "max": 95,
+        "label": "保留轮廓比例",
+        "unit": "%"
+      },
+      "gap_count": {
+        "type": "integer",
+        "default": 3,
+        "min": 1,
+        "max": 8,
+        "label": "断口数"
+      },
+      "max_gap_deg": {
+        "type": "number",
+        "default": 35,
+        "min": 5,
+        "max": 120,
+        "label": "最大单断口对应转角",
+        "unit": "度"
+      },
+      "protect": {
+        "type": "string",
+        "default": "能辨认整体形状的关键转折",
+        "label": "保留辨识点"
+      }
+    },
+    "template": "对{shape}保留约{visible_pct}%轮廓，分布{gap_count}处断口，单处对应转角不超过{max_gap_deg}°，保留{protect}；靠相邻边的连续走向让观看者补全形状，不画实体封口。",
+    "checks": [
+      "缺口仍有清楚的曲率和端点方向可接续。",
+      "补全是知觉意图，不代表遮住的部件真实不存在。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-common-region",
+    "name": "共同区域｜边界聚组",
+    "category": "31",
+    "target": "composition",
+    "params": {
+      "members": {
+        "type": "string",
+        "default": "已声明的一组物件",
+        "label": "组内成员"
+      },
+      "boundary": {
+        "type": "string",
+        "default": "已声明的包围边界或光区",
+        "label": "共同区域边界"
+      },
+      "padding": {
+        "type": "number",
+        "default": 0.04,
+        "min": 0.005,
+        "max": 0.2,
+        "label": "边界至成员留量占画短边"
+      },
+      "outside_gap": {
+        "type": "number",
+        "default": 0.12,
+        "min": 0.01,
+        "max": 0.5,
+        "label": "组外分离距离占画短边"
+      },
+      "boundary_strength": {
+        "type": "enum",
+        "default": "弱边界",
+        "choices": [
+          "弱边界",
+          "中等边界",
+          "强边界"
+        ],
+        "label": "界限强度"
+      }
+    },
+    "template": "把{members}归入{boundary}，成员至区域边界至少留{padding}画短边，与外部元素相隔{outside_gap}画短边，以{boundary_strength}表达归属；共同区域负责分组，不更改物件本体或归属。",
+    "checks": [
+      "区域边界确实包住指定成员，没有把相邻主体误并组。",
+      "同一区域内可以疏密不同，不等同于按距离接近分组。"
+    ],
+    "constraints": [
+      {
+        "left": "padding",
+        "op": "lt",
+        "right": "outside_gap",
+        "message": "组外间隔须大于组内边界留量。"
+      }
+    ]
+  },
+  {
+    "id": "ds-spatial-common-direction",
+    "name": "共同方向｜静帧趋向聚组",
+    "category": "31",
+    "target": "composition",
+    "params": {
+      "members": {
+        "type": "string",
+        "default": "已声明的有方向性的元素",
+        "label": "同向成员"
+      },
+      "direction_deg": {
+        "type": "number",
+        "default": 30,
+        "min": -180,
+        "max": 180,
+        "label": "主趋向相对画面右向",
+        "unit": "度"
+      },
+      "tolerance_deg": {
+        "type": "number",
+        "default": 12,
+        "min": 0,
+        "max": 45,
+        "label": "成员趋向偏差上限",
+        "unit": "度"
+      },
+      "cue": {
+        "type": "enum",
+        "default": "轮廓倾向",
+        "choices": [
+          "轮廓倾向",
+          "姿态指向",
+          "细短静态拖痕"
+        ],
+        "label": "单帧可见线索"
+      }
+    },
+    "template": "用{members}的{cue}表现共同方向，相对画面右向约{direction_deg}°，每个成员偏差不超过{tolerance_deg}°；在同一静帧中形成趋向聚组，主体身份与光向保持独立。",
+    "checks": [
+      "从一帧可见的方向线索判断分组，不声称从静图测到真实共同运动。",
+      "同向不要求形状和颜色完全相同。"
+    ],
+    "constraints": []
+  },
+  {
+    "id": "ds-spatial-isolation",
+    "name": "孤立突出｜群中离席",
+    "category": "31",
+    "target": "density_balance",
+    "params": {
+      "focal": {
+        "type": "string",
+        "default": "已声明的主要物件",
+        "label": "孤立焦点"
+      },
+      "group": {
+        "type": "string",
+        "default": "其余已声明物件",
+        "label": "伴随群"
+      },
+      "group_gap": {
+        "type": "number",
+        "default": 0.03,
+        "min": 0.005,
+        "max": 0.2,
+        "label": "群内平均间距占画短边"
+      },
+      "focal_gap": {
+        "type": "number",
+        "default": 0.16,
+        "min": 0.02,
+        "max": 0.5,
+        "label": "焦点至群边缘间距占画短边"
+      },
+      "contrast": {
+        "type": "enum",
+        "default": "只靠距离",
+        "choices": [
+          "只靠距离",
+          "距离加明度",
+          "距离加方向"
+        ],
+        "label": "强调方式"
+      }
+    },
+    "template": "以{group}为群，群内平均间距约{group_gap}画短边；{focal}距群边缘至少{focal_gap}画短边，采用{contrast}孤立突出。孤立通过空间关系实现，不擅自增加新道具或角色。",
+    "checks": [
+      "焦点的独立空间明显大于群内间隙。",
+      "孤立焦点仍应与叙事有关，而非无来源装饰。"
+    ],
+    "constraints": [
+      {
+        "left": "group_gap",
+        "op": "lt",
+        "right": "focal_gap",
+        "message": "焦点至群的间距须大于群内间距。"
+      }
+    ]
+  },
+  {
+    "id": "ds-spatial-value-masses",
+    "name": "明暗大形｜黑白灰块规划",
+    "category": "31",
+    "target": "palette",
+    "params": {
+      "dark_pct": {
+        "type": "number",
+        "default": 50,
+        "min": 1,
+        "max": 98,
+        "label": "暗部面积",
+        "unit": "%"
+      },
+      "mid_pct": {
+        "type": "number",
+        "default": 35,
+        "min": 1,
+        "max": 98,
+        "label": "灰部面积",
+        "unit": "%"
+      },
+      "light_pct": {
+        "type": "number",
+        "default": 15,
+        "min": 1,
+        "max": 98,
+        "label": "亮部面积",
+        "unit": "%"
+      },
+      "dark_ceiling": {
+        "type": "number",
+        "default": 30,
+        "min": 1,
+        "max": 98,
+        "label": "暗灰分界（相对明度）"
+      },
+      "light_floor": {
+        "type": "number",
+        "default": 70,
+        "min": 2,
+        "max": 99,
+        "label": "灰亮分界（相对明度）"
+      },
+      "focal": {
+        "type": "string",
+        "default": "已声明主体的受光面",
+        "label": "亮部焦点"
+      },
+      "dark_carrier": {
+        "type": "string",
+        "default": "已有背景大形",
+        "label": "暗部承载"
+      },
+      "light_islands": {
+        "type": "integer",
+        "default": 2,
+        "min": 1,
+        "max": 8,
+        "label": "允许的主要亮块数"
+      }
+    },
+    "template": "先规划三档明暗大形：暗{dark_pct}%、灰{mid_pct}%、亮{light_pct}%，相对明度0–100在{dark_ceiling}与{light_floor}处分档；暗块归于{dark_carrier}，亮块控制为{light_islands}块并以{focal}为主。保留已有色相，缩小或灰度验看结构；比例为创作目标。",
+    "checks": [
+      "亮块不可散碎成满图平均高光。",
+      "这是明度骨架，不强制把彩图改成黑白，也不是灯光功率比或已测像素占比。"
+    ],
+    "constraints": [
+      {
+        "left": "dark_ceiling",
+        "op": "lt",
+        "right": "light_floor",
+        "message": "暗灰分界必须低于灰亮分界。"
+      }
+    ]
+  }
+]

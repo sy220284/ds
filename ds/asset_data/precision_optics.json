@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "catalog_version": "precision-optics-v1",
+  "assets": [
+    {
+      "id": "precision-angle-vertical-up",
+      "name": "垂直向上机位",
+      "target": "camera.angle",
+      "value": "垂直仰拍",
+      "description": "相机在所选平面下方，光轴垂直朝上；不同于低机位斜仰。这里只写取景意图，不写偏航、俯仰或横滚数值；若已有俯仰角，必须与此意图相容。",
+      "tags": [
+        "镜头成像精细化",
+        "机位角度",
+        "垂直仰拍"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:angle-vertical-up"
+      }
+    },
+    {
+      "id": "precision-angle-workplane-grazing",
+      "name": "沿工作面掠视",
+      "target": "camera.angle",
+      "value": "镜头靠近已有工作面的侧边，沿工作面斜向看入，视轴接近平行于工作面；能区分贴面边缘和离开表面的间隙。",
+      "description": "用于薄片、器物底部或手稿纸缘的相对高度；是机位与既有工作面的关系，不自动数值化为偏航、俯仰或横滚。",
+      "tags": [
+        "镜头成像精细化",
+        "机位角度",
+        "掠面视点"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:angle-workplane-grazing"
+      }
+    },
+    {
+      "id": "precision-frame-ground-contact",
+      "name": "脚与地面接触特写",
+      "target": "framing",
+      "value": {
+        "shot": "接地局部特写",
+        "description": "以脚底和地面接触处为主体，保留鞋底或脚缘与承托面的相邻边线，以及一小段可辨识的地面；不要求全身入画。",
+        "visible": [
+          "foot-ground-contact"
+        ]
+      },
+      "description": "专取接地证据，不等于膝下动作、环境全身或手部工序景别；不能与明写排除接触点的要求同时使用。",
+      "tags": [
+        "镜头成像精细化",
+        "景别",
+        "接地"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:frame-ground-contact"
+      },
+      "requirements": {
+        "min_actors": 1
+      }
+    },
+    {
+      "id": "precision-frame-collar-construction",
+      "name": "领口接肩的服装结构局部",
+      "target": "framing",
+      "value": {
+        "shot": "领肩局部近景",
+        "description": "围绕已有衣领与肩部接缝取景，保留领缘转弯和接肩线的走向；脸部若入画仅作空间参照，不自行增加领饰。"
+      },
+      "description": "用于展示领口形制与肩线连接，不是拍清五官的胸上肖像，也不要求展示完整衣长。",
+      "tags": [
+        "镜头成像精细化",
+        "景别",
+        "服装结构"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:frame-collar-construction"
+      }
+    },
+    {
+      "id": "precision-focus-mirror-virtual-image",
+      "name": "焦点落在镜中虚像",
+      "target": "focus",
+      "value": "焦点落在已入画镜面里所呈现的主体虚像，不落在镜框或镜面附着污迹；保留虚像的主要轮廓。",
+      "description": "需要明确保留 mirror。选择虚像的清晰度，不把虚像对焦距离当作相机到镜面的距离，不顺带换机位或镜头。",
+      "tags": [
+        "镜头成像精细化",
+        "焦点",
+        "镜面反射"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:focus-mirror-virtual-image"
+      },
+      "requirements": {
+        "visible": [
+          "mirror"
+        ]
+      }
+    },
+    {
+      "id": "precision-focus-through-clear-glass",
+      "name": "透过透明玻璃对焦实物",
+      "target": "focus",
+      "value": "清晰度优先给透明玻璃后已存在的实物；玻璃边线和表面反射可读但不抢主焦，不把实物误写成玻璃里的倒影。",
+      "description": "需要明确保留 glass-pane，即已声明的透明玻璃。选择玻璃后实物与表面之间的清晰度优先级，不规定物距、光圈或景深。",
+      "tags": [
+        "镜头成像精细化",
+        "焦点",
+        "透射"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:focus-through-clear-glass"
+      },
+      "requirements": {
+        "visible": [
+          "glass-pane"
+        ]
+      }
+    },
+    {
+      "id": "precision-lens-actual-35mm",
+      "name": "实际焦距 35 mm",
+      "target": "camera.lens_mm",
+      "value": 35,
+      "description": "写实际物理焦距，不是 35 mm 等效焦距，不改有效感光区、拍摄距离、焦平面或景别。",
+      "tags": [
+        "镜头成像精细化",
+        "实际焦距",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:lens-actual-35mm"
+      }
+    },
+    {
+      "id": "precision-lens-actual-85mm",
+      "name": "实际焦距 85 mm",
+      "target": "camera.lens_mm",
+      "value": 85,
+      "description": "写实际物理焦距；只有有效感光区另行给出后才能估算视场与等效焦距，不隐含背景压缩和拍摄距离。",
+      "tags": [
+        "镜头成像精细化",
+        "实际焦距",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:lens-actual-85mm"
+      }
+    },
+    {
+      "id": "precision-aperture-f28",
+      "name": "独立光圈 f/2.8",
+      "target": "camera.aperture",
+      "value": 2.8,
+      "description": "只设置 F 数。景深还取决于实际焦距、对焦距离和弥散圈等；不承诺眼睛锐利或背景一定虚化。",
+      "tags": [
+        "镜头成像精细化",
+        "光圈",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:aperture-f28"
+      }
+    },
+    {
+      "id": "precision-aperture-f8",
+      "name": "独立光圈 f/8",
+      "target": "camera.aperture",
+      "value": 8,
+      "description": "只设置 F 数，不自动开启深景深或焦点堆栈，不更改曝光参数。",
+      "tags": [
+        "镜头成像精细化",
+        "光圈",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:aperture-f8"
+      }
+    },
+    {
+      "id": "precision-sensor-active-36x24",
+      "name": "有效感光区 36×24 mm",
+      "target": "camera.sensor",
+      "value": {
+        "width_mm": 36,
+        "height_mm": 24
+      },
+      "description": "独立选择有效感光区宽高的示例。只在所用有效成像区确实匹配时选择；输出画幅、裁切和镜头焦距另填。",
+      "tags": [
+        "镜头成像精细化",
+        "有效感光区",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:sensor-active-36x24"
+      }
+    },
+    {
+      "id": "precision-sensor-active-173x130",
+      "name": "有效感光区 17.3×13.0 mm",
+      "target": "camera.sensor",
+      "value": {
+        "width_mm": 17.3,
+        "height_mm": 13.0
+      },
+      "description": "独立选择另一有效感光区宽高的示例；不推断设备型号，也不由成片画幅反推裁切。",
+      "tags": [
+        "镜头成像精细化",
+        "有效感光区",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:sensor-active-173x130"
+      }
+    },
+    {
+      "id": "precision-focus-plane-070m",
+      "name": "实际对焦平面距离 0.70 m",
+      "target": "camera.focus_distance_m",
+      "value": 0.7,
+      "description": "只写理想薄透镜主平面至目标对焦平面的距离，须与原场景设定相符；不是主体与相机距离的视觉指令。",
+      "tags": [
+        "镜头成像精细化",
+        "对焦距离",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:focus-plane-070m"
+      }
+    },
+    {
+      "id": "precision-focus-plane-3m",
+      "name": "实际对焦平面距离 3 m",
+      "target": "camera.focus_distance_m",
+      "value": 3,
+      "description": "只写理想薄透镜主平面至目标对焦平面的距离。主体可以不在该平面；不会改变机位、拍摄距离或景别。",
+      "tags": [
+        "镜头成像精细化",
+        "对焦距离",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:focus-plane-3m"
+      }
+    },
+    {
+      "id": "precision-coc-0020mm",
+      "name": "弥散圈清晰度阈值 0.020 mm",
+      "target": "camera.circle_of_confusion_mm",
+      "value": 0.02,
+      "description": "这是作者主动选定的几何清晰度判据，不是实际像素尺寸或相机常量。不补其他光学参数，输入不全仍不估景深。",
+      "tags": [
+        "镜头成像精细化",
+        "弥散圈",
+        "相机参数"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:coc-0020mm"
+      }
+    },
+    {
+      "id": "precision-motion-shutter-crisp-reference",
+      "name": "短曝光观感：关键动作边缘清楚",
+      "target": "motion",
+      "value": "若已声明有运动，保留关键动作那一瞬的边缘，弱化非主动作的小范围余势；采用短曝光的清楚边缘作为参考观感。",
+      "description": "可把约 1/500 秒视为某些动作的参考，而非保清保证。此资产只写动感表现，不自动改快门、曝光、光圈或 ISO；数值快门在 production.capture 单独填写。",
+      "tags": [
+        "镜头成像精细化",
+        "参考快门",
+        "动感"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:motion-shutter-crisp-reference"
+      }
+    },
+    {
+      "id": "precision-motion-shutter-fine-trace-reference",
+      "name": "轻尾迹观感：活动边缘留一点余势",
+      "target": "motion",
+      "value": "仅在原有动感意图允许拖影时，在活动边缘沿原运动方向留下短尾迹；主结构与静止参照仍清楚，不制造整体相机摇晃。",
+      "description": "可把约 1/60 秒视为部分运动场景的参考；尾迹受速度、摄影方向和场面距离影响。此资产不自动改快门、曝光、光圈或 ISO；数值快门在 production.capture 单独填写。",
+      "tags": [
+        "镜头成像精细化",
+        "参考快门",
+        "动感"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:motion-shutter-fine-trace-reference"
+      }
+    },
+    {
+      "id": "precision-post-optical-lateral-color-fringe",
+      "name": "仅收边缘异常彩边",
+      "target": "post",
+      "value": "只收敛外周高反差轮廓两侧不属于物体本色的紫绿细边；保留真实物体轮廓、原有物体颜色和有意的色散。",
+      "description": "处理近似镜头横向色差的成像表现，区别于整图校色或压高光。只写期望观感，不认定真实镜头病因。",
+      "tags": [
+        "镜头成像精细化",
+        "成像",
+        "异常彩边"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:post-optical-lateral-color-fringe"
+      }
+    },
+    {
+      "id": "precision-post-optical-stray-ghost-control",
+      "name": "抑制非叙事镜头鬼影",
+      "target": "post",
+      "value": "高亮源附近若有重复的无关二次亮斑，只让这些亮斑退到不遮挡主轮廓的程度；保留原本的光源、真实镜面反射和特意安排的炫光。",
+      "description": "只处理无关重复亮斑的可见影响，不等于删除反射、去掉所有高光或默认取消刻意炫光。不对真实镜头内部反射作检测。",
+      "tags": [
+        "镜头成像精细化",
+        "成像",
+        "镜头鬼影"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "precision-optics:post-optical-stray-ghost-control"
+      }
+    }
+  ],
+  "presets": []
+}

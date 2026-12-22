@@ -1,0 +1,711 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "bms-pose-stand-square",
+      "name": "站立·躯干自然拉长",
+      "target": "subjects.{subject}.pose",
+      "value": "站立，头顶到躯干保持自然竖直，胸廓不刻意抬高，膝关节松而不锁死。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "站姿"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-stand-front-split",
+      "name": "前后错步站立",
+      "target": "subjects.{subject}.pose",
+      "value": "两脚沿同一行进方向前后错开，前膝微屈，后腿留有活动余量；身体停在原地而未迈出下一步。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "站姿",
+        "步态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-seat-planted-feet",
+      "name": "椅上坐稳·双脚着地",
+      "target": "subjects.{subject}.pose",
+      "value": "坐骨稳稳落在{seat_label}的座面前半段，双脚踩地，膝盖顺着脚尖方向，腰背保留自然弧度。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "坐姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "绑定真实座面；动作关系须已给出座面的双侧承重，不把凳子或地面凭空加入画面。",
+      "bindings": {
+        "seat": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{seat}",
+          "production.blocking.actors.{subject}.support.weight": "both"
+        }
+      }
+    },
+    {
+      "id": "bms-pose-floor-cross-legged",
+      "name": "地面盘坐·膝高错落",
+      "target": "subjects.{subject}.pose",
+      "value": "坐在地面，两小腿在身前松松交叠，一侧膝盖略高，坐骨均留在地面，上身自然立起。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "坐姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-side-seat-one-palm",
+      "name": "侧坐·一掌撑地",
+      "target": "subjects.{subject}.pose",
+      "value": "两腿向同一侧收拢，靠近的一只手掌撑地，主要重量仍落在地面的坐骨上，支撑侧肩不耸起。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "坐姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-deep-squat-heels",
+      "name": "全掌贴地深蹲",
+      "target": "subjects.{subject}.pose",
+      "value": "两膝沿脚尖方向弯曲，两侧脚跟着地，臀部降低到膝线附近；上身略向前保持平衡。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "蹲姿",
+        "重心",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-single-knee",
+      "name": "单膝着地·另一脚踩稳",
+      "target": "subjects.{subject}.pose",
+      "value": "一侧膝盖和小腿接地，另一脚踩在身前，该侧膝盖抬起；骨盆留在前脚与着地膝盖之间。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "跪姿",
+        "重心",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-both-knees-heel-seat",
+      "name": "双膝着地·向后坐在脚跟",
+      "target": "subjects.{subject}.pose",
+      "value": "双膝平行接地，小腿同时贴地，臀部向后落在脚跟上，腹部与大腿之间留有自然空隙。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "跪姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-supine-bent-knees",
+      "name": "仰卧屈膝·足底着面",
+      "target": "subjects.{subject}.pose",
+      "value": "后脑、两肩和背部沿同一平面着实，两膝弯起，两脚脚掌落在同一支撑面，双肩不抬离。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "卧姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-side-lie-stacked",
+      "name": "侧卧·肩髋上下对应",
+      "target": "subjects.{subject}.pose",
+      "value": "近地侧的肩外缘和髋外缘贴住支撑面；两膝微弯并前后错开，远侧肩自然叠在近侧肩上方。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "卧姿",
+        "重心",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-pose-prone-forearm",
+      "name": "俯卧·前臂抬高上身",
+      "target": "subjects.{subject}.pose",
+      "value": "腹部和髋部贴在支撑面，两前臂压住身前平面托起上半身，肘位在肩附近；不把腰部拱成硬折。",
+      "tags": [
+        "单人肢体",
+        "pose",
+        "卧姿",
+        "支撑",
+        "bms-grounded-low-pose"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-action-heel-entry",
+      "name": "行走·前脚跟刚碰地",
+      "target": "subjects.{subject}.action",
+      "value": "前脚跟刚触地，脚尖仍抬起；后脚前掌还没离地，身体重量开始朝前脚过渡。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "行走",
+        "落脚",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-action-pivot-on-ball",
+      "name": "转身·以前脚掌作轴",
+      "target": "subjects.{subject}.action",
+      "value": "一只脚的前掌压住地面、脚跟抬起，另一脚沿小弧线移向新方向；骨盆已带动躯干一起转动。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "转身",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-action-brake-forward",
+      "name": "停步·沿原方向减速",
+      "target": "subjects.{subject}.action",
+      "value": "身前落脚压实，前膝微弯吸收余势；后脚留在脚后还没并拢，身形仍朝原行进方向。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "停顿",
+        "行走",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-action-rise-from-squat",
+      "name": "深蹲起身·臀部刚升高",
+      "target": "subjects.{subject}.action",
+      "value": "双脚踩住同一平面，臀部离开蹲姿低点，双膝开始伸展，胸廓仍略向前，不画成已经站直。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "蹲姿",
+        "恢复",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-action-push-up-side-lie",
+      "name": "由侧卧撑起·上身刚离面",
+      "target": "subjects.{subject}.action",
+      "value": "由侧卧向上撑起，一侧前臂先承住重量，近地侧肩已经离开支撑面，近地侧髋仍贴住原处。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "卧姿",
+        "恢复",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-action-recover-one-knee",
+      "name": "从单膝跪姿恢复·后膝刚离地",
+      "target": "subjects.{subject}.action",
+      "value": "重量落到身前踩实的脚掌，后侧膝盖刚离地，后脚趾仍抵面；上身未回到直立。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "跪姿",
+        "恢复",
+        "动作阶段"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-action-page-turn-first-contact",
+      "name": "翻纸·右手刚捻住页角",
+      "target": "subjects.{subject}.action",
+      "value": "右手拇指与食指刚捻住{prop_label}的一个页角，页边只离开原平面一小截，其余页面仍贴合。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "手部",
+        "日常动作",
+        "动作阶段",
+        "道具接触"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "绑定真实纸册或可翻页道具，登记右手接触与 contact 阶段，并保留右手和道具的可见锚点。",
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "contact",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}"
+        },
+        "visible": [
+          "{subject}.right_hand",
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "bms-action-reach-before-contact",
+      "name": "伸手未触·指尖留小缝",
+      "target": "subjects.{subject}.action",
+      "value": "右腕朝{prop_label}伸过去，拇指与食指已分出可握的间距，指尖和物面仍隔着一线空隙。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "手部",
+        "动作阶段",
+        "预备接触"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "此选值专写未登记主要手部接触的 reach 阶段；双手没有已登记的接触，要求保留右手和道具的可见锚点。",
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "reach",
+          "production.blocking.actors.{subject}.hands": {}
+        },
+        "visible": [
+          "{subject}.right_hand",
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "bms-action-hair-tuck",
+      "name": "拨发·发束刚越过耳缘",
+      "target": "subjects.{subject}.action",
+      "value": "食指与中指把原有的一小束鬓发带过同侧耳缘，指尖还没有离开发丝，手肘向身侧回收。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "手部",
+        "日常动作",
+        "微动作"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "只用于已有耳侧可拨发束；不改变发长、发型或表情。"
+    },
+    {
+      "id": "bms-action-sleeve-adjust",
+      "name": "理袖·折边刚翻出一指宽",
+      "target": "subjects.{subject}.action",
+      "value": "一手捏住另一侧现有的长袖边缘并轻翻一折，另一侧前臂原位微屈，翻折的布边只露出很窄的一圈。",
+      "tags": [
+        "单人肢体",
+        "action",
+        "手部",
+        "日常动作",
+        "微动作",
+        "害羞可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "适用于已指定的长袖衣服；害羞只是可以组合的表演方向，不会写入神态或笑容。"
+    },
+    {
+      "id": "bms-balance-midline",
+      "name": "重心·双脚中间",
+      "target": "subjects.{subject}.body_balance",
+      "value": "双脚共同承重，身体重心停在两脚之间，不偏向任一侧。",
+      "tags": [
+        "单人肢体",
+        "body_balance",
+        "重心",
+        "站姿"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-balance-rear-weight",
+      "name": "重心·后脚承担主要重量",
+      "target": "subjects.{subject}.body_balance",
+      "value": "体重主要落在身后踩实的脚，身前一脚只轻触地面，身体没有继续向前移。",
+      "tags": [
+        "单人肢体",
+        "body_balance",
+        "重心",
+        "站姿"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-balance-left-palm-support",
+      "name": "外部支撑·左掌分担少量重量",
+      "target": "subjects.{subject}.body_balance",
+      "value": "左掌压在{support_label}的稳固表面分担少量重量，重心略向左移，脚仍贴地。",
+      "tags": [
+        "单人肢体",
+        "body_balance",
+        "重心",
+        "支撑",
+        "道具接触"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "使用已登记为 support 的稳固支点，明确左掌接触、左侧承重和接触处可见。",
+      "bindings": {
+        "support": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{support}",
+          "production.blocking.actors.{subject}.support.weight": "left",
+          "production.blocking.actors.{subject}.hands.left": "object:{support}"
+        },
+        "visible": [
+          "{subject}.left_hand",
+          "{support}"
+        ]
+      }
+    },
+    {
+      "id": "bms-orientation-left-rib-turn",
+      "name": "肩胯分开·胸腔向左转",
+      "target": "subjects.{subject}.body_orientation",
+      "value": "胸廓向人物自身左侧小幅旋转，骨盆仍朝原方向，肩线随胸廓转动而不带走髋部。",
+      "tags": [
+        "单人肢体",
+        "body_orientation",
+        "朝向",
+        "肩胯",
+        "傲娇可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-orientation-fold-forward",
+      "name": "躯干略前倾·骨盆不转",
+      "target": "subjects.{subject}.body_orientation",
+      "value": "身体从髋部上方向前倾一点，上背保留浅弧，骨盆不向任何一侧旋转。",
+      "tags": [
+        "单人肢体",
+        "body_orientation",
+        "朝向",
+        "脊柱"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-orientation-one-shoulder-lower",
+      "name": "肩线不齐·骨盆保持水平",
+      "target": "subjects.{subject}.body_orientation",
+      "value": "人物自身右肩比左肩略低，骨盆保持水平，躯干没有跟着向同侧折过去。",
+      "tags": [
+        "单人肢体",
+        "body_orientation",
+        "朝向",
+        "肩线"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-head-tilt-right",
+      "name": "头稍向右偏·颈侧留空",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头向人物自身右侧轻偏，耳朵不贴住肩，颈侧留出空隙，下巴不随偏头抬高。",
+      "tags": [
+        "单人肢体",
+        "head_pose",
+        "头颈",
+        "撒娇可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-head-tuck-extend",
+      "name": "微收下巴·头顶仍向上",
+      "target": "subjects.{subject}.head_pose",
+      "value": "下巴轻收向颈前，头顶仍向上伸展，后颈保持舒展，头没有整个低垂。",
+      "tags": [
+        "单人肢体",
+        "head_pose",
+        "头颈",
+        "害羞可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-head-left-part-turn",
+      "name": "转头停在左侧斜角",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头从颈部朝人物自身左侧转，停在不到纯侧面的斜角，耳颈衔接不压紧。",
+      "tags": [
+        "单人肢体",
+        "head_pose",
+        "头颈",
+        "转身"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-hand-palm-open",
+      "name": "掌心轻翻·手指不并齐",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": "右手掌心向上翻开，食指和中指松松分开，其他指节自然微曲，肘部留在身侧。",
+      "tags": [
+        "单人肢体",
+        "hand_gesture",
+        "手势",
+        "手指",
+        "撒娇可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-hand-wrist-touch",
+      "name": "一手轻碰另一手腕",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": "右手指腹轻贴左手腕的外侧，两手之间留一点缝，左腕仍松，指尖没有箍紧。",
+      "tags": [
+        "单人肢体",
+        "hand_gesture",
+        "手势",
+        "手指",
+        "害羞可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-hand-small-stop",
+      "name": "掌心向外·小幅挡一下",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": "左掌抬到胸前较靠外侧的位置，四指略分，手腕平顺；手势保持小幅，不伸直手臂。",
+      "tags": [
+        "单人肢体",
+        "hand_gesture",
+        "手势",
+        "手指",
+        "傲娇可配"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      }
+    },
+    {
+      "id": "bms-footwork-front-toe-touch",
+      "name": "前脚尖点地·足跟悬起",
+      "target": "subjects.{subject}.footwork",
+      "value": "前侧脚尖轻点地，足跟抬起；另一脚完整着地，两腿不交叉。",
+      "tags": [
+        "单人肢体",
+        "footwork",
+        "脚步",
+        "足部",
+        "重心"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-footwork-side-glide",
+      "name": "侧滑一步·脚内缘贴住地",
+      "target": "subjects.{subject}.footwork",
+      "value": "外侧一脚横向滑出，脚内缘仍贴住地面；内侧脚不跨过另一只脚的行进线。",
+      "tags": [
+        "单人肢体",
+        "footwork",
+        "脚步",
+        "步态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    },
+    {
+      "id": "bms-footwork-step-up-support",
+      "name": "上阶·前脚踩住上一级",
+      "target": "subjects.{subject}.footwork",
+      "value": "前脚踩实{step_label}的上表面，后脚只抬起脚跟，脚趾仍留在较低支撑面。",
+      "tags": [
+        "单人肢体",
+        "footwork",
+        "脚步",
+        "步态",
+        "支撑"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-body-motion-solo-v1"
+      },
+      "description": "将已有上一级台阶绑定为支撑物，并将该主体登记为 step 阶段；不猜具体高度或台阶数量。",
+      "bindings": {
+        "step": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "step"
+        }
+      },
+      "conflicts": {
+        "tags": [
+          "bms-grounded-low-pose"
+        ]
+      }
+    }
+  ]
+}

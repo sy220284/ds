@@ -1,0 +1,1210 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "precision-light-window-bounce",
+      "name": "窗面主光与低位回光",
+      "target": "light",
+      "value": {
+        "description": "窗侧提供宽的受光面，对侧由低位浅色反射面恢复少量暗部纹理；面部仍有可辨的转折。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "label": "窗面扩散",
+            "target": {
+              "kind": "subject",
+              "id": "{subject}"
+            },
+            "modifier": "window",
+            "quality": "diffuse",
+            "relative_ev": 0,
+            "azimuth_deg": -38,
+            "elevation_deg": 23
+          },
+          {
+            "id": "fill",
+            "role": "fill",
+            "label": "低位反射",
+            "target": {
+              "kind": "subject",
+              "id": "{subject}"
+            },
+            "modifier": "bounce",
+            "quality": "soft",
+            "relative_ev": -2,
+            "azimuth_deg": 29,
+            "elevation_deg": -12
+          }
+        ],
+        "ambient": {
+          "description": "保留原空间微弱暗场反射，不另造轮廓线。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-light-hard-with-negative-fill",
+      "name": "限光硬光与吸光暗侧",
+      "target": "light",
+      "value": {
+        "description": "窄主光把亮侧切成清楚的大形；暗侧用吸光面减少附近反射，亮边只出现在有来光的表面。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "label": "斜侧限光",
+            "target": {
+              "kind": "subject",
+              "id": "{subject}"
+            },
+            "modifier": "grid",
+            "quality": "hard",
+            "falloff": "localized",
+            "relative_ev": 0,
+            "azimuth_deg": 58,
+            "elevation_deg": 21
+          }
+        ],
+        "ambient": {
+          "description": "暗部保留必要层次，吸光侧不额外加入补光。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-light-rear-split",
+      "name": "后侧轮廓与正面弱反射",
+      "target": "light",
+      "value": {
+        "description": "后侧光只拉开近边轮廓和背景，正面由偏低的回光维持可辨形体；暗面不过亮。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "label": "后侧扩散轮廓",
+            "target": {
+              "kind": "subject",
+              "id": "{subject}"
+            },
+            "modifier": "diffusion",
+            "quality": "defined",
+            "relative_ev": 0,
+            "azimuth_deg": -135,
+            "elevation_deg": 26
+          },
+          {
+            "id": "face-bounce",
+            "role": "fill",
+            "label": "前侧弱反射",
+            "target": {
+              "kind": "subject",
+              "id": "{subject}"
+            },
+            "modifier": "bounce",
+            "quality": "soft",
+            "relative_ev": -2.3,
+            "azimuth_deg": 20,
+            "elevation_deg": -7
+          }
+        ],
+        "ambient": {
+          "description": "背景处于与人物不同的明度层，不需要每一边都出现轮廓线。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "subject": "subject"
+      },
+      "requirements": {
+        "min_actors": 1
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-light-raking-relief",
+      "name": "掠射照亮浅浮雕与织纹",
+      "target": "light",
+      "value": {
+        "description": "主光低位擦过{prop_label}表面，纹理高低只用细小明暗差表达；保留完整物件轮廓。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "label": "表面掠射",
+            "target": {
+              "kind": "prop",
+              "label": "{prop_label}"
+            },
+            "modifier": "grid",
+            "quality": "defined",
+            "relative_ev": 0,
+            "azimuth_deg": -75,
+            "elevation_deg": 9
+          },
+          {
+            "id": "shadow-bounce",
+            "role": "fill",
+            "label": "对侧弱回光",
+            "target": {
+              "kind": "prop",
+              "label": "{prop_label}"
+            },
+            "modifier": "bounce",
+            "quality": "soft",
+            "relative_ev": -2.4,
+            "azimuth_deg": 33,
+            "elevation_deg": 12
+          }
+        ],
+        "ambient": {
+          "description": "环境光弱而均匀，不抹掉凸棱旁的细投影。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-light-transmitted-edge",
+      "name": "半透明物的透射亮缘",
+      "target": "light",
+      "value": {
+        "description": "若{prop_label}的已选材质透光，后侧扩散光只在薄处形成通透亮层；较厚区和正面反射之间仍有区别。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "key",
+            "label": "后方透射光",
+            "target": {
+              "kind": "prop",
+              "label": "{prop_label}"
+            },
+            "modifier": "diffusion",
+            "quality": "diffuse",
+            "relative_ev": 0,
+            "azimuth_deg": 158,
+            "elevation_deg": 18
+          },
+          {
+            "id": "front-reflection",
+            "role": "fill",
+            "label": "正面弱反射",
+            "target": {
+              "kind": "prop",
+              "label": "{prop_label}"
+            },
+            "modifier": "bounce",
+            "quality": "soft",
+            "relative_ev": -1.7,
+            "azimuth_deg": -32,
+            "elevation_deg": 24
+          }
+        ],
+        "ambient": {
+          "description": "环境低亮，保留原来的透明程度，不把不透光的材料改透明。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-light-practical-pool",
+      "name": "暖实景灯局部暖池与冷环境",
+      "target": "light",
+      "value": {
+        "description": "暖亮区限在{prop_label}附近，环境仍由偏冷的漫光交代，交界随空间距离退去。",
+        "lights": [
+          {
+            "id": "key",
+            "role": "practical",
+            "label": "绑定道具附近的暖灯",
+            "target": {
+              "kind": "prop",
+              "label": "{prop_label}"
+            },
+            "modifier": "lampshade",
+            "quality": "soft",
+            "falloff": "localized",
+            "relative_ev": 0,
+            "kelvin": 3000
+          },
+          {
+            "id": "ambient-return",
+            "role": "background",
+            "label": "后侧冷环境层",
+            "target": {
+              "kind": "background"
+            },
+            "modifier": "diffusion",
+            "quality": "diffuse",
+            "relative_ev": -1.8,
+            "kelvin": 6500,
+            "azimuth_deg": -115,
+            "elevation_deg": 42
+          }
+        ],
+        "ambient": {
+          "description": "冷暖各有照射范围，不用整体色温代替区域光向。"
+        },
+        "reference_light": "key"
+      },
+      "tags": [
+        "light",
+        "精细画面",
+        "布光分工"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "这是明确选用的一整套结构化布光参考。方位以目标面向相机的一侧为正前，档位只写相对亮暗。"
+    },
+    {
+      "id": "precision-palette-unequal-area",
+      "name": "主辅点色 70/25/5 面积分工",
+      "target": "palette",
+      "value": {
+        "description": "沿用已选主色、辅色和点色，以约七成连续主色、约四分之一辅色、少量点色组织可见面积；这是构图意图，不是像素配额。"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+    },
+    {
+      "id": "precision-palette-luma-separation",
+      "name": "近似色相靠明度而非换色分离",
+      "target": "palette",
+      "value": {
+        "description": "保留既定色相，在关键轮廓交界处拉开亮暗；前后两块相近颜色不在接边处同时达到相同亮度。"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+    },
+    {
+      "id": "precision-palette-warm-cool-zones",
+      "name": "冷暖分区与中性过渡",
+      "target": "palette",
+      "value": {
+        "description": "将既定偏冷和偏暖的色分别集中在相邻区域，在主要边界留一段中性色缓冲；不把整幅画蒙成单一滤色。"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+    },
+    {
+      "id": "precision-palette-bound-accent",
+      "name": "点色只落在已绑定道具",
+      "target": "palette",
+      "value": {
+        "description": "沿用色板中的点色，落到{prop_label}已有的一小处可见边缘或标记；其余对象维持原来的主辅色。"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      },
+      "description": "需要绑定真实存在且仍入画的点色载体，不新增道具或纹样。"
+    },
+    {
+      "id": "precision-palette-color-edge-buffer",
+      "name": "相邻高纯度色用色隙分开",
+      "target": "palette",
+      "value": {
+        "description": "两块高纯度色需要相邻时，用已有的低纯度窄带或留白隔开；接边保持清楚，不把整张图降低饱和度。"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+    },
+    {
+      "id": "precision-palette-graded-achromatic",
+      "name": "黑白灰阶中保留三层明度",
+      "target": "palette",
+      "value": {
+        "description": "大面分出亮、中、暗三层；把最亮的小区留给关键信息，暗处仍分得出材料和层次。",
+        "scope": "whole_frame",
+        "color_mode": "grayscale"
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+    },
+    {
+      "id": "precision-style-negative-film",
+      "name": "彩色负片：柔和高光与密实中间调",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "photography",
+        "description": "呈现彩色负片般的层次：高光接近顶端时慢慢收住，密实中间调保留物体本色，颗粒只在能看清细节的区域轻量存在。",
+        "color_mode": "full_color"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "摄影质感"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-style-small-print",
+      "name": "早期哑光照片：弱反光纸面",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "photography",
+        "description": "保留真实拍摄的物体形变与投影，照片表面为哑光冲印质感；浅色不过亮，深色不靠镜面反射。"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "摄影质感"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-style-dry-pencil",
+      "name": "干彩铅：方向性排线与纸粒",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "illustration",
+        "description": "彩铅细线依照形体转折排布，浅处透出纸粒，密线用于少数结构；有方向的边缘代替光滑数码渐层。"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "插画介质"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-style-opaque-gouache",
+      "name": "不透明水粉：覆盖色块与干边",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "illustration",
+        "description": "用哑光、不透明的水粉色块叠出前后层；实体边界有少量干笔触，浅色通过覆盖深色呈现。"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "插画介质"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-style-wet-watercolor",
+      "name": "透明水彩：湿边洇开与局部积色",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "illustration",
+        "description": "淡染处保留底纸透出的亮，湿边在相邻色区自然洇开，干后积色只集中于小段边缘；关键形体留少量清楚干边。"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "插画介质"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-style-matte-3d",
+      "name": "三维材质：微粗糙表面与接触阴影",
+      "target": "style",
+      "value": {
+        "scope": "whole_frame",
+        "render_medium": "3d",
+        "description": "在同一三维空间中区分哑光和微反光表面，接触处出现尺度一致的浅阴影；边缘高光随材料粗糙度变化。"
+      },
+      "tags": [
+        "style",
+        "精细画面",
+        "三维材质"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "这项只选制作媒介和可见表现，不指定人物、服装、构图或单反焦段。"
+    },
+    {
+      "id": "precision-post-highlight-rolloff",
+      "name": "高光肩部顺滑过渡",
+      "target": "post",
+      "value": {
+        "description": "压缩最接近白的一小段亮度过渡，让受光表面仍能看出边界；保持其余明暗结构及真正的反射点。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-post-shadow-chroma",
+      "name": "暗部中性色与色噪分离",
+      "target": "post",
+      "value": {
+        "description": "只收弱光中无关联的彩色斑点，暗部仍区分主体、背景和已有环境反射色；不把阴影整个漂成灰。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-post-microtexture-protect",
+      "name": "控锐化与保留真实微纹理",
+      "target": "post",
+      "value": {
+        "description": "以真实织纹和表面细节为锐度上限；只减少轮廓旁的反相亮边，不把画面统一磨平。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-post-luminance-grain",
+      "name": "细颗粒限于中间调",
+      "target": "post",
+      "value": {
+        "description": "仅在可见中间调保留低强度、尺度一致的细亮度颗粒；纯亮留白、标志性细线和局部平色面保持干净。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-post-neutral-reference",
+      "name": "只按既有中性锚点校色",
+      "target": "post",
+      "value": {
+        "description": "中性锚点若被无关色偏污染，仅局部回到既定中性色；被有意分配的冷暖区与物体本色保持区别。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-post-edge-hierarchy",
+      "name": "边缘清晰度按视觉主次分配",
+      "target": "post",
+      "value": {
+        "description": "保住叙事焦点的实际轮廓边，次要纹理稍退；不在边界无依据地叠加暗角、虚化或晕光。"
+      },
+      "tags": [
+        "post",
+        "精细画面",
+        "后期局部处理"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      },
+      "description": "只写后期观感约束，不改变画幅、光位、身份或文件输出分辨率。"
+    },
+    {
+      "id": "precision-palette-analogous-tide",
+      "name": "邻近色｜岩青与松雾",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "选相邻蓝绿性色相，靠明度而不是突变色相分隔边缘。",
+        "主色": {
+          "色名": "岩青",
+          "色值": "#3E6A74",
+          "建议可见占比": "约 58%",
+          "落点": "最大主体色面"
+        },
+        "辅色": {
+          "色名": "松针绿",
+          "色值": "#3A695C",
+          "建议可见占比": "约 29%",
+          "落点": "连贯的次要面"
+        },
+        "点色": {
+          "色名": "浅雾青",
+          "色值": "#A7CBD0",
+          "建议可见占比": "约 13%",
+          "落点": "小块明面"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "邻近色"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-opposed-coral-teal",
+      "name": "互补色｜珊瑚橙与深海青",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "两端冷暖形成明确对照，把互补色的高纯度限制在关键靠边的小区域。",
+        "主色": {
+          "色名": "深海青",
+          "色值": "#24656B",
+          "建议可见占比": "约 60%",
+          "落点": "主体的大块低亮区域"
+        },
+        "辅色": {
+          "色名": "珊瑚橙",
+          "色值": "#DE7655",
+          "建议可见占比": "约 25%",
+          "落点": "需要从主色分离的面"
+        },
+        "缓冲色": {
+          "色名": "贝灰",
+          "色值": "#E0D9CB",
+          "建议可见占比": "约 15%",
+          "落点": "两种对照色的过渡边"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "互补色"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-split-violet-citrus",
+      "name": "分裂互补｜蓝紫、嫩芥与南瓜褐",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "保留蓝紫主调，对侧选两个彼此分开的暖邻色；不把三块分成同等权重。",
+        "主色": {
+          "色名": "暮蓝紫",
+          "色值": "#5668A9",
+          "建议可见占比": "约 65%",
+          "落点": "连续基底"
+        },
+        "辅色": {
+          "色名": "嫩芥绿",
+          "色值": "#A6B94F",
+          "建议可见占比": "约 24%",
+          "落点": "次级形体"
+        },
+        "点色": {
+          "色名": "南瓜褐",
+          "色值": "#C66B45",
+          "建议可见占比": "约 11%",
+          "落点": "一处局部重点"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "分裂互补"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-triad-clay-leaf-plum",
+      "name": "三角色｜陶橙、叶绿与灰藤紫",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "三个分开的色相各有明确角色，点色用于视觉转折而非三处同时竞争。",
+        "主色": {
+          "色名": "陶橙",
+          "色值": "#CB7955",
+          "建议可见占比": "约 57%",
+          "落点": "主体连续面"
+        },
+        "辅色": {
+          "色名": "叶绿",
+          "色值": "#4D855E",
+          "建议可见占比": "约 31%",
+          "落点": "与主色相区别的次级形"
+        },
+        "点色": {
+          "色名": "灰藤紫",
+          "色值": "#69538F",
+          "建议可见占比": "约 12%",
+          "落点": "小块重心"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "三角色"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-paired-cool-warm",
+      "name": "冷暖双主｜近等面积双色",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "冷、暖两块都占大面；靠轮廓和对象结构明确分界，间隙保留少量中性色。",
+        "冷主色": {
+          "色名": "灰舟蓝",
+          "色值": "#4C7792",
+          "建议可见占比": "约 48%",
+          "落点": "一个连续大面"
+        },
+        "暖主色": {
+          "色名": "红檀棕",
+          "色值": "#B47559",
+          "建议可见占比": "约 47%",
+          "落点": "另一个连续大面"
+        },
+        "中性色": {
+          "色名": "燕麦白",
+          "色值": "#E9E0D4",
+          "建议可见占比": "约 5%",
+          "落点": "两者交界的小段过渡"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "双主近等面积"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-low-key-earth",
+      "name": "低明度｜黑橄榄与暗莓灰",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "主辅色压在较低明度，保留窄亮面的可辨层次而不是把暗部压成同一块黑。",
+        "主色": {
+          "色名": "黑橄榄",
+          "色值": "#30382D",
+          "建议可见占比": "约 68%",
+          "落点": "暗部主体连续色面"
+        },
+        "辅色": {
+          "色名": "暗莓灰",
+          "色值": "#574653",
+          "建议可见占比": "约 24%",
+          "落点": "跟主色相邻、有区分的暗面"
+        },
+        "点色": {
+          "色名": "烟沙米",
+          "色值": "#AF9A82",
+          "建议可见占比": "约 8%",
+          "落点": "局部浅亮区"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "低明度"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-wood-backdrop",
+      "name": "暖木环境｜服饰偏冷分离",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "主体冷色与暖木环境保持各自的色域；在既有木背景的中明度边缘，服饰仍读得出完整轮廓。",
+        "服饰主色": {
+          "色名": "灰靛青",
+          "色值": "#3D526D",
+          "建议可见占比": "约 66%",
+          "落点": "最大连续裁片"
+        },
+        "服饰辅色": {
+          "色名": "雾浅蓝",
+          "色值": "#8A9DAA",
+          "建议可见占比": "约 23%",
+          "落点": "内外层交界"
+        },
+        "服饰点色": {
+          "色名": "瓷白",
+          "色值": "#DCE0D8",
+          "建议可见占比": "约 11%",
+          "落点": "少量边缘"
+        },
+        "环境物色": {
+          "色名": "黄褐暖木",
+          "色值": "#986C4D",
+          "落点": "仅用于已存在的木质背景，不进入服饰色面积，也不是灯光色值"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "木材背景"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-metal-backdrop",
+      "name": "冷金属环境｜小面积暖钝点",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "金属背景的材料反光保持中性偏冷；暖钝点只在主体小处提供辨认线索，不假定暖光照到金属。",
+        "主体主色": {
+          "色名": "深铅蓝",
+          "色值": "#343D4D",
+          "建议可见占比": "约 64%",
+          "落点": "主体连续面"
+        },
+        "主体辅色": {
+          "色名": "低纯雾绿",
+          "色值": "#627B70",
+          "建议可见占比": "约 28%",
+          "落点": "与主色交界的次层"
+        },
+        "主体点色": {
+          "色名": "微哑铜棕",
+          "色值": "#B77D56",
+          "建议可见占比": "约 8%",
+          "落点": "一处小范围特征"
+        },
+        "环境物色": {
+          "色名": "冷锡灰",
+          "色值": "#8895A1",
+          "落点": "已有金属背景的材料本色，亮带仍取决于实际照明和表面，不计入主体色面积"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "金属背景"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-spring-clear",
+      "name": "春季清透｜嫩青、浅杏与花粉色",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "浅中明度保持通透，嫩青占大面，暖杏和含灰花粉色各有落点；不依靠一层粉色滤镜。",
+        "主色": {
+          "色名": "纱纹嫩青",
+          "色值": "#B6CDC1",
+          "建议可见占比": "约 59%",
+          "落点": "主体浅色面"
+        },
+        "辅色": {
+          "色名": "蜜杏白",
+          "色值": "#EEDBC2",
+          "建议可见占比": "约 29%",
+          "落点": "内层及承接面"
+        },
+        "点色": {
+          "色名": "花蕾粉",
+          "色值": "#CD8E9A",
+          "建议可见占比": "约 12%",
+          "落点": "一小处轻暖重点"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "季节配色"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-traditional-misty-green",
+      "name": "传统色｜竹月与赭石",
+      "target": "palette",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "让竹月青和浅绢色先组织明暗，暖赭只落在一处看得清的边缘；不随配色新增题字、印章或年代风格。",
+        "主色": {
+          "色名": "竹月青",
+          "色值": "#74988C",
+          "建议可见占比": "约 60%",
+          "落点": "连续青色区域"
+        },
+        "辅色": {
+          "色名": "浅绢白",
+          "色值": "#EEE4D2",
+          "建议可见占比": "约 31%",
+          "落点": "中亮承接色面"
+        },
+        "点色": {
+          "色名": "熟赭石",
+          "色值": "#A56048",
+          "建议可见占比": "约 9%",
+          "落点": "关键小部位"
+        }
+      },
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "传统色"
+      ],
+      "description": "原创 sRGB 色名与色值候选。颜色角色、建议面积与画面落点分开；物体本色不等同于照明色。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-vivid-color-blocks",
+      "name": "高纯多色｜活泼多巴胺色块",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "让主色保持大而完整，辅色与点色各自有明确边界；不把所有物件都推到最大纯度。",
+        "主色": {
+          "色名": "柿虹橙",
+          "色值": "#F05238",
+          "建议可见占比": "约 52%",
+          "落点": "最大连续色面"
+        },
+        "辅色": {
+          "色名": "电石蓝",
+          "色值": "#294EE6",
+          "建议可见占比": "约 33%",
+          "落点": "轮廓清楚的次级面"
+        },
+        "点色": {
+          "色名": "黄柠",
+          "色值": "#E4ED32",
+          "建议可见占比": "约 15%",
+          "落点": "一道小但明确的视觉重点"
+        }
+      },
+      "target": "palette",
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "高纯多色"
+      ],
+      "description": "原创 sRGB 可见色候选。色值不代表光源参数、荧光颜料测试或最终渲染测量。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-fluorescent-pinpoint",
+      "name": "荧光倾向｜单一酸绿点色",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "预设的是可见的高纯酸绿色，不改变对象的发光材质。只在既有小标记用这一色，以深中性维持辨识。",
+        "主色": {
+          "色名": "石墨灰",
+          "色值": "#313638",
+          "建议可见占比": "约 76%",
+          "落点": "中性连续大面"
+        },
+        "辅色": {
+          "色名": "灰雾绿",
+          "色值": "#7B9584",
+          "建议可见占比": "约 19%",
+          "落点": "少量低纯层次"
+        },
+        "点色": {
+          "色名": "酸浆绿",
+          "色值": "#C8F93D",
+          "建议可见占比": "约 5%",
+          "落点": "现有的小色标或窄边"
+        }
+      },
+      "target": "palette",
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "荧光点色"
+      ],
+      "description": "原创 sRGB 可见色候选。色值不代表光源参数、荧光颜料测试或最终渲染测量。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    },
+    {
+      "id": "precision-palette-vivid-on-deep",
+      "name": "鲜深对比｜亮莓色压在深靛底",
+      "value": {
+        "scope": "whole_frame",
+        "color_mode": "full_color",
+        "description": "压低大面暗色，把鲜色限制于清楚的主体色块，不把暗部材料纹理压死。",
+        "主色": {
+          "色名": "墨靛黑",
+          "色值": "#24314E",
+          "建议可见占比": "约 64%",
+          "落点": "占主要面积的低明度背景或连续大面"
+        },
+        "辅色": {
+          "色名": "熟榴红",
+          "色值": "#D94470",
+          "建议可见占比": "约 30%",
+          "落点": "要求辨识的主体形"
+        },
+        "点色": {
+          "色名": "亮米桃",
+          "色值": "#F7C9A4",
+          "建议可见占比": "约 6%",
+          "落点": "连接主体两处小边缘"
+        }
+      },
+      "target": "palette",
+      "tags": [
+        "palette",
+        "精细画面",
+        "区域配色",
+        "鲜深对比"
+      ],
+      "description": "原创 sRGB 可见色候选。色值不代表光源参数、荧光颜料测试或最终渲染测量。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-precision-look-v1"
+      }
+    }
+  ]
+}

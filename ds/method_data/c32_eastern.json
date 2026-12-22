@@ -1,0 +1,847 @@
+[
+  {
+    "id": "east-high-distance",
+    "name": "高远法",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "base": {
+        "type": "string",
+        "label": "低处起点",
+        "default": "已声明山脚的近景坡面"
+      },
+      "summit": {
+        "type": "string",
+        "label": "高处终点",
+        "default": "已声明主峰顶部"
+      },
+      "base_y": {
+        "type": "number",
+        "label": "起点距顶画高",
+        "default": 85,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "summit_y": {
+        "type": "number",
+        "label": "峰顶距顶画高",
+        "default": 15,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "ascent": {
+        "type": "enum",
+        "label": "上升线",
+        "default": "逐层折转上行",
+        "choices": [
+          "逐层折转上行",
+          "连续斜面上行",
+          "垂直拔起后舒展"
+        ]
+      }
+    },
+    "template": "高远法：从{base}（距顶 {base_y}% 画高）仰望{summit}（距顶 {summit_y}% 画高）；借{ascent}建立由脚至顶的层级，近层压住根部、上部保留呼吸空间。只调整既有物象的空间组织，沿用已定媒介。",
+    "checks": [
+      "近处起点低于远处顶点，山脚与峰顶能够沿层级相接。",
+      "高势来自形体与遮叠，不靠把整幅画一律旋转；检查顶部是否意外裁断。"
+    ],
+    "constraints": [
+      {
+        "left": "summit_y",
+        "op": "lt",
+        "right": "base_y",
+        "message": "高远的峰顶距顶位置须小于起点位置。"
+      }
+    ]
+  },
+  {
+    "id": "east-deep-distance",
+    "name": "深远法",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "near": {
+        "type": "string",
+        "label": "入口层",
+        "default": "已声明的前坡"
+      },
+      "middle": {
+        "type": "string",
+        "label": "转折层",
+        "default": "已声明山谷口"
+      },
+      "far": {
+        "type": "string",
+        "label": "远层终点",
+        "default": "已声明远山"
+      },
+      "layers": {
+        "type": "integer",
+        "label": "遮叠层数",
+        "default": 3,
+        "min": 2,
+        "max": 8
+      },
+      "gap": {
+        "type": "number",
+        "label": "层间可辨通道宽度",
+        "default": 12,
+        "min": 1,
+        "max": 80,
+        "unit": "%"
+      }
+    },
+    "template": "深远法：由{near}越过{middle}进入{far}；用 {layers} 层前后遮叠逐段接续，中间转折处保留约 {gap}% 画宽的可辨通道。近层边缘明确，远层逐渐概括，避免把纵深压成并排平带。",
+    "checks": [
+      "遮叠顺序可以从入口追到终点，层与层之间不穿插反转。",
+      "远处信息变简而不是突然糊成一团；层数与场景已有物象相符。"
+    ],
+    "constraints": [
+      {
+        "left": "near",
+        "op": "ne",
+        "right": "far",
+        "message": "深远的入口与终点须为不同空间位置。"
+      }
+    ]
+  },
+  {
+    "id": "east-level-distance",
+    "name": "平远法",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "near": {
+        "type": "string",
+        "label": "近岸载体",
+        "default": "已声明的低矮岸线"
+      },
+      "far": {
+        "type": "string",
+        "label": "远处载体",
+        "default": "已声明的远山"
+      },
+      "horizon_y": {
+        "type": "number",
+        "label": "远近分界距顶画高",
+        "default": 45,
+        "min": 5,
+        "max": 95,
+        "unit": "%"
+      },
+      "open_width": {
+        "type": "number",
+        "label": "横向开阔区画宽",
+        "default": 65,
+        "min": 10,
+        "max": 95,
+        "unit": "%"
+      },
+      "flow": {
+        "type": "enum",
+        "label": "舒展方向",
+        "default": "由左向右",
+        "choices": [
+          "由左向右",
+          "由右向左"
+        ]
+      }
+    },
+    "template": "平远法：以{near}向{far}平望，远近分界置于距顶 {horizon_y}% 画高；约 {open_width}% 画宽保持横向开阔，视线{flow}舒展，近岸略实、远层低缓。保留实际高低差，不把地平线强制抬成俯拍。",
+    "checks": [
+      "主势横向而不被一根高物割断；近远尺度递减。",
+      "开阔区有空间去向，仍可辨原有主体。"
+    ]
+  },
+  {
+    "id": "east-three-distances",
+    "name": "三远综合",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "primary": {
+        "type": "enum",
+        "label": "主导空间",
+        "default": "高远",
+        "choices": [
+          "高远",
+          "深远",
+          "平远"
+        ]
+      },
+      "rise": {
+        "type": "string",
+        "label": "向上层级",
+        "default": "已声明的主峰上升面"
+      },
+      "recede": {
+        "type": "string",
+        "label": "向内层级",
+        "default": "已声明谷道的前后段"
+      },
+      "spread": {
+        "type": "string",
+        "label": "横向层级",
+        "default": "已声明低处水岸"
+      },
+      "dominance": {
+        "type": "number",
+        "label": "主空间占比意图",
+        "default": 60,
+        "min": 34,
+        "max": 90,
+        "unit": "%"
+      }
+    },
+    "template": "三远综合：主势为{primary}，占空间组织约 {dominance}%；以{rise}建立向上层级，以{recede}建立向内层级，以{spread}建立横向舒展。三者共用同一画面的衔接物与主次秩序，不分成三栏，也不自动改变既定投影。",
+    "checks": [
+      "首先能辨认{primary}，另两远只补充空间。",
+      "三种方向有连续连接，不是三个小景拼贴；若另选多视点需单独声明。"
+    ]
+  },
+  {
+    "id": "east-scattered-viewpoints",
+    "name": "散点透视",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "zones": {
+        "type": "integer",
+        "label": "观察分区数",
+        "default": 3,
+        "min": 2,
+        "max": 8
+      },
+      "first": {
+        "type": "string",
+        "label": "第一观察区",
+        "default": "已声明近景坡面"
+      },
+      "last": {
+        "type": "string",
+        "label": "末端观察区",
+        "default": "已声明远山平台"
+      },
+      "join": {
+        "type": "enum",
+        "label": "分区衔接",
+        "default": "沿共享坡面接续",
+        "choices": [
+          "沿共享坡面接续",
+          "沿水路接续",
+          "以薄雾留隙接续"
+        ]
+      },
+      "scale": {
+        "type": "enum",
+        "label": "局部尺度依据",
+        "default": "同类物象逐区递减",
+        "choices": [
+          "同类物象逐区递减",
+          "主体尺度稳定、环境适度压缩"
+        ]
+      }
+    },
+    "template": "散点透视：单画面多视点组织，共 {zones} 个观察区，从{first}接至{last}，{join}；{scale}。各区局部结构自洽，区间可改变观察位置；保持连续整体，不模拟一台固定相机的一次透视投影，不添加分屏边界。",
+    "checks": [
+      "逐区比较物体朝向与支撑面，局部透视无自相矛盾。",
+      "同一对象在分区衔接处不重复；多视点是表现选择，不能同时要求全画面单一光学投影。"
+    ],
+    "constraints": [
+      {
+        "left": "first",
+        "op": "ne",
+        "right": "last",
+        "message": "散点透视至少需要两个不同观察区。"
+      }
+    ]
+  },
+  {
+    "id": "east-wandering-view",
+    "name": "游观式构图",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "entry": {
+        "type": "string",
+        "label": "入画点",
+        "default": "已声明近处道路入口"
+      },
+      "pause": {
+        "type": "string",
+        "label": "停驻点",
+        "default": "已声明树旁的人物"
+      },
+      "exit": {
+        "type": "string",
+        "label": "回收点",
+        "default": "已声明远处山口"
+      },
+      "route": {
+        "type": "enum",
+        "label": "游目方向",
+        "default": "左下至中部再至右上",
+        "choices": [
+          "左下至中部再至右上",
+          "右下至中部再至左上",
+          "近处回环后进入远处"
+        ]
+      },
+      "projection_mode": {
+        "type": "enum",
+        "label": "观察方式",
+        "default": "同一视点内的视线游历",
+        "choices": [
+          "同一视点内的视线游历",
+          "多视点连续空间"
+        ]
+      }
+    },
+    "template": "游观式构图：从{entry}沿{route}看向{pause}，最后在{exit}收住；观察方式为{projection_mode}。用既有边缘、开口与明暗接力，在同一完整画面建立可停留的读图路径；人物只出现一次，不引入镜头运动或时间分镜。",
+    "checks": [
+      "路径中的停驻点醒目但不堵住下一段。",
+      "各段属于同一静态画面；选择多视点时须与全画面投影要求一致。"
+    ],
+    "constraints": [
+      {
+        "left": "entry",
+        "op": "ne",
+        "right": "exit",
+        "message": "游观的入画与回收应是不同空间点。"
+      }
+    ]
+  },
+  {
+    "id": "east-two-banks",
+    "name": "一河两岸",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "near": {
+        "type": "string",
+        "label": "近岸",
+        "default": "已声明的近岸坡面"
+      },
+      "far": {
+        "type": "string",
+        "label": "对岸",
+        "default": "已声明的对岸树线"
+      },
+      "water": {
+        "type": "number",
+        "label": "河道可见宽度",
+        "default": 30,
+        "min": 5,
+        "max": 85,
+        "unit": "%"
+      },
+      "offset": {
+        "type": "number",
+        "label": "两岸转折错位量",
+        "default": 18,
+        "min": 0,
+        "max": 60,
+        "unit": "%"
+      },
+      "route": {
+        "type": "enum",
+        "label": "河道去向",
+        "default": "向左远收",
+        "choices": [
+          "向左远收",
+          "向右远收",
+          "在中远处转折"
+        ]
+      }
+    },
+    "template": "一河两岸：{near}与{far}夹出约 {water}% 画宽的水域；两岸主要转折在横向错开约 {offset}% 画宽，河道{route}。用岸线连续性与近实远简区别两岸，水域承担贯通空间而不只是白色填缝。",
+    "checks": [
+      "两岸不变成完全镜像的平行边框；河道具有可追踪去向。",
+      "水域没有吞掉已声明的关键人物或物件，也没有无依据新增桥船。"
+    ],
+    "constraints": [
+      {
+        "left": "near",
+        "op": "ne",
+        "right": "far",
+        "message": "两岸须指定不同岸线。"
+      }
+    ]
+  },
+  {
+    "id": "east-corner-scene",
+    "name": "边角式构图",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "corner": {
+        "type": "enum",
+        "label": "经营角位",
+        "default": "左下",
+        "choices": [
+          "左下",
+          "右下",
+          "左上",
+          "右上"
+        ]
+      },
+      "mass": {
+        "type": "string",
+        "label": "角部实景",
+        "default": "已声明的主景群"
+      },
+      "area": {
+        "type": "number",
+        "label": "实景面积意图",
+        "default": 35,
+        "min": 5,
+        "max": 80,
+        "unit": "%"
+      },
+      "opening": {
+        "type": "string",
+        "label": "向内舒展方向",
+        "default": "对角的开阔环境"
+      },
+      "counter": {
+        "type": "string",
+        "label": "对侧呼应",
+        "default": "已声明的远景小形"
+      }
+    },
+    "template": "边角式构图：把{mass}集中在{corner}角，占画面约 {area}%；由角部向{opening}舒展，借{counter}在对侧轻轻回应。保持主要形体从边缘生长而非硬塞在角点，媒介和题材沿用原设定。",
+    "checks": [
+      "实景位于选定角部却不贴边堵死；对侧呼应不升级成第二主角。",
+      "空处具有方向和空间意义，不是把完整居中主体机械缩到一角。"
+    ]
+  },
+  {
+    "id": "east-cropped-scene",
+    "name": "截景式构图",
+    "category": "32",
+    "target": "edge_treatment",
+    "params": {
+      "carrier": {
+        "type": "string",
+        "label": "被截取载体",
+        "default": "已声明的近景树干"
+      },
+      "edge": {
+        "type": "enum",
+        "label": "入边位置",
+        "default": "左边",
+        "choices": [
+          "左边",
+          "右边",
+          "上边",
+          "下边"
+        ]
+      },
+      "retained": {
+        "type": "string",
+        "label": "保留辨识段",
+        "default": "主干与分叉的连接段"
+      },
+      "visible": {
+        "type": "number",
+        "label": "载体可见比例",
+        "default": 55,
+        "min": 5,
+        "max": 95,
+        "unit": "%"
+      },
+      "continuation": {
+        "type": "string",
+        "label": "画外延伸线索",
+        "default": "枝干走向在画边仍然连续"
+      }
+    },
+    "template": "截景式构图：{carrier}从{edge}入画，约保留自身投影的 {visible}%；必须保留{retained}，借{continuation}暗示完整景物向画外延续。裁取局部而保持识别，不添加第二幅画面。",
+    "checks": [
+      "画边截断位置出于设计；若载体是人物，不在未授权的关键关节处随意截断。",
+      "已声明必入画部位仍完整；截景可见比例需在成图检查，不当作已测结果。"
+    ]
+  },
+  {
+    "id": "east-selected-branch",
+    "name": "折枝式构图",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "branch": {
+        "type": "string",
+        "label": "取用枝段",
+        "default": "已声明花枝的一个主分枝"
+      },
+      "entry": {
+        "type": "enum",
+        "label": "枝段来向",
+        "default": "左下斜入",
+        "choices": [
+          "左下斜入",
+          "右下斜入",
+          "左上垂入",
+          "右上垂入"
+        ]
+      },
+      "tip": {
+        "type": "string",
+        "label": "末梢焦点",
+        "default": "已声明的主花与花苞"
+      },
+      "width": {
+        "type": "number",
+        "label": "枝段展开画宽",
+        "default": 55,
+        "min": 10,
+        "max": 95,
+        "unit": "%"
+      },
+      "air": {
+        "type": "number",
+        "label": "末梢留边画宽",
+        "default": 10,
+        "min": 1,
+        "max": 40,
+        "unit": "%"
+      }
+    },
+    "template": "折枝式构图：选{branch}从{entry}展开约 {width}% 画宽，支脉引向{tip}，末梢与最近画边保持约 {air}% 画宽。以局部枝段代表整体生意，明确起根、分叉和末梢的连续结构；不要求实际折断植物，也不新增花种。",
+    "checks": [
+      "主枝与末梢相连，分叉粗细递减；末梢没有无意贴边。",
+      "聚焦一段枝形而非完整盆栽缩略图，既定人物与物件保留。"
+    ]
+  },
+  {
+    "id": "east-white-as-form",
+    "name": "计白当黑",
+    "category": "32",
+    "target": "density_balance",
+    "params": {
+      "void": {
+        "type": "string",
+        "label": "空白形状",
+        "default": "主形之间连续的水面空隙"
+      },
+      "solid": {
+        "type": "string",
+        "label": "塑造空白的实形",
+        "default": "已声明两侧岸石"
+      },
+      "share": {
+        "type": "number",
+        "label": "空域面积意图",
+        "default": 50,
+        "min": 5,
+        "max": 95,
+        "unit": "%"
+      },
+      "neck": {
+        "type": "number",
+        "label": "最窄连通宽度",
+        "default": 8,
+        "min": 1,
+        "max": 40,
+        "unit": "%"
+      },
+      "role": {
+        "type": "enum",
+        "label": "空域作用",
+        "default": "引向主体",
+        "choices": [
+          "引向主体",
+          "形成回环呼吸",
+          "分开主宾"
+        ]
+      }
+    },
+    "template": "计白当黑：把{void}作为需要主动设计的形，以{solid}围出其边界；空域约占画面 {share}%，最窄连通处约 {neck}% 画宽，用来{role}。空白可由水、天空或低信息背景承担，不强制纯白颜色。",
+    "checks": [
+      "暂时忽略实景后，空域自身仍有完整可读的形与连通性。",
+      "空域占比属于规划而非实测；不改变既定配色，不删除已锁定主体。"
+    ]
+  },
+  {
+    "id": "east-solid-and-void",
+    "name": "虚实相生",
+    "category": "32",
+    "target": "depth_organization",
+    "params": {
+      "solid": {
+        "type": "string",
+        "label": "实处",
+        "default": "已声明的主要人物与接触点"
+      },
+      "void": {
+        "type": "string",
+        "label": "虚处",
+        "default": "已声明远景的环境轮廓"
+      },
+      "solid_detail": {
+        "type": "number",
+        "label": "实处相对细节强度",
+        "default": 80,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "void_detail": {
+        "type": "number",
+        "label": "虚处相对细节强度",
+        "default": 25,
+        "min": 0,
+        "max": 100,
+        "unit": "%"
+      },
+      "bridge": {
+        "type": "enum",
+        "label": "虚实转换",
+        "default": "边缘逐步变软",
+        "choices": [
+          "边缘逐步变软",
+          "细节逐步概括",
+          "局部遮掩后再露出"
+        ]
+      }
+    },
+    "template": "虚实相生：{solid}承担实处，细节意图 {solid_detail}/100；{void}承担虚处，细节意图 {void_detail}/100；通过{bridge}相接。虚处仍保留足以理解空间的结构，不自动改成浅景深，也不改动镜头参数。",
+    "checks": [
+      "实处足以说明主动作，虚处保留环境去向。",
+      "虚实差异落到边缘、细节或遮掩，不能仅靠降低全图清晰度。"
+    ],
+    "constraints": [
+      {
+        "left": "void_detail",
+        "op": "lt",
+        "right": "solid_detail",
+        "message": "虚处细节强度须低于实处；若相同请选择均匀细节组织。"
+      },
+      {
+        "left": "solid",
+        "op": "ne",
+        "right": "void",
+        "message": "虚处与实处须为不同区域或对象。"
+      }
+    ]
+  },
+  {
+    "id": "east-host-and-guest",
+    "name": "主宾关系",
+    "category": "32",
+    "target": "visual_priority",
+    "params": {
+      "host": {
+        "type": "string",
+        "label": "主景",
+        "default": "已声明的主要人物"
+      },
+      "guest": {
+        "type": "string",
+        "label": "宾景",
+        "default": "已声明的环境物件"
+      },
+      "host_weight": {
+        "type": "number",
+        "label": "主景注意力权重意图",
+        "default": 70,
+        "min": 1,
+        "max": 100,
+        "unit": "%"
+      },
+      "guest_weight": {
+        "type": "number",
+        "label": "宾景注意力权重意图",
+        "default": 30,
+        "min": 0,
+        "max": 99,
+        "unit": "%"
+      },
+      "response": {
+        "type": "enum",
+        "label": "宾景呼应方式",
+        "default": "轮廓朝向主景",
+        "choices": [
+          "轮廓朝向主景",
+          "间隔回应主景",
+          "色块呼应主景"
+        ]
+      }
+    },
+    "template": "主宾关系：{host}为主，注意力权重意图 {host_weight}/100；{guest}为宾，权重意图 {guest_weight}/100，{response}。权重表达观察顺序而非面积比例，不自动增添人物，不要求两者同样清晰。",
+    "checks": [
+      "第一眼仍落在主景；宾景解释主景而不是抢先成焦点。",
+      "权重需结合实际大小、反差和孤立程度观察，不输出已测审美分数。"
+    ],
+    "constraints": [
+      {
+        "left": "host",
+        "op": "ne",
+        "right": "guest",
+        "message": "主宾须是不同对象或区域。"
+      },
+      {
+        "left": "guest_weight",
+        "op": "lt",
+        "right": "host_weight",
+        "message": "宾景权重须小于主景，等强双焦应选相应方法。"
+      }
+    ]
+  },
+  {
+    "id": "east-opening-and-closing",
+    "name": "开合章法",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "opening": {
+        "type": "string",
+        "label": "开处",
+        "default": "已声明的开阔水面"
+      },
+      "closing": {
+        "type": "string",
+        "label": "合处",
+        "default": "已声明的两侧坡石"
+      },
+      "open_share": {
+        "type": "number",
+        "label": "开处面积意图",
+        "default": 55,
+        "min": 5,
+        "max": 95,
+        "unit": "%"
+      },
+      "throat": {
+        "type": "number",
+        "label": "合处保留通口",
+        "default": 12,
+        "min": 1,
+        "max": 60,
+        "unit": "%"
+      },
+      "return_to": {
+        "type": "string",
+        "label": "收束焦点",
+        "default": "已声明的主体"
+      }
+    },
+    "template": "开合章法：以{opening}形成约 {open_share}% 画面的展开区，用{closing}收拢边势，在合处留下约 {throat}% 画宽的通口，引回{return_to}。开处容纳视线，合处收住方向，在一帧内形成张弛。",
+    "checks": [
+      "开处不是空洞、合处不是堵死；通口能找到方向。",
+      "收拢的边势不把主体关键动作或脸部截断。"
+    ]
+  },
+  {
+    "id": "east-conceal-and-reveal",
+    "name": "藏露关系",
+    "category": "32",
+    "target": "occlusion",
+    "params": {
+      "hidden": {
+        "type": "string",
+        "label": "被藏主体",
+        "default": "已声明的路径中段"
+      },
+      "screen": {
+        "type": "string",
+        "label": "遮挡载体",
+        "default": "已声明的近树与坡石"
+      },
+      "reveal": {
+        "type": "string",
+        "label": "必须露出的线索",
+        "default": "路径入口和后段出口"
+      },
+      "hidden_share": {
+        "type": "number",
+        "label": "遮蔽比例意图",
+        "default": 45,
+        "min": 5,
+        "max": 90,
+        "unit": "%"
+      },
+      "rhythm": {
+        "type": "enum",
+        "label": "藏露节奏",
+        "default": "露—藏—露",
+        "choices": [
+          "露—藏—露",
+          "藏—露—延伸",
+          "实边遮住、侧隙露出"
+        ]
+      }
+    },
+    "template": "藏露关系：用{screen}藏住{hidden}约 {hidden_share}%，必须露出{reveal}，形成{rhythm}的单帧可见节奏。通过已有遮挡暗示延续，不凭空增添画外事件，不覆盖已声明必见部位。",
+    "checks": [
+      "藏处仍可由露出的线索推知连接，不能只剩难辨碎片。",
+      "遮挡前后顺序成立，必见线索与身份辨识处保留。"
+    ],
+    "constraints": [
+      {
+        "left": "hidden",
+        "op": "ne",
+        "right": "screen",
+        "message": "被藏主体与遮挡载体须区分。"
+      }
+    ]
+  },
+  {
+    "id": "east-lean-and-upright",
+    "name": "欹正关系",
+    "category": "32",
+    "target": "composition",
+    "params": {
+      "lean": {
+        "type": "string",
+        "label": "欹势载体",
+        "default": "已声明的斜树或衣摆"
+      },
+      "upright": {
+        "type": "string",
+        "label": "正势载体",
+        "default": "已声明的直立主体或立柱"
+      },
+      "angle": {
+        "type": "number",
+        "label": "欹势相对画面竖轴角度",
+        "default": 22,
+        "min": 1,
+        "max": 80,
+        "unit": "度"
+      },
+      "balance": {
+        "type": "enum",
+        "label": "正势回应",
+        "default": "以较小直形稳住重心",
+        "choices": [
+          "以较小直形稳住重心",
+          "以平直基座承接",
+          "以反向轻斜制衡"
+        ]
+      },
+      "gap": {
+        "type": "number",
+        "label": "两势之间呼吸间隔",
+        "default": 8,
+        "min": 1,
+        "max": 50,
+        "unit": "%"
+      }
+    },
+    "template": "欹正关系：{lean}的主轴相对画面竖轴倾约 {angle} 度，以{upright}{balance}；两势之间保留约 {gap}% 画宽的呼吸间隔。倾斜属于物象结构，不自动旋转机位或让地平线倾斜。",
+    "checks": [
+      "倾势与稳定依据同时可见；承重和接触依旧成立。",
+      "若对象倾斜不符支撑关系，调整物象组织而非假装相机横滚可以修复。"
+    ],
+    "constraints": [
+      {
+        "left": "lean",
+        "op": "ne",
+        "right": "upright",
+        "message": "欹势与正势须由可区分的结构承担。"
+      }
+    ]
+  }
+]

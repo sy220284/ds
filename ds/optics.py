@@ -303,7 +303,10 @@ def _depth_of_field(focal, aperture, focus_m, coc, coc_source, invalid_focus: bo
 
 def camera_report(fields: Any) -> dict[str, Any]:
     """Return JSON-safe optional estimates and their assumptions, without rendering pixels."""
+    from .global_scene_controls import optical_estimate_blockers
+
     issues = validate_camera(fields)
+    blockers = optical_estimate_blockers(fields)
     if type(fields) is not dict:
         fields = {}
     sensor = _sensor_report(_value(fields, "camera.sensor"))
@@ -325,7 +328,9 @@ def camera_report(fields: Any) -> dict[str, Any]:
     )
     angle = crop = equivalent = None
     notes: list[str] = []
-    if sensor is not None and focal is not None:
+    if "field_of_view" in blockers:
+        notes.append(blockers["field_of_view"])
+    if sensor is not None and focal is not None and "field_of_view" not in blockers:
         angle = {
             name: 2 * math.degrees(math.atan2(sensor[axis] / 2, focal))
             for name, axis in (
@@ -344,13 +349,20 @@ def camera_report(fields: Any) -> dict[str, Any]:
 
     invalid_focus = any(row["code"] == "OPTICS_FOCUS_INSIDE_FOCAL_LENGTH" for row in issues)
     dof = _depth_of_field(focal, aperture, focus_m, coc, coc_source, invalid_focus)
+    if "depth_of_field" in blockers:
+        dof.update(status="unavailable", reason="nonstandard_projection_or_focus_plane",
+                   near_m=None, far_m=None, hyperfocal_m=None)
+        if blockers["depth_of_field"] not in notes:
+            notes.append(blockers["depth_of_field"])
     if dof["status"] in ("finite", "infinite_far"):
         far = "无穷远" if dof["far_m"] is None else f"{dof['far_m']:.3g} 米"
         notes.append(
             f"对焦平面在 {focus_m:.3g} 米处；按所用清晰度标准，预计从 {dof['near_m']:.3g} 米到 {far} 内可接受清晰。"
         )
     return {
-        "ok": not issues, "issues": issues, "model": "rectilinear_thin_lens",
+        "ok": not issues, "issues": issues,
+        "model": "authored_special_optics" if blockers else "rectilinear_thin_lens",
+        **({"estimate_blockers": blockers} if blockers else {}),
         "focal_length_mm": focal, "aperture_f_number": aperture, "focus_distance_m": focus_m,
         "sensor": sensor, "orientation": orientation,
         "fov_deg": angle, "diagonal_crop_factor_35mm": crop, "focal_length_35mm_eq": equivalent,

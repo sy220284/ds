@@ -11,13 +11,18 @@ from string import Formatter
 from typing import Any
 
 from .appearance_controls import APPEARANCE_ALIASES, appearance_lock_owner
+from .facial_controls import FACE_MOTION_ALIASES
+from .body_motion import BODY_MOTION_ALIASES
+from .wardrobe_controls import WARDROBE_ALIASES
+from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
 from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
 from .relations import explicit_gaze_target, gaze_target_key
 
 __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
            "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
 
-_FILES = ("portraits.json", "portrait_presets.json")
+_FILES = ("portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
+          "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "physiology_presets.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -42,10 +47,11 @@ _PROD_PATH = re.compile(
 _DIMENSIONS = {**_COMMON_PATHS, **{k: v for k, v in _SUBJECT_ATTRS.items() if k != "interaction"},
                "subject.interaction": _SUBJECT_ATTRS["interaction"], "preset": "组合预设"}
 _ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情": "expression",
+            "生理": "physiology", "生理状态": "physiology", "身体反应": "physiology",
             "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
             "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
             "脸型": "appearance", "脸部": "appearance",
-            **{alias: axis for axis, aliases in APPEARANCE_ALIASES.items() for alias in aliases}}
+            **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES, **WARDROBE_ALIASES, **SCENE_PRECISION_ALIASES, **VISUAL_REFERENCE_ALIASES}.items() for alias in aliases}}
 
 
 class AssetError(ValueError):
@@ -323,14 +329,14 @@ def _by_id(catalog: dict) -> dict:
 def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None = None,
                 query: str | None = None) -> list[dict]:
     resolved = _dimension(dimension) if dimension is not None else None
-    needle = (query or "").strip().casefold()
+    from .intent_search import search_rows
+
     axes = {"hair", "hair_style"} if resolved == "hair" else {resolved}
     rows = [r for r in _by_id(catalog).values()
             if (resolved is None or r["dimension"] in axes)
-            and (tag is None or tag in r["tags"])
-            and (not needle or any(needle in s.casefold()
-                                  for s in (r["id"], r["name"], r.get("description", ""), *r["tags"])))]
-    return deepcopy(sorted(rows, key=lambda r: (r["dimension"], r["id"])))
+            and (tag is None or tag in r["tags"])]
+    return search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),
+                       query or "", "asset")
 
 
 def show_asset(catalog: dict, asset_id: str) -> dict:
@@ -516,22 +522,29 @@ def _checked_scene(scene: Any, code: str) -> None:
                          "scene", issues=checked["issues"])
 
 
-def _protected_owner(scene: dict, path: str) -> str | None:
-    owner = appearance_lock_owner(scene, path)
-    if owner is not None:
-        return owner
-    # A broad value cannot be proved to preserve one expressly fixed feature.
-    axis = path.rsplit(".", 1)[-1]
-    if axis not in ("appearance", "hair") or _scope([path]) is None:
-        return None
-    actor = next(iter(_scope([path])))
-    cast = _obj(_obj(_obj(scene.get("production")).get("cast")).get(actor))
-    known = ("face", "body", "marks") if axis == "appearance" else ("hair",)
-    fixed, approved = cast.get("fixed", []), cast.get("approved_changes")
-    for detail in known:
-        if detail in fixed or (type(approved) is list and detail in cast and detail not in approved):
-            return f"production.cast.{actor}.{detail}"
-    return None
+def _preserve_structured_look(scene: dict, path: str, value: Any) -> None:
+    look = _obj(_obj(scene.get("production")).get("look"))
+    if path in {"time_of_day", "weather"}:
+        axis = "time" if path == "time_of_day" else "weather"
+        existing = _obj(look.get("environment")).get(axis)
+        if existing is not None and not _same(existing, value):
+            raise AssetError("asset_conflict", "已有结构化时段或天气，请在该制作字段直接调整。", path,
+                             owner=f"production.look.environment.{axis}")
+    if not path.endswith(".garment_palette"):
+        return
+    match = _SUBJECT.fullmatch(path)
+    actor = match[1] if match else "main"
+    garments = _obj(_obj(look.get("subjects")).get(actor)).get("garments", [])
+    swatches = _obj(value).get("colors")
+    if not isinstance(swatches, list):
+        return  # The field validator reports malformed palettes without losing the exact field.
+    selectors = {item["region"].strip() for item in swatches
+                 if isinstance(item, dict) and isinstance(item.get("region"), str)}
+    for garment in garments:
+        colors = _obj(garment.get("colors"))
+        if colors and (garment.get("region") in selectors or colors.keys() & selectors):
+            raise AssetError("asset_conflict", "同一服装部位已有结构化色板绑定；请沿用或在原字段更新。", path,
+                             owner=f"production.look.subjects.{actor}.garments")
 
 
 def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dict) -> Any:
@@ -575,6 +588,40 @@ def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dic
             return out
     return value
 
+_PHYS_SOURCE = "physiology-assets:"
+
+
+def _phys_source_map(entry: dict) -> dict[str, str]:
+    channels = _obj(_obj(_usable(entry)).get("channels"))
+    source = entry.get("source")
+    if not isinstance(source, str) or not channels:
+        return {}
+    if source.startswith(_PHYS_SOURCE):
+        try:
+            origins = _obj(json.loads(source[len(_PHYS_SOURCE):]))
+        except (ValueError, RecursionError):
+            return {}
+        return {key: origins[key] for key in channels if _ident(origins.get(key))}
+    if source.startswith("asset:") and _ident(origin := source.removeprefix("asset:")):
+        return dict.fromkeys(channels, origin)
+    return {}
+
+
+def _merge_phys_assets(path: str, chosen: Any, current: Any, written: set[str]) -> tuple[dict, set[str]]:
+    from .physiology import physiology_value_problem
+
+    if not isinstance(chosen, dict) or physiology_value_problem(chosen):
+        raise AssetError("asset_invalid_catalog", "生理预设应声明明确的结构化通道。", path)
+    if current is not None and not isinstance(current, dict):
+        raise AssetError("asset_conflict", "已有手写生理描述；请先按通道拆分，再叠加素材。", path)
+    incoming = chosen["channels"]
+    if repeated := written.intersection(incoming):
+        raise AssetError("asset_conflict", "同批选择不能重复写同一生理通道。", path,
+                         channels=sorted(repeated))
+    previous = current["channels"] if current is not None else {}
+    return {"channels": {**previous, **incoming}}, set(incoming)
+
+
 
 def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
                  forbidden_paths: Collection[str] = ()) -> dict:
@@ -605,6 +652,7 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
             raise AssetError("asset_invalid_selection", "展开后最多允许 64 个原子资产。", at)
     fields = scene["fields"]
     all_writes = {}
+    physiology_writes: dict[str, dict[str, str]] = {}
     for at, selected in queue:
         _selection_shape(selected, at, definition=False)
         entry = indexed[selected["id"]]
@@ -619,23 +667,36 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
             if overlap is not None:
                 raise AssetError("asset_conflict", "资产的写入与同一操作中其他字段编辑相交。", path,
                                  related_path=overlap, requested=entry["id"])
-            if path in all_writes:
+            if path in all_writes and not path.endswith(".physiology"):
                 raise AssetError("asset_conflict", "同批选择不能重复写同一个字段。", path,
                                  existing=all_writes[path][0], requested=entry["id"])
             old = _obj(fields.get(path))
-            owner = _protected_owner(scene, path)
+            owner = appearance_lock_owner(scene, path)
             if owner or old.get("locked") is True:
                 raise AssetError("asset_locked_field", "该字段受锁定保护。", path, owner=owner or path)
             if old.get("status") == "not_applicable":
                 raise AssetError("asset_not_applicable", "该字段已明确不适用。", path)
-            value = _safe_value(path, _usable(old), _subst(raw, env, at), subjects, fields)
+            chosen = _subst(raw, env, at)
+            _preserve_structured_look(scene, path, chosen)
+            if path.endswith(".physiology"):
+                sources = physiology_writes.setdefault(path, {})
+                prior = all_writes[path][1] if path in all_writes else _usable(old)
+                value, added = _merge_phys_assets(path, chosen, prior, set(sources))
+                sources.update(dict.fromkeys(added, entry["id"]))
+            else:
+                value = _safe_value(path, _usable(old), chosen, subjects, fields)
             edits[path] = value
             all_writes[path] = (entry["id"], value)
         prepared.append((at, entry, _scope(edits)))
     active = {}
     for path, raw in fields.items():
         source = raw.get("source") if type(raw) is dict else None
-        if path not in all_writes and type(source) is str and source.startswith("asset:") and _usable(raw) is not None:
+        if path.endswith(".physiology"):
+            overwritten = physiology_writes.get(path, {})
+            for channel, identity in _phys_source_map(raw).items():
+                if channel not in overwritten and identity in indexed and indexed[identity]["kind"] == "asset":
+                    active.setdefault(identity, []).append(path)
+        elif path not in all_writes and type(source) is str and source.startswith("asset:") and _usable(raw) is not None:
             identity = source.removeprefix("asset:")
             if identity in indexed and indexed[identity]["kind"] == "asset":
                 active.setdefault(identity, []).append(path)
@@ -649,7 +710,11 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
         related.append((at, entry, scope))
     result = deepcopy(scene)
     for path, (identity, value) in all_writes.items():
-        result["fields"][path] = {"value": deepcopy(value), "source": f"asset:{identity}",
+        source = f"asset:{identity}"
+        if path in physiology_writes:
+            origins = {**_phys_source_map(_obj(fields.get(path))), **physiology_writes[path]}
+            source = _PHYS_SOURCE + json.dumps(origins, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        result["fields"][path] = {"value": deepcopy(value), "source": source,
                                   "status": "variable" if _obj(fields.get(path)).get("status") == "variable" else "specified"}
     for entry, env, at in gates:
         _requires(entry, env, result, subjects, at, final_visibility=True)
@@ -662,3 +727,32 @@ def apply_asset(scene: Any, asset_id: str, *, subject: str | None = None,
     selection = {"id": asset_id, **({"subject": subject} if subject is not None else {}),
                  **({"bindings": bindings} if bindings is not None else {})}
     return apply_assets(scene, [selection], catalog)
+
+
+def asset_coverage(catalog: dict) -> dict:
+    """Inventory selectable options without mistaking a value for a render guarantee."""
+    from collections import Counter
+    from .methods import load_methods
+
+    assets = Counter(_axis(row["target"]) for row in catalog["assets"])
+    bound = Counter(_axis(row["target"]) for row in catalog["assets"]
+                    if any(name != "subject" for name in row.get("bindings", {}))
+                    or bool(row.get("requirements")))
+    methods = Counter(_axis(row["target"]) for row in load_methods().values())
+    structured = {
+        "aspect_ratio", "framing", "composition", "depth", "layout", "focus", "light",
+        "interaction", "subject.interaction", "gaze", "eyelids", "mouth_expression", "action", "physiology",
+        "continuity", "camera.lens_mm", "camera.aperture", "camera.sensor", "camera.focus_distance_m",
+        "camera.orientation", "camera.circle_of_confusion_mm",
+    }
+    rows = [{
+        "dimension": dimension, "label": label,
+        "assets": len(catalog["presets"]) if dimension == "preset" else assets[dimension],
+        "conditional_assets": bound[dimension], "primary_methods": methods[dimension],
+        "structured": dimension in structured,
+        **({"manual_specification": True} if not assets[dimension] and not methods[dimension]
+           and dimension != "preset" and dimension not in structured else {}),
+    } for dimension, label in _DIMENSIONS.items()]
+    return {"scope":"specification_only", "dimensions": rows, "catalog_assets":len(catalog["assets"]),
+            "catalog_presets":len(catalog["presets"]),
+            "manual_production_domains":["cast", "reference_bindings", "blocking", "look", "capture", "delivery", "timeline"]}

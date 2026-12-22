@@ -75,6 +75,8 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
                 for row in sorted(rows, key=lambda row: (row["category"], row["id"]))]
     if not key:
         return []
+    from .intent_search import intent_hits
+    choice_intents = intent_hits(query, "method")
     aliases, intents = _index()
     alias = aliases.get(key)
     intent = next((intents[k] for k in _intent_keys(key) if k in intents), None)
@@ -92,6 +94,9 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
         elif identity in candidates:
             index, reason = candidates[identity]
             rank, kind, term = (3, index), "intent", intent[0]
+        elif identity in choice_intents:
+            entry = choice_intents[identity]
+            rank, kind, term, reason = (3, entry["order"]), "intent", entry["term"], entry["reason"]
         elif raw in _text(f"{identity} {title}"):
             rank, kind, term, reason = (4, 0), "title", query.strip(), "命中名称或编号片段。"
         else:
