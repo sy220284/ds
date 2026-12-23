@@ -5,22 +5,26 @@ Only explicitly reviewed technique scopes are classified; unknown is not single-
 """
 from collections import Counter
 from copy import deepcopy
-from typing import Any
+from functools import lru_cache
+from importlib.resources import files
+import json
 
 
-# Stable IDs and actual instruction bodies, rather than a keyword/title heuristic.
-_SINGLE_FRAME_METHODS = {
-    'atl-08-af21624133c6', 'atl-11-cdcc45ac0e4d',
-    'atl-23-480264341fbf', 'atl-23-8939d38db69b',
-    'ds-spatial-layered-foreground', 'east-conceal-and-reveal',
-    'atl-24-706361bd629b', 'atl-24-c33c975d4565',
-    'atl-11-7f4dbf3d3f64',
-}
-_CROSS_FRAME_METHODS = {
-    'atl-19-48605ced8bd8': '轴线控制的正文涉及相关镜头、反切和换侧；不是单帧几何校验。',
-    'atl-19-71052e5e9766': '形状匹配转场的正文涉及上一镜与下一镜；仅保留跨镜头参考。',
-    'atl-19-c77a69885b49': '动作匹配剪接的正文涉及两个关键帧及切点；仅保留跨镜头参考。',
-}
+@lru_cache(maxsize=1)
+def _scope_review_data() -> dict:
+    return json.loads(files('ds').joinpath('review_data', 'scope_reviews.json').read_text(encoding='utf-8'))
+
+
+def _scope_review(method: dict) -> dict | None:
+    data = _scope_review_data()
+    override = data['overrides'].get(method['id'])
+    if override:
+        return {**override, 'reviewed_at': data['reviewed_at'], 'review_batch': int(method['category'])}
+    batch = next((row for row in data['batches'] if row['category'] == int(method['category'])), None)
+    if batch is None:
+        return None
+    return {'scope': batch['scope'], 'note': batch['note'],
+            'reviewed_at': data['reviewed_at'], 'review_batch': batch['category']}
 _SCOPES = ('single_frame', 'cross_frame_reference', 'unreviewed')
 _ROUTES = {
     'aspect_ratio': {
@@ -40,9 +44,30 @@ _ROUTES = {
         'parameters': 'examples/single-frame/occlusion-container-params.json',
     },
     'aesthetics': {
-        'structured_paths': ['coherence.fixed'],
-        'commands': ['ds directions --json', 'ds draft --help', 'ds coordination --help'],
-        'contract': '通过简报direction显式选择艺术方向，或手填aesthetics；固定方向冲突会报告，不把数量当审美分数。',
+        'structured_paths': ['coherence.fixed', 'fields.mood', 'fields.grading'],
+        'commands': ['ds directions --json', 'ds assets list --dimension mood --json',
+                     'ds assets list --dimension grading --json', 'ds frame-review --help'],
+        'contract': 'aesthetics 记录审美目标；mood 与 grading 是独立显式字段。固定方向冲突会报告，不把素材数量当审美分数。',
+        'related_template_ids': [],
+    },
+    'mood': {
+        'structured_paths': ['fields.mood'],
+        'commands': ['ds assets list --dimension mood --json', 'ds draft --help', 'ds frame-review --help'],
+        'contract': '显式选择叙事情绪和感知温度；可留空，不把情绪词自动套到每个人物。',
+        'related_template_ids': [],
+    },
+    'grading': {
+        'structured_paths': ['fields.grading'],
+        'commands': ['ds assets list --dimension grading --json', 'ds draft --help', 'ds light-study --help'],
+        'contract': '影调、调色、黑白场和颗粒是整体成像目标；与光位分工，仍须真实图片验收。',
+        'related_template_ids': [],
+    },
+    'clothing': {
+        'structured_paths': ['fields.subjects.<id>.clothing',
+                             'production.look.subjects.<id>.garments',
+                             'production.look.subjects.<id>.accessories'],
+        'commands': ['ds wardrobe list --json', 'ds wardrobe schema --json', 'ds wardrobe preview --help'],
+        'contract': '概括服装可走 clothing 素材；逐件服装、鞋袜与配饰走 wardrobe，复用已声明色板并保留锁定。',
         'related_template_ids': [],
     },
     'continuity': {
@@ -57,24 +82,21 @@ _ROUTES = {
 
 
 def method_applicability(method: dict) -> dict:
-    """Reviewed applicability metadata; does not change or disable a technique."""
-    identity = method['id']
-    if identity in _CROSS_FRAME_METHODS:
-        return {'scope': 'cross_frame_reference', 'single_frame': False,
-                'note': _CROSS_FRAME_METHODS[identity], 'evidence': 'instruction_body_review'}
-    if identity in _SINGLE_FRAME_METHODS:
-        note = ('正文已限定为只表现一个时刻，不增加过渡小格；按单帧叙事保留。'
-                if identity == 'atl-11-7f4dbf3d3f64' else
-                '正文描述单帧可见关系；参数化提示不等于已生成画面满足约束。')
-        return {'scope': 'single_frame', 'single_frame': True,
-                'note': note, 'evidence': 'instruction_body_review'}
-    return {'scope': 'unreviewed', 'single_frame': None,
-            'note': '此盘点尚未逐条分类适用范围；不据名称推断，也不计入已复核单帧数。'}
+    """Return the frozen manual review for this exact bundled instruction body."""
+    review = _scope_review(method)
+    if review is None:
+        return {'scope': 'unreviewed', 'single_frame': None,
+                'note': '该条目不在当前批次复核清单；不据名称推断，也不计入已复核单帧数。'}
+    scope = review['scope']
+    return {**review, 'single_frame': True if scope == 'single_frame' else False,
+            'evidence': 'instruction_body_review'}
 
 
 def _scope_counts(records) -> dict:
     counts = Counter(method_applicability(record)['scope'] for record in records)
-    return {scope: counts[scope] for scope in _SCOPES}
+    result = {scope: counts[scope] for scope in _SCOPES}
+    result.update({scope: count for scope, count in sorted(counts.items()) if scope not in result})
+    return result
 
 
 def annotate_method_coverage(rows: list[dict], methods: dict | None = None) -> list[dict]:
@@ -99,6 +121,14 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
     from .scene_templates import get_scene_template, list_scene_templates
 
     result = deepcopy(report)
+    review_data = _scope_review_data()
+    by_category = Counter(int(m['category']) for m in methods.values())
+    mismatches = {row['category']: {'expected': row['count'], 'actual': by_category[row['category']]}
+                  for row in review_data['batches'] if by_category[row['category']] != row['count']}
+    unknown_overrides = sorted(set(review_data['overrides']) - set(methods))
+    if mismatches or unknown_overrides or set(by_category) - {row['category'] for row in review_data['batches']}:
+        raise RuntimeError(f'method scope review is stale: counts={mismatches}, unknown={unknown_overrides}')
+    scope_counts = _scope_counts(methods.values())
     directions = list_directions()
     templates = [get_scene_template(row['id']) for row in list_scene_templates()]
     by_id = {row['id']: row for row in catalog['assets']}
@@ -155,6 +185,18 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
         catalog_templates=len(templates), catalog_directions=len(directions),
         method_scopes=[{'id': m['id'], 'name': m['name'], **method_applicability(m)}
                        for m in methods.values() if method_applicability(m)['scope'] != 'unreviewed'],
+        method_scope_summary={
+            'counts': scope_counts,
+            'reviewed': len(methods) - scope_counts['unreviewed'],
+            'total': len(methods),
+            'unreviewed_ids': sorted(m['id'] for m in methods.values()
+                                     if method_applicability(m)['scope'] == 'unreviewed'),
+            'reviewed_at': review_data['reviewed_at'],
+            'review_method': review_data['method'],
+            'scope_definitions': deepcopy(review_data['scope_definitions']),
+            'batch_count': len(review_data['batches']),
+            'note': '分类描述指令与制作依赖，不是图片质量评分，也不禁用任何手法。',
+        },
         target_balance={'subject_primary_assets': subjects,
                         'global_primary_assets': len(catalog['assets']) - subjects,
                         'subject_primary_asset_share': subjects / len(catalog['assets']) if catalog['assets'] else 0,

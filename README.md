@@ -186,6 +186,7 @@ python -m unittest discover -s tests
 ### 单帧多手法分层构图
 
 用 `ds composition-plan schema` 查看主骨架、观看动线、空间、重量、框景与光色六种职责。
+可选 `intent` 先定义一句整体画面目标和已有锚点的阅读顺序，让六类层与 `mood`、`grading`、光色共同服务一个画面；冲突不会静默覆盖。
 计划保留方法参数、作用域和锚点绑定，不把多个配方压成互相覆盖的一段文字。
 `preview` 只预览，`apply` 只输出新场景；移动已有框需逐项 `--move`，不会解除锁定。
-[完整可复制旋梯例子与边界](docs/composition-plan.md)。
+[完整可复制旋梯例子与边界](docs/composition-plan.md)；[整体协调原则与提醒](docs/构图整体协调.md)。六题真实成图匿名对照见[第一轮结果](evaluation/blind-review/README.md)：协调版 4 胜 2 负、总分 138∶137，下一步据此优先做去重和任务适配，不宣称稳定提升。

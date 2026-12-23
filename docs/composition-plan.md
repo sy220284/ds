@@ -48,6 +48,7 @@ python -m ds compile /tmp/ds-layered-scene.json
 ```
 
 - 完整解析后的参数保存于 `fields.composition.value.plan.layers`。原字符串转为 `description`，结构化原值的其他键不变。
+- 可选 `intent:{statement,primary,supporting}` 统摄整体目标和阅读顺序；只绑定已有锚点，应用时同步 `layout.attention`，已有不同顺序会拒绝。见[构图整体协调](构图整体协调.md)与 `examples/18-coordinated-composition-plan.json`。
 - 参数名、类型、范围沿用 `method schema ID`。省略的默认参数在 preview 明示，不隐去。
 - `scope` 是全幅 `frame` 或已声明的 `anchor:<id>` 区域。
 - `bindings` 把方法的文字参数绑定到已有锚点标签。多个承载物可用锚点数组。只有 `subject` 是特殊的几何主体绑定，不会增删人物。

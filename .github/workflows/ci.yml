@@ -11,11 +11,11 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.11', '3.13']
+        python: ['3.11', '3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,17 +23,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - name: Install package and quality tools
+        run: python -m pip install ".[review,dev]"
+      - name: Static checks
+        run: python -m pyflakes ds
+      - name: Installed CLI and bundled-data smoke
+        run: |
+          ds --version
+          ds --help >/dev/null
+          cd "$RUNNER_TEMP"
+          ds method schema ds-aesthetic-tonal-scale --json >/dev/null
+          ds assets show mood-monumental --json >/dev/null
       - name: Ensure the suite is not empty
         run: python -c 'import sys, unittest; n = unittest.defaultTestLoader.discover("tests").countTestCases(); print(f"{n} tests discovered"); sys.exit(not n)'
-      - run: python -m unittest discover -s tests
-      - name: Optional local artifact checks
-        run: |
-          python -m pip install ".[review]"
-          python -m unittest discover -s tests -p 'test_series_receipt.py'
+      - name: Full tests
+        run: python -m unittest discover -s tests
       - name: Validate bundled synthetic scenes
         run: |
           python -m ds validate examples/01-portrait.json --strict --json
           python -m ds validate examples/02-scene.json --strict --json
           python -m ds validate examples/03-product.json --strict --json
-      - name: Exercise CLI entry point
-        run: python -m ds --help

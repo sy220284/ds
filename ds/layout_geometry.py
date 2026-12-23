@@ -2,7 +2,6 @@
 from __future__ import annotations
 from copy import deepcopy
 from math import cos, sin, pi, sqrt, isfinite
-from typing import Any
 import re
 from . import layout_ratio_geometry as ratio_geometry
 

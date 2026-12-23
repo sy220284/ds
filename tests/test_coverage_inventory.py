@@ -6,6 +6,7 @@ import unittest
 
 from ds.assets import asset_coverage, load_asset_catalog, normalize_asset_catalog
 from ds.compiler import compile_scene, validate_scene
+from ds.coverage_inventory import method_applicability
 from ds.methods import load_methods, method_schema, render_method
 from ds.scene_templates import plan_scene_template
 from ds.workflow import WorkflowError
@@ -87,6 +88,35 @@ class CoverageInventoryTests(unittest.TestCase):
         self.assertEqual(result[0]['primary_rules_by_scope']['single_frame'], 1)
         self.assertEqual(result[0]['primary_rules_by_scope']['cross_frame_reference'], 3)
         self.assertIn('跨镜头', result[0]['scope_note'])
+
+    def test_all_bundled_method_bodies_have_a_reviewed_scope(self):
+        summary = self.report['method_scope_summary']
+        self.assertEqual(summary['total'], 355)
+        self.assertEqual(summary['reviewed'], 355)
+        self.assertEqual(summary['counts']['unreviewed'], 0)
+        self.assertEqual(summary['counts'], {
+            'single_frame': 332, 'cross_frame_reference': 4, 'unreviewed': 0,
+            'motion_design_still': 14, 'multi_capture_composite': 3,
+            'multi_panel_composition': 2,
+        })
+        self.assertEqual(summary['batch_count'], 33)
+        self.assertEqual(summary['unreviewed_ids'], [])
+        methods = load_methods()
+        self.assertEqual(method_applicability(methods['atl-09-f7da3ca3119d'])['scope'],
+                         'multi_capture_composite')
+        self.assertEqual(method_applicability(methods['atl-13-057d2a623c9e'])['scope'],
+                         'motion_design_still')
+        self.assertEqual(method_applicability(methods['atl-14-95d3f899058f'])['scope'],
+                         'multi_panel_composition')
+
+    def test_new_aesthetic_and_wardrobe_routes_are_not_reported_as_empty_capabilities(self):
+        for axis in ('mood', 'grading', 'clothing'):
+            with self.subTest(axis=axis):
+                self.assertTrue(self.rows[axis]['capability_routes'])
+                self.assertTrue(self.rows[axis]['structured_paths'])
+        self.assertEqual(self.rows['mood']['primary_assets'], 16)
+        self.assertEqual(self.rows['grading']['primary_assets'], 0)
+        self.assertIn('ds wardrobe schema --json', self.rows['clothing']['capability_routes'][0]['commands'])
 
     def test_direction_counts_follow_actual_fields(self):
         from ds.directions import list_directions

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
-import re
 from typing import Any
 
 from .blocking_contract import describe_blocking, describe_shared_holds
@@ -17,7 +16,6 @@ from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
     _continuity_for_prompt, _opening_clauses, _remaining_goal, _sections, _tidy_prose_boundaries,
-    _unquoted_characters,
 )
 from .prompt_goal import _literal_goal_projection
 from .identity_contract import describe_identity

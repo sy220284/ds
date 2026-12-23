@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "intent": {
+    "statement": "先让旋梯的连续弧线建立建筑尺度，再沿近侧梯段落到回望的人，保留安静而有呼吸的停顿。",
+    "primary": "anchor:tpl-stair-upper",
+    "supporting": ["anchor:tpl-stair-landing", "anchor:tpl-stair-person"]
+  },
+  "layers": [
+    {
+      "id": "thirds",
+      "method": "atl-04-cf9e3946d821",
+      "role": "skeleton",
+      "params": {
+        "subject_line": "左侧纵向三分线",
+        "minor_clue": "已声明的近梯段"
+      },
+      "scope": "frame",
+      "bindings": {"subject": "anchor:tpl-stair-person"}
+    },
+    {
+      "id": "air",
+      "method": "atl-04-61232d8de576",
+      "role": "weight",
+      "params": {
+        "empty_surface": "光线均匀的墙面",
+        "anchor_position": "画面左下",
+        "empty_share_pct": 55
+      },
+      "scope": "frame",
+      "bindings": {}
+    },
+    {
+      "id": "tone",
+      "method": "ds-aesthetic-tonal-scale",
+      "role": "look",
+      "params": {
+        "scale": "中长调",
+        "subject": "人物回望与石质旋梯的尺度对照",
+        "shadow_detail": 7
+      },
+      "scope": "frame",
+      "bindings": {}
+    }
+  ]
+}

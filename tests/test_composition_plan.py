@@ -215,5 +215,82 @@ class CompositionPlanTests(unittest.TestCase):
             rc,result=self.cli('validate','-',payload=source)
             self.assertEqual(rc,2)
             self.assertTrue(any(x['code'].startswith('SCENE_CONTROL') for x in result['issues']))
+    def test_overall_intent_coordinates_layers_reading_order_and_global_cues(self):
+        source = scene()
+        source['fields']['mood'] = {'status': 'specified', 'value': '安静中带有向上的希望'}
+        source['fields']['grading'] = {'status': 'specified', 'value': '中长款灰阶，亮部柔和，暗部保留石纹'}
+        request = plan()
+        request['intent'] = {
+            'statement': '先让旋梯的连续弧线建立建筑尺度，再落到回望的人，保留安静而有呼吸的停顿。',
+            'primary': 'anchor:tpl-stair-upper',
+            'supporting': ['anchor:tpl-stair-landing', 'anchor:tpl-stair-person'],
+        }
+        rc, preview = self.call('preview', source, request)
+        self.assertEqual(rc, 0, preview)
+        self.assertEqual(preview['coordination']['reading_order'],
+                         ['石质旋梯的远层弧边', '石质旋梯的近侧承重梯段', '梯面上完整的单人轮廓'])
+        self.assertIn('mood', preview['coordination']['global_cues'])
+        rc, applied = self.call('apply', source, request, '--move', 'tpl-stair-person')
+        self.assertEqual(rc, 0, applied)
+        rc, result = self.cli('validate', '-', '--strict', payload=applied)
+        self.assertEqual(rc, 0, result)
+        rc, result = self.cli('compile', '-', payload=applied)
+        self.assertEqual(rc, 0, result)
+        for phrase in ('整体画面意图', '阅读顺序', '协同约束', '安静中带有向上的希望', '暗部保留石纹'):
+            self.assertIn(phrase, result['prompt'])
 
-if __name__ == '__main__': unittest.main()
+    def test_intent_updates_attention_once_and_rechecks_hand_edits(self):
+        source = scene()
+        del source['fields']['layout']['value']['attention']
+        request = {'layers': [layer('air', EMPTY, 'weight')], 'intent': {
+            'statement': '人物是第一阅读点，旋梯只作为空间回应。',
+            'primary': 'anchor:tpl-stair-person',
+            'supporting': ['anchor:tpl-stair-upper'],
+        }}
+        rc, preview = self.call('preview', source, request)
+        self.assertEqual(rc, 0, preview)
+        self.assertIn('layout.attention', [x['path'] for x in preview['changes']])
+        rc, applied = self.call('apply', source, request)
+        self.assertEqual(rc, 0, applied)
+        self.assertEqual(applied['fields']['layout']['value']['attention'],
+                         ['tpl-stair-person', 'tpl-stair-upper'])
+        applied['fields']['layout']['value']['attention'].reverse()
+        rc, result = self.cli('validate', '-', payload=applied)
+        self.assertEqual(rc, 2)
+        self.assertTrue(any(x['code'] == 'PLAN_ATTENTION_MISMATCH' for x in result['issues']))
+
+    def test_intent_never_silently_reorders_existing_attention(self):
+        request = plan()
+        request['intent'] = {'statement': '人物优先。', 'primary': 'anchor:tpl-stair-person'}
+        rc, result = self.call('preview', scene(), request)
+        self.assertEqual(rc, 2)
+        self.assertEqual(result['error']['code'], 'PLAN_ATTENTION_CONFLICT')
+        self.assertNotIn('scene', result)
+
+    def test_intent_rejects_duplicate_or_unknown_reading_points(self):
+        for primary, supporting in [('anchor:missing', []),
+                                    ('anchor:tpl-stair-person', ['anchor:tpl-stair-person'])]:
+            request = {'layers': [layer('air', EMPTY, 'weight')],
+                       'intent': {'statement': '一个明确目标。', 'primary': primary, 'supporting': supporting}}
+            rc, result = self.call('preview', scene(), request)
+            self.assertEqual(rc, 2, result)
+            self.assertIn(result['error']['code'], {'PLAN_BINDING', 'PLAN_INTENT'})
+
+    def test_grading_can_be_a_coordinated_look_layer(self):
+        request = {'layers': [layer('tone', 'ds-aesthetic-tonal-scale', 'look')]}
+        rc, result = self.call('preview', scene(), request)
+        self.assertEqual(rc, 0, result)
+        self.assertEqual(result['layers'][0]['role'], 'look')
+
+    def test_coordination_warns_about_density_without_fake_aesthetic_score(self):
+        layers = [layer(f'weight-{index}', EMPTY, 'weight', params={'empty_share_pct': 55 + index})
+                  for index in range(4)]
+        request = {'layers': layers, 'intent': {
+            'statement': '让人物与中央空域形成安静的尺度对照。',
+            'primary': 'anchor:tpl-stair-upper',
+            'supporting': ['anchor:tpl-stair-landing', 'anchor:tpl-stair-person'],
+        }}
+        rc, result = self.call('preview', scene(), request)
+        self.assertEqual(rc, 0, result)
+        self.assertTrue(any(x['code'] == 'HARMONY_ROLE_DENSITY' for x in result['coordination']['warnings']))
+        self.assertNotIn('aesthetic_score', result['coordination'])

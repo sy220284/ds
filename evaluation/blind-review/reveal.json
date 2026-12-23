@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "date": "2026-12-23",
+  "generator": "seedream_5.5",
+  "seed_control": "not_available",
+  "selection_policy": "每条件生成一次；无返修、无淘汰重生成；场景组首批网络失败没有返回图片，随后按相同提示词拆分执行。",
+  "records": [
+    {"anonymous_id":"X01","task_id":"P1","variant":"coordinated","url":"https://aka.doubaocdn.com/s/ZjiaqmFV6M","actual_size":[1373,1717]},
+    {"anonymous_id":"X02","task_id":"P1","variant":"baseline","url":"https://aka.doubaocdn.com/s/EbVQsOynV5","actual_size":[1373,1717]},
+    {"anonymous_id":"X03","task_id":"P2","variant":"baseline","url":"https://aka.doubaocdn.com/s/tzodAmAxbg","actual_size":[1373,1717]},
+    {"anonymous_id":"X04","task_id":"P2","variant":"coordinated","url":"https://aka.doubaocdn.com/s/4JPkfedlJj","actual_size":[1373,1717]},
+    {"anonymous_id":"X05","task_id":"S1","variant":"coordinated","url":"https://aka.doubaocdn.com/s/lc8dfD6RCQ","actual_size":[2047,1152]},
+    {"anonymous_id":"X06","task_id":"S1","variant":"baseline","url":"https://aka.doubaocdn.com/s/k3XUIc8NlE","actual_size":[2047,1152]},
+    {"anonymous_id":"X07","task_id":"S2","variant":"baseline","url":"https://aka.doubaocdn.com/s/TaOKxUQM3y","actual_size":[2047,1152]},
+    {"anonymous_id":"X08","task_id":"S2","variant":"coordinated","url":"https://aka.doubaocdn.com/s/obVMYoqobl","actual_size":[2047,1152]},
+    {"anonymous_id":"X09","task_id":"R1","variant":"coordinated","url":"https://aka.doubaocdn.com/s/gj7Uxy3GLF","actual_size":[1536,1536]},
+    {"anonymous_id":"X10","task_id":"R1","variant":"baseline","url":"https://aka.doubaocdn.com/s/Sw8T9NTVO3","actual_size":[1536,1536]},
+    {"anonymous_id":"X11","task_id":"R2","variant":"baseline","url":"https://aka.doubaocdn.com/s/eY6rvcnElW","actual_size":[1536,1536]},
+    {"anonymous_id":"X12","task_id":"R2","variant":"coordinated","url":"https://aka.doubaocdn.com/s/Yp3qutVymd","actual_size":[1536,1536]}
+  ]
+}

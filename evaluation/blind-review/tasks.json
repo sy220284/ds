@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "experiment": "六题真实成图匿名对照；baseline 与 coordinated 共用 SceneSpec，后者只增加 composition.value.plan。",
+  "tasks": [
+    {
+      "id": "P1", "category": "portrait", "title": "窗边读信", "width": 1024, "height": 1280,
+      "scene": {
+        "schema_version": 1, "goal": "一位虚构成年人在老公寓窗边读到一封旧信，手指停在折痕处，安静中带一点期待。", "profile": "portrait",
+        "fields": {
+          "scene": {"status":"specified","value":"雨后的老公寓窗边，一位虚构成年人坐在木椅读信，只有一人，无文字排版"},
+          "composition": {"status":"specified","value":"侧脸、拿信的手与窗外微光形成联系，信纸不遮脸"},
+          "framing": {"status":"specified","value":"竖幅中近景，完整保留眼睛、双手、信纸和椅子接触"},
+          "aspect_ratio": {"status":"specified","value":"4:5"},
+          "palette": {"status":"specified","value":"低饱和青灰墙面与木色，旧信纸暖白，脸和手有自然肤色"},
+          "style": {"status":"specified","value":"自然写实人像摄影，轻后期，不做海报"},
+          "aesthetics": {"status":"specified","value":"克制、亲近，微小动作先于环境装饰"},
+          "mood": {"status":"specified","value":"安静中带有期待"},
+          "grading": {"status":"specified","value":"中长调，暗部保留木纹和衣纹，窗光不溢出"},
+          "light": {"status":"specified","value":"右侧窗户的柔和漫射光，墙面少量反射补亮影侧"},
+          "material": {"status":"specified","value":"旧木、亚麻衣袖、未涂布薄信纸、微湿玻璃"},
+          "texture": {"status":"specified","value":"皮肤自然细纹，纸张折痕和指腹接触清楚，远景略柔"},
+          "focus": {"status":"specified","value":"近侧眼与压信指尖最清楚，窗外轮廓仍可辨"},
+          "camera.lens_mm": {"status":"specified","value":50},
+          "camera.angle": {"status":"specified","value":"略低于眼平的侧前方，保持自然五官比例"},
+          "subjects.a.appearance": {"status":"specified","value":"虚构成年人，自然眉形与真实皮肤，不指向现实人物"},
+          "subjects.a.hair": {"status":"specified","value":"深棕发松松低束，鬓边少量散发"},
+          "subjects.a.clothing": {"status":"specified","value":"灰青亚麻长袖，袖口自然起褶"},
+          "subjects.a.pose": {"status":"specified","value":"坐在木椅上，双手托同一封打开的信，右食指停在折痕"},
+          "subjects.a.expression": {"status":"specified","value":"眉心放松，嘴角仅有很轻的即将微笑"},
+          "subjects.a.gaze": {"status":"specified","value":{"target":"手中信纸的折痕"}},
+          "layout": {"status":"specified","value":{
+          "anchors":[
+            {"id":"face","label":"读信者的近侧眼与侧脸","box":[0.25,0.18,0.24,0.26],"layer":"midground","role":"人物表情锚点","subject":"a","keep":true},
+            {"id":"letter","label":"双手与打开的旧信纸","box":[0.39,0.57,0.30,0.18],"layer":"foreground","role":"人物手部动作锚点","subject":"a","keep":true},
+            {"id":"window","label":"雨后窗光与远处屋檐","box":[0.68,0.08,0.24,0.52],"layer":"background","role":"环境与空间锚点","keep":true}
+          ],"attention":["face","letter","window"],
+          "reserved":[{"id":"wall-air","label":"脸侧低纹理墙面留白","box":[0.06,0.12,0.16,0.46]}]
+        }}
+        }
+      },
+      "plan": {"version":1,"intent":{"statement":"先读到眼神里刚出现的期待，再落到压住折痕的手，最后让雨后窗光解释这封信来自远方。","primary":"anchor:face","supporting":["anchor:letter","anchor:window"]},"layers":[
+        {"id":"thirds","method":"atl-04-cf9e3946d821","role":"skeleton","params":{"subject_line":"左侧纵向三分线","minor_clue":"双手与信纸"},"scope":"frame","bindings":{"subject":"anchor:face"}},
+        {"id":"paper-path","method":"atl-04-05aa77ec19ba","role":"path","params":{"line_feature":"窗框与信纸折边","edge_start":"右下边缘","destination":"近侧眼与指尖","intensity":"边缘清楚但不比主体亮"},"scope":"frame","bindings":{}},
+        {"id":"tone","method":"ds-aesthetic-tonal-scale","role":"look","params":{"scale":"中长调","subject":"眼神、指尖与旧信纸的亲近感","shadow_detail":7},"scope":"frame","bindings":{}}
+      ]}
+    },
+    {
+      "id": "P2", "category": "portrait", "title": "旋梯回望", "width": 1024, "height": 1280,
+      "scene_file": "examples/16-layered-composition-scene.json", "plan_file": "examples/18-coordinated-composition-plan.json"
+    },
+    {
+      "id": "S1", "category": "scene", "title": "雨后山谷车站", "width": 1280, "height": 720,
+      "scene": {
+        "schema_version":1,"goal":"雨停后的虚构山谷小站，湿石路穿过草丛抵达一小间亮着暖灯的候车屋，远山刚刚露出。","profile":"scene",
+        "fields":{
+          "scene":{"status":"specified","value":"虚构山谷中的小火车站，湿石路、低矮候车屋、远处山脊，无人无字"},
+          "composition":{"status":"specified","value":"石路从近处进入并通向偏右候车屋，山体和天空保留开阔层次"},
+          "framing":{"status":"specified","value":"横幅大全景，近路、完整屋顶和远山都进入画面"},
+          "aspect_ratio":{"status":"specified","value":"16:9"},
+          "palette":{"status":"specified","value":"雨后青绿与石灰冷色为主，候车屋窗内一小块暖琥珀"},
+          "style":{"status":"specified","value":"自然风景与建筑摄影，真实空气透视，不做奇幻拼贴"},
+          "aesthetics":{"status":"specified","value":"辽阔而不空泛，温暖目的地与冷湿环境互相衬托"},
+          "mood":{"status":"specified","value":"雨停后的安宁与抵达前的期待"},
+          "grading":{"status":"specified","value":"低长调但暗部有层次，暖窗不过曝，远山色阶连续"},
+          "light":{"status":"specified","value":"云隙柔光从左上照亮湿路，候车屋内有唯一暖灯"},
+          "material":{"status":"specified","value":"湿石、旧木、金属屋檐、湿润草叶"},
+          "texture":{"status":"specified","value":"近处石纹和草叶清楚，中景略简，远山保留轮廓"},
+          "focus":{"status":"specified","value":"深景深，近路与候车屋清楚，远山受空气影响自然减弱"},
+          "camera.lens_mm":{"status":"specified","value":35},
+          "camera.angle":{"status":"specified","value":"路面以上略低的眼平机位，保持屋檐垂直"}
+          ,"layout":{"status":"specified","value":{
+          "anchors":[
+            {"id":"path","label":"通向车站的湿石路","box":[0.06,0.57,0.58,0.35],"layer":"foreground","role":"前景接触与动作锚点","keep":true},
+            {"id":"station","label":"亮着暖灯的低矮候车屋","box":[0.60,0.38,0.20,0.27],"layer":"midground","role":"主体与叙事锚点","keep":true},
+            {"id":"ridge","label":"雨后露出的远山脊线","box":[0.16,0.12,0.73,0.27],"layer":"background","role":"环境与空间锚点","keep":true}
+          ],"attention":["station","path","ridge"],"reserved":[{"id":"sky","label":"云隙与开阔天空","box":[0.05,0.04,0.88,0.24]}]
+        }}
+        }
+      },
+      "plan":{"version":1,"intent":{"statement":"先让一小片暖窗成为抵达的目标，再沿湿石路回到观者脚下，最后把视线放向刚露出的远山。","primary":"anchor:station","supporting":["anchor:path","anchor:ridge"]},"layers":[
+        {"id":"curve","method":"atl-08-3c45cd6a777c","role":"space","params":{"line_source":"湿石路的两条连续边线","entrance":"画面左下","curve_shape":"S形缓弯","subject_location":"后景消失前的最后一段"},"scope":"frame","bindings":{}},
+        {"id":"warm-island","method":"ds-singleframe-warm-island","role":"look","params":{"source":"候车屋唯一暖灯","members":"窗内与门槛的一小片暖光","share_pct":8,"background":"青绿草地、冷灰山石与雨后天空","transition":"柔和衰减"},"scope":"frame","bindings":{}},
+        {"id":"air","method":"atl-08-accf11f5775d","role":"space","params":{},"scope":"frame","bindings":{}}
+      ]}
+    },
+    {
+      "id": "S2", "category": "scene", "title": "夜间藏书中庭", "width": 1280, "height": 720,
+      "scene": {
+        "schema_version":1,"goal":"夜间的虚构旧图书馆中庭，一盏阅读灯照亮空桌椅，层层书架和拱廊退入黑暗，神秘但可读。","profile":"scene",
+        "fields":{
+          "scene":{"status":"specified","value":"虚构旧图书馆的圆形中庭，对称拱廊环绕，中央一套空桌椅，无人无字"},
+          "composition":{"status":"specified","value":"中央阅读桌是第一落点，拱廊和书架形成层层环绕，地面通道保持畅通"},
+          "framing":{"status":"specified","value":"横幅全景，桌面、椅脚、拱廊顶和地面接触完整"},
+          "aspect_ratio":{"status":"specified","value":"16:9"},
+          "palette":{"status":"specified","value":"深墨绿、胡桃木褐与少量旧金，灯下书页为暖灰白"},
+          "style":{"status":"specified","value":"写实电影场景摄影，真实建筑尺度，不做舞台海报"},
+          "aesthetics":{"status":"specified","value":"神秘、庄重，单一事件中心与巨大空间形成对照"},
+          "mood":{"status":"specified","value":"静谧、神秘，保留等待读者到来的感觉"},
+          "grading":{"status":"specified","value":"低长调，黑场深而不死黑，亮灯周围保留书页与木纹理"},
+          "light":{"status":"specified","value":"中央桌上一盏绿色罩阅读灯是唯一主光，拱廊只有极弱真实反射"},
+          "material":{"status":"specified","value":"胡桃木、旧黄铜、石地面、绿色玻璃灯罩"},
+          "texture":{"status":"specified","value":"桌面磨损、石材细颗粒、书脊压纹只在中近处可辨"},
+          "focus":{"status":"specified","value":"桌面与椅子清楚，拱廊随距离渐暗而非整体模糊"},
+          "camera.lens_mm":{"status":"specified","value":28},
+          "camera.angle":{"status":"specified","value":"中轴眼平机位，竖线保持垂直，桌灯不被椅背遮挡"}
+          ,"layout":{"status":"specified","value":{
+          "anchors":[
+            {"id":"lamp-table","label":"中央亮灯与空阅读桌","box":[0.41,0.48,0.18,0.22],"layer":"midground","role":"主体与叙事锚点","keep":true},
+            {"id":"aisle","label":"通向桌前的石地通道","box":[0.30,0.69,0.40,0.25],"layer":"foreground","role":"前景接触与动作锚点","keep":true},
+            {"id":"arches","label":"环绕中庭的层层拱廊","box":[0.08,0.07,0.84,0.55],"layer":"background","role":"环境与空间锚点","keep":true}
+          ],"attention":["lamp-table","arches","aisle"],"reserved":[{"id":"dark-air","label":"拱廊之间的低细节暗区","box":[0.11,0.12,0.78,0.18]}]
+        }}
+        }
+      },
+      "plan":{"version":1,"intent":{"statement":"先被孤独亮着的阅读灯吸引，再沿拱廊感受空间体量，最后由地面通道把观者带回那张空椅。","primary":"anchor:lamp-table","supporting":["anchor:arches","anchor:aisle"]},"layers":[
+        {"id":"symmetry","method":"atl-04-82cdb3b49e65","role":"skeleton","params":{"axis":"垂直中轴","anchor":"中央亮灯与空阅读桌","balance":"结构相当、材质细节允许有变化"},"scope":"frame","bindings":{"anchor":"anchor:lamp-table"}},
+        {"id":"single-source","method":"ds-impact-single-source-chamber","role":"look","params":{"source":"中央绿色罩阅读灯","lit_pct":18,"focus":"空桌面、书页与椅子近侧","boundary":"拱廊柱脚与通道仍能辨认"},"scope":"frame","bindings":{}},
+        {"id":"layers","method":"ds-spatial-layered-foreground","role":"space","params":{},"scope":"frame","bindings":{}}
+      ]}
+    },
+    {
+      "id": "R1", "category": "product", "title": "玻璃香水瓶", "width": 1024, "height": 1024,
+      "scene": {
+        "schema_version":1,"goal":"一只虚构无牌透明玻璃香水瓶立在湿黑石上，厚底、喷头与液体弯月面清晰，背景克制。","profile":"product",
+        "fields":{
+          "scene":{"status":"specified","value":"无字深灰摄影台，一块湿黑石承载一只透明玻璃香水瓶"},
+          "product":{"status":"specified","value":"无字无牌的矩形厚底透明玻璃香水瓶，淡金色液体，右侧银色喷头，只有一件商品"},
+          "composition":{"status":"specified","value":"瓶身略偏左，厚底与石面接触清楚，右侧留给出喷头轮廓和窄反光"},
+          "framing":{"status":"specified","value":"方形近景，完整瓶身、喷头和底面接触，四周留少量呼吸空间"},
+          "aspect_ratio":{"status":"specified","value":"1:1"},
+          "palette":{"status":"specified","value":"炭灰、玻璃近无色、淡金液体与很窄的冷蓝轮廓光"},
+          "style":{"status":"specified","value":"高端但克制的写实产品摄影，不加标题、标识或装饰边框"},
+          "aesthetics":{"status":"specified","value":"透明、精确，以玻璃厚度和液体高度而非杂物制造丰富度"},
+          "mood":{"status":"specified","value":"冷静、清澈、克制"},
+          "grading":{"status":"specified","value":"中长调，黑石保留纹理，玻璃高光不剪成白块"},
+          "light":{"status":"specified","value":"左后条形柔光勾出厚玻璃边缘，右后弱冷光分离喷头，正面弱补光"},
+          "material":{"status":"specified","value":"厚壁透明玻璃、淡金液体、拉丝金属喷头、湿黑石"},
+          "texture":{"status":"specified","value":"玻璃折射与少量反射真实，液面弯月面可见，黑石水膜不过度镜面"},
+          "focus":{"status":"specified","value":"瓶前缘、液面和喷头最清楚，后缘自然略柔"},
+          "camera.lens_mm":{"status":"specified","value":85},
+          "camera.angle":{"status":"specified","value":"略俯视的三分之四正面，能看见液面且不变形"}
+          ,"layout":{"status":"specified","value":{
+          "anchors":[
+            {"id":"bottle","label":"完整透明香水瓶与淡金液面","box":[0.29,0.20,0.34,0.57],"layer":"midground","role":"主体与叙事锚点","keep":true},
+            {"id":"stone","label":"承载瓶底的湿黑石","box":[0.18,0.70,0.62,0.18],"layer":"foreground","role":"前景接触与动作锚点","keep":true},
+            {"id":"rim","label":"右侧窄冷色轮廓光","box":[0.65,0.25,0.08,0.45],"layer":"background","role":"环境与空间锚点","keep":true}
+          ],"attention":["bottle","stone","rim"],"reserved":[{"id":"quiet-right","label":"喷头外侧低纹理暗背景","box":[0.76,0.16,0.16,0.56]}]
+        }}
+        }
+      },
+      "plan":{"version":1,"intent":{"statement":"先读清透明瓶身里的淡金液面，再沿厚底落到湿石接触，最后才注意到右侧那道冷色细边。","primary":"anchor:bottle","supporting":["anchor:stone","anchor:rim"]},"layers":[
+        {"id":"glass","method":"atl-07-2d8e9bd44287","role":"look","params":{"background_detail":"瓶后低对比灰背景与窄光带"},"scope":"anchor:bottle","bindings":{}},
+        {"id":"contact","method":"atl-08-c4b660dbe054","role":"space","params":{"contact_patch":"瓶底厚玻璃与湿黑石的交界"},"scope":"anchor:stone","bindings":{}},
+        {"id":"counterweight","method":"atl-23-725c9f8d4f6d","role":"weight","params":{"mass":"左侧透明瓶身与厚底","counter":"右侧很窄的冷色轮廓光","strength":"靠清晰外缘集中注意"},"scope":"frame","bindings":{}}
+      ]}
+    },
+    {
+      "id": "R2", "category": "product", "title": "陶瓷手冲壶", "width": 1024, "height": 1024,
+      "scene": {
+        "schema_version":1,"goal":"一只虚构无牌米白哑光陶瓷手冲壶放在浅木桌上，长壶嘴、侧把与盖钮清楚，像清晨刚使用过。","profile":"product",
+        "fields":{
+          "scene":{"status":"specified","value":"清晨窗边浅木桌，一只无字陶瓷手冲壶，桌面只有一小角亚麻布"},
+          "product":{"status":"specified","value":"无字无牌米白哑光陶瓷手冲壶，左前方细长壶嘴，右侧弧形把手，圆形盖钮，只有一件商品"},
+          "composition":{"status":"specified","value":"壶身略偏右，壶嘴伸向左上留白，把手与背景分开，盖钮和壶底都完整"},
+          "framing":{"status":"specified","value":"方形近景，整壶、壶嘴、把手与桌面接触完整"},
+          "aspect_ratio":{"status":"specified","value":"1:1"},
+          "palette":{"status":"specified","value":"米白陶器、浅蜂蜜木色、灰绿亚麻与柔和晨光"},
+          "style":{"status":"specified","value":"自然生活感产品摄影，真实材质，不加标题或营销标记"},
+          "aesthetics":{"status":"specified","value":"温润、实用，用壶嘴方向与手掌可握空间表现设计"},
+          "mood":{"status":"specified","value":"清晨的安宁与刚刚使用过的亲近感"},
+          "grading":{"status":"specified","value":"高中调，米白壶身与背景仍有明度分离，阴影柔软有色"},
+          "light":{"status":"specified","value":"左上窗光形成宽柔明暗过渡，右侧墙面轻微反射补光"},
+          "material":{"status":"specified","value":"细哑光陶瓷、浅木、灰绿亚麻"},
+          "texture":{"status":"specified","value":"釉面有极细陶粒与不均匀手作痕迹，壶嘴内缘和把手连接清楚"},
+          "focus":{"status":"specified","value":"壶盖、壶嘴口与近侧把手连接最清楚，桌角略柔"},
+          "camera.lens_mm":{"status":"specified","value":70},
+          "camera.angle":{"status":"specified","value":"略俯视三分之四侧面，能看壶口又不压平长壶嘴"}
+          ,"layout":{"status":"specified","value":{
+          "anchors":[
+            {"id":"pot","label":"完整陶瓷手冲壶与盖钮","box":[0.39,0.28,0.35,0.46],"layer":"midground","role":"主体与叙事锚点","keep":true},
+            {"id":"spout","label":"伸向左上留白的细长壶嘴","box":[0.20,0.30,0.26,0.18],"layer":"midground","role":"主体与叙事锚点","keep":true},
+            {"id":"linen","label":"桌角一小角灰绿亚麻","box":[0.12,0.68,0.30,0.17],"layer":"foreground","role":"前景接触与动作锚点","keep":true}
+          ],"attention":["pot","spout","linen"],"reserved":[{"id":"spout-air","label":"壶嘴前方的浅色低纹理空间","box":[0.07,0.16,0.27,0.35]}]
+        }}
+        }
+      },
+      "plan":{"version":1,"intent":{"statement":"先看见手作壶身的温润体积，再沿长壶嘴读清使用方向，最后落到桌角亚麻留下的生活痕迹。","primary":"anchor:pot","supporting":["anchor:spout","anchor:linen"]},"layers":[
+        {"id":"off-axis","method":"pattern-off-axis","role":"skeleton","params":{},"scope":"frame","bindings":{}},
+        {"id":"glaze","method":"atl-24-6198e19ed75a","role":"look","params":{"body":"手冲壶腹的细哑光陶瓷","glaze":"盖钮、壶嘴内缘与把手连接的略亮釉面"},"scope":"anchor:pot","bindings":{}},
+        {"id":"contact","method":"atl-08-c4b660dbe054","role":"space","params":{"contact_patch":"手冲壶圈足与浅木桌面的交界"},"scope":"frame","bindings":{}}
+      ]}
+    }
+  ]
+}

@@ -55,6 +55,8 @@ def _json_flag(parser: argparse.ArgumentParser) -> None:
 
 def _make_parser() -> argparse.ArgumentParser:
     root = _Parser(prog="ds", description="新手先运行 ds start：简报 → 素材/模板 → 校验/导出。离线编译单张画面的提示词。")
+    from . import __version__
+    root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     _json_flag(root)
     commands = root.add_subparsers(dest="command", required=True)
 
@@ -90,18 +92,8 @@ def _make_parser() -> argparse.ArgumentParser:
     discover.add_argument("--profile", choices=("portrait", "product", "scene"),
                           help="可选检索范围；product/scene 不推荐需要人物的选项，混合场景请省略")
 
-    plan = sub("plan", "离线需求计划：只预览候选与缺口，不自动应用素材或模板。")
-    plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
-    plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
-    plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
-    plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
-    plan.add_argument("--detail-level", choices=("core", "professional"), help="新自然简报默认 core；professional 使用完整专业验收，已有场景保留原层级")
-    plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
-    apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
-    apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")
-    apply_plan.add_argument("--candidate", required=True, help="literal 或计划中列出的 selected")
-    apply_plan.add_argument("--scene", help="已有场景计划须传入当前源文件，拒绝过期计划")
-    apply_plan.add_argument("--out", help="另存 SceneSpec JSON；文件已存在则不覆盖")
+    from .cli_workflows import register_plan_parsers
+    register_plan_parsers(sub, scene_input, _json_flag)
 
     search = sub("search", "Search local source references; use method list for runnable rules.")
     search.add_argument("query")
@@ -156,20 +148,8 @@ def _make_parser() -> argparse.ArgumentParser:
     asset_compose.add_argument("--selections", required=True, metavar="JSON",
                                help="含 selections 列表的对象文件（- 读 stdin）")
 
-    wardrobe = sub("wardrobe", "逐件选择服装、鞋袜和配饰；复用色板，原子预览与应用。")
-    wardrobe_actions = wardrobe.add_subparsers(dest="wardrobe_action", required=True)
-    for name in ("list", "schema", "preview", "apply"):
-        action = wardrobe_actions.add_parser(name)
-        _json_flag(action)
-        if name == "list":
-            action.add_argument("--query", default="", help="例如 灯芯绒、耳夹、鞋型")
-            action.add_argument("--kind", choices=("garment", "footwear", "hosiery", "accessory"))
-        if name in {"preview", "apply"}:
-            scene_input(action)
-            action.add_argument("--plan", required=True, metavar="JSON")
-            action.add_argument("--replace", action="append", default=[], metavar="PATH")
-            if name == "apply":
-                action.add_argument("--confirm", metavar="JSON", help="已审阅的 preview JSON；确认其中全部精确替换，不解除锁定。")
+    from .cli_workflows import register_wardrobe_parser
+    register_wardrobe_parser(sub, scene_input, _json_flag)
 
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
     draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
@@ -184,33 +164,9 @@ def _make_parser() -> argparse.ArgumentParser:
     relocate.add_argument("--plan", metavar="JSON")
     cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
     cards.add_argument("card_id", nargs="?", metavar="ID")
-    templates = sub("template", "显式预览和应用可复用构图模板；不生成图片。")
-    template_actions = templates.add_subparsers(dest="template_action", required=True)
-    for name, label in (("list", "列出构图模板"), ("show", "查看参数与验收"),
-                        ("preview", "模拟应用并返回场景与差异"), ("apply", "应用并只输出新场景")):
-        action = template_actions.add_parser(name, help=label)
-        _json_flag(action)
-        if name in {"preview", "apply"}:
-            scene_input(action)
-        if name == "list":
-            action.add_argument("--query", default="", help="按模板名或别名搜索，如 螺旋楼梯")
-        if name != "list":
-            action.add_argument("template_id", metavar="ID")
-        if name in {"preview", "apply"}:
-            action.add_argument("--params", required=True, metavar="JSON", help="模板参数对象（- 读 stdin）")
-            action.add_argument("--replace", action="append", default=[], metavar="PATH",
-                                help="重复指定要主动替换的精确路径；不会解除锁定")
-    composition = sub("composition-plan", "单帧多手法分层：保留参数、职责、绑定与作用域；不生成图片。")
-    composition_actions = composition.add_subparsers(dest="composition_action", required=True)
-    for name in ("schema", "preview", "apply"):
-        action = composition_actions.add_parser(name)
-        _json_flag(action)
-        if name != "schema":
-            scene_input(action)
-            action.add_argument("--plan", required=True, metavar="JSON", help="含 layers 的计划文件")
-            action.add_argument("--move", action="append", default=[], metavar="ANCHOR_ID", help="显式授权移动已有锚点，不解除锁定")
-        if name == "preview":
-            action.add_argument("--summary", action="store_true", help="仅显示手法、变更路径与待确认移动，不重复完整场景")
+    from .cli_workflows import register_template_parser, register_composition_parser
+    register_template_parser(sub, scene_input, _json_flag)
+    register_composition_parser(sub, scene_input, _json_flag)
     frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
     frame_actions = frame_recipe.add_subparsers(dest="frame_recipe_action", required=True)
     for name in ("list", "show", "preview", "apply"):
@@ -1102,29 +1058,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return example(ns.example) if ns.example else guide()
 
 
-    if command in {"plan", "apply-plan"}:
-        from .intent_planner import plan_intent, apply_plan, write_new_json, summarize_plan
-        if command == "plan":
-            if bool(ns.request) == bool(ns.text):
-                raise _CommandError("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
-            request = _read_json(ns.request) if ns.request else {"text": ns.text}
-            if ns.detail_level:
-                if type(request) is str:
-                    request = {"text": request}
-                if type(request) is not dict:
-                    raise _CommandError("plan_invalid_request", "请求须为 JSON 对象。")
-                if request.get("detail_level", ns.detail_level) != ns.detail_level:
-                    raise _CommandError("plan_detail_conflict", "文件与 --detail-level 不同，请保留一个明确选择。")
-                request = dict(request, detail_level=ns.detail_level)
-            result = plan_intent(request, scene=_read_object(ns.scene) if ns.scene else None)
-        else:
-            result = apply_plan(_read_object(ns.plan), ns.candidate,
-                                scene=_read_object(ns.scene) if ns.scene else None)
-        if ns.out:
-            write_new_json(ns.out, result)
-        if command == "plan" and ns.out and not ns.verbose:
-            return summarize_plan(result, saved_path=ns.out, source_path=ns.scene)
-        return result
+    if command in {"plan", "apply-plan", "wardrobe", "template", "composition-plan"}:
+        from .cli_workflows import dispatch_workflow
+        return dispatch_workflow(command, ns, read_json=_read_json, read_object=_read_object,
+                                 read_pair=_read_pair, command_error=_CommandError)
     if command == "discover":
         from .intent_search import discover_choices
         query = ns.query if ns.query is not None else ns.query_option
@@ -1134,24 +1071,6 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                                 details=ns.details, profile=ns.profile)
     if command == "assets":
         return _asset_command(ns)
-    if command == "wardrobe":
-        from .wardrobe_items import wardrobe_options, wardrobe_schema, plan_wardrobe, preview_wardrobe, confirm_wardrobe
-        if ns.wardrobe_action == "list":
-            if ns.query:
-                from .intent_search import search_wardrobe
-                return [row for row in search_wardrobe(ns.query)
-                        if not ns.kind or ns.kind in row['kinds']]
-            return wardrobe_options(ns.query, ns.kind)
-        if ns.wardrobe_action == "schema":
-            return wardrobe_schema()
-        scene, request = _read_pair(ns.scene, ns.plan)
-        if ns.wardrobe_action == "preview":
-            return preview_wardrobe(scene, request, ns.replace)
-        if ns.confirm:
-            if ns.replace:
-                raise _CommandError("wardrobe_confirmation_invalid", "--confirm 与 --replace 二选一，避免扩大已审阅范围。")
-            return confirm_wardrobe(scene, request, _read_object(ns.confirm))["scene"]
-        return plan_wardrobe(scene, request, ns.replace)["scene"]
     if command == "art-plan":
         from .art_plan import build_art_plan
 
@@ -1167,28 +1086,6 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .visual_cards import get_visual_card, list_visual_cards
 
         return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
-    if command == "composition-plan":
-        from .composition_plan import composition_plan_schema, plan_composition
-        if ns.composition_action == "schema":
-            return composition_plan_schema()
-        source, request = _read_pair(ns.scene, ns.plan)
-        result = plan_composition(source, request, move=ns.move,
-                                  apply=ns.composition_action == "apply")
-        if ns.composition_action == "preview" and ns.summary:
-            from .composition_plan import summarize_composition_preview
-            return summarize_composition_preview(result)
-        return result
-    if command == "template":
-        from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
-
-        if ns.template_action == "list":
-            from .intent_search import search_templates
-            return search_templates(ns.query)
-        if ns.template_action == "show":
-            return get_scene_template(ns.template_id)
-        scene, params = _read_pair(ns.scene, ns.params)
-        plan = plan_scene_template(scene, ns.template_id, params, ns.replace)
-        return plan if ns.template_action == "preview" else plan["scene"]
     if command == "frame-recipe":
         from .frame_recipes import get_frame_recipe, list_frame_recipes, plan_frame_recipe
 
@@ -1392,7 +1289,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return list_directions()
 
     if command == "draft":
-        from .compiler import validate_scene
+        from .compiler import validate_scene as validate_delivery_scene
         from .draft import build_draft
         from .directions import apply_direction
 
@@ -1402,7 +1299,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         prepared = apply_direction(brief)
 
         def review(scene):
-            return validate_scene(scene, delivery=True)
+            return validate_delivery_scene(scene, delivery=True)
 
         result = build_draft(prepared, delivery_validator=review)
         if asset_data is not None:

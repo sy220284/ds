@@ -884,9 +884,6 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
     from .global_scene_controls import format_global_scene, split_scene_controls
 
     fields = scene["fields"]
-    layout_entry = fields.get("layout")
-    layout_controls = (_active(layout_entry) and isinstance(layout_entry["value"], dict)
-                       and "controls" in layout_entry["value"])
     result: list[dict[str, str]] = []
     model_text: dict[str, str | None] = {}
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
@@ -1140,7 +1137,6 @@ def _prompt_blocks(
     if "layout" in by_path:
         from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt
 
-        layout = fields["layout"]["value"]
         owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
         projected = layout_for_global_prompt(owned_scene)
         parts.append(_layout_preview(projected, needs_position="composition" not in by_path))

@@ -10,7 +10,7 @@
 - `preset_count`：组合预设独立计数，仅在 `preset` 行汇总；不与素材数量相加。
 - `preset_writes`：展开预设后写入此维度的预设数量；不是新增素材数量。
 - `primary_methods`／`linked_methods`：手法主目标／联动写入；不等于成图能保证的效果。
-- `primary_methods_by_scope`：已复核单帧、跨镜头参考、尚未逐条分类分别统计。未分类不是单帧已验收。
+- `primary_methods_by_scope`：按指令正文复核的单帧、跨镜头参考、运动设计静帧、多图框和多次采集合成分别统计。`unreviewed` 不会被默认为单帧。
 - `template_output_ids`：模板直接写入此维度；`template_input_ids`：模板要求先提供的维度。
 - `related_template_ids`：经过核对、通过其他结构表达本维度的模板，例如用 layout 表达遮挡。
 - `direction_ids`：实际写入此维度的艺术方向，不是名称猜测。
@@ -20,7 +20,7 @@
 旧字段 `assets` 保留兼容：唯独 `dimension=preset` 行仍是预设数量；新消费者使用 `primary_assets` 和 `preset_count`。
 `target_balance` 仅统计素材主目标，不能据此评价整个项目偏向人物或产品。
 
-## 四个零素材维度怎么用
+## 零主目标素材维度怎么用
 
 ### 画幅 aspect_ratio
 
@@ -56,11 +56,24 @@ python -m ds compile /tmp/ds-occlusion-scene.json
 这是**单张、单人、静态画面**。改示例时同步修改物件声明及参数绑定；不要只换描述却留下旧对象 ID。
 框位校验只能检查已声明布局，不能识别成图中的脸是否真的被遮挡；实际图片另用 `frame-review` 记录观察与量测。
 
-### 审美 aesthetics
+### 审美 aesthetics、情绪 mood 与影调 grading
 
 `ds directions --json` 列出已有方向。在简报选择 `"direction":"natural-raw"` 等 ID，再走 `ds draft`。
 方向会共同设置风格、审美目标、光线与配色；自己已明确的固定项与它冲突时会报告。
-也可不选方向，直接填写具体审美目标。无需再复制相同方向成另一套素材；不要用主观分数代替画面检查。
+
+`aesthetics` 当前有 20 项直接素材；`mood` 有 16 项直接素材。`grading` 没有以它为主目标的素材，但有独立的 `fields.grading` 结构、九段影调/黑白场/调色/颗粒手法及 `light-study` 对照入口。三者不是同一计数项，不把素材数量当审美分数。
+
+### 逐件服装 clothing / wardrobe
+
+概括服装可继续用 `clothing` 字段；需要逐件选择、替换和确认时使用：
+
+```bash
+python -m ds wardrobe list --json
+python -m ds wardrobe schema --json
+python -m ds wardrobe preview --help
+```
+
+逐件数据写入 `production.look.subjects.<id>.garments` 与 `accessories`，颜色引用已声明色板。`clothing` 行显示零个主目标素材，不再被解释为“没有服装结构入口”。
 
 ### 连续性 continuity
 
@@ -81,15 +94,18 @@ python -m ds compile /tmp/ds-occlusion-scene.json
 同轮用 `revise`、`merge` 等保留契约；不同提示词用 `round` 清理旧锁及旧 continuity。
 仅在已有独立画面明确需要对照基准时使用 `audit-series --baseline`；不新增组图、分镜或视频功能。
 
-## 连续性旧手法范围
+## 355 条手法适用范围复核
 
-`ds method schema ID --json` 返回 `applicability`，不删除旧手法，不改变它原来的执行结果。
+`ds method schema ID --json` 返回 `applicability`；`ds assets coverage --json` 返回 `method_scope_summary`。复核清单位于 `ds/review_data/scope_reviews.json`，按 33 个批次记录正文判断、例外和批次数量；数量与内置目录不一致时盘点会直接报过期，避免新条目悄悄继承旧结论。
 
-| 手法 | 范围 |
-|---|---|
-| 同机位省略 `atl-11-7f4dbf3d3f64` | 正文已限定只呈现一个时刻、不增加过渡小格，保留为单帧叙事 |
-| 轴线控制 `atl-19-48605ced8bd8` | 正文涉及相关镜头、反切、换侧，标跨镜头参考 |
-| 形状匹配转场 `atl-19-71052e5e9766` | 涉及上一镜、下一镜，标跨镜头参考 |
-| 动作匹配剪接 `atl-19-c77a69885b49` | 涉及两个关键帧和切点，标跨镜头参考 |
+本轮 355 条均已复核，`unreviewed=0`：
 
-因此这四条不能算作四项单帧能力，也不能仅凭标题把第一条错删为视频功能。
+| 范围 | 数量 | 判定边界 |
+|---|---:|---|
+| `single_frame` | 332 | 一个完整静态画面或一次成像结果；长曝光、频闪、静帧动作仍属于此类 |
+| `cross_frame_reference` | 4 | 需要前后帧、反切、切点或多个时间位置对照 |
+| `motion_design_still` | 14 | 服务镜头/画幅运动设计，但只交付一个阶段或终点关键帧 |
+| `multi_capture_composite` | 3 | 焦点堆栈、双重曝光、曝光融合，依赖多次采集或图层合成 |
+| `multi_panel_composition` | 2 | 跨框接力与双联画，同一交付物含独立图框 |
+
+这些标签不删除或禁用旧手法，也不表示图片已生成或已通过审美验收。分类解决“这条指令实际依赖什么”，不解决“生成结果是否好看”。

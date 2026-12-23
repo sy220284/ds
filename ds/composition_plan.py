@@ -6,6 +6,7 @@ Unstructured prose remains human review, never a claim about generated pixels.
 from __future__ import annotations
 
 from copy import deepcopy
+from collections import Counter
 import math
 import json
 import re
@@ -22,7 +23,7 @@ _TARGETS = {
     'space': {'depth','depth_organization','occlusion','focus','composition'},
     'weight': {'composition','density_balance','visual_priority','secondary_read'},
     'frame': {'framing','occlusion','composition','edge_treatment'},
-    'look': {'light','palette','material','texture','style','aesthetics','post','material_tone_reference','ambient_color_reference'},
+    'look': {'light','palette','material','texture','style','aesthetics','mood','grading','post','material_tone_reference','ambient_color_reference'},
 }
 _ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
 _ACTIVE = {'specified','inherited','variable'}
@@ -75,7 +76,13 @@ def _finite(x):
 
 
 def _plan_schema():
-    return {'version': 1, 'layers': [{
+    return {'version': 1,
+        'intent': {
+            'statement': '一句具体的整体画面目标，1–240字；描述希望观者感到和读到什么，不堆风格词',
+            'primary': '第一阅读点 anchor:<id>；必须引用已有锚点',
+            'supporting': '可选后续阅读点 anchor:<id> 数组；按观看顺序排列，不重复 primary',
+        },
+        'layers': [{
         'id': '唯一图层ID', 'role': list(_ROLES), 'method': 'ds method list 中的ID',
         'params': '该手法 schema 的参数；默认值会在 preview 中完整显示',
         'scope': 'frame 或 anchor:<id>；局部坐标仅是该区域的意图，不声称解算投影',
@@ -89,6 +96,7 @@ def composition_plan_schema():
             'scope':'single_frame', 'actual_image':'not_inspected', 'request': _plan_schema(),
             'storage': _BASE, 'operations':['schema','preview','apply'],
             'selection':'六类职责不是必填项；一个主骨架配少量真正有帮助的辅助手法，避免重复表达。',
+            'intent':'可选 intent 用一句整体目标和现有锚点阅读顺序统摄六类层；apply 同步 layout.attention，冲突时拒绝。',
             'summary':'preview --summary 只省略重复场景，保留全部图层、检查项、警告和移动授权。',
             'preservation':'保留原 composition.description、其他字段、已有图层；同ID不同内容报错，不静默替换。',
             'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。',
@@ -96,8 +104,28 @@ def composition_plan_schema():
             'review':'已绑定承载物检查声明的层次与顺序；自由文字、配色和光线不自动求解，实际成图另验收。'}
 
 
-def _parse(scene, request):
-    if (type(request) is not dict or request.keys()-{'version','layers'}
+def _parse_intent(raw, anchors):
+    if raw is None:
+        return None
+    path = _BASE + '.intent'
+    if type(raw) is not dict or raw.keys() - {'statement', 'primary', 'supporting'}:
+        _bad('PLAN_INTENT', 'intent 只接受 statement/primary/supporting。', path)
+    statement, primary, supporting = raw.get('statement'), raw.get('primary'), raw.get('supporting', [])
+    if not isinstance(statement, str) or not 1 <= len(statement.strip()) <= 240 or any(ord(c) < 32 for c in statement):
+        _bad('PLAN_INTENT', 'statement 须为 1–240 字的具体整体目标，不能含控制字符。', path + '.statement')
+    _anchor(primary, anchors, path + '.primary')
+    if type(supporting) is not list or len(supporting) > 11:
+        _bad('PLAN_INTENT', 'supporting 须为至多 11 个有序后续阅读点。', path + '.supporting')
+    for index, token in enumerate(supporting):
+        _anchor(token, anchors, f'{path}.supporting.{index}')
+    order = [primary, *supporting]
+    if len(set(order)) != len(order):
+        _bad('PLAN_INTENT', '阅读顺序不能重复同一锚点。', path + '.supporting')
+    return {'statement': statement.strip(), 'primary': primary, 'supporting': deepcopy(supporting)}
+
+
+def _parse(scene, request, *, with_intent=False):
+    if (type(request) is not dict or request.keys()-{'version','intent','layers'}
             or ('version' in request and (type(request['version']) is not int or request['version'] != 1))
             or type(request.get('layers')) is not list or not 1 <= len(request['layers']) <= 32):
         _bad('PLAN_STRUCTURE', '使用 {"version":1,"layers":[...]}；单帧计划须有1–32层。请运行 composition-plan schema。')
@@ -159,7 +187,8 @@ def _parse(scene, request):
         if placements:
             normalized['placements'] = deepcopy(placements)
         parsed.append((normalized, rendered))
-    return parsed
+    intent = _parse_intent(request.get('intent'), anchors)
+    return (parsed, intent) if with_intent else parsed
 
 
 def _overlap(left, right, anchors):
@@ -335,13 +364,113 @@ def _scene_check(scene, code):
         _bad(code, errors[0]['message'], errors[0]['path'], issues=errors)
 
 
+def _intent_order(intent):
+    return [intent['primary'][7:], *(token[7:] for token in intent.get('supporting', []))]
+
+
+def _apply_intent(source, candidate, intent, changes):
+    if intent is None:
+        return
+    layout = _value(source, 'layout')
+    if not isinstance(layout, dict):
+        _bad('PLAN_LAYOUT_REQUIRED', '整体阅读顺序需要已有 layout.anchors；先声明实际人物与物件。', 'fields.layout')
+    desired = _intent_order(intent)
+    existing = layout.get('attention')
+    if existing is not None and existing != desired:
+        _bad('PLAN_ATTENTION_CONFLICT', 'intent 阅读顺序与已有 layout.attention 不同；请保留一个明确来源。',
+             'fields.layout.value.attention', before=deepcopy(existing), after=desired)
+    if existing == desired:
+        return
+    _assert_writable(source, 'layout')
+    entry = candidate['fields'].get('layout', {})
+    value = deepcopy(_value(candidate, 'layout'))
+    value['attention'] = desired
+    candidate['fields']['layout'] = {**entry, 'status': 'variable' if entry.get('status') == 'variable' else 'specified',
+                                    'value': value}
+    changes.append({'path': 'layout.attention', 'before': deepcopy(existing), 'after': deepcopy(desired)})
+
+
+def _check_intent(scene, intent):
+    if intent is None:
+        return
+    layout = _value(scene, 'layout')
+    actual = layout.get('attention') if isinstance(layout, dict) else None
+    desired = _intent_order(intent)
+    if actual != desired:
+        _bad('PLAN_ATTENTION_MISMATCH', '已有 layout.attention 与整体意图的阅读顺序不同；重新预览，不手工复制两份结论。',
+             'fields.layout.value.attention', expected=desired, actual=deepcopy(actual))
+
+
+def _coordination(scene, parsed, intent):
+    anchors = _anchors(scene)
+    order = _intent_order(intent)
+    counts = Counter(row['role'] for row, _ in parsed)
+    warnings = []
+    def warn(code, message, **details):
+        warnings.append({'code': code, 'message': message, **details})
+    if len(order) > 1 and not counts['path']:
+        warn('HARMONY_PATH_REVIEW', '有多个阅读点但没有观看动线层；确认既有轮廓、朝向或明暗能承接先后，不必为补字段而加手法。')
+    if len({anchors[a].get('layer') for a in anchors if anchors[a].get('layer')}) > 1 and not counts['space']:
+        warn('HARMONY_SPACE_REVIEW', '锚点已有多个空间层但没有空间组织层；复核遮叠、尺度和清晰度是否共同说明距离。')
+    if not counts['weight'] and (layout_reserved := (_value(scene, 'layout') or {}).get('reserved')):
+        warn('HARMONY_WEIGHT_REVIEW', '画面声明了留白/保留区但没有视觉重量层；确认主体重量与空域形成有意反差。', reserved=len(layout_reserved))
+    if len(parsed) > 8:
+        warn('HARMONY_OVER_ORCHESTRATION', '当前超过 8 个手法层；优先删去不能改变阅读顺序、空间或情绪的重复层。', layers=len(parsed))
+    for role in ('path', 'space', 'weight', 'frame', 'look'):
+        if counts[role] > 3:
+            warn('HARMONY_ROLE_DENSITY', f'{_ROLES[role]}已有 {counts[role]} 层；检查是否在用多个参数重复同一效果。', role=role)
+    cues = {path: deepcopy(_value(scene, path)) for path in ('mood', 'grading', 'aesthetics', 'light', 'palette', 'focus')
+            if _value(scene, path) is not None}
+    if ('mood' in cues or 'grading' in cues) and not counts['look']:
+        warn('HARMONY_LOOK_REVIEW', '情绪或影调已指定，但分层计划没有光色表现层；已有 light/palette 仍可承担，需人工核对它们是否支持整体目标。')
+    return {
+        'statement': intent['statement'],
+        'primary': anchors[order[0]]['label'],
+        'reading_order': [anchors[a]['label'] for a in order],
+        'layer_support': [{'id': row['id'], 'role': row['role'], 'duty': _ROLES[row['role']]} for row, _ in parsed],
+        'global_cues': cues,
+        'warnings': warnings,
+        'review': ['缩小或眯眼看全图：第一阅读点是否先出现，后续点是否按声明顺序被读到。',
+                   '检查骨架、动线、空间、配重和框景是否指向同一事件，而非各自制造竞争中心。',
+                   '灰度检查明度大形，再检查色相、光向、影调和情绪是否相互支持。',
+                   '以上是基于声明结构的创作复核，不是对真实图片的自动评分。'],
+    }
+
+
+def _cue_text(value):
+    if isinstance(value, str):
+        return value
+    if isinstance(value, dict) and isinstance(value.get('description'), str):
+        return value['description']
+    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+
+
+def _format_intent(scene, intent):
+    if intent is None:
+        return None
+    anchors = _anchors(scene)
+    order = ' → '.join(anchors[a]['label'] for a in _intent_order(intent))
+    cues = []
+    for path, label in (('mood', '情绪'), ('grading', '影调'), ('aesthetics', '审美目标')):
+        value = _value(scene, path)
+        if value is not None:
+            cues.append(f'{label}「{_cue_text(value)}」')
+    cue_text = '，并令' + '、'.join(cues) + '相互支持' if cues else '，光色与材质服从同一目标'
+    return (f'整体画面意图：{intent["statement"]}。阅读顺序：{order}。'
+            f'协同约束：骨架建立秩序，动线组织先后，空间拉开层次，配重控制张力，框景收束边界{cue_text}；'
+            '局部细节和次要对比不得抢过第一阅读点。')
+
+
 def plan_composition(scene, request, *, move=(), apply=False):
     """Preview is pure; apply returns precisely that candidate after explicit moves."""
     _scene_check(scene,'PLAN_INPUT_INVALID')
-    incoming=_parse(scene,request)
+    incoming, intent = _parse(scene, request, with_intent=True)
     original=_value(scene,'composition')
     previous=original.get('plan') if isinstance(original,dict) else None
-    existing=_parse(scene,previous) if previous is not None else []
+    existing, previous_intent=_parse(scene, previous, with_intent=True) if previous is not None else ([], None)
+    if intent is not None and previous_intent is not None and intent != previous_intent:
+        _bad('PLAN_INTENT_CONFLICT', '已有整体意图与新请求不同；先显式修订原计划，不静默替换。', _BASE + '.intent')
+    effective_intent = intent or previous_intent
     by_id={row['id']:(row,rendered) for row,rendered in existing}
     for row,rendered in incoming:
         if row['id'] in by_id:
@@ -355,6 +484,8 @@ def plan_composition(scene, request, *, move=(), apply=False):
     positions=_check(scene,existing)
     value=deepcopy(original) if isinstance(original,dict) else ({'description':original} if original is not None else {})
     value['plan']={'version':1,'layers':[row for row,_ in existing]}
+    if effective_intent is not None:
+        value['plan']['intent'] = deepcopy(effective_intent)
     candidate=deepcopy(scene)
     entry=candidate['fields'].get('composition',{})
     changes=[]
@@ -362,6 +493,7 @@ def plan_composition(scene, request, *, move=(), apply=False):
         _assert_writable(scene,'composition')
         candidate['fields']['composition']={**entry,'status':'variable' if entry.get('status')=='variable' else 'specified','value':value}
         changes.append({'path':'composition','before':deepcopy(entry),'after':deepcopy(candidate['fields']['composition'])})
+    _apply_intent(scene, candidate, effective_intent, changes)
     required=[]
     anchors=_anchors(candidate)
     for (anchor,axis),(number,owner) in positions.items():
@@ -392,6 +524,7 @@ def plan_composition(scene, request, *, move=(), apply=False):
             'review':['保留原构图文字；需核对其与新增图层是否语义一致。','除明确中心坐标/投影/区域冲突外，其他手法是创作意图，不是已验证几何。',
                       '成图后复核实际主体占比、遮挡、负形、光色与手法检查清单。'],
             'warnings':[i for i in _binding_review(candidate,existing) if i['severity']=='warning'],
+            **({'coordination': _coordination(candidate, existing, effective_intent)} if effective_intent else {}),
             'scope':'single_frame','actual_image':'not_inspected'}
 
 
@@ -400,8 +533,9 @@ def validate_composition_plan(scene):
     value=_value(scene,'composition')
     if not isinstance(value,dict) or 'plan' not in value: return []
     try:
-        parsed=_parse(scene,value['plan'])
+        parsed, intent=_parse(scene, value['plan'], with_intent=True)
         claims=_check(scene,parsed)
+        _check_intent(scene, intent)
         anchors=_anchors(scene)
         for (anchor,axis),(number,_) in claims.items():
             box=anchors[anchor]['box']
@@ -418,7 +552,10 @@ def format_composition_plan(scene, value, format_other):
     remainder={k:v for k,v in value.items() if k!='plan'}
     parts=[format_other(remainder)] if remainder else []
     anchors=_anchors(scene)
-    parsed=_parse(scene,value['plan'])
+    parsed, intent=_parse(scene, value['plan'], with_intent=True)
+    overall = _format_intent(scene, intent)
+    if overall:
+        parts.append(overall)
     canonical={}
     for row,_ in parsed:canonical.setdefault(_layer_signature(row),row['id'])
     # A fixed role order gives one clear reading hierarchy without deleting user order within roles.
@@ -432,7 +569,8 @@ def format_composition_plan(scene, value, format_other):
 
 def summarize_composition_preview(result):
     """Small review surface; the full pure preview remains available for exact diff clients."""
-    return {key:deepcopy(result[key]) for key in ('required_moves','can_apply','layers','warnings','review','scope','actual_image')} | {
+    keys = ('required_moves','can_apply','layers','warnings','review','scope','actual_image','coordination')
+    return {key:deepcopy(result[key]) for key in keys if key in result} | {
         'changed_paths':list(dict.fromkeys(change['path'] for change in result['changes'])),
         'detail_hint':'省略 --summary 可查看完整场景及 before/after 差异；apply 仍须明确授权 required_moves。',
     }
