@@ -174,12 +174,12 @@ class EyelidRetrievalTests(unittest.TestCase):
         old = show_asset(self.catalog, 'lids-one-side-more-open')
         self.assertEqual(old['target'], 'subjects.{subject}.expression')
         self.assertEqual(old['value'], '一侧上睑打开得略多，另一侧自然落下，不夸张成两眼大小差异。')
-        self.assertIn('旧版', old.get('description', ''))
-        self.assertIn('eyelid-motion-uneven-open', old.get('description', ''))
+        self.assertNotIn('旧版', old.get('description', ''))  # original catalog stays byte-for-byte intact
         row = discover_choices('lids-one-side-more-open', details=False)['results'][0]
         self.assertEqual(row['id'], 'lids-one-side-more-open')
         self.assertEqual(row['match']['kind'], 'id')
         self.assertIn('旧版', row.get('context_note', ''))
+        self.assertIn('eyelid-motion-uneven-open', row.get('context_note', ''))
         self.assertNotIn('equivalent_ids', row)
 
     def test_custom_same_id_is_not_labeled_as_builtin_legacy(self):
