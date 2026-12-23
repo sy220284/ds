@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from .action_stages import actor_stage_text, validate_action_stages
-from .body_contacts import validate_contacts, describe_contacts
+from .body_contacts import validate_contacts, describe_contacts, contact_hand_targets
 from .relations import gaze_target_key
 from .onboarding import blocking_hint
 
@@ -284,9 +284,9 @@ def _validate_shared_holds(value: Any, objects: dict, subjects: set, actors: dic
                 issues.append(_issue('BLOCKING_SHARED_PART', loc+'.part', '两个握位须不同，且 part_of 均明确指向共同道具。'))
             parts.add(part)
             actor = actors.get(who, {})
-            hands = actor.get('hands', {}) if isinstance(actor, dict) else {}
+            hands = contact_hand_targets(actor) if isinstance(actor, dict) else {}
             if not isinstance(hands, dict) or hands.get(hand) != part:
-                issues.append(_issue('BLOCKING_SHARED_CONTACT', loc, '该人物的 blocking.hands 接触须精确指向对应握位。'))
+                issues.append(_issue('BLOCKING_SHARED_CONTACT', loc, '该人物的 hands 或 contacts 接触须精确指向对应握位。'))
 
 
 def validate_blocking(scene: Any) -> list[dict[str,str]]:
@@ -353,14 +353,14 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
     return issues
 
 
-def _label(token: str, objects: dict) -> str:
+def _label(token: str, objects: dict, names: dict | None = None) -> str:
     if token == _CAMERA:
         return "镜头"
     if token in _OFFSCREEN:
         return _OFFSCREEN[token]
     kind, identity = token.split(":",1)
     if kind == "subject":
-        return f"主体 {identity}"
+        return (names or {}).get(identity, f"主体 {identity}")
     return " ".join(objects[identity]["label"].split())
 
 
@@ -371,6 +371,10 @@ def describe_blocking(scene: Any) -> list[str]:
         return []
     objects = policy.get("objects",{})
     descriptions = []
+    cast = scene.get("production", {}).get("cast", {})
+    cast = cast if isinstance(cast, dict) else {}
+    names = {identity: " ".join(row["label"].split()) for identity, row in cast.items()
+             if isinstance(row, dict) and isinstance(row.get("label"), str) and row["label"].strip()}
     for identity,actor in sorted(policy["actors"].items()):
         clauses = []
         phase = actor.get("phase")
@@ -382,21 +386,22 @@ def describe_blocking(scene: Any) -> list[str]:
             clauses.append("身体腾空")
         if "support" in actor:
             support = actor["support"]
-            clauses.append(f'{_WEIGHTS[support["weight"]]}，支撑来自{_label(support["target"],objects)}')
+            clauses.append(f'{_WEIGHTS[support["weight"]]}，支撑来自{_label(support["target"],objects,names)}')
         hands = actor.get("hands",{})
+        detailed_parts = {row["part"] for row in actor.get("contacts", [])}
         for side,label in _HANDS.items():
-            if side in hands:
-                clauses.append(f"{label}手接触{_label(hands[side],objects)}")
-        clauses.extend(describe_contacts(actor, objects))
+            if side in hands and side + "_hand" not in detailed_parts:
+                clauses.append(f"{label}手接触{_label(hands[side],objects,names)}")
+        clauses.extend(describe_contacts(actor, objects, names))
         gaze = actor.get("gaze",{})
         if "target" in gaze:
-            clauses.append(f'视线落在{_label(gaze["target"],objects)}')
+            clauses.append(f'视线落在{_label(gaze["target"],objects,names)}')
         for key, prefix, mapping in (("head_direction","头部转向",_DIRECTIONS),("eye_direction","眼睛朝",_DIRECTIONS),
                                      ("lids","眼睑",_LIDS),("mouth","嘴唇",_MOUTH)):
             if key in gaze:
                 clauses.append(prefix+mapping[gaze[key]])
         if clauses:
-            descriptions.append(f"主体 {identity}："+"；".join(clauses)+"。")
+            descriptions.append(f"{names.get(identity, '主体 '+identity)}："+"；".join(clauses)+"。")
     descriptions.extend(describe_shared_holds(scene))
     return descriptions
 

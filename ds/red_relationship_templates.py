@@ -6,6 +6,8 @@ checks for the resulting image remain explicit human/renderer acceptance work.
 """
 from __future__ import annotations
 
+from .body_contacts import contact_hand_targets
+
 import re
 from .workflow import WorkflowError
 from .composition_guards import _hands
@@ -170,14 +172,14 @@ def _check_palm(scene,p):
     fields,objects,actor=_context(scene,'palm-far-object-alignment',p)
     _action_stage_guard(scene,fields,actor,p)
     _visible(scene,fields,p['actor'],(p['hand'],),torso=True)
-    if p['hand'] in actor.get('hands',{}):
+    if p['hand'] in contact_hand_targets(actor):
         _fail('借位的摊开手已有实际接触目标，不能同时虚托远物。','production.blocking.actors')
 
 
 def _check_pane(scene,p):
     fields,objects,actor=_context(scene,'window-plane-separation',p)
     _visible(scene,fields,p['actor'],head=True)
-    if 'object:'+p['target'] in actor.get('hands',{}).values():
+    if 'object:'+p['target'] in contact_hand_targets(actor).values():
         _fail('人物已经声明接触窗另一侧对象，请先解除冲突。','production.blocking.actors')
 
 
@@ -191,7 +193,7 @@ def _check_hold(scene,p):
             _fail('部位须通过 part_of 明确归属于当前完整道具。','production.blocking.objects.'+p[key]+'.part_of')
     if actor.get('phase','hold') not in {'hold','rest'}:
         _fail('双手持稳模板与当前动作阶段不同，请先统一。','production.blocking.actors')
-    for hand,target in actor.get('hands',{}).items():
+    for hand,target in contact_hand_targets(actor).items():
         expected=p['grip_part'] if hand==p['grip_hand'] else p['bearing_part']
         if target not in {'object:'+p['prop'],'object:'+expected}:
             _fail('该手已有其他接触目标，与指定提握或承托部位冲突。','production.blocking.actors')
@@ -204,7 +206,7 @@ def _check_reach(scene,p):
     _support(objects,actor,p)
     if actor.get('phase',p['stage'])!=p['stage']:
         _fail('伸手或接触阶段与当前已声明阶段不同。','production.blocking.actors')
-    target=actor.get('hands',{}).get(p['hand'])
+    target=contact_hand_targets(actor).get(p['hand'])
     if target and (p['stage']=='reach' or target!='object:'+p['target']):
         _fail('动作手已有接触目标，与本次动作阶段或目标冲突。','production.blocking.actors')
 

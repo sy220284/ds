@@ -15,14 +15,7 @@ FOREGROUND = 'ds-spatial-layered-foreground'
 
 
 def scene():
-    from ds.scene_templates import plan_scene_template
-    value = json.loads((ROOT / 'examples/00-portrait-single.json').read_text())
-    for key in ('composition', 'framing'):
-        value['fields'].pop(key)
-    value['fields']['subjects.a.pose']['value'] = '站在旋梯近段回头，双脚接触梯面'
-    value['fields']['subjects.a.appearance']['locked'] = True
-    value['production'] = {'blocking': {'objects': {'stair': {'kind': 'support', 'label': '石质旋梯'}}, 'actors': {}}}
-    return plan_scene_template(value, 'spiral-stair-scale', {'actor': 'a', 'stair': 'stair'})['scene']
+    return json.loads((ROOT / 'examples/16-layered-composition-scene.json').read_text())
 
 
 def layer(identity, method, role='space', **kw):
@@ -30,13 +23,7 @@ def layer(identity, method, role='space', **kw):
 
 
 def plan():
-    return {'layers': [
-        layer('thirds', THIRDS, 'skeleton', bindings={'subject': 'anchor:tpl-stair-person'},
-              params={'subject_line': '左侧纵向三分线', 'minor_clue': '已声明的近梯段'}),
-        layer('air', EMPTY, 'weight', params={'empty_surface': '光线均匀的墙面', 'anchor_position': '画面左下'}),
-        layer('foreground', FOREGROUND, 'frame',
-              bindings={'carriers': ['anchor:tpl-stair-upper', 'anchor:tpl-stair-landing']}, params={'layers': 2}),
-    ]}
+    return json.loads((ROOT / 'examples/17-layered-composition-plan.json').read_text())
 
 
 class CompositionPlanTests(unittest.TestCase):
@@ -79,14 +66,14 @@ class CompositionPlanTests(unittest.TestCase):
         self.assertEqual(applied['production'], original['production'])
         for key in original['fields'].keys() - {'composition','layout'}:
             self.assertEqual(applied['fields'][key], original['fields'][key])
-        self.assertEqual(len(applied['fields']['composition']['value']['plan']['layers']), 3)
+        self.assertEqual(len(applied['fields']['composition']['value']['plan']['layers']), 2)
         person = next(x for x in applied['fields']['layout']['value']['anchors'] if x.get('subject') == 'a')
         self.assertAlmostEqual(person['box'][0] + person['box'][2]/2, 1/3)
         for command in (('validate','--strict'), ('compile',)):
             rc, result = self.cli(command[0], '-', *command[1:], payload=applied)
             self.assertEqual(rc, 0, result)
             if command[0] == 'compile':
-                for phrase in ('石质旋梯','主骨架','视觉重量','局部框景','三分','前景'):
+                for phrase in ('石质旋梯','主骨架','视觉重量','三分'):
                     self.assertIn(phrase, result['prompt'])
                 self.assertNotIn(THIRDS, result['prompt'])
                 self.assertNotIn('tpl-stair-person', result['prompt'])

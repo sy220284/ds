@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import tempfile
 from typing import Any
 
@@ -23,11 +24,11 @@ from .intent_search import discover_choices
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
-_REQUEST_KEYS = {'text', 'goal', 'profile', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
+_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|不)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步)')
-_NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无|避免|排除|禁止|别|勿)')
+_NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无(?:人物|人群|文字|水印|标志|多余|边框)|避免|排除|禁止|别|勿)')
 _LABELS = {
     '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
@@ -79,6 +80,8 @@ def _normalize_request(request: Any) -> dict:
         raise PlanError('plan_invalid_request', 'text 与 goal 选一个；goal 简报不会再按自然词猜字段。')
     if len(re.split(r'[，,；;。!?！？\n]',text))>MAX_CLAUSES:
         raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
+    if 'detail_level' in request and request['detail_level'] not in ('core','professional'):
+        raise PlanError('plan_invalid_detail_level','detail_level 选择 core 或 professional。')
     if 'selections' in request and (type(request['selections']) is not list or len(request['selections'])>64):
         raise PlanError('plan_invalid_request', 'selections 须为不超过64项的显式素材选择。')
     return request
@@ -107,7 +110,11 @@ def _label(clause: str) -> tuple[str, str] | None:
 
 
 def _product_context(text: str) -> bool:
-    return bool(re.search(r'(?:产品|商品)[:：]|(?:拍|拍摄)一(?:部|个|只|台)(?:手机|相机|陶瓷杯|杯子|香水)|产品摄影|商品摄影|商业静物摄影|(?:一只|一个|一台|一部)[^，,。；;]{0,10}(?:杯|瓶|相机|手机|手表|台灯)', text))
+    explicit = re.search(r'(?:产品|商品)[:：]|产品摄影|商品摄影|商业静物摄影', text)
+    opening = re.match(r'\s*(?:(?:拍|拍摄))?一(?:只|个|台|部)[^，,。；;]{0,10}(?:杯|瓶|相机|手机|手表|台灯)', text)
+    # An incidental cup in an otherwise landscape brief does not change the
+    # subject profile. Only an explicit product label/style or opening counts.
+    return bool(explicit or opening)
 
 
 def _count(clauses: list[str]) -> int | None:
@@ -168,6 +175,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 value=float(lens[1])
             if path == 'aspect_ratio':
                 value=re.sub(r'\s','',value).replace('：',':').replace('/',':')
+            if path == 'framing':
+                positive_shot=re.sub(r'(?:不要|禁止|避免|不是|非|不)(?:全身|半身|面部特写|大特写)','',value)
+                if '全身' in positive_shot and re.search(r'半身|面部特写|大特写',positive_shot):
+                    conflicts.append({'code':'request_conflict','path':'framing',
+                                      'message':'单幅景别同时要求全身与局部近取，请明确一个。','values':[value]})
+                    continue
             known=person(path,value,clause) if path in _SUBJECT_LABELS else True
             if path not in _SUBJECT_LABELS: put(path,value,clause)
             if not known:
@@ -210,7 +223,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('atmosphere',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
-        if re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
+        if re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
             put('composition',clause,clause,append=True); known=True
         if re.match(r'^(?:前景|中景|后景|背景|远景)(?:为|是|有|少量|一|些|：|:)',clause):
             put('depth',clause,clause,append=True); known=True
@@ -264,7 +277,13 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         path=_subject_path(owners[0],'appearance')
         existing=fields.get(path,{}).get('value')
         identity='；'.join(identity_fragments)
-        if existing:
+        combined=identity+'；'+str(existing or '')
+        ages=set(re.findall(r'(\d{1,3})岁',combined))
+        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人',combined) and re.search(r'男生|男孩|男子|男性|男人',combined))
+        if len(ages)>1 or gender_conflict:
+            conflicts.append({'code':'request_conflict','path':path,
+                              'message':'同一主体的年龄或性别描述不一致，请明确身份或多人归属。','values':[identity,existing]})
+        elif existing:
             if not all(x in existing for x in identity_fragments):
                 fields[path]['value']=identity+'；'+existing
         else: person('appearance',identity,identity)
@@ -309,7 +328,7 @@ def _choices(positive: list[str], scene: dict, count: int) -> list[dict]:
     seated=bool(re.search(r'坐|蹲|躺|倚',wording))
     stepping=bool(re.search(r'行走|步行|迈步|停步|走在|步幅',wording))
     for clause in positive:
-        for row in discover_choices(clause,limit=6)['results']:
+        for row in discover_choices(clause,limit=6,profile=scene.get('profile') if count==0 else None)['results']:
             identity,kind=row['id'],row['catalog_kind']
             if (kind,identity) in seen: continue
             seen.add((kind,identity))
@@ -324,7 +343,15 @@ def _choices(positive: list[str], scene: dict, count: int) -> list[dict]:
             else:
                 item['requires']=['阅读完整取值及作用字段','显式填入 selections 或使用原命令','通过字段与语境冲突校验']
             result.append(item)
-    return result
+    # Keep one practical option per field/catalog before repeated alternatives.
+    # Full discovery remains available; selections are never truncated here.
+    distinct=[]; targets=set()
+    for item in result:
+        key=(item['kind'],item['target'] or item['id'])
+        if key in targets: continue
+        targets.add(key); distinct.append(item)
+        if len(distinct)==6: break
+    return distinct
 
 
 def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
@@ -353,6 +380,9 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             original_owners is not None and ids is not None and ids!=original_owners):
         conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。'})
         fatal=True
+    detail_level=request.get('detail_level') or (base.get('detail_level','professional') if base is not None else ('core' if natural else 'professional'))
+    if base is not None and detail_level != base.get('detail_level','professional'):
+        conflicts.append({'code':'detail_level_conflict','path':'detail_level','message':'已有场景沿用原验收层级；改层级请先明确修改原场景再重新计划。'}); fatal=True
     profile=request.get('profile') or (base['profile'] if base is not None else (
         'portrait' if owners else 'product' if _product_context(text) else 'scene'))
     if base is not None and profile!=base['profile']:
@@ -370,7 +400,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
     if base is None:
-        brief={'goal':text,'profile':profile,'subjects':owners,'fields':requested}
+        brief={'goal':text,'profile':profile,'detail_level':detail_level,'subjects':owners,'fields':requested}
         for key in ('production','refs','coherence'):
             if key in request: brief[key]=deepcopy(request[key])
         try:
@@ -431,17 +461,17 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
     for c in candidates:
         c['ready'] = c['ready'] and not questions and not conflicts
     return {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,
-            'applied':False,'constraints':{'subject_count':len(owners),'profile':profile,'preserve_authored':True,
+            'applied':False,'constraints':{'subject_count':len(owners),'profile':profile,'detail_level':detail_level,'preserve_authored':True,
                                         'templates_auto_apply':False,'max_clauses':MAX_CLAUSES},
             'candidates':candidates,'conflicts':conflicts,'questions':questions,
             'choices':_choices(parsed['positive'],candidate,len(owners)) if candidate is not None else [],
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
-            'next_commands':['ds apply-plan PLAN --candidate literal --out scene.json',
+            'next_commands':['ds apply-plan PLAN --candidate ' + ('selected' if any(c['id']=='selected' for c in candidates) else 'literal') + (' --scene SOURCE.json' if base is not None else '') + ' --out scene.json',
                              'ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact']}
 
 
-def summarize_plan(plan: dict, *, saved_path: str) -> dict:
+def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = None) -> dict:
     """Small terminal receipt; the saved plan retains the complete apply input.
 
     Never silently omit an authored constraint or a conflict. Large data such
@@ -453,6 +483,8 @@ def summarize_plan(plan: dict, *, saved_path: str) -> dict:
                  for p in candidate['patch'] if p['after'].get('status') in _ACTIVE]
         candidates.append({'id':candidate['id'],'ready':candidate['ready'],
                            'recognized':changes, 'next':deepcopy(candidate['next'])})
+    selection = 'selected' if any(c['id']=='selected' for c in candidates) else 'literal'
+    source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
             'conflicts':deepcopy(plan['conflicts']),'questions':deepcopy(plan['questions']),
@@ -461,7 +493,7 @@ def summarize_plan(plan: dict, *, saved_path: str) -> dict:
             'choice_count':len(plan['choices']),
             'details':'完整来源、差异及候选保存在 saved_plan；--verbose 输出完整计划。',
             'next_commands':[
-                f'ds apply-plan "{saved_path}" --candidate literal --out scene.json',
+                f'ds apply-plan {shlex.quote(saved_path)} --candidate {selection}{source_arg} --out scene.json',
                 'ds compile scene.json --prompt-style compact'],
             'note':'ready 只表示提示词规则通过，不是成图验收；专业细节按需补充。'}
 

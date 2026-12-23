@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .body_contacts import contact_hand_targets
+
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -195,13 +197,13 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     objects = _obj(blocking.get("objects"))
     for subject, actor in _obj(blocking.get("actors")).items():
         prefix = f"production.blocking.actors.{subject}"
-        for hand, target in _obj(actor.get("hands")).items():
+        for hand, target in contact_hand_targets(_obj(actor)).items():
             if type(target) is not str:
                 continue
             raw_object = target.removeprefix("object:")
             pretty = objects.get(raw_object, {}).get("label", target) if target.startswith("object:") else target
             add(_id("blocking.hand", subject, hand), "contact", f"{subject}的{_HAND_LABELS[hand]}与{pretty}接触",
-                {"subject": subject, "hand": hand, "target": target}, prefix + f".hands.{hand}", required=False)
+                {"subject": subject, "hand": hand, "target": target}, (prefix + f".hands.{hand}" if hand in _obj(actor.get("hands")) else prefix + ".contacts"), required=False)
 
     look = _obj(production.get("look"))
     palette = _obj(look.get("palette"))

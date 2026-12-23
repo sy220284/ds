@@ -31,7 +31,24 @@ python -m ds assets list --dimension physiology --json
 
 ## 怎么判断候选
 
-每项保留实际 `target`、`value`、绑定及要求，`match.term` 是命中的登记短语，`match.reason` 说明候选的含义和适用条件。多项命中不是已组合好的场景，也不证明全部需求均已覆盖。先 `show`/`schema` 检查，再显式 `apply`。
+CLI 默认只展示前 6 个候选的名称、实际 `target`、匹配理由和下一条命令，不展开大段取值。`--details` 展开 `value`、绑定及要求，`--limit N` 调整数量；Python `discover_choices()` 默认仍提供完整结果，既有智能体调用保持兼容。`match.term` 是命中的登记短语，`match.reason` 说明候选的含义和适用条件。多项命中不是已组合好的场景，也不证明全部需求均已覆盖。先 `show`/`schema` 检查，再显式 `apply`。
+
+`usage` 将结果标成常用、精调或特定需求，**仅是阅读层级，不是必填清单，也不是审美评分**。只有作用字段、取值、绑定、前置条件完全相同的内置素材才折叠为一项，其他编号列在 `equivalent_ids`；措辞相近并不合并。目录和按 ID 查看始终保留全部原选项。
+
+## 持物、配饰和跨维度查找
+
+```sh
+python -m ds discover '捧杯' --json
+python -m ds discover '耳环' --kind wardrobe --json
+python -m ds discover '前景' --kind method --dimension 构图 --json
+python -m ds discover '柔光' --profile product --json
+```
+
+- 「捧杯」「双手持物」找到现有双手分工模板，而不是推定吞咽、看杯子或微笑。模板适用于双手；单手捧物应另写真实接触关系。只搜「杯子」时不推断动作。
+- 「耳环」返回当前耳夹与耳针垂饰两个不同候选，进入 `wardrobe list --query ID` 查看后，再在同一穿搭请求中显式选择佩戴位置。直接 `wardrobe list --query 耳环` 复用同一套匹配规则，`--kind` 仍保持筛选。`discover` 增加 `wardrobe` 目录但不代替原有 `wardrobe` 命令。
+- 前景遮挡实际属于 `occlusion`，前景对焦属于 `focus`。误加 `--dimension 构图` 不会偷偷放宽筛选；`related_searches` 单独给出实际维度和切换命令。原有 list 命令 JSON 仍返回数组，终端非 JSON 输出另附提示。
+- 可选 `--profile product/scene` 是**无人物检索范围**：不推荐依赖人物的素材、配饰和模板。混合场景有人物时省略此筛选；完整 ID 仍可定位并提示语境要求。此处是目录条件筛选，不声称判断任意文字是否存在人体隐喻。
+- 只搜「全身」不推定走廊场景，只搜「近景」不因素材正文提到近景就加入衣领。明确的完整模板名/ID 和原目录文字检索不受此推荐收敛影响。
 
 检索规则依次保留精确编号、完整名称、登记别名/意图片段和完整原文检索。整句切分只使用登记短语，不把任意两字片段或通用标签拆开扩召回。同一处长短短语重叠时取最长的，例如「停步回身」不会同时召回仅沿原方向减速的「停步」。
 

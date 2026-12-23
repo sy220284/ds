@@ -671,9 +671,21 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             else:
                 issues.extend(validate_spatial_contract(fields))
 
+    derived = {}
+    if shape_ok and not any(row["severity"] == "error" for row in issues):
+        from .wardrobe_facts import wardrobe_coverage
+        derived = wardrobe_coverage(scene)
+        if scene.get("profile") == "product":
+            # A person's garment is not evidence about the product's substance.
+            derived.pop("material", None)
+            derived.pop("texture", None)
+        derived = {path: sources for path, sources in derived.items()
+                   if path in requirements and (path not in fields or fields[path]["status"] == "unknown")}
     missing: list[str] = []
     invalid_paths = {issue["path"] for issue in issues}
     for path, allow_na in sorted(requirements.items()):
+        if path in derived:
+            continue
         item = fields.get(path)
         if _active(item) or (allow_na and item is not None and item["status"] == "not_applicable"):
             continue
@@ -698,6 +710,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
         "not_applicable": bins["not_applicable"],
         "unknown": bins["unknown"],
         "by_status": bins,
+        **({"derived": derived} if derived else {}),
     }
     issues.sort(key=lambda row: (row["path"], row["severity"], row["code"], row["message"]))
     normalized_scene = (

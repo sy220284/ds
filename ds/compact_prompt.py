@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+import re
 from typing import Any
 
 from .blocking_contract import describe_blocking, describe_shared_holds
@@ -16,6 +17,7 @@ from .compiler import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
     _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
     _continuity_for_prompt, _opening_clauses, _remaining_goal, _sections, _tidy_prose_boundaries,
+    _unquoted_characters,
 )
 from .identity_contract import describe_identity
 from .lighting import format_light_settings
@@ -103,6 +105,8 @@ def _without_empty_optional_lists(value: dict, keys: tuple[str, ...]) -> dict:
 
 def _visible_labels(raw: dict, scene: dict) -> dict:
     """Project only exact typed IDs with a known, unambiguous display label."""
+    from .frame_visibility import project_part_labels
+    raw = project_part_labels(raw, scene)
     typed = _FRAMING_LISTS
     ids = {name for key in typed if isinstance(raw.get(key), list)
            for name in raw[key] if isinstance(name, str)}
@@ -202,7 +206,11 @@ def _blocking_text(
     scoped = {**scene, "production": {**production, "blocking": {
         **individual, "actors": {identity: selected},
     }}}
-    return [line.removeprefix(f"主体 {identity}：") for line in describe_blocking(scoped)]
+    cast = production.get("cast", {})
+    record = cast.get(identity, {}) if isinstance(cast, dict) else {}
+    label = record.get("label") if isinstance(record, dict) else None
+    name = " ".join(label.split()) if isinstance(label, str) and label.strip() else f"主体 {identity}"
+    return [line.removeprefix(name + "：") for line in describe_blocking(scoped)]
 
 
 # Old sample-only instructions. Suppress only a whole unattributed and unlocked
@@ -251,6 +259,98 @@ def _trim_goal_overlap(goal: str, *display: str) -> str:
     return goal[offset:].lstrip(" \t\r\n") if offset else goal
 
 
+def _goal_clauses(text: str) -> list[tuple[str, str]]:
+    """Preserve literal/parenthetical text and comma lists owned by a label."""
+    from .intent_planner import _label
+    result = []
+    starts = [0]
+    endings = []
+    for index, char in _unquoted_characters(text):
+        if char in "。；;！？!?\n":
+            endings.append(index + 1)
+    for end in [*endings, len(text)]:
+        start = starts[-1]
+        if end <= start:
+            continue
+        chunk = text[start:end]
+        clean = chunk.strip().rstrip("。；;！？!?").strip()
+        if _label(clean):
+            result.append((clean, chunk))
+        else:
+            offset = 0
+            boundaries = [i + 1 for i, c in _unquoted_characters(chunk) if c in "，,"]
+            for limit in [*boundaries, len(chunk)]:
+                piece = chunk[offset:limit]
+                if piece.strip():
+                    result.append((piece.strip().rstrip("，,。；;！？!?").strip(), piece))
+                offset = limit
+        starts.append(end)
+    return result
+
+
+def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str) -> tuple[str, list[dict]]:
+    """Deduplicate only exact planner literals with current emitted evidence.
+
+    No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
+    Original goal and all full compilation sections remain unchanged in trace.
+    """
+    from .intent_planner import _label, _SUBJECT_LABELS
+    represented = {
+        path: entry["value"] for path, entry in fields.items()
+        if entry.get("source") == "intent:literal" and model.get(path)
+        and model[path] in rendered and entry.get("value") is not None
+    }
+    if not represented:
+        return goal, []
+    literals: dict[str, list[str]] = {}
+    for path, value in represented.items():
+        if type(value) is str:
+            for clause, _ in _goal_clauses(value):
+                literals.setdefault(clause, []).append(path)
+    owners = {match[1] for path in represented if (match := _SUBJECT_RE.fullmatch(path))}
+    aliases = any(_ALIAS_RE.fullmatch(path) for path in represented)
+    retained, omissions = [], []
+    for clause, source in _goal_clauses(goal):
+        paths = list(literals.get(clause, []))
+        # Quoted text and design notes are not redundant control settings.
+        if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
+            retained.append(source)
+            continue
+        if not paths and (label := _label(clause)):
+            path, value = label
+            if path in _SUBJECT_LABELS:
+                path = (f"subjects.{next(iter(owners))}.{path}" if len(owners) == 1 and not aliases
+                        else f"character.{path}" if aliases and not owners else "")
+            if path and represented.get(path) == value:
+                paths = [path]
+        if not paths and (ratio := re.fullmatch(r"(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)", clause)):
+            value = re.sub(r"\s", "", ratio[1]).replace("：", ":").replace("/", ":")
+            if represented.get("aspect_ratio") == value:
+                paths = ["aspect_ratio"]
+        if not paths and (lens := re.fullmatch(r"(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?", clause, re.I)):
+            if represented.get("camera.lens_mm") == float(lens[1]) and (
+                not lens[2] or represented.get("camera.angle") == lens[2]
+            ):
+                paths = ["camera.lens_mm"] + (["camera.angle"] if lens[2] else [])
+        # The parser may divide one literal facial clause into these two axes.
+        if not paths and len(owners) == 1 and not aliases:
+            owner = next(iter(owners))
+            a, b = f"subjects.{owner}.expression", f"subjects.{owner}.gaze"
+            if all(type(represented.get(p)) is str for p in (a, b)) and clause == represented[a] + represented[b]:
+                paths = [a, b]
+        # This is the planner's bounded no-person prefix, not arbitrary synonyms.
+        if not paths and not owners and not aliases and represented.get("negative") == "不出现人物":
+            match = re.match(r"^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)(?:的)?", clause)
+            if match and clause[match.end():].strip() in literals:
+                paths = ["negative", *literals[clause[match.end():].strip()]]
+        if paths:
+            omissions.append({"path": "goal", "reason": "exact_literal_already_rendered",
+                              "value": clause, "represented_by": paths})
+        else:
+            retained.append(source)
+    return "".join(retained).strip(" \t\r\n，,。；;"), omissions
+
+
 def _plain_display(path: str, fields: dict, model: dict) -> str | None:
     entry = fields.get(path, {})
     raw, text = entry.get("value"), model.get(path)
@@ -296,7 +396,16 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
                                           if model.get(path) and type(fields[path]["value"]) is str))
     emit("视觉焦点", goal)
     rows.extend(priority)
-    emit("场景", _plain_display("scene", fields, model))
+    scene_display = _plain_display("scene", fields, model)
+    if compact and scene_display and type(fields.get("product", {}).get("value")) is str:
+        product = model.get("product")
+        if product:
+            remaining = _remaining_goal(scene_display, product)
+            if remaining != scene_display:
+                omissions.append({"path": "fields.scene.value", "reason": "exact_product_already_rendered",
+                                  "value": scene_display, "represented_by": ["product"]})
+                scene_display = remaining
+    emit("场景", scene_display)
     for path in ("product", "composition", "framing", "depth", "occlusion"):
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
@@ -360,7 +469,9 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         f"{_MODEL_LABELS.get(path, labels[path])}：{model[path]}"
         for path in _CAMERA_PATHS if model.get(path) is not None
     ]
-    emit("拍摄参数", *technical, *production.get("成像意图", []))
+    from .scene_context import nonphotographic_medium
+    technical_label = "画面参数" if nonphotographic_medium(fields) else "拍摄参数"
+    emit(technical_label, *technical, *production.get("成像意图", []))
     if not compact and layout is not None:
         emit("位置参数", model["layout"])
     light = fields.get("light", {}).get("value")
@@ -381,6 +492,14 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     emit("连续性与锁定", tail, verbatim=True)
     emit("参考编辑范围", *production.get("参考编辑范围", []))
     emit("交付要求", *production.get("输出要求", []), verbatim=True)
+    if compact and goal:
+        # Project only after rows exist: invisible/not-rendered facts cannot
+        # justify removal from the creative brief.
+        rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
+        reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest))
+        if goal_omissions:
+            rows = (["视觉焦点：" + _tidy_prose_boundaries(reduced)] if reduced else []) + rest
+            omissions.extend(goal_omissions)
     return rows, omissions if compact else []
 
 

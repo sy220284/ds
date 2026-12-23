@@ -19,25 +19,11 @@
       "role": "weight",
       "params": {
         "empty_surface": "光线均匀的墙面",
-        "anchor_position": "画面左下"
+        "anchor_position": "画面左下",
+        "empty_share_pct": 55
       },
       "scope": "frame",
       "bindings": {}
-    },
-    {
-      "id": "foreground",
-      "method": "ds-spatial-layered-foreground",
-      "role": "frame",
-      "params": {
-        "layers": 2
-      },
-      "scope": "frame",
-      "bindings": {
-        "carriers": [
-          "anchor:tpl-stair-upper",
-          "anchor:tpl-stair-landing"
-        ]
-      }
     }
   ]
 }

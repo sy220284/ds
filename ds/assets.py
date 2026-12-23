@@ -484,11 +484,26 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
             found: Any = scene
             for key in path.split("."):
                 found = _obj(found).get(key, _MISSING)
+            hand = re.fullmatch(r"production\.blocking\.actors\.([a-z0-9_-]+)\.hands(?:\.(left|right))?", path)
+            if hand:
+                from .body_contacts import contact_hand_targets
+                actor = _obj(_obj(_obj(scene.get("production")).get("blocking")).get("actors")).get(hand[1], {})
+                actor = _obj(actor)
+                resolved_hands = contact_hand_targets(actor)
+                if "hands" in actor or resolved_hands or actor.get("contacts") == []:
+                    found = resolved_hands.get(hand[2], _MISSING) if hand[2] else resolved_hands
         else:
             entry = _obj(fields.get(path))
             found = entry.get("value", _MISSING) if entry.get("status") in _ACTIVE else _MISSING
-        if found is _MISSING or not _same(found, _subst(wanted, env, at)):
-            raise AssetError("asset_requirement", "已有说明与资产要求的明确字段不一致。", path)
+        expected = _subst(wanted, env, at)
+        if found is _MISSING or not _same(found, expected):
+            hint = "请核对该字段的明确值；资产不会替你改写已有事实。"
+            if path.startswith("production.blocking.actors.") and (".hands." in path or path.endswith(".hands")):
+                hint = ("可在 contacts 声明该手的 part/target/mode，或使用原有 hands 目标；"
+                        "二者任选一种，不必重复填写，已有声明不一致时先修正。")
+            raise AssetError("asset_requirement", "已有说明与资产要求的明确字段不一致。", path,
+                             expected=expected, actual=None if found is _MISSING else found,
+                             missing=found is _MISSING, hint=hint)
 
 
 def _overlap_scope(left: set | None, right: set | None) -> bool:

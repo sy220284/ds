@@ -12,7 +12,14 @@
       "status": "specified"
     },
     "framing": {
-      "value": "中景",
+      "value": {
+        "shot": "中景",
+        "visible": [
+          "cup",
+          "a.left_hand",
+          "a.right_hand"
+        ]
+      },
       "status": "specified"
     },
     "aspect_ratio": {

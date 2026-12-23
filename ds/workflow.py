@@ -186,7 +186,7 @@ def revise_scene(
     changes: Mapping[str, Any],
     unlock: Iterable[str] = (),
 ) -> Scene:
-    """Set raw values on existing fields; an exact unlock applies to this edit only."""
+    """Set existing fields and/or goal atomically; unlock applies to this edit only."""
     fields = _scene_fields(scene)
     changes = _mapping(changes, "changes")
     _no_overlap(changes)
@@ -278,7 +278,14 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
         if owner and _value_key(merged[path].get("value"), path) != _value_key(fields.get(path, {}).get("value"), path):
             raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
     result = deepcopy(dict(base))
-    return {**result, "fields": merged, "goal": goal}
+    result.update(fields=merged, goal=goal)
+    from .scene_context import revise_goal_context
+    revised_values = {path: record.get("value") for path, record in merged.items()
+                      if path in fields and path in overlay["fields"] and record.get("status") in ACTIVE}
+    if "goal" in overlay:
+        revised_values["goal"] = goal
+    revise_goal_context(dict(base), result, revised_values)
+    return result
 
 
 def diff_scenes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str, Any]]:

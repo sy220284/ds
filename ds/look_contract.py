@@ -335,6 +335,8 @@ def describe_look(scene: Any) -> list[str]:
         return []
     if errors := validate_look(scene):
         raise ValueError(f"{errors[0]['path']}：{errors[0]['message']}")
+    from .wardrobe_facts import visible_wardrobe
+    look, _ = visible_wardrobe(scene)
     parts: list[str] = []
     if environment := look.get("environment"):
         conditions = [environment[key] for key in ("time", "weather") if key in environment]

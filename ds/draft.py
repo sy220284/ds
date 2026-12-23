@@ -12,7 +12,7 @@ from .onboarding import brief_help
 
 __all__ = ["DraftError", "build_draft"]
 
-_BRIEF_KEYS = {"schema_version", "profile", "goal", "subjects", "fields", "prepare", "refs", "coherence", "production"}
+_BRIEF_KEYS = {"schema_version", "profile", "detail_level", "goal", "subjects", "fields", "prepare", "refs", "coherence", "production"}
 _PRIORITY = {
     key: index for index, key in enumerate((
         "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
@@ -109,6 +109,8 @@ def build_draft(
         "schema_version": schema["schema_version"], "goal": goal, "profile": profile,
         "fields": deepcopy(fields),
     }
+    if "detail_level" in brief:
+        scene["detail_level"] = brief["detail_level"]
     if "refs" in brief:
         scene["refs"] = deepcopy(brief["refs"])
     if "coherence" in brief:

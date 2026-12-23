@@ -54,6 +54,11 @@ class IndependentFrameCLITests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         series = json.loads(result.stdout)
         self.assertEqual(len(series["scenes"]), 6)
+        authored = json.loads((REPO / "docs/lighthouse-series-beats.json").read_text())["beats"]
+        self.assertEqual([scene["goal"] for scene in series["scenes"]],
+                         [beat["purpose"] for beat in authored])
+        self.assertEqual([shot["purpose"] for shot in series["shots"]],
+                         [scene["goal"] for scene in series["scenes"]])
         self.assertEqual([shot["id"] for shot in series["shots"]], [
             "front-soft", "split", "rim", "right-profile-silhouette", "slatted-stripes", "lantern-uplight",
         ])

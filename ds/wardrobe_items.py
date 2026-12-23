@@ -1,5 +1,7 @@
 """Explicit item-scoped wardrobe planner; no outfit, identity or palette inference."""
 from copy import deepcopy
+import hashlib
+import json
 import re
 
 KINDS = ('garment', 'footwear', 'hosiery', 'accessory')
@@ -54,7 +56,9 @@ def wardrobe_options(query='', kind=None):
 
 def wardrobe_schema():
     return {'kinds':list(KINDS), 'locations':dict(LOCATIONS), 'construction':dict(CONSTRUCTION),
-        'request_keys':['subject','items'],
+        'request_keys':['subject','items','summary_policy'],
+        'summary_policy':{'clothing':'preserve | items','ornament':'preserve | items'},
+        'confirmation':'preview > reviewed.json；apply --confirm reviewed.json 只确认同一场景/计划的精确变化。',
         'item_keys':['id','kind','region','location','options','values'],
         'values':{'garment':['cut','material','pattern','colors','construction',*[key for key in GARMENT_TEXT if key!='kind']],
                   'accessory':['state','count','colors',*ACCESSORY_TEXT]},
@@ -67,15 +71,17 @@ def wardrobe_schema():
             {'id':'watch','kind':'accessory','location':'left_wrist','options':['ornament-watch']}]}}
 
 
-def _merge(target, patch, root, replace, changes, *, within=False):
+def _merge(target, patch, root, replace, changes, *, within=False, conflicts=None):
     for key, value in patch.items():
         path = f'{root}.{key}'
         if isinstance(value, dict) and isinstance(target.get(key), dict):
-            _merge(target[key], value, path, replace, changes, within=within)
+            _merge(target[key], value, path, replace, changes, within=within, conflicts=conflicts)
         elif key in target and target[key] != value:
-            if within or path not in replace:
+            if within or (path not in replace and conflicts is None):
                 _fail('同一项目属性已有不同值；请合并选择，或明确 --replace 此路径。', path,
                       code='wardrobe_conflict', before=target[key], after=value)
+            if path not in replace and conflicts is not None:
+                conflicts.append({'path':path,'before':deepcopy(target[key]),'after':deepcopy(value)})
             changes.append({'path':path,'before':deepcopy(target[key]),'after':deepcopy(value)})
             target[key] = deepcopy(value)
         elif key not in target:
@@ -97,10 +103,10 @@ def _protect(scene, subject, kind, patch):
                 _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',path,code='wardrobe_locked')
 
 
-def plan_wardrobe(scene, request, replace=()):
+def plan_wardrobe(scene, request, replace=(), *, preview=False):
     from .compiler import validate_scene
     from .look_contract import _declared_subjects
-    if type(request) is not dict or set(request)-{'subject','items'}:
+    if type(request) is not dict or set(request)-{'subject','items','summary_policy'}:
         _fail('计划格式为 {subject:"a",items:[{id:"coat",kind:"garment",region:"上身",options:["fabric-denim"]}]}。')
     checked = validate_scene(scene, strict=False)
     if not checked['ok']:
@@ -113,10 +119,13 @@ def plan_wardrobe(scene, request, replace=()):
         _fail('items 需要 1–32 个显式项目。','items')
     if isinstance(replace, str) or not isinstance(replace,(list,tuple,set)) or any(type(x) is not str for x in replace):
         _fail('replace 须为明确路径列表。')
+    policy=request.get('summary_policy',{})
+    if type(policy) is not dict or set(policy)-{'clothing','ornament'} or any(value not in ('preserve','items') for value in policy.values()):
+        _fail('summary_policy 仅支持 clothing/ornament: preserve 或 items。','summary_policy')
     result = deepcopy(scene)
     owner = result.setdefault('production',{}).setdefault('look',{}).setdefault('subjects',{}).setdefault(subject,{})
     catalog = {o['id']:o for o in wardrobe_options()}
-    changes, seen, applicable_paths = [], set(), set()
+    changes, seen, applicable_paths, conflicts = [], set(), set(), []
     for index, selection in enumerate(items):
         at = f'items.{index}'
         if type(selection) is not dict or set(selection)-{'id','kind','region','location','options','values'}:
@@ -149,7 +158,11 @@ def plan_wardrobe(scene, request, replace=()):
         choices = selection.get('options',[])
         if type(choices) is not list or any(type(x) is not str for x in choices): _fail('options 须为选值 ID 数组。',at)
         if 'values' in selection and (type(selection['values']) is not dict or not selection['values']): _fail('values 须为非空属性对象。',at)
-        if not choices and not selection.get('values'): _fail('至少选择一个 option 或填写 values。',at)
+        relocating = existing is not None and any(key in selection for key in ('location','region'))
+        if not choices and not selection.get('values') and not relocating:
+            _fail('新项目至少选择一个 option 或填写 values；已有项目可只修改 location/region。',at)
+        if kind=='accessory' and existing and 'location' in selection and not choices and not selection.get('values',{}).get('label'):
+            _check_relocation(existing, location, catalog, root)
         for option_id in choices:
             option = catalog.get(option_id)
             if option is None: _fail('未知选值；用 wardrobe list 检索。',at,option=option_id)
@@ -164,14 +177,81 @@ def plan_wardrobe(scene, request, replace=()):
         _protect(scene,subject,kind,patch)
         target = existing if existing is not None else {'id':identity}
         start = len(changes)
-        _merge(target,patch,root,set(replace),changes)
+        _merge(target,patch,root,set(replace),changes,conflicts=conflicts)
         if existing is None: owner.setdefault(bucket,[]).append(target)
         applicable_paths.update(x['path'] for x in changes[start:])
+    summary_resolution=[]
+    from .wardrobe_facts import wardrobe_coverage
+    covered=wardrobe_coverage(result)
+    for axis,mode in policy.items():
+        if mode!='items':continue
+        field_path=f'subjects.{subject}.{axis}'
+        if subject=='main' and field_path not in result['fields'] and f'character.{axis}' in result['fields']:
+            field_path=f'character.{axis}'
+        entry=result['fields'].get(field_path)
+        if entry is None or entry.get('status')=='unknown':continue
+        if entry.get('locked') or entry.get('status')=='not_applicable':
+            _fail('逐件造型不能替换锁定或不适用的概述。',field_path,code='wardrobe_locked')
+        if axis=='clothing' and field_path not in covered:
+            _fail('没有可见衣装细节可替代 clothing 概述。',field_path,code='wardrobe_summary_uncovered')
+        if axis=='ornament' and not owner.get('accessories'):
+            _fail('没有配饰记录可替代 ornament 概述。',field_path,code='wardrobe_summary_uncovered')
+        replacement={**deepcopy(entry),'status':'unknown','value':None}
+        path='fields.'+field_path
+        change={'path':path,'before':deepcopy(entry),'after':replacement}
+        changes.append(change)
+        if path not in replace:conflicts.append(deepcopy(change))
+        applicable_paths.add(path)
+        result['fields'][field_path]=replacement
+        summary_resolution.append({'path':field_path,'before':deepcopy(entry),'source':f'production.look.subjects.{subject}','mode':'items'})
     if unused := set(replace)-applicable_paths:
         _fail('替换路径未实际修改；检查项目 ID 与属性路径。',code='wardrobe_unused_replace',paths=sorted(unused))
     checked = validate_scene(result,strict=False)
     if not checked['ok']:
         _fail('组合存在无效或冲突的规格，未返回部分结果。',code='wardrobe_invalid_result',issues=checked['issues'])
-    return {'ok':True,'scene':result,'changes':changes,
-        'review':['未解析自然语言中的服装冲突；核对现有 clothing/ornament 概述与逐件细节是否一致。',
-                  '配色引用现有色板；风向、同部位占用、项目类型由结构校验，不代表成图验收。']}
+    if conflicts and not preview:
+        _fail('发现多处已有值变化；先 wardrobe preview 一次查看，再用 apply --confirm 审阅文件确认全部明确变化。',
+              conflicts[0]['path'],code='wardrobe_conflict',conflicts=conflicts,
+              replace_paths=[x['path'] for x in conflicts])
+    overwrite_paths=sorted(x['path'] for x in changes if x['before'] is not None)
+    warnings=[]
+    for axis in ('clothing','ornament'):
+        path=f'subjects.{subject}.{axis}'
+        entry=scene['fields'].get(path,{})
+        if policy.get(axis)!='items' and entry.get('status') in ('specified','inherited','variable') and entry.get('value'):
+            warnings.append({'severity':'warning','code':'WARDROBE_SUMMARY_REVIEW','path':path,
+                'message':'旧造型概述与逐件项目同时存在；核对是否为内外层关系或过时描述。未覆盖原文字。',
+                'existing':deepcopy(entry['value'])})
+    from .wardrobe_facts import visible_wardrobe
+    _, omitted=visible_wardrobe(result)
+    return {'ok':True,'needs_confirmation':bool(conflicts),'scene':result,'changes':changes,
+        'conflicts':conflicts,'warnings':warnings,'summary_resolution':summary_resolution,'omitted_from_prompt':omitted,
+        'confirmation':{'version':1,'scene_sha256':_digest(scene),'request_sha256':_digest(request),
+                        'replace_paths':overwrite_paths},
+        'review':['只确认 changes 列出的项目属性；锁定、不适用与其他主体保持不变。',
+                  '逐件数据用于画内造型；画外项目保存在场景，不要求重复填写概述、材质或纹理。']}
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False).encode('utf8')).hexdigest()
+
+
+def _check_relocation(existing, location, catalog, root):
+    # Reuse only an exact catalog label match. Never guess an arbitrary accessory's kind.
+    for option in catalog.values():
+        label=option.get('values',{}).get('label')
+        if label and label==existing.get('label') and option.get('locations') and location not in option['locations']:
+            _fail('该配饰与新佩戴位置不兼容；位置修改不会把手表变成项链。',root+'.location',option=option['id'])
+
+
+def preview_wardrobe(scene, request, replace=()):
+    return plan_wardrobe(scene,request,replace,preview=True)
+
+
+def confirm_wardrobe(scene, request, reviewed):
+    if type(reviewed) is not dict or type(reviewed.get('confirmation')) is not dict:
+        _fail('请传入本次 wardrobe preview 的完整 JSON。',code='wardrobe_confirmation_invalid')
+    current=preview_wardrobe(scene,request)
+    if reviewed['confirmation']!=current['confirmation'] or reviewed.get('changes')!=current['changes']:
+        _fail('场景、计划或审阅范围已变化；重新 preview 后再确认。',code='wardrobe_confirmation_stale')
+    return plan_wardrobe(scene,request,current['confirmation']['replace_paths'])

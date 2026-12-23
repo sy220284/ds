@@ -27,20 +27,30 @@ def nonphotographic_medium(fields: dict) -> bool:
     return isinstance(value, str) and bool(_NONPHOTO.search(value)) and not bool(_PHOTO.search(value))
 
 
+def _text(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def provenance_issues(scene: dict) -> list[dict]:
     raw = scene.get('provenance')
     if raw is None and 'provenance' not in scene:
         return []
     invalid = not isinstance(raw, dict) or set(raw) - {'original_goal', 'goal_review'}
     if not invalid:
-        invalid = not isinstance(raw.get('original_goal'), str) or not raw['original_goal'].strip()
+        invalid = not _text(raw.get('original_goal'))
     if not invalid and 'goal_review' in raw:
         rows = raw['goal_review']
         invalid = not isinstance(rows, list) or any(
             not isinstance(row, dict) or set(row) != {'path', 'previous_fragments'}
-            or not isinstance(row.get('path'), str)
+            or not _text(row.get('path'))
             or not isinstance(row.get('previous_fragments'), list)
-            or not all(isinstance(item, str) and item.strip() for item in row['previous_fragments'])
+            or not all(_text(item) for item in row['previous_fragments'])
             for row in rows
         )
     if invalid:
@@ -69,6 +79,24 @@ def _fragments(value: Any) -> list[str]:
     return []
 
 
+def _replace_unquoted(text: str, old: str, new: str) -> str:
+    # Compiler's tokenizer already protects quoted lettering and parenthetical
+    # design notes. Replacement never edits a label or literal inside them.
+    from .compiler import _unquoted_characters
+    eligible = {index for index, _ in _unquoted_characters(text)}
+    result, start = [], 0
+    while True:
+        found = text.find(old, start)
+        if found < 0:
+            result.append(text[start:])
+            break
+        result.append(text[start:found])
+        end = found + len(old)
+        result.append(new if all(index in eligible for index in range(found, end)) else old)
+        start = end
+    return ''.join(result)
+
+
 def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
     """Preserve source; sync only an exact complete old prose value.
 
@@ -78,7 +106,8 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
     explicit = 'goal' in changes
     goal = changes.get('goal', before['goal'])
     provenance = deepcopy(before.get('provenance', {}))
-    reviews = [] if explicit else list(provenance.get('goal_review', []))
+    reviews = [row for row in provenance.get('goal_review', [])
+               if any(fragment in goal for fragment in row['previous_fragments'])] if explicit else list(provenance.get('goal_review', []))
     changed = goal != before['goal']
     for path, new in changes.items():
         if path == 'goal':
@@ -87,8 +116,9 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
         if old == new or explicit:
             continue
         if isinstance(old, str) and isinstance(new, str) and len(old.strip()) >= 2 and old in goal:
-            goal = goal.replace(old, new)
-            changed = True
+            updated = _replace_unquoted(goal, old, new)
+            changed = changed or updated != goal
+            goal = updated
         elif path == 'palette':
             leftovers = [item for item in _fragments(old) if item in goal and item not in _fragments(new)]
             if leftovers:

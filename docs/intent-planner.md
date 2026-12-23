@@ -14,12 +14,12 @@ ds validate scene.json --strict --json
 ds compile scene.json
 ```
 
-这是“计划 → 显式采用 → 补缺/编译”，不是“任意自然话三步成图”。短句示例仍缺服装、光线、配色等，严格编译会指出缺口，不会悄悄加入样例默认值。要一次得到可编译结果，请使用已填写完整的 `goal/profile/subjects/fields` 简报。
+这是“计划 → 显式采用 → 补缺/编译”，不是“任意自然话三步成图”。短句示例仍缺构图和媒介，编译会指出缺口，不会悄悄加入样例默认值。自然简报默认 core 基本验收；专业交付可以使用 `--detail-level professional` 或完整 `goal/profile/subjects/fields` 简报。
 
 `ds plan request.json` 接受下面两种结构，二选一：
 
-- `{text, profile?, subjects?, fields?, production?, refs?, coherence?, selections?}`：有限短语解析；`fields` 为精确补充，与文字冲突时要求修正。
-- `{goal, profile, subjects?, fields, production?, refs?, coherence?, selections?}`：精确简报，与 `draft` 使用相同的字段记录；不再次解析 goal 来猜测内容。未给 subjects 时可从已有 subjects 字段派生，不编造人物资料。
+- `{text, profile?, detail_level?, subjects?, fields?, production?, refs?, coherence?, selections?}`：有限短语解析；`fields` 为精确补充，与文字冲突时要求修正。
+- `{goal, profile, detail_level?, subjects?, fields, production?, refs?, coherence?, selections?}`：精确简报，与 `draft` 使用相同的字段记录；不再次解析 goal 来猜测内容。未给 subjects 时可从已有 subjects 字段派生，不编造人物资料。
 
 字段记录使用 `{ "status": "specified", "value": ... }`。精确字段和原场景中的值、不适用、锁定均不被素材覆盖。示例见 `examples/intent-planner/stair-request.json`，它仍是待补缺的教学示例。
 
@@ -61,3 +61,19 @@ ds apply-plan plan.json --candidate literal --scene current.json --out updated.j
 - `next`：编译器要求补齐的字段；`questions`：解析范围/归属待确认；`conflicts`：不能自动处理的矛盾。
 
 当前候选生成不做全组合枚举或“审美分”排名；优先减少额外假设与保留已有决定。输入最多12000字/80短句，超限明确报错，不截断后假称无解。多帧、组图、图像生成、在线模型均不在这个流程内。
+
+## 新手成本收敛（2026-12）
+
+新建自然简报默认 `detail_level: core`，只要求画面主体/场景、构图、景别、比例和媒介。人物需要身份描述，产品需要物品描述。没有提到的服装、毛孔、瞳孔、呼吸、镜头参数不再逐项追问，也不自动填入默认值；你明确给出的光色、神态或材质仍保留并验证。完整结构简报及已有场景继续默认/沿用 `professional`，不会因经过计划器而悄悄降低验收。
+
+```sh
+ds plan --text '一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影' --out plan.json
+ds apply-plan plan.json --candidate literal --out scene.json
+ds compile scene.json --prompt-style compact > prompt.txt
+```
+
+这里的三步适用于已经明确基本画面信息的示例；缺少构图或景别仍会列出真正的缺口。专业交付可显式 `--detail-level professional`；精确模板、光学与接触结构继续使用原命令，按任务需要进入，不是每次都走一遍。
+
+`plan --out plan.json` 现在只在终端输出简短预览：识别值、候选 ID、完整冲突/问题与缺口。完整计划仍写入指定文件，`apply-plan` 校验不变。加 `--verbose` 显示完整计划；不加 `--out` 仍输出完整 JSON，旧管道脚本不变。摘要不是可应用计划，请使用其 `saved_plan` 文件。
+
+标签值保留逗号，例如 `外貌：鹅蛋脸，颧骨平缓；构图：人物右三分位，左侧留白`。新增 `神态/视线/焦距/产品` 等常用别名。有限自然解析可区分年龄、银发、姿态、手中动作、表情和注视对象；`35mm平视` 可直接拆开，`无人山谷` 只排除人物，不排除山谷本身。仍不自动创建设备、支撑或接触绑定；无法确定的内容仍列在 questions。

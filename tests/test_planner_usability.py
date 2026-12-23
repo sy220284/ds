@@ -41,6 +41,7 @@ class PlannerUsabilityTests(unittest.TestCase):
         self.assertLessEqual(len(p['candidates'][0]['next']),5)
         self.assertFalse(any('production' in k for k in f))
         self.assertNotIn('production',p['candidates'][0]['scene'])
+        self.assertFalse(any(c['id']=='off-center-corridor' for c in p['choices']))
 
     def test_no_people_scope_does_not_negate_positive_scene(self):
         p,f=self.fields('无人山谷里的一条溪流，水彩画，横幅16:9，远景，清晨柔和光线，青绿与浅蓝，S形构图')
@@ -57,11 +58,81 @@ class PlannerUsabilityTests(unittest.TestCase):
         self.assertFalse(any(q['path']=='subjects' for q in p['questions']))
         self.assertIn('女孩图案',f['product']['value'])
 
+    def test_incidental_cup_does_not_convert_landscape_into_product(self):
+        p,_=self.fields('无人山谷里的一条溪流，旁边木桌上一只白瓷杯，水彩画，远景，S形构图，3:4')
+        self.assertEqual(p['constraints']['profile'],'scene')
+
     def test_words_in_quotes_or_scene_objects_are_not_controls(self):
         p,f=self.fields('成年女子拿着写有“16:9 35mm”的卡片，身穿半身裙，墙上挂着远景画作')
         self.assertIsNone(f.get('camera.lens_mm',{}).get('value'))
         self.assertIsNone(f.get('aspect_ratio',{}).get('value'))
         self.assertIsNone(f.get('framing',{}).get('value'))
+
+    def test_preserved_labels_do_not_hide_identity_or_crop_conflicts(self):
+        for text in ('女生；外貌：30岁的成年男性；画幅3:4',
+                     '一位25岁的女生；外貌：30岁的成年女性；画幅3:4',
+                     '女生；景别：全身，面部特写；画幅3:4'):
+            p=plan_intent(text)
+            self.assertTrue(p['conflicts'],text)
+            self.assertFalse(p['candidates'])
+        p,_=self.fields('女生；景别：全身，不要面部特写；画幅3:4')
+        self.assertFalse(p['conflicts'])
+
+    def test_core_default_keeps_optional_details_without_demanding_them(self):
+        text='一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影'
+        p,f=self.fields(text)
+        self.assertEqual(p['constraints']['detail_level'],'core')
+        self.assertTrue(p['candidates'][0]['ready'],p['candidates'][0]['next'])
+        self.assertNotIn('subjects.a.physiology',f)
+        self.assertNotIn('subjects.a.clothing',f)
+        professional=plan_intent({'text':text,'detail_level':'professional'})
+        self.assertFalse(professional['candidates'][0]['ready'])
+        self.assertIn('subjects.a.clothing',[x['path'] for x in professional['candidates'][0]['next']])
+
+    def test_product_and_landscape_only_ask_for_missing_picture_decisions(self):
+        for text in (
+            '一只白瓷杯在木桌上，柔和侧光，浅灰背景，商业静物摄影，横幅3:2',
+            '无人山谷里的一条溪流，清晨薄雾，水彩画，竖幅3:4',
+        ):
+            p,f=self.fields(text)
+            self.assertFalse(p['questions'],p['questions'])
+            self.assertEqual({x['path'] for x in p['candidates'][0]['next']},{'composition','framing'})
+            self.assertEqual(p['constraints']['subject_count'],0)
+
+    def test_existing_professional_scene_is_not_silently_downgraded(self):
+        scene=json.loads((ROOT/'examples/00-portrait-single.json').read_text())
+        p=plan_intent('屏息',scene=scene)
+        self.assertEqual(p['constraints']['detail_level'],'professional')
+        p=plan_intent({'text':'屏息','detail_level':'core'},scene=scene)
+        self.assertTrue(any(c['code']=='detail_level_conflict' for c in p['conflicts']))
+        self.assertFalse(p['candidates'])
+
+    def test_simple_natural_cli_three_commands_compile_without_invented_details(self):
+        with tempfile.TemporaryDirectory() as d:
+            plan=Path(d)/'plan.json'; scene=Path(d)/'scene.json'
+            run=lambda *args: subprocess.run([sys.executable,'-m','ds',*args],cwd=ROOT,capture_output=True,text=True)
+            p=run('plan','--text','成年女性在公园，中心构图，全身，竖幅3:4，自然摄影','--out',str(plan))
+            self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+            self.assertTrue(json.loads(p.stdout)['candidates'][0]['ready'])
+            p=run('apply-plan',str(plan),'--candidate','literal','--out',str(scene))
+            self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+            p=run('compile',str(scene),'--prompt-style','compact')
+            self.assertEqual(p.returncode,0,p.stdout+p.stderr)
+            self.assertNotIn('屏息',p.stdout)
+            self.assertNotIn('蓝色衬衫',p.stdout)
+            self.assertIn('公园',p.stdout)
+
+    def test_summary_keeps_explicit_selection_and_existing_source_argument(self):
+        from ds.intent_planner import summarize_plan
+        p=plan_intent({'text':'女生看镜头，画幅3:4','selections':[{'id':'gaze-camera','subject':'a'}]})
+        summary=summarize_plan(p,saved_path='chosen.json')
+        self.assertIn('--candidate selected',summary['next_commands'][0])
+        scene=json.loads((ROOT/'examples/00-portrait-single.json').read_text())
+        p=plan_intent('屏息',scene=scene)
+        summary=summarize_plan(p,saved_path='p.json',source_path='current scene.json')
+        import shlex
+        args=shlex.split(summary['next_commands'][0])
+        self.assertEqual(args[args.index('--scene')+1],'current scene.json')
 
     def test_cli_saved_plan_summary_and_verbose_compatibility(self):
         with tempfile.TemporaryDirectory() as d:

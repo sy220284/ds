@@ -6,6 +6,8 @@ hit names its actual target and why it is only a candidate.  No scene is written
 from __future__ import annotations
 
 from copy import deepcopy
+from functools import lru_cache
+import json
 import re
 import unicodedata
 
@@ -55,6 +57,9 @@ _FAMILIES = (
 # Curated positive state phrases. Keep these separate from category words: a
 # breathing category does not license choosing a phase, speed or emotion.
 _FAMILIES += (
+    (("捧", "捧杯", "捧住杯子", "双手持物", "双手捧着杯子", "双手捧杯", "双手托物"), {
+        "template": (("two-hand-prop-support", "双手分工持物模板候选：需明确两手、持物与躯干支撑；不自动指定杯子、握法、视线或情绪。单手捧物不要选此模板。"),),
+    }),
     (("停步", "停下脚步", "停住脚步", "脚步停下", "驻足"), {
         "asset": (("bms-action-brake-forward", "停步动作候选：沿原方向减速、前脚承重；属于将停的阶段，不等同已经站稳，也不自动添加回头。"),),
     }),
@@ -105,6 +110,17 @@ _ASSET_TARGETS = {
 
 _NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿", "没有", "没", "未", "尚未")
 _RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "title": 4, "text": 5, "value": 6}
+
+_WARDROBE_ALIASES = {
+    "耳环": ("ornament-ear-clip", "ornament-ear-drop"),
+    "耳饰": ("ornament-ear-clip", "ornament-ear-drop"),
+    "耳坠": ("ornament-ear-drop",),
+}
+_OBJECT_HINTS = {
+    "杯子": "只给出了物件，未确定动作。可搜索 捧杯、双手持物，或直接在简报中描述杯子的外观；不会据此推定饮水或吞咽。",
+    "杯": "只给出了物件，未确定动作。可搜索 捧杯、双手持物；不会自动加入饮水、吞咽或视线。",
+}
+_GENERIC_TEMPLATE_WORDS = frozenset(('全身', '半身', '单人', '人物', '近景', '远景', '前景', '构图'))
 
 
 def normalize(text: str) -> str:
@@ -168,6 +184,8 @@ def intent_hits(query: str, kind: str) -> dict:
         if term is None:
             continue
         for order, (identity, reason) in enumerate(catalogs.get(kind, ())):
+            if identity == 'two-hand-prop-support' and re.search(r'单手|一只手|一手', q):
+                continue
             result.setdefault(identity, {"kind": "alias" if q == term else "intent",
                                          "term": term, "reason": reason,
                                          "candidate_only": True, "order": order})
@@ -214,7 +232,7 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
             match = dict(intents[identity])
         elif q in normalize(identity + ' ' + name):
             match = dict(kind='title', term=query.strip(), reason='命中名称或编号片段。', candidate_only=False)
-        elif any(q in normalize(s) for s in (row.get('description', ''), *row.get('tags', []))):
+        elif any(_value_contains(s, q) for s in (row.get('description', ''), *row.get('tags', []))):
             match = dict(kind='text', term=query.strip(), reason='命中说明或标签原文；请核对实际写入维度。', candidate_only=True)
         elif _value_contains(row.get('value', ''), q):
             match = dict(kind='value', term=query.strip(), reason='命中素材值原文；实际写入字段见 target。', candidate_only=True)
@@ -230,15 +248,115 @@ def search_templates(query: str = '') -> list[dict]:
     return search_rows(list_scene_templates(), query, 'template')
 
 
+@lru_cache(maxsize=1)
+def _wardrobe_rows() -> tuple:
+    """Process-local built-in index; callers never receive these mutable rows."""
+    from .wardrobe_items import wardrobe_options
+    return tuple(wardrobe_options())
+
+
+def search_wardrobe(query: str = '') -> list[dict]:
+    """Search existing item options; aliases are alternatives, not synonyms."""
+    from .wardrobe_items import CONSTRUCTION
+    q = normalize(query)
+    rows = _wardrobe_rows()
+    if not q:
+        return [deepcopy(r) for r in rows]
+    candidates = {}
+    if not _negative(q):
+        for term in registered_phrases(q, _WARDROBE_ALIASES):
+            for identity in _WARDROBE_ALIASES[term]:
+                candidates[identity] = term
+    hits = {r['id']: r for r in search_rows(rows, query, 'wardrobe')}
+    # Reuse the public category definitions without reloading the asset package
+    # for every clause of a brief. User-supplied asset catalogs are not cached.
+    axis = next((key for key, label in CONSTRUCTION.items() if q in (key, label)), None)
+    value_axis = {'面料': 'material', '材质': 'material', '工艺': 'finish'}.get(q)
+    category_rows = [r for r in rows if
+                     (axis and axis in r['values'].get('construction', {}))
+                     or (value_axis and value_axis in r['values'])
+                     or q in normalize(str(r))]
+    for row in category_rows:
+        hits.setdefault(row['id'], {**deepcopy(row), 'match': {
+            'kind': 'text', 'term': query.strip(), 'reason': '命中现有服装选值分类或原文。',
+            'candidate_only': True}})
+    for row in rows:
+        if row['id'] in candidates and row['id'] not in hits:
+            term = candidates[row['id']]
+            hits[row['id']] = {**deepcopy(row), 'match': {
+                'kind': 'alias' if q == term else 'intent', 'term': term,
+                'reason': '耳部配饰候选；耳夹与耳针垂饰的固定方式不同，须自行选择并指定佩戴位置。',
+                'candidate_only': True}}
+    return sorted(hits.values(), key=lambda row: (_RANK.get(row['match']['kind'], 9), row['id']))
+
+
+def collapse_equivalent_choices(rows: list[dict]) -> list[dict]:
+    """Group only identical built-in application payloads, never similar prose.
+
+    Full catalogs and exact-ID lookups are unchanged. Preconditions, bindings,
+    target and values participate in equality; a shared name is not sufficient.
+    """
+    result, seen = [], {}
+    descriptive = {'id', 'name', 'tags', 'description', 'match', 'next_command',
+                   'usage', 'context_note', 'provenance', 'equivalent_ids'}
+    for original in rows:
+        row = deepcopy(original)
+        signature = None
+        if (row.get('catalog_kind') == 'asset' and row.get('provenance', {}).get('kind') == 'synthetic'
+                and row.get('match', {}).get('kind') != 'id'):
+            payload = {k: v for k, v in row.items() if k not in descriptive}
+            signature = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+        if signature is not None and signature in seen:
+            seen[signature].setdefault('equivalent_ids', []).append(row['id'])
+        else:
+            result.append(row)
+            if signature is not None:
+                seen[signature] = row
+    return result
+
+
+def _usage(row: dict) -> dict:
+    axis, identity = row.get('dimension'), row['id']
+    core = {'scene', 'composition', 'framing', 'action', 'pose', 'head_pose', 'expression',
+            'gaze', 'light', 'palette', 'style', 'aesthetics'}
+    special = (axis in {'physiology', 'camera.sensor', 'camera.orientation',
+                        'camera.circle_of_confusion_mm', 'camera.focus_distance_m'}
+               or identity.startswith('ds-optics-')
+               or (identity.startswith('ds-spatial-') and identity.endswith('-projection')))
+    tier = 'special' if special else 'core' if axis in core else 'professional'
+    return {'tier': tier, 'label': {'core': '常用', 'professional': '精调', 'special': '特定需求'}[tier],
+            'required': False}
+
+
+def _person_specific(row: dict) -> bool:
+    if row['catalog_kind'] == 'wardrobe' or row.get('target', '').startswith(('subjects.', 'character.')):
+        return True
+    if row.get('requirements', {}).get('min_actors', 0) > 0:
+        return True
+    if row['catalog_kind'] == 'template':
+        from .scene_templates import get_scene_template
+        return get_scene_template(row['id']).get('actor_count', 0) > 0
+    return False
+
+
+def _brief_result(row: dict) -> dict:
+    keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements'}
+    return {k: deepcopy(v) for k, v in row.items() if k in keep}
+
+
 def discover_choices(query: str, *, kind: str | None = None,
-                     dimension: str | None = None, limit: int = 12) -> dict:
+                     dimension: str | None = None, limit: int = 12,
+                     details: bool = True, profile: str | None = None) -> dict:
     """Cross-catalog read-only entry point with actionable no-match responses."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query 须为非空查询词。")
-    if kind is not None and kind not in ("asset", "method", "template"):
-        raise ValueError("kind 须为 asset、method 或 template。")
+    if kind is not None and kind not in ("asset", "method", "template", "wardrobe"):
+        raise ValueError("kind 须为 asset、method、template 或 wardrobe。")
     if type(limit) is not int or limit < 1:
         raise ValueError("limit 须为正整数。")
+    if type(details) is not bool or profile not in (None, 'portrait', 'product', 'scene'):
+        raise ValueError("details 须为布尔值；profile 须为 portrait、product 或 scene。")
     from .assets import _dimension, list_assets, load_asset_catalog
     from .discovery import discover_methods
     from .methods import load_methods
@@ -261,13 +379,45 @@ def discover_choices(query: str, *, kind: str | None = None,
                             'next_command': ['ds', 'method', 'schema', row['id'], '--json']})
     if kind in (None, 'template') and axis is None:
         for row in search_templates(query):
+            if (normalize(query) in _GENERIC_TEMPLATE_WORDS
+                    and row['match']['kind'] not in ('id', 'exact_name', 'alias', 'intent')):
+                continue  # A framing word does not imply a corridor or other new scene.
             results.append({**row, 'catalog_kind': 'template',
                             'write_fields': ['composition', 'framing', 'layout'],
                             'next_command': ['ds', 'template', 'show', row['id'], '--json']})
+    if kind in (None, 'wardrobe'):
+        for row in search_wardrobe(query):
+            item_axis = 'ornament' if row['kinds'] == ['accessory'] else 'clothing'
+            if axis is not None and axis != item_axis:
+                continue
+            results.append({**row, 'catalog_kind': 'wardrobe', 'dimension': item_axis,
+                            'target': 'production.look.subjects.{subject}.' + (
+                                'accessories' if item_axis == 'ornament' else 'garments'),
+                            'next_command': ['ds', 'wardrobe', 'list', '--query', row['id'], '--json']})
+    if normalize(query) in ('全身', '半身', '近景', '远景'):
+        # A generic shot query should not infer specialty objects from prose
+        # (e.g. a collar recipe which happens to mention a close shot).
+        results = [r for r in results if r['match']['kind'] not in ('text', 'value')]
+    if profile in ('product', 'scene'):
+        filtered = []
+        for row in results:
+            if not _person_specific(row):
+                filtered.append(row)
+            elif row['match']['kind'] == 'id':
+                row['context_note'] = '这是需要人物的明确编号；无人检索范围不代表可直接用于当前画面。'
+                filtered.append(row)
+        results = filtered
     # Stable sort preserves authored relevance order within each catalog.
     results.sort(key=lambda r: (_RANK.get(r['match']['kind'], 9), r['catalog_kind']))
+    results = collapse_equivalent_choices(results)
+    for row in results:
+        row['usage'] = _usage(row)
     suggestions = []
     if not results:
+        if normalize(query) in _OBJECT_HINTS:
+            suggestions.append(_OBJECT_HINTS[normalize(query)])
+        if re.search(r'单手|一只手|一手', normalize(query)) and '捧' in query:
+            suggestions.append('当前是单手持物要求，不推荐双手模板；可在 blocking.contacts 中指定一只手、物件与握法。')
         suggestions.append('换成单个动作或状态词，例如 回头、睁眼、期待、屏息；或输入完整素材/手法 ID。')
         if _negative(normalize(query)):
             suggestions.append('检测到否定词：未把否定要求映射成正向意图；请单独搜索要保留的正向选项。')
@@ -277,8 +427,24 @@ def discover_choices(query: str, *, kind: str | None = None,
     hints = dimension_hints(query, axis) if not results else []
     if hints:
         suggestions.append('只识别到维度，未替你选择状态；请按 dimension_suggestions 查看或补充具体状态。')
-    notes = ['候选仅供选择，未修改场景；整句搜索只匹配登记的关键词，不保证覆盖全部需求。',
-             '回头属于头部姿态，视线属于 gaze，情绪属于 expression，屏息属于 physiology；按需分别选择。']
+    related = []
+    if not results and axis is not None and not _negative(normalize(query)):
+        wider = discover_choices(query, kind=kind, limit=6, details=False, profile=profile)
+        seen_axes = set()
+        for row in wider['results']:
+            other_axis = row.get('dimension')
+            if other_axis and other_axis != axis and other_axis not in seen_axes:
+                seen_axes.add(other_axis)
+                related.append({'dimension': other_axis, 'example_id': row['id'],
+                    'reason': '相关选项实际写入此维度；当前筛选保持不变。',
+                    'next_command': ['ds', 'discover', query, '--dimension', other_axis,
+                                     *(['--kind', kind] if kind else []), '--json']})
+    notes = ['候选仅供选择，未修改场景；只匹配登记的关键词，不保证整句语义覆盖。',
+             '常用／精调／特定需求仅为阅读层级，不是必填清单；完整选值由 next_command 查看。']
+    if profile in ('product', 'scene'):
+        notes.append('本次按无人物检索范围筛选；有人物的混合场景请去掉 --profile。')
     return dict(query=query, status='matches' if results else 'no_match',
-                candidate_only=True, applied=False, total=len(results), results=results[:limit],
-                notes=notes, suggestions=suggestions, dimension_suggestions=hints)
+                candidate_only=True, applied=False, total=len(results),
+                results=results[:limit] if details else [_brief_result(r) for r in results[:limit]],
+                notes=notes, suggestions=suggestions, dimension_suggestions=hints,
+                related_searches=related)

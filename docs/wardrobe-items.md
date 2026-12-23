@@ -8,8 +8,8 @@
 python -m ds wardrobe list --query 灯芯绒 --json
 python -m ds wardrobe list --kind accessory --json
 python -m ds wardrobe schema --json
-python -m ds wardrobe preview scene.json --plan wardrobe.json --json
-python -m ds wardrobe apply scene.json --plan wardrobe.json --json > dressed.json
+python -m ds wardrobe preview scene.json --plan wardrobe.json --json > reviewed.json
+python -m ds wardrobe apply scene.json --plan wardrobe.json --confirm reviewed.json --json > dressed.json
 python -m ds validate dressed.json --json
 python -m ds compile dressed.json --json
 ```
@@ -47,6 +47,7 @@ python -m ds compile dressed.json --json
 - `construction`：衣装的 collar/sleeve/waist/hem/skirt/closure/pocket；鞋履的 shoe_type/toe/sole/opening/fastening/shaft；袜类的 sock_length。错类型结构拒绝写入。
 - `production.look.subjects.a.accessories[]`：`id/location/state`，可选 label/shape/size/count/material/finish/attachment/contact/colors。
 - `values` 可补充上述细节。对已有项目只需给 `id/kind/options` 或 `values`，不用重抄 region/location。
+- 已有配饰仅移动位置时可只写 `{id:"watch",kind:"accessory",location:"right_wrist"}`；不用重选手表。原项目内容和其他配饰保持不变。
 - 每个选值和属性都是选择性填写；不强迫每件衣服填写所有参数。
 
 ## 配色继续共用 look.palette
@@ -62,16 +63,31 @@ python -m ds compile dressed.json --json
 ## 冲突与替换
 
 - 同一次计划为同一件衣服选择两种不同 material，拒绝整批应用。不同衣服可以各用一种面料。
-- 后续修改已有 material 需要明确路径：
+- `preview` 一次列出整批 `conflicts`（属性路径、旧值、新值）及 `needs_confirmation`；这是待确认提案，不等于写入。`apply --confirm reviewed.json` 确认本次预览全部精确变化，无需逐条复制多个替换路径。场景、请求或审阅范围变化后拒绝旧确认，必须重新预览；锁定永远不因确认而解除。
+- 仍可使用专业逐字段替换：后续修改已有 material 需要明确路径：
   `--replace production.look.subjects.a.garments.coat.material`。
 - 路径用项目 ID，不用数组序号。拼错或未实际修改的替换路径报错；不会扩大替换范围。
 - `clothing/ornament` 及对应面料、工艺、配色等字段的锁定或“不适用”不会被绕过。
 - 配饰按佩戴位置占位。`both_ears` 同时占用左右耳，与另一个 left_ear/right_ear 项目冲突。确实要在同一部位叠戴时，用一个明确的组合项目说明 count/shape/contact，而不是让条目悄悄覆盖。
 - 只取消耳饰：对原耳饰项目写 `values:{"state":"absent"}`，并显式替换该项目的 `.state`。手表、发饰不变；编译只输出该位置不佩戴，不输出原耳饰细节。保留原项目的描述便于显式恢复。
-- 所有变更先在副本计划中完成，验证通过才返回。preview/apply 共享规划器，任何错误都不返回部分场景。
+- 所有变更先在副本计划中完成。`apply` 遇到未确认替换或无效结构时不返回部分场景；`preview` 可返回待确认的完整提案。冲突发生在同一请求的两个选项之间时，先修正请求，不使用确认令其静默覆盖。
+
+## 单一造型来源与画内细节
+
+逐件衣装中已声明的版型/结构、材质和可见表面，分别为 clothing、material、texture 提供覆盖依据，不必将相同内容再写三遍。只使用已有信息，不从“连衣裙”推断丝绸，也不将衣物材质当作场景其他物体的材质。覆盖来源保留在校验结果中；原字段不会被自动填写或覆盖。
+
+旧 clothing/ornament 概述仍可能表达有效内搭或整体意图，默认保留，并在 `warnings` 中列出待核对的原文。如果整套造型确定改由逐件项目负责，可在请求中显式添加：
+
+```json
+"summary_policy": {"clothing":"items", "ornament":"items"}
+```
+
+预览会将对应原概述的退出列为待确认变化。确认后该未锁定概述成为 unknown，由现有逐件事实提供覆盖；原文保留在预览 `summary_resolution` 中。没有可替代衣装的项目不能清空 clothing；锁定及 not_applicable 不能被该选项解除。不需要处理的概述可省略，或选 `preserve`。
+
+画内可见性只投影到提示词，不删存档：明确 `framing.shot:"half_body"` 时不输出鞋袜，`subject_visibility` 的局部范围保留能看到的耳饰/发饰。`visible` 中按 `item:a:shoes`（或完整项目路径）限定主体的衣物，或 `subject:a.feet` 部位可覆盖景别提示，明确出画仍优先。自由文本里提到“半身裙”不会被当作半身景别。不明确的物体区域不猜测、不强删。预览 `omitted_from_prompt` 列出本镜省略的项目。
 
 ## 验收边界
 
 检查已声明的项目类别、位置占用、色板引用、重复 ID、风况以及锁定；不把“防水/保暖”等用途词当作验证过的性能，不从银色/珐琅/玳瑁纹反推基材或真品。
 
-自然语言的旧 `clothing/ornament` 概述仍需与新增项目核对。工具不声称理解任意文本的语义矛盾，也不计算真实布料或保证生成模型准确复现。全量、紧凑和 legacy 提示词都会保留逐件造型。
+自然语言概述的冲突不会被伪装成已自动理解。明确选择 items 之前保留原文并提示核对；工具不计算真实布料或保证生成模型准确复现。全量、紧凑和 legacy 提示词输出当前镜头可见的逐件造型，完整衣装继续保存在 SceneSpec。

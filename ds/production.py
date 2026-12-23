@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .body_contacts import contact_hand_targets
+
 from copy import deepcopy
 import math
 from typing import Any
@@ -100,11 +102,11 @@ def _cross_contracts(p: dict) -> list[dict]:
         if (not isinstance(holder, str) or prop.get("state") not in ("in_hand", "手持")
                 or holder not in actors):
             continue
-        hands = _map(_map(actors[holder]).get("hands"))
+        hands = contact_hand_targets(_map(actors[holder]))
         if not hands:
             continue  # No hand evidence was authored. Do not guess how the prop is held.
         other_hold = any(
-            f"object:{prop_id}" in _map(_map(actor).get("hands")).values()
+            f"object:{prop_id}" in contact_hand_targets(_map(actor)).values()
             for ident, actor in actors.items() if ident != holder
         )
         if f"object:{prop_id}" not in hands.values() and (other_hold or set(hands) >= {"left", "right"}):

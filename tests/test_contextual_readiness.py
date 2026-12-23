@@ -112,3 +112,83 @@ class ContextualReadinessTests(unittest.TestCase):
         self.assertIn('product', validate_scene(scene, strict=True)['coverage']['missing'])
         scene['fields']['product'] = field('带盖陶杯')
         self.assertTrue(compile_scene(scene)['ok'])
+
+    def test_visible_wardrobe_resolves_repeated_fields_without_inventing_values(self):
+        from tests.test_compiler import add_subject
+        scene = make_scene('portrait')
+        add_subject(scene, 'a')
+        for path in ('subjects.a.clothing','material','texture'):
+            scene['fields'].pop(path)
+        scene['production'] = {'look':{'subjects':{'a':{'garments':[{'id':'coat','region':'上身','cut':'宽袖开衫','material':'棉斜纹'}]}}}}
+        before = deepcopy(scene)
+        result = compile_scene(scene)
+        self.assertTrue(result['ok'], result['issues'])
+        self.assertEqual(set(result['coverage']['derived']), {'subjects.a.clothing','material','texture'})
+        self.assertEqual(result['scene']['fields'], scene['fields'])
+        self.assertEqual(scene, before)
+        self.assertIn('棉斜纹', result['prompt'])
+        self.assertEqual(result['prompt'].count('棉斜纹'), 1)
+
+    def test_wardrobe_cannot_answer_product_material_or_invalid_authored_value(self):
+        scene = make_scene('product')
+        from tests.test_compiler import add_subject
+        add_subject(scene, 'a')
+        scene['fields']['product'] = field('陶杯')
+        scene['fields'].pop('material')
+        scene['production'] = {'look':{'subjects':{'a':{'garments':[{'id':'coat','region':'上身','material':'棉斜纹'}]}}}}
+        self.assertIn('material', compile_scene(scene)['coverage']['missing'])
+        scene['profile'] = 'portrait'
+        scene['fields']['material'] = field('')
+        result = compile_scene(scene)
+        self.assertFalse(result['ok'])
+        self.assertTrue(any(i['code']=='EMPTY_VALUE' for i in result['issues']))
+
+    def test_real_cli_core_compile_and_explicit_goal_revision(self):
+        import json
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from tests.test_method_cli import run
+        scene = make_scene('scene')
+        scene['detail_level']='core'
+        scene['goal']='无人山谷中的溪流，暖棕和米白配色'
+        scene['fields']={key:value for key,value in scene['fields'].items() if key in ('scene','composition','framing','aspect_ratio','style','palette')}
+        scene['fields']['scene']=field('山谷中的一条溪流')
+        scene['fields']['style']=field('水彩画')
+        with TemporaryDirectory() as directory:
+            changes=Path(directory)/'changes.json'
+            changes.write_text(json.dumps({'goal':'无人山谷中的溪流，冷白与浅蓝配色','palette':['冷白','浅蓝']},ensure_ascii=False),encoding='utf8')
+            code, revised=run('revise','-','--changes',str(changes),'--json',data=json.dumps(scene))
+            self.assertEqual(code,0,revised)
+            for style in ('full','compact','legacy'):
+                code,compiled=run('compile','-','--prompt-style',style,'--json',data=json.dumps(revised))
+                self.assertEqual(code,0,compiled)
+                self.assertIn('溪流',compiled['prompt'])
+                self.assertNotIn('暖棕',compiled['prompt'])
+                self.assertNotIn('米白',compiled['prompt'])
+                self.assertNotIn('mm',compiled['prompt'])
+
+    def test_revision_does_not_rewrite_literal_lettering(self):
+        scene=make_scene()
+        scene['fields']['palette']=field('暖棕和米白')
+        scene['goal']='墙上写着“暖棕和米白”，配色为暖棕和米白'
+        revised=revise_scene(scene,{'palette':'冷白与浅蓝'})
+        self.assertEqual(revised['goal'],'墙上写着“暖棕和米白”，配色为冷白与浅蓝')
+
+    def test_explicit_merge_goal_clears_previous_stale_review(self):
+        from ds.workflow import merge_scenes
+        scene=make_scene()
+        scene['fields']['palette']=field(['暖棕','米白'])
+        scene['goal']='海边人像，暖棕和米白配色'
+        revised=revise_scene(scene,{'palette':['冷白','浅蓝']})
+        self.assertFalse(compile_scene(revised)['ok'])
+        merged=merge_scenes(revised,{'goal':'海边人像，冷白与浅蓝配色','fields':{}})
+        self.assertTrue(compile_scene(merged)['ok'])
+        self.assertEqual(merged['provenance']['original_goal'],scene['goal'])
+
+    def test_repeating_same_goal_does_not_clear_pending_stale_review(self):
+        scene=make_scene()
+        scene['fields']['palette']=field(['暖棕','米白'])
+        scene['goal']='海边人像，暖棕和米白配色'
+        revised=revise_scene(scene,{'palette':['冷白','浅蓝']})
+        repeated=revise_scene(revised,{'goal':revised['goal']})
+        self.assertFalse(compile_scene(repeated)['ok'])

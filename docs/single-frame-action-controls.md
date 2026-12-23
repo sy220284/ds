@@ -36,7 +36,37 @@ python -m ds assets show natural-head-left-back --json
 }
 ```
 
-旧的 `hands`、`support` 仍然可用。新旧声明同一只手时，目标必须一致。腾空不能同时声明外物承托；不同手/肘/脚的接触不被自动合并为同一个支撑。
+旧的 `hands`、`support` 仍然可用。手部接触只需在 `contacts` 或 `hands` 里写一次：素材前提、共同持物、模板冲突与验收清单读取同一组事实，不必补第二份。新旧声明同一只手时，目标必须一致；相同声明在提示词里只描述一次。腾空不能同时声明外物承托；不同手/肘/脚的接触不被自动合并为同一个支撑。
+
+### 直接选“看向手中杯沿”
+
+已有场景只需登记杯子与右手接触，便可选择视线素材，不需另外补 `hands.right`。完整结构如下，位于场景的 `production` 下：
+
+```json
+{
+  "blocking": {
+    "objects": {"cup": {"kind": "prop", "label": "陶杯"}},
+    "actors": {
+      "a": {"contacts": [
+        {"part": "left_hand", "target": "object:cup", "mode": "grip", "grip": "palm_cradle", "role": "stabilize"},
+        {"part": "right_hand", "target": "object:cup", "mode": "touch", "role": "operate"}
+      ]}
+    }
+  }
+}
+```
+
+人物 `a` 须已在简报中声明。`framing.value.visible` 以 `cup` 明确保留杯子，以 `a.left_hand` / `a.right_hand` 明确保留手部；这些标识在提示词里显示为物件名称与“人物的左/右手”，原始场景不被改写。
+
+```sh
+# 使用上面的完整示例场景；创建一份小绑定文件即可。
+printf '{"prop":"cup"}\n' > cup-binding.json
+python -m ds assets apply examples/single-frame/body-contacts.json natural-gaze-held-object --subject a --bindings cup-binding.json > selected.json
+python -m ds validate selected.json --strict --json
+python -m ds compile selected.json
+```
+
+若手实际接触的是书本，错误会同时给出 `expected: object:cup`、`actual: object:book` 和修法；不会为通过校验偷偷换掉接触目标。未填写手部关系不等于“明确空手”；只要求手部空闲的素材可用 `hands: {}` 或 `contacts: []` 明确表达；只写脚或臀部接触不代表空手。另有全身无接触要求的素材仍按其额外条件填写。
 
 ### 8种握法
 

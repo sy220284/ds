@@ -91,11 +91,12 @@ def validate_contacts(actor, identity, objects, subjects, path):
     return issues
 
 
-def describe_contacts(actor, objects):
+def describe_contacts(actor, objects, names=None):
     clauses=[]
     for row in actor.get('contacts',[]):
         target=row['target'];body=_BODY.fullmatch(target)
-        label=f'主体 {body[1]} 的{PARTS[body[2]]}' if body else ' '.join(objects[target[7:]]['label'].split())
+        label=(f'{(names or {}).get(body[1], "主体 "+body[1])}的{PARTS[body[2]]}'
+               if body else ' '.join(objects[target[7:]]['label'].split()))
         mode=row['mode']
         phrase=(f'{PARTS[row["part"]]}由{label}承托重量' if mode=='bear'
                 else f'{PARTS[row["part"]]}{MODES[mode]}{label}')

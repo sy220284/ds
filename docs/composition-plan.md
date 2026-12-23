@@ -11,14 +11,14 @@
 | frame | 局部框景和裁切意图 |
 | look | 光色、材质、媒介表现 |
 
-## 可复制：旋梯 + 三分 + 留白 + 前景
+## 可复制：旋梯 + 三分 + 留白
 
-两个公开例子使用虚构成年人，没有用户图片或资料。输入场景已声明旋梯、人物和模板布局，保留原旋梯曲线、人物脚部与梯面接触。新增计划是三种互补职责，不替换原构图描述。
+两个公开例子使用虚构成年人，没有用户图片或资料。输入场景已声明旋梯、人物和模板布局，保留原旋梯曲线、人物脚部与梯面接触。新增计划只用两种互补职责，不为凑齐分类添加前景遮挡，不替换原构图描述。
 
 ```sh
 python -m ds composition-plan schema --json
 python -m ds composition-plan preview examples/16-layered-composition-scene.json \
-  --plan examples/17-layered-composition-plan.json --json
+  --plan examples/17-layered-composition-plan.json --summary --json
 # preview 说明将把人物框横向移到左三分线，尺寸和纵坐标不变。
 # 先确认 required_moves 和原构图描述是否协调，再显式授权此框：
 python -m ds composition-plan apply examples/16-layered-composition-scene.json \
@@ -26,6 +26,8 @@ python -m ds composition-plan apply examples/16-layered-composition-scene.json \
 python -m ds validate /tmp/ds-layered-scene.json --strict --json
 python -m ds compile /tmp/ds-layered-scene.json
 ```
+
+`--summary` 只省略完整场景和逐项旧新值，仍显示所有图层参数、检查项、移动授权和警告；省略该参数可查看完整差异。
 
 命令不原地写输入文件。`preview.scene` 就是授权后 `apply` 输出的新场景；预览不等于已执行。没有 `--move` 的 apply 遇到移动会返回 `PLAN_MOVE_REQUIRED`。任何阶段有错误都不返回部分场景。
 
@@ -52,11 +54,15 @@ python -m ds compile /tmp/ds-layered-scene.json
 - 三分线方法绑定 `subject` 后约束其框中心横坐标；中轴方法绑定 `subject` 或 `anchor` 后约束相应轴。局部作用域以该区域为归一化范围。
 - 可选 `placements:[{"anchor":"id","center":[0.3,0.6]}]` 表示显式框中心约束。不会缩放框来掩盖越界。
 - 计划以唯一图层 ID 增量加入。同 ID 且解析后完全相同是幂等；同 ID 不同内容报 `PLAN_LAYER_CONFLICT`，需先显式编辑原计划。不会因后来的层有“主骨架”称号就覆盖早先选择。
+- 六类职责是可选组织方式，不是六项必填清单。通常一个主骨架加真正有帮助的一个辅助手法即可；不为完整而叠加。
+- 同作用域、参数、绑定和坐标约束完全相同的层会提示冗余。保留其计划记录以供追溯，编译只输出一次；不同参数、不同作用域仍完整保留。
 - 编译按六类职责排列，类内保留用户顺序。方法与锚点 ID 留在机器结构中，不混入面向生图模型的构图文字。
 
 ## 协调与保护
 
-- 同锚点互斥坐标、中轴/偏轴重叠约束、相斥投影、同区域平面压缩/透视尺度递减会报错。
+- 同锚点互斥坐标、中轴/偏轴重叠约束、相斥投影、同区域平面压缩/透视尺度递减会报错。能独立判断的冲突一次性列入 `error.details.conflicts`，不必修一处才发现下一处；首个错误代码保持兼容。
+- `前景层层遮挡` 的逐物件绑定列表必须与层数一致，且不能把已声明中景、后景当作前景。`深空间` 的三个绑定按前景、中景、后景排列；不修改锚点来掩盖冲突。没有显式空间层只警告，不从框位置猜深度。同属前景的内部远近不能由当前层级证明，仍需自行核对。
+- 单个承载物绑定可代表一组元素，因此仅提示内部层数/顺序需要复核，不强迫为一个组合对象创建许多锚点。自由文字不冒充结构化证据。
 - 不重叠局部区域可以独立安排；作用域是否重叠仅按已声明2D框，不假称理解真实物体轮廓。
 - 已有 `focus.controls.projection`、旧 `method apply` 的明确方法来源也参加约束检查；全幅严格正交/斜投影与明确全幅普通摄影冲突。
 - `locked`、`coherence.fixed`、`not_applicable` 不被覆盖；不改服装、人物、光线等其他字段。被锁定的光线也不能通过 look 图层绕过。

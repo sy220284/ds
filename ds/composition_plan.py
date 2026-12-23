@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 import math
+import json
 import re
 from typing import Any
 
@@ -87,10 +88,12 @@ def composition_plan_schema():
     return {'roles': deepcopy(_ROLES), 'targets': {k:sorted(v) for k,v in _TARGETS.items()},
             'scope':'single_frame', 'actual_image':'not_inspected', 'request': _plan_schema(),
             'storage': _BASE, 'operations':['schema','preview','apply'],
+            'selection':'六类职责不是必填项；一个主骨架配少量真正有帮助的辅助手法，避免重复表达。',
+            'summary':'preview --summary 只省略重复场景，保留全部图层、检查项、警告和移动授权。',
             'preservation':'保留原 composition.description、其他字段、已有图层；同ID不同内容报错，不静默替换。',
             'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。',
             'move':'preview 列出 required_moves；apply 须为每个移动锚点显式 --move ID，仍遵守锁定和既有布局关系。',
-            'review':'文字构图、配色及灯光描述不自动求解语义；检查清单须在成图后再验收。'}
+            'review':'已绑定承载物检查声明的层次与顺序；自由文字、配色和光线不自动求解，实际成图另验收。'}
 
 
 def _parse(scene, request):
@@ -191,13 +194,73 @@ def _position_claims(item, anchors):
     return claims
 
 
+def _layer_signature(row):
+    # Role names organize output; repeating the same effective method does not add facts.
+    return json.dumps({k:v for k,v in row.items() if k not in {'id','role'}},sort_keys=True,ensure_ascii=False)
+
+
+def _binding_review(scene, parsed):
+    """Check only declared layer roles/order, never infer depth from image coordinates."""
+    anchors=_anchors(scene)
+    rank={'foreground':0,'midground':1,'background':2}
+    issues=[]
+    seen={}
+    for row,_ in parsed:
+        signature=_layer_signature(row)
+        if signature in seen:
+            issues.append({'severity':'warning','code':'PLAN_REDUNDANT_LAYER','path':_BASE,
+                           'message':'相同作用域、参数与绑定的手法已存在；保留计划记录，编译只输出一次。',
+                           'layers':[seen[signature],row['id']]})
+        else:seen[signature]=row['id']
+        if row['method'] not in {'ds-spatial-layered-foreground',_DEEP}:continue
+        tokens=row['bindings'].get('carriers')
+        if tokens is None:continue  # Free prose is not machine evidence of carrier count or depth.
+        grouped=not isinstance(tokens,list)
+        tokens=tokens if isinstance(tokens,list) else [tokens]
+        selected=[token[7:] for token in tokens]
+        path=_BASE+'.layers.'+row['id']+'.bindings.carriers'
+        def issue(code,message,**details):
+            issues.append({'severity':'error','code':code,'path':path,'message':message,'layer':row['id'],**details})
+        expected=(['foreground']*row['params']['layers'] if row['method']=='ds-spatial-layered-foreground'
+                  else ['foreground','midground','background'])
+        if grouped:
+            actual=anchors[selected[0]].get('layer')
+            if row['method']=='ds-spatial-layered-foreground' and actual in rank and actual!='foreground':
+                issue('PLAN_DEPTH_BINDING','前景组合的锚点已被声明为中后景；请选择合适的承载区域。',
+                      anchor=selected[0],expected='foreground',actual=actual)
+            issues.append({'severity':'warning','code':'PLAN_CARRIER_GROUP_REVIEW','path':path,
+                           'message':'单个锚点可能表示一组承载物；内部层数与近远顺序须另行复核，不自动拆出新锚点。',
+                           'layer':row['id']})
+            continue
+        if len(selected)!=len(expected):
+            issue('PLAN_CARRIER_COUNT','绑定承载物数量与手法层数不同；修改层数或绑定，不自动补造物件。',
+                  expected=len(expected),actual=len(selected))
+        for index,anchor in enumerate(selected):
+            actual=anchors[anchor].get('layer')
+            if actual not in rank:
+                issues.append({'severity':'warning','code':'PLAN_DEPTH_UNSPECIFIED','path':path,
+                               'message':'承载物尚未声明空间层，不能确认前景/前中远安排；请补层次或人工复核。',
+                               'anchor':anchor,'layer':row['id']})
+            elif index<len(expected) and actual!=expected[index]:
+                issue('PLAN_DEPTH_BINDING','手法要求的空间层与已有锚点声明不同；选择合适承载物，不把中后景改称前景。',
+                      anchor=anchor,expected=expected[index],actual=actual)
+        for a,b in zip(selected,selected[1:]):
+            ra,rb=rank.get(anchors[a].get('layer')),rank.get(anchors[b].get('layer'))
+            if ra is not None and rb is not None and ra>rb:
+                issue('PLAN_DEPTH_ORDER','承载物须由近到远排列；当前绑定与已声明空间层次相反。',anchors=[a,b])
+    return issues
+
+
 def _check(scene, parsed):
     anchors, positions = _anchors(scene), {}
+    conflicts=[]
+    def report(code, message, path=_BASE, **details):
+        conflicts.append({'severity':'error','code':code,'path':path,'message':message,**details})
     for item,_ in parsed:
         for anchor,axis,value in _position_claims(item,anchors):
             key=(anchor,axis)
             if key in positions and abs(positions[key][0]-value)>1e-9:
-                _bad('PLAN_POSITION_CONFLICT', '两层要求同一锚点处于不同位置；请改作用域或选一个坐标。',
+                report('PLAN_POSITION_CONFLICT', '两层要求同一锚点处于不同位置；请改作用域或选一个坐标。',
                      layers=[positions[key][1],item['id']], anchor=anchor, axis=axis)
             positions[key]=(value,item['id'])
     # Legacy method apply preserves selected IDs in source. Only intrinsic semantics
@@ -219,14 +282,14 @@ def _check(scene, parsed):
                 continue
             aa,bb=_alignment(a),_alignment(b)
             if aa and bb and aa!=bb:
-                _bad('PLAN_ALIGNMENT_CONFLICT','重叠作用域不能同时以中轴对称与偏轴为位置规则。', layers=[a['id'],b['id']])
+                report('PLAN_ALIGNMENT_CONFLICT','重叠作用域不能同时以中轴对称与偏轴为位置规则。', layers=[a['id'],b['id']])
             pa,pb=PROJECTIONS.get(a['method']),PROJECTIONS.get(b['method'])
             if pa and pb and pa!=pb:
-                _bad('PLAN_PROJECTION_CONFLICT','同一区域的正交与斜投影互斥。', layers=[a['id'],b['id']])
+                report('PLAN_PROJECTION_CONFLICT','同一区域的正交与斜投影互斥。', layers=[a['id'],b['id']])
             if {a['method'],b['method']}=={_DEEP,_FLAT} or ((_DEEP in {a['method'],b['method']}) and (pa or pb)):
-                _bad('PLAN_DEPTH_CONFLICT','同一区域的等尺度/平面压缩与透视尺度递减冲突。', layers=[a['id'],b['id']])
+                report('PLAN_DEPTH_CONFLICT','同一区域的等尺度/平面压缩与透视尺度递减冲突。', layers=[a['id'],b['id']])
             if a['role']==b['role']=='skeleton' and a['scope']==b['scope']:
-                _bad('PLAN_PRIMARY_CONFLICT','同一作用域只设一个主骨架；辅助手法应明确为动线、重量或框景职责。', layers=[a['id'],b['id']])
+                report('PLAN_PRIMARY_CONFLICT','同一作用域只设一个主骨架；辅助手法应明确为动线、重量或框景职责。', layers=[a['id'],b['id']])
     focus=_value(scene,'focus')
     focus=focus.get('controls',{}) if isinstance(focus,dict) else {}
     projection=focus.get('projection',{}) if isinstance(focus,dict) else {}
@@ -235,14 +298,20 @@ def _check(scene, parsed):
     for item,_ in parsed:
         selected=PROJECTIONS.get(item['method'])
         if item['method']==_DEEP and model in {'orthographic','oblique'}:
-            _bad('PLAN_DEPTH_CONFLICT','已有等尺度投影与深空间配方的近大远小冲突。',layer=item['id'])
+            report('PLAN_DEPTH_CONFLICT','已有等尺度投影与深空间配方的近大远小冲突。',layer=item['id'])
         if selected and model and model!=selected:
-            _bad('PLAN_PROJECTION_CONFLICT','计划投影与已有 focus.controls.projection 不同；请先明确更改已有投影。', layer=item['id'])
+            report('PLAN_PROJECTION_CONFLICT','计划投影与已有 focus.controls.projection 不同；请先明确更改已有投影。', layer=item['id'])
         if selected and item['scope']=='frame':
             for path in ('style','aesthetics','post'):
                 value=_value(scene,path)
                 if isinstance(value,dict) and value.get('scope')=='whole_frame' and value.get('render_medium')=='photography':
-                    _bad('PLAN_MEDIUM_CONFLICT','全幅严格正交/斜投影不等于普通相机实拍；改为局部图示或明确渲染媒介。', layer=item['id'])
+                    report('PLAN_MEDIUM_CONFLICT','全幅严格正交/斜投影不等于普通相机实拍；改为局部图示或明确渲染媒介。', layer=item['id'])
+    conflicts.extend(i for i in _binding_review(scene,parsed) if i['severity']=='error')
+    if conflicts:
+        first=conflicts[0]
+        _bad(first['code'],first['message'],first['path'],
+             **{k:v for k,v in first.items() if k not in {'severity','code','path','message'}},
+             conflicts=conflicts)
     return positions
 
 
@@ -322,6 +391,7 @@ def plan_composition(scene, request, *, move=(), apply=False):
                       for row,rendered in existing],
             'review':['保留原构图文字；需核对其与新增图层是否语义一致。','除明确中心坐标/投影/区域冲突外，其他手法是创作意图，不是已验证几何。',
                       '成图后复核实际主体占比、遮挡、负形、光色与手法检查清单。'],
+            'warnings':[i for i in _binding_review(candidate,existing) if i['severity']=='warning'],
             'scope':'single_frame','actual_image':'not_inspected'}
 
 
@@ -338,8 +408,9 @@ def validate_composition_plan(scene):
             if abs(box[axis]+box[axis+2]/2-number)>1e-9:
                 _bad('PLAN_POSITION_MISMATCH','已有锚点不符合计划的明确位置；重新预览并授权移动。',anchor=anchor)
     except (CompositionPlanError,MethodError) as exc:
-        return [{'severity':'error','code':exc.code,'path':getattr(exc,'path',_BASE),'message':str(exc)}]
-    return []
+        conflicts=getattr(exc,'details',{}).get('conflicts')
+        return conflicts or [{'severity':'error','code':exc.code,'path':getattr(exc,'path',_BASE),'message':str(exc)}]
+    return _binding_review(scene,parsed)
 
 
 def format_composition_plan(scene, value, format_other):
@@ -348,10 +419,20 @@ def format_composition_plan(scene, value, format_other):
     parts=[format_other(remainder)] if remainder else []
     anchors=_anchors(scene)
     parsed=_parse(scene,value['plan'])
+    canonical={}
+    for row,_ in parsed:canonical.setdefault(_layer_signature(row),row['id'])
     # A fixed role order gives one clear reading hierarchy without deleting user order within roles.
     for role,label in _ROLES.items():
         for row,rendered in parsed:
-            if row['role']!=role: continue
+            if row['role']!=role or canonical[_layer_signature(row)]!=row['id']: continue
             scope='全幅' if row['scope']=='frame' else '仅在「'+anchors[row['scope'][7:]]['label']+'」区域'
             parts.append(f'{label}（{scope}）：{rendered["instruction"]}')
     return '；'.join(parts)
+
+
+def summarize_composition_preview(result):
+    """Small review surface; the full pure preview remains available for exact diff clients."""
+    return {key:deepcopy(result[key]) for key in ('required_moves','can_apply','layers','warnings','review','scope','actual_image')} | {
+        'changed_paths':list(dict.fromkeys(change['path'] for change in result['changes'])),
+        'detail_hint':'省略 --summary 可查看完整场景及 before/after 差异；apply 仍须明确授权 required_moves。',
+    }

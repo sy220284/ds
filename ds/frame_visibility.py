@@ -6,6 +6,7 @@ exclusion or subject_visibility opts into projection. Prose is never parsed.
 from __future__ import annotations
 
 from copy import deepcopy
+from .body_contacts import contact_hand_targets
 import re
 
 _ACTIVE = {'specified', 'inherited', 'variable'}
@@ -93,6 +94,12 @@ def project_part_labels(value, scene):
 
     def label(raw):
         owner = _token(raw)
+        # Asset vocabulary uses a.left_hand; contacts use body:a:left_hand.
+        # Only translate a declared owner and a known part inside typed lists.
+        if owner is None and isinstance(raw, str):
+            match = re.fullmatch(rf"({_ACTOR})\.([a-z_]+)|body:({_ACTOR}):([a-z_]+)", raw)
+            if match:
+                owner = (match[1] or match[3], match[2] or match[4])
         if not owner or owner[0] not in owners or owner[1] not in _PARTS:
             return raw
         actor, part = owner
@@ -357,7 +364,7 @@ def project_frame(scene):
     if isinstance(blocking.get('shared_holds'), list):
         old_shared = blocking['shared_holds']
         kept_shared = [hold for hold in old_shared if all(
-            _obj(_obj(actors.get(grip['actor'])).get('hands')).get(grip['hand']) == grip['part']
+            contact_hand_targets(_obj(actors.get(grip['actor']))).get(grip['hand']) == grip['part']
             for grip in hold.get('grips', [])
         )]
         if kept_shared != old_shared:
@@ -366,16 +373,17 @@ def project_frame(scene):
             else:blocking.pop('shared_holds')
     if _obj(blocking.get('frame_action')).get('subject') in restricted:
         discard(blocking,'frame_action','production.blocking.frame_action')
+    from .wardrobe_facts import visible_wardrobe
+    visible_look,_=visible_wardrobe(scene)
     look=_obj(p.get('look')); people=_obj(look.get('subjects'))
     for actor,spec in restricted.items():
         if actor not in people:continue
         old=people[actor]
         if spec['mode']=='offscreen':discard(people,actor,'production.look.subjects.'+actor);continue
-        parts=_expand(spec['parts']); regions=parts|{_PARTS[x] for x in parts}
-        kept={}
-        if 'hair' in parts:kept.update({k:v for k,v in old.items() if k in {'hair_motion','hair_wind_response'}})
-        garments=[g for g in old.get('garments',[]) if 'clothing' in parts or g.get('region') in regions]
-        if garments:kept['garments']=garments
+        parts=_expand(spec['parts'])
+        kept=deepcopy(_obj(visible_look.get('subjects')).get(actor,{}))
+        if 'hair' not in parts:
+            for key in ('hair_motion','hair_wind_response'):kept.pop(key,None)
         if old!=kept:omit('production.look.subjects.'+actor,old)
         if kept:people[actor]=kept
         else:people.pop(actor)

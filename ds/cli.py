@@ -80,15 +80,19 @@ def _make_parser() -> argparse.ArgumentParser:
 
     discover = sub("discover", "用日常词跨素材、手法与模板查找候选；只检索，不应用或出图。")
     discover.add_argument("query", help="例如 回眸、睁眼、螺旋楼梯；离线别名与关键词检索")
-    discover.add_argument("--kind", choices=("asset", "method", "template"))
+    discover.add_argument("--kind", choices=("asset", "method", "template", "wardrobe"))
     discover.add_argument("--dimension", help="按实际写入维度筛选，例如 头部朝向、gaze、expression")
-    discover.add_argument("--limit", type=_positive_int, default=12, metavar="N")
+    discover.add_argument("--limit", type=_positive_int, default=6, metavar="N")
+    discover.add_argument("--details", action="store_true", help="展开完整取值和应用条件；默认仅展示候选与下一步")
+    discover.add_argument("--profile", choices=("portrait", "product", "scene"),
+                          help="可选检索范围；product/scene 不推荐需要人物的选项，混合场景请省略")
 
     plan = sub("plan", "离线需求计划：只预览候选与缺口，不自动应用素材或模板。")
     plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
     plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
     plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
+    plan.add_argument("--detail-level", choices=("core", "professional"), help="新自然简报默认 core；professional 使用完整专业验收，已有场景保留原层级")
     plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
     apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
     apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")
@@ -161,6 +165,8 @@ def _make_parser() -> argparse.ArgumentParser:
             scene_input(action)
             action.add_argument("--plan", required=True, metavar="JSON")
             action.add_argument("--replace", action="append", default=[], metavar="PATH")
+            if name == "apply":
+                action.add_argument("--confirm", metavar="JSON", help="已审阅的 preview JSON；确认其中全部精确替换，不解除锁定。")
 
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
     draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
@@ -200,6 +206,8 @@ def _make_parser() -> argparse.ArgumentParser:
             scene_input(action)
             action.add_argument("--plan", required=True, metavar="JSON", help="含 layers 的计划文件")
             action.add_argument("--move", action="append", default=[], metavar="ANCHOR_ID", help="显式授权移动已有锚点，不解除锁定")
+        if name == "preview":
+            action.add_argument("--summary", action="store_true", help="仅显示手法、变更路径与待确认移动，不重复完整场景")
     frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
     frame_actions = frame_recipe.add_subparsers(dest="frame_recipe_action", required=True)
     for name in ("list", "show", "preview", "apply"):
@@ -265,7 +273,7 @@ def _make_parser() -> argparse.ArgumentParser:
 
     revise = sub("revise", "Apply targeted changes without losing untouched scene details.")
     scene_input(revise)
-    revise.add_argument("--changes", metavar="PATH", help="JSON values by field path")
+    revise.add_argument("--changes", metavar="PATH", help="JSON values by field path; optional goal updates the current brief atomically")
     revise.add_argument("--production", metavar="PATH", help="replace explicitly named editable production sections")
     revise.add_argument("--unlock", action="append", default=[], metavar="FIELD",
                         help="allow one change to this locked field (repeatable)")
@@ -883,7 +891,10 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
         try:
             # Prove every explicit field belongs to the authored base and its locks.
             # Do not validate half of a coordinated edit (e.g. gaze plus interaction).
-            revised = revise_scene(work, changes) if changes else work
+            # purpose is the explicit new beat goal, not stale base prose.
+            # Include it in the atomic revision so field synchronization cannot
+            # rewrite an authored shot summary (and invalidate its receipt).
+            revised = revise_scene(work, {**changes, "goal": beat["purpose"]}) if changes else work
         except WorkflowError as exc:
             raise _CommandError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
         if selections:
@@ -1074,32 +1085,50 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if command == "plan":
             if bool(ns.request) == bool(ns.text):
                 raise _CommandError("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
-            result = plan_intent(_read_json(ns.request) if ns.request else ns.text,
-                                 scene=_read_object(ns.scene) if ns.scene else None)
+            request = _read_json(ns.request) if ns.request else {"text": ns.text}
+            if ns.detail_level:
+                if type(request) is str:
+                    request = {"text": request}
+                if type(request) is not dict:
+                    raise _CommandError("plan_invalid_request", "请求须为 JSON 对象。")
+                if request.get("detail_level", ns.detail_level) != ns.detail_level:
+                    raise _CommandError("plan_detail_conflict", "文件与 --detail-level 不同，请保留一个明确选择。")
+                request = dict(request, detail_level=ns.detail_level)
+            result = plan_intent(request, scene=_read_object(ns.scene) if ns.scene else None)
         else:
             result = apply_plan(_read_object(ns.plan), ns.candidate,
                                 scene=_read_object(ns.scene) if ns.scene else None)
         if ns.out:
             write_new_json(ns.out, result)
         if command == "plan" and ns.out and not ns.verbose:
-            return summarize_plan(result, saved_path=ns.out)
+            return summarize_plan(result, saved_path=ns.out, source_path=ns.scene)
         return result
     if command == "discover":
         from .intent_search import discover_choices
         if not ns.query.strip():
             raise _CommandError("invalid_query", "请填写动作、状态或构图词，例如 回眸、屏息、螺旋楼梯。")
-        return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit)
+        return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit,
+                                details=ns.details, profile=ns.profile)
     if command == "assets":
         return _asset_command(ns)
     if command == "wardrobe":
-        from .wardrobe_items import wardrobe_options, wardrobe_schema, plan_wardrobe
+        from .wardrobe_items import wardrobe_options, wardrobe_schema, plan_wardrobe, preview_wardrobe, confirm_wardrobe
         if ns.wardrobe_action == "list":
+            if ns.query:
+                from .intent_search import search_wardrobe
+                return [row for row in search_wardrobe(ns.query)
+                        if not ns.kind or ns.kind in row['kinds']]
             return wardrobe_options(ns.query, ns.kind)
         if ns.wardrobe_action == "schema":
             return wardrobe_schema()
         scene, request = _read_pair(ns.scene, ns.plan)
-        plan = plan_wardrobe(scene, request, ns.replace)
-        return plan if ns.wardrobe_action == "preview" else plan["scene"]
+        if ns.wardrobe_action == "preview":
+            return preview_wardrobe(scene, request, ns.replace)
+        if ns.confirm:
+            if ns.replace:
+                raise _CommandError("wardrobe_confirmation_invalid", "--confirm 与 --replace 二选一，避免扩大已审阅范围。")
+            return confirm_wardrobe(scene, request, _read_object(ns.confirm))["scene"]
+        return plan_wardrobe(scene, request, ns.replace)["scene"]
     if command == "art-plan":
         from .art_plan import build_art_plan
 
@@ -1120,8 +1149,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.composition_action == "schema":
             return composition_plan_schema()
         source, request = _read_pair(ns.scene, ns.plan)
-        return plan_composition(source, request, move=ns.move,
-                                apply=ns.composition_action == "apply")
+        result = plan_composition(source, request, move=ns.move,
+                                  apply=ns.composition_action == "apply")
+        if ns.composition_action == "preview" and ns.summary:
+            from .composition_plan import summarize_composition_preview
+            return summarize_composition_preview(result)
+        return result
     if command == "template":
         from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
 
@@ -1484,6 +1517,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 import shlex
                 print("当前筛选未找到候选；可跨维度查看：ds discover "
                       + shlex.quote(query) + " --json。未自动放宽筛选或修改场景。", file=sys.stderr)
+                if ns.command == "method" and getattr(ns, "dimension", None):
+                    from .intent_search import discover_choices
+                    try:
+                        related = discover_choices(query, kind="method", dimension=ns.dimension,
+                                                   details=False)["related_searches"]
+                    except ValueError:
+                        related = []  # A method-only dimension need not exist in asset discovery.
+                    if related:
+                        print("相关手法实际写入维度：" + "、".join(r["dimension"] for r in related)
+                              + "；请明确切换筛选后查看。", file=sys.stderr)
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0
     except _CommandError as exc:

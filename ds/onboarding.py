@@ -65,41 +65,35 @@ def example(name: str) -> dict:
 
 def guide() -> dict:
     return {
-        "title": "新手从这里开始：单人旋梯回眸",
+        "title": "新手从这里开始：先描述画面，再按需精修",
         "scope": "single_frame_prompt_only",
-        "note": "以下是主动选择的教学样例，不是默认人物或默认画风；只输出提示词，不生成图片。",
+        "note": "素材可以丰富，单次提示词不必填满全部维度。新自然简报使用 core 验收；已有专业场景不降级。只生成提示词，不生成图片。",
         "steps": [
-            {"title": "1 写简报", "commands": [
-                "ds start --example brief > brief.json",
-                "ds draft brief.json --json",
-                "ds draft brief.json --scene-only > scene.json"],
-             "next": "先编辑 brief.json 的人物、场景与光色；draft 列出尚未填写的字段。"},
-            {"title": "2 选素材与构图", "commands": [
-                "ds assets list --dimension expression --query 欣喜 --json",
-                "ds start --example selections > selections.json",
-                "ds assets compose scene.json --selections selections.json > selected.json",
-                "ds template show spiral-stair-scale --json",
-                "ds start --example params > params.json",
-                "ds template preview selected.json spiral-stair-scale --params params.json",
-                "ds template apply selected.json spiral-stair-scale --params params.json > ready.json"],
-             "next": "preview 查看差异；构图冲突时仅对确认要修改的路径加 --replace，不批量覆盖。"},
-            {"title": "3 校验与导出", "commands": [
-                "ds validate ready.json --strict --json",
-                "ds compile ready.json > prompt.txt",
-                "ds frame-review ready.json > review-plan.json"],
-             "next": "将 prompt.txt 交给你选择的生图工具。按 review-plan.json 检查实际成图；参数通过不是成图通过。"},
+            {"title": "1 描述并预览", "commands": [
+                "ds plan --text '一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影' --out plan.json"],
+             "next": "例子需改为你的任务。阅读 recognized、conflicts、questions 和 next；只补当前必需信息。完整计划保存在文件。"},
+            {"title": "2 明确采用", "commands": [
+                "ds apply-plan plan.json --candidate literal --out scene.json"],
+             "next": "有冲突先改请求再预览。apply 不补写缺少的衣服、神态或光线，也不默认套模板。"},
+            {"title": "3 导出当前画面", "commands": [
+                "ds compile scene.json --prompt-style compact > prompt.txt"],
+             "next": "只组织已声明的视觉信息。规则通过不代表画面已经生成；成图仍需另验。需要细节时再添加。"},
         ],
-        "intent_workflow": {
-            "commands": ["ds plan --text '女生在螺旋楼梯上回眸，画幅3:4，全身' --out plan.json",
-                         "ds apply-plan plan.json --candidate literal --out scene.json",
-                         "ds validate scene.json --strict --json", "ds compile scene.json"],
-            "note": "plan 只识别有限短语/带标签字段，不是任意自然语言三步出图。先审 candidates.patch、conflicts、questions、next；缺口须填写。已有场景加 --scene，素材另行显式选择，模板从不自动应用。"
+        "detail_levels": {
+            "core": "单幅基本信息：主体/场景、构图、景别、比例、媒介。动作神态、光色等按需求填写，不虚构默认值。",
+            "professional": "需要完整交付规范时，plan --detail-level professional；保留每项专业控制与校验。",
+            "specialist": "精确光学、人体细节、物理接触等继续用原专业命令；不自动加入每次工作流。",
+        },
+        "expert_workflow": {
+            "structured_brief": "ds start --example brief > brief.json；编辑后 ds draft brief.json --scene-only > scene.json",
+            "find_options": "ds discover 回眸；选定后用 assets/method/wardrobe 对应 preview/apply。",
+            "compose_methods": "ds composition-plan preview；多个手法只有需要时才组合，不叠加相互矛盾的职责。",
+            "full_output": "ds compile scene.json --prompt-style full；--prompt-style legacy 保留旧格式。",
+            "full_plan": "ds plan --text '你的需求' --out plan.json --verbose；不带 --out 时输出完整 JSON，方便管道。",
         },
         "blocking_example": example("blocking"),
-        "scale_note": "actor_height=0.12 指人物全身约占画高12%，不是12%的画面面积；"
-                      "远景无法同时保证读出细微表情、生理线索。想看清神态应明确调整景别或换模板。"
-                      "实际人物若占60%画高，尺度项不合格，不因其他项通过而放行。",
-        "handoff": "此 CLI 不处理外部工具登录、凭证或请求注入；提示词文件可独立复制/读取。",
+        "scale_note": "专业旋梯样例 actor_height=0.12 指人物全身约占画高12%；远景不宜要求眼睑等微细节同时清楚。",
+        "handoff": "此 CLI 不处理外部工具登录、凭证或请求注入；prompt.txt 可直接交给你选择的生成工具。",
     }
 
 
@@ -107,7 +101,6 @@ def plain_guide(data: dict) -> str:
     lines = [data["title"], data["note"], ""]
     for step in data["steps"]:
         lines.extend([step["title"], *("  " + cmd for cmd in step["commands"]), step["next"], ""])
-    if "intent_workflow" in data:
-        lines.extend(["可选：先做需求计划与差异预览", *data["intent_workflow"]["commands"], data["intent_workflow"]["note"], ""])
+    lines.extend(["需要时再打开专业能力：", *data["expert_workflow"].values(), ""])
     lines.extend([data["scale_note"], "支撑物完整结构：ds start --example blocking", data["handoff"]])
     return "\n".join(lines)

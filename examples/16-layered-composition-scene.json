@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "goal": "单人肖像：一位虚构成年人在窗畔停下阅读，画面只出现这位人物。",
+  "goal": "单人环境肖像：一位虚构成年人站在石质旋梯近段停步回望，展示连续梯段、中央开口和建筑尺度。",
   "profile": "portrait",
   "fields": {
     "scene": {
-      "value": "素净的窗边，有一张浅木桌和一本翻开的书，背景无其他人物",
+      "value": "石质旋梯内庭，远层弧边与近侧梯段连续，中央开口和浅灰墙面保持清楚，只有一位成年人",
       "status": "specified"
     },
     "aspect_ratio": {
@@ -12,7 +12,7 @@
       "status": "specified"
     },
     "palette": {
-      "value": "浅暖木色和低饱和蓝灰，窗外少量青绿",
+      "value": "浅灰石色与暖灰墙面，人物蓝灰衬衣作为小面积色彩落点",
       "status": "specified"
     },
     "style": {
@@ -24,15 +24,15 @@
       "status": "specified"
     },
     "light": {
-      "value": "左前方窗光，右侧暗部仍可辨认",
+      "value": "内庭上方散射日光，梯段投下柔和阴影，中央开口边缘清楚",
       "status": "specified"
     },
     "material": {
-      "value": "棉布、木桌、纸页",
+      "value": "石质梯面、哑光墙面和人物棉布衣物",
       "status": "specified"
     },
     "texture": {
-      "value": "棉布细纹，木纹柔和，保留纸页边缘",
+      "value": "石面细颗粒与磨损边缘，衣物自然褶皱",
       "status": "specified"
     },
     "camera.lens_mm": {
@@ -40,7 +40,7 @@
       "status": "specified"
     },
     "camera.angle": {
-      "value": "在人物左前侧平视",
+      "value": "从旋梯对面略高的位置观察，完整保留近侧梯段、人物与中心开口",
       "status": "specified"
     },
     "subjects.a.appearance": {
@@ -61,12 +61,13 @@
       "status": "specified"
     },
     "subjects.a.expression": {
-      "value": "面部放松，刚把注意力从书页移开",
+      "value": "肩颈放松，停步回应时嘴角带轻微笑意",
       "status": "specified"
     },
     "subjects.a.gaze": {
       "value": {
-        "target": "窗外"
+        "target": "camera:lens",
+        "description": "头部转向摄影者，回望镜头，不改变身体落脚点"
       },
       "status": "specified"
     },
