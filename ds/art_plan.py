@@ -211,13 +211,15 @@ def build_art_plan(request: Any) -> dict:
     extra = request.keys() - _REQUEST_KEYS
     if extra:
         key = min(extra, key=repr)
-        raise ArtPlanError("art_plan_unknown_key", f"未知方案字段：{key!r}。", str(key))
+        raise ArtPlanError("art_plan_unknown_key", f"未知方案字段：{key!r}；可用 {', '.join(sorted(_REQUEST_KEYS))}。", str(key),
+                           details={"available": sorted(_REQUEST_KEYS)})
     goal = request.get("goal")
     if not _text(goal):
         raise ArtPlanError("art_plan_invalid_goal", "goal 须为 1–500 个字符的非空目标。", "goal")
     approach = request.get("approach")
     if not isinstance(approach, str) or approach not in _APPROACHES:
-        raise ArtPlanError("art_plan_unknown_approach", "请显式选择已有样案方向。", "approach",
+        raise ArtPlanError("art_plan_unknown_approach",
+                           f"请显式选择已有样案方向：{', '.join(sorted(_APPROACHES))}。", "approach",
                            details={"available": sorted(_APPROACHES)})
     subject = request.get("subject", "a")
     if not isinstance(subject, str) or not _SUBJECT.fullmatch(subject):

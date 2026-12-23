@@ -43,21 +43,31 @@ def _index():
     return aliases, intents
 
 
+class DiscoveryIndexError(ValueError):
+    """Frozen index data failed its integrity check."""
+
+
+def _index_check(condition: bool, message: str) -> None:
+    """数据表自检用显式异常，不随 python -O 失效。"""
+    if not condition:
+        raise DiscoveryIndexError(message)
+
+
 def validate_index(registry: dict) -> None:
     """Check frozen crosswalk and curated metadata against the actual registry."""
     aliases, intents = _index()
-    assert len(ATLAS_IDS) == 148
-    assert ATLAS_IDS <= set(registry)
-    assert ATLAS_IDS == {i for i, m in registry.items() if m["category"] in {
+    _index_check(len(ATLAS_IDS) == 148, "图谱 ID 数量与冻结值不符。")
+    _index_check(ATLAS_IDS <= set(registry), "图谱 ID 超出手法注册表。")
+    _index_check(ATLAS_IDS == {i for i, m in registry.items() if m["category"] in {
         f"{n:02}" for n in range(1, 21)
-    }}
-    assert len(aliases) == sum(len(terms) for _, terms in ALIASES) and "" not in aliases
-    assert len(intents) == sum(len(terms) for terms, _ in INTENTS) and "" not in intents
-    assert all(identity in registry for identity, _ in aliases.values())
+    }}, "图谱 ID 与注册表分类不一致。")
+    _index_check(len(aliases) == sum(len(terms) for _, terms in ALIASES) and "" not in aliases, "别名表数量或空项不一致。")
+    _index_check(len(intents) == sum(len(terms) for terms, _ in INTENTS) and "" not in intents, "意图表数量或空项不一致。")
+    _index_check(all(identity in registry for identity, _ in aliases.values()), "别名指向未注册的手法。")
     for _, candidates in intents.values():
         ids = [identity for identity, _ in candidates]
-        assert 1 <= len(ids) <= 3 and len(set(ids)) == len(ids)
-        assert all(identity in registry and why.strip() for identity, why in candidates)
+        _index_check(1 <= len(ids) <= 3 and len(set(ids)) == len(ids), "意图候选数须为 1–3 且不重复。")
+        _index_check(all(identity in registry and why.strip() for identity, why in candidates), "意图候选须指向已注册手法且带说明。")
 
 
 def origin_for(identifier: str) -> dict[str, str | None]:

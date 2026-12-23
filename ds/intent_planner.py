@@ -28,6 +28,9 @@ _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields'
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
+# 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
+# 自带补全词表：_PERSON 缺「男生」，多主体提示不能漏掉最常见的搭配。
+_MULTI_PERSON = re.compile(r'(?:' + _PERSON + r'|男生)[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}(?:' + _PERSON + r'|男生)')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -509,6 +512,9 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
     if natural and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
         questions.append({'path':'subjects','message':'未明确实体人物；当前未创建人物。请显式给出 subjects 或无人物场景。'})
+    # 「女生和男生都在」这类连接句不触发人数计数：不自动增人，但要点明可能多主体。
+    if natural and base is None and len(owners) == 1 and ids is None and _MULTI_PERSON.search(text):
+        questions.append({'path':'subjects','message':'检测到多个人物词以「和/与」连接；本计划只建 1 个主体，不自动增人。多主体请用 subjects 显式声明并分别描述，或分开两次出图。'})
     # 同一子句只问一次：去重后再进待答列表。
     _asked: set[tuple] = set()
     for item in parsed['unresolved']:

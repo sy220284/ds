@@ -261,3 +261,19 @@ class IntentPlannerTests(unittest.TestCase):
         p=plan({'text':'女生站在庭院里，手持一盏旧铜灯'})
         texts=[q.get('text') for q in p['questions']]
         self.assertEqual(len(texts),len(set(texts)))
+
+    def test_absurd_aspect_ratio_is_rejected(self):
+        # 回归护栏：格式合法但数值荒谬的画幅（99999:1）不透传；合理值不受影响。
+        plan,_,_=self.api()
+        r=plan({'text':'场景：海边；画幅：99999:1'})
+        self.assertFalse(r['candidates'], r['conflicts'])
+        ok=plan({'text':'场景：海边；画幅：9:16'})
+        self.assertEqual(ok['candidates'][0]['scene']['fields']['aspect_ratio']['value'],'9:16')
+
+    def test_multi_person_connector_prompts_subject_declaration(self):
+        # 回归护栏：「女生和男生都在」提示多主体显式声明；单人句与显式双主体不误提示。
+        plan,_,_=self.api()
+        r=plan({'text':'场景：书店；女生和男生都在；女生回头'})
+        self.assertTrue(any('多个人物词' in q['message'] for q in r['questions']))
+        self.assertFalse(any('多个人物词' in q['message'] for q in plan({'text':'场景：海边；女生看海'})['questions']))
+        self.assertFalse(any('多个人物词' in q['message'] for q in plan({'text':'场景：海边；女生和男生都在','subjects':['a','b']})['questions']))

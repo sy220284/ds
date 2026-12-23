@@ -138,6 +138,9 @@ _SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")
 _ALIAS_RE = re.compile(rf"character\.({'|'.join(_SUBJECT_ATTRS)})")
 _ASPECT_RE = re.compile(r"[1-9][0-9]{0,5}:[1-9][0-9]{0,5}")
+# 画幅数值上限：每边像素单位与宽高比的合理边界，格式合法但数值荒谬时拒绝。
+_ASPECT_MAX_SIDE = 10000
+_ASPECT_MAX_RATIO = 100
 _KEY_LABELS = {
     "description": "画面描述",
     "tone": "读感",
@@ -419,6 +422,14 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         if path == "aspect_ratio" and (type(value) is not str or not _ASPECT_RE.fullmatch(value)):
             issues.append(_issue("INVALID_ASPECT_RATIO", path, "填两个正整数，以冒号分隔，例如 3:2。"))
             return None
+        if path == "aspect_ratio":
+            # 格式合法仍须数值合理：拦 99999:1 这类格式对、数值荒谬的透传。
+            w, h = (int(part) for part in value.split(":"))
+            if max(w, h) > _ASPECT_MAX_SIDE or max(w, h) / min(w, h) > _ASPECT_MAX_RATIO:
+                issues.append(_issue(
+                    "INVALID_ASPECT_RATIO", path,
+                    f"画幅每边至多 {_ASPECT_MAX_SIDE}，宽高比至多 {_ASPECT_MAX_RATIO}:1；请填真实输出需求。"))
+                return None
 
     entry = {"value": value, "status": status}
     for key in ("source", "locked"):

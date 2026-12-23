@@ -89,3 +89,14 @@ class ArtPlanTests(unittest.TestCase):
         second = self.build(self.request)
         self.assertNotEqual(second["routes"][0]["brief"]["fields"]["light"]["value"], "测试改灯")
         self.assertEqual(self.request, original_request)
+
+    def test_unknown_key_and_approach_errors_name_the_valid_choices(self):
+        # 回归护栏：报错指路合法键与样案方向（文本+details 双通道）。
+        from ds.art_plan import build_art_plan, ArtPlanError
+        with self.assertRaises(ArtPlanError) as key_error:
+            build_art_plan({'goal':'x','approach':'coastal-lighthouse','subject':'a','bad_key':1})
+        self.assertIn('approach, goal, subject', str(key_error.exception))
+        self.assertEqual(key_error.exception.details['available'], ['approach','goal','subject'])
+        with self.assertRaises(ArtPlanError) as approach_error:
+            build_art_plan({'goal':'x','approach':'bad','subject':'a'})
+        self.assertIn('coastal-lighthouse', str(approach_error.exception))
