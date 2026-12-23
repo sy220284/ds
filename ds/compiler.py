@@ -154,6 +154,7 @@ _KEY_LABELS = {
 def scene_schema() -> dict[str, Any]:
     """Return the SceneSpec v1 machine-readable contract used by the CLI."""
     from .coherence import coherence_schema
+    from .composition_plan import composition_plan_schema
     from .frame_visibility import visibility_schema
     from .production import production_schema
 
@@ -194,6 +195,7 @@ def scene_schema() -> dict[str, Any]:
             "renderable_value": "nonempty UTF-8 JSON value",
         },
         "dimensions": dict(_COMMON_PATHS),
+        "composition_plan": composition_plan_schema(),
         "global_controls": {
             "layout": global_layout_controls_schema(),
             "look": global_look_controls_schema(),
@@ -631,6 +633,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
             issues.extend(validate_global_layout(checked_scene))
+            from .composition_plan import validate_composition_plan
+            issues.extend(validate_composition_plan(checked_scene))
             from .frame_visibility import validate_frame_visibility
 
             issues.extend(validate_frame_visibility(checked_scene))
@@ -871,6 +875,9 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             text = format_physiology(value)
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
             text = format_garment_palette(value, fields)
+        elif path == "composition" and isinstance(value, dict) and "plan" in value:
+            from .composition_plan import format_composition_plan
+            text = format_composition_plan(scene, value, _format_value)
         elif path == "layout":
             from .layout import format_layout
 

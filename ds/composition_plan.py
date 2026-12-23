@@ -1,0 +1,356 @@
+"""Lossless method layers for one authored frame, not an image geometry solver.
+
+Known method semantics and authored anchor coordinates are checked exactly.
+Unstructured prose remains human review, never a claim about generated pixels.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import math
+import re
+from typing import Any
+
+from .methods import MethodError, method_schema, render_method
+from .spatial_perception import PROJECTIONS
+
+_ROLES = {'skeleton':'主骨架', 'path':'观看动线', 'space':'空间层次',
+          'weight':'视觉重量', 'frame':'局部框景', 'look':'光色表现'}
+_TARGETS = {
+    'skeleton': {'composition'},
+    'path': {'composition','visual_priority','secondary_read'},
+    'space': {'depth','depth_organization','occlusion','focus','composition'},
+    'weight': {'composition','density_balance','visual_priority','secondary_read'},
+    'frame': {'framing','occlusion','composition','edge_treatment'},
+    'look': {'light','palette','material','texture','style','aesthetics','post','material_tone_reference','ambient_color_reference'},
+}
+_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
+_ACTIVE = {'specified','inherited','variable'}
+_BASE = 'fields.composition.value.plan'
+_SYMMETRY = 'atl-04-82cdb3b49e65'
+_THIRDS = 'atl-04-cf9e3946d821'
+_OFFAXIS = 'pattern-off-axis'
+_DEEP = 'ds-spatial-deep-space'
+_FLAT = 'ds-spatial-flat-space'
+
+
+class CompositionPlanError(ValueError):
+    def __init__(self, code: str, message: str, path: str = _BASE, **details: Any):
+        self.code, self.path, self.details = code, path, details
+        super().__init__(message)
+
+
+def _bad(code, message, path=_BASE, **details):
+    raise CompositionPlanError(code, message, path, **details)
+
+
+def _value(scene, path):
+    item = scene.get('fields', {}).get(path, {})
+    return item.get('value') if isinstance(item, dict) and item.get('status') in _ACTIVE else None
+
+
+def _anchors(scene):
+    layout = _value(scene, 'layout')
+    rows = layout.get('anchors', []) if isinstance(layout, dict) else []
+    if not isinstance(rows, list): return {}
+    valid = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get('id'),str) or not _ID.fullmatch(row['id']): continue
+        box = row.get('box')
+        if (not isinstance(box,list) or len(box)!=4 or not all(_finite(v) for v in box)
+                or min(box)<0 or box[2]<=0 or box[3]<=0 or box[0]+box[2]>1+1e-9 or box[1]+box[3]>1+1e-9
+                or not isinstance(row.get('label'),str)): continue
+        valid[row['id']] = row
+    return valid
+
+
+def _anchor(token, anchors, path):
+    if not isinstance(token,str) or not token.startswith('anchor:') or token[7:] not in anchors:
+        _bad('PLAN_BINDING', '引用须为已声明的 anchor:<id>；先查看 fields.layout.value.anchors。', path)
+    return token[7:]
+
+
+def _finite(x):
+    return (type(x) is int and x.bit_length()<=4096) or (type(x) is float and math.isfinite(x))
+
+
+def _plan_schema():
+    return {'version': 1, 'layers': [{
+        'id': '唯一图层ID', 'role': list(_ROLES), 'method': 'ds method list 中的ID',
+        'params': '该手法 schema 的参数；默认值会在 preview 中完整显示',
+        'scope': 'frame 或 anchor:<id>；局部坐标仅是该区域的意图，不声称解算投影',
+        'bindings': '参数名 -> anchor:<id> 或非空锚点数组；subject 为三分线的几何主体绑定',
+        'placements': [{'anchor': '已有锚点ID', 'center': '[归一化x, 归一化y]，可选显式坐标约束'}],
+    }]}
+
+
+def composition_plan_schema():
+    return {'roles': deepcopy(_ROLES), 'targets': {k:sorted(v) for k,v in _TARGETS.items()},
+            'scope':'single_frame', 'actual_image':'not_inspected', 'request': _plan_schema(),
+            'storage': _BASE, 'operations':['schema','preview','apply'],
+            'preservation':'保留原 composition.description、其他字段、已有图层；同ID不同内容报错，不静默替换。',
+            'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。',
+            'move':'preview 列出 required_moves；apply 须为每个移动锚点显式 --move ID，仍遵守锁定和既有布局关系。',
+            'review':'文字构图、配色及灯光描述不自动求解语义；检查清单须在成图后再验收。'}
+
+
+def _parse(scene, request):
+    if (type(request) is not dict or request.keys()-{'version','layers'}
+            or ('version' in request and (type(request['version']) is not int or request['version'] != 1))
+            or type(request.get('layers')) is not list or not 1 <= len(request['layers']) <= 32):
+        _bad('PLAN_STRUCTURE', '使用 {"version":1,"layers":[...]}；单帧计划须有1–32层。请运行 composition-plan schema。')
+    anchors = _anchors(scene)
+    ids, parsed = set(), []
+    for n, raw in enumerate(request['layers']):
+        path = f'{_BASE}.layers.{n}'
+        if type(raw) is not dict or raw.keys()-{'id','role','method','params','scope','bindings','placements'}:
+            _bad('PLAN_STRUCTURE', '图层只接受 id/role/method/params/scope/bindings/placements。', path)
+        identity, role, scope = raw.get('id'), raw.get('role'), raw.get('scope','frame')
+        if not isinstance(identity,str) or not _ID.fullmatch(identity) or identity in ids:
+            _bad('PLAN_LAYER_ID', '每层须有不重复的小写ID。', path+'.id')
+        ids.add(identity)
+        if not isinstance(role,str) or role not in _ROLES:
+            _bad('PLAN_ROLE', 'role 须从 schema 的六种职责中选择。', path+'.role')
+        if scope != 'frame':
+            _anchor(scope, anchors, path+'.scope')
+        method = method_schema(raw.get('method'))
+        if method['target'] not in _TARGETS[role]:
+            _bad('PLAN_ROLE_TARGET', '该手法不属于所选构图职责；人物身份和动作应在独立字段中编辑。', path+'.role')
+        if method.get('writes'):
+            _bad('PLAN_SIDE_WRITES', '此手法还写入其他字段；请用 method apply 显式处理，分层构图不丢弃附带写入。', path+'.method')
+        supplied = deepcopy(raw.get('params', {}))
+        bindings = raw.get('bindings', {})
+        if type(supplied) is not dict or type(bindings) is not dict:
+            _bad('PLAN_STRUCTURE', 'params 和 bindings 须为对象。', path)
+        for name, binding in bindings.items():
+            if name not in method['params'] and name != 'subject':
+                _bad('PLAN_BINDING', '绑定名须为此手法的文字参数名或 subject。', path+'.bindings.'+str(name))
+            tokens = binding if type(binding) is list else [binding]
+            if not tokens or len(tokens)>32:
+                _bad('PLAN_BINDING', '绑定列表须有1–32个锚点。', path+'.bindings.'+name)
+            selected = [_anchor(token, anchors, path+'.bindings.'+name) for token in tokens]
+            if len(set(selected)) != len(selected):
+                _bad('PLAN_BINDING', '同一绑定列表不能重复同一锚点。', path+'.bindings.'+name)
+            if name == 'subject':
+                if len(selected) != 1:
+                    _bad('PLAN_BINDING', '几何主体须唯一；多个目标使用不同图层。', path+'.bindings.subject')
+            else:
+                if method['params'][name]['type'] != 'string':
+                    _bad('PLAN_BINDING', '只有文字参数可用锚点标签绑定。', path+'.bindings.'+name)
+                label = '、'.join(anchors[a]['label'] for a in selected)
+                if name in supplied and supplied[name] != label:
+                    _bad('PLAN_BINDING_CONFLICT', '参数文字与绑定标签不同；保留一个明确来源。', path+'.params.'+name)
+                supplied[name] = label
+        rendered = render_method(method['id'], supplied)
+        placements = raw.get('placements', [])
+        if type(placements) is not list or len(placements)>32:
+            _bad('PLAN_POSITION', 'placements 须为至多32条坐标约束。', path+'.placements')
+        for i, row in enumerate(placements):
+            at = path+f'.placements.{i}'
+            if type(row) is not dict or row.keys() != {'anchor','center'} or not isinstance(row.get('anchor'),str) or row.get('anchor') not in anchors:
+                _bad('PLAN_POSITION', '使用 {"anchor":"已有ID","center":[x,y]}。', at)
+            center = row['center']
+            if type(center) is not list or len(center)!=2 or not all(_finite(x) and 0<=x<=1 for x in center):
+                _bad('PLAN_POSITION', 'center 是两项0–1有限数值，不能填布尔值。', at+'.center')
+        normalized = {'id':identity, 'method':method['id'], 'role':role, 'params':rendered['parameters'],
+                      'scope':scope, 'bindings':deepcopy(bindings)}
+        if placements:
+            normalized['placements'] = deepcopy(placements)
+        parsed.append((normalized, rendered))
+    return parsed
+
+
+def _overlap(left, right, anchors):
+    if left == 'frame' or right == 'frame' or left == right:
+        return True
+    a,b = anchors[left[7:]]['box'], anchors[right[7:]]['box']
+    return all(min(a[i]+a[i+2], b[i]+b[i+2])-max(a[i],b[i]) > 1e-9 for i in (0,1))
+
+
+def _alignment(item):
+    if item['method'] == _SYMMETRY:
+        return 'center'
+    if item['method'] == _THIRDS:
+        return 'off_axis'
+    if item['method'] == _OFFAXIS and abs(item['params']['offset']) > 1e-9:
+        return 'off_axis'
+    return None
+
+
+def _position_claims(item, anchors):
+    claims = [(row['anchor'],i,x) for row in item.get('placements',[]) for i,x in enumerate(row['center'])]
+    token = item['bindings'].get('subject') or (item['bindings'].get('anchor') if item['method']==_SYMMETRY else None)
+    if type(token) is list:
+        token = token[0] if len(token)==1 else None
+    if token and item['method'] in {_THIRDS,_SYMMETRY}:
+        anchor = token[7:]
+        axis = 0 if item['method']==_THIRDS or item['params']['axis']=='垂直中轴' else 1
+        fraction = ((1/3 if item['params']['subject_line']=='左侧纵向三分线' else 2/3)
+                    if item['method']==_THIRDS else .5)
+        frame = [0,0,1,1] if item['scope']=='frame' else anchors[item['scope'][7:]]['box']
+        claims.append((anchor,axis,frame[axis]+fraction*frame[axis+2]))
+    return claims
+
+
+def _check(scene, parsed):
+    anchors, positions = _anchors(scene), {}
+    for item,_ in parsed:
+        for anchor,axis,value in _position_claims(item,anchors):
+            key=(anchor,axis)
+            if key in positions and abs(positions[key][0]-value)>1e-9:
+                _bad('PLAN_POSITION_CONFLICT', '两层要求同一锚点处于不同位置；请改作用域或选一个坐标。',
+                     layers=[positions[key][1],item['id']], anchor=anchor, axis=axis)
+            positions[key]=(value,item['id'])
+    # Legacy method apply preserves selected IDs in source. Only intrinsic semantics
+    # are inferred from those IDs; off-axis parameters are not reconstructible.
+    checked = list(parsed)
+    intrinsic = {_SYMMETRY,_THIRDS,_DEEP,_FLAT} | set(PROJECTIONS)
+    for path, entry in scene.get('fields',{}).items():
+        if not isinstance(entry,dict) or entry.get('status') not in _ACTIVE: continue
+        source=entry.get('source','')
+        if not isinstance(source,str): continue
+        for token in source.split(' + '):
+            method=token.removeprefix('method:')
+            if token.startswith('method:') and method in intrinsic:
+                checked.append(({'id':'existing:'+path, 'method':method, 'params':{},
+                                 'scope':'frame', 'role':'legacy', 'bindings':{}}, {}))
+    for index,(a,_) in enumerate(checked):
+        for b,_ in checked[index+1:]:
+            if not _overlap(a['scope'],b['scope'],anchors):
+                continue
+            aa,bb=_alignment(a),_alignment(b)
+            if aa and bb and aa!=bb:
+                _bad('PLAN_ALIGNMENT_CONFLICT','重叠作用域不能同时以中轴对称与偏轴为位置规则。', layers=[a['id'],b['id']])
+            pa,pb=PROJECTIONS.get(a['method']),PROJECTIONS.get(b['method'])
+            if pa and pb and pa!=pb:
+                _bad('PLAN_PROJECTION_CONFLICT','同一区域的正交与斜投影互斥。', layers=[a['id'],b['id']])
+            if {a['method'],b['method']}=={_DEEP,_FLAT} or ((_DEEP in {a['method'],b['method']}) and (pa or pb)):
+                _bad('PLAN_DEPTH_CONFLICT','同一区域的等尺度/平面压缩与透视尺度递减冲突。', layers=[a['id'],b['id']])
+            if a['role']==b['role']=='skeleton' and a['scope']==b['scope']:
+                _bad('PLAN_PRIMARY_CONFLICT','同一作用域只设一个主骨架；辅助手法应明确为动线、重量或框景职责。', layers=[a['id'],b['id']])
+    focus=_value(scene,'focus')
+    focus=focus.get('controls',{}) if isinstance(focus,dict) else {}
+    projection=focus.get('projection',{}) if isinstance(focus,dict) else {}
+    model=projection.get('model') if isinstance(projection,dict) else None
+    for item,_ in parsed:
+        selected=PROJECTIONS.get(item['method'])
+        if item['method']==_DEEP and model in {'orthographic','oblique'}:
+            _bad('PLAN_DEPTH_CONFLICT','已有等尺度投影与深空间配方的近大远小冲突。',layer=item['id'])
+        if selected and model and model!=selected:
+            _bad('PLAN_PROJECTION_CONFLICT','计划投影与已有 focus.controls.projection 不同；请先明确更改已有投影。', layer=item['id'])
+        if selected and item['scope']=='frame':
+            for path in ('style','aesthetics','post'):
+                value=_value(scene,path)
+                if isinstance(value,dict) and value.get('scope')=='whole_frame' and value.get('render_medium')=='photography':
+                    _bad('PLAN_MEDIUM_CONFLICT','全幅严格正交/斜投影不等于普通相机实拍；改为局部图示或明确渲染媒介。', layer=item['id'])
+    return positions
+
+
+def _frozen(scene,path):
+    entry=scene.get('fields',{}).get(path,{})
+    return entry.get('locked') or path in scene.get('coherence',{}).get('fixed',{})
+
+
+def _assert_writable(scene,path):
+    if _frozen(scene,path):
+        _bad('PLAN_LOCKED','字段被锁定；--move 也不会解除锁定。', 'fields.'+path)
+    if scene.get('fields',{}).get(path,{}).get('status')=='not_applicable':
+        _bad('PLAN_NOT_APPLICABLE','字段已指定不适用；请先明确修订适用性。','fields.'+path)
+
+
+def _scene_check(scene, code):
+    from .compiler import validate_scene
+    result=validate_scene(scene)
+    errors=[i for i in result['issues'] if i['severity']=='error']
+    if errors:
+        _bad(code, errors[0]['message'], errors[0]['path'], issues=errors)
+
+
+def plan_composition(scene, request, *, move=(), apply=False):
+    """Preview is pure; apply returns precisely that candidate after explicit moves."""
+    _scene_check(scene,'PLAN_INPUT_INVALID')
+    incoming=_parse(scene,request)
+    original=_value(scene,'composition')
+    previous=original.get('plan') if isinstance(original,dict) else None
+    existing=_parse(scene,previous) if previous is not None else []
+    by_id={row['id']:(row,rendered) for row,rendered in existing}
+    for row,rendered in incoming:
+        if row['id'] in by_id:
+            if row != by_id[row['id']][0]:
+                _bad('PLAN_LAYER_CONFLICT','已有同ID图层内容不同；先显式修订原计划，不静默替换。',layer=row['id'])
+        else:
+            _assert_writable(scene,rendered['target'])
+            existing.append((row,rendered));by_id[row['id']]=(row,rendered)
+    if len(existing)>32:
+        _bad('PLAN_STRUCTURE','合并后超过32层；请减少层数。')
+    positions=_check(scene,existing)
+    value=deepcopy(original) if isinstance(original,dict) else ({'description':original} if original is not None else {})
+    value['plan']={'version':1,'layers':[row for row,_ in existing]}
+    candidate=deepcopy(scene)
+    entry=candidate['fields'].get('composition',{})
+    changes=[]
+    if value!=original:
+        _assert_writable(scene,'composition')
+        candidate['fields']['composition']={**entry,'status':'variable' if entry.get('status')=='variable' else 'specified','value':value}
+        changes.append({'path':'composition','before':deepcopy(entry),'after':deepcopy(candidate['fields']['composition'])})
+    required=[]
+    anchors=_anchors(candidate)
+    for (anchor,axis),(number,owner) in positions.items():
+        box=anchors[anchor]['box']
+        if abs(box[axis]+box[axis+2]/2-number)<=1e-9:
+            continue
+        _assert_writable(scene,'layout')
+        if anchor not in required: required.append(anchor)
+        before=deepcopy(box)
+        box[axis]=number-box[axis+2]/2
+        if box[axis]<-1e-9 or box[axis]+box[axis+2]>1+1e-9:
+            _bad('PLAN_POSITION_BOUNDS','要求的位置会让原框越界；不会缩放人物来掩盖冲突。',anchor=anchor,layer=owner)
+        changes.append({'path':f'layout.anchors.{anchor}.box','before':before,'after':deepcopy(box),'layer':owner})
+    if type(move) not in (list,tuple) or any(type(a) is not str for a in move) or len(set(move))!=len(move):
+        _bad('PLAN_MOVE','--move 逐项指定唯一的已有锚点ID。')
+    if set(move)-set(required):
+        _bad('PLAN_MOVE','--move 包含不需要移动或不存在的锚点。',unused=sorted(set(move)-set(required)))
+    _scene_check(candidate,'PLAN_RESULT_INVALID')
+    missing=sorted(set(required)-set(move))
+    if apply and missing:
+        _bad('PLAN_MOVE_REQUIRED','先预览，再为确认移动的每个锚点使用 --move ID。',required_moves=missing)
+    if apply: return candidate
+    return {'scene':candidate,'changes':changes,'required_moves':sorted(required),'can_apply':not missing,
+            'layers':[{'id':row['id'],'role':row['role'],'scope':row['scope'],'method':row['method'],
+                       'parameters':rendered['parameters'],'instruction':rendered['instruction'],
+                       'checks':rendered['checks'],'coordinate_effect': bool(_position_claims(row,_anchors(scene)))}
+                      for row,rendered in existing],
+            'review':['保留原构图文字；需核对其与新增图层是否语义一致。','除明确中心坐标/投影/区域冲突外，其他手法是创作意图，不是已验证几何。',
+                      '成图后复核实际主体占比、遮挡、负形、光色与手法检查清单。'],
+            'scope':'single_frame','actual_image':'not_inspected'}
+
+
+def validate_composition_plan(scene):
+    """Called by every validation/compilation path, including hand-authored specs."""
+    value=_value(scene,'composition')
+    if not isinstance(value,dict) or 'plan' not in value: return []
+    try:
+        parsed=_parse(scene,value['plan'])
+        claims=_check(scene,parsed)
+        anchors=_anchors(scene)
+        for (anchor,axis),(number,_) in claims.items():
+            box=anchors[anchor]['box']
+            if abs(box[axis]+box[axis+2]/2-number)>1e-9:
+                _bad('PLAN_POSITION_MISMATCH','已有锚点不符合计划的明确位置；重新预览并授权移动。',anchor=anchor)
+    except (CompositionPlanError,MethodError) as exc:
+        return [{'severity':'error','code':exc.code,'path':getattr(exc,'path',_BASE),'message':str(exc)}]
+    return []
+
+
+def format_composition_plan(scene, value, format_other):
+    """Render fresh instructions, never dump opaque method/binding IDs into prompts."""
+    remainder={k:v for k,v in value.items() if k!='plan'}
+    parts=[format_other(remainder)] if remainder else []
+    anchors=_anchors(scene)
+    parsed=_parse(scene,value['plan'])
+    # A fixed role order gives one clear reading hierarchy without deleting user order within roles.
+    for role,label in _ROLES.items():
+        for row,rendered in parsed:
+            if row['role']!=role: continue
+            scope='全幅' if row['scope']=='frame' else '仅在「'+anchors[row['scope'][7:]]['label']+'」区域'
+            parts.append(f'{label}（{scope}）：{rendered["instruction"]}')
+    return '；'.join(parts)

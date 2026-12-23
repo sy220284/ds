@@ -1,0 +1,43 @@
+{
+  "layers": [
+    {
+      "id": "thirds",
+      "method": "atl-04-cf9e3946d821",
+      "role": "skeleton",
+      "params": {
+        "subject_line": "左侧纵向三分线",
+        "minor_clue": "已声明的近梯段"
+      },
+      "scope": "frame",
+      "bindings": {
+        "subject": "anchor:tpl-stair-person"
+      }
+    },
+    {
+      "id": "air",
+      "method": "atl-04-61232d8de576",
+      "role": "weight",
+      "params": {
+        "empty_surface": "光线均匀的墙面",
+        "anchor_position": "画面左下"
+      },
+      "scope": "frame",
+      "bindings": {}
+    },
+    {
+      "id": "foreground",
+      "method": "ds-spatial-layered-foreground",
+      "role": "frame",
+      "params": {
+        "layers": 2
+      },
+      "scope": "frame",
+      "bindings": {
+        "carriers": [
+          "anchor:tpl-stair-upper",
+          "anchor:tpl-stair-landing"
+        ]
+      }
+    }
+  ]
+}

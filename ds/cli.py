@@ -166,6 +166,15 @@ def _make_parser() -> argparse.ArgumentParser:
             action.add_argument("--params", required=True, metavar="JSON", help="模板参数对象（- 读 stdin）")
             action.add_argument("--replace", action="append", default=[], metavar="PATH",
                                 help="重复指定要主动替换的精确路径；不会解除锁定")
+    composition = sub("composition-plan", "单帧多手法分层：保留参数、职责、绑定与作用域；不生成图片。")
+    composition_actions = composition.add_subparsers(dest="composition_action", required=True)
+    for name in ("schema", "preview", "apply"):
+        action = composition_actions.add_parser(name)
+        _json_flag(action)
+        if name != "schema":
+            scene_input(action)
+            action.add_argument("--plan", required=True, metavar="JSON", help="含 layers 的计划文件")
+            action.add_argument("--move", action="append", default=[], metavar="ANCHOR_ID", help="显式授权移动已有锚点，不解除锁定")
     frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
     frame_actions = frame_recipe.add_subparsers(dest="frame_recipe_action", required=True)
     for name in ("list", "show", "preview", "apply"):
@@ -1057,6 +1066,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .visual_cards import get_visual_card, list_visual_cards
 
         return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
+    if command == "composition-plan":
+        from .composition_plan import composition_plan_schema, plan_composition
+        if ns.composition_action == "schema":
+            return composition_plan_schema()
+        source, request = _read_pair(ns.scene, ns.plan)
+        return plan_composition(source, request, move=ns.move,
+                                apply=ns.composition_action == "apply")
     if command == "template":
         from .scene_templates import get_scene_template, list_scene_templates, plan_scene_template
 

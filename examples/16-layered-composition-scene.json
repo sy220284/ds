@@ -1,0 +1,203 @@
+{
+  "schema_version": 1,
+  "goal": "单人肖像：一位虚构成年人在窗畔停下阅读，画面只出现这位人物。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "素净的窗边，有一张浅木桌和一本翻开的书，背景无其他人物",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "4:5",
+      "status": "specified"
+    },
+    "palette": {
+      "value": "浅暖木色和低饱和蓝灰，窗外少量青绿",
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实摄影，轻后期",
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "一处清楚的视觉焦点，背景克制",
+      "status": "specified"
+    },
+    "light": {
+      "value": "左前方窗光，右侧暗部仍可辨认",
+      "status": "specified"
+    },
+    "material": {
+      "value": "棉布、木桌、纸页",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "棉布细纹，木纹柔和，保留纸页边缘",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "在人物左前侧平视",
+      "status": "specified"
+    },
+    "subjects.a.appearance": {
+      "value": "一位虚构成年人，眉形自然，脸部保留细小肤质差异",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "深棕发向后松束",
+      "status": "specified"
+    },
+    "subjects.a.clothing": {
+      "value": "蓝灰色棉布衬衣",
+      "status": "specified"
+    },
+    "subjects.a.pose": {
+      "value": "站在旋梯近段回头，双脚接触梯面",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "面部放松，刚把注意力从书页移开",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": {
+        "target": "窗外"
+      },
+      "status": "specified"
+    },
+    "composition": {
+      "status": "specified",
+      "value": {
+        "description": "以「石质旋梯」的连续旋梯弧线为构图主轴：从远层弧边绕开中部开口，接到近侧承重梯段，再读到画面左侧单人。人物全身约占画高 12%，脚落在梯面，栏线避开头部。"
+      },
+      "source": "template:spiral-stair-scale"
+    },
+    "framing": {
+      "status": "specified",
+      "value": {
+        "description": "环境尺度取景，远层弧边、近侧梯段和完整人物同框，空心区保持连贯。",
+        "visible": [
+          "anchor:tpl-stair-upper",
+          "anchor:tpl-stair-landing",
+          "anchor:tpl-stair-person"
+        ]
+      },
+      "source": "template:spiral-stair-scale"
+    },
+    "layout": {
+      "status": "specified",
+      "value": {
+        "anchors": [
+          {
+            "id": "tpl-stair-upper",
+            "label": "石质旋梯的远层弧边",
+            "box": [
+              0.12,
+              0.12,
+              0.76,
+              0.16
+            ],
+            "role": "连续弧形引导线",
+            "layer": "background",
+            "keep": true
+          },
+          {
+            "id": "tpl-stair-landing",
+            "label": "石质旋梯的近侧承重梯段",
+            "box": [
+              0.09,
+              0.76,
+              0.82,
+              0.14
+            ],
+            "role": "台阶曲线与落脚面",
+            "layer": "midground",
+            "keep": true
+          },
+          {
+            "id": "tpl-stair-person",
+            "label": "梯面上完整的单人轮廓",
+            "box": [
+              0.1485,
+              0.64,
+              0.063,
+              0.12
+            ],
+            "role": "人物尺度标尺",
+            "layer": "midground",
+            "keep": true,
+            "subject": "a"
+          }
+        ],
+        "attention": [
+          "tpl-stair-upper",
+          "tpl-stair-landing",
+          "tpl-stair-person"
+        ],
+        "controls": {
+          "bindings": {
+            "tpl-stair-upper": "object:stair",
+            "tpl-stair-landing": "object:stair",
+            "tpl-stair-person": "subject:a"
+          },
+          "geometry": [
+            {
+              "id": "tpl-stair-curve",
+              "kind": "spiral_curve",
+              "turns": 1.5,
+              "rotation_deg": 90,
+              "clockwise": true,
+              "box": [
+                0.09,
+                0.12,
+                0.82,
+                0.68
+              ]
+            }
+          ]
+        },
+        "reserved": [
+          {
+            "id": "tpl-stair-open-center",
+            "label": "旋梯中心开口与连续负形",
+            "box": [
+              0.35,
+              0.34,
+              0.3,
+              0.27
+            ]
+          }
+        ],
+        "relations": [
+          {
+            "kind": "in_front_of",
+            "a": "tpl-stair-landing",
+            "b": "tpl-stair-upper"
+          },
+          {
+            "kind": "touch",
+            "a": "tpl-stair-person",
+            "b": "tpl-stair-landing"
+          }
+        ]
+      },
+      "source": "template:spiral-stair-scale"
+    }
+  },
+  "production": {
+    "blocking": {
+      "objects": {
+        "stair": {
+          "kind": "support",
+          "label": "石质旋梯"
+        }
+      },
+      "actors": {}
+    }
+  }
+}
