@@ -247,6 +247,14 @@ class IntentPlannerTests(unittest.TestCase):
         self.assertNotIn('subjects.a.clothing',fields)
         self.assertTrue(any('wardrobe' in q['message'] for q in p['questions']))
 
+    def test_clothing_words_with_object_prefix_are_not_misrouted(self):
+        # 回归护栏：手持物件判定按末字锚定，不误伤以物件字开头的正常服装。
+        from ds.intent_planner import _HELD_OBJECT
+        for garment in ('灯芯绒外套','书卷气长衫','箱型轮廓大衣','高领毛衫','风衣'):
+            self.assertIsNone(_HELD_OBJECT.match(garment), garment)
+        for held in ('透明伞','油纸伞','一盏铜灯','旧书','花束','手提包'):
+            self.assertIsNotNone(_HELD_OBJECT.match(held), held)
+
     def test_unresolved_questions_are_deduplicated(self):
         # 回归护栏：同一未解析子句只问一次。
         plan,_,_=self.api()

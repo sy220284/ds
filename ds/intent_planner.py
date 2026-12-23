@@ -43,7 +43,9 @@ _LABELS = {
 }
 _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
-_HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:伞|箱|包|袋|杯|书|镜|扇|杖|灯|花束|提灯)')
+# 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
+# 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
+_HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:花束|提灯|伞|箱|包|袋|杯|书|镜|扇|杖|灯)$')
 
 
 class PlanError(ValueError):
