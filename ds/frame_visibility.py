@@ -322,6 +322,27 @@ def project_frame(scene):
         parts=_expand(spec['parts']); kept={}
         hands={side:value for side,value in _obj(old.get('hands')).items() if side+'_hand' in parts}
         if hands:kept['hands']=hands
+        # New contacts are frame-local too. Keep only visible endpoints;
+        # never reintroduce a cropped knee/hip via a hand relation.
+        aliases={'left_forearm':'left_arm','right_forearm':'right_arm',
+                 'left_elbow':'left_arm','right_elbow':'right_arm',
+                 'left_shoulder':'shoulders','right_shoulder':'shoulders',
+                 'hips':'torso','back':'torso','head':'face'}
+        def contact_part_visible(owner, part):
+            scope=scopes.get(owner, {})
+            if scope.get('mode')=='offscreen':return False
+            if scope.get('mode')!='partial':return True
+            visible_parts=_expand(scope.get('parts',[]))
+            return part in visible_parts or aliases.get(part) in visible_parts
+        contacts=[]
+        for contact in old.get('contacts',[]):
+            if not contact_part_visible(actor,contact['part']):continue
+            target=contact['target']
+            if target.startswith('body:'):
+                _,owner,part=target.split(':')
+                if not contact_part_visible(owner,part):continue
+            contacts.append(contact)
+        if contacts:kept['contacts']=contacts
         gaze_keys=set()
         if parts & {'eyes','left_eye','right_eye'}:gaze_keys|={'target','eye_direction','lids'}
         if 'mouth' in parts:gaze_keys.add('mouth')

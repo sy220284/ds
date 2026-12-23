@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "phys-breath-even-rest",
+      "name": "平缓换气的低幅胸肩线索",
+      "target": "subjects.{subject}.physiology",
+      "value": {
+        "channels": {
+          "breathing": {
+            "region": "鼻翼、可见上胸和锁骨下衣料",
+            "cue": "鼻翼维持自然静息开度，上胸轮廓舒缓，锁骨下衣料自然松落，胸肩没有明显用力上提",
+            "strength": "subtle"
+          }
+        }
+      },
+      "description": "仅表示平缓呼吸适用的静帧线索，不凭单张图证明频率，不预设心情。",
+      "tags": [
+        "生理状态",
+        "平缓换气",
+        "静帧低幅"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-retrieval-state-precision-v1"
+      }
+    },
+    {
+      "id": "smile-gently-unfolding",
+      "name": "笑弧由静息渐展",
+      "target": "subjects.{subject}.smile",
+      "value": "嘴角从静息小幅向两侧上方展开，唇弧刚变圆，面颊随之轻轻抬起；牙齿是否可见沿用既有设定。",
+      "description": "展开中的笑弧阶段；只写笑容，不替代独立视线、情绪或身份设定。",
+      "tags": [
+        "笑容",
+        "展开阶段",
+        "低幅"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-retrieval-state-precision-v1"
+      }
+    },
+    {
+      "id": "eyelid-motion-lower-subtle-lift",
+      "name": "下睑局部轻托",
+      "target": "subjects.{subject}.eyelids",
+      "value": {
+        "description": "下眼睑下缘轻轻向上托一点，虹膜仍自然可见，上眼睑保持既有位置，双眼仍张开。",
+        "state": "open"
+      },
+      "description": "低幅下睑变化；不自动改变视线、眼型、眉毛或情绪。",
+      "tags": [
+        "眼睑动态",
+        "下睑轻托",
+        "低幅"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-retrieval-state-precision-v1"
+      }
+    }
+  ]
+}

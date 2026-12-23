@@ -1,0 +1,761 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "static-ear-structure-1",
+      "name": "耳廓与耳垂结构｜上段圆弧、下段逐渐收窄",
+      "target": "subjects.{subject}.ear_structure",
+      "value": {
+        "耳廓外缘": "上段圆弧、下段逐渐收窄",
+        "耳垂形态": "小幅游离的圆耳垂"
+      },
+      "tags": [
+        "耳廓耳垂",
+        "ear_structure",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只描述静态耳形，左右以人物自身为准；被头发遮挡时不改发型强行露耳。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-ear-structure-2",
+      "name": "耳廓与耳垂结构｜耳垂与颊侧自然相连",
+      "target": "subjects.{subject}.ear_structure",
+      "value": {
+        "耳垂形态": "耳垂与颊侧自然相连",
+        "耳廓侧向展开": "中段略向外展开"
+      },
+      "tags": [
+        "耳廓耳垂",
+        "ear_structure",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只描述静态耳形，左右以人物自身为准；被头发遮挡时不改发型强行露耳。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-ear-structure-3",
+      "name": "耳廓与耳垂结构｜上段微外展，下段贴近头侧",
+      "target": "subjects.{subject}.ear_structure",
+      "value": {
+        "耳廓侧向展开": "上段微外展，下段贴近头侧",
+        "耳廓外缘": "外缘纵长，轮廓弧度较浅"
+      },
+      "tags": [
+        "耳廓耳垂",
+        "ear_structure",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只描述静态耳形，左右以人物自身为准；被头发遮挡时不改发型强行露耳。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-ear-structure-4",
+      "name": "耳廓与耳垂结构｜外缘宽圆，上下过渡连续",
+      "target": "subjects.{subject}.ear_structure",
+      "value": {
+        "耳廓外缘": "外缘宽圆，上下过渡连续",
+        "耳垂形态": "短小耳垂，底缘略平"
+      },
+      "tags": [
+        "耳廓耳垂",
+        "ear_structure",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只描述静态耳形，左右以人物自身为准；被头发遮挡时不改发型强行露耳。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-natural-asymmetry-1",
+      "name": "局部自然不对称｜两眉自然高度接近",
+      "target": "subjects.{subject}.natural_asymmetry",
+      "value": {
+        "静态眉位左右差异": "两眉自然高度接近",
+        "静态眉尾长度差异": "两侧眉尾长度接近"
+      },
+      "tags": [
+        "自然不对称",
+        "natural_asymmetry",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "这里只记录放松时仍存在的局部差异；不等于挑眉、歪头、眨眼或临时表情，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-natural-asymmetry-2",
+      "name": "局部自然不对称｜左侧眉尾略长",
+      "target": "subjects.{subject}.natural_asymmetry",
+      "value": {
+        "静态眉尾长度差异": "左侧眉尾略长",
+        "静态睑褶左右差异": "左侧睑褶稍深，右侧较浅"
+      },
+      "tags": [
+        "自然不对称",
+        "natural_asymmetry",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "这里只记录放松时仍存在的局部差异；不等于挑眉、歪头、眨眼或临时表情，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-natural-asymmetry-3",
+      "name": "局部自然不对称｜右侧睑褶稍深，左侧较浅",
+      "target": "subjects.{subject}.natural_asymmetry",
+      "value": {
+        "静态睑褶左右差异": "右侧睑褶稍深，左侧较浅",
+        "静态面颊体积差异": "右侧面颊较左侧微饱满"
+      },
+      "tags": [
+        "自然不对称",
+        "natural_asymmetry",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "这里只记录放松时仍存在的局部差异；不等于挑眉、歪头、眨眼或临时表情，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-natural-asymmetry-4",
+      "name": "局部自然不对称｜两侧面颊接近，左侧颧下转折略清楚",
+      "target": "subjects.{subject}.natural_asymmetry",
+      "value": {
+        "静态面颊体积差异": "两侧面颊接近，左侧颧下转折略清楚",
+        "固有酒窝位置": "双颊有固有浅酒窝，左侧略深"
+      },
+      "tags": [
+        "自然不对称",
+        "natural_asymmetry",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "这里只记录放松时仍存在的局部差异；不等于挑眉、歪头、眨眼或临时表情，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-facial-placement-1",
+      "name": "五官相对位置｜最宽处接近眼下至鼻底的上半段",
+      "target": "subjects.{subject}.facial_placement",
+      "value": {
+        "颊侧最宽处位置": "最宽处接近眼下至鼻底的上半段",
+        "颧侧与额侧衔接": "额侧到颧侧宽度变化平缓"
+      },
+      "tags": [
+        "五官相对位置",
+        "facial_placement",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "采用放松正视时的相对位置；随头部透视投影变化，不能据此推断族群、年龄或性格。已有眼距和脸宽参数继续独立使用。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-facial-placement-2",
+      "name": "五官相对位置｜额侧轻收，颧侧外轮廓较清楚",
+      "target": "subjects.{subject}.facial_placement",
+      "value": {
+        "颧侧与额侧衔接": "额侧轻收，颧侧外轮廓较清楚",
+        "静态眉眼间距": "眉下缘较贴近上眼眶"
+      },
+      "tags": [
+        "五官相对位置",
+        "facial_placement",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "采用放松正视时的相对位置；随头部透视投影变化，不能据此推断族群、年龄或性格。已有眼距和脸宽参数继续独立使用。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-facial-placement-3",
+      "name": "五官相对位置｜眉下缘与上眼眶间隔较宽",
+      "target": "subjects.{subject}.facial_placement",
+      "value": {
+        "静态眉眼间距": "眉下缘与上眼眶间隔较宽",
+        "口裂与鼻翼宽度关系": "放松口裂宽度接近鼻翼外缘"
+      },
+      "tags": [
+        "五官相对位置",
+        "facial_placement",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "采用放松正视时的相对位置；随头部透视投影变化，不能据此推断族群、年龄或性格。已有眼距和脸宽参数继续独立使用。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-facial-placement-4",
+      "name": "五官相对位置｜放松口裂仅小幅超出鼻翼外缘",
+      "target": "subjects.{subject}.facial_placement",
+      "value": {
+        "口裂与鼻翼宽度关系": "放松口裂仅小幅超出鼻翼外缘",
+        "颊侧最宽处位置": "颊侧最宽区域较长，过渡平缓"
+      },
+      "tags": [
+        "五官相对位置",
+        "facial_placement",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "采用放松正视时的相对位置；随头部透视投影变化，不能据此推断族群、年龄或性格。已有眼距和脸宽参数继续独立使用。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-brow-detail-1",
+      "name": "眉毛局部密度与毛流｜眉头疏朗，单根毛发间有空隙",
+      "target": "subjects.{subject}.brow_detail",
+      "value": {
+        "眉头密度": "眉头疏朗，单根毛发间有空隙",
+        "眉身密度": "眉身密度均匀适中"
+      },
+      "tags": [
+        "眉毛疏密",
+        "brow_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "疏密与毛流不改变已选眉形、眉峰或当前眉部表情；保持真实毛束间隙。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-brow-detail-2",
+      "name": "眉毛局部密度与毛流｜眉身中央较密、上下缘较疏",
+      "target": "subjects.{subject}.brow_detail",
+      "value": {
+        "眉身密度": "眉身中央较密、上下缘较疏",
+        "眉尾密度": "眉尾密度延续眉身，末端圆缓"
+      },
+      "tags": [
+        "眉毛疏密",
+        "brow_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "疏密与毛流不改变已选眉形、眉峰或当前眉部表情；保持真实毛束间隙。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-brow-detail-3",
+      "name": "眉毛局部密度与毛流｜眉尾局部较淡但仍连续",
+      "target": "subjects.{subject}.brow_detail",
+      "value": {
+        "眉尾密度": "眉尾局部较淡但仍连续",
+        "眉毛生长方向": "眉身主要向外生长，少量交叉毛保留"
+      },
+      "tags": [
+        "眉毛疏密",
+        "brow_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "疏密与毛流不改变已选眉形、眉峰或当前眉部表情；保持真实毛束间隙。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-brow-detail-4",
+      "name": "眉毛局部密度与毛流｜上缘毛流略向下、下缘略向上，在眉身中段汇合",
+      "target": "subjects.{subject}.brow_detail",
+      "value": {
+        "眉毛生长方向": "上缘毛流略向下、下缘略向上，在眉身中段汇合",
+        "眉头密度": "眉头外缘轻淡，向眉身逐渐变密"
+      },
+      "tags": [
+        "眉毛疏密",
+        "brow_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "疏密与毛流不改变已选眉形、眉峰或当前眉部表情；保持真实毛束间隙。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-nose-detail-1",
+      "name": "鼻小柱与鼻翼基底｜鼻小柱下缘轻微可见，弧线圆顺",
+      "target": "subjects.{subject}.nose_detail",
+      "value": {
+        "鼻小柱形态": "鼻小柱下缘轻微可见，弧线圆顺",
+        "鼻翼基底衔接": "鼻翼基底与面颊以浅沟自然衔接"
+      },
+      "tags": [
+        "鼻小柱",
+        "nose_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "鼻部细节属于静态结构；鼻翼因呼吸张合由 physiology 管理，不在此叠加。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-nose-detail-2",
+      "name": "鼻小柱与鼻翼基底｜鼻翼基底外缘圆缓，局部凹线较浅",
+      "target": "subjects.{subject}.nose_detail",
+      "value": {
+        "鼻翼基底衔接": "鼻翼基底外缘圆缓，局部凹线较浅",
+        "鼻孔静态轮廓": "鼻孔外侧圆缓、内侧稍收"
+      },
+      "tags": [
+        "鼻小柱",
+        "nose_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "鼻部细节属于静态结构；鼻翼因呼吸张合由 physiology 管理，不在此叠加。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-nose-detail-3",
+      "name": "鼻小柱与鼻翼基底｜鼻孔轮廓较细长，左右保留透视差异",
+      "target": "subjects.{subject}.nose_detail",
+      "value": {
+        "鼻孔静态轮廓": "鼻孔轮廓较细长，左右保留透视差异",
+        "鼻小柱形态": "鼻小柱较窄，下缘圆钝"
+      },
+      "tags": [
+        "鼻小柱",
+        "nose_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "鼻部细节属于静态结构；鼻翼因呼吸张合由 physiology 管理，不在此叠加。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-nose-detail-4",
+      "name": "鼻小柱与鼻翼基底｜鼻小柱体积稍宽，向上唇过渡平缓",
+      "target": "subjects.{subject}.nose_detail",
+      "value": {
+        "鼻小柱形态": "鼻小柱体积稍宽，向上唇过渡平缓",
+        "鼻翼基底衔接": "鼻翼下缘较厚，连接上唇处连续圆转"
+      },
+      "tags": [
+        "鼻小柱",
+        "nose_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "鼻部细节属于静态结构；鼻翼因呼吸张合由 physiology 管理，不在此叠加。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-lip-detail-1",
+      "name": "唇珠与唇缘细节｜上唇中央有浅小圆隆起",
+      "target": "subjects.{subject}.lip_detail",
+      "value": {
+        "唇珠体积": "上唇中央有浅小圆隆起",
+        "唇缘固有色差": "唇缘与唇面颜色接近，边界柔和"
+      },
+      "tags": [
+        "唇珠唇缘",
+        "lip_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "唇珠、唇纹和基础色差与瞬时开合、笑容分离；不额外指定口红、湿润或呼吸状态。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-lip-detail-2",
+      "name": "唇珠与唇缘细节｜唇缘比唇面略深，过渡不画描线",
+      "target": "subjects.{subject}.lip_detail",
+      "value": {
+        "唇缘固有色差": "唇缘比唇面略深，过渡不画描线",
+        "静态唇纹": "下唇细纵纹略清楚，上唇纹理较细"
+      },
+      "tags": [
+        "唇珠唇缘",
+        "lip_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "唇珠、唇纹和基础色差与瞬时开合、笑容分离；不额外指定口红、湿润或呼吸状态。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-lip-detail-3",
+      "name": "唇珠与唇缘细节｜唇面细纹较浅但不磨平",
+      "target": "subjects.{subject}.lip_detail",
+      "value": {
+        "静态唇纹": "唇面细纹较浅但不磨平",
+        "唇珠体积": "上唇中央隆起清楚，向两侧柔和过渡"
+      },
+      "tags": [
+        "唇珠唇缘",
+        "lip_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "唇珠、唇纹和基础色差与瞬时开合、笑容分离；不额外指定口红、湿润或呼吸状态。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-lip-detail-4",
+      "name": "唇珠与唇缘细节｜中央隆起较宽、轮廓低而圆缓",
+      "target": "subjects.{subject}.lip_detail",
+      "value": {
+        "唇珠体积": "中央隆起较宽、轮廓低而圆缓",
+        "唇缘固有色差": "外缘略淡，唇面中部颜色稍深"
+      },
+      "tags": [
+        "唇珠唇缘",
+        "lip_detail",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "唇珠、唇纹和基础色差与瞬时开合、笑容分离；不额外指定口红、湿润或呼吸状态。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-body-proportion-1",
+      "name": "稳定身体比例｜肩宽相对头宽适中",
+      "target": "subjects.{subject}.body_proportion",
+      "value": {
+        "肩宽与头宽关系": "肩宽相对头宽适中",
+        "颈部与头部比例": "颈长与头部纵长关系适中"
+      },
+      "tags": [
+        "稳定身材比例",
+        "body_proportion",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "表示自然姿势下的相对骨架比例，不改当前动作或服装；透视缩短交给镜头。未选项不推断身高、年龄、性别。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-body-proportion-2",
+      "name": "稳定身体比例｜颈部相对较短",
+      "target": "subjects.{subject}.body_proportion",
+      "value": {
+        "颈部与头部比例": "颈部相对较短",
+        "自然腰节位置": "自然腰节在躯干中段"
+      },
+      "tags": [
+        "稳定身材比例",
+        "body_proportion",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "表示自然姿势下的相对骨架比例，不改当前动作或服装；透视缩短交给镜头。未选项不推断身高、年龄、性别。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-body-proportion-3",
+      "name": "稳定身体比例｜自然腰节相对偏高",
+      "target": "subjects.{subject}.body_proportion",
+      "value": {
+        "自然腰节位置": "自然腰节相对偏高",
+        "腿长与躯干关系": "腿部相对较短、躯干相对长"
+      },
+      "tags": [
+        "稳定身材比例",
+        "body_proportion",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "表示自然姿势下的相对骨架比例，不改当前动作或服装；透视缩短交给镜头。未选项不推断身高、年龄、性别。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-body-proportion-4",
+      "name": "稳定身体比例｜腿与躯干均保留较紧凑的比例",
+      "target": "subjects.{subject}.body_proportion",
+      "value": {
+        "腿长与躯干关系": "腿与躯干均保留较紧凑的比例",
+        "前臂与手掌关系": "前臂相对较长，手掌宽度适中"
+      },
+      "tags": [
+        "稳定身材比例",
+        "body_proportion",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "表示自然姿势下的相对骨架比例，不改当前动作或服装；透视缩短交给镜头。未选项不推断身高、年龄、性别。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-hair-topology-1",
+      "name": "多发束与编结拓扑｜左右两束分别整理，分界清楚",
+      "target": "subjects.{subject}.hair_topology",
+      "value": {
+        "发束分组": "左右两束分别整理，分界清楚",
+        "束内交编方式": "所选发束保持不交编的自然排列"
+      },
+      "tags": [
+        "发束拓扑",
+        "hair_topology",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只定义发束分组与连接，不默认长发或发色；所选编结需要已有发长可实现，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-hair-topology-2",
+      "name": "多发束与编结拓扑｜所选发束以三股规律交编",
+      "target": "subjects.{subject}.hair_topology",
+      "value": {
+        "束内交编方式": "所选发束以三股规律交编",
+        "发束分段连接": "沿发束等间隔分节，每节连接点清楚"
+      },
+      "tags": [
+        "发束拓扑",
+        "hair_topology",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只定义发束分组与连接，不默认长发或发色；所选编结需要已有发长可实现，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-hair-topology-3",
+      "name": "多发束与编结拓扑｜靠近发梢处分为两节，上段保持连续",
+      "target": "subjects.{subject}.hair_topology",
+      "value": {
+        "发束分段连接": "靠近发梢处分为两节，上段保持连续",
+        "发束走向与固定": "一侧发束固定于耳后，另一侧沿用原走向"
+      },
+      "tags": [
+        "发束拓扑",
+        "hair_topology",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只定义发束分组与连接，不默认长发或发色；所选编结需要已有发长可实现，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-hair-topology-4",
+      "name": "多发束与编结拓扑｜各束末端向内回折并固定在自身发根附近",
+      "target": "subjects.{subject}.hair_topology",
+      "value": {
+        "发束走向与固定": "各束末端向内回折并固定在自身发根附近",
+        "发束分组": "局部鬓侧独立成束，其余头发不重分组"
+      },
+      "tags": [
+        "发束拓扑",
+        "hair_topology",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "只定义发束分组与连接，不默认长发或发色；所选编结需要已有发长可实现，左右以人物自身为准。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-skin-region-1",
+      "name": "局部皮肤结构与色差｜鼻翼附近毛孔略可辨，面颊外侧更细",
+      "target": "subjects.{subject}.skin_region",
+      "value": {
+        "局部毛孔分布": "鼻翼附近毛孔略可辨，面颊外侧更细",
+        "局部细绒毛": "面颊外缘保留少量细绒毛"
+      },
+      "tags": [
+        "局部肤质",
+        "skin_region",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-skin-region-2",
+      "name": "局部皮肤结构与色差｜太阳穴至鬓侧可见自然细绒毛",
+      "target": "subjects.{subject}.skin_region",
+      "value": {
+        "局部细绒毛": "太阳穴至鬓侧可见自然细绒毛",
+        "静态细纹分布": "唇周保留细浅纹理，嘴角不过度抹平"
+      },
+      "tags": [
+        "局部肤质",
+        "skin_region",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-skin-region-3",
+      "name": "局部皮肤结构与色差｜额部有自然浅纹，不叠加抬眉状态",
+      "target": "subjects.{subject}.skin_region",
+      "value": {
+        "静态细纹分布": "额部有自然浅纹，不叠加抬眉状态",
+        "局部固有肤色色差": "颈侧比面部略深，衔接自然"
+      },
+      "tags": [
+        "局部肤质",
+        "skin_region",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    },
+    {
+      "id": "static-skin-region-4",
+      "name": "局部皮肤结构与色差｜局部色差较小，但不同区域不完全同色",
+      "target": "subjects.{subject}.skin_region",
+      "value": {
+        "局部固有肤色色差": "局部色差较小，但不同区域不完全同色",
+        "局部表面纹理": "耳前与鬓侧纹理细密、没有均匀贴图重复"
+      },
+      "tags": [
+        "局部肤质",
+        "skin_region",
+        "静态外貌",
+        "局部结构",
+        "static-appearance-detail"
+      ],
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "authored-static-details-v1"
+      }
+    }
+  ]
+}

@@ -89,6 +89,12 @@ def guide() -> dict:
                 "ds frame-review ready.json > review-plan.json"],
              "next": "将 prompt.txt 交给你选择的生图工具。按 review-plan.json 检查实际成图；参数通过不是成图通过。"},
         ],
+        "intent_workflow": {
+            "commands": ["ds plan --text '女生在螺旋楼梯上回眸，画幅3:4，全身' --out plan.json",
+                         "ds apply-plan plan.json --candidate literal --out scene.json",
+                         "ds validate scene.json --strict --json", "ds compile scene.json"],
+            "note": "plan 只识别有限短语/带标签字段，不是任意自然语言三步出图。先审 candidates.patch、conflicts、questions、next；缺口须填写。已有场景加 --scene，素材另行显式选择，模板从不自动应用。"
+        },
         "blocking_example": example("blocking"),
         "scale_note": "actor_height=0.12 指人物全身约占画高12%，不是12%的画面面积；"
                       "远景无法同时保证读出细微表情、生理线索。想看清神态应明确调整景别或换模板。"
@@ -101,5 +107,7 @@ def plain_guide(data: dict) -> str:
     lines = [data["title"], data["note"], ""]
     for step in data["steps"]:
         lines.extend([step["title"], *("  " + cmd for cmd in step["commands"]), step["next"], ""])
+    if "intent_workflow" in data:
+        lines.extend(["可选：先做需求计划与差异预览", *data["intent_workflow"]["commands"], data["intent_workflow"]["note"], ""])
     lines.extend([data["scale_note"], "支撑物完整结构：ds start --example blocking", data["handoff"]])
     return "\n".join(lines)

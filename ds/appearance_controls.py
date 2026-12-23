@@ -5,8 +5,13 @@ import re
 from collections.abc import Mapping
 
 from .wardrobe_controls import WARDROBE_AXES
+from .static_appearance import (
+    STATIC_APPEARANCE_AXES, STATIC_APPEARANCE_ALIASES,
+    STATIC_APPEARANCE_UMBRELLAS, STATIC_APPEARANCE_CAST,
+)
 
 APPEARANCE_AXES = {
+    **STATIC_APPEARANCE_AXES,
     "face_shape": "脸型与骨相轮廓",
     "eye_shape": "基础眼型",
     "brow_shape": "基础眉形",
@@ -20,6 +25,7 @@ APPEARANCE_AXES = {
     "hair_color": "发色",
 }
 APPEARANCE_ALIASES = {
+    **STATIC_APPEARANCE_ALIASES,
     "face_shape": ("脸型", "面部轮廓", "骨相"),
     "eye_shape": ("眼型", "眼睛形状"),
     "brow_shape": ("眉形", "眉型", "眉毛"),
@@ -37,12 +43,14 @@ _DETAIL_RULE_ID = "atl-24-c3831e358467"
 _SUBJECT_PATH = re.compile(r"(subjects\.([a-z0-9][a-z0-9_-]{0,47})|character)\.([a-z_]+)")
 _FACIAL_STRUCTURE = ("face_shape", "eye_shape", "brow_shape", "nose_shape", "lip_shape")
 _UMBRELLA = {
+    **STATIC_APPEARANCE_UMBRELLAS,
     **dict.fromkeys(_FACIAL_STRUCTURE, "appearance"),
     **dict.fromkeys(WARDROBE_AXES, "clothing"),
     "iris_color": "appearance", "skin_tone": "appearance", "skin_finish": "appearance",
     "skin_detail": "appearance", "hair_style": "hair", "hair_color": "hair",
 }
 _CAST_AXIS = {
+    **STATIC_APPEARANCE_CAST,
     # Broad authored text cannot isolate a single protected identity feature.
     # Transient expression, physiology and surface finish are independent.
     "appearance": ("face", "body", "marks"),
@@ -89,7 +97,7 @@ def appearance_lock_owner(scene: Mapping, path: str) -> str | None:
     coherence = scene.get("coherence", {})
     fixed_fields = coherence.get("fixed", {}) if isinstance(coherence, Mapping) else {}
     def fixed_detail_owner(owner: str, knob: str) -> bool:
-        return (knob in _FACIAL_STRUCTURE or knob in WARDROBE_AXES) and isinstance(fixed_fields, Mapping) and owner in fixed_fields
+        return (knob in _FACIAL_STRUCTURE or knob in WARDROBE_AXES or knob in STATIC_APPEARANCE_AXES) and isinstance(fixed_fields, Mapping) and owner in fixed_fields
 
     if axis in _UMBRELLA:
         umbrella = f"{head}.{_UMBRELLA[axis]}"

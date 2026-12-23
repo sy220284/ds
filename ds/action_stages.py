@@ -5,6 +5,9 @@ from collections import defaultdict
 import re
 from typing import Any
 
+from .body_contacts import contact_hand_targets, PARTS
+from .everyday_action_stages import EVERYDAY_PHASES
+
 _BASE = 'production.blocking'
 _ID = r'[a-z0-9][a-z0-9_-]{0,47}'
 _SUBJECT = re.compile(rf'(?:subjects\.({_ID})|character)\.[a-z_]+')
@@ -14,6 +17,7 @@ _HAND_TARGET = re.compile(rf'(object|subject):({_ID})')
 _HANDS_REQUIRED = {'jar_open': 2, 'prop_lift': 2, 'luggage_lift': 1}
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
+_DESTINATION_ACTIONS = {'insert_remove', 'tool_action', 'small_addition'}
 
 # Each family below models exclusive physical states of the same prop. Never
 # infer these from the goal, an asset's display name, or arbitrary description.
@@ -41,12 +45,15 @@ _PHASE_TEXT = {
 }
 
 
+_PHASE_TEXT.update(EVERYDAY_PHASES)
+
 def action_stage_schema() -> dict:
     return {
         'field_action_stage': 'subjects.<id>.action/pose 的 value.action_stage；单主体 character 别名也可用。',
         'actor_action_stage': f'{_BASE}.actors.<id>.action_stage；原 phase 继续独立描述接触或身体阶段。',
         'frame_action': f'{_BASE}.frame_action；需额外填写 subject。明确这一镜的即时动作，不解析 goal 文本。',
         'required': ['action', 'phase', 'target'],
+        'destination': {'required_for': sorted(_DESTINATION_ACTIONS), 'reference':'object:<id>，与 target 不同的已声明目标物或支撑面。'},
         'target': 'object:<id>，已声明的 blocking 道具或 timeline 道具。',
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
         'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
@@ -115,11 +122,12 @@ def validate_action_stages(scene: dict) -> list[dict]:
     joined = defaultdict(list)
     valid_claims = []
     parts = defaultdict(list)
+    destinations = defaultdict(list)
     actors = _mapping(layers.get('actors'))
     objects = _mapping(layers.get('objects'))
     for path, raw, subject, frame in claims:
         required = _STAGE_KEYS | ({'subject'} if frame else set())
-        if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - {'part'}:
+        if not isinstance(raw, dict) or not required <= raw.keys() or raw.keys() - required - {'part', 'destination'}:
             issues.append(_issue('ACTION_STAGE_INVALID_DECLARATION', path,
                                  '动作阶段需 action、phase、target；整镜焦点还需 subject。'))
             continue
@@ -140,6 +148,13 @@ def validate_action_stages(scene: dict) -> list[dict]:
         if match[1] not in props:
             issues.append(_issue('ACTION_STAGE_UNKNOWN_TARGET', f'{path}.target', '先声明该动作对应的道具。'))
             continue
+        destination = raw.get('destination')
+        if action in _DESTINATION_ACTIONS or 'destination' in raw:
+            dest = _TARGET.fullmatch(destination) if isinstance(destination,str) else None
+            if action not in _DESTINATION_ACTIONS or not dest or destination == target or dest[1] not in objects:
+                issues.append(_issue('ACTION_STAGE_CONTEXT_REQUIRED', f'{path}.destination',
+                                     '插取、工具操作、小量添加需另一个已声明的 destination: object:<id>；其他动作不使用 destination。'))
+                continue
         if 'part' in raw:
             part = raw['part']
             part_id = _TARGET.fullmatch(part) if isinstance(part, str) else None
@@ -148,8 +163,12 @@ def validate_action_stages(scene: dict) -> list[dict]:
                                      '独立的盖只在盖已分离时声明，并且必须是与罐身不同的已登记道具。'))
                 continue
             parts[(target, action, phase)].append((path, part))
+        if destination is not None:destinations[(target, action)].append((path,destination))
         joined[(target, action)].append((path, phase))
         valid_claims.append((path, subject, target, action, phase))
+    for scope, rows in destinations.items():
+        if len({v for _,v in rows}) > 1:
+            issues.append(_issue('ACTION_STAGE_DESTINATION_CONFLICT',rows[0][0]+'.destination','同一动作的目的地声明不一致。',related_paths=[p+'.destination' for p,_ in rows[1:]]))
     chosen_parts = {}
     part_conflicts = set()
     for scope, rows in parts.items():
@@ -168,11 +187,15 @@ def validate_action_stages(scene: dict) -> list[dict]:
         if action not in _HANDS_REQUIRED or key in checked or scope in part_conflicts:
             continue
         checked.add(key)
-        hands = _mapping(_mapping(actors.get(subject)).get('hands'))
+        hands = contact_hand_targets(_mapping(actors.get(subject)))
         contacts = {}
         for side in ('left', 'right'):
             contact = hands.get(side)
             explicit = _HAND_TARGET.fullmatch(contact) if isinstance(contact, str) else None
+            if isinstance(contact,str) and contact.startswith('body:'):
+                pieces = contact.split(':')
+                if len(pieces)==3 and pieces[1] in subjects and pieces[2] in PARTS:
+                    contacts[side] = contact
             if explicit:
                 kind, identity = explicit.groups()
                 if (kind == 'subject' and identity in subjects) or (
@@ -222,6 +245,11 @@ def stage_text(scene: dict, raw: Any) -> str:
     if not state or not match:
         return ''
     label = _props(scene).get(match[1]) or ('雨伞' if action == 'umbrella_close' else '道具')
+    destination = value.get('destination')
+    if action in _DESTINATION_ACTIONS and isinstance(destination,str) and destination.startswith('object:'):
+        obj = _mapping(_mapping(_blocking(scene).get('objects')).get(destination[7:]))
+        name = obj.get('label')
+        if isinstance(name,str) and name.strip():label += ' → ' + ' '.join(name.split())
     return f'{label}：{state}'
 
 
@@ -229,7 +257,7 @@ def _same_stage(left: Any, right: Any) -> bool:
     # Optional part metadata constrains the same shared stage; it does not
     # create a second visible beat when declared in another envelope.
     return isinstance(left, dict) and isinstance(right, dict) and all(
-        key in left and key in right and left[key] == right[key] for key in _STAGE_KEYS
+        left.get(key) == right.get(key) for key in (_STAGE_KEYS | {'destination'})
     )
 
 
@@ -258,7 +286,7 @@ def frame_stage_text(scene: dict) -> str:
     subject = record.get('subject')
     if not isinstance(subject, str):
         return ''
-    raw = {key: record.get(key) for key in _STAGE_KEYS}
+    raw = {key: record[key] for key in (_STAGE_KEYS | {'destination','part'}) if key in record}
     if (_field_stage_owner(scene, subject, raw)
             or _same_stage(_mapping(_mapping(blocking.get('actors')).get(subject)).get('action_stage'), raw)):
         return ''

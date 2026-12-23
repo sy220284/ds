@@ -1,0 +1,177 @@
+"""Explicit item-scoped wardrobe planner; no outfit, identity or palette inference."""
+from copy import deepcopy
+import re
+
+KINDS = ('garment', 'footwear', 'hosiery', 'accessory')
+LOCATIONS = {
+    'left_ear':'左耳', 'right_ear':'右耳', 'both_ears':'双耳',
+    'left_wrist':'左腕', 'right_wrist':'右腕', 'neck':'颈部', 'chest':'胸前',
+    'waist':'腰部', 'hair_left':'头发左侧', 'hair_right':'头发右侧',
+    'hair_front':'前额发际', 'hair_back':'后脑发束',
+}
+CONSTRUCTION = {
+    'collar':'领型', 'sleeve':'袖型', 'waist':'腰线', 'hem':'下摆', 'skirt':'裙片',
+    'closure':'开合结构', 'pocket':'口袋', 'shoe_type':'鞋型', 'toe':'鞋头',
+    'sole':'鞋底', 'opening':'鞋口', 'fastening':'鞋扣鞋带', 'shaft':'靴筒', 'sock_length':'袜长',
+}
+GARMENT_TEXT = {'kind':'类别','finish':'表面工艺','fiber':'纤维','weave':'组织',
+                'thickness':'厚度','body':'挺垂','fold_response':'褶皱响应'}
+ACCESSORY_TEXT = {'label':'配饰','shape':'形状','size':'尺度','material':'基材','finish':'表面处理',
+                  'attachment':'固定方式','contact':'接触关系'}
+_IDENT = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
+
+class WardrobeError(ValueError):
+    def __init__(self, code, message, path='', **details):
+        super().__init__(message)
+        self.code, self.path, self.details = code, path, details
+
+
+def _fail(message, path='', code='wardrobe_invalid', **details):
+    raise WardrobeError(code, message, path, **details)
+
+
+def wardrobe_options(query='', kind=None):
+    """Reuse the existing catalog once; append only genuinely different definitions."""
+    from .assets import load_asset_catalog, list_assets
+    result = []
+    for item in list_assets(load_asset_catalog()):
+        axis = item.get('target','').rsplit('.', 1)[-1]
+        prop = {'garment_material':'material', 'garment_finish':'finish'}.get(axis)
+        if prop and isinstance(item['value'], (str, dict)):
+            value = item['value']
+            if isinstance(value, dict):
+                value = '；'.join(f'{key}：{text}' for key,text in value.items())
+            result.append({'id':item['id'], 'name':item['name'], 'kinds':['garment','footwear','hosiery'],
+                           'values':{prop:value}, 'provenance':'existing_asset'})
+    from .wardrobe_options import OPTIONS
+    result.extend(deepcopy(OPTIONS))
+    axis = next((key for key,label in CONSTRUCTION.items() if query in (key,label)), None)
+    value_axis = {"面料":"material", "材质":"material", "工艺":"finish"}.get(query)
+    return [x for x in result if (not kind or kind in x['kinds']) and
+            (not query or (axis and axis in x['values'].get('construction',{}))
+             or (value_axis and value_axis in x['values']) or query.casefold() in str(x).casefold())]
+
+
+def wardrobe_schema():
+    return {'kinds':list(KINDS), 'locations':dict(LOCATIONS), 'construction':dict(CONSTRUCTION),
+        'request_keys':['subject','items'],
+        'item_keys':['id','kind','region','location','options','values'],
+        'values':{'garment':['cut','material','pattern','colors','construction',*[key for key in GARMENT_TEXT if key!='kind']],
+                  'accessory':['state','count','colors',*ACCESSORY_TEXT]},
+        'palette':'colors 为局部部位 → production.look.palette 中已声明的色 ID，不另造色板。',
+        'replacement':'--replace production.look.subjects.a.garments.coat.material；路径用 item ID 而非数组序号。锁定/不适用不解除。',
+        'location_rule':'同一位置只对应一个配饰项目；成套配饰请在一个项目内写清，双耳占用左右耳。无耳饰只作用于双耳。',
+        'example':{'subject':'a','items':[
+            {'id':'coat','kind':'garment','region':'上身外层','options':['fabric-corduroy','collar-stand']},
+            {'id':'shoes','kind':'footwear','region':'双脚','options':['shoe-mary-jane','fabric-canvas']},
+            {'id':'watch','kind':'accessory','location':'left_wrist','options':['ornament-watch']}]}}
+
+
+def _merge(target, patch, root, replace, changes, *, within=False):
+    for key, value in patch.items():
+        path = f'{root}.{key}'
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            _merge(target[key], value, path, replace, changes, within=within)
+        elif key in target and target[key] != value:
+            if within or path not in replace:
+                _fail('同一项目属性已有不同值；请合并选择，或明确 --replace 此路径。', path,
+                      code='wardrobe_conflict', before=target[key], after=value)
+            changes.append({'path':path,'before':deepcopy(target[key]),'after':deepcopy(value)})
+            target[key] = deepcopy(value)
+        elif key not in target:
+            changes.append({'path':path,'before':None,'after':deepcopy(value)})
+            target[key] = deepcopy(value)
+
+
+def _protect(scene, subject, kind, patch):
+    axes = ['ornament'] if kind=='accessory' else ['clothing']
+    for key, axis in (('material','garment_material'),('finish','garment_finish'),
+                      ('colors','garment_palette'),('construction','clothing_detail'),('cut','silhouette'),('pattern','garment_pattern')):
+        if key in patch: axes.append(axis)
+    # A locked clothing summary protects the outfit, including its accessories.
+    if kind=='accessory': axes.append('clothing')
+    for axis in axes:
+        for path in (f'subjects.{subject}.{axis}', f'character.{axis}' if subject=='main' else ''):
+            entry = scene['fields'].get(path, {})
+            if entry.get('locked') or entry.get('status')=='not_applicable':
+                _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',path,code='wardrobe_locked')
+
+
+def plan_wardrobe(scene, request, replace=()):
+    from .compiler import validate_scene
+    from .look_contract import _declared_subjects
+    if type(request) is not dict or set(request)-{'subject','items'}:
+        _fail('计划格式为 {subject:"a",items:[{id:"coat",kind:"garment",region:"上身",options:["fabric-denim"]}]}。')
+    checked = validate_scene(scene, strict=False)
+    if not checked['ok']:
+        _fail('输入场景无效，未应用任何项目。',code='wardrobe_invalid_scene',issues=checked['issues'])
+    subject = request.get('subject')
+    if type(subject) is not str or subject not in _declared_subjects(scene):
+        _fail('subject 须绑定已声明主体，先用 draft 的 subjects 声明。','subject')
+    items = request.get('items')
+    if type(items) is not list or not 1 <= len(items) <= 32:
+        _fail('items 需要 1–32 个显式项目。','items')
+    if isinstance(replace, str) or not isinstance(replace,(list,tuple,set)) or any(type(x) is not str for x in replace):
+        _fail('replace 须为明确路径列表。')
+    result = deepcopy(scene)
+    owner = result.setdefault('production',{}).setdefault('look',{}).setdefault('subjects',{}).setdefault(subject,{})
+    catalog = {o['id']:o for o in wardrobe_options()}
+    changes, seen, applicable_paths = [], set(), set()
+    for index, selection in enumerate(items):
+        at = f'items.{index}'
+        if type(selection) is not dict or set(selection)-{'id','kind','region','location','options','values'}:
+            _fail('项目只支持 id、kind、region/location、options、values。',at)
+        identity, kind = selection.get('id'), selection.get('kind')
+        if type(identity) is not str or not _IDENT.fullmatch(identity) or kind not in KINDS:
+            _fail('项目需要小写 id 和 kind：garment、footwear、hosiery 或 accessory。',at)
+        if identity in seen:
+            _fail('同批次项目 ID 不得重复；将同一项选值合并到一个项目。',at)
+        seen.add(identity)
+        bucket = 'accessories' if kind=='accessory' else 'garments'
+        root = f'production.look.subjects.{subject}.{bucket}.{identity}'
+        existing = next((x for x in owner.get(bucket,[]) if x['id']==identity), None)
+        other = 'garments' if bucket=='accessories' else 'accessories'
+        if any(x['id']==identity for x in owner.get(other,[])):
+            _fail('同一主体的项目 ID 已用于另一类别。',root)
+        if existing and existing.get('kind', 'garment') != kind and kind!='accessory':
+            _fail('现有项目类别不同，请使用对应项目 ID。',root)
+        patch = {}
+        if kind=='accessory':
+            if 'region' in selection: _fail('配饰使用 location，不使用 region。',at)
+            if 'location' in selection: patch['location']=selection['location']
+            location = patch.get('location', (existing or {}).get('location'))
+            if type(location) is not str or location not in LOCATIONS: _fail('新配饰需明确 location；可用 wardrobe schema 查看位置。',root+'.location')
+        else:
+            if 'location' in selection: _fail('服装鞋袜使用 region，不使用 location。',at)
+            patch['kind']=kind
+            if 'region' in selection: patch['region']=selection['region']
+            if not existing and not patch.get('region'): _fail('新服装鞋袜需给 region，例如 上身外层、双脚。',root+'.region')
+        choices = selection.get('options',[])
+        if type(choices) is not list or any(type(x) is not str for x in choices): _fail('options 须为选值 ID 数组。',at)
+        if 'values' in selection and (type(selection['values']) is not dict or not selection['values']): _fail('values 须为非空属性对象。',at)
+        if not choices and not selection.get('values'): _fail('至少选择一个 option 或填写 values。',at)
+        for option_id in choices:
+            option = catalog.get(option_id)
+            if option is None: _fail('未知选值；用 wardrobe list 检索。',at,option=option_id)
+            if kind not in option['kinds'] or (kind=='accessory' and option.get('locations') and location not in option['locations']):
+                _fail('选值与项目类别或佩戴位置不兼容。',at,option=option_id)
+            _merge(patch,option['values'],root,(),[],within=True)
+        explicit = selection.get('values',{})
+        if any(k in explicit for k in ('id','kind','region','location')):
+            _fail('id/kind/region/location 仅可在项目顶层声明。',at+'.values')
+        _merge(patch,explicit,root,(),[],within=True)
+        if kind=='accessory' and existing is None: patch.setdefault('state','present')
+        _protect(scene,subject,kind,patch)
+        target = existing if existing is not None else {'id':identity}
+        start = len(changes)
+        _merge(target,patch,root,set(replace),changes)
+        if existing is None: owner.setdefault(bucket,[]).append(target)
+        applicable_paths.update(x['path'] for x in changes[start:])
+    if unused := set(replace)-applicable_paths:
+        _fail('替换路径未实际修改；检查项目 ID 与属性路径。',code='wardrobe_unused_replace',paths=sorted(unused))
+    checked = validate_scene(result,strict=False)
+    if not checked['ok']:
+        _fail('组合存在无效或冲突的规格，未返回部分结果。',code='wardrobe_invalid_result',issues=checked['issues'])
+    return {'ok':True,'scene':result,'changes':changes,
+        'review':['未解析自然语言中的服装冲突；核对现有 clothing/ornament 概述与逐件细节是否一致。',
+                  '配色引用现有色板；风向、同部位占用、项目类型由结构校验，不代表成图验收。']}

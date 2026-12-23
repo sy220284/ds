@@ -220,4 +220,13 @@ class CompositionPlanTests(unittest.TestCase):
         rc,result=self.cli('composition-plan','preview','-','--plan','-',payload={})
         self.assertEqual(rc,2);self.assertEqual(result['error']['code'],'stdin_conflict')
 
+    def test_malformed_projection_is_a_validation_error_not_exception(self):
+        for model in (['orthographic'], {'unexpected':1}):
+            source=scene()
+            source['fields']['composition']['value']['plan']={'layers':[layer('deep','ds-spatial-deep-space')]}
+            source['fields']['focus']={'status':'specified','value':{'controls':{'projection':{'model':model}}}}
+            rc,result=self.cli('validate','-',payload=source)
+            self.assertEqual(rc,2)
+            self.assertTrue(any(x['code'].startswith('SCENE_CONTROL') for x in result['issues']))
+
 if __name__ == '__main__': unittest.main()

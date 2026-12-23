@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .wardrobe_items import CONSTRUCTION, GARMENT_TEXT, ACCESSORY_TEXT, LOCATIONS
+
 __all__ = ["describe_look", "look_schema", "validate_look"]
 
 _BASE = "production.look"
@@ -35,6 +37,8 @@ _GARMENT_PROPERTIES = (
     ("colors", "局部色"),
     ("wind_response", "受风"),
     ("motion", "动作造成"),
+    *GARMENT_TEXT.items(),
+    ("construction", "结构"),
 )
 
 
@@ -56,10 +60,14 @@ def look_schema() -> dict[str, Any]:
         },
         "subjects": {
             "type": "已声明主体 ID → 造型",
-            "optional_fields": ["garments", "hair_wind_response", "hair_motion"],
+            "optional_fields": ["garments", "accessories", "hair_wind_response", "hair_motion"],
             "garment_required": ["id", "region"],
             "garment_optional": [name for name, _ in _GARMENT_PROPERTIES],
-            "local_colors": "服装部位名 → palette 中的色 ID",
+            "local_colors": "服装或配饰部位名 → palette 中的色 ID",
+            "construction": dict(CONSTRUCTION),
+            "accessory_locations": dict(LOCATIONS),
+            "accessory_required": ["id", "location", "state"],
+            "accessory_optional": [*ACCESSORY_TEXT, "count", "colors"],
         },
         "wind_scope": (
             "发丝与衣料的 wind_response 使用同一已声明环境风。"
@@ -204,8 +212,21 @@ def _garments(value: Any, path: str, wind: str | None, palette: set[str], errors
             garment_ids.add(gid)
         if not _text(garment.get("region")):
             errors.append(_issue("LOOK_INVALID_GARMENT_REGION", f"{here}.region", "请明确服装所在区域，例如上身或领口。"))
-        _texts(garment, ("cut", "material", "pattern", "wind_response", "motion"), here, errors)
-        if not keys.intersection(garment):
+        _texts(garment, ("cut", "material", "pattern", "wind_response", "motion", *GARMENT_TEXT), here, errors)
+        if "kind" in garment and garment["kind"] not in ("garment", "footwear", "hosiery"):
+            errors.append(_issue("LOOK_INVALID_GARMENT_KIND", f"{here}.kind", "服装类别只可写 garment、footwear、hosiery。"))
+        if "construction" in garment:
+            construction = garment["construction"]
+            if type(construction) is not dict or not construction:
+                errors.append(_issue("LOOK_INVALID_CONSTRUCTION", f"{here}.construction", "结构须为已定义部位到文本的对象，见 wardrobe schema。"))
+            else:
+                kind = garment.get("kind", "garment")
+                allowed = ({"shoe_type", "toe", "sole", "opening", "fastening", "shaft"} if kind == "footwear"
+                           else {"sock_length"} if kind == "hosiery"
+                           else {"collar", "sleeve", "waist", "hem", "skirt", "closure", "pocket"})
+                _extra(construction, allowed, f"{here}.construction", errors)
+                _texts(construction, tuple(allowed), f"{here}.construction", errors)
+        if not (keys - {"kind"}).intersection(garment):
             errors.append(_issue("LOOK_EMPTY_GARMENT", here, "请填写至少一项可见的服装细节。"))
         if "wind_response" in garment and _text(garment["wind_response"]):
             _require_wind(f"{here}.wind_response", wind, errors)
@@ -224,6 +245,46 @@ def _garments(value: Any, path: str, wind: str | None, palette: set[str], errors
                 errors.append(_issue("LOOK_UNKNOWN_COLOR", current, "局部配色引用了未声明的色板 ID。", f"{_BASE}.palette"))
 
 
+def _accessories(value, path, palette, errors):
+    if type(value) is not list or not 1 <= len(value) <= 24:
+        errors.append(_issue("LOOK_INVALID_ACCESSORIES", path, "配饰须为 1–24 个项目的数组。"))
+        return
+    ids, occupied = set(), {}
+    for index, item in enumerate(value):
+        here = f"{path}.{index}"
+        if type(item) is not dict:
+            errors.append(_issue("LOOK_INVALID_ACCESSORY", here, "配饰须包含 id、location、state。")); continue
+        _extra(item, {"id","location","state","count","colors",*ACCESSORY_TEXT}, here, errors)
+        identity = item.get("id")
+        if not _id(identity) or identity in ids:
+            errors.append(_issue("LOOK_INVALID_ACCESSORY_ID", here+".id", "配饰 ID 须有效且不重复。"))
+        else: ids.add(identity)
+        location = item.get("location")
+        if type(location) is not str or location not in LOCATIONS:
+            errors.append(_issue("LOOK_INVALID_ACCESSORY_LOCATION", here+".location", "请从 wardrobe schema 的位置选项选择。"))
+        else:
+            slots = ["left_ear", "right_ear"] if location == "both_ears" else [location]
+            for slot in slots:
+                if slot in occupied:
+                    errors.append(_issue("LOOK_ACCESSORY_LOCATION_CONFLICT", here+".location", "同一位置已有配饰或明确无配饰；请调整现有项目，而非覆盖或叠加。",occupied[slot]))
+                occupied[slot]=here
+        if item.get("state") not in ("present", "absent"):
+            errors.append(_issue("LOOK_INVALID_ACCESSORY_STATE", here+".state", "state 只可为 present 或 absent。"))
+        if item.get("state") == "present" and not set(ACCESSORY_TEXT).intersection(item):
+            errors.append(_issue("LOOK_EMPTY_ACCESSORY", here, "佩戴中的配饰至少填写名称、形状或材质等可见细节。"))
+        _texts(item, tuple(ACCESSORY_TEXT), here, errors)
+        if "count" in item and (type(item["count"]) is not int or not 1 <= item["count"] <= 16):
+            errors.append(_issue("LOOK_INVALID_ACCESSORY_COUNT", here+".count", "数量须为 1–16 的整数；不佩戴请用 state:absent。"))
+        if "colors" in item:
+            colors = item["colors"]
+            if type(colors) is not dict or not 1 <= len(colors) <= 16:
+                errors.append(_issue("LOOK_INVALID_LOCAL_COLORS", here+".colors", "配饰局部配色须为部位到已声明色板 ID 的对象。"))
+            else:
+                for region, color in colors.items():
+                    if not _text(region) or not _id(color) or color not in palette:
+                        errors.append(_issue("LOOK_UNKNOWN_COLOR", here+".colors", "请明确配饰部位并引用已声明色板 ID。"))
+
+
 def _subjects(value: Any, declared: set[str], wind: str | None, palette: set[str], errors: list[dict]) -> None:
     path = f"{_BASE}.subjects"
     if type(value) is not dict or not 1 <= len(value) <= 32:
@@ -236,12 +297,19 @@ def _subjects(value: Any, declared: set[str], wind: str | None, palette: set[str
         if type(item) is not dict or not item:
             errors.append(_issue("LOOK_INVALID_SUBJECT", here, "主体须填写服装、头发受风或自身动作中的一项。"))
             continue
-        _extra(item, {"garments", "hair_wind_response", "hair_motion"}, here, errors)
+        _extra(item, {"garments", "accessories", "hair_wind_response", "hair_motion"}, here, errors)
         _texts(item, ("hair_wind_response", "hair_motion"), here, errors)
         if "hair_wind_response" in item and _text(item["hair_wind_response"]):
             _require_wind(f"{here}.hair_wind_response", wind, errors)
         if "garments" in item:
             _garments(item["garments"], f"{here}.garments", wind, palette, errors)
+        if "accessories" in item:
+            _accessories(item["accessories"], f"{here}.accessories", palette, errors)
+        garment_ids = {x.get("id") for x in item.get("garments", []) if type(x) is dict and _id(x.get("id"))} if type(item.get("garments", [])) is list else set()
+        if type(item.get("accessories")) is list:
+            for index, accessory in enumerate(item["accessories"]):
+                if type(accessory) is dict and _id(accessory.get("id")) and accessory["id"] in garment_ids:
+                    errors.append(_issue("LOOK_DUPLICATE_ITEM", f"{here}.accessories.{index}.id", "同一主体服装与配饰的项目 ID 也不能重复。"))
 
 
 def validate_look(scene: Any) -> list[dict[str, Any]]:
@@ -294,8 +362,23 @@ def describe_look(scene: Any) -> list[str]:
                 value = garment[name]
                 if name == "colors":
                     value = "、".join(f"{region}{palette[key]['color']}" for region, key in sorted(value.items()))
+                elif name == "construction":
+                    value = "、".join(f"{CONSTRUCTION[key]}：{text}" for key, text in value.items())
+                elif name == "kind":
+                    value = {"garment":"衣装", "footwear":"鞋履", "hosiery":"袜类"}[value]
                 details.append(f"{label}：{value}")
             parts.append(f"主体 {identity} 服装（{garment['region']}）：{'；'.join(details)}")
+        for accessory in item.get("accessories", []):
+            location = LOCATIONS[accessory["location"]]
+            if accessory["state"] == "absent":
+                parts.append(f"主体 {identity} {location}不佩戴配饰")
+                continue
+            details = [f"{label}：{accessory[key]}" for key, label in ACCESSORY_TEXT.items() if key in accessory]
+            if "count" in accessory:
+                details.append(f"数量：{accessory['count']}")
+            if "colors" in accessory:
+                details.append("局部色：" + "、".join(f"{region}{palette[key]['color']}" for region,key in accessory["colors"].items()))
+            parts.append(f"主体 {identity} 配饰（{location}）：{'；'.join(details)}")
         hair = [f"{label}：{item[name]}" for name, label in
                 (("hair_wind_response", "受风"), ("hair_motion", "动作造成")) if name in item]
         if hair:

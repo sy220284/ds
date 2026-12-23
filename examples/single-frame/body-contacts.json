@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "goal": "单人坐在窗边，左手稳定杯身，右手检查杯沿。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "窗边旧木桌",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "桌沿从画面左下引向主体",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "中景",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "specified"
+    },
+    "palette": {
+      "value": [
+        "暖棕",
+        "冷灰"
+      ],
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实",
+      "status": "specified"
+    },
+    "light": {
+      "value": {
+        "direction": "从主体画面左侧照入",
+        "quality": "柔光"
+      },
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "保留可见的真实使用痕迹",
+      "status": "specified"
+    },
+    "material": {
+      "value": "旧木",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "沿桌边可见木纹",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "与主体视线齐平",
+      "status": "specified"
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年人物，椭圆脸，无雀斑",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "深棕长卷发",
+      "status": "specified"
+    },
+    "subjects.a.clothing": {
+      "value": "灰色棉外套",
+      "status": "specified"
+    },
+    "subjects.a.pose": {
+      "value": "坐在木椅上，左脚落地，左肘靠住自己的左膝",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "神态平静",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": {
+        "target": "object:cup",
+        "description": "视线落在杯沿"
+      },
+      "status": "specified"
+    }
+  },
+  "production": {
+    "blocking": {
+      "objects": {
+        "chair": {
+          "kind": "support",
+          "label": "木椅"
+        },
+        "floor": {
+          "kind": "support",
+          "label": "地面"
+        },
+        "cup": {
+          "kind": "prop",
+          "label": "陶杯"
+        },
+        "book": {
+          "kind": "prop",
+          "label": "书本"
+        }
+      },
+      "actors": {
+        "a": {
+          "phase": "hold",
+          "contacts": [
+            {
+              "part": "hips",
+              "target": "object:chair",
+              "mode": "bear"
+            },
+            {
+              "part": "left_foot",
+              "target": "object:floor",
+              "mode": "bear"
+            },
+            {
+              "part": "left_elbow",
+              "target": "body:a:left_knee",
+              "mode": "bear"
+            },
+            {
+              "part": "left_hand",
+              "target": "object:cup",
+              "mode": "grip",
+              "grip": "palm_cradle",
+              "role": "stabilize"
+            },
+            {
+              "part": "right_hand",
+              "target": "object:cup",
+              "mode": "touch",
+              "grip": "fingertip_press",
+              "role": "operate"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

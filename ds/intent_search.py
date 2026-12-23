@@ -52,6 +52,45 @@ _FAMILIES = (
         "method": (("atl-22-0f5621eff52b", "镜头对视候选；眼睑和停顿可调，保留原头部与身体朝向。"),),
     }),
 )
+# Curated positive state phrases. Keep these separate from category words: a
+# breathing category does not license choosing a phase, speed or emotion.
+_FAMILIES += (
+    (("停步", "停下脚步", "停住脚步", "脚步停下", "驻足"), {
+        "asset": (("bms-action-brake-forward", "停步动作候选：沿原方向减速、前脚承重；属于将停的阶段，不等同已经站稳，也不自动添加回头。"),),
+    }),
+    (("停步回身", "停步回头", "停步回眸"), {
+        "asset": (("action-step-stop-turn", "停步与转身组合候选：脚步将停、肩先回转；不是静止站立。"),),
+        "method": (("atl-21-d529dbcd2202", "停步回身候选；支撑和动作阶段仍需按实际场景选择。"),),
+    }),
+    (("看向远山", "望向远山", "凝望远山", "看向远处", "眺望远处", "望向远方", "远眺"), {
+        "asset": (("natural-gaze-distant-scene", "远眺视线候选；须绑定已声明远处目标，不指定头部或情绪。"),),
+        "method": (("atl-22-2a98fc6a4c07", "远眺候选：越过近物看向远点；仍需声明近物与远点，不能把这个有前景条件的手法当成所有远眺的等价选项。"),),
+    }),
+    (("呼吸平缓", "平缓呼吸", "呼吸平稳", "呼吸均匀", "均匀呼吸", "呼吸舒缓"), {
+        "asset": (("phys-breath-even-rest", "平缓呼吸的静帧候选：低幅胸肩与鼻翼线索；单张画面不证明呼吸频率，不添加情绪或特定换气阶段。"),),
+    }),
+    (("笑容渐渐展开", "笑意渐渐展开", "笑容慢慢展开", "笑意慢慢展开", "笑容展开", "笑意展开"), {
+        "asset": (("smile-gently-unfolding", "笑容由静息向外展开的阶段候选；只控制笑弧，不代选情绪、视线或露齿。"),),
+    }),
+    (("笑容消退", "笑意消退", "笑容渐渐收回", "笑意渐渐收回"), {
+        "asset": (("smile-fade", "笑容由展开回落的阶段候选；不用于笑容正在展开。"),),
+    }),
+    (("下眼睑微微抬起", "下眼睑轻轻抬起", "下睑轻轻抬起", "下睑微微抬起", "下眼睑抬起", "下睑抬起"), {
+        "asset": (("eyelid-motion-lower-subtle-lift", "下睑轻托的局部候选：上睑维持原位、眼睛仍张开；不是眨眼、闭眼或强烈微眯。"),),
+    }),
+)
+
+_CATEGORY_HINTS = {
+    "呼吸": ("physiology", "生理状态"), "换气": ("physiology", "生理状态"),
+    "生理状态": ("physiology", "生理状态"),
+    "笑容": ("smile", "笑容"), "笑意": ("smile", "笑容"),
+    "眼睑": ("eyelids", "眼睑动态"), "下眼睑": ("eyelids", "眼睑动态"),
+    "上眼睑": ("eyelids", "眼睑动态"), "下睑": ("eyelids", "眼睑动态"), "上睑": ("eyelids", "眼睑动态"),
+    "眼神": ("gaze", "视线"), "视线": ("gaze", "视线"),
+    "表情": ("expression", "表情"), "神情": ("expression", "表情"),
+    "动作": ("action", "动作"), "肢体动作": ("action", "动作"),
+}
+
 _ASSET_TARGETS = {
     "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
     "eyelid-motion-natural-open": "eyelids",
@@ -59,9 +98,12 @@ _ASSET_TARGETS = {
     "emotion-shy-caught-off-guard": "expression", "emotion-beat-anticipation-first": "expression",
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
     "phys-breath-held-throat": "physiology", "gaze-camera": "gaze",
+    "bms-action-brake-forward": "action", "phys-breath-even-rest": "physiology",
+    "smile-gently-unfolding": "smile", "smile-fade": "smile",
+    "eyelid-motion-lower-subtle-lift": "eyelids", "natural-gaze-distant-scene": "gaze",
 }
 
-_NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿")
+_NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿", "没有", "没", "未", "尚未")
 _RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "title": 4, "text": 5, "value": 6}
 
 
@@ -73,16 +115,57 @@ def _negative(query: str) -> bool:
     return any(t in query for t in _NEGATION) or bool(re.search(r"\b(?:not|no|without|avoid|don't)\b", query))
 
 
-def intent_hits(query: str, kind: str) -> dict:
-    """Exact aliases or explicit positive phrase components, never negated text."""
+def registered_phrases(query: str, phrases) -> list[str]:
+    """Longest non-overlapping registered phrases, never generated n-grams.
+
+    This is lexical retrieval, not general language understanding. Negated
+    sentences are conservatively left for callers to split into positive clauses.
+    A one-character alias is useful only when it is the whole query.
+    """
     q = normalize(query)
     if not q or _negative(q):
-        return {}
+        return []
+    spans = []
+    for phrase in set(phrases):
+        term = normalize(phrase)
+        if not term or (len(term) < 2 and q != term):
+            continue
+        start = 0
+        while (index := q.find(term, start)) >= 0:
+            spans.append((index, index + len(term), term))
+            start = index + len(term)
+    selected = []
+    for start, end, term in sorted(spans, key=lambda x: (-(x[1] - x[0]), x[0], x[2])):
+        if not any(start < right and end > left for left, right, _ in selected):
+            selected.append((start, end, term))
+    return list(dict.fromkeys(term for _, _, term in sorted(selected)))
+
+
+def category_only(query: str) -> bool:
+    return normalize(query) in _CATEGORY_HINTS
+
+
+def dimension_hints(query: str, dimension: str | None = None) -> list[dict]:
+    """Suggest fields, never asset values, for recognized category words."""
+    hints = {}
+    for term in registered_phrases(query, _CATEGORY_HINTS):
+        axis, label = _CATEGORY_HINTS[term]
+        if dimension is not None and dimension != axis:
+            continue
+        hints.setdefault(axis, dict(dimension=axis, label=label, term=term,
+            reason="识别到维度词，不代表已确定具体状态；请补充状态或按维度查看选项。",
+            next_command=["ds", "assets", "list", "--dimension", axis, "--json"]))
+    return list(hints.values())
+
+
+def intent_hits(query: str, kind: str) -> dict:
+    """Match registered positive phrase components without inferring values."""
+    q = normalize(query)
+    terms = set(registered_phrases(q, (p for phrases, _ in _FAMILIES for p in phrases)))
     result = {}
     for phrases, catalogs in _FAMILIES:
-        term = next((p for p in sorted(phrases, key=len, reverse=True)
-                     if q == p or (len(p) >= 2 and p in q)), None)
-        if not term:
+        term = next((p for p in sorted(phrases, key=len, reverse=True) if p in terms), None)
+        if term is None:
             continue
         for order, (identity, reason) in enumerate(catalogs.get(kind, ())):
             result.setdefault(identity, {"kind": "alias" if q == term else "intent",
@@ -123,6 +206,8 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
             match = dict(kind='id', term=identity, reason='编号完全命中。', candidate_only=False)
         elif q == normalize(name):
             match = dict(kind='exact_name', term=name, reason='完整名称命中。', candidate_only=False)
+        elif category_only(q):
+            continue
         elif identity in intents and (kind != "asset" or (
                 row.get("dimension") == _ASSET_TARGETS.get(identity)
                 and row.get("provenance", {}).get("kind") == "synthetic")):
@@ -189,8 +274,11 @@ def discover_choices(query: str, *, kind: str | None = None,
         if dimension:
             suggestions.append('维度筛选没有自动放宽；可去掉 --dimension 查看其它维度的候选。')
         suggestions.append('查看可选维度：ds assets coverage --json；查看模板：ds template list --json。')
+    hints = dimension_hints(query, axis) if not results else []
+    if hints:
+        suggestions.append('只识别到维度，未替你选择状态；请按 dimension_suggestions 查看或补充具体状态。')
     notes = ['候选仅供选择，未修改场景；整句搜索只匹配登记的关键词，不保证覆盖全部需求。',
              '回头属于头部姿态，视线属于 gaze，情绪属于 expression，屏息属于 physiology；按需分别选择。']
     return dict(query=query, status='matches' if results else 'no_match',
                 candidate_only=True, applied=False, total=len(results), results=results[:limit],
-                notes=notes, suggestions=suggestions)
+                notes=notes, suggestions=suggestions, dimension_suggestions=hints)

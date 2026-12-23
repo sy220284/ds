@@ -1,0 +1,309 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "natural-head-left-back",
+      "name": "向左后方转头未到正侧面",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头部向左后方转过小半圈，下巴保持自然高度，肩部仍保留原来的朝向。",
+      "tags": [
+        "自然表现扩展",
+        "head_pose",
+        "回头",
+        "回眸",
+        "头左转"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    },
+    {
+      "id": "natural-head-right-back",
+      "name": "向右后方转头未到正侧面",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头部向右后方转过小半圈，颈部转折连续，躯干不被迫完全转向后方。",
+      "tags": [
+        "自然表现扩展",
+        "head_pose",
+        "回头",
+        "回眸",
+        "头右转"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    },
+    {
+      "id": "natural-head-eyes-before-turn",
+      "name": "眼先转头将随",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头部刚开始跟随先前的注意方向转动，颈部仅有小幅变化；眼睛最终落点另行指定。",
+      "tags": [
+        "自然表现扩展",
+        "head_pose",
+        "头颈",
+        "起转"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    },
+    {
+      "id": "natural-head-return-front",
+      "name": "头部回到前向途中",
+      "target": "subjects.{subject}.head_pose",
+      "value": "头部从侧向缓缓回到前向，停在尚未完全转正的角度，不把身体一同扭向镜头。",
+      "tags": [
+        "自然表现扩展",
+        "head_pose",
+        "回正",
+        "头颈"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    },
+    {
+      "id": "natural-action-pause-response",
+      "name": "行走停步回应前一刻",
+      "target": "subjects.{subject}.action",
+      "value": "前一脚已经落定，后脚停在原支撑面，步幅收住而尚未重新起步；回应方向由独立视线项决定。",
+      "tags": [
+        "自然表现扩展",
+        "action",
+        "停步",
+        "回应"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "floor": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "rest",
+          "production.blocking.actors.{subject}.support.target": "object:{floor}",
+          "production.blocking.actors.{subject}.support.weight": "both"
+        }
+      }
+    },
+    {
+      "id": "natural-action-stair-stop",
+      "name": "台阶上停步",
+      "target": "subjects.{subject}.action",
+      "value": "在{step_label}上停下，双脚保持在已声明的支撑位置，没有同时跨到下一阶。",
+      "tags": [
+        "自然表现扩展",
+        "action",
+        "停步",
+        "台阶"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "step": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "rest",
+          "production.blocking.actors.{subject}.support.target": "object:{step}",
+          "production.blocking.actors.{subject}.support.weight": "both"
+        }
+      }
+    },
+    {
+      "id": "natural-action-attention-return",
+      "name": "手中动作暂歇后回到任务",
+      "target": "subjects.{subject}.action",
+      "value": "手中的操作停在当前接触点，手腕没有继续移动；注意力回到{prop_label}，具体视线落点另行选择。",
+      "tags": [
+        "自然表现扩展",
+        "action",
+        "操作",
+        "暂歇"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "hold",
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}"
+        }
+      }
+    },
+    {
+      "id": "natural-pose-stair-pause",
+      "name": "梯面站稳留出转身余量",
+      "target": "subjects.{subject}.pose",
+      "value": "双脚落在{step_label}已声明的踏面区域，膝盖松而未锁死；肩胯留出轻转空间，不让脚跟悬出踏面。",
+      "tags": [
+        "自然表现扩展",
+        "pose",
+        "台阶",
+        "站稳"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "step": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{step}",
+          "production.blocking.actors.{subject}.support.weight": "both"
+        }
+      }
+    },
+    {
+      "id": "natural-gaze-distant-scene",
+      "name": "越过近处望向已声明远景",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "description": "视线越过前景，落在{target_label}的远处轮廓，而非镜头或近物。",
+        "target": "object:{target}"
+      },
+      "tags": [
+        "自然表现扩展",
+        "gaze",
+        "远眺",
+        "看远景"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "target": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{target}"
+        ]
+      }
+    },
+    {
+      "id": "natural-gaze-camera-return",
+      "name": "目光刚回到镜头",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "description": "视线刚重新落在成像镜头，眼睛不被迫睁大，嘴角和呼吸保持原设定。",
+        "target": "camera:lens"
+      },
+      "tags": [
+        "自然表现扩展",
+        "gaze",
+        "镜头",
+        "目光回转"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    },
+    {
+      "id": "natural-gaze-held-object",
+      "name": "看向右手持物的接触边缘",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "description": "视线落在右手与{prop_label}相接的边缘，不等同于低头或微笑。",
+        "target": "object:{prop}"
+      },
+      "tags": [
+        "自然表现扩展",
+        "gaze",
+        "持物",
+        "近看"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}",
+          "{subject}.right_hand"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.hands.right": "object:{prop}"
+        }
+      }
+    },
+    {
+      "id": "natural-gaze-near-object",
+      "name": "近处目标的局部细看",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "description": "目光集中于{prop_label}的一处局部，瞳孔方向一致，头部角度另行指定。",
+        "target": "object:{prop}"
+      },
+      "tags": [
+        "自然表现扩展",
+        "gaze",
+        "注视",
+        "细看"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "prop": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{prop}"
+        ]
+      }
+    },
+    {
+      "id": "natural-gaze-offscreen-pause",
+      "name": "目光在画外右侧短暂停留",
+      "target": "subjects.{subject}.gaze",
+      "value": {
+        "description": "视线短暂停在画外右侧的固定方向，头部不必跟到正侧面；不自动添加画外人物。",
+        "target": "offscreen:right"
+      },
+      "tags": [
+        "自然表现扩展",
+        "gaze",
+        "画外",
+        "停留"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      }
+    }
+  ]
+}

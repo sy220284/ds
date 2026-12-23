@@ -1,0 +1,524 @@
+[
+  {
+    "id": "ds-28-ear-structure",
+    "name": "耳廓与耳垂结构",
+    "category": "28",
+    "target": "subjects.{subject}.ear_structure",
+    "params": {
+      "helix": {
+        "type": "enum",
+        "default": "上段圆弧、下段逐渐收窄",
+        "choices": [
+          "上段圆弧、下段逐渐收窄",
+          "上段较平缓，外缘转角圆钝",
+          "外缘纵长，轮廓弧度较浅",
+          "外缘宽圆，上下过渡连续"
+        ],
+        "label": "耳廓外缘"
+      },
+      "lobe": {
+        "type": "enum",
+        "default": "小幅游离的圆耳垂",
+        "choices": [
+          "小幅游离的圆耳垂",
+          "耳垂与颊侧自然相连",
+          "较长且下缘圆钝的耳垂",
+          "短小耳垂，底缘略平"
+        ],
+        "label": "耳垂形态"
+      },
+      "projection": {
+        "type": "enum",
+        "default": "贴近头侧，耳后留浅隙",
+        "choices": [
+          "贴近头侧，耳后留浅隙",
+          "中段略向外展开",
+          "上段微外展，下段贴近头侧",
+          "外展较清楚，耳根连续连接头侧"
+        ],
+        "label": "耳廓侧向展开"
+      }
+    },
+    "template": "耳廓外缘：{helix}；耳垂形态：{lobe}；耳廓侧向展开：{projection}。",
+    "checks": [
+      "只描述静态耳形，左右以人物自身为准；被头发遮挡时不改发型强行露耳。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-natural-asymmetry",
+    "name": "局部自然不对称",
+    "category": "28",
+    "target": "subjects.{subject}.natural_asymmetry",
+    "params": {
+      "brow_height": {
+        "type": "enum",
+        "default": "两眉自然高度接近",
+        "choices": [
+          "两眉自然高度接近",
+          "左眉静态位置略高于右眉",
+          "右眉静态位置略高于左眉",
+          "左右眉头接近，左眉尾位置略高"
+        ],
+        "label": "静态眉位左右差异"
+      },
+      "brow_tail": {
+        "type": "enum",
+        "default": "两侧眉尾长度接近",
+        "choices": [
+          "两侧眉尾长度接近",
+          "左侧眉尾略长",
+          "右侧眉尾略长",
+          "两侧长度接近但右侧末端更疏"
+        ],
+        "label": "静态眉尾长度差异"
+      },
+      "eyelid_fold": {
+        "type": "enum",
+        "default": "两侧睑褶深浅接近",
+        "choices": [
+          "两侧睑褶深浅接近",
+          "左侧睑褶稍深，右侧较浅",
+          "右侧睑褶稍深，左侧较浅",
+          "左右内侧接近，左侧外段褶线更连续"
+        ],
+        "label": "静态睑褶左右差异"
+      },
+      "cheek_volume": {
+        "type": "enum",
+        "default": "两侧面颊体积接近",
+        "choices": [
+          "两侧面颊体积接近",
+          "左侧面颊较右侧微饱满",
+          "右侧面颊较左侧微饱满",
+          "两侧面颊接近，左侧颧下转折略清楚"
+        ],
+        "label": "静态面颊体积差异"
+      },
+      "dimple": {
+        "type": "enum",
+        "default": "不新增酒窝",
+        "choices": [
+          "不新增酒窝",
+          "左颊有固有浅酒窝，仅随表情显现",
+          "右颊有固有浅酒窝，仅随表情显现",
+          "双颊有固有浅酒窝，左侧略深"
+        ],
+        "label": "固有酒窝位置"
+      }
+    },
+    "template": "静态眉位左右差异：{brow_height}；静态眉尾长度差异：{brow_tail}；静态睑褶左右差异：{eyelid_fold}；静态面颊体积差异：{cheek_volume}；固有酒窝位置：{dimple}。",
+    "checks": [
+      "这里只记录放松时仍存在的局部差异；不等于挑眉、歪头、眨眼或临时表情，左右以人物自身为准。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-facial-placement",
+    "name": "五官相对位置",
+    "category": "28",
+    "target": "subjects.{subject}.facial_placement",
+    "params": {
+      "cheek_apex": {
+        "type": "enum",
+        "default": "最宽处接近眼下至鼻底的上半段",
+        "choices": [
+          "最宽处接近眼下至鼻底的上半段",
+          "最宽处接近眼下至鼻底的中段",
+          "最宽处接近鼻翼高度",
+          "颊侧最宽区域较长，过渡平缓"
+        ],
+        "label": "颊侧最宽处位置"
+      },
+      "temple_transition": {
+        "type": "enum",
+        "default": "额侧到颧侧宽度变化平缓",
+        "choices": [
+          "额侧到颧侧宽度变化平缓",
+          "额侧轻收，颧侧外轮廓较清楚",
+          "额侧与颧侧接近同宽",
+          "额侧较宽，沿颧侧逐渐内收"
+        ],
+        "label": "颧侧与额侧衔接"
+      },
+      "brow_eye_gap": {
+        "type": "enum",
+        "default": "眉下缘与上眼眶留中等间隔",
+        "choices": [
+          "眉下缘与上眼眶留中等间隔",
+          "眉下缘较贴近上眼眶",
+          "眉下缘与上眼眶间隔较宽",
+          "内侧间隔较窄，外侧渐宽"
+        ],
+        "label": "静态眉眼间距"
+      },
+      "mouth_nose_width": {
+        "type": "enum",
+        "default": "放松口裂略宽于鼻翼外缘",
+        "choices": [
+          "放松口裂略宽于鼻翼外缘",
+          "放松口裂明显宽于鼻翼外缘",
+          "放松口裂宽度接近鼻翼外缘",
+          "放松口裂仅小幅超出鼻翼外缘"
+        ],
+        "label": "口裂与鼻翼宽度关系"
+      }
+    },
+    "template": "颊侧最宽处位置：{cheek_apex}；颧侧与额侧衔接：{temple_transition}；静态眉眼间距：{brow_eye_gap}；口裂与鼻翼宽度关系：{mouth_nose_width}。",
+    "checks": [
+      "采用放松正视时的相对位置；随头部透视投影变化，不能据此推断族群、年龄或性格。已有眼距和脸宽参数继续独立使用。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-brow-detail",
+    "name": "眉毛局部密度与毛流",
+    "category": "28",
+    "target": "subjects.{subject}.brow_detail",
+    "params": {
+      "head_density": {
+        "type": "enum",
+        "default": "眉头疏朗，单根毛发间有空隙",
+        "choices": [
+          "眉头疏朗，单根毛发间有空隙",
+          "眉头密度中等，边缘自然散开",
+          "眉头较浓，但仍可见分开的毛束",
+          "眉头外缘轻淡，向眉身逐渐变密"
+        ],
+        "label": "眉头密度"
+      },
+      "body_density": {
+        "type": "enum",
+        "default": "眉身密度均匀适中",
+        "choices": [
+          "眉身密度均匀适中",
+          "眉身中央较密、上下缘较疏",
+          "眉身偏疏，皮肤间隙可见",
+          "眉身较浓，毛束方向仍可辨"
+        ],
+        "label": "眉身密度"
+      },
+      "tail_density": {
+        "type": "enum",
+        "default": "眉尾逐渐变疏、自然收细",
+        "choices": [
+          "眉尾逐渐变疏、自然收细",
+          "眉尾密度延续眉身，末端圆缓",
+          "眉尾局部较淡但仍连续",
+          "眉尾分散为数根细毛，不画硬边"
+        ],
+        "label": "眉尾密度"
+      },
+      "flow": {
+        "type": "enum",
+        "default": "眉头偏上生长，眉身斜向外，眉尾顺势外收",
+        "choices": [
+          "眉头偏上生长，眉身斜向外，眉尾顺势外收",
+          "眉头毛流近竖向，眉身以缓弧转向外侧",
+          "眉身主要向外生长，少量交叉毛保留",
+          "上缘毛流略向下、下缘略向上，在眉身中段汇合"
+        ],
+        "label": "眉毛生长方向"
+      }
+    },
+    "template": "眉头密度：{head_density}；眉身密度：{body_density}；眉尾密度：{tail_density}；眉毛生长方向：{flow}。",
+    "checks": [
+      "疏密与毛流不改变已选眉形、眉峰或当前眉部表情；保持真实毛束间隙。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-nose-detail",
+    "name": "鼻小柱与鼻翼基底",
+    "category": "28",
+    "target": "subjects.{subject}.nose_detail",
+    "params": {
+      "columella": {
+        "type": "enum",
+        "default": "鼻小柱下缘轻微可见，弧线圆顺",
+        "choices": [
+          "鼻小柱下缘轻微可见，弧线圆顺",
+          "鼻小柱下缘与鼻翼下缘接近齐平",
+          "鼻小柱较窄，下缘圆钝",
+          "鼻小柱体积稍宽，向上唇过渡平缓"
+        ],
+        "label": "鼻小柱形态"
+      },
+      "alar_base": {
+        "type": "enum",
+        "default": "鼻翼基底与面颊以浅沟自然衔接",
+        "choices": [
+          "鼻翼基底与面颊以浅沟自然衔接",
+          "鼻翼基底外缘圆缓，局部凹线较浅",
+          "鼻翼基底边界清楚但不形成硬线",
+          "鼻翼下缘较厚，连接上唇处连续圆转"
+        ],
+        "label": "鼻翼基底衔接"
+      },
+      "nostril_outline": {
+        "type": "enum",
+        "default": "鼻孔轮廓呈低椭圆，内侧渐窄",
+        "choices": [
+          "鼻孔轮廓呈低椭圆，内侧渐窄",
+          "鼻孔外侧圆缓、内侧稍收",
+          "鼻孔轮廓较细长，左右保留透视差异",
+          "鼻孔下缘呈短弧，不额外扩大可见面积"
+        ],
+        "label": "鼻孔静态轮廓"
+      }
+    },
+    "template": "鼻小柱形态：{columella}；鼻翼基底衔接：{alar_base}；鼻孔静态轮廓：{nostril_outline}。",
+    "checks": [
+      "鼻部细节属于静态结构；鼻翼因呼吸张合由 physiology 管理，不在此叠加。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-lip-detail",
+    "name": "唇珠与唇缘细节",
+    "category": "28",
+    "target": "subjects.{subject}.lip_detail",
+    "params": {
+      "tubercle": {
+        "type": "enum",
+        "default": "上唇中央有浅小圆隆起",
+        "choices": [
+          "上唇中央有浅小圆隆起",
+          "上唇中央体积平缓，不突出唇珠",
+          "上唇中央隆起清楚，向两侧柔和过渡",
+          "中央隆起较宽、轮廓低而圆缓"
+        ],
+        "label": "唇珠体积"
+      },
+      "border_color": {
+        "type": "enum",
+        "default": "唇缘与唇面颜色接近，边界柔和",
+        "choices": [
+          "唇缘与唇面颜色接近，边界柔和",
+          "唇缘比唇面略深，过渡不画描线",
+          "上唇边缘较深，下唇边缘略浅",
+          "外缘略淡，唇面中部颜色稍深"
+        ],
+        "label": "唇缘固有色差"
+      },
+      "lip_lines": {
+        "type": "enum",
+        "default": "细纵纹疏密自然，转角处较浅",
+        "choices": [
+          "细纵纹疏密自然，转角处较浅",
+          "下唇细纵纹略清楚，上唇纹理较细",
+          "唇面细纹较浅但不磨平",
+          "唇中央纹理略密，向嘴角逐渐变细"
+        ],
+        "label": "静态唇纹"
+      }
+    },
+    "template": "唇珠体积：{tubercle}；唇缘固有色差：{border_color}；静态唇纹：{lip_lines}。",
+    "checks": [
+      "唇珠、唇纹和基础色差与瞬时开合、笑容分离；不额外指定口红、湿润或呼吸状态。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-body-proportion",
+    "name": "稳定身体比例",
+    "category": "28",
+    "target": "subjects.{subject}.body_proportion",
+    "params": {
+      "shoulders": {
+        "type": "enum",
+        "default": "肩宽相对头宽适中",
+        "choices": [
+          "肩宽相对头宽适中",
+          "肩宽相对头宽偏窄",
+          "肩宽相对头宽较宽",
+          "肩外缘宽而转角圆缓"
+        ],
+        "label": "肩宽与头宽关系"
+      },
+      "neck": {
+        "type": "enum",
+        "default": "颈长与头部纵长关系适中",
+        "choices": [
+          "颈长与头部纵长关系适中",
+          "颈部相对较短",
+          "颈部相对较长",
+          "颈部长度适中、横向体积较足"
+        ],
+        "label": "颈部与头部比例"
+      },
+      "waist_position": {
+        "type": "enum",
+        "default": "自然腰节在躯干中段略偏下",
+        "choices": [
+          "自然腰节在躯干中段略偏下",
+          "自然腰节在躯干中段",
+          "自然腰节相对偏高",
+          "自然腰节相对偏低"
+        ],
+        "label": "自然腰节位置"
+      },
+      "leg_body": {
+        "type": "enum",
+        "default": "腿长与躯干比例均衡",
+        "choices": [
+          "腿长与躯干比例均衡",
+          "腿部相对较长、躯干相对短",
+          "腿部相对较短、躯干相对长",
+          "腿与躯干均保留较紧凑的比例"
+        ],
+        "label": "腿长与躯干关系"
+      },
+      "forearm_hand": {
+        "type": "enum",
+        "default": "前臂与手掌比例适中",
+        "choices": [
+          "前臂与手掌比例适中",
+          "手掌相对前臂较长",
+          "手掌相对前臂较短",
+          "前臂相对较长，手掌宽度适中"
+        ],
+        "label": "前臂与手掌关系"
+      }
+    },
+    "template": "肩宽与头宽关系：{shoulders}；颈部与头部比例：{neck}；自然腰节位置：{waist_position}；腿长与躯干关系：{leg_body}；前臂与手掌关系：{forearm_hand}。",
+    "checks": [
+      "表示自然姿势下的相对骨架比例，不改当前动作或服装；透视缩短交给镜头。未选项不推断身高、年龄、性别。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-hair-topology",
+    "name": "多发束与编结拓扑",
+    "category": "28",
+    "target": "subjects.{subject}.hair_topology",
+    "params": {
+      "grouping": {
+        "type": "enum",
+        "default": "左右两束分别整理，分界清楚",
+        "choices": [
+          "左右两束分别整理，分界清楚",
+          "后侧单束聚拢，两侧保留原发量",
+          "左右各分两小束，其余头发沿用原状态",
+          "局部鬓侧独立成束，其余头发不重分组"
+        ],
+        "label": "发束分组"
+      },
+      "interlacing": {
+        "type": "enum",
+        "default": "所选发束保持不交编的自然排列",
+        "choices": [
+          "所选发束保持不交编的自然排列",
+          "所选发束以三股规律交编",
+          "所选发束以两股交替绕合",
+          "所选发束以多股细交编形成较窄纹路"
+        ],
+        "label": "束内交编方式"
+      },
+      "segmentation": {
+        "type": "enum",
+        "default": "沿发束保留连续单段，不新增分节",
+        "choices": [
+          "沿发束保留连续单段，不新增分节",
+          "沿发束等间隔分节，每节连接点清楚",
+          "靠近发梢处分为两节，上段保持连续",
+          "分节间距由上至下逐渐缩短"
+        ],
+        "label": "发束分段连接"
+      },
+      "routing": {
+        "type": "enum",
+        "default": "各束顺重力沿各自所在侧垂落",
+        "choices": [
+          "各束顺重力沿各自所在侧垂落",
+          "各束向后收拢但仍保持分组",
+          "一侧发束固定于耳后，另一侧沿用原走向",
+          "各束末端向内回折并固定在自身发根附近"
+        ],
+        "label": "发束走向与固定"
+      }
+    },
+    "template": "发束分组：{grouping}；束内交编方式：{interlacing}；发束分段连接：{segmentation}；发束走向与固定：{routing}。",
+    "checks": [
+      "只定义发束分组与连接，不默认长发或发色；所选编结需要已有发长可实现，左右以人物自身为准。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  },
+  {
+    "id": "ds-28-skin-region",
+    "name": "局部皮肤结构与色差",
+    "category": "28",
+    "target": "subjects.{subject}.skin_region",
+    "params": {
+      "pore_distribution": {
+        "type": "enum",
+        "default": "鼻翼附近毛孔略可辨，面颊外侧更细",
+        "choices": [
+          "鼻翼附近毛孔略可辨，面颊外侧更细",
+          "鼻翼与面颊内侧有自然毛孔差异",
+          "面颊外侧纹理细密、额部纹理较平缓",
+          "额鼻与面颊毛孔差异较小，保留自然间隔"
+        ],
+        "label": "局部毛孔分布"
+      },
+      "vellus": {
+        "type": "enum",
+        "default": "面颊外缘保留少量细绒毛",
+        "choices": [
+          "面颊外缘保留少量细绒毛",
+          "太阳穴至鬓侧可见自然细绒毛",
+          "额侧有轻细绒毛，不连成发际线硬边",
+          "细绒毛不另行强调，保留原有分布"
+        ],
+        "label": "局部细绒毛"
+      },
+      "fine_lines": {
+        "type": "enum",
+        "default": "眼下有浅细纹，放松时仍自然保留",
+        "choices": [
+          "眼下有浅细纹，放松时仍自然保留",
+          "唇周保留细浅纹理，嘴角不过度抹平",
+          "额部有自然浅纹，不叠加抬眉状态",
+          "不额外增加细纹，保留已定皮肤结构"
+        ],
+        "label": "静态细纹分布"
+      },
+      "tone_variation": {
+        "type": "enum",
+        "default": "额部比面颊略深，色差柔和",
+        "choices": [
+          "额部比面颊略深，色差柔和",
+          "嘴周与面颊有轻微天然色差",
+          "颈侧比面部略深，衔接自然",
+          "局部色差较小，但不同区域不完全同色"
+        ],
+        "label": "局部固有肤色色差"
+      },
+      "surface_grain": {
+        "type": "enum",
+        "default": "面颊细密起伏与鼻翼纹理区分",
+        "choices": [
+          "面颊细密起伏与鼻翼纹理区分",
+          "下颌与颈部保留不同走向的细纹",
+          "手背可见细纹，指关节处折纹自然",
+          "耳前与鬓侧纹理细密、没有均匀贴图重复"
+        ],
+        "label": "局部表面纹理"
+      }
+    },
+    "template": "局部毛孔分布：{pore_distribution}；局部细绒毛：{vellus}；静态细纹分布：{fine_lines}；局部固有肤色色差：{tone_variation}；局部表面纹理：{surface_grain}。",
+    "checks": [
+      "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "仅写本次选择的参数；身份锁定与已选静态细节保持有效。"
+    ],
+    "parameter_policy": "explicit"
+  }
+]

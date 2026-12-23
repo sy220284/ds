@@ -20,6 +20,7 @@ python -m ds compile examples/00-portrait-single.json
 运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
 无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。
+整句找候选与状态精确匹配见 [用日常短语找选项](docs/search-retrieval.md)。
 这些是主动选取的教学设定，不会成为其他任务的默认人物、风格或生理状态。
 
 ## 智能体用法

@@ -231,6 +231,7 @@ def _check(scene, parsed):
     focus=focus.get('controls',{}) if isinstance(focus,dict) else {}
     projection=focus.get('projection',{}) if isinstance(focus,dict) else {}
     model=projection.get('model') if isinstance(projection,dict) else None
+    if not isinstance(model,str): model=None  # The projection validator owns malformed values.
     for item,_ in parsed:
         selected=PROJECTIONS.get(item['method'])
         if item['method']==_DEEP and model in {'orthographic','oblique'}:

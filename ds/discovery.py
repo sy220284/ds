@@ -75,10 +75,14 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
                 for row in sorted(rows, key=lambda row: (row["category"], row["id"]))]
     if not key:
         return []
-    from .intent_search import intent_hits
+    from .intent_search import intent_hits, registered_phrases, category_only, _negative
     choice_intents = intent_hits(query, "method")
     aliases, intents = _index()
     alias = aliases.get(key)
+    phrase_aliases = {}
+    for phrase in registered_phrases(query, (term for _, term in aliases.values())):
+        identity, term = aliases[_phrase(phrase)]
+        phrase_aliases.setdefault(identity, term)
     intent = next((intents[k] for k in _intent_keys(key) if k in intents), None)
     candidates = ({identity: (index, reason) for index, (identity, reason) in enumerate(intent[1])}
                   if intent else {})
@@ -89,6 +93,8 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
             rank, kind, term, reason = (0, 0), "id", identity, "编号完全命中。"
         elif key == _phrase(title):
             rank, kind, term, reason = (1, 0), "exact_name", title, "完整名称命中。"
+        elif _negative(raw) or category_only(raw):
+            continue
         elif alias and alias[0] == identity:
             rank, kind, term, reason = (2, 0), "alias", alias[1], "命中此手法的常用别名。"
         elif identity in candidates:
@@ -97,6 +103,9 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
         elif identity in choice_intents:
             entry = choice_intents[identity]
             rank, kind, term, reason = (3, entry["order"]), "intent", entry["term"], entry["reason"]
+        elif identity in phrase_aliases:
+            term = phrase_aliases[identity]
+            rank, kind, reason = (3, 0), "intent", "整句中命中已登记的手法别名；仅提供候选，不代表整句需求已满足。"
         elif raw in _text(f"{identity} {title}"):
             rank, kind, term, reason = (4, 0), "title", query.strip(), "命中名称或编号片段。"
         else:

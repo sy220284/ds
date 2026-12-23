@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .action_stages import actor_stage_text, validate_action_stages
+from .body_contacts import validate_contacts, describe_contacts
 from .relations import gaze_target_key
 from .onboarding import blocking_hint
 
@@ -33,7 +34,7 @@ _MOUTH = {"closed":"闭合","parted":"微张","smile":"呈笑弧","pressed":"轻
 _WEIGHTS = {"left":"左侧承重","right":"右侧承重","both":"两侧共同承重"}
 _HANDS = {"left":"左","right":"右"}
 _GAZE_KEYS = {"target","head_direction","eye_direction","lids","mouth"}
-_ACTOR_KEYS = {"phase","airborne","support","hands","gaze","action_stage"}
+_ACTOR_KEYS = {"phase","airborne","support","hands","gaze","action_stage","contacts"}
 _OFFSCREEN = {"offscreen:left":"画外左侧","offscreen:right":"画外右侧",
               "offscreen:up":"画外上方","offscreen:down":"画外下方"}
 _CAMERA = "camera:lens"
@@ -342,6 +343,8 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
             _validate_support(actor["support"],f"{path}.support",identity,objects,subjects,issues)
         if "hands" in actor:
             _validate_hands(actor["hands"],f"{path}.hands",identity,objects,subjects,issues)
+        if "contacts" in actor:
+            issues.extend(validate_contacts(actor, identity, objects, subjects, f"{path}.contacts"))
         if "gaze" in actor:
             _validate_gaze(actor["gaze"],f"{path}.gaze",identity,objects,subjects,fields,issues)
     if "shared_holds" in policy:
@@ -384,6 +387,7 @@ def describe_blocking(scene: Any) -> list[str]:
         for side,label in _HANDS.items():
             if side in hands:
                 clauses.append(f"{label}手接触{_label(hands[side],objects)}")
+        clauses.extend(describe_contacts(actor, objects))
         gaze = actor.get("gaze",{})
         if "target" in gaze:
             clauses.append(f'视线落在{_label(gaze["target"],objects)}')

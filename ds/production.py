@@ -16,6 +16,7 @@ _REVISION_SECTIONS = frozenset(SECTIONS) - {"cast"}
 def production_schema() -> dict:
     from .onboarding import blocking_example
     from .action_stages import action_stage_schema
+    from .body_contacts import body_contact_schema
     from .look_contract import look_schema
     from .timeline_contract import timeline_schema
     from .delivery_contract import delivery_schema
@@ -42,6 +43,7 @@ def production_schema() -> dict:
             "scope": "optional authored contact contract; no force calculation or scene mutation",
         },
         "action_stages": action_stage_schema(),
+        "body_contacts": body_contact_schema(),
         "capture": {
             "shutter_seconds": "positive finite reference exposure time in seconds",
             "iso": "optional positive integer exposure reference",

@@ -84,6 +84,17 @@ def _make_parser() -> argparse.ArgumentParser:
     discover.add_argument("--dimension", help="按实际写入维度筛选，例如 头部朝向、gaze、expression")
     discover.add_argument("--limit", type=_positive_int, default=12, metavar="N")
 
+    plan = sub("plan", "离线需求计划：只预览候选与缺口，不自动应用素材或模板。")
+    plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
+    plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
+    plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
+    plan.add_argument("--out", help="另存计划 JSON；文件已存在则不覆盖")
+    apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
+    apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")
+    apply_plan.add_argument("--candidate", required=True, help="literal 或计划中列出的 selected")
+    apply_plan.add_argument("--scene", help="已有场景计划须传入当前源文件，拒绝过期计划")
+    apply_plan.add_argument("--out", help="另存 SceneSpec JSON；文件已存在则不覆盖")
+
     search = sub("search", "Search local source references; use method list for runnable rules.")
     search.add_argument("query")
     search.add_argument("--limit", type=_positive_int, default=10, metavar="N")
@@ -136,6 +147,19 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(asset_compose)
     asset_compose.add_argument("--selections", required=True, metavar="JSON",
                                help="含 selections 列表的对象文件（- 读 stdin）")
+
+    wardrobe = sub("wardrobe", "逐件选择服装、鞋袜和配饰；复用色板，原子预览与应用。")
+    wardrobe_actions = wardrobe.add_subparsers(dest="wardrobe_action", required=True)
+    for name in ("list", "schema", "preview", "apply"):
+        action = wardrobe_actions.add_parser(name)
+        _json_flag(action)
+        if name == "list":
+            action.add_argument("--query", default="", help="例如 灯芯绒、耳夹、鞋型")
+            action.add_argument("--kind", choices=("garment", "footwear", "hosiery", "accessory"))
+        if name in {"preview", "apply"}:
+            scene_input(action)
+            action.add_argument("--plan", required=True, metavar="JSON")
+            action.add_argument("--replace", action="append", default=[], metavar="PATH")
 
     draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
     draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
@@ -1044,6 +1068,19 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return example(ns.example) if ns.example else guide()
 
 
+    if command in {"plan", "apply-plan"}:
+        from .intent_planner import plan_intent, apply_plan, write_new_json
+        if command == "plan":
+            if bool(ns.request) == bool(ns.text):
+                raise _CommandError("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
+            result = plan_intent(_read_json(ns.request) if ns.request else ns.text,
+                                 scene=_read_object(ns.scene) if ns.scene else None)
+        else:
+            result = apply_plan(_read_object(ns.plan), ns.candidate,
+                                scene=_read_object(ns.scene) if ns.scene else None)
+        if ns.out:
+            write_new_json(ns.out, result)
+        return result
     if command == "discover":
         from .intent_search import discover_choices
         if not ns.query.strip():
@@ -1051,6 +1088,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit)
     if command == "assets":
         return _asset_command(ns)
+    if command == "wardrobe":
+        from .wardrobe_items import wardrobe_options, wardrobe_schema, plan_wardrobe
+        if ns.wardrobe_action == "list":
+            return wardrobe_options(ns.query, ns.kind)
+        if ns.wardrobe_action == "schema":
+            return wardrobe_schema()
+        scene, request = _read_pair(ns.scene, ns.plan)
+        plan = plan_wardrobe(scene, request, ns.replace)
+        return plan if ns.wardrobe_action == "preview" else plan["scene"]
     if command == "art-plan":
         from .art_plan import build_art_plan
 

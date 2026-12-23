@@ -1,0 +1,105 @@
+"""Optional single-frame body contacts: authored relations, not physics proof."""
+from __future__ import annotations
+import re
+
+PARTS = {f'{side}_{part}': f'{cn}{label}' for side,cn in (('left','左'),('right','右'))
+         for part,label in (('hand','手'),('forearm','前臂'),('elbow','肘'),('knee','膝'),('foot','脚'),('shoulder','肩'))}
+PARTS.update(hips='臀部',back='背部',head='头部')
+MODES = {'touch':'轻触','grip':'握持','bear':'由其承托重量','lean':'倚靠承托','pull':'拉住'}
+GRIPS = {'edge_pinch':'拇指与指腹捏住边缘','precision':'以指尖精细握持',
+         'palm_cradle':'掌心从下方托住','handle_wrap':'手指环握把手','hanging_carry':'手指勾住提携',
+         'forearm_embrace':'前臂环抱','fingertip_press':'指腹平压','interlaced':'双手手指交扣'}
+ROLES = {'stabilize':'负责稳定','operate':'负责操作','carry':'负责承重',
+         'receive':'负责接入','pass':'负责递出'}
+_BODY = re.compile(r'body:([a-z0-9][a-z0-9_-]{0,47}):([a-z_]+)\Z')
+
+
+def body_contact_schema():
+    return {'path':'production.blocking.actors.<id>.contacts',
+            'items':'最多32项，每个 body part 一个主要接触；必填 part/target/mode，可选 grip/role。',
+            'parts':dict(PARTS),'modes':dict(MODES),'grips':dict(GRIPS),'roles':dict(ROLES),
+            'target':'object:<已声明ID> 或 body:<已声明人物ID>:<part>；自我接触可用后者，不可同部位接触自身。',
+            'example':[{'part':'left_hand','target':'object:cup','mode':'grip','grip':'palm_cradle','role':'stabilize'},
+                       {'part':'right_hand','target':'object:cup','mode':'touch','grip':'fingertip_press','role':'operate'}],
+            'scope':'单帧、明确声明、可不填；仅检查引用与声明冲突，不证明力学可行或成图接触正确。'}
+
+
+def _choice(value, choices):
+    return isinstance(value,str) and value in choices
+
+
+def contact_hand_targets(actor):
+    """Bridge new contacts to legacy hand checks without mutating either shape."""
+    hands = actor.get('hands',{})
+    result = dict(hands) if isinstance(hands,dict) else {}
+    rows = actor.get('contacts',[])
+    if isinstance(rows,list):
+        for row in rows:
+            if not isinstance(row,dict):continue
+            for side in ('left','right'):
+                if row.get('part')==side+'_hand' and isinstance(row.get('target'),str):
+                    result.setdefault(side,row['target'])
+    return result
+
+
+def validate_contacts(actor, identity, objects, subjects, path):
+    rows=actor.get('contacts');issues=[]
+    def error(code,where,message):
+        issues.append({'severity':'error','code':code,'path':where,'message':message})
+    if not isinstance(rows,list) or not 0<=len(rows)<=32:
+        error('BODY_CONTACT_INVALID',path,'contacts 须为0–32项数组；空数组明确表示未声明接触。');return issues
+    seen=set();hands=actor.get('hands',{})
+    for i,row in enumerate(rows):
+        loc=f'{path}.{i}'
+        if not isinstance(row,dict) or not {'part','target','mode'}<=row.keys() or row.keys()-{'part','target','mode','grip','role'}:
+            error('BODY_CONTACT_INVALID',loc,'接触项必填 part、target、mode，可选 grip、role。');continue
+        part,target,mode=(row.get(x) for x in ('part','target','mode'))
+        if not _choice(part,PARTS):
+            error('BODY_CONTACT_PART',loc+'.part','选择 schema 中明确的身体部位。');continue
+        if part in seen:error('BODY_CONTACT_CONFLICT',loc+'.part','同一部位只声明一个主要接触，不能分配到两处。')
+        seen.add(part)
+        if not _choice(mode,MODES):
+            error('BODY_CONTACT_MODE',loc+'.mode','mode 使用 touch、grip、bear、lean 或 pull。');continue
+        body=_BODY.fullmatch(target) if isinstance(target,str) else None
+        object_id=target[7:] if isinstance(target,str) and target.startswith('object:') else None
+        if body:
+            if body[1] not in subjects or body[2] not in PARTS:
+                error('BODY_CONTACT_TARGET',loc+'.target','body 引用须为已声明人物及有效部位。')
+            elif body[1]==identity and body[2]==part:
+                error('BODY_CONTACT_SELF',loc+'.target','同一部位不能接触它自身；请声明另一部位。')
+        elif object_id not in objects:
+            error('BODY_CONTACT_TARGET',loc+'.target','目标须为已声明 object:<id> 或 body:<人物>:<部位>。')
+        elif mode in ('bear','lean') and objects[object_id]['kind']!='support':
+            error('BODY_CONTACT_SUPPORT',loc+'.target','承托或倚靠物需明确声明 kind: support。')
+        if (actor.get('airborne') is True or actor.get('phase')=='airborne') and mode in ('bear','lean') and not (body and body[1]==identity):
+            error('BODY_CONTACT_AIRBORNE',loc,'腾空声明与外部承托接触冲突；只保留此瞬间的实际状态。')
+        if 'grip' in row:
+            if not _choice(row['grip'],GRIPS) or not part.endswith(('hand','forearm')):
+                error('BODY_CONTACT_GRIP',loc+'.grip','grip 仅用于手/前臂，并选择已定义的8种握法。')
+        if row.get('grip')=='interlaced' and not (part in ('left_hand','right_hand') and body and body[1]==identity and body[2] in ('left_hand','right_hand') and body[2]!=part):
+            error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','双手交扣须引用自己的另一只手。')
+        if row.get('grip')=='forearm_embrace' and not part.endswith('forearm'):
+            error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','前臂环抱应声明 left_forearm 或 right_forearm。')
+        if 'role' in row and (not _choice(row['role'],ROLES) or not part.endswith(('hand','forearm'))):
+            error('BODY_CONTACT_ROLE',loc+'.role','手/前臂分工选择 stabilize、operate、carry、receive 或 pass。')
+        if mode=='touch' and row.get('role')=='carry':
+            error('BODY_CONTACT_ROLE_MODE',loc+'.role','轻触不承托重量；承担物件重量时请选择握持或托握，不要同时声称轻触。')
+        if part in ('left_hand','right_hand') and isinstance(hands,dict):
+            prior=hands.get(part.split('_')[0])
+            if prior is not None and prior!=target:
+                error('BODY_CONTACT_LEGACY_CONFLICT',loc+'.target','此手的 contacts 与既有 hands 目标不一致。')
+    return issues
+
+
+def describe_contacts(actor, objects):
+    clauses=[]
+    for row in actor.get('contacts',[]):
+        target=row['target'];body=_BODY.fullmatch(target)
+        label=f'主体 {body[1]} 的{PARTS[body[2]]}' if body else ' '.join(objects[target[7:]]['label'].split())
+        mode=row['mode']
+        phrase=(f'{PARTS[row["part"]]}由{label}承托重量' if mode=='bear'
+                else f'{PARTS[row["part"]]}{MODES[mode]}{label}')
+        if 'grip' in row:phrase+='，'+GRIPS[row['grip']]
+        if 'role' in row:phrase+='，'+ROLES[row['role']]
+        clauses.append(phrase)
+    return clauses

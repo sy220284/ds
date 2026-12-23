@@ -1,0 +1,189 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "dynamic-pose-stretch",
+      "name": "站立伸展·单帧",
+      "target": "subjects.{subject}.pose",
+      "value": "双脚仍在{floor_label}上支撑，双臂向上伸展，肘部保留弯曲余量，躯干延长而腰部不强行折弯。",
+      "tags": [
+        "单帧动态姿态",
+        "stretch"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "floor": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.support.target": "object:{floor}",
+          "production.blocking.actors.{subject}.support.weight": "both"
+        }
+      }
+    },
+    {
+      "id": "dynamic-pose-run",
+      "name": "跑步·左脚支撑相",
+      "target": "subjects.{subject}.pose",
+      "value": "左脚落在{floor_label}承担这一瞬间的支撑，右膝向前带起，左右手臂与对侧腿形成交替关系，躯干略向前倾。",
+      "tags": [
+        "单帧动态姿态",
+        "run"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "floor": "support"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "step",
+          "production.blocking.actors.{subject}.support.target": "object:{floor}",
+          "production.blocking.actors.{subject}.support.weight": "left"
+        }
+      }
+    },
+    {
+      "id": "dynamic-pose-jump",
+      "name": "跳跃·双脚离地相",
+      "target": "subjects.{subject}.pose",
+      "value": "停在跳跃的腾空瞬间，双脚离开支撑面，膝盖屈曲且双臂参与配重；没有同时声明落地接触。",
+      "tags": [
+        "单帧动态姿态",
+        "jump"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "airborne",
+          "production.blocking.actors.{subject}.airborne": true
+        }
+      }
+    },
+    {
+      "id": "dynamic-pose-dribble",
+      "name": "运球·手球刚分离",
+      "target": "subjects.{subject}.pose",
+      "value": "{ball_label}与右手刚刚分离，手掌向下延续推球方向，双膝略屈；这一帧不把球同时画成握在掌心。",
+      "tags": [
+        "单帧动态姿态",
+        "dribble"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "ball": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{ball}",
+          "{subject}.right_hand"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "release",
+          "production.blocking.actors.{subject}.hands": {},
+          "production.blocking.actors.{subject}.contacts": []
+        }
+      }
+    },
+    {
+      "id": "dynamic-pose-shoot",
+      "name": "投球·出手后跟随",
+      "target": "subjects.{subject}.pose",
+      "value": "{ball_label}已经离开手部，右臂向上前方延伸、右腕自然下压，左手停在侧方不再扶球；仅描绘出手这一瞬间。",
+      "tags": [
+        "单帧动态姿态",
+        "shoot"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "ball": "prop"
+      },
+      "requirements": {
+        "visible": [
+          "{ball}",
+          "{subject}.right_hand"
+        ],
+        "fields": {
+          "production.blocking.actors.{subject}.phase": "release",
+          "production.blocking.actors.{subject}.hands": {},
+          "production.blocking.actors.{subject}.contacts": []
+        }
+      }
+    },
+    {
+      "id": "dynamic-pose-cycle",
+      "name": "骑行·座面脚踏与车把分工",
+      "target": "subjects.{subject}.pose",
+      "value": "臀部落在{seat_label}，左脚与{left_pedal_label}、右脚与{right_pedal_label}保持各自接触，双手扶在{handle_label}；肩颈放松，不把脚踏与车轮混作支撑点。",
+      "tags": [
+        "单帧动态姿态",
+        "cycle"
+      ],
+      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "seat": "support",
+        "left_pedal": "support",
+        "right_pedal": "support",
+        "handle": "prop"
+      },
+      "requirements": {
+        "fields": {
+          "production.blocking.actors.{subject}.contacts": [
+            {
+              "part": "hips",
+              "target": "object:{seat}",
+              "mode": "bear"
+            },
+            {
+              "part": "left_foot",
+              "target": "object:{left_pedal}",
+              "mode": "bear"
+            },
+            {
+              "part": "right_foot",
+              "target": "object:{right_pedal}",
+              "mode": "bear"
+            },
+            {
+              "part": "left_hand",
+              "target": "object:{handle}",
+              "mode": "grip",
+              "grip": "handle_wrap",
+              "role": "stabilize"
+            },
+            {
+              "part": "right_hand",
+              "target": "object:{handle}",
+              "mode": "grip",
+              "grip": "handle_wrap",
+              "role": "stabilize"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
