@@ -69,6 +69,7 @@ def start_round(
         raise WorkflowError("round_duplicate_lock", "同一个字段只锁定一次。", "lock")
     result = deepcopy(scene)
     result["goal"] = goal
+    result.pop("provenance", None)
     fields = result["fields"]
     for path, record in list(fields.items()):
         if _PHYSIOLOGY.fullmatch(path):

@@ -20,7 +20,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _STATUSES = (*_ACTIVE, "unknown", "not_applicable")
 _PROFILES = ("portrait", "scene", "product")
 _REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
-_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence", "production")
+_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence", "production", "provenance", "detail_level")
 _REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other",
               "body", "hair", "expression", "scene", "camera", "edit_base")
 _ENTRY_KEYS = ("value", "status", "source", "locked")
@@ -92,6 +92,7 @@ _BASE_REQUIRED = {
     "camera.lens_mm": True,
     "camera.angle": True,
 }
+_CORE_REQUIRED = {key: False for key in ("scene", "composition", "framing", "aspect_ratio", "style")}
 _COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
 _VISUAL_SCENE_PATHS = (
     "goal", "scene", "product", "composition", "depth", "occlusion", "framing", *SCENE_PRECISION_AXES,
@@ -184,6 +185,8 @@ def scene_schema() -> dict[str, Any]:
             "validates_reference_subjects": True,
         },
         "profiles": list(_PROFILES),
+        "detail_levels": {"core": "Only composition-critical inputs; authored optional values are preserved and validated", "professional": "Original full explicit coverage (default)"},
+        "provenance": {"original_goal": "Original request retained on revision; never rendered", "goal_review": "Exact prior palette fragments awaiting explicit goal correction"},
         # Only `draft` uses this placeholder policy when no subjects are supplied.
         # A supplied SceneSpec is never rewritten by validation or compilation.
         "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},
@@ -202,6 +205,8 @@ def scene_schema() -> dict[str, Any]:
             "scene": global_scene_controls_schema(),
         },
         "required": {
+            "core": sorted(_CORE_REQUIRED),
+            "conditional_camera": "Confirmed nonphotographic media do not require lens or camera angle; supplied camera values remain validated",
             "all_profiles": {
                 "with_value": sorted(path for path, na in _BASE_REQUIRED.items() if not na),
                 "or_not_applicable": sorted(path for path, na in _BASE_REQUIRED.items() if na),
@@ -489,10 +494,18 @@ def _check_relations(fields: dict, subject_ids: set[str], issues: list[dict[str,
                 ))
 
 
-def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) -> dict[str, bool]:
-    required = dict(_BASE_REQUIRED)
+def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, detail_level: str = "professional") -> dict[str, bool]:
+    from .scene_context import nonphotographic_medium
+    core = detail_level == "core"
+    required = dict(_CORE_REQUIRED if core else _BASE_REQUIRED)
+    if nonphotographic_medium(fields):
+        required.pop("camera.lens_mm", None)
+        required.pop("camera.angle", None)
     if profile == "product":
-        required.update(material=False, texture=False)
+        if core:
+            required["product"] = False
+        else:
+            required.update(material=False, texture=False)
     if profile == "portrait" and not (members or aliased):
         required["subjects"] = False
     prefixes = [f"subjects.{key}." for key in sorted(members)]
@@ -504,6 +517,8 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool) 
     for prefix in prefixes:
         actor = "main" if prefix == "character." else prefix.split(".")[1]
         for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
+            if core and attr != "appearance":
+                continue
             if attr == "gaze" and prefix + attr not in fields and actor in layout_gaze:
                 continue
             if attr == "expression" and prefix + attr not in fields and any(
@@ -553,6 +568,11 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
         goal = scene.get("goal")
         if not _is_text(goal) or not goal.strip():
             issues.append(_issue("INVALID_GOAL", "goal", "需要非空 UTF-8 画面目标。"))
+        from .scene_context import provenance_issues
+        issues.extend(provenance_issues(scene))
+        detail_level = scene.get("detail_level", "professional")
+        if detail_level not in ("core", "professional"):
+            issues.append(_issue("INVALID_DETAIL_LEVEL", "detail_level", "detail_level 须为 core 或 professional。"))
         profile = scene.get("profile")
         profile_valid = type(profile) is str and profile in _PROFILES
         if not profile_valid:
@@ -583,7 +603,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             if aliases and subject_ids:
                 issues.append(_issue("AMBIGUOUS_SUBJECT", "character", "单主体别名不得与 subjects.<id> 字段混用。"))
             shape_ok = not issues
-            requirements = _requirements(profile, fields, subject_ids, aliases) if profile_valid else {}
+            requirements = _requirements(profile, fields, subject_ids, aliases, detail_level) if profile_valid else {}
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
             if any(_active(fields.get(key)) for key in _TYPED_CAMERA_PATHS):
@@ -685,6 +705,10 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
         if shape_ok
         else None
     )
+    if normalized_scene is not None:
+        for key in ("provenance", "detail_level"):
+            if key in scene:
+                normalized_scene[key] = _clone_json(scene[key])
     if normalized_scene is not None and refs is not None:
         normalized_scene["refs"] = refs
     if normalized_scene is not None and "coherence" in scene:

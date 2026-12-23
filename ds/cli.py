@@ -88,7 +88,8 @@ def _make_parser() -> argparse.ArgumentParser:
     plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
     plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
-    plan.add_argument("--out", help="另存计划 JSON；文件已存在则不覆盖")
+    plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
+    plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
     apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
     apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")
     apply_plan.add_argument("--candidate", required=True, help="literal 或计划中列出的 selected")
@@ -1069,7 +1070,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
 
     if command in {"plan", "apply-plan"}:
-        from .intent_planner import plan_intent, apply_plan, write_new_json
+        from .intent_planner import plan_intent, apply_plan, write_new_json, summarize_plan
         if command == "plan":
             if bool(ns.request) == bool(ns.text):
                 raise _CommandError("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
@@ -1080,6 +1081,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                                 scene=_read_object(ns.scene) if ns.scene else None)
         if ns.out:
             write_new_json(ns.out, result)
+        if command == "plan" and ns.out and not ns.verbose:
+            return summarize_plan(result, saved_path=ns.out)
         return result
     if command == "discover":
         from .intent_search import discover_choices

@@ -202,6 +202,9 @@ def revise_scene(
 
     modified = {}
     for path, value in changes.items():
+        if path == "goal":
+            _check_goal(value)
+            continue
         record = _find_field(fields, path)
         if record["status"] == "not_applicable":
             raise WorkflowError("not_applicable", "不适用字段不能直接填写", path)
@@ -215,7 +218,10 @@ def revise_scene(
 
     result = deepcopy(dict(scene))
     for path, value in changes.items():
-        _assign(result["fields"][path], value, changed=modified[path])
+        if path != "goal":
+            _assign(result["fields"][path], value, changed=modified[path])
+    from .scene_context import revise_goal_context
+    revise_goal_context(dict(scene), result, dict(changes))
     return result
 
 

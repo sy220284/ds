@@ -24,7 +24,7 @@ MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
-_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|人物)'
+_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|不)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步)')
 _NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无|避免|排除|禁止|别|勿)')
@@ -33,9 +33,10 @@ _LABELS = {
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
     '纹理':'texture', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
     '服装':'clothing', '发型':'hair', '外貌':'appearance', '姿势':'pose', '动作':'action',
-    '神情':'expression', '表情':'expression', '眼神':'gaze_expression', '生理':'physiology',
+    '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
+    '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth',
 }
-_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','physiology'}
+_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology'}
 
 
 class PlanError(ValueError):
@@ -84,17 +85,40 @@ def _normalize_request(request: Any) -> dict:
 
 
 def _clauses(text: str) -> list[str]:
-    # Quoted material is an in-scene string, not an instruction or a count.
-    text = re.sub(r'“[^”]*”|「[^」]*」|\"[^\"]*\"|《[^》]*》', '〈画内文字〉',text)
-    return [p.strip() for p in re.split(r'[，,；;。!?！？\n]',text) if p.strip()]
+    # Quotes describe in-scene strings. A labelled value owns its commas until
+    # the next label or sentence/semicolon boundary; never truncate a list.
+    text = re.sub(r'“[^”]*”|「[^」]*」|\"[^\"]*\"|《[^》]*》', '〈画内文字〉', text)
+    labels = '|'.join(map(re.escape, _LABELS))
+    chunks = re.split(r'[；;。!?！？\n]|[，,]\s*(?=(?:' + labels + r')[:：])', text)
+    result=[]
+    for chunk in chunks:
+        chunk=chunk.strip()
+        if not chunk: continue
+        if re.match(r'^(?:' + labels + r')[:：]', chunk):
+            result.append(chunk)
+        else:
+            result.extend(p.strip() for p in re.split(r'[，,]',chunk) if p.strip())
+    return result
+
+
+def _label(clause: str) -> tuple[str, str] | None:
+    match = re.fullmatch(r'([^:：]+)[:：]\s*(.+)', clause)
+    return (_LABELS[match[1]], match[2].strip()) if match and match[1] in _LABELS else None
+
+
+def _product_context(text: str) -> bool:
+    return bool(re.search(r'(?:产品|商品)[:：]|(?:拍|拍摄)一(?:部|个|只|台)(?:手机|相机|陶瓷杯|杯子|香水)|产品摄影|商品摄影|商业静物摄影|(?:一只|一个|一台|一部)[^，,。；;]{0,10}(?:杯|瓶|相机|手机|手表|台灯)', text))
 
 
 def _count(clauses: list[str]) -> int | None:
     counts = set()
     for clause in clauses:
+        label = _label(clause)
+        if label and label[0] not in _SUBJECT_LABELS:
+            continue
         if _EMBEDDED.search(clause):
             continue
-        if re.search(r'^(?:不要人物|无人|不出现人物|没有人物|空镜)', clause):
+        if re.search(r'^(?:不要人物|无人(?!机|车|船|驾驶)|不出现人物|没有人物|空镜)', clause):
             counts.add(0); continue
         if _NEGATED.match(clause):
             continue
@@ -114,24 +138,52 @@ def _count(clauses: list[str]) -> int | None:
 def _parse_text(text: str, owners: list[str]) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clauses = _clauses(text)
-    def put(path, value, phrase):
+    labelled = {_label(c)[0] for c in clauses if _label(c)}
+    identity_fragments=[]
+    def put(path, value, phrase, *, append=False):
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
-            conflicts.append({'code':'request_conflict','path':path,'message':'同一请求给出不同值，请选定一个。',
-                              'values':[fields[path]['value'],value]})
-            return
+            if append and isinstance(value,str) and isinstance(fields[path]['value'],str):
+                if value not in fields[path]['value'].split('；'):
+                    row['value']=fields[path]['value']+'；'+value
+            else:
+                conflicts.append({'code':'request_conflict','path':path,'message':'同一请求给出不同值，请选定一个。',
+                                  'values':[fields[path]['value'],value]})
+                return
         fields[path] = row
         evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0] if path.startswith(('subjects.','character.')) else 'frame'})
-    def person(axis, value, phrase):
+    def person(axis, value, phrase, *, append=False):
         if len(owners)==1:
-            put(_subject_path(owners[0],axis),value,phrase)
+            put(_subject_path(owners[0],axis),value,phrase,append=append)
             return True
         return False
-    for clause in clauses:
-        if _NEGATED.match(clause):
+    for original in clauses:
+        clause=original
+        label=_label(clause)
+        if label:
+            path,value=label
+            if path == 'camera.lens_mm':
+                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?',value,re.I)):
+                    unresolved.append({'text':clause,'reason':'焦距填写数字毫米，例如 焦距：50mm。'}); continue
+                value=float(lens[1])
+            if path == 'aspect_ratio':
+                value=re.sub(r'\s','',value).replace('：',':').replace('/',':')
+            known=person(path,value,clause) if path in _SUBJECT_LABELS else True
+            if path not in _SUBJECT_LABELS: put(path,value,clause)
+            if not known:
+                unresolved.append({'text':clause,'reason':'人物字段需明确唯一主体，或使用 subjects.<id>.* 精确字段。'})
+            else: positive.append(clause)
+            continue
+        if re.match(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)',clause):
+            # "无人山谷里的一条溪流" has one negative constraint and a
+            # positive environment. Do not send the whole scene to negative.
+            negative.append('不出现人物')
+            clause=re.sub(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)(?:的)?','',clause).strip()
+            if not clause: continue
+        elif _NEGATED.match(clause):
             negative.append(clause); continue
         if _EMBEDDED.search(clause):
-            unresolved.append({'text':clause,'reason':'画内照片/屏幕/画作的人物不是实体主体；以 scene/product 明确描述。'})
+            put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         inline_negatives = _SIGNAL_NEGATION.findall(clause)
         negative.extend(inline_negatives)
@@ -139,43 +191,85 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if not clause: continue
         positive.append(clause)
         known = False
-        if (label := re.fullmatch(r'([^:：]+)[:：]\s*(.+)',clause)) and label[1] in _LABELS:
-            path,value = _LABELS[label[1]],label[2].strip()
-            if path in _SUBJECT_LABELS:
-                known = person(path,value,clause)
-            else:
-                put(path,value,clause); known=True
-            if known: continue
-        if m := re.search(r'(?:画幅|宽高比|输出比例)\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)',clause):
-            put('aspect_ratio', re.sub(r'\s','',m[1]).replace('：',':').replace('/',':'),clause); known=True
-        elif re.fullmatch(r'\d+:\d+',clause):
-            put('aspect_ratio',clause,clause); known=True
-        if m := re.fullmatch(r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?镜头',clause,re.I):
+        if m := re.fullmatch(r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)',clause):
+            put('aspect_ratio',re.sub(r'\s','',m[1]).replace('：',':').replace('/',':'),clause); known=True
+        if m := re.fullmatch(r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?',clause,re.I):
             put('camera.lens_mm',float(m[1]),clause); known=True
+            if m[2]: put('camera.angle',m[2],clause)
         if re.fullmatch(r'(?:机位)?(?:平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)',clause):
             put('camera.angle',clause,clause); known=True
         if re.fullmatch(r'(?:单人|双人|人物|拍摄)?(?:全身|半身|近景|远景|面部特写|全景)',clause):
             put('framing',clause,clause); known=True
-        if re.fullmatch(r'(?:真实摄影|自然摄影|水彩插画|平面插画|3D渲染|油画)',clause):
+        if re.fullmatch(r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)',clause):
             put('style',clause,clause); known=True
+        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光)',clause):
+            put('light',clause,clause,append=True); known=True
+            if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
+                put('time_of_day',m[0],clause)
+        if re.search(r'薄雾|浓雾|雾气|细雨|大雨|下雪|晴天|阴天',clause):
+            put('atmosphere',clause,clause,append=True); known=True
+            if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
+                put('time_of_day',m[0],clause)
+        if re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
+            put('composition',clause,clause,append=True); known=True
+        if re.match(r'^(?:前景|中景|后景|背景|远景)(?:为|是|有|少量|一|些|：|:)',clause):
+            put('depth',clause,clause,append=True); known=True
+        # Only explicit color-bearing clauses with a joining relation become
+        # palette: an isolated object color is not an invented global palette.
+        color=r'(?:蓝灰|暖棕|青绿|浅蓝|冷白|雾蓝|米白|深蓝|奶油白|蓝色|绿色|红色|白色|黑色)'
+        if re.search(color,clause) and re.search(r'和|与|搭配|为主|为辅',clause):
+            put('palette',clause,clause,append=True); known=True
         if len(owners)==1:
-            if m := re.search(_PERSON,clause):
-                # Identity only; never put transient action/physiology in it.
-                person('appearance',m[0],m[0]); known=True
+            if m := re.search(r'(?:一(?:位|个))?(?:\d{1,3}岁的?)?(?:银发|白发|黑发|金发)?'+_PERSON,clause):
+                if m[0] != '人物':
+                    identity=re.sub(r'银发|白发|黑发|金发','',m[0])
+                    if identity not in identity_fragments: identity_fragments.append(identity)
+                    known=True
+            if m:=re.search(r'银发|白发|黑色长发|黑发|金色长发|金发',clause):
+                if 'hair' not in labelled: person('hair',m[0],clause)
+                known=True
             if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+)',clause):
-                person('clothing',m[1],m[0]); known=True
-            if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|$)',clause):
-                person('pose',m[0],m[0]); known=True
+                if 'clothing' not in labelled: person('clothing',m[1],m[0])
+                known=True
+            if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|$)',clause):
+                if 'pose' not in labelled: person('pose',m[0],m[0],append=True)
+                known=True
+            if m:=re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause):
+                if 'action' not in labelled: person('action',m[0],m[0],append=True)
+                known=True
             if any(t in clause for t in ('回眸','回头','回望','转头')):
                 person('head_pose','回头；具体转向未指定',clause); known=True
-            if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause):
+            if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause) or clause.endswith(('看镜头','看向镜头')):
                 person('gaze',{'target':'camera:lens'},clause); known=True
+            elif m:=re.search(r'(?:看着|看向|注视)(.+)',clause):
+                if 'gaze' not in labelled: person('gaze',m[0],m[0])
+                known=True
+            if m:=re.search(r'微笑|大笑|浅笑|平静|惊喜|好奇|专注',clause):
+                if 'expression' not in labelled: person('expression',m[0],m[0],append=True)
+                known=True
             if re.fullmatch(r'(?:人物)?(?:屏息|屏住呼吸|呼吸平缓)',clause):
                 person('physiology',clause,clause); known=True
+        # Environment recognition copies the user's text, not catalogue props,
+        # and never creates blocking IDs or support/contact relationships.
+        if re.search(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室',clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+            if 'scene' not in labelled: put('scene',clause,original,append=True)
+            known=True
+        if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
+            put('product',clause,clause); known=True
+        if re.fullmatch(r'.{1,12}背景',clause):
+            put('scene',clause,clause,append=True); known=True
         if not known:
-            unresolved.append({'text':clause,'reason':'未转换成字段；请使用带标签短句或精确 fields 简报。'})
+            unresolved.append({'text':clause,'reason':'未转换成字段；可用 场景：…；构图：… 等标签补充，未知内容不会自动选择素材。'})
+    if identity_fragments and len(owners)==1:
+        path=_subject_path(owners[0],'appearance')
+        existing=fields.get(path,{}).get('value')
+        identity='；'.join(identity_fragments)
+        if existing:
+            if not all(x in existing for x in identity_fragments):
+                fields[path]['value']=identity+'；'+existing
+        else: person('appearance',identity,identity)
     if negative:
-        put('negative','；'.join(negative),'；'.join(negative))
+        put('negative','；'.join(dict.fromkeys(negative)),'；'.join(negative))
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
 
 
@@ -260,7 +354,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。'})
         fatal=True
     profile=request.get('profile') or (base['profile'] if base is not None else (
-        'portrait' if owners else 'product' if re.search(r'(?:拍|拍摄)一(?:部|个)手机|产品|商品',text) else 'scene'))
+        'portrait' if owners else 'product' if _product_context(text) else 'scene'))
     if base is not None and profile!=base['profile']:
         conflicts.append({'code':'profile_conflict','path':'profile','message':'不自动切换已有场景类型。'}); fatal=True
     parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
@@ -329,7 +423,9 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         except ValueError as exc:
             conflicts.append({'code':getattr(exc,'code','plan_asset_conflict'),'path':getattr(exc,'path','selections'),'message':str(exc)})
     questions=[]
-    if natural and inferred is None and base is None and ids is None:
+    if natural and inferred is None and base is None and ids is None and profile == 'scene' and 'scene' not in parsed['fields']:
+        questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
+    if natural and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
         questions.append({'path':'subjects','message':'未明确实体人物；当前未创建人物。请显式给出 subjects 或无人物场景。'})
     questions.extend({'path':'request','message':item['reason'],'text':item['text']} for item in parsed['unresolved'])
     for c in candidates:
@@ -342,7 +438,32 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             'next_commands':['ds apply-plan PLAN --candidate literal --out scene.json',
-                             'ds validate scene.json --strict --json','ds compile scene.json']}
+                             'ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact']}
+
+
+def summarize_plan(plan: dict, *, saved_path: str) -> dict:
+    """Small terminal receipt; the saved plan retains the complete apply input.
+
+    Never silently omit an authored constraint or a conflict. Large data such
+    as repeated scene/patch/validation payloads stay in the saved JSON.
+    """
+    candidates=[]
+    for candidate in plan['candidates']:
+        changes=[{'path':p['path'],'value':deepcopy(p['after'].get('value'))}
+                 for p in candidate['patch'] if p['after'].get('status') in _ACTIVE]
+        candidates.append({'id':candidate['id'],'ready':candidate['ready'],
+                           'recognized':changes, 'next':deepcopy(candidate['next'])})
+    return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
+            'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
+            'conflicts':deepcopy(plan['conflicts']),'questions':deepcopy(plan['questions']),
+            'choices':[{'id':c['id'],'kind':c['kind'],'target':c['target']}
+                       for c in plan['choices'][:5]],
+            'choice_count':len(plan['choices']),
+            'details':'完整来源、差异及候选保存在 saved_plan；--verbose 输出完整计划。',
+            'next_commands':[
+                f'ds apply-plan "{saved_path}" --candidate literal --out scene.json',
+                'ds compile scene.json --prompt-style compact'],
+            'note':'ready 只表示提示词规则通过，不是成图验收；专业细节按需补充。'}
 
 
 def apply_plan(plan: Any, candidate_id: str, *, scene: dict | None = None) -> dict:
