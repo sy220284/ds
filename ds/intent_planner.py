@@ -42,6 +42,10 @@ _LABELS = {
     '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth',
 }
 _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology'}
+# 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
+_HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:伞|箱|包|袋|杯|书|镜|扇|杖|灯|花束|提灯)')
+# 标签语法（“场景：…”）的表单原文不进 goal；纯自然叙述句的 goal 保持用户原文。
+_LABEL_SYNTAX = re.compile(r'(?:' + '|'.join(_LABELS) + r')[：:]')
 
 
 class PlanError(ValueError):
@@ -193,6 +197,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                     conflicts.append({'code':'request_conflict','path':'framing',
                                       'message':'单幅景别同时要求全身与局部近取，请明确一个。','values':[value]})
                     continue
+            if path=='clothing' and _HELD_OBJECT.match(str(value)):
+                # 道具不进服装字段：指路 wardrobe accessory 或场景物件声明。
+                unresolved.append({'text':clause,'reason':'伞、箱、包等手持物件不是服装；请用 ds wardrobe 配饰或场景物件声明，避免画成穿在身上。'})
+                continue
             known=person(path,value,clause) if path in _SUBJECT_LABELS else True
             if path not in _SUBJECT_LABELS: put(path,value,clause)
             if not known:
@@ -334,6 +342,31 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
 
 
+def _goal_text(text: str, parsed: dict, requested: dict, owners: list) -> str:
+    """视觉焦点不带已解析的标签语法：只保留未转换文本与人物身份。
+
+    标签句的字段已各就各位，原文再进 goal 会在提示词里重复并混入
+    “场景：…画幅9:16。”表单符号；这里重组为纯意图句。
+    """
+    parts: list[str] = []
+    if owners:
+        appearance = requested.get(_subject_path(owners[0],'appearance'),{}).get('value')
+        if appearance:
+            parts.append(str(appearance).split('；')[0])
+    seen: set[str] = set()
+    for item in parsed.get('unresolved',[]):
+        clause = re.sub(r'^[^，,；;。]{1,6}[：:]','',item['text']).strip()
+        if clause and clause not in seen:
+            seen.add(clause); parts.append(clause)
+    if parts:
+        return '；'.join(parts)
+    # 无人物且全部解析的纯标签句：剥掉标签前缀与画幅参数再兜底。
+    stripped = re.sub(r'[^，,；;。]{1,6}[：:]','',text)
+    stripped = re.sub(r'画幅\s*\d+[:：/]\d+','',stripped)
+    stripped = re.sub(r'[，,；;。、、\s]+',' ',stripped).strip(' ;；')
+    return stripped or text
+
+
 def _protected(scene: dict, path: str) -> str | None:
     fields = scene['fields']; old=fields.get(path,{})
     if old.get('locked') or appearance_lock_owner(scene,path): return 'locked_field'
@@ -442,7 +475,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
     if base is None:
-        brief={'goal':text,'profile':profile,'detail_level':detail_level,'subjects':owners,'fields':requested}
+        brief={'goal':_goal_text(text,parsed,requested,owners) if natural and _LABEL_SYNTAX.search(text) else text,
+               'profile':profile,'detail_level':detail_level,'subjects':owners,'fields':requested}
         for key in ('production','refs','coherence'):
             if key in request: brief[key]=deepcopy(request[key])
         try:
@@ -499,9 +533,14 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
     if natural and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
         questions.append({'path':'subjects','message':'未明确实体人物；当前未创建人物。请显式给出 subjects 或无人物场景。'})
-    questions.extend({'path':'request','message':f"待明确「{item['text']}」：{item['reason']}",
-                      'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}}
-                     for item in parsed['unresolved'])
+    # 同一子句只问一次：去重后再进待答列表。
+    _asked: set[tuple] = set()
+    for item in parsed['unresolved']:
+        key=(item['reason'],item['text'])
+        if key in _asked: continue
+        _asked.add(key)
+        questions.append({'path':'request','message':f"待明确「{item['text']}」：{item['reason']}",
+                          'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}})
     for c in candidates:
         c['ready'] = c['ready'] and not questions and not conflicts
     return {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,

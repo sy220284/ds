@@ -105,14 +105,17 @@ class PrecisionWardrobeTests(unittest.TestCase):
                 self.assertEqual(scene,saved)
                 self.assertNotEqual(apply_assets(scene,[{"id":identity,"subject":"b"}],catalog),scene)
             scene=base()
-            scene["fields"]["subjects.a.garment_pattern"]=field("保留已经选定的纹样分布")
+            scene["fields"]["subjects.a.clothing_detail"]=field("保留已经选定的领口结构")
             if protect == "locked":
-                scene["fields"]["subjects.a.garment_pattern"]["locked"]=True
+                scene["fields"]["subjects.a.clothing_detail"]["locked"]=True
             else:
-                scene["coherence"]={"fixed":{"subjects.a.garment_pattern":"保留已经选定的纹样分布"}}
+                scene["coherence"]={"fixed":{"subjects.a.clothing_detail":"保留已经选定的领口结构"}}
+            saved = deepcopy(scene)
             with self.assertRaises(AssetError) as error:
-                apply_assets(scene,[{"id":"clothing-linen-open-collar","subject":"a"}],catalog)
-            self.assertEqual(error.exception.code,"asset_locked_field")
+                apply_assets(scene,[{"id":"pw-detail-square-neck","subject":"a"}],catalog)
+            # 子轴 locked 直接拒；coherence.fixed 子轴由输出校验兜底，两路都不得改场景。
+            self.assertIn(error.exception.code,("asset_locked_field","asset_invalid_output"))
+            self.assertEqual(scene,saved)
             self.assertNotEqual(apply_assets(scene,[{"id":"pw-ornament-silver-pin","subject":"a"}],catalog),scene)
 
     def test_same_axis_conflict_and_long_hem_visibility_are_atomic(self):
