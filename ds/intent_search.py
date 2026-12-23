@@ -16,15 +16,17 @@ import unicodedata
 _FAMILIES = (
     (("回头", "回眸", "回望", "转头"), {
         "asset": (
-            ("bms-head-left-part-turn", "回头的头颈姿态候选：此项只向人物自身左侧转头；视线目标与情绪须另选。"),
-            ("action-step-stop-turn", "回望时的身体动作候选：步幅将停、肩线回转；不指定头朝向或视线。"),
+            ("natural-head-left-back", "左转备选：朝人物自身左后方回头；与右转二选一，视线目标与情绪须另选。"),
+            ("natural-head-right-back", "右转备选：朝人物自身右后方回头；与左转二选一，视线目标与情绪须另选。"),
+            ("bms-head-left-part-turn", "较小左转角度的备选：只向人物自身左侧转头；视线目标与情绪须另选。"),
         ),
         "method": (("atl-17-593af56a534d", "回眸的眼先头后瞬间候选：可调头部与视轴角度，还须明确视线落点。"),),
     }),
     (("睁", "睁眼", "睁开眼睛", "眼睛睁开"), {
         "asset": (
             ("eyelid-motion-natural-open", "中性睁眼的动态眼睑候选，只控制开合，不改眼型、视线或情绪。"),
-            ("lids-one-side-more-open", "眼睑开合候选：仅一侧上睑稍高，不替你设置视线或情绪。"),
+            ("eyelid-motion-uneven-open", "独立眼睑开合候选：人物自身左上睑略高于右侧；只适用于这个方向，不设置视线或情绪。"),
+            ("lids-one-side-more-open", "旧版 expression 文本选项：一侧上睑稍高但未定左右；保留原写入字段，不自动迁移为独立眼睑。"),
             ("emotion-pleasant-surprise", "双眼睁开的惊喜候选；含惊喜与微张嘴，不是中性睁眼的等价替代。"),
             ("emotion-shy-caught-off-guard", "短暂睁眼的害羞候选；只在需要被注意到的反应时选择。"),
         ),
@@ -98,7 +100,8 @@ _CATEGORY_HINTS = {
 
 _ASSET_TARGETS = {
     "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
-    "eyelid-motion-natural-open": "eyelids",
+    "natural-head-left-back": "head_pose", "natural-head-right-back": "head_pose",
+    "eyelid-motion-natural-open": "eyelids", "eyelid-motion-uneven-open": "eyelids",
     "lids-one-side-more-open": "expression", "emotion-pleasant-surprise": "expression",
     "emotion-shy-caught-off-guard": "expression", "emotion-beat-anticipation-first": "expression",
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
@@ -122,6 +125,46 @@ _OBJECT_HINTS = {
 }
 _GENERIC_TEMPLATE_WORDS = frozenset(('全身', '半身', '单人', '人物', '近景', '远景', '前景', '构图'))
 
+# Only directions adjacent to a head-turn verb qualify a head-pose candidate.
+# Scene placement and gaze targets are deliberately not head orientation.
+_HEAD_DIRECTIONS = {
+    "natural-head-left-back": "left", "natural-head-right-back": "right",
+    "bms-head-left-part-turn": "left",
+}
+_TURN_VERB = r"(?:回头(?!客|率)|回眸|回望|转头)"
+# Detect the qualifier first, then validate its grammar. An unknown modifier
+# must not make an explicit direction disappear and re-enable its opposite.
+_TURN_QUALIFIER = re.compile(
+    r"(?:向|往|朝)(?P<frame>(?:人物|她|他)?自身|人物|她|他|画面|屏幕|镜头|相机|观众)?"
+    r"(?:的)?(?P<side>[左右])(?P<tail>[^，,；;。.!！？?\n向往朝]*?)" + _TURN_VERB)
+_KNOWN_TURN_TAIL = re.compile(
+    r"(?:后方|后侧|侧|边|方|后)?(?:轻轻地?|微微地?|稍微|慢慢地?|缓缓地?|迅速地?|快速地?)?")
+_OTHER_DIRECTION_OWNER = re.compile(r"(?:看|望|注视|面|身体|躯干)$")
+_SCREEN_FRAMES = frozenset(('画面', '屏幕', '镜头', '相机', '观众'))
+_NON_ACTION_COMPOUND = re.compile(r"回头(?:客|率)")
+_LEGACY_EXPRESSION_NOTE = (
+    "旧版 expression 文本选项，原 ID、取值与写入字段保持不变。新任务可查看独立眼睑素材 "
+    "eyelid-motion-uneven-open；它明确为人物自身左上睑略高，不能与本项无方向描述视为等价替换。"
+)
+
+
+def _head_turn_direction(query: str) -> str | None:
+    """Bounded lexical qualifiers, not general subject/coordinate inference."""
+    q = normalize(query)
+    if _negative(q):
+        return None
+    sides = set()
+    for match in _TURN_QUALIFIER.finditer(q):
+        if _OTHER_DIRECTION_OWNER.search(q[:match.start()]):
+            continue  # Looking/facing a direction does not specify a head turn.
+        if (match['frame'] in _SCREEN_FRAMES
+                or _KNOWN_TURN_TAIL.fullmatch(match['tail']) is None):
+            return "unresolved"
+        sides.add(match['side'])
+    if len(sides) > 1:
+        return "unresolved"
+    return {"左": "left", "右": "right"}.get(next(iter(sides), ""))
+
 
 def normalize(text: str) -> str:
     return unicodedata.normalize("NFKC", text).strip().casefold()
@@ -142,14 +185,17 @@ def registered_phrases(query: str, phrases) -> list[str]:
     if not q or _negative(q):
         return []
     spans = []
+    protected = [match.span() for match in _NON_ACTION_COMPOUND.finditer(q)]
     for phrase in set(phrases):
         term = normalize(phrase)
         if not term or (len(term) < 2 and q != term):
             continue
         start = 0
         while (index := q.find(term, start)) >= 0:
-            spans.append((index, index + len(term), term))
-            start = index + len(term)
+            end = index + len(term)
+            if not any(index < right and end > left for left, right in protected):
+                spans.append((index, end, term))
+            start = end
     selected = []
     for start, end, term in sorted(spans, key=lambda x: (-(x[1] - x[0]), x[0], x[2])):
         if not any(start < right and end > left for left, right, _ in selected):
@@ -179,11 +225,15 @@ def intent_hits(query: str, kind: str) -> dict:
     q = normalize(query)
     terms = set(registered_phrases(q, (p for phrases, _ in _FAMILIES for p in phrases)))
     result = {}
+    direction = _head_turn_direction(q) if kind == "asset" else None
     for phrases, catalogs in _FAMILIES:
         term = next((p for p in sorted(phrases, key=len, reverse=True) if p in terms), None)
         if term is None:
             continue
         for order, (identity, reason) in enumerate(catalogs.get(kind, ())):
+            if identity in _HEAD_DIRECTIONS and direction is not None:
+                if direction != _HEAD_DIRECTIONS[identity]:
+                    continue
             if identity == 'two-hand-prop-support' and re.search(r'单手|一只手|一手', q):
                 continue
             result.setdefault(identity, {"kind": "alias" if q == term else "intent",
@@ -239,7 +289,13 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
         else:
             continue
         rank = (_RANK[match['kind']], match.pop('order', 0), row.get('dimension', ''), identity)
-        matches.append((rank, {**deepcopy(row), 'match': match}))
+        hit = {**deepcopy(row), 'match': match}
+        if (kind == 'asset' and identity == 'lids-one-side-more-open'
+                and row.get('dimension') == 'expression'
+                and row.get('provenance', {}).get('kind') == 'synthetic'
+                and row.get('provenance', {}).get('source_id') == 'curated-portraits-v1'):
+            hit['context_note'] = _LEGACY_EXPRESSION_NOTE
+        matches.append((rank, hit))
     return [row for _, row in sorted(matches, key=lambda pair: pair[0])]
 
 
@@ -413,6 +469,8 @@ def discover_choices(query: str, *, kind: str | None = None,
     for row in results:
         row['usage'] = _usage(row)
     suggestions = []
+    if _head_turn_direction(query) == "unresolved":
+        suggestions.append('转头方向未解析：画面/镜头坐标不能直接换算人物自身左右，陌生修饰请改为简单方向，多人左右要求请拆开检索。未推荐固定方向的头部素材。')
     if not results:
         if normalize(query) in _OBJECT_HINTS:
             suggestions.append(_OBJECT_HINTS[normalize(query)])

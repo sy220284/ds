@@ -736,7 +736,11 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
 
 def validate_scene(scene: Any, strict: bool = False, *, delivery: bool = False) -> dict[str, Any]:
     """Check type, modality coverage and explicitly structured conflicts."""
-    result, _ = _assess(scene, strict or delivery, delivery)
+    from .capabilities import capability_readiness
+
+    result, normalized = _assess(scene, strict or delivery, delivery)
+    baseline = _assess(scene, False)[0] if delivery else result
+    result['capabilities'] = capability_readiness(normalized or scene, result, baseline)
     return result
 
 
@@ -1207,6 +1211,7 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
     sections, blocks = [], []
     production_text = {}
     frame_projection = None
+    goal_omissions = []
     if result["ok"] and normalized_scene is not None:
         from .frame_visibility import project_frame
 
@@ -1218,11 +1223,24 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
             from .production import describe_production
 
             production_text = describe_production(visible_scene)
+        # All output modes share exact, model-only quick-plan cleanup. Use
+        # the actual remaining output as evidence, never raw/hidden fields.
+        from .prompt_goal import _literal_goal_projection
+        if goal := model_text.get("goal"):
+            rest = _prompt_blocks(visible_sections, {**model_text, "goal": None},
+                                  visible_scene["fields"], scene_spec=visible_scene)
+            projected_goal, goal_omissions = _literal_goal_projection(
+                goal, visible_scene["fields"], model_text, _assembled_prompt(rest, production_text),
+                declared_fields=normalized_scene["fields"])
+            if goal_omissions:
+                blocks = _prompt_blocks(visible_sections, {**model_text, "goal": projected_goal},
+                                        visible_scene["fields"], scene_spec=visible_scene)
     return {
         **result,
         "prompt": _assembled_prompt(blocks, production_text),
         "sections": sections,
         "prompt_blocks": blocks,
         "scene": normalized_scene,
+        **({"goal_projection": {"omitted": goal_omissions}} if goal_omissions else {}),
         **({"frame_projection": frame_projection} if frame_projection is not None else {}),
     }

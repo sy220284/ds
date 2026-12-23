@@ -789,6 +789,7 @@
     {
       "id": "lids-one-side-more-open",
       "name": "一侧上睑略高",
+      "description": "旧版 expression 文本选项，保留原 ID、取值和写入字段。新任务可查看独立眼睑素材 eyelid-motion-uneven-open；后者明确为人物自身左上睑略高，本项未定左右，不能直接等价替换。",
       "target": "subjects.{subject}.expression",
       "value": "一侧上睑打开得略多，另一侧自然落下，不夸张成两眼大小差异。",
       "tags": [

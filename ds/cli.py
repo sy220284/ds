@@ -79,7 +79,10 @@ def _make_parser() -> argparse.ArgumentParser:
                        help="输出可复制的教学样例 JSON；不修改任何场景")
 
     discover = sub("discover", "用日常词跨素材、手法与模板查找候选；只检索，不应用或出图。")
-    discover.add_argument("query", help="例如 回眸、睁眼、螺旋楼梯；离线别名与关键词检索")
+    discover_query = discover.add_mutually_exclusive_group(required=True)
+    discover_query.add_argument("query", nargs="?", help="例如 回眸、睁眼、螺旋楼梯；与 --query 二选一")
+    discover_query.add_argument("--query", dest="query_option", metavar="TEXT",
+                                help="与位置查询词等价；离线别名与关键词检索，不同时使用两种入口")
     discover.add_argument("--kind", choices=("asset", "method", "template", "wardrobe"))
     discover.add_argument("--dimension", help="按实际写入维度筛选，例如 头部朝向、gaze、expression")
     discover.add_argument("--limit", type=_positive_int, default=6, metavar="N")
@@ -536,7 +539,8 @@ def _method_command(ns: argparse.Namespace) -> Any:
                     if isinstance(linked_write, dict) and linked_write.get("param") in item["params"]:
                         param = linked_write["param"]
                         groups[other]["linked_parameters"].add(item["params"][param].get("label", param))
-        return [{"coverage": "selectable" if v["primary_rules"] else
+        from .coverage_inventory import annotate_method_coverage
+        return annotate_method_coverage([{"coverage": "selectable" if v["primary_rules"] else
                             "linked" if v["linked_rules"] else
                             "structured" if v["dimension"] in {"layout", "camera.sensor",
                               "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm"}
@@ -545,7 +549,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
                  "parameters": sorted(v["parameters"]), "options": sorted(v["options"]),
                  "linked_options": sorted(v["linked_options"]),
                  "linked_parameters": sorted(v["linked_parameters"])}
-                for v in groups.values()]
+                for v in groups.values()])
     if action == "list":
         from .discovery import discover_methods
 
@@ -1061,6 +1065,17 @@ def _asset_command(ns: argparse.Namespace) -> Any:
     return _checked_scene(result, f"assets {action}")
 
 
+def _require_report_capability(scene: dict, command: str) -> None:
+    """Use the same readiness reasons shown by validate; never fill optional data."""
+    from .compiler import validate_scene
+
+    capability = validate_scene(scene)['capabilities'][command]
+    if not capability['ready']:
+        issue = capability['issues'][0]
+        raise _CommandError(issue['code'], issue['message'],
+                            **{key: value for key, value in issue.items() if key not in ('code', 'message')})
+
+
 def _plain_asset_guide(schema: dict[str, Any]) -> str:
     labels = "、".join(schema["dimensions"].values())
     return (
@@ -1105,9 +1120,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return result
     if command == "discover":
         from .intent_search import discover_choices
-        if not ns.query.strip():
+        query = ns.query if ns.query is not None else ns.query_option
+        if not query.strip():
             raise _CommandError("invalid_query", "请填写动作、状态或构图词，例如 回眸、屏息、螺旋楼梯。")
-        return discover_choices(ns.query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit,
+        return discover_choices(query, kind=ns.kind, dimension=ns.dimension, limit=ns.limit,
                                 details=ns.details, profile=ns.profile)
     if command == "assets":
         return _asset_command(ns)
@@ -1219,13 +1235,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return camera_report(scene["fields"])
     if command == "lighting-report":
         from .global_look_controls import format_look_controls, split_look_controls
-        from .lighting import format_light_settings, format_light_visual, is_typed_light
+        from .lighting import format_light_settings, format_light_visual
 
         scene = _checked_scene(_read_object(ns.scene), "lighting-report")
+        _require_report_capability(scene, "lighting-report")
         entry = scene["fields"].get("light", {})
         value = entry.get("value")
-        if entry.get("status") not in {"specified", "inherited", "variable"} or not is_typed_light(value):
-            raise _CommandError("light_rig_required", "declare an active fields.light.value.lights before inspecting a rig")
         base, controls = split_look_controls("light", value)
         result = {"rig": value, "visual": format_light_visual(base), "settings": format_light_settings(base)}
         if controls is not None:
@@ -1239,9 +1254,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                             asset_catalog_path=ns.asset_catalog)
     if command == "layout-map":
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
+        _require_report_capability(scene, "layout-map")
         entry = scene["fields"].get("layout", {})
-        if entry.get("status") not in {"specified", "inherited", "variable"}:
-            raise _CommandError("layout_required", "declare fields.layout before exporting regions")
         authored = entry["value"]
         ratio = scene["fields"].get("aspect_ratio", {}).get("value")
         result = {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",

@@ -35,6 +35,55 @@ def portrait():
 
 
 class LightStudyTests(unittest.TestCase):
+    def test_core_without_light_builds_six_frames_without_mutating_base(self):
+        spec = portrait()
+        spec['detail_level'] = 'core'
+        del spec['fields']['light']
+        original = deepcopy(spec)
+        try:
+            study = build_light_study(spec)
+        except KeyError as exc:
+            self.fail(f'valid core scene with optional light absent crashed: {exc}')
+        self.assertEqual(spec, original)
+        self.assertEqual(len(study['shots']), 6)
+        for shot in study['shots']:
+            comparable = deepcopy(shot['scene'])
+            del comparable['fields']['light']
+            self.assertEqual(comparable, original)
+            self.assertTrue(compile_scene(shot['scene'], delivery=True)['ok'])
+
+    def test_core_without_light_still_rejects_fixed_reference_and_multiple_images(self):
+        spec = portrait()
+        spec['detail_level'] = 'core'
+        del spec['fields']['light']
+        for mutation, expected in [
+            (lambda s: s['refs'].append({'id': 'fixed-light', 'role': 'light'}),
+             'LIGHT_STUDY_LIGHT_REFERENCE'),
+            (lambda s: s['production']['delivery'].update(count=2), 'LIGHT_STUDY_DELIVERY'),
+        ]:
+            candidate = deepcopy(spec)
+            mutation(candidate)
+            try:
+                build_light_study(candidate)
+            except KeyError as exc:
+                self.fail(f'optional light crashed before domain checks: {exc}')
+            except LightStudyError as exc:
+                self.assertEqual(exc.code, expected)
+            else:
+                self.fail('expected domain restriction')
+
+    def test_real_cli_accepts_core_without_light(self):
+        from test_cli import run_cli
+
+        spec = portrait()
+        spec['detail_level'] = 'core'
+        del spec['fields']['light']
+        run = run_cli('light-study', '-', '--json', data=json.dumps(spec))
+        self.assertEqual(run.returncode, 0, run.stderr)
+        study = json.loads(run.stdout)
+        self.assertEqual(len(study['shots']), 6)
+        self.assertEqual(study['budget']['actual_model_calls'], 0)
+
     def test_compiles_six_independent_frames_without_rewriting_shared_spec(self):
         spec = portrait()
         original = deepcopy(spec)

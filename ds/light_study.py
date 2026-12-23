@@ -115,7 +115,7 @@ def _check_study_scene(scene: Any) -> tuple[str, dict[str, Any]]:
     }
     if scene["profile"] != "portrait" or len(subjects) != 1:
         raise LightStudyError("LIGHT_STUDY_SUBJECTS", "首版布光配方需要且只接受一个人像主体。", "fields")
-    if fields["light"].get("locked") or "light" in scene.get("coherence", {}).get("fixed", {}):
+    if fields.get("light", {}).get("locked") or "light" in scene.get("coherence", {}).get("fixed", {}):
         raise LightStudyError("LIGHT_STUDY_LOCKED_LIGHT", "底稿已固定布光；请另做可变布光底稿。", "fields.light")
 
     for index, ref in enumerate(scene.get("refs", [])):

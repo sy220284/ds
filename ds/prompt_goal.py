@@ -1,0 +1,113 @@
+"""Shared model-only goal projection. SceneSpec and source trace stay intact."""
+from __future__ import annotations
+import re
+from .compiler import _ALIAS_RE, _SUBJECT_RE, _unquoted_characters
+
+def _goal_clauses(text: str) -> list[tuple[str, str]]:
+    """Preserve literal/parenthetical text and comma lists owned by a label."""
+    from .intent_planner import _label
+    result = []
+    starts = [0]
+    endings = []
+    for index, char in _unquoted_characters(text):
+        if char in "。；;！？!?\n":
+            endings.append(index + 1)
+    for end in [*endings, len(text)]:
+        start = starts[-1]
+        if end <= start:
+            continue
+        chunk = text[start:end]
+        clean = chunk.strip().rstrip("。；;！？!?").strip()
+        if _label(clean):
+            result.append((clean, chunk))
+        else:
+            offset = 0
+            boundaries = [i + 1 for i, c in _unquoted_characters(chunk) if c in "，,"]
+            for limit in [*boundaries, len(chunk)]:
+                piece = chunk[offset:limit]
+                if piece.strip():
+                    result.append((piece.strip().rstrip("，,。；;！？!?").strip(), piece))
+                offset = limit
+        starts.append(end)
+    return result
+
+
+def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str, *,
+                             declared_fields: dict | None = None) -> tuple[str, list[dict]]:
+    """Deduplicate only exact planner literals with current emitted evidence.
+
+    No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
+    Original goal and all full compilation sections remain unchanged in trace.
+    """
+    from .intent_planner import _label, _SUBJECT_LABELS, _parse_text
+    represented = {
+        path: entry["value"] for path, entry in fields.items()
+        if entry.get("source") == "intent:literal" and model.get(path)
+        and model[path] in rendered and entry.get("value") is not None
+    }
+    if not represented:
+        return goal, []
+    # Ownership comes from every declared subject, not just fields of literal
+    # provenance or the cropped/visible subset. Otherwise a manual/offscreen
+    # second person could silently turn an ambiguous goal into person A's goal.
+    declared_fields = fields if declared_fields is None else declared_fields
+    owners = {match[1] for path in declared_fields if (match := _SUBJECT_RE.fullmatch(path))}
+    aliases = any(_ALIAS_RE.fullmatch(path) for path in declared_fields)
+    unique_subject = (len(owners) == 1 and not aliases) or (aliases and not owners)
+    literals: dict[str, list[str]] = {}
+    for path, value in represented.items():
+        if not unique_subject and (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)):
+            continue
+        if type(value) is str:
+            for clause, _ in _goal_clauses(value):
+                literals.setdefault(clause, []).append(path)
+    retained, omissions = [], []
+    for clause, source in _goal_clauses(goal):
+        paths = list(literals.get(clause, []))
+        # Quoted text and design notes are not redundant control settings.
+        if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
+            retained.append(source)
+            continue
+        if not paths and (label := _label(clause)):
+            path, value = label
+            if path in _SUBJECT_LABELS:
+                path = (f"subjects.{next(iter(owners))}.{path}" if len(owners) == 1 and not aliases
+                        else f"character.{path}" if aliases and not owners else "")
+            if path and represented.get(path) == value:
+                paths = [path]
+        if not paths and (ratio := re.fullmatch(r"(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)", clause)):
+            value = re.sub(r"\s", "", ratio[1]).replace("：", ":").replace("/", ":")
+            if represented.get("aspect_ratio") == value:
+                paths = ["aspect_ratio"]
+        if not paths and (lens := re.fullmatch(r"(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?", clause, re.I)):
+            if represented.get("camera.lens_mm") == float(lens[1]) and (
+                not lens[2] or represented.get("camera.angle") == lens[2]
+            ):
+                paths = ["camera.lens_mm"] + (["camera.angle"] if lens[2] else [])
+        # The parser may divide one literal facial clause into these two axes.
+        if not paths and len(owners) == 1 and not aliases:
+            owner = next(iter(owners))
+            a, b = f"subjects.{owner}.expression", f"subjects.{owner}.gaze"
+            if all(type(represented.get(p)) is str for p in (a, b)) and clause == represented[a] + represented[b]:
+                paths = [a, b]
+        # A compound may consist entirely of already-emitted literal subject,
+        # action and head signals. Prove complete coverage, never delete a
+        # mixed clause just because its subject or one verb was recognized.
+        if not paths and len(owners) == 1 and not aliases:
+            parsed = _parse_text(clause, [next(iter(owners))])
+            matched = parsed['fields']
+            if (matched and not parsed['unresolved'] and not parsed['conflicts']
+                    and all(represented.get(path) == row['value'] for path, row in matched.items())
+                    and all(item['phrase'] in rendered for item in parsed['evidence'])):
+                paths = list(matched)
+        # This is the planner's bounded no-person prefix, not arbitrary synonyms.
+        if not paths and not owners and not aliases and represented.get("negative") == "不出现人物":
+            match = re.match(r"^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)(?:的)?", clause)
+            if match and clause[match.end():].strip() in literals:
+                paths = ["negative", *literals[clause[match.end():].strip()]]
+        if paths:
+            omissions.append({"path": "goal", "reason": "exact_literal_already_rendered",
+                              "value": clause, "represented_by": paths})
+        else:
+            retained.append(source)
+    return "".join(retained).strip(" \t\r\n，,。；;"), omissions

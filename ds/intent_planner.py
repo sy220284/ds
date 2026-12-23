@@ -27,13 +27,17 @@ _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
-_SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|不)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步)')
+_UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
+_SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
+_COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
+_NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
+_NON_NEGATIVE_TERMS = re.compile(r'未来|不对称|不规则|不锈钢|不透明')
 _NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无(?:人物|人群|文字|水印|标志|多余|边框)|避免|排除|禁止|别|勿)')
 _LABELS = {
     '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
     '纹理':'texture', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
-    '服装':'clothing', '发型':'hair', '外貌':'appearance', '姿势':'pose', '动作':'action',
+    '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
     '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth',
 }
@@ -147,6 +151,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     clauses = _clauses(text)
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
+    clause, covered = '', set()
+    def cover(phrase):
+        # Coverage describes text actually copied/recognized, never a whole
+        # clause merely because one signal within it happened to match.
+        for found in re.finditer(re.escape(phrase), clause):
+            covered.update(range(found.start(), found.end()))
     def put(path, value, phrase, *, append=False):
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
@@ -158,6 +168,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                                   'values':[fields[path]['value'],value]})
                 return
         fields[path] = row
+        cover(phrase)
         evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0] if path.startswith(('subjects.','character.')) else 'frame'})
     def person(axis, value, phrase, *, append=False):
         if len(owners)==1:
@@ -166,6 +177,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         return False
     for original in clauses:
         clause=original
+        covered=set()
         label=_label(clause)
         if label:
             path,value=label
@@ -187,6 +199,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 unresolved.append({'text':clause,'reason':'人物字段需明确唯一主体，或使用 subjects.<id>.* 精确字段。'})
             else: positive.append(clause)
             continue
+        # Modal/double negatives cannot be converted to an opposite action or
+        # a simple exclusion. Preserve the entire original relation for review.
+        if _COMPLEX_NEGATION.search(clause):
+            unresolved.append({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
+            continue
         if re.match(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)',clause):
             # "无人山谷里的一条溪流" has one negative constraint and a
             # positive environment. Do not send the whole scene to negative.
@@ -199,8 +216,17 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         inline_negatives = _SIGNAL_NEGATION.findall(clause)
+        if inline_negatives and len(owners) != 1:
+            unresolved.append({'text':clause,'reason':'局部否定尚未绑定唯一人物；保留原句，不扩大为全局排除项。'})
+            continue
+        positive_clause = _SIGNAL_NEGATION.sub('',clause).strip()
+        # These established visual/material nouns are not negative operators.
+        # All other unmatched negative scope stays unparsed, not guessed away.
+        if _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('',positive_clause)):
+            unresolved.append({'text':clause,'reason':'否定范围尚未明确；原句保留，不将其中的动作转为正向字段。'})
+            continue
         negative.extend(inline_negatives)
-        clause = _SIGNAL_NEGATION.sub('',clause).strip()
+        clause = positive_clause
         if not clause: continue
         positive.append(clause)
         known = False
@@ -215,7 +241,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('framing',clause,clause); known=True
         if re.fullmatch(r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)',clause):
             put('style',clause,clause); known=True
-        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光)',clause):
+        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
@@ -234,12 +260,13 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('palette',clause,clause,append=True); known=True
         if len(owners)==1:
             if m := re.search(r'(?:一(?:位|个))?(?:\d{1,3}岁的?)?(?:银发|白发|黑发|金发)?'+_PERSON,clause):
+                cover(m[0])
                 if m[0] != '人物':
                     identity=re.sub(r'银发|白发|黑发|金发','',m[0])
                     if identity not in identity_fragments: identity_fragments.append(identity)
                     known=True
             if m:=re.search(r'银发|白发|黑色长发|黑发|金色长发|金发',clause):
-                if 'hair' not in labelled: person('hair',m[0],clause)
+                if 'hair' not in labelled: person('hair',m[0],m[0])
                 known=True
             if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+)',clause):
                 if 'clothing' not in labelled: person('clothing',m[1],m[0])
@@ -250,10 +277,15 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if m:=re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause):
                 if 'action' not in labelled: person('action',m[0],m[0],append=True)
                 known=True
-            if any(t in clause for t in ('回眸','回头','回望','转头')):
-                person('head_pose','回头；具体转向未指定',clause); known=True
+            if m:=re.search(_UMBRELLA_ACTION,clause):
+                if 'action' not in labelled: person('action',m[0],m[0],append=True)
+                elif m[0] in fields.get(_subject_path(owners[0],'action'),{}).get('value',''): cover(m[0])
+                known=True
+            if m:=re.search(r'回眸|回头|回望|转头',clause):
+                person('head_pose',m[0]+'；具体转向未指定',m[0]); known=True
             if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause) or clause.endswith(('看镜头','看向镜头')):
-                person('gaze',{'target':'camera:lens'},clause); known=True
+                gaze_phrase=re.search(r'看向镜头|看镜头|对视镜头|看相机',clause)[0]
+                person('gaze',{'target':'camera:lens'},gaze_phrase); known=True
             elif m:=re.search(r'(?:看着|看向|注视)(.+)',clause):
                 if 'gaze' not in labelled: person('gaze',m[0],m[0])
                 known=True
@@ -264,15 +296,25 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 person('physiology',clause,clause); known=True
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
-        if re.search(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室',clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
-            if 'scene' not in labelled: put('scene',clause,original,append=True)
+        if re.search(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台',clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+            if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
             put('product',clause,clause); known=True
         if re.fullmatch(r'.{1,12}背景',clause):
             put('scene',clause,clause,append=True); known=True
-        if not known:
-            unresolved.append({'text':clause,'reason':'未转换成字段；可用 场景：…；构图：… 等标签补充，未知内容不会自动选择素材。'})
+        # Report uncovered spans even when appearance/head/gaze already matched.
+        # A copied complete scene/light clause covers all its literal words.
+        start=None
+        for index in range(len(clause)+1):
+            missing=index<len(clause) and index not in covered and not clause[index].isspace()
+            if missing and start is None: start=index
+            if not missing and start is not None:
+                fragment=clause[start:index].strip(' ，,；;')
+                if fragment:
+                    unresolved.append({'text':fragment,'clause':clause,'span':[start,index],
+                                       'reason':'这部分尚未转换成字段；请按场景、动作、光影或创作意图明确归类。原文仍保留。'})
+                start=None
     if identity_fragments and len(owners)==1:
         path=_subject_path(owners[0],'appearance')
         existing=fields.get(path,{}).get('value')
@@ -457,7 +499,9 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
     if natural and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
         questions.append({'path':'subjects','message':'未明确实体人物；当前未创建人物。请显式给出 subjects 或无人物场景。'})
-    questions.extend({'path':'request','message':item['reason'],'text':item['text']} for item in parsed['unresolved'])
+    questions.extend({'path':'request','message':f"待明确「{item['text']}」：{item['reason']}",
+                      'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}}
+                     for item in parsed['unresolved'])
     for c in candidates:
         c['ready'] = c['ready'] and not questions and not conflicts
     return {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,

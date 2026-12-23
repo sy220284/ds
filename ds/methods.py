@@ -318,7 +318,11 @@ def _get(method_id: Any) -> dict:
 
 def method_schema(method_id: str) -> dict:
     """Return one technique's machine-readable parameter and output contract."""
-    return deepcopy(_get(method_id))
+    from .coverage_inventory import method_applicability
+
+    result = deepcopy(_get(method_id))
+    result["applicability"] = method_applicability(result)
+    return result
 
 
 def _expand(text: str, values: dict) -> str:

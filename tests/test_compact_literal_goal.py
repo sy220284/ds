@@ -35,7 +35,8 @@ class CompactLiteralGoalTests(unittest.TestCase):
         for fragment in ('65岁', '银发', '修补渔网', '看着手中的网眼', '微笑', '16:9', '35.0 mm'):
             self.assertIn(fragment, out['prompt'])
         self.assertTrue(any(x['reason']=='exact_literal_already_rendered' for x in out['prompt_projection']['omitted']))
-        self.assertIn(ELDER, layered_prompt(full)['prompt'])
+        self.assertNotIn(ELDER, layered_prompt(full)['prompt'])
+        self.assertEqual(layered_prompt(full)['scene']['goal'], ELDER)
 
     def test_product_scene_and_product_are_not_duplicated(self):
         out, _ = self.compile(PRODUCT)

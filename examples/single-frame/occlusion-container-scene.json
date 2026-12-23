@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "goal": "单张单人，从木匣内部向外看；口沿只挡住部分上身，脸部完整可见。",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "status": "specified",
+      "value": "明亮的手作工作室，人物在木制收纳匣外查看刚整理好的物品"
+    },
+    "aspect_ratio": {
+      "status": "specified",
+      "value": "4:5"
+    },
+    "style": {
+      "status": "specified",
+      "value": "自然生活摄影"
+    },
+    "aesthetics": {
+      "status": "specified",
+      "value": "用有厚度的近景边框建立临场感，人物神情清楚，背景克制"
+    },
+    "light": {
+      "status": "specified",
+      "value": "窗边柔光从左前方照亮脸部，木匣内壁保留较暗层次"
+    },
+    "palette": {
+      "status": "specified",
+      "value": "暖木色、奶油白与少量浅绿色，人物肤色自然"
+    },
+    "material": {
+      "status": "specified",
+      "value": "木匣为哑光木材，人物衣服为细棉布"
+    },
+    "texture": {
+      "status": "specified",
+      "value": "木纹沿板面延伸，棉布保留细纹和轻微穿着褶皱"
+    },
+    "camera.lens_mm": {
+      "status": "specified",
+      "value": 35
+    },
+    "camera.angle": {
+      "status": "specified",
+      "value": "视点位于收纳匣内部，朝开口外"
+    },
+    "subjects.a.appearance": {
+      "status": "specified",
+      "value": "一位虚构成年女性，柔和椭圆脸，深棕眼睛，雀斑无",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "status": "specified",
+      "value": "自然黑色长发松散低束"
+    },
+    "subjects.a.clothing": {
+      "status": "specified",
+      "value": "奶油白不透明棉质上衣"
+    },
+    "subjects.a.pose": {
+      "status": "specified",
+      "value": "人在木匣外，身体自然前倾查看内部，肩颈放松"
+    },
+    "subjects.a.expression": {
+      "status": "specified",
+      "value": "发现物品整理整齐后露出轻微满意笑意"
+    },
+    "subjects.a.gaze": {
+      "status": "specified",
+      "value": "看向木匣内部已放好的物品，而不是旁边的屏幕"
+    }
+  },
+  "production": {
+    "cast": {
+      "a": {
+        "id": "a",
+        "revision": 1
+      }
+    },
+    "blocking": {
+      "objects": {
+        "box": {
+          "kind": "prop",
+          "label": "木制收纳匣"
+        }
+      },
+      "actors": {}
+    }
+  }
+}

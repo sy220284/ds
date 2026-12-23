@@ -753,7 +753,8 @@ def asset_coverage(catalog: dict) -> dict:
     bound = Counter(_axis(row["target"]) for row in catalog["assets"]
                     if any(name != "subject" for name in row.get("bindings", {}))
                     or bool(row.get("requirements")))
-    methods = Counter(_axis(row["target"]) for row in load_methods().values())
+    method_records = load_methods()
+    methods = Counter(_axis(row["target"]) for row in method_records.values())
     structured = {
         "aspect_ratio", "framing", "composition", "depth", "layout", "focus", "light",
         "interaction", "subject.interaction", "gaze", "eyelids", "mouth_expression", "action", "physiology",
@@ -768,6 +769,9 @@ def asset_coverage(catalog: dict) -> dict:
         **({"manual_specification": True} if not assets[dimension] and not methods[dimension]
            and dimension != "preset" and dimension not in structured else {}),
     } for dimension, label in _DIMENSIONS.items()]
-    return {"scope":"specification_only", "dimensions": rows, "catalog_assets":len(catalog["assets"]),
+    report = {"scope":"specification_only", "dimensions": rows, "catalog_assets":len(catalog["assets"]),
             "catalog_presets":len(catalog["presets"]),
             "manual_production_domains":["cast", "reference_bindings", "blocking", "look", "capture", "delivery", "timeline"]}
+
+    from .coverage_inventory import enrich_asset_coverage
+    return enrich_asset_coverage(report, catalog, method_records)
