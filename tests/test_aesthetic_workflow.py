@@ -66,7 +66,8 @@ class AestheticWorkflowTests(unittest.TestCase):
     def test_all_methods_have_acceptance_checks_and_aesthetic_metadata_is_validated(self):
         methods = load_methods()
         self.assertTrue(all(record.get("checks") for record in methods.values()))
-        self.assertEqual(len(methods), 346)
+        # 合流后的技法总数：意图线与审美线并集（2026-12-23 归一时 355）。
+        self.assertEqual(len(methods), 355)
         for identity in ("ds-aesthetic-tonal-scale", "ds-impact-low-angle-colossus",
                          "ds-impact-volumetric-cathedral", "ds-impact-one-anomaly"):
             result = render_method(identity)

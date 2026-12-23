@@ -34,13 +34,15 @@ class CoverageInventoryTests(unittest.TestCase):
                          sum(a['target'].startswith('subjects.') for a in self.catalog['assets']))
         self.assertFalse(self.report['target_balance']['is_project_capability_share'])
 
-    def test_four_zero_material_fields_expose_existing_routes(self):
-        for axis in ('aspect_ratio', 'occlusion', 'aesthetics', 'continuity'):
+    def test_three_zero_material_fields_expose_existing_routes(self):
+        # 合流后 aesthetics 已有 20 条素材，不再是零素材字段；三零字段仍暴露现有路由。
+        for axis in ('aspect_ratio', 'occlusion', 'continuity'):
             with self.subTest(axis=axis):
                 row = self.rows[axis]
                 self.assertEqual(row['primary_assets'], 0)
                 self.assertTrue(row['capability_routes'])
                 self.assertEqual(row['image_verification'], 'not_performed')
+        self.assertEqual(self.rows['aesthetics']['primary_assets'], 20)
         self.assertIn('fields.layout.value.relations', self.rows['occlusion']['structured_paths'])
         self.assertIn('inside-container-viewpoint', self.rows['occlusion']['related_template_ids'])
         self.assertEqual(self.rows['aspect_ratio']['template_output_ids'], [])

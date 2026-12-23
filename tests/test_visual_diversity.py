@@ -66,7 +66,8 @@ def scene():
 class VisualDiversityTests(unittest.TestCase):
     def test_original_portrait_entries_are_preserved_word_for_word(self):
         entries = json.loads((ROOT / "ds/asset_data/portraits.json").read_text())["assets"]
-        originals = deepcopy(entries[:114])
+        # 服装条目已按意图清理待重做；原样保留基线覆盖其余原始精编条目。
+        originals = deepcopy([e for e in entries[:114] if not e["id"].startswith("clothing-")])
         restored_guards = set()
         for entry in originals:
             if entry["id"] not in ORIGINAL_ACTOR_GUARDS:
@@ -81,7 +82,7 @@ class VisualDiversityTests(unittest.TestCase):
             restored_guards.add(entry["id"])
         self.assertEqual(restored_guards, set(ORIGINAL_ACTOR_GUARDS))
         digest = hashlib.sha256(json.dumps(originals, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        self.assertEqual(digest, "b36a21368e0278b1b5443a0f2b11d056efc090bfc1d3574da9fb9d811f3dad4e")
+        self.assertEqual(digest, "831dd0ae672d405e872c5a1473e7076724db37a7536fe5b4a9b93e8ce8adaf15")
         self.assertGreater(len(entries), 114)
 
     def test_original_photo_directions_remain_exactly_compatible(self):
@@ -133,7 +134,8 @@ class VisualDiversityTests(unittest.TestCase):
     def test_all_new_assets_are_valid_independent_choices_and_compile(self):
         catalog = load_asset_catalog()
         records = [x for x in list_assets(catalog) if x["provenance"].get("source_id") == "curated-diversity-v1"]
-        self.assertEqual(len(records), 47)
+        # 服装条目已清理，diversity 源计数随之 47→41。
+        self.assertEqual(len(records), 41)
         for record in records:
             with self.subTest(asset=record["id"]):
                 before = scene()
@@ -156,8 +158,9 @@ class VisualDiversityTests(unittest.TestCase):
         code, result = run("assets", "list", "--tag", "diversity", "--json")
         self.assertEqual(code, 0, result)
         categories = {tag for x in result for tag in x["tags"]}
-        self.assertTrue({"成年年龄", "体型", "发型", "发色", "服装", "公共空间", "户外", "工作", "具体行动"} <= categories)
-        self.assertEqual(len(result), 48)
+        # 服装素材已清理待重做，暂不要求该类目。
+        self.assertTrue({"成年年龄", "体型", "发型", "发色", "公共空间", "户外", "工作", "具体行动"} <= categories)
+        self.assertEqual(len(result), 42)
 
     def test_back_and_detail_cannot_choose_eye_focus_or_camera_gaze_in_same_batch(self):
         catalog = load_asset_catalog()

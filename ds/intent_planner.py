@@ -44,8 +44,6 @@ _LABELS = {
 _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 _HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:伞|箱|包|袋|杯|书|镜|扇|杖|灯|花束|提灯)')
-# 标签语法（“场景：…”）的表单原文不进 goal；纯自然叙述句的 goal 保持用户原文。
-_LABEL_SYNTAX = re.compile(r'(?:' + '|'.join(_LABELS) + r')[：:]')
 
 
 class PlanError(ValueError):
@@ -342,30 +340,6 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
 
 
-def _goal_text(text: str, parsed: dict, requested: dict, owners: list) -> str:
-    """视觉焦点不带已解析的标签语法：只保留未转换文本与人物身份。
-
-    标签句的字段已各就各位，原文再进 goal 会在提示词里重复并混入
-    “场景：…画幅9:16。”表单符号；这里重组为纯意图句。
-    """
-    parts: list[str] = []
-    if owners:
-        appearance = requested.get(_subject_path(owners[0],'appearance'),{}).get('value')
-        if appearance:
-            parts.append(str(appearance).split('；')[0])
-    seen: set[str] = set()
-    for item in parsed.get('unresolved',[]):
-        clause = re.sub(r'^[^，,；;。]{1,6}[：:]','',item['text']).strip()
-        if clause and clause not in seen:
-            seen.add(clause); parts.append(clause)
-    if parts:
-        return '；'.join(parts)
-    # 无人物且全部解析的纯标签句：剥掉标签前缀与画幅参数再兜底。
-    stripped = re.sub(r'[^，,；;。]{1,6}[：:]','',text)
-    stripped = re.sub(r'画幅\s*\d+[:：/]\d+','',stripped)
-    stripped = re.sub(r'[，,；;。、、\s]+',' ',stripped).strip(' ;；')
-    return stripped or text
-
 
 def _protected(scene: dict, path: str) -> str | None:
     fields = scene['fields']; old=fields.get(path,{})
@@ -475,7 +449,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
     if base is None:
-        brief={'goal':_goal_text(text,parsed,requested,owners) if natural and _LABEL_SYNTAX.search(text) else text,
+        brief={'goal':text,
                'profile':profile,'detail_level':detail_level,'subjects':owners,'fields':requested}
         for key in ('production','refs','coherence'):
             if key in request: brief[key]=deepcopy(request[key])

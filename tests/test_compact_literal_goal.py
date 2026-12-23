@@ -23,9 +23,7 @@ class CompactLiteralGoalTests(unittest.TestCase):
         snapshot = copy.deepcopy(result)
         output = compact_prompt(result)
         self.assertEqual(result, snapshot)
-        # goal 不带标签表单语法：自然句保持原文；标签句重组为纯意图。
-        from ds.intent_planner import _LABEL_SYNTAX
-        self.assertFalse(_LABEL_SYNTAX.search(output['scene']['goal']), output['scene']['goal'])
+        self.assertEqual(output['scene']['goal'], text)
         self.assertEqual(output['sections'], result['sections'])
         return output, result
 

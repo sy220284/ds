@@ -225,17 +225,6 @@ class IntentPlannerTests(unittest.TestCase):
         self.assertIn('ds plan',p.stdout)
         self.assertIn('ds apply-plan',p.stdout)
 
-    def test_goal_carries_no_label_syntax_or_duplicate_aspect_text(self):
-        # 回归护栏：标签句解析进字段后，goal 不得再把“场景：…画幅9:16。”表单原文
-        # 带进提示词（视觉焦点曾整段重复已解析内容）。
-        plan,apply,_=self.api()
-        p=plan({'text':'场景：雨夜便利店门口；服装：透明伞；画幅9:16。女生撑伞回头'})
-        scene=p['candidates'][0]['scene']
-        goal=scene['goal']
-        for token in ('场景：','服装：','画幅','9:16'):
-            self.assertNotIn(token,goal)
-        self.assertIn('女生',goal)
-        self.assertEqual(scene['fields']['aspect_ratio']['value'],'9:16')
 
     def test_held_object_never_routes_into_clothing(self):
         # 回归护栏：伞/箱/包等手持物件不进服装字段，转待答并指路 wardrobe。
