@@ -94,6 +94,8 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
         elif identity in candidates:
             index, reason = candidates[identity]
             rank, kind, term = (3, index), "intent", intent[0]
+        elif any(key == _phrase(mood) or (len(key) >= 2 and key in _phrase(mood)) for mood in row.get("moods", [])) or key in _phrase(row.get("aesthetic_effect", "")):
+            rank, kind, term, reason = (3, 0), "aesthetic", query.strip(), "命中该手法登记的读感或情绪候选；仍须核对实际写入维度。"
         elif identity in choice_intents:
             entry = choice_intents[identity]
             rank, kind, term, reason = (3, entry["order"]), "intent", entry["term"], entry["reason"]
@@ -101,6 +103,6 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
             rank, kind, term, reason = (4, 0), "title", query.strip(), "命中名称或编号片段。"
         else:
             continue
-        hit = {"kind": kind, "term": term, "reason": reason, "candidate_only": kind == "intent"}
+        hit = {"kind": kind, "term": term, "reason": reason, "candidate_only": kind in {"intent", "aesthetic"}}
         matches.append((rank, row["category"], identity, {**row, **origin_for(identity), "match": hit}))
     return [row for _, _, _, row in sorted(matches, key=lambda match: match[:3])]

@@ -61,7 +61,7 @@ class ExecutableRulesTests(unittest.TestCase):
     def test_each_method_renders_without_asset_data_and_has_an_effective_override(self):
         registry = load_methods()
         self.assertEqual(sum(int(m["category"]) <= 20 for m in registry.values()), 148)
-        self.assertEqual({m["category"] for m in registry.values()}, {f"{i:02}" for i in range(1, 33)})
+        self.assertEqual({m["category"] for m in registry.values()}, {f"{i:02}" for i in range(1, 34)})
         self.assertEqual(len({m["template"] for m in registry.values()}), len(registry))
         self.assertEqual(len({render_method(i)["instruction"] for i in registry}), len(registry))
         overrides = 0

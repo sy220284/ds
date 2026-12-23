@@ -178,8 +178,10 @@ def _make_parser() -> argparse.ArgumentParser:
         if name in {"preview", "apply"}:
             action.add_argument("--params", required=True, metavar="JSON")
             action.add_argument("--replace", action="append", default=[], metavar="PATH")
-    study = sub("light-study", "为同一构图编排六种布光的独立画面。")
+    study = sub("light-study", "为同一构图编排六种布光，或三种影调对照的独立画面。")
     scene_input(study)
+    study.add_argument("--mode", choices=("light", "tonality"), default="light",
+                       help="light 保留原有六灯位；tonality 只改变 grading，输出高长调/中长调/低短调")
     receipt = sub("series-review", "生成逐镜验收单，或检查成图文件与人工观察回执。")
     scene_input(receipt, "series")
     receipt.add_argument("--receipt", metavar="JSON")
@@ -288,6 +290,8 @@ def _make_parser() -> argparse.ArgumentParser:
     listing.add_argument("--query", default="")
     listing.add_argument("--category")
     listing.add_argument("--dimension", help="filter by dimension or Chinese label, e.g. 景别, framing; see method coverage")
+    listing.add_argument("--mood", help="按登记的读感候选筛选，例如 恢宏、孤独、梦幻")
+    listing.add_argument("--impact", choices=("含蓄", "平衡", "强烈", "极致"), help="按视觉强度筛选")
     method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
     spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
     spec.add_argument("id")
@@ -511,9 +515,12 @@ def _method_command(ns: argparse.Namespace) -> Any:
         paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
         dimension = _resolve_method_dimension(ns.dimension, paths) if ns.dimension is not None else None
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
-                 "target": item["target"], "dimension": _axis(item["target"])}
+                 "target": item["target"], "dimension": _axis(item["target"]),
+                 **({key: deepcopy(item[key]) for key in ("aesthetic_effect", "moods", "impact") if key in item})}
                 for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
+                and (not ns.mood or any(ns.mood in mood for mood in item.get("moods", [])))
+                and (not ns.impact or item.get("impact") == ns.impact)
                 and (not dimension or dimension in {_axis(item["target"]), item["target"]}
                      or any(dimension in {p, _axis(p)} for p in item.get("writes", {})))]
         if dimension:
@@ -1081,7 +1088,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "light-study":
         from .light_study import build_light_study
 
-        return build_light_study(_read_object(ns.scene))
+        return build_light_study(_read_object(ns.scene), mode=ns.mode)
     if command == "series-review":
         from .series_receipt import review_series, series_review_plan
 

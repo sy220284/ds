@@ -22,7 +22,8 @@ __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_
            "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
 
 _FILES = ("portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
-          "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "physiology_presets.json")
+          "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "physiology_presets.json",
+          "aesthetic_moods.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -50,6 +51,7 @@ _ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情"
             "生理": "physiology", "生理状态": "physiology", "身体反应": "physiology",
             "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
             "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
+            "情绪": "mood", "氛围": "mood", "影调": "grading", "调色": "grading",
             "脸型": "appearance", "脸部": "appearance",
             **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES, **WARDROBE_ALIASES, **SCENE_PRECISION_ALIASES, **VISUAL_REFERENCE_ALIASES}.items() for alias in aliases}}
 

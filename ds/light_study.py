@@ -140,14 +140,45 @@ def _check_study_scene(scene: Any) -> tuple[str, dict[str, Any]]:
     return next(iter(subjects)), delivery
 
 
-def build_light_study(scene: Any) -> dict[str, Any]:
-    """Expand a one-subject portrait SceneSpec into six independent shot plans.
+def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
+    """Expand a portrait into independent light or tonal studies.
 
-    Only the light field varies. Every other authored value, lock and
+    Only the selected field varies. Every other authored value, lock and
     reference binding is copied as-is; a single-frame contract is added
     only if missing. No image generator, file or reference is used.
     """
+    if mode not in {"light", "tonality"}:
+        raise LightStudyError("LIGHT_STUDY_MODE", "对照模式只能是 light 或 tonality。", "mode")
     subject_id, delivery = _check_study_scene(scene)
+    if mode == "tonality":
+        fields = scene["fields"]
+        if fields.get("grading", {}).get("locked") or "grading" in scene.get("coherence", {}).get("fixed", {}):
+            raise LightStudyError("LIGHT_STUDY_LOCKED_GRADING", "底稿已固定影调；请另做可变影调底稿。", "fields.grading")
+        tonal_variants = (
+            ("high-long", "高长调", "高长调：主体和亮场保持丰富层次，黑位只落在少量深处；让光区连接空间，保留一处清晰边缘，避免全幅均匀泛白。"),
+            ("mid-long", "中长调", "中长调：黑位、白位与连续中间调完整，主体靠局部明暗差领先；保留材质响应差异，不把调色当作全局滤镜。"),
+            ("low-short", "低短调", "低短调：大面积暗部集中在相近明度，有限亮区揭示行动或物证；保留出入口和材质边界，避免无细节死黑。"),
+        )
+        base = deepcopy(scene)
+        base.setdefault("production", {}).setdefault("delivery", delivery)
+        shots = []
+        for shot_id, label, value in tonal_variants:
+            shot = deepcopy(base)
+            shot["fields"]["grading"] = {"status": "variable", "source": f"portrait-tonality-study:v1:{shot_id}", "value": value}
+            result = compile_scene(shot, delivery=True)
+            if not result["ok"]:
+                raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体与底稿规格冲突。", f"shots.{shot_id}", details={"issues": result["issues"]})
+            shots.append({"shot_id": shot_id, "label": label, "scene": shot, "prompt": result["prompt"],
+                          "manifest": expected_manifest(shot), "issues": result["issues"],
+                          "review_cue": "对照整体明暗区间、主体分离与暗部可读性；参数通过不代表成图通过。"})
+        width, height = _aspect(scene["fields"]["aspect_ratio"]["value"])
+        return {
+            "schema_version": 1, "kind": "ds-portrait-tonality-study", "recipe": "portrait-tonality-study",
+            "subject_id": subject_id, "source_aspect_ratio": f"{width}:{height}",
+            "variation_field": "fields.grading", "shots": shots,
+            "budget": {"planned_images": len(shots), "actual_generated_images": 0, "actual_model_calls": 0, "actual_cost": None},
+            "assessment": {"specification": "passed", "generator_compliance": "not_tested", "actual_image_quality": "not_inspected"},
+        }
     width, height = _aspect(scene["fields"]["aspect_ratio"]["value"])
     base = deepcopy(scene)
     base.setdefault("production", {}).setdefault("delivery", delivery)

@@ -170,7 +170,8 @@ def discover_choices(query: str, *, kind: str | None = None,
             primary = item['target'].rsplit('.', 1)[-1] if item['target'].startswith('subjects.') else item['target']
             if axis is None or axis == primary:
                 rows.append(dict(id=item['id'], name=item['name'], target=item['target'],
-                                 dimension=primary, category=item['category']))
+                                 dimension=primary, category=item['category'],
+                                 **{key: deepcopy(item[key]) for key in ('aesthetic_effect', 'moods', 'impact') if key in item}))
         for row in discover_methods(rows, query):
             results.append({**row, 'catalog_kind': 'method',
                             'next_command': ['ds', 'method', 'schema', row['id'], '--json']})

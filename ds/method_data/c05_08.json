@@ -137,7 +137,14 @@
     "template": "把背灯置于主体后方偏{back_side}，与相机正面方向约成{back_angle_deg}°；沿发丝、斜肩或物件边沿形成{edge_width}。正面只给弱补光，比缘光低约{front_fill_ev} EV，亮边不能连成大块溢白。",
     "checks": [
       "亮边只沿实际受光的边缘出现，正面仍有可读结构。"
-    ]
+    ],
+    "aesthetic_effect": "亮缘把主体从暗背景分离，产生崇高、神秘或轻盈感。",
+    "moods": [
+      "庄严",
+      "神秘",
+      "空灵"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-05-e7e9ee49d08d",
@@ -177,7 +184,14 @@
     "checks": [
       "缩小预览时仍能凭外轮廓辨识主体或动作。",
       "辨识轮廓不能和同色背景或相邻人物粘在一起。"
-    ]
+    ],
+    "aesthetic_effect": "舍弃内部细节换取轮廓和大形，适合孤独、史诗或悬念。",
+    "moods": [
+      "孤独",
+      "恢宏",
+      "神秘"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-05-8ef63f2feb17",
@@ -221,7 +235,14 @@
     "template": "让表观张角约{source_span_deg}°的小光源照到遮光物上；阴影投在{receiving_surface}，{cast_direction}，长度约为遮光物高度的{length_ratio}倍。沿投影边缘保留清楚轮廓，承影面本身的纹理继续透出。",
     "checks": [
       "投影背离光源，落在承影面的透视上；接近物体处的形状优先可读。"
-    ]
+    ],
+    "aesthetic_effect": "明确投影增强形体切割、戏剧性和时间感。",
+    "moods": [
+      "戏剧性",
+      "紧张",
+      "怀旧"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-05-4d25c7c404fb",
@@ -271,7 +292,13 @@
     "template": "让观者看到{visible_fixture}立在{source_side}，灯芯低于主要照亮的脸或物体中心{below_subject_cm} cm；亮斑就从那个位置向上打。离开光源后{falloff_profile}；鼻下、下巴或折边的投影方向要跟随低位灯。",
     "checks": [
       "能在画面中指出实际发光体，投影和亮斑位置能反推灯位。"
-    ]
+    ],
+    "aesthetic_effect": "低处可解释光源带来亲密、不安或夜间现场感。",
+    "moods": [
+      "亲近",
+      "不安"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-05-c808a8a8d8cf",
@@ -316,7 +343,13 @@
     "template": "人像主灯放在{key_side}，水平相对正面偏{azimuth_deg}°，高于双眼{elevation_deg}°。鼻影与影侧颊部暗面接上，在远侧眼下留一个宽约面颊{triangle_pct}%的小亮三角；其余影侧不补平。",
     "checks": [
       "三角位于远离主灯的眼下，并由鼻影与颧面边缘围合。"
-    ]
+    ],
+    "aesthetic_effect": "局部亮面与连贯暗部形成沉静、内省的人物体积。",
+    "moods": [
+      "沉思",
+      "庄严"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "atl-05-1d520a8d7878",
@@ -407,7 +440,13 @@
     "template": "保持主光不变，在主体{blocked_side}放一块约宽{panel_width_cm} cm的哑黑旗，离主体{panel_distance_cm} cm，用它挡掉该侧的环境反射，把同一材质两侧亮度差调至约{target_drop_ev} EV。黑旗不露入画，也不增加新的高光。",
     "checks": [
       "只压暗黑旗侧的反射亮区，保留那侧的真实结构和主光方向。"
-    ]
+    ],
+    "aesthetic_effect": "收掉暗侧反射以增加雕塑感和压迫感。",
+    "moods": [
+      "神秘",
+      "紧张"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-06-13c4de06fe02",
@@ -462,7 +501,13 @@
         "right": "light_pct",
         "message": "中层明度须低于亮层。"
       }
-    ]
+    ],
+    "aesthetic_effect": "限制色相让明度与材质成为主角，读感集中而克制。",
+    "moods": [
+      "安静",
+      "克制"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "atl-06-1ad1ee76b0d0",
@@ -549,7 +594,14 @@
     "template": "把{warm_hue}主要留给{warm_position}，约占画面的{warm_pct}%；对照的{cool_hue}控制其外的大面。相接处让照明、阴影或材质过渡说得通，重点附近不要叠两个同时最亮的色块。",
     "checks": [
       "能清楚指出主暖区与主冷区，冷暖对照不靠全画面强滤镜。"
-    ]
+    ],
+    "aesthetic_effect": "冷暖分区强化空间距离、心理差异或行动冲突。",
+    "moods": [
+      "温暖",
+      "紧张",
+      "疏离"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-06-ae49eeb600de",
@@ -584,7 +636,13 @@
     "template": "大面积维持{base_hues}；让{accent_hue}只出现于{accent_placement}，合计约占{accent_area_pct}%，并收掉不相关物件上的同色反光。观看顺序先遇到局部色点，再回到附近主体。",
     "checks": [
       "缩小后首先读到色点，但不会把整个主体看成同色块。"
-    ]
+    ],
+    "aesthetic_effect": "少量色点集中注意力，可形成希望、亲近或叙事线索。",
+    "moods": [
+      "温暖",
+      "悬念"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-06-d3ccce0b5d3d",
@@ -627,7 +685,14 @@
     "template": "将主要环境色的视觉饱和度收在{scene_sat_limit_pct}%以内，{exception_hue}作为局部例外，最多占画面的{accent_area_pct}%。主体与背景{separation}，不要统一压成无方向的灰雾。",
     "checks": [
       "低饱和仍可分颜色、肤色与布料；例外色没有扩散成全图滤镜。"
-    ]
+    ],
+    "aesthetic_effect": "降低色彩刺激，保留真实物色，适合日常、沉思或余韵。",
+    "moods": [
+      "安静",
+      "沉思",
+      "怀旧"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "atl-06-b5a77a947e00",
@@ -687,7 +752,14 @@
         "right": "white_pct",
         "message": "主体灰度须低于亮区。"
       }
-    ]
+    ],
+    "aesthetic_effect": "去掉色相竞争，以明暗大形强调结构、时代感或孤独。",
+    "moods": [
+      "怀旧",
+      "孤独",
+      "庄严"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-06-c3ca280ef77e",
@@ -1379,7 +1451,14 @@
         "right": "far_distance_m",
         "message": "空气透视的起始位置应比远景更近。"
       }
-    ]
+    ],
+    "aesthetic_effect": "远层逐渐降低反差，建立辽阔、安静或空气重量。",
+    "moods": [
+      "恢宏",
+      "安静",
+      "空灵"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "atl-08-af21624133c6",
@@ -1480,7 +1559,13 @@
         "right": "background_pct",
         "message": "前层和后层需有可辨的明度差。"
       }
-    ]
+    ],
+    "aesthetic_effect": "以明度大形组织前中远层，强化空间秩序或戏剧纵深。",
+    "moods": [
+      "恢宏",
+      "戏剧性"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-08-3c45cd6a777c",

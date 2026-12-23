@@ -15,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 NEW_DIRECTIONS = {
     "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"
 }
+AESTHETIC_DIRECTIONS = {
+    "film-35mm", "polaroid-memento", "summer-faded-film", "cinematic-teal-orange",
+    "noir-neon", "symmetrical-pastel", "saturated-green-red", "flat-memphis",
+    "retro-screenprint-poster", "pixel-narrative", "low-poly-cinematic", "isometric-diorama",
+    "dream-overexposed", "dream-mist-layers", "vaporwave-dream", "epic-widescreen",
+}
 SHOTS = {
     "shot-environment-long", "shot-back-view", "shot-narrative-detail", "shot-high-angle",
     "shot-low-angle", "shot-foreground-frame", "shot-over-shoulder-context",
@@ -79,7 +85,7 @@ class VisualDiversityTests(unittest.TestCase):
         self.assertGreater(len(entries), 114)
 
     def test_original_photo_directions_remain_exactly_compatible(self):
-        original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS]
+        original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS | AESTHETIC_DIRECTIONS]
         self.assertEqual(hashlib.sha256(json.dumps(original, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
                          ORIGINAL_DIRECTIONS)
 

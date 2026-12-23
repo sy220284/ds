@@ -54,7 +54,13 @@
         "right": "base_y",
         "message": "高远的峰顶距顶位置须小于起点位置。"
       }
-    ]
+    ],
+    "aesthetic_effect": "向上尺度与层叠山势带来崇高、敬畏和开阔。",
+    "moods": [
+      "恢宏",
+      "庄严"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "east-deep-distance",
@@ -105,7 +111,13 @@
         "right": "far",
         "message": "深远的入口与终点须为不同空间位置。"
       }
-    ]
+    ],
+    "aesthetic_effect": "层层退远的空间带来幽深、神秘和探索感。",
+    "moods": [
+      "神秘",
+      "恢宏"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "east-level-distance",
@@ -153,7 +165,14 @@
     "checks": [
       "主势横向而不被一根高物割断；近远尺度递减。",
       "开阔区有空间去向，仍可辨原有主体。"
-    ]
+    ],
+    "aesthetic_effect": "低平视线与疏朗远层形成平静、辽阔和余韵。",
+    "moods": [
+      "安静",
+      "诗意",
+      "空灵"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "east-three-distances",
@@ -256,7 +275,13 @@
         "right": "last",
         "message": "散点透视至少需要两个不同观察区。"
       }
-    ]
+    ],
+    "aesthetic_effect": "移动视点并置多个空间，形成游走、叙事和东方长卷感。",
+    "moods": [
+      "诗意",
+      "恢宏"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "east-wandering-view",
@@ -561,7 +586,14 @@
     "checks": [
       "暂时忽略实景后，空域自身仍有完整可读的形与连通性。",
       "空域占比属于规划而非实测；不改变既定配色，不删除已锁定主体。"
-    ]
+    ],
+    "aesthetic_effect": "把空白当作主动形体，形成东方留白、呼吸和含蓄叙事。",
+    "moods": [
+      "空灵",
+      "诗意",
+      "安静"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "east-solid-and-void",
@@ -624,7 +656,13 @@
         "right": "void",
         "message": "虚处与实处须为不同区域或对象。"
       }
-    ]
+    ],
+    "aesthetic_effect": "清楚与含蓄互相支撑，产生余韵、层次与想象空间。",
+    "moods": [
+      "诗意",
+      "梦幻"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "east-host-and-guest",
@@ -785,7 +823,13 @@
         "right": "screen",
         "message": "被藏主体与遮挡载体须区分。"
       }
-    ]
+    ],
+    "aesthetic_effect": "部分隐藏激发补全和悬念，保留的线索决定读感。",
+    "moods": [
+      "神秘",
+      "诗意"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "east-lean-and-upright",
