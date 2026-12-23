@@ -226,6 +226,19 @@ class IntentPlannerTests(unittest.TestCase):
         self.assertIn('ds apply-plan',p.stdout)
 
 
+    def test_routed_object_goal_keeps_intent_without_clothing_prefix(self):
+        # 回归护栏：伞被路由拒绝后，残留投影保留「透明伞」意图但剥掉误导性的「服装：」前缀。
+        plan,_,_=self.api()
+        p=plan({'text':'场景：雨夜便利店门口；服装：透明伞；画幅9:16。女生撑伞回头'})
+        scene=p['candidates'][0]['scene']
+        scene['fields']['composition']={'value':'人物中景偏右','status':'specified'}
+        scene['fields']['framing']={'value':'中景','status':'specified'}
+        scene['fields']['style']={'value':'写实摄影','status':'specified'}
+        from ds.compiler import compile_scene
+        prompt=compile_scene(scene)['prompt']
+        self.assertNotIn('服装：',prompt)
+        self.assertIn('透明伞',prompt)
+
     def test_held_object_never_routes_into_clothing(self):
         # 回归护栏：伞/箱/包等手持物件不进服装字段，转待答并指路 wardrobe。
         plan,_,_=self.api()

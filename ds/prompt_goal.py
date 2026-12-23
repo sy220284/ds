@@ -39,7 +39,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
     Original goal and all full compilation sections remain unchanged in trace.
     """
-    from .intent_planner import _label, _SUBJECT_LABELS, _parse_text
+    from .intent_planner import _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text
     represented = {
         path: entry["value"] for path, entry in fields.items()
         if entry.get("source") == "intent:literal" and model.get(path)
@@ -75,6 +75,10 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                         else f"character.{path}" if aliases and not owners else "")
             if path and represented.get(path) == value:
                 paths = [path]
+            elif label[0] == 'clothing' and _HELD_OBJECT.match(str(value)):
+                # 手持物件被路由拒绝进服装：保留物件意图与原子句分隔，剥掉误导性的「服装：」前缀。
+                retained.append(re.sub(r'^[^，,；;。]{1,6}[：:]\s*', '', source))
+                continue
         if not paths and (ratio := re.fullmatch(r"(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)", clause)):
             value = re.sub(r"\s", "", ratio[1]).replace("：", ":").replace("/", ":")
             if represented.get("aspect_ratio") == value:
