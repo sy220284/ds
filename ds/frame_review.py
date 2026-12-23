@@ -50,6 +50,7 @@ def frame_review_schema() -> dict[str, Any]:
         "status": ["passed", "failed", "incomplete", "not_configured", "not_reviewable"],
         "rules": [
             "每项由观察者填写；缺项和 unknown 不算通过。",
+            "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，不把主观词自动当成成图事实。",
             "只有可选项允许 not_applicable，并须说明原因。",
             "状态只反映提交的观察，不代替文件规格验收或自动识图。",
         ],
@@ -173,6 +174,21 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         add(_id("scene.story_relation", str(index)), "story_relation",
             f"{label}及人物的当下反应", story,
             f"fields.scene.value.controls.story_relations.{index}")
+
+    # Aesthetic attainment is observed separately from structural compliance.
+    # These rows exist only when the author opted into the corresponding field.
+    for path, label in (("mood", "情绪基调"), ("grading", "影调与调色"), ("secondary_read", "第二阅读点")):
+        entry = _obj(fields.get(path))
+        if entry.get("status") not in _ACTIVE or entry.get("value") in (None, "", {}, []):
+            continue
+        expected = {"declared": deepcopy(entry["value"])}
+        if path == "mood":
+            question = "画面读感与已声明情绪一致；能指出动作、空间、光色或物证中的具体依据"
+        elif path == "grading":
+            question = "整体影调、黑白场和色彩处理与声明一致；主体与材质没有被全局处理抹掉"
+        else:
+            question = "第一落点之后才读到第二处线索；第二处没有以同亮度、同饱和或同锐度抢焦点"
+        add(_id("aesthetic", path), "aesthetic_attainment", question, expected, f"fields.{path}")
 
     for path in sorted(fields):
         match = _LOCAL_VISIBILITY.fullmatch(path)

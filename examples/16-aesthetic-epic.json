@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "goal": "先读巨大建筑与人物的尺度差，再读人物向远处入口前行的动作",
+  "profile": "scene",
+  "fields": {
+    "scene": {"value": "清晨的高大拱廊与开阔石阶，一名虚构成年人沿中央步道走向远处入口，拱门和台阶提供明确尺度", "status": "specified"},
+    "composition": {"value": "建筑占大部分画高，人物位于下方偏右，拱廊立柱向远处汇聚，入口作为第二阅读点", "status": "specified"},
+    "framing": {"value": "宽银幕全景，人物全身与地面接触完整可见，巨大拱顶允许越出上缘", "status": "specified"},
+    "aspect_ratio": {"value": "21:9", "status": "specified"},
+    "palette": {"value": "深冷灰石材、大地色步道与远处少量暖金受光面，保留石材本色", "status": "specified"},
+    "style": {"value": "宽银幕史诗摄影，前中远尺度和真实建筑纹理清楚，不添加文字与装饰边框", "status": "specified"},
+    "light": {"value": "高位侧向晨光照入拱廊，远处入口有暖色亮区，近处石柱和人物脚下保留接触阴影", "status": "specified"},
+    "aesthetics": {"value": "以熟悉人物尺度对照巨大空间，先读尺度差，再读前行与远处入口；不让装饰和人群淹没核心行动", "status": "specified"},
+    "mood": {"value": "恢宏、庄严而保留人的行动重量；敬畏来自空间尺度和行进方向，不靠无目的夸张特效", "status": "specified"},
+    "grading": {"value": "中长调，黑位落在拱廊深处但保留柱脚边界，白位落在远处暖光；中间调连续，远层反差逐渐降低", "status": "specified"},
+    "material": {"value": "石材、金属门件与织物", "status": "specified"},
+    "texture": {"value": "石材磨耗和阶梯边缘清楚，远层纹理随空气层次减弱", "status": "specified"},
+    "camera.lens_mm": {"value": 28, "status": "specified"},
+    "camera.angle": {"value": "接近人物腰部的低机位平视，避免建筑线条过度汇聚", "status": "specified"},
+    "atmosphere": {"value": "远处有极薄晨霭，近处空气清楚；只有高处方向光穿过介质处出现轻光束", "status": "specified"},
+    "secondary_read": {"value": "第一眼读人物与拱顶尺度，第二眼读尽头暖色入口；入口亮度和边缘反差低于人物所在行动区", "status": "specified"}
+  }
+}

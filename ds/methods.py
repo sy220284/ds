@@ -23,7 +23,7 @@ _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z][A-Za-z0-9_]{0,79})\}")
 _TYPES = {"string", "number", "integer", "enum", "boolean"}
 _NUMERIC_TYPES = {"number", "integer"}
 _COMPARISONS = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy"}
+_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy", "aesthetic_effect", "moods", "impact"}
 _PARAM_KEYS = {"type", "default", "choices", "min", "max", "unit", "label"}
 
 
@@ -241,6 +241,14 @@ def _validate_record(record: Any) -> str:
 
     constraints = record.get("constraints", [])
     _validate_constraints(constraints, params, identity)
+    if "aesthetic_effect" in record and not _text(record["aesthetic_effect"]):
+        raise _bad("aesthetic_effect 须为非空可见读感说明。", identity)
+    if "moods" in record:
+        moods = record["moods"]
+        if type(moods) is not list or not moods or any(not _text(item) for item in moods) or len(set(moods)) != len(moods):
+            raise _bad("moods 须为不重复的非空候选读感数组。", identity)
+    if "impact" in record and record["impact"] not in {"含蓄", "平衡", "强烈", "极致"}:
+        raise _bad("impact 只能是 含蓄、平衡、强烈、极致。", identity)
     try:
         _check_constraints(constraints, {name: spec["default"] for name, spec in params.items()}, identity)
     except MethodError as exc:
@@ -371,6 +379,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         return {
             "id": method_id, "name": record["name"], "category": record["category"],
             "target": record["target"], "parameters": values,
+            **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
             "parameter_mode": "bundle" if bundle else "sparse",
             "parameter_sources": {name: "explicit" if name in params else "bundle_default" for name in values},
             "field_values": {schema[name]["label"]: values[name] for name in schema if name in values},
@@ -389,6 +398,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "name": record["name"],
         "category": record["category"],
         "target": record["target"],
+        **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
         "parameters": values,
         "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], values)) + (" " + prompt_scaffold(pattern) if pattern else ""),
         **({"scaffold": pattern} if pattern else {}),

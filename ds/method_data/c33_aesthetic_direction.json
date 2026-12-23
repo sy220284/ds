@@ -1,0 +1,203 @@
+[
+  {
+    "id": "ds-aesthetic-tonal-scale",
+    "name": "九段影调定位",
+    "category": "33",
+    "target": "grading",
+    "aesthetic_effect": "用整体明暗区间决定轻盈、沉静或压迫的读感，不靠任意加黑。",
+    "moods": ["轻盈", "安静", "神秘", "恢宏"],
+    "impact": "平衡",
+    "params": {
+      "scale": {"type": "enum", "default": "中长调", "choices": ["高长调", "高中调", "高短调", "中长调", "中中调", "中短调", "低长调", "低中调", "低短调"], "label": "整体影调"},
+      "subject": {"type": "string", "default": "已声明主体的关键行动", "label": "影调服务目标"},
+      "shadow_detail": {"type": "integer", "default": 4, "min": 0, "max": 10, "label": "暗部细节保留程度（0–10）"}
+    },
+    "template": "整体采用{scale}，让影调服务{subject}；暗部细节保留约{shadow_detail}/10的可见程度，黑场与亮场都有明确边界，不把反差当作曝光错误。",
+    "checks": ["缩图后整体影调与所选类型一致；主体不因全局明暗处理失去第一落点。", "若低暗区域没有空间或材质线索，检查它是否只是欠曝，而不是有效的低调设计。"]
+  },
+  {
+    "id": "ds-aesthetic-black-white-points",
+    "name": "黑白场与过渡定位",
+    "category": "33",
+    "target": "grading",
+    "aesthetic_effect": "固定画面最暗与最亮的参照，让光比、质感和空间层次可被复核。",
+    "moods": ["庄严", "恢宏", "安静"],
+    "impact": "平衡",
+    "params": {
+      "black": {"type": "string", "default": "主体后方最深处仍保留微弱轮廓", "label": "黑位参照"},
+      "white": {"type": "string", "default": "窗面或受光边缘保留表面层次", "label": "白位参照"},
+      "mid_pct": {"type": "integer", "default": 46, "min": 5, "max": 95, "unit": "%", "label": "主体中间调相对明度"}
+    },
+    "template": "黑位落在{black}，白位落在{white}；主体中间调约为{mid_pct}%相对明度，黑白两端之间保留连续过渡，不用剪切式死黑和爆白代替光比。",
+    "checks": ["能分别指出黑位与白位参照；中间调仍连接两端。", "黑白场没有把关键材质抹成无差别色块。"]
+  },
+  {
+    "id": "ds-aesthetic-colour-treatment",
+    "name": "整体调色与物色保护",
+    "category": "33",
+    "target": "grading",
+    "aesthetic_effect": "建立统一色彩倾向，同时保留人物肤色、物件本色与不同材质的区分。",
+    "moods": ["怀旧", "梦幻", "温暖", "不安"],
+    "impact": "强烈",
+    "params": {
+      "treatment": {"type": "enum", "default": "阴影偏青、受光暖橙", "choices": ["阴影偏青、受光暖橙", "低饱和褪色与柔和灰阶", "奶油般低反差暖白", "浓郁绿红与深阴影", "冷蓝紫与少量霓虹点色", "中性物色与轻微胶片色偏"], "label": "调色方向"},
+      "protect": {"type": "string", "default": "人物肤色与关键物件的固有材质色", "label": "保留物色"},
+      "strength_pct": {"type": "integer", "default": 28, "min": 0, "max": 100, "unit": "%", "label": "调色影响强度"}
+    },
+    "template": "采用{treatment}，整体影响约{strength_pct}%；优先保护{protect}，不同材质的反光和透光差异仍随光向变化，不用统一色罩覆盖全画面。",
+    "checks": ["遮住调色名称后仍能从画面读出色彩倾向；被保护物色没有漂成同一色。", "调色增强情绪但没有破坏黑白场、身份色或系列连续性。"]
+  },
+  {
+    "id": "ds-aesthetic-grain-halation",
+    "name": "颗粒、晕光与成像边缘",
+    "category": "33",
+    "target": "grading",
+    "aesthetic_effect": "用克制的成像痕迹柔化数字洁净感，保留主体结构和局部高光来源。",
+    "moods": ["怀旧", "梦幻", "安静"],
+    "impact": "含蓄",
+    "params": {
+      "grain": {"type": "enum", "default": "细颗粒仅在中灰与暗部轻微可见", "choices": ["不加颗粒", "细颗粒仅在中灰与暗部轻微可见", "中等颗粒覆盖均匀但保留边缘", "粗颗粒只用于明确复古媒介"], "label": "颗粒处理"},
+      "halation": {"type": "enum", "default": "最强高光源周边有窄暖晕", "choices": ["不加晕光", "最强高光源周边有窄暖晕", "高光边缘有轻微扩散但不变形", "明显光晕只用于梦幻高亮区"], "label": "高光晕染"},
+      "edge": {"type": "string", "default": "眼睛、接触点和主展示面", "label": "保持清楚的边缘"}
+    },
+    "template": "{grain}；{halation}。让{edge}保持清楚，颗粒与晕光只在对应亮暗区域出现，不把整幅做成同等柔糊或脏污。",
+    "checks": ["关键边缘没有被颗粒或晕光吞掉；成像痕迹的密度随区域合理变化。", "关闭这些后期想象后，构图和主体关系仍然成立。"]
+  },
+  {
+    "id": "ds-impact-low-angle-colossus",
+    "name": "低位仰观巨大物",
+    "category": "33",
+    "target": "composition",
+    "aesthetic_effect": "通过低位、近距和巨大物越界产生压迫与敬畏，适合恢宏或不安。",
+    "moods": ["恢宏", "庄严", "紧张", "不安"],
+    "impact": "极致",
+    "params": {
+      "giant": {"type": "string", "default": "已声明的巨大建筑或机械结构", "label": "巨大物"},
+      "reference": {"type": "string", "default": "地面上一处尺度明确的人物或日常物件", "label": "尺度参照"},
+      "giant_share": {"type": "integer", "default": 72, "min": 40, "max": 95, "unit": "%", "label": "巨大物占画面高度"},
+      "reference_share": {"type": "integer", "default": 9, "min": 2, "max": 25, "unit": "%", "label": "参照物占画面高度"}
+    },
+    "template": "从贴近{reference}的低机位仰观{giant}，巨大物约占画高{giant_share}%并允许部分越出上缘，参照物约占{reference_share}%；保留地面连接与向上汇聚的结构线，让尺度差先于细节被读到。",
+    "checks": ["不看文字也能指出熟悉尺度与巨大物的比例；巨大物仍有落地或支撑关系。", "若参照物过小以致无法辨认，或结构线把视线带出画面，恢宏感会退化成空泛大场景。"],
+    "constraints": [{"left": "giant_share", "op": "gt", "right": "reference_share", "message": "巨大物与参照物需要明显尺度差。"}]
+  },
+  {
+    "id": "ds-impact-single-source-chamber",
+    "name": "单光源密室揭示",
+    "category": "33",
+    "target": "light",
+    "aesthetic_effect": "用有限亮区把悬念集中在行动或物证上，暗部仍保留空间边界。",
+    "moods": ["神秘", "紧张", "庄严"],
+    "impact": "强烈",
+    "params": {
+      "source": {"type": "string", "default": "门缝或一盏有明确位置的实景灯", "label": "唯一主光来源"},
+      "focus": {"type": "string", "default": "正在进行的手部动作或关键物证", "label": "亮区焦点"},
+      "lit_pct": {"type": "integer", "default": 24, "min": 5, "max": 60, "unit": "%", "label": "主要亮区面积上限"},
+      "boundary": {"type": "string", "default": "门框、地面转角和退出路径", "label": "暗部保留边界"}
+    },
+    "template": "唯一主光来自{source}，主要亮区不超过画面约{lit_pct}%，集中揭示{focus}；暗部仍隐约交代{boundary}，不补无来源的均匀环境光，也不让亮区切成与物体无关的光斑。",
+    "checks": ["亮区能追溯到唯一来源，第一落点是行动或物证；暗部仍能读出空间。", "若暗部只剩纯黑且没有出入口或边界，画面会显得信息缺失而非神秘。"]
+  },
+  {
+    "id": "ds-impact-silhouette-scale",
+    "name": "大场景剪影尺度",
+    "category": "33",
+    "target": "light",
+    "aesthetic_effect": "以完整轮廓对照辽阔亮场，形成史诗、孤独或启程的清晰读感。",
+    "moods": ["恢宏", "孤独", "空灵"],
+    "impact": "强烈",
+    "params": {
+      "subject": {"type": "string", "default": "已声明人物或小型载具的完整轮廓", "label": "剪影主体"},
+      "bright_field": {"type": "string", "default": "有层次的晨昏天空与远处地表", "label": "辽阔亮场"},
+      "subject_pct": {"type": "integer", "default": 12, "min": 3, "max": 40, "unit": "%", "label": "主体占画面高度"},
+      "edge_light": {"type": "enum", "default": "只在一侧保留窄亮缘", "choices": ["不加轮廓亮缘", "只在一侧保留窄亮缘", "顶部与一侧有断续亮缘"], "label": "轮廓亮缘"}
+    },
+    "template": "让{subject}以约{subject_pct}%画高落在{bright_field}前，轮廓内部压暗但姿态完整；{edge_light}。亮场保留由近到远的明度与空气层次，主体不与地平线或高亮云边相切。",
+    "checks": ["纯黑轮廓仍能辨出主体动作和尺度；亮场不是无信息渐变背景。", "主体过小、轮廓相切或动作不明时，史诗感会退化为无法辨认的远点。"]
+  },
+  {
+    "id": "ds-impact-cold-warm-collision",
+    "name": "冷暖区域对撞",
+    "category": "33",
+    "target": "palette",
+    "aesthetic_effect": "让冷暖色承担空间或关系分界，形成强烈但可解释的视觉冲突。",
+    "moods": ["紧张", "欢庆", "恢宏", "温暖"],
+    "impact": "极致",
+    "params": {
+      "cold": {"type": "string", "default": "外部环境的大面积冷蓝或青绿", "label": "冷色区域"},
+      "warm": {"type": "string", "default": "主体附近的暖橙实景光区", "label": "暖色区域"},
+      "warm_pct": {"type": "integer", "default": 22, "min": 5, "max": 55, "unit": "%", "label": "暖区面积"},
+      "boundary": {"type": "string", "default": "门洞、窗面或两组人物之间的真实空间边界", "label": "冷暖交界"}
+    },
+    "template": "以{cold}和{warm}形成两组明确色区，暖区约占{warm_pct}%；交界沿{boundary}发生，保留交界的混合色与物色，不把冷暖当作左右两半的滤镜。",
+    "checks": ["冷暖分区对应真实光源或空间关系，交界有自然过渡。", "若全幅只有两种高饱和色且物色消失，冲突会变成色彩噪声。"]
+  },
+  {
+    "id": "ds-impact-wide-close-distortion",
+    "name": "广角近身动势",
+    "category": "33",
+    "target": "camera.distance",
+    "aesthetic_effect": "用近大远小和前景冲入感增强临场、荒诞或追逐动势。",
+    "moods": ["紧张", "幽默", "不安"],
+    "impact": "极致",
+    "params": {
+      "near": {"type": "string", "default": "已声明且伸向镜头的手或道具", "label": "近处动势物"},
+      "far": {"type": "string", "default": "主体面部或远处追随者", "label": "后方信息"},
+      "distance_cm": {"type": "integer", "default": 42, "min": 15, "max": 120, "unit": "cm", "label": "镜头至近物距离"},
+      "keep": {"type": "string", "default": "手部关节、接触点与后方人物面部", "label": "避免变形失控部位"}
+    },
+    "template": "镜头距{near}约{distance_cm} cm，让近物明显撑大并指向{far}；通过近大远小建立临场动势，重点保护{keep}，画面边缘可夸张但身份和接触关系不漂移。",
+    "checks": ["近物与后方信息形成清晰深度；脸部和手部没有落到不可辨认的变形区。", "若只有拉伸而没有前后关系或动作方向，广角效果会变成无目的畸变。"]
+  },
+  {
+    "id": "ds-impact-epic-ensemble",
+    "name": "宽银幕群像层次",
+    "category": "33",
+    "target": "composition",
+    "aesthetic_effect": "用横向群体节奏、前中远层和明确共同方向建立史诗秩序。",
+    "moods": ["恢宏", "庄严", "欢庆"],
+    "impact": "强烈",
+    "params": {
+      "lead": {"type": "string", "default": "已声明的核心人物或关键行动组", "label": "群组视觉重心"},
+      "groups": {"type": "integer", "default": 5, "min": 3, "max": 9, "unit": "组", "label": "可辨群组数量"},
+      "direction": {"type": "enum", "default": "共同朝向画面右侧的远目标", "choices": ["共同朝向画面右侧的远目标", "共同朝向画面左侧的远目标", "由两侧向中央事件汇聚", "由中央事件向四周展开"], "label": "群体动势"},
+      "layers": {"type": "string", "default": "近处背影、中景主群组与远处环境人群", "label": "前中远层"}
+    },
+    "template": "以{lead}为群像第一重心，组织约{groups}组人物，{direction}；用{layers}建立尺度递进，各组保留轮廓间隙与动作差异，视线最终回到核心行动。",
+    "checks": ["群组数量、共同方向和前中远层均可辨认；核心行动不被平均分布的人群淹没。", "所有人同姿态、同亮度或同大小时，群像会失去节奏与主次。"]
+  },
+  {
+    "id": "ds-impact-volumetric-cathedral",
+    "name": "体积光与空气尺度",
+    "category": "33",
+    "target": "atmosphere",
+    "aesthetic_effect": "让有来源的光束穿过空气介质，以遮挡和落点建立崇高、神秘的空间深度。",
+    "moods": ["庄严", "恢宏", "神秘", "空灵"],
+    "impact": "强烈",
+    "params": {
+      "source": {"type": "string", "default": "高窗、天窗或林冠间隙中的方向性光", "label": "光束来源"},
+      "medium": {"type": "enum", "default": "稀薄悬浮粉尘与局部薄雾", "choices": ["稀薄悬浮粉尘与局部薄雾", "林间低浓度水汽", "室内烟尘与门外清空气", "水下缓慢悬浮颗粒"], "label": "空气介质"},
+      "receiver": {"type": "string", "default": "主体肩部、地面路径和远墙局部", "label": "光束接收处"},
+      "density_pct": {"type": "integer", "default": 24, "min": 5, "max": 70, "unit": "%", "label": "介质视觉浓度"}
+    },
+    "template": "来自{source}的方向光穿过{medium}，视觉浓度约{density_pct}%，在{receiver}留下连续可追的亮路与落点；光束外保留较清空气和暗部层次，不用全幅白雾覆盖空间。",
+    "checks": ["光束来源、路径和接收落点能连成一条可解释光路；光外区域仍有清楚空间。", "介质过浓导致所有边缘同等消失时，空灵或庄严会变成低对比灰幕。"]
+  },
+  {
+    "id": "ds-impact-one-anomaly",
+    "name": "日常中的单一超现实异常",
+    "category": "33",
+    "target": "scene",
+    "aesthetic_effect": "只破坏一条日常规则，让可信环境反衬荒诞、不安或诗意。",
+    "moods": ["不安", "梦幻", "幽默"],
+    "impact": "强烈",
+    "params": {
+      "normal": {"type": "string", "default": "已声明的日常场所、人物动作与可信材质", "label": "正常基底"},
+      "anomaly": {"type": "string", "default": "一个物件的尺度、重力或前后关系出现异常", "label": "唯一异常"},
+      "normal_pct": {"type": "integer", "default": 82, "min": 50, "max": 98, "unit": "%", "label": "正常视觉信息占比"},
+      "evidence": {"type": "string", "default": "异常物件仍有合理接触阴影、反光或遮挡边缘", "label": "异常的可信证据"}
+    },
+    "template": "保持{normal}，只让{anomaly}偏离日常，正常视觉信息约占{normal_pct}%；用{evidence}把异常留在同一物理画面中，其他物件、人物和光向不跟着随机变异。",
+    "checks": ["观看者能准确指出唯一异常，并仍相信它处于同一场景。", "如果异常多到无法复述主次，超现实感会退化为随机拼贴。"]
+  }
+]

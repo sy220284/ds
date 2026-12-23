@@ -27,11 +27,24 @@ _MEDIA = {
     "mist": "薄雾", "fog": "雾带", "dry_haze": "干霭", "dust": "悬浮粉尘",
     "smoke": "烟尘", "spray": "悬浮水滴", "water": "水下介质",
 }
-_STORY_EFFECTS = {"confinement":"封闭与限制", "time_pressure":"时间压力"}
+_STORY_EFFECTS = {"confinement":"封闭与限制", "time_pressure":"时间压力",
+                  "isolation":"孤独与隔离", "anticipation":"期待与临近", "confrontation":"对峙与冲突",
+                  "nostalgia":"怀旧与回忆", "celebration":"欢庆与释放", "detachment":"疏离与退场",
+                  "resilience":"坚韧与继续", "serenity":"安宁与停驻", "mystery":"神秘与未知", "tenderness":"亲近与照拂"}
 _STORY_MECHANISMS = {"enclosing":"空间包围", "separating":"边界分隔", "narrowing":"空间收窄",
-                     "deadline":"临近明确期限", "waiting":"等待中的压力", "depletion":"可见余量将尽"}
+                     "deadline":"临近明确期限", "waiting":"等待中的压力", "depletion":"可见余量将尽",
+                     "distance":"可见距离", "exclusion":"被排除在群组外", "approach":"目标逐渐接近", "readiness":"准备迎接",
+                     "opposition":"相对方向或力量", "blocking":"路径或视线阻断", "trace":"旧物或使用痕迹", "keepsake":"保存的纪念物",
+                     "gathering":"共同聚集", "release":"向外释放", "turning_away":"离开或转身", "silence":"停止回应",
+                     "support":"稳定支点", "continuing":"在疲劳中继续", "openness":"开放空间", "stillness":"安静停驻",
+                     "concealment":"部分隐藏", "reveal":"局部揭示", "contact":"轻柔接触", "sharing":"共享物件或光区"}
 _STORY_ALLOWED = {"confinement":{"enclosing","separating","narrowing"},
-                  "time_pressure":{"deadline","waiting","depletion"}}
+                  "time_pressure":{"deadline","waiting","depletion"},
+                  "isolation":{"distance","exclusion"}, "anticipation":{"waiting","approach","readiness"},
+                  "confrontation":{"opposition","blocking"}, "nostalgia":{"trace","keepsake"},
+                  "celebration":{"gathering","release"}, "detachment":{"distance","turning_away","silence"},
+                  "resilience":{"support","continuing"}, "serenity":{"openness","stillness"},
+                  "mystery":{"concealment","reveal"}, "tenderness":{"contact","sharing"}}
 _LIGHT_EFFECTS = {"volumetric_shafts":"体积光束", "thermal_steam":"热气中的凝结水雾", "projected_caustic":"投射焦散"}
 _LIGHT_MEDIA = {**_MEDIA, "condensed_droplets":"凝结小水滴", "glass":"透光玻璃"}
 _LIGHT_RELATION = {"front":"顺光", "side":"侧光", "side_back":"侧逆光", "back":"逆光", "top":"顶光"}

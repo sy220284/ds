@@ -21,7 +21,9 @@ def cli(*args, scene=None):
 class GlobalPrecisionIntegration(unittest.TestCase):
     def test_schema_keeps_dimensions_and_describes_opt_in_controls(self):
         contract = scene_schema()
-        self.assertEqual(len(contract["dimensions"]), 39)
+        self.assertEqual(len(contract["dimensions"]), 41)
+        self.assertEqual(contract["dimensions"]["mood"], "情绪基调")
+        self.assertEqual(contract["dimensions"]["grading"], "影调与调色")
         self.assertEqual(set(contract["global_controls"]), {"layout", "look", "scene"})
 
     def test_invalid_controls_do_not_leak_into_model_prompt(self):

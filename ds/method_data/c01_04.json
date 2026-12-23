@@ -45,7 +45,14 @@
       "camera.lens_mm": {
         "param": "focal_mm"
       }
-    }
+    },
+    "aesthetic_effect": "近距广角强化前景和临场感，容易带来压迫、幽默或不稳定。",
+    "moods": [
+      "紧张",
+      "幽默",
+      "不安"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-01-94cae6be74d2",
@@ -300,7 +307,13 @@
     "template": "使用鱼眼投影，让{center_anchor}靠近投影中心，{curve_anchor}靠外圈；外圈显示{prominence}的环抱关系，不用只靠拉伸整张图模拟。",
     "checks": [
       "通过投影中心附近的直线更稳定；远离中心的结构有一致的弯曲规律。"
-    ]
+    ],
+    "aesthetic_effect": "强透视和边缘弯曲制造荒诞、亲密或失控感。",
+    "moods": [
+      "幽默",
+      "不安"
+    ],
+    "impact": "极致"
   },
   {
     "id": "atl-01-a65b9b9ba4c2",
@@ -373,7 +386,14 @@
     "template": "同一视点让{near_element}靠前、{far_element}靠后，沿视轴对到{visual_connection}；轮廓接合处的视觉留缝控制在画宽 {gap_pct}% 以内。",
     "checks": [
       "乍看像接触或接续，但近物与远物的比例错觉不依赖对象真实接触。"
-    ]
+    ],
+    "aesthetic_effect": "违反日常尺度的前后关系带来荒诞、不安或梦幻。",
+    "moods": [
+      "幽默",
+      "不安",
+      "梦幻"
+    ],
+    "impact": "极致"
   },
   {
     "id": "atl-02-6c8fdaea6bfd",
@@ -889,7 +909,13 @@
     "template": "光轴直指地面（约 90° 俯视），相机绕光轴旋转 {roll_deg}°（顺时针为正）；借{ground_pattern}组织俯视图形，让需单独辨认的轮廓至少隔开约画宽 {subject_spacing_pct}%。",
     "checks": [
       "物体平面关系清楚；没有因相邻或四肢贴身而失去关键轮廓。"
-    ]
+    ],
+    "aesthetic_effect": "把人物和物件转成平面关系，产生秩序、疏离或图形式趣味。",
+    "moods": [
+      "安静",
+      "疏离"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-03-608b10a61e06",
@@ -960,7 +986,13 @@
     "template": "围绕镜头光轴{roll_direction}滚转约 {roll_deg}°，保留{horizontal_ref}以显出画中倾斜；不额外把人物骨骼或墙体画成变形。",
     "checks": [
       "场景中的可靠水平线共同偏斜，观者能看出这是机位选择。"
-    ]
+    ],
+    "aesthetic_effect": "打破水平稳定，适合失衡、紧张或突发行动。",
+    "moods": [
+      "紧张",
+      "不安"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-03-d32307c01fe0",
@@ -1002,7 +1034,13 @@
     "template": "将镜头设为{viewpoint}的眼位，从{receive_side}露出{self_cue}；对面的人{counterpart_action}，动作朝向镜头所在空间而非对旁观者。",
     "checks": [
       "不用交代镜头外是谁，也能从身体线索与来向读懂观众在动作里。"
-    ]
+    ],
+    "aesthetic_effect": "缩短观看者与行动的距离，增强临场、参与或压迫。",
+    "moods": [
+      "紧张",
+      "亲近"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "atl-03-8690c920810d",
@@ -1115,7 +1153,13 @@
     "template": "先按{axis}建立成对结构，把{anchor}稳定放在轴线上；两侧的视觉重量处理为{balance}。",
     "checks": [
       "遮住任意一侧对照，成对位置和面积能对应；镜线没有被强亮块带歪。"
-    ]
+    ],
+    "aesthetic_effect": "稳定轴线带来秩序、庄严或仪式感。",
+    "moods": [
+      "庄严",
+      "安静"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-04-cf9e3946d821",
@@ -1191,7 +1235,14 @@
     "template": "让{empty_surface}占约 {empty_share_pct}% 的画面，压低这部分纹理和明度跳变；把小主体放在{anchor_position}，空处与主体形成明确面积反差。",
     "checks": [
       "留白确实没有抢眼物体，缩小观看也能保留小主体。"
-    ]
+    ],
+    "aesthetic_effect": "连通空域提供呼吸、孤独或余韵，要求主体落点更明确。",
+    "moods": [
+      "孤独",
+      "安静",
+      "空灵"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "atl-04-05aa77ec19ba",
@@ -1233,7 +1284,13 @@
     "template": "让{line_feature}从{edge_start}伸入，走向集中在{destination}附近；{intensity}，不要另给更强的分岔线把视线拉出画面。",
     "checks": [
       "顺最明显的线看过去，先到主体而不是碰上空区、画框或无关物件。"
-    ]
+    ],
+    "aesthetic_effect": "建立明确观看路径，把视线推向行动、远目标或异常。",
+    "moods": [
+      "恢宏",
+      "悬念"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-04-f67358ac8452",
@@ -1355,7 +1412,13 @@
     "template": "用{vertex_subject}和{opposite_pair}建立三个不共线的焦点，{apex}；尖端与另两点连线分开约画面短边的 {cross_height_pct}%，让视线或动作能把这三处串起来。",
     "checks": [
       "三个重点在画面上能连成有面积的三角形，不读成一排。"
-    ]
+    ],
+    "aesthetic_effect": "稳定支撑与方向集中并存，适合庄重、坚韧或群体关系。",
+    "moods": [
+      "庄严",
+      "坚韧"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-04-3a64a5e9f41e",
@@ -1401,7 +1464,14 @@
     "template": "排列 {repeat_count} 个同类元素，以{repeated_unit}建立可见节奏；让一个元素在{exception_position}用{exception_mode}打断节奏，其余属性尽量不变。",
     "checks": [
       "先看出重复，再能找到唯一主要例外；没有多个同强度的亮点竞争。"
-    ]
+    ],
+    "aesthetic_effect": "重复建立秩序，单一破格制造幽默、悬念或孤独。",
+    "moods": [
+      "幽默",
+      "悬念",
+      "孤独"
+    ],
+    "impact": "平衡"
   },
   {
     "id": "atl-04-25b87dc425d3",
@@ -1447,6 +1517,12 @@
     "template": "以{enclosing_edges}围出{silhouette_shape}，空隙最窄处约占画宽 {narrowest_gap_pct}%，并令{separation}；把背景小点远离负形边缘，保持空隙可辨。",
     "checks": [
       "把实体简化为剪影时，空隙仍是完整可辨的形状。"
-    ]
+    ],
+    "aesthetic_effect": "以空缺作为可读形体，带来克制、诗意和二次发现。",
+    "moods": [
+      "诗意",
+      "安静"
+    ],
+    "impact": "含蓄"
   }
 ]

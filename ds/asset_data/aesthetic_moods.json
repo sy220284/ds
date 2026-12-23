@@ -1,0 +1,293 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "mood-serene",
+      "name": "安静而不空泛",
+      "target": "mood",
+      "value": "读感以安静、克制为主；人物与环境仍保留具体行动和表面细节，不把安静处理成无人、无物或低信息空镜。",
+      "tags": ["情绪基调", "安静", "克制"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-monumental",
+      "name": "恢宏而有尺度",
+      "target": "mood",
+      "value": "读感以恢宏、崇高为主；用明确参照物建立巨大尺度，主体仍有可辨认的行动或受力点，不以堆砌细节代替空间气势。",
+      "tags": ["情绪基调", "恢宏", "史诗", "强视觉"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-warm-intimate",
+      "name": "亲近而不过甜",
+      "target": "mood",
+      "value": "读感以亲近、温暖为主；让共享的动作、接触或光区承担亲近感，保留自然物色和真实距离，不用满幅暖色替代关系。",
+      "tags": ["情绪基调", "温暖", "治愈", "亲近"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-solitary",
+      "name": "孤独但仍在行动",
+      "target": "mood",
+      "value": "读感以独处、疏离为主；主体与周围保有可见距离，同时保留一个正在进行的动作和少量环境线索，不把孤独简化为闭眼或低头。",
+      "tags": ["情绪基调", "孤独", "疏离"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-dreamlike",
+      "name": "梦幻而保留锚点",
+      "target": "mood",
+      "value": "读感以轻盈、梦幻为主；空间或光色允许偏离日常，但保留一处清晰可信的主体、接触或材质锚点，避免整幅同等柔化。",
+      "tags": ["情绪基调", "梦幻", "轻盈", "超现实"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-mysterious",
+      "name": "神秘但信息可读",
+      "target": "mood",
+      "value": "读感以未知、悬念为主；保留一个明确可见的异常线索或局部揭示，暗部仍承载空间关系，不把神秘等同于大片无细节黑场。",
+      "tags": ["情绪基调", "神秘", "悬念"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-tense",
+      "name": "紧张而未失控",
+      "target": "mood",
+      "value": "读感以紧张、悬置为主；动作停在结果发生前，保留受力、视线和即将改变的物件状态，不靠扭曲五官或任意倾斜画面制造紧张。",
+      "tags": ["情绪基调", "紧张", "张力", "戏剧性"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-nostalgic",
+      "name": "怀旧而有时代物证",
+      "target": "mood",
+      "value": "读感以回忆、时间流逝为主；由一两处具体旧物、磨耗或过时工艺承载年代感，人物仍处当下动作，不用统一黄褐滤镜代替时代线索。",
+      "tags": ["情绪基调", "怀旧", "回忆", "年代"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-resilient",
+      "name": "疲惫中仍有力量",
+      "target": "mood",
+      "value": "读感以承受、坚韧为主；同时保留疲劳的身体证据和继续行动的支点，力量来自承重与选择，不自动添加昂首、握拳或英雄光。",
+      "tags": ["情绪基调", "坚韧", "力量", "疲惫"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-euphoric",
+      "name": "欢庆而主次清楚",
+      "target": "mood",
+      "value": "读感以释放、欢庆为主；用向外展开的动作、相互回应或节奏重复建立群体能量，仍留一个视觉重心，不让所有区域同时跳跃。",
+      "tags": ["情绪基调", "欢庆", "释放", "群体"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-ethereal",
+      "name": "空灵而保留实体",
+      "target": "mood",
+      "value": "读感以轻盈、超拔为主；用连通留白、轻透层次和少量悬浮关系减轻视觉重量，主体边缘与支撑仍可辨，避免全幅雾化。",
+      "tags": ["情绪基调", "空灵", "轻盈", "留白"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-sacred",
+      "name": "庄严而不靠符号堆砌",
+      "target": "mood",
+      "value": "读感以庄严、敬畏为主；依靠稳定秩序、明确尺度和有限高亮建立仪式感，人物动作保持克制，不自动添加宗教标志或光轮。",
+      "tags": ["情绪基调", "庄严", "神圣", "仪式感"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-surreal-unease",
+      "name": "超现实的不协调",
+      "target": "mood",
+      "value": "读感以熟悉中的不协调为主；只改变一处可指认的尺度、重力或物件关系，其余部分保持可信，让异常成为焦点而非随机奇观。",
+      "tags": ["情绪基调", "超现实", "不安", "荒诞"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-melancholic-clear",
+      "name": "低落而不自怜",
+      "target": "mood",
+      "value": "读感以低落、余韵为主；让一个刚结束的动作或未完成的接触留下原因，保留环境的日常细节，不用持续哭泣或全局冷蓝作为唯一证据。",
+      "tags": ["情绪基调", "低落", "余韵", "诗意"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-playful",
+      "name": "轻快而保留动作逻辑",
+      "target": "mood",
+      "value": "读感以俏皮、轻快为主；用意外但可解释的借位、节奏破格或人物回应制造趣味，肢体接触与道具仍符合已声明关系。",
+      "tags": ["情绪基调", "轻快", "幽默", "俏皮"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "mood-meditative",
+      "name": "沉思而保留外部联系",
+      "target": "mood",
+      "value": "读感以沉思、内收为主；保留手边物件、窗外目标或工作痕迹作为思考对象，身体有稳定支点，不把沉思固定成闭眼和托腮。",
+      "tags": ["情绪基调", "沉思", "内省", "安静"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-quiet-focal-point",
+      "name": "一处焦点与安静背景",
+      "target": "aesthetics",
+      "value": "让一处行动或接触成为第一落点；背景只保留说明地点和情绪的必要信息，其余细节降低边缘反差，不用虚化抹掉空间。",
+      "tags": ["审美目标", "安静", "主次", "克制"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-scale-and-awe",
+      "name": "尺度对照产生敬畏",
+      "target": "aesthetics",
+      "value": "以熟悉尺度的主体对照巨大空间或物件，先读出尺度差，再读到主体行动；保留承接地面的结构与空气层次，避免只有大而空。",
+      "tags": ["审美目标", "恢宏", "尺度", "史诗"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-tension-before-event",
+      "name": "事件前一拍",
+      "target": "aesthetics",
+      "value": "把画面停在结果尚未发生的一拍，先读受力和视线，再读将变化的物件；保留动作可继续的方向，不用过量运动模糊掩盖关系。",
+      "tags": ["审美目标", "张力", "戏剧性", "动作瞬间"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-warmth-through-contact",
+      "name": "接触承载亲近",
+      "target": "aesthetics",
+      "value": "亲近感来自可见的接触、共享物件或相互回应，光色只辅助这些关系；保留两人各自的重心与边界，避免姿态黏连和甜腻色罩。",
+      "tags": ["审美目标", "亲近", "温暖", "关系"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-solitude-with-world",
+      "name": "独处但与世界相连",
+      "target": "aesthetics",
+      "value": "让主体在大环境中有清楚位置，同时保留远处活动、窗外光或未完成工作作为外部联系；孤独感不靠删除全部环境信息。",
+      "tags": ["审美目标", "孤独", "空间", "环境"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-dream-with-anchor",
+      "name": "梦境中的可信锚点",
+      "target": "aesthetics",
+      "value": "允许一处空间或物件关系超现实，其余材质、接触和光向保持内在一致；第一落点清晰，梦境感不靠均匀柔焦与无边界亮雾。",
+      "tags": ["审美目标", "梦幻", "超现实", "可信锚点"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-nostalgia-through-wear",
+      "name": "磨耗承载时间",
+      "target": "aesthetics",
+      "value": "年代感集中在具体使用痕迹、工艺和物件组合，整体色彩保留物色差异；避免所有表面同一层旧化或只做黄褐偏色。",
+      "tags": ["审美目标", "怀旧", "磨耗", "年代"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-mystery-by-reveal",
+      "name": "局部揭示而非全黑",
+      "target": "aesthetics",
+      "value": "用一处有限亮区或异常细节提出疑问，暗部仍交代出入口、边界或前后关系；观看者能指出未知在哪里，而非只看见欠曝。",
+      "tags": ["审美目标", "神秘", "悬念", "暗部"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-energy-with-rest",
+      "name": "能量与停顿相间",
+      "target": "aesthetics",
+      "value": "让主要动作有向外释放的方向，同时留一处静止区承接视线；节奏来自强弱交替，不让所有人物、色块和线条同时达到最大强度。",
+      "tags": ["审美目标", "欢庆", "能量", "节奏"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-ritual-order",
+      "name": "秩序与有限高亮",
+      "target": "aesthetics",
+      "value": "用稳定轴线、重复间隔和有限亮区建立仪式感，人物与物件保持各自尺度；不靠额外符号、文字或装饰边框冒充庄严。",
+      "tags": ["审美目标", "庄严", "仪式感", "秩序"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-material-before-filter",
+      "name": "材质先于滤镜",
+      "target": "aesthetics",
+      "value": "先让关键材质的反光、吸光、厚度和使用痕迹可辨，再考虑统一调色；全局色彩不抹掉不同表面的响应差异。",
+      "tags": ["审美目标", "材质", "质感", "调色"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-secondary-discovery",
+      "name": "第一眼之后再发现",
+      "target": "aesthetics",
+      "value": "第一眼读清主动作，第二眼才发现一个能改变理解的细节；第二处不与主焦点同亮度、同饱和、同锐度，观看顺序可被复核。",
+      "tags": ["审美目标", "第二阅读点", "叙事", "主次"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-exaggeration-with-logic",
+      "name": "夸张但关系可信",
+      "target": "aesthetics",
+      "value": "只放大一种视觉变量，如尺度、透视、色彩或光比，其余身份、接触和材质关系保持可信；让夸张服务于目标而不是所有参数同时拉满。",
+      "tags": ["审美目标", "强视觉", "夸张", "戏剧性"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-restraint-with-evidence",
+      "name": "克制不等于信息贫乏",
+      "target": "aesthetics",
+      "value": "减少装饰和竞争焦点，但保留能说明人物、地点和时间的具体证据；简化的是噪音，不是抹去动作、材质和空间。",
+      "tags": ["审美目标", "克制", "叙事线索", "降噪"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-unease-by-one-anomaly",
+      "name": "单一异常制造不安",
+      "target": "aesthetics",
+      "value": "在可信日常中设置一处可指认的异常，并让其他关系保持正常；异常必须能被看见和复述，不靠无差别畸变、污损或随机制影。",
+      "tags": ["审美目标", "不安", "超现实", "异常"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-light-as-shared-space",
+      "name": "光区连接人物与环境",
+      "target": "aesthetics",
+      "value": "用有来源的共享光区把主体和必要环境连在一起，亮暗分界服务读图顺序；保留光区外的空间信息，避免人物像贴在不相关背景上。",
+      "tags": ["审美目标", "光区", "连接", "空间"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-poetic-omission",
+      "name": "省略但保留因果",
+      "target": "aesthetics",
+      "value": "省略结果和部分说明，只留下能推回原因的动作、物证或空位；诗意来自可继续想象的关系，而不是语义含糊的装饰词。",
+      "tags": ["审美目标", "诗意", "省略", "余韵"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-product-tactile",
+      "name": "物件可触与使用尺度",
+      "target": "aesthetics",
+      "value": "先读物件的主展示面和操作位置，再通过边缘、接触阴影与材料反光判断重量和触感；装饰光不得改变实际结构。",
+      "tags": ["审美目标", "产品", "触感", "结构"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-landscape-breathing",
+      "name": "空间的呼吸与驻留",
+      "target": "aesthetics",
+      "value": "让开阔处与信息密集处交替，保留一条可停留或进入的空间路径；空气层次逐渐变化，不以整幅灰雾代替远近。",
+      "tags": ["审美目标", "空间", "呼吸感", "空气层次"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    },
+    {
+      "id": "aesthetics-everyday-dignity",
+      "name": "日常行动的分量",
+      "target": "aesthetics",
+      "value": "尊重普通动作和工作痕迹，以准确受力、物件状态和现场光表现人物；不把日常戏剧化成摆拍，也不靠美化抹掉劳动证据。",
+      "tags": ["审美目标", "日常", "劳动", "真实"],
+      "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
+    }
+  ]
+}

@@ -412,7 +412,13 @@
       "两种读法都能独立辨认，不额外添加轮廓线把负形封死。",
       "单图中的知觉双读不是两格拼图，也不自动增加主体人数。"
     ],
-    "constraints": []
+    "constraints": [],
+    "aesthetic_effect": "两种读法在同一轮廓切换，制造智慧、幽默或不安。",
+    "moods": [
+      "幽默",
+      "不安"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "ds-spatial-gestalt-closure",
@@ -459,7 +465,13 @@
       "缺口仍有清楚的曲率和端点方向可接续。",
       "补全是知觉意图，不代表遮住的部件真实不存在。"
     ],
-    "constraints": []
+    "constraints": [],
+    "aesthetic_effect": "让观看者主动补全缺口，形成参与感、含蓄和第二眼发现。",
+    "moods": [
+      "诗意",
+      "神秘"
+    ],
+    "impact": "含蓄"
   },
   {
     "id": "ds-spatial-common-region",
@@ -614,7 +626,13 @@
         "right": "focal_gap",
         "message": "焦点至群的间距须大于群内间距。"
       }
-    ]
+    ],
+    "aesthetic_effect": "从重复群体中分离单体，直接表达孤独、反叛或异常。",
+    "moods": [
+      "孤独",
+      "不安"
+    ],
+    "impact": "强烈"
   },
   {
     "id": "ds-spatial-value-masses",

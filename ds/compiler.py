@@ -75,6 +75,8 @@ _DIMENSIONS = {
     "texture": "表面质感",
     "style": "表现风格",
     "aesthetics": "审美目标",
+    "mood": "情绪基调",
+    "grading": "影调与调色",
     "post": "合成与后期",
     "negative": "排除项",
 }
@@ -98,7 +100,7 @@ _VISUAL_SCENE_PATHS = (
     "goal", "scene", "product", "composition", "depth", "occlusion", "framing", *SCENE_PRECISION_AXES,
 )
 _VISUAL_DETAIL_PATHS = (
-    "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "focus", "motion", "post",
+    "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "mood", "grading", "focus", "motion", "post",
 )
 _TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
 _CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
@@ -118,7 +120,8 @@ _MODEL_LABELS = {
 }
 _PROSE_KEYS = {
     key: index for index, key in enumerate((
-        "description", "foreground", "midground", "background", "direction", "quality",
+        "description", "tone", "tonal_scale", "black_point", "white_point", "colour_treatment", "grain",
+        "foreground", "midground", "background", "direction", "quality",
         "intensity", "position", "participants", "visible", "excluded", "locked_fields", "varied_fields",
     ))
 }
@@ -137,6 +140,12 @@ _ALIAS_RE = re.compile(rf"character\.({'|'.join(_SUBJECT_ATTRS)})")
 _ASPECT_RE = re.compile(r"[1-9][0-9]{0,5}:[1-9][0-9]{0,5}")
 _KEY_LABELS = {
     "description": "画面描述",
+    "tone": "读感",
+    "tonal_scale": "整体影调",
+    "black_point": "黑位",
+    "white_point": "白位",
+    "colour_treatment": "色彩处理",
+    "grain": "颗粒",
     "direction": "方向",
     "quality": "光质",
     "participants": "主体",
@@ -241,6 +250,8 @@ def scene_schema() -> dict[str, Any]:
             "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|smile, teeth_visible?: bool, description?: text}",
             "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
             "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
+            "mood": "visible emotional reading and evidence; free text or {tone,description?,intensity?}",
+            "grading": "visible tonal and colour response; free text or {tonal_scale?,black_point?,white_point?,colour_treatment?,grain?,description?}",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
         "layout": {
