@@ -93,6 +93,45 @@ def _fragments(value: Any) -> list[str]:
     return []
 
 
+GOAL_LITERAL_REVIEW_MESSAGE = (
+    "本次选择会移除 goal 明确引用的已有描述，但不会擅自改写目标。"
+    "请先用 ds revise 明确修订 goal（必要时同时修订字段；换景可用 relocate），再应用素材或手法。"
+)
+
+
+def goal_literal_review(before: dict, after: dict) -> dict | None:
+    """Detect exact, unquoted, removed goal fragments in an atomic proposal.
+
+    Only existing active textual values and descriptive leaves count. This
+    is not semantic contradiction detection: a retained exact fragment (e.g.
+    append) is not stale by this rule. No goal or provenance is modified.
+    """
+    goal = before["goal"]
+    current_goal = after["goal"]
+    conflicts = []
+    for path, old in sorted(before["fields"].items()):
+        new = after["fields"].get(path, {})
+        if old.get("status") not in _ACTIVE:
+            continue
+        old_value = old.get("value")
+        new_value = new.get("value") if new.get("status") in _ACTIVE else None
+        if old_value == new_value:
+            continue
+        retained = _fragments(new_value)
+        removed = list(dict.fromkeys(
+            fragment for fragment in _fragments(old_value)
+            if _contains_unquoted(goal, fragment)
+            and (current_goal == goal or _contains_unquoted(current_goal, fragment))
+            and not any(_contains_unquoted(value, fragment) for value in retained)
+        ))
+        if removed:
+            conflicts.append({"path": path, "previous_fragments": removed})
+    if not conflicts:
+        return None
+    return {"related_path": conflicts[0]["path"], "conflicts": conflicts,
+            "next_action": "revise_goal_or_field_explicitly"}
+
+
 def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]]) -> tuple[str, dict]:
     """Match only the original prose. Ambiguous spans need an authored goal."""
     from .literal_text import _unquoted_characters

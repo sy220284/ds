@@ -63,13 +63,47 @@ def _opening_clauses(text: str) -> Iterator[tuple[str, int]]:
         yield text[start:].strip(), len(text)
 
 
+# A following explicit contrast, inference or sequence marker can refer to
+# its predecessor, even when both have individually recognizable values.
+# This intentionally errs toward retaining prose (not interpreting syntax).
+_DEPENDENT_START = (
+    "但", "然而", "不过", "却", "而是", "而非", "而不是", "反而", "相反", "并非", "并不是",
+    "因此", "因而", "所以", "从而", "于是", "否则", "不然",
+    "同时", "与此同时", "并且", "而且", "随后", "然后", "接着", "继而", "随即",
+    "再看", "再把", "再让",
+)
+
+
+def _connected_clause_indices(clauses: list[str]) -> set[int]:
+    """Keep explicit connective clauses with their nearest nonempty predecessor.
+
+    Mark the entire linked chain, not just the leading matching clause. A
+    quotation or parenthetical note at the beginning is not a connective; the
+    literal-aware callers supply the original clause text unchanged.
+    """
+    protected: set[int] = set()
+    predecessor = None
+    for index, clause in enumerate(clauses):
+        text = clause.lstrip()
+        if not text:
+            continue
+        if text.startswith(_DEPENDENT_START):
+            protected.add(index)
+            if predecessor is not None:
+                protected.add(predecessor)
+        predecessor = index
+    return protected
+
+
 def _remaining_goal(goal: str, scene: str) -> str:
     """Remove only identical initial clauses; never guess semantic equivalence."""
     if goal.strip() == scene.strip():
         return ""
     end = 0
-    for (goal_clause, offset), (scene_clause, _) in zip(_opening_clauses(goal), _opening_clauses(scene)):
-        if not goal_clause or goal_clause != scene_clause:
+    clauses = list(_opening_clauses(goal))
+    connected = _connected_clause_indices([clause for clause, _ in clauses])
+    for index, ((goal_clause, offset), (scene_clause, _)) in enumerate(zip(clauses, _opening_clauses(scene))):
+        if index in connected or not goal_clause or goal_clause != scene_clause:
             break
         end = offset
     return goal[end:].lstrip(" \t\r\n；;") if end else goal

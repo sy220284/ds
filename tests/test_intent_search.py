@@ -114,10 +114,14 @@ class DiscoveryBoundaryTests(unittest.TestCase):
         self.assertIn('ds discover', cp.stderr)
         self.assertIn('回头', cp.stderr)
 
-    def test_json_empty_search_has_no_extra_stdout_or_stderr(self):
+    def test_json_empty_search_preserves_stdout_and_explains_no_match(self):
         cp, data = cli('assets', 'list', '--dimension', 'gaze', '--query', '回头')
         self.assertEqual(data, [])
-        self.assertEqual(cp.stderr, '')
+        self.assertEqual(cp.stdout, '[]\n')
+        self.assertEqual(len(cp.stderr.splitlines()), 1)
+        self.assertIn('no_matching_assets', cp.stderr)
+        self.assertIn('ds discover', cp.stderr)
+        self.assertIn('回头', cp.stderr)
 
     def test_custom_catalog_identity_does_not_receive_false_builtin_alias(self):
         catalog = load_asset_catalog()

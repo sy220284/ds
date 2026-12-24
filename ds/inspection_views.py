@@ -115,8 +115,32 @@ def asset_coverage_view(report, *, summary=False, dimension=None, catalog_path=N
             "note":"每项计数区分主素材、关联写入、方法及结构入口；用 --dimension 查看该项原始完整能力说明。"}
 
 
+def _asset_empty_status(catalog, dimension):
+    """Classify the actual selected catalog; do not widen the user's filter."""
+    from .assets import _dimension, list_assets
+    axis = _dimension(dimension) if dimension is not None else None
+    if dimension is not None and not list_assets(catalog, dimension=dimension):
+        return axis, "known_dimension_no_primary_assets", "当前素材目录此已知维度没有可直接选择的条目；不等于没有参数方法、关联写入或结构化/手填路径。"
+    return axis, "no_matching_assets", "当前关键词、标签或维度筛选无匹配素材；未自动放宽筛选。"
+
+
+def asset_empty_notice(catalog, filters, *, catalog_path=None):
+    """One human-readable stderr line for a successful, empty default list."""
+    from shlex import join
+    axis, status, reason = _asset_empty_status(catalog, filters.get("dimension"))
+    coverage = _asset_cmd("coverage", catalog_path)
+    if axis is None:
+        routes = [join([*coverage, "--summary", "--json"])]
+    else:
+        routes = [join([*coverage, "--dimension", axis, "--json"]),
+                  join(["ds", "method", "list", "--dimension", axis, "--json"])]
+    if catalog_path is None and isinstance(filters.get("query"), str) and filters["query"].strip():
+        routes.append(join(["ds", "discover", filters["query"], "--json"]))
+    return f"ds assets [{status}]：{reason} 在原命令加入 --summary --json 查看原因；回查：{'；'.join(routes)}。"
+
+
 def asset_list_view(catalog, rows, filters, *, catalog_path=None):
-    from .assets import _dimension, asset_coverage, list_assets
+    from .assets import asset_coverage
     query_filters={k:v for k,v in filters.items() if v is not None}
     command=[*_asset_cmd("list",catalog_path), *(s for k,v in query_filters.items() for s in ("--"+k,v)), "--json"]
     base={"view":"summary","filters":deepcopy(query_filters),"total":len(rows),
@@ -124,14 +148,12 @@ def asset_list_view(catalog, rows, filters, *, catalog_path=None):
           "results":[{k:deepcopy(r[k]) for k in ("id","name","kind","dimension","target","match","requirements") if k in r} for r in rows]}
     if rows:
         return {**base,"status":"matches","reason":"摘要列出全部匹配的素材 ID；按原命令查完整值、依赖和适用条件。"}
-    dimension=filters.get("dimension")
-    if dimension is not None:
-        axis=_dimension(dimension)
+    axis,status,reason=_asset_empty_status(catalog,filters.get("dimension"))
+    if axis is not None:
         coverage=next(r for r in asset_coverage(catalog)["dimensions"] if r["dimension"]==axis)
         base.update(coverage=coverage,
                     coverage_command=[*_asset_cmd("coverage",catalog_path),"--dimension",axis,"--json"],
                     method_command=["ds","method","list","--dimension",axis,"--json"])
-        if not list_assets(catalog,dimension=dimension):
-            return {**base,"status":"known_dimension_no_primary_assets",
-                    "reason":"当前素材目录此已知维度没有可直接选择的条目；不等于没有参数方法、关联写入或结构化/手填路径。"}
-    return {**base,"status":"no_matching_assets","reason":"当前关键词、标签或维度筛选无匹配素材；未自动放宽筛选。"}
+    if catalog_path is None and isinstance(filters.get("query"), str) and filters["query"].strip():
+        base["discover_command"] = ["ds", "discover", filters["query"], "--json"]
+    return {**base,"status":status,"reason":reason}

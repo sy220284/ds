@@ -67,17 +67,64 @@ _LABELS = {
     '纹理':'texture', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
     '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
+    '手势':'hand_gesture', '手部动作':'hand_gesture',
     '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth',
 }
-_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology'}
+_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
 _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:上|里|内|旁|边|附近)?')
-_RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)'
+_RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
 _SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|半身|中景|近景|远景|面部特写|大特写|全景)'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?'
 _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
+
+# A complete, finite control grammar shared by comma boundaries and inline
+# segmentation. A ratio/shot pair is matched before either of its components.
+_FRAME_PAIRS = (
+    re.compile(rf'(?P<shot>{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
+    re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
+)
+_ANGLE_CLAUSE = r'(?:机位)?(?:平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)'
+_LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
+_GAZE_CLAUSE = r'(?:(?:看向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
+_EXPRESSION_CLAUSE = r'微笑|大笑|浅笑|平静|惊喜|好奇|专注'
+_WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
+_GARMENT_TERM = r'(?:[衫裙衣裤鞋帽袍]|裙子|裤子|衣服|帽子|鞋子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
+_GARMENT_END = re.compile(_GARMENT_TERM + '$')
+# An explicit hand, followed by a finite contact/holding verb, is a literal
+# action boundary. The object wording is opaque prose, not a registered object,
+# a guessed physical contact, or permission to create a production structure.
+_HAND_START = re.compile(
+    r'(?:左手|右手|双手)(?:轻轻|稳稳|自然|缓缓|用力|微微)?'
+    r'(?:托住|托着|托|捏住|捏着|捏|握住|握着|握|持着|持|拿起|拿着|拿|'
+    r'提起|提着|提|扶住|扶着|扶|抓住|抓着|抓|捧着|捧|按住|按着|按|'
+    r'夹住|夹着|夹|勾住|勾着|勾|牵住|牵着|牵|抚摸|轻触|触碰|碰触|碰|拎着|拎|端着|端)'
+)
+_ACTION_PREFIX = re.compile(r'(?:修补|阅读|整理|编织|擦拭).+$')
+# ASCII field identifiers may contain digits and hyphens; do not extend
+# Chinese label syntax to numeric suffixes that could be a 竖幅4:5 control.
+_LABEL_PREFIX = re.compile(r'(?:[一-龥A-Za-z_][一-龥A-Za-z_.]{0,30}|[A-Za-z_][A-Za-z0-9_.-]{0,30})\s*[:：]')
+# A fused token that directly modifies an object is not a camera command.
+_OBJECT_TAIL = re.compile(r'^(?:的|图案|印花|刺绣|海报|画作|画像|画面|照片|卡片|裙|衫|衣|裤|组件|布料|镜片)')
+_LITERAL_CONTEXT = re.compile(r'写有|印有|印着|画有|图案|海报|画作|画像|照片|屏幕|卡片|倒影')
+_COLOR = r'(?:蓝灰|暖棕|青绿|浅蓝|冷白|雾蓝|米白|深蓝|奶油白|鹅黄(?:色)?|蓝色|绿色|红色|白色|黑色|黄色|暖灰|红|蓝|白|黑|绿|黄|灰|粉|紫|橙|棕)'
+_PALETTE_RELATION = r'和|与|搭配|为主|为辅'
+_LOCAL_VISUAL = r'(?:海水|海面|天空|溪流|山峰|树叶|树林|木凳|木桌|桌面|墙面|屋顶|地面|石板|幕布)'
+_LOCAL_COLOR_PAIR = re.compile(rf'{_COLOR}{_LOCAL_VISUAL}(?:和|与|搭配){_COLOR}{_LOCAL_VISUAL}')
+_GARMENT_DETAILS = {'领口','袖口','下摆','裙摆','腰线','袖长','裤脚','纽扣','缝线','刺绣','褶皱','版型','图案'}
+_TOKEN_PATTERNS = (
+    *((pattern, frozenset(('framing','aspect_ratio'))) for pattern in _FRAME_PAIRS),
+    (re.compile(_LENS_CLAUSE, re.I), frozenset(('camera.lens_mm',))),
+    (re.compile(_RATIO_CLAUSE), frozenset(('aspect_ratio',))),
+    (re.compile(_SHOT_CLAUSE), frozenset(('framing',))),
+    (re.compile(_ANGLE_CLAUSE), frozenset(('camera.angle',))),
+    (re.compile(_LIGHT_CLAUSE), frozenset(('light',))),
+    (re.compile(_STYLE_CLAUSE, re.I), frozenset(('style',))),
+    (re.compile(_GAZE_CLAUSE), frozenset(('gaze',))),
+    (re.compile(_EXPRESSION_CLAUSE), frozenset(('expression',))),
+)
 
 _HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:花束|提灯|伞|箱|包|袋|杯|书|镜|扇|杖|灯)$')
 
@@ -167,72 +214,224 @@ def _normalize_request(request: Any) -> dict:
     return request
 
 
-def _standalone_control_axis(text: str) -> str | None:
-    """Unambiguous complete controls may end a labelled comma-list value.
-
-    An adjective, garment region or arbitrary creative prose is never a marker.
-    This rule operates on the protected view, never on words inside quotes.
-    """
-    text = text.strip()
-    for axis, pattern in (
-        ('aspect_ratio', _RATIO_CLAUSE), ('framing', _SHOT_CLAUSE),
-        ('style', _STYLE_CLAUSE), ('camera.lens_mm', _LENS_CLAUSE),
-        ('light', r'自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光'),
-        ('camera.angle', r'平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍'),
-    ):
-        if re.fullmatch(pattern,text,re.I):
-            return axis
-    # A proven locative starts a new semantic clause even when its remaining
-    # words have no recognized action. They are *not* evidence for clothing.
-    if _EXACT_LOCATION.match(text):
-        return 'scene'
+def _frame_pair(text: str) -> tuple[str, str] | None:
+    for pattern in _FRAME_PAIRS:
+        if match := pattern.fullmatch(text):
+            return match['shot'], _ratio_value(match['ratio'])
     return None
 
 
+def _ratio_value(text: str) -> str:
+    match = re.fullmatch(_RATIO_CLAUSE, text)
+    return re.sub(r'\s', '', match[1]).replace('：', ':').replace('/', ':')
+
+
+def _palette_clause(text: str) -> bool:
+    # A clear color-only relationship or explicit global scope is a palette.
+    # Object/garment colors joined by 和 are not evidence of a global scheme.
+    explicit = re.match(r'^(?:整体|全局|全画面|画面)?(?:配色|色调|色彩)|^(?:整体|全局|全画面|画面)(?:以|用|使用)', text)
+    return bool((explicit and re.search(_COLOR, text) and re.search(_PALETTE_RELATION, text))
+                or re.fullmatch(rf'{_COLOR}(?:和|与|搭配){_COLOR}(?:为主|为辅)?|{_COLOR}(?:为主|为辅)', text))
+
+
+def _token_run(view: str, start: int = 0) -> tuple[list[tuple[int, int, frozenset[str]]], int | None] | None:
+    """Consume an exact adjacent run; leave an ambiguous tightly joined tail intact."""
+    tokens = []
+    pos = start
+    while pos < len(view):
+        begin = pos
+        while pos < len(view) and view[pos].isspace():
+            pos += 1
+        if pos == len(view):
+            return (tokens, None) if tokens else None
+        options = [(match.end(), axes) for pattern, axes in _TOKEN_PATTERNS
+                   if (match := pattern.match(view, pos))]
+        if options:
+            end, axes = max(options, key=lambda item: item[0])
+            if 'camera.lens_mm' in axes and re.fullmatch(_LENS_CLAUSE, view[pos:end], re.I)[2]:
+                axes = axes | {'camera.angle'}
+            tokens.append((pos, end, axes))
+            pos = end
+            continue
+        if not tokens:
+            return None
+        separated = begin < pos
+        strong = any('aspect_ratio' in axes or 'camera.lens_mm' in axes for _, _, axes in tokens)
+        last_strong = bool(tokens[-1][2] & {'aspect_ratio','camera.lens_mm'})
+        # A directly modifying object makes the last token ambiguous. Earlier
+        # complete numeric controls may still be independent, but not a single
+        # compound phrase like 半身裙 or 半身竖幅4:5的图案.
+        if _OBJECT_TAIL.match(view[pos:]):
+            if strong and len(tokens) > 1 and not last_strong:
+                return tokens, tokens[-1][0]
+            return None
+        distinct = set().union(*(axes for _, _, axes in tokens))
+        if not separated and not strong and (len(tokens) < 2 or len(distinct) < 2):
+            return None
+        # Whitespace or another proven token establishes a boundary. If the
+        # last token itself is a numeric command with unknown tight suffix,
+        # report the entire suffix as unresolved rather than infer it.
+        return tokens, tokens[-1][0] if last_strong and not separated else pos
+    return (tokens, None) if tokens else None
+
+
+def _hand_parts(text: str) -> list[str] | None:
+    """Keep explicitly named hand/verb phrases verbatim; never parse props.
+
+    An empty object or an unclear new phase needs author review. Markers in
+    protected literal text are masked before this helper is used for splitting.
+    """
+    matches = list(_HAND_START.finditer(text))
+    if not matches or matches[0].start() != 0 or '\uffff' in text:
+        return None
+    parts = []
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        obj = text[match.end():end].strip()
+        if (not obj or not re.search(r'[一-龥A-Za-z0-9]', obj)
+                or re.search(r'然后|随后|接着|突然|之后|之前|但是|却|因为', obj)
+                or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', obj))):
+            return None
+        parts.append(text[match.start():end].strip())
+    return parts
+
+
+def _hand_boundary(prefix: str) -> bool:
+    label = _label(prefix)
+    path, value = label if label else (None, prefix.strip())
+    if (_LITERAL_CONTEXT.search(value) or _COMPLEX_NEGATION.search(value)
+            or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', value))
+            or value.endswith('的')):
+        return False
+    # A labelled garment can end with a local detail (e.g. 袖口：收紧),
+    # not only the name of the garment itself. Its next explicit hand+verb
+    # is still a distinct visual fact; printed text remains protected.
+    wear = re.search(_WEAR, value) if path is None else None
+    if (path == 'clothing' and re.search(_GARMENT_TERM, value)) or (
+            wear and re.search(_GARMENT_TERM, value[wear.end():])):
+        return True
+    return _inline_boundary(prefix)
+
+
+def _inline_boundary(prefix: str) -> bool:
+    label = _label(prefix)
+    path, value = label if label else (None, prefix.strip())
+    if path not in (None, 'clothing', 'gaze', 'gaze_expression', 'action', 'expression', 'pose', 'hand_gesture'):
+        return False
+    if (_LITERAL_CONTEXT.search(value) or _COMPLEX_NEGATION.search(value)
+            or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', value))):
+        return False
+    if path in (None, 'clothing') and _GARMENT_END.search(value) and (path == 'clothing' or re.search(_WEAR, value)):
+        return True
+    if path in (None, 'gaze', 'gaze_expression') and re.search(_GAZE_CLAUSE + '$', value):
+        return True
+    if path in (None, 'expression') and re.search('(?:' + _EXPRESSION_CLAUSE + ')$', value):
+        return True
+    if path in (None, 'action') and _ACTION_PREFIX.search(value):
+        return True
+    if path in (None, 'hand_gesture', 'action') and _hand_parts(value):
+        return True
+    identity = _IDENTITY.match(value)
+    remainder = value[identity.end():].strip() if identity else value
+    return path is None and bool((identity and not remainder) or _EXACT_LOCATION.fullmatch(remainder))
+
+
+def _split_inline_controls(piece: str) -> list[str]:
+    """Split only proven signal boundaries; all stored slices are original text."""
+    if not piece or len(piece) > MAX_TEXT:
+        return [piece] if piece else []
+    view = _recognition_view(piece)
+    label = _label(view)
+    label_start = _LABEL_PREFIX.match(view)
+    # Do not parse a whole foreign/unrecognized explicit key as free prose.
+    if label_start and not label:
+        return [piece]
+    value_start = label_start.end() if label else 0
+    while value_start < len(view) and view[value_start].isspace():
+        value_start += 1
+    if _COMPLEX_NEGATION.search(view) or _NEGATED.match(view):
+        return [piece]
+    hand = _HAND_START.search(view, value_start)
+    if hand and hand.start() > value_start and _hand_boundary(view[:hand.start()].rstrip()):
+        # This is the first hand marker, so recursion cannot repeatedly split
+        # one action per hand. The same control lexer handles the remainder.
+        return (_split_inline_controls(piece[:hand.start()].strip())
+                + _split_inline_controls(piece[hand.start():].strip()))
+    positions = sorted({match.start() for pattern, _ in _TOKEN_PATTERNS
+                        for match in pattern.finditer(view, value_start)})
+    for start in positions:
+        if start != value_start and not _inline_boundary(view[:start].rstrip()):
+            continue
+        run = _token_run(view, start)
+        if not run:
+            continue
+        tokens, tail = run
+        # An explicit label owns its value, but not a proven next axis. A
+        # matching initial token keeps the label in the original slice.
+        if label and start == value_start and label[0] not in tokens[0][2]:
+            continue
+        pieces = []
+        labelled_first = bool(label and start == value_start)
+        if start > value_start:
+            pieces.append(piece[:start].strip())
+        for begin, end, _ in tokens:
+            if tail is not None and begin >= tail:
+                break
+            pieces.append(piece[:end].strip() if labelled_first else piece[begin:end].strip())
+            labelled_first = False
+        if tail is not None:
+            pieces.append(piece[:].strip() if labelled_first else piece[tail:].strip())
+        # No progress, or only one ambiguous token: keep looking for a later
+        # proven boundary, never split a word like 半身裙.
+        if len(pieces) > 1 and all(pieces):
+            return pieces
+    return [piece]
+
+
+def _standalone_control_axes(text: str) -> set[str]:
+    """Unambiguous controls may end an otherwise comma-list labelled value."""
+    text = text.strip()
+    run = _token_run(text)
+    if run:
+        tokens, _ = run
+        return set().union(*(axes for _, _, axes in tokens))
+    if _EXACT_LOCATION.match(text):
+        return {'scene'}
+    if _palette_clause(text):
+        return {'palette'}
+    if _HAND_START.match(text):
+        return {'hand_gesture'}
+    if re.match(_WEAR, text) and _GARMENT_END.search(_split_inline_controls(text)[0]):
+        return {'clothing'}
+    return set()
+
+
 def _clauses(text: str) -> list[str]:
-    # Labelled values own their comma lists, except the next label or an exact
-    # distinct standalone control. Keep all other prose and source spelling.
     view = _recognition_view(text)
-    labels = '|'.join(map(re.escape, _LABELS))
-    label_prefix = r'(?:' + labels + r')\s*[:：]'
-    boundary = re.compile(r'[；;。!?！？\n]|[，,]\s*(?=' + label_prefix + r')')
     result = []
-    start = 0
-    for match in [*boundary.finditer(view), None]:
+    start, pending, owner = 0, None, None
+    for match in [*re.finditer(r'[，,；;。!?！？\n]', view), None]:
         end = match.start() if match else len(text)
-        chunk = text[start:end].strip()
+        piece = text[start:end].strip()
         masked = view[start:end].strip()
-        label = _label(masked)
-        commas = list(re.finditer(r'[，,]', view[start:end]))
-        if label:
-            # A label owns an ordinary comma-list until a full next control.
-            split = None
-            for i, comma in enumerate(commas):
-                following_end = start + commas[i+1].start() if i+1 < len(commas) else end
-                axis = _standalone_control_axis(view[start+comma.end():following_end])
-                if axis is not None and axis != label[0]:
-                    split = i
-                    break
-            if split is None:
-                if chunk:
-                    result.append(chunk)
-            else:
-                prefix_end = start + commas[split].start()
-                if chunk := text[start:prefix_end].strip():
-                    result.append(chunk)
-                pos = start + commas[split].end()
-                for comma in [*commas[split+1:], None]:
-                    limit = start + comma.start() if comma else end
-                    if piece := text[pos:limit].strip():
-                        result.append(piece)
-                    pos = limit + 1
-        else:
-            pos = start
-            for comma in [*commas, None]:
-                limit = start + comma.start() if comma else end
-                if piece := text[pos:limit].strip():
-                    result.append(piece)
-                pos = limit + 1
+        key = _LABEL_PREFIX.match(masked)
+        local_detail = bool(key and owner == 'clothing' and key[0].rstrip('：: ').strip() in _GARMENT_DETAILS)
+        starts_control = bool(owner and _standalone_control_axes(masked) - {owner})
+        if pending is not None and ((key and not local_detail) or starts_control):
+            result.extend(_split_inline_controls(text[pending:start-1].strip()))
+            pending, owner = None, None
+        if pending is None:
+            if label := _label(masked):
+                pending, owner = start, label[0]
+            elif piece:
+                result.extend(_split_inline_controls(piece))
+        if pending is not None:
+            parts = _split_inline_controls(text[pending:end].strip())
+            # Once a real inline boundary was found, subsequent comma pieces
+            # belong to their own axes/unresolved residual, not the old label.
+            if len(parts) > 1 or match is None or match[0] not in '，,':
+                result.extend(parts)
+                pending, owner = None, None
         if match:
             start = match.end()
     return result
@@ -357,6 +556,15 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         for found in re.finditer(re.escape(phrase), clause):
             covered.update(range(found.start(), found.end()))
     def put(path, value, phrase, *, append=False):
+        if path == 'aspect_ratio':
+            directions = set(re.findall(r'横幅|竖幅', _recognition_view(phrase)))
+            ratio = re.fullmatch(r'([1-9][0-9]{0,5}):([1-9][0-9]{0,5})', str(value))
+            mismatch = ratio and (('横幅' in directions and int(ratio[1]) <= int(ratio[2]))
+                                  or ('竖幅' in directions and int(ratio[1]) >= int(ratio[2])))
+            if len(directions) > 1 or mismatch:
+                conflicts.append({'code':'request_conflict','path':path,
+                                  'message':'横幅/竖幅与明确宽高比不一致，请选定一个。','values':[phrase,value]})
+                return
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
             if append and isinstance(value,str) and isinstance(fields[path]['value'],str):
@@ -406,12 +614,21 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if not value:
                 unresolved.append({'path':path,'text':clause,'reason':'标签已明确，请填写对应的具体值。'})
                 continue
+            if path in ('framing', 'aspect_ratio') and (partial := _token_run(_recognition_view(value))) and partial[1] is not None:
+                unresolved.append({'text':clause,'reason':'取景或画幅后的余词未明确归属；请分开填写。原文仍保留。'})
+                continue
+            if path in ('framing', 'aspect_ratio') and (pair := _frame_pair(_recognition_view(value))):
+                put('framing',pair[0],clause)
+                put('aspect_ratio',pair[1],clause)
+                positive.append(clause)
+                continue
             if path == 'camera.lens_mm':
-                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?',value,re.I)):
+                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?',value,re.I)):
                     unresolved.append({'text':clause,'reason':'焦距填写数字毫米，例如 焦距：50mm。'}); continue
                 value=float(lens[1])
+                if lens[2]: put('camera.angle',lens[2],clause)
             if path == 'aspect_ratio':
-                value=re.sub(r'\s','',value).replace('：',':').replace('/',':')
+                value=_ratio_value(value) if re.fullmatch(_RATIO_CLAUSE,value) else re.sub(r'\s','',value).replace('：',':').replace('/',':')
             if path == 'framing':
                 positive_shot=re.sub(r'(?:不要|禁止|避免|不是|非|不)(?:全身|半身|面部特写|大特写)','',value)
                 if '全身' in positive_shot and re.search(r'半身|面部特写|大特写',positive_shot):
@@ -429,6 +646,18 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             else: positive.append(clause)
             continue
         masked = _recognition_view(clause)
+        if _LABEL_PREFIX.match(masked):
+            unresolved.append({'text':clause,'reason':'未识别此字段标签；请使用 schema --summary 查找明确字段，原文仍保留。'})
+            continue
+        run = _token_run(masked)
+        if run and run[1] is not None and any('aspect_ratio' in axes or 'camera.lens_mm' in axes for _, _, axes in run[0]):
+            unresolved.append({'text':clause,'reason':'紧接取景或镜头参数的余词未明确归属；请将独立控制和其他意图分开。原文仍保留。'})
+            continue
+        bound = [(m.end(), axes) for pattern, axes in _TOKEN_PATTERNS
+                 if (m := pattern.match(masked)) and _OBJECT_TAIL.match(masked[m.end():])]
+        if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','light'} for _, axes in bound):
+            unresolved.append({'text':clause,'reason':'控制词可能修饰画内物件，未转换为独立画面参数。原文仍保留。'})
+            continue
         physical, embedded, ambiguous, dangling = _embedded_person_view(masked)
         crosses_locative = pending_locative and _has_person_cue(physical)
         pending_locative = dangling
@@ -485,13 +714,35 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         clause = positive_clause
         if not clause: continue
         positive.append(clause)
+        if _HAND_START.match(clause):
+            parts = _hand_parts(clause)
+            if len(owners) != 1:
+                unresolved.append({'text':clause,'reason':'手部动作需明确唯一主体，或使用 subjects.<id>.hand_gesture 精确字段。'})
+            elif not parts:
+                unresolved.append({'text':clause,'reason':'手部动作所及物件或动作阶段未明确；保留整句，不补造物件或动作。'})
+            elif 'hand_gesture' in labelled:
+                unresolved.append({'text':clause,'reason':'已有明确手势标签；请确认这些独立手部动作是否一并保留。'})
+            else:
+                for part in parts:
+                    existing = fields.get(_subject_path(owners[0],'hand_gesture'),{}).get('value','')
+                    if part in existing.split('；'):
+                        cover(part)
+                    else:
+                        person('hand_gesture',part,part,append=True)
+            # The entire side/verb/object wording belongs to this hand. A
+            # glass jar, flower color or garment clip must not become a
+            # global palette, scene, product, or other action automatically.
+            continue
         known = False
-        if m := re.fullmatch(_RATIO_CLAUSE,clause):
-            put('aspect_ratio',re.sub(r'\s','',m[1]).replace('：',':').replace('/',':'),clause); known=True
+        if pair := _frame_pair(clause):
+            put('framing',pair[0],clause)
+            put('aspect_ratio',pair[1],clause); known=True
+        elif re.fullmatch(_RATIO_CLAUSE,clause):
+            put('aspect_ratio',_ratio_value(clause),clause); known=True
         if m := re.fullmatch(_LENS_CLAUSE,clause,re.I):
             put('camera.lens_mm',float(m[1]),clause); known=True
             if m[2]: put('camera.angle',m[2],clause)
-        if re.fullmatch(r'(?:机位)?(?:平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)',clause):
+        if re.fullmatch(_ANGLE_CLAUSE,clause):
             put('camera.angle',clause,clause); known=True
         if re.fullmatch(_SHOT_CLAUSE,clause):
             put('framing',clause,clause); known=True
@@ -511,41 +762,55 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('depth',clause,clause,append=True); known=True
         # Only explicit color-bearing clauses with a joining relation become
         # palette: an isolated object color is not an invented global palette.
-        color=r'(?:蓝灰|暖棕|青绿|浅蓝|冷白|雾蓝|米白|深蓝|奶油白|蓝色|绿色|红色|白色|黑色)'
-        if re.search(color,clause) and re.search(r'和|与|搭配|为主|为辅',clause):
+        if _palette_clause(clause):
             put('palette',clause,clause,append=True); known=True
+        elif 'scene' not in labelled and _LOCAL_COLOR_PAIR.fullmatch(clause):
+            put('scene',clause,clause,append=True); known=True
         if len(owners)==1:
             known = identify_physical_person(clause) or known
-            if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|'+_EXACT_LOCATION.pattern+r'|(?<=[衫裙衣裤鞋帽袍])(?:在|位于)|回头|回眸|回望|转头|微笑|看向|看着|$)', clause):
+            if m := re.search(_WEAR+r'([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|'+_EXACT_LOCATION.pattern+r'|(?<=[衫裙衣裤鞋帽袍])(?:在|位于)|回头|回眸|回望|转头|微笑|看镜头|看相机|对视镜头|看向|看着|注视|$)', clause):
                 if 'clothing' not in labelled: person('clothing',m[1],m[0])
                 known=True
             if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|微笑|大笑|浅笑|看镜头|看向|看着|注视|对视镜头|看相机|$)',clause):
                 if 'pose' not in labelled: person('pose',m[0],m[0],append=True)
                 known=True
-            if m:=re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause):
-                if 'action' not in labelled: person('action',m[0],m[0],append=True)
+            action = re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause)
+            ambiguous_action = bool(action and re.search(r'看向|看着|注视|看镜头|看相机|对视镜头', action[1]))
+            if action and not ambiguous_action:
+                if 'action' not in labelled: person('action',action[0],action[0],append=True)
                 known=True
+            elif ambiguous_action:
+                unresolved.append({'text':clause,'reason':'动作所及物件与视线的范围尚未分开；请明确实际动作与注视目标。原文仍保留。'})
             if m:=re.search(_UMBRELLA_ACTION,clause):
                 if 'action' not in labelled: person('action',m[0],m[0],append=True)
                 elif m[0] in fields.get(_subject_path(owners[0],'action'),{}).get('value',''): cover(m[0])
                 known=True
             if m:=re.search(r'回眸|回头|回望|转头',clause):
                 person('head_pose',m[0]+'；具体转向未指定',m[0]); known=True
-            if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause) or clause.endswith(('看镜头','看向镜头')):
-                gaze_phrase=re.search(r'看向镜头|看镜头|对视镜头|看相机',clause)[0]
-                person('gaze',{'target':'camera:lens'},gaze_phrase); known=True
-            elif m:=re.search(r'(?:看着|看向|注视)(.+)',clause):
-                if 'gaze' not in labelled: person('gaze',m[0],m[0])
-                known=True
-            if m:=re.search(r'微笑|大笑|浅笑|平静|惊喜|好奇|专注',clause):
-                if 'expression' not in labelled: person('expression',m[0],m[0],append=True)
-                known=True
+            gaze = None
+            if not ambiguous_action:
+                if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause) or clause.endswith(('看镜头','看向镜头','看相机','对视镜头')):
+                    gaze_phrase=re.search(r'看向镜头|看镜头|对视镜头|看相机',clause)[0]
+                    person('gaze',{'target':'camera:lens'},gaze_phrase); known=True
+                elif gaze:=re.search(r'(?:看着|看向|注视)(.+)',clause) or re.fullmatch(_GAZE_CLAUSE,clause):
+                    if 'gaze' not in labelled: person('gaze',gaze[0],gaze[0])
+                    known=True
+                if expression:=re.search(_EXPRESSION_CLAUSE,clause):
+                    if gaze and gaze.start() <= expression.start() < gaze.end():
+                        unresolved.append({'text':gaze[0],'reason':'表情词可能属于注视目标，请明确是否为主体表情。原文仍保留。'})
+                    else:
+                        if 'expression' not in labelled: person('expression',expression[0],expression[0],append=True)
+                        known=True
             if re.fullmatch(r'(?:人物)?(?:屏息|屏住呼吸|呼吸平缓)',clause):
                 person('physiology',clause,clause); known=True
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
         location = _EXACT_LOCATION.search(clause)
-        if location and (location.start() == 0 or re.search(r'穿着|身穿|穿',clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
+        identity = _IDENTITY.match(clause)
+        after_identity = bool(location and identity and identity.end() <= location.start()
+                              and not clause[identity.end():location.start()].strip()
+                              and (location.end() == len(clause) or _ACTION_PREFIX.fullmatch(clause[location.end():])))
+        if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
         elif _ENVIRONMENT.search(clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
@@ -672,6 +937,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
     goal_mode = request.get('goal_mode')
     goal_question = base is not None and not natural and text != base['goal'] and goal_mode is None
     clauses=_clauses(text) if natural else []
+    if len(clauses) > MAX_CLAUSES:
+        raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
     inferred, uncertain_plural = _count(clauses) if natural else (None, False)
     ids=request.get('subjects')
     if ids is not None and (not isinstance(ids,list) or any(not isinstance(i,str) or not re.fullmatch(_SUBJECT_ID, i) for i in ids) or len(set(ids))!=len(ids)):
@@ -818,7 +1085,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
                                         'templates_auto_apply':False,'max_clauses':MAX_CLAUSES},
             'candidates':candidates,'conflicts':conflicts,'questions':questions,
             'choices':_choices(parsed['positive'],candidate,len(owners)) if candidate is not None else [],
-            'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。',
+            'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。','recommend 仅预览已登记的手法候选，不会填入缺失字段。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             }
     result['next_commands'] = _plan_next_commands(result)
@@ -828,7 +1095,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
 def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: str | None = None) -> list[str]:
     choices = [row for row in plan['candidates'] if row.get('can_apply')]
     if not choices:
-        return ['ds plan REQUEST.json' + (' --scene ' + shlex.quote(source_path or 'SOURCE.json') if plan.get('source_scene') is not None else '') + ' --json', 'ds schema --json']
+        return ['ds plan REQUEST.json' + (' --scene ' + shlex.quote(source_path or 'SOURCE.json') if plan.get('source_scene') is not None else '') + ' --json', 'ds schema --summary --json']
     selection = next((row for row in choices if row['id'] == 'selected'), choices[0])
     source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
     commands = [f"ds apply-plan {shlex.quote(saved_path)} --candidate {selection['id']}{source_arg} --out scene.json"]
@@ -839,7 +1106,14 @@ def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: st
             if delivery['ok'] and delivery.get('coordination_status') == 'ready':
                 commands.append('ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json')
     else:
-        commands.append('ds schema --json')
+        # These two frequent required axes have real, scene-aware method
+        # recommendations. After the draft is saved, preview their choices
+        # without setting either field or granting application permission.
+        missing = {row['path'] for row in selection['next'] if row['code'] == 'MISSING_REQUIRED'}
+        for path in ('composition', 'style'):
+            if path in missing:
+                commands.append(f'ds recommend scene.json --dimension {path} --limit 3 --json')
+        commands.append('ds schema --summary --json')
     return commands
 
 

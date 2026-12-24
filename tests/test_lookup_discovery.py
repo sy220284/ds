@@ -82,7 +82,7 @@ class MethodDiscoveryTests(unittest.TestCase):
         self.assertEqual((code, out["error"]["code"]), (2, "unknown_dimension"))
         self.assertEqual(out["error"]["dimension"], "景别裁")
         self.assertIn("framing", {row["dimension"] for row in out["error"]["suggestions"]})
-        self.assertEqual(out["error"]["next_command"], ["ds", "method", "coverage", "--json"])
+        self.assertEqual(out["error"]["next_command"], ["ds", "method", "coverage", "--summary", "--json"])
         code, out = methods("质感")
         self.assertEqual((code, out["error"]["code"]), (2, "unknown_dimension"))
         self.assertEqual({row["dimension"] for row in out["error"]["suggestions"]}, {"material", "texture"})

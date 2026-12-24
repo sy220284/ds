@@ -262,8 +262,16 @@ def merge_fields(*layers: Mapping[str, Record]) -> dict[str, Record]:
     return merged
 
 
-def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *, preserve_goal: bool = False) -> Scene:
-    """Apply a partial scene overlay (fields, optional goal and matching identity)."""
+def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *,
+                 preserve_goal: bool = False, replace_goal: bool = False) -> Scene:
+    """Apply fields; an overlay goal is not author permission to replace the goal.
+
+    Default exact field-literal synchronization remains available. Strict
+    preservation additionally rejects any submitted different goal or sync;
+    explicit replacement authorizes the supplied goal, not a guessed one.
+    """
+    if preserve_goal and replace_goal:
+        raise WorkflowError("goal_policy_conflict", "--preserve-goal 与 --replace-goal 互斥。", "goal")
     fields = _scene_fields(base)
     overlay = _mapping(overlay, "overlay")
     extras = set(overlay) - {"fields", "goal", "schema_version", "profile"}
@@ -273,10 +281,13 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *, preserv
     for key in ("schema_version", "profile"):
         if key in overlay and (type(overlay[key]) is not type(base[key]) or overlay[key] != base[key]):
             raise WorkflowError("scene_mismatch", "叠加层不能改变场景版本或类型", key)
-    goal = overlay.get("goal", base["goal"])
-    _check_goal(goal)
-    if preserve_goal and goal != base["goal"]:
-        raise WorkflowError("goal_change_not_allowed", "--preserve-goal 不接受不同的叠加目标；移除 overlay.goal 或明确放开此限制。", "goal")
+    submitted_goal = overlay.get("goal", base["goal"])
+    _check_goal(submitted_goal)
+    if replace_goal and "goal" not in overlay:
+        raise WorkflowError("overlay_goal_required", "--replace-goal 需要明确提供 overlay.goal。", "goal")
+    if preserve_goal and submitted_goal != base["goal"]:
+        raise WorkflowError("goal_change_not_allowed", "--preserve-goal 不接受不同的叠加目标；移除 overlay.goal 或明确选择 --replace-goal。", "goal")
+    goal = submitted_goal if replace_goal else base["goal"]
     merged = merge_fields(fields, overlay.get("fields"))
     for path in overlay["fields"]:
         owner = appearance_lock_owner(base, path)
@@ -284,24 +295,33 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *, preserv
             raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
     result = deepcopy(dict(base))
     result.update(fields=merged, goal=goal)
+    # Include explicitly cleared values in the same context transaction; an
+    # inactive overlay may withdraw an exact description still named in goal.
     revised_values = {path: record.get("value") for path, record in merged.items()
-                      if path in fields and path in overlay["fields"] and record.get("status") in ACTIVE}
-    if "goal" in overlay:
+                      if path in fields and path in overlay["fields"]}
+    if replace_goal:
         revised_values["goal"] = goal
     revise_goal_context(dict(base), result, revised_values)
     if preserve_goal and result['goal'] != base['goal']:
         raise WorkflowError('goal_change_not_allowed', '字段叠加将同步修改原目标；请明确检查 goal 或移除 --preserve-goal。', 'goal')
-    # An explicitly cleared authored setting has the same review requirement
-    # as replacing it, even though inactive records are not textual sync inputs.
-    context_changes = dict(revised_values)
-    if 'scene' in overlay['fields'] and merged.get('scene', {}).get('status') not in ACTIVE:
-        context_changes['scene'] = merged.get('scene', {}).get('value')
-    _require_scene_goal_decision(base, result, context_changes)
+    _require_scene_goal_decision(base, result, revised_values, merge=True)
+    if not replace_goal:
+        from .scene_context import goal_literal_review, provenance_issues
+        # A proven atomic textual synchronization can reuse an old fragment
+        # as another field's new value; do not mistake that for a stale goal.
+        # Unchanged goals still require the canonical removed-literal check.
+        review = goal_literal_review(dict(base), result) if result["goal"] == base["goal"] else None
+        stale = [issue for issue in provenance_issues(result) if issue["code"] == "GOAL_STALE_VALUE"]
+        if review or stale:
+            details = review or {"related_path": stale[0]["related_path"], "issues": stale,
+                                 "next_action": "revise_goal_or_field_explicitly"}
+            raise WorkflowError("goal_context_review_required",
+                                "叠加字段会移除 goal 引用的原描述，无法证明目标已同步。请用 ds revise 明确修订目标与字段，或确认 overlay.goal 后使用 --replace-goal。",
+                                "goal", details=details)
     return result
 
 
-
-def _require_scene_goal_decision(before: Mapping, after: Mapping, changes: Mapping) -> None:
+def _require_scene_goal_decision(before: Mapping, after: Mapping, changes: Mapping, *, merge: bool = False) -> None:
     """Changing an authored setting needs an explicitly considered goal.
 
     Preserve established exact-literal synchronization. When the old setting
@@ -320,20 +340,24 @@ def _require_scene_goal_decision(before: Mapping, after: Mapping, changes: Mappi
             _contains_unquoted(before['goal'], previous) and _contains_unquoted(after['goal'], current)
             for previous, current in pairs if current.strip()):
         return
-    raise WorkflowError('goal_context_review_required',
-                        '场景已变，但无法证明原目标的场景描述已同步。请在同一次修订中明确填写 goal（也可确认保留原文）。',
+    message = ('场景已变，但无法证明原目标的场景描述已同步。请确认 overlay.goal 后使用 --replace-goal，或用 ds revise 明确修订 goal 与字段。'
+               if merge else '场景已变，但无法证明原目标的场景描述已同步。请在同一次修订中明确填写 goal（也可确认保留原文）。')
+    raise WorkflowError('goal_context_review_required', message,
                         'goal', details={'related_path':'scene','next_action':'confirm_or_replace_goal'})
 
 
-def scene_edit_receipt(before: Mapping, after: Mapping, *, operation: str, explicit_goal: bool) -> dict:
+def scene_edit_receipt(before: Mapping, after: Mapping, *, operation: str, explicit_goal: bool,
+                       ignored_overlay_goal: bool = False) -> dict:
     """Opt-in read-only mutation receipt, with no new SceneSpec attributes."""
     changed = before['goal'] != after['goal']
     authorization = ('explicit_overlay_goal' if operation == 'merge' else 'explicit_goal_revision') if explicit_goal else (
         'literal_field_synchronization' if changed else 'preserved')
+    goal = {'before':before['goal'],'after':after['goal'],'changed':changed,'authorization':authorization}
+    if ignored_overlay_goal:
+        goal['ignored_overlay_goal'] = True
     return {'ok': True, 'scope':'authored_scene_edit', 'scene':deepcopy(after),
             'receipt':{'operation': operation,
-                       'goal':{'before':before['goal'],'after':after['goal'],'changed':changed,
-                               'authorization':authorization},
+                       'goal':goal,
                        'changed_paths':[row['path'] for row in diff_scenes(before, after)],
                        'actual_image':'not_inspected'}}
 

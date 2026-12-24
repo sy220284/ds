@@ -213,13 +213,14 @@ def _context(scene,method,selected,subject,sparse):
     return roster,reasons,False
 
 
-def _scope_check(scene, rendered, subject, witness, append=False):
+def _scope_check(scene, rendered, subject, witness, append=False, *, goal_context_origin=None):
     """Use canonical application on a copy; classify unresolved authored facts."""
     if scene is None:return 'ready',[],None
-    from .method_application import apply_method
+    from .method_application import apply_method, _apply_method_step
     from .domain_errors import OperationError
     try:
-        candidate=apply_method(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)
+        apply = apply_method if goal_context_origin is None else _apply_method_step
+        candidate=apply(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)
     except MethodError as exc:
         conditional=exc.code in {'APPEARANCE_TEXT_REQUIRES_STRUCTURE'}
         return ('conditional' if conditional else 'disabled'),[_method_reason(exc)],None
@@ -233,6 +234,17 @@ def _scope_check(scene, rendered, subject, witness, append=False):
     preview=preview_changes(scene,candidate)
     if preview['omitted_changed_fields']:
         return 'disabled',[_reason('ADAPTIVE_OUTSIDE_FRAME_SCOPE','配方写入会被显式逐镜可见范围省略。','fields.'+p,related_path='fields.framing.value') for p in preview['omitted_changed_fields']],None
+    if goal_context_origin is not None:
+        from .scene_context import goal_literal_review
+        if review := goal_literal_review(goal_context_origin, candidate):
+            # Only a transaction prefix may carry this unresolved condition.
+            # In particular, comparing against the intermediate scene would
+            # forget literals removed by an earlier step.
+            return 'conditional',[_reason(
+                'goal_context_review_required',
+                '当前组合前缀仍缺少 goal 引用的原描述；完整组合必须恢复该描述或明确修订目标。',
+                'goal', related_path=review['related_path'], conflicts=review['conflicts'],
+                deferred_in_scheme=True)],preview
     return 'ready',[],preview
 
 
@@ -283,7 +295,7 @@ def _extras(method,key,domains):
     return []
 
 
-def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES):
+def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None):
     constraints=method.get('constraints',[])
     from .adaptive_context import parameter_hints
     hints=parameter_hints(scene,method,subject)
@@ -313,7 +325,7 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             if any(r['code']=='method_subject_required' for r in pending):
                 status,why,preview='conditional',pending,None
             else:
-                status,why,preview=_scope_check(scene,rendered,subject,values,append)
+                status,why,preview=_scope_check(scene,rendered,subject,values,append,goal_context_origin=goal_context_origin)
                 if pending and status!='disabled':
                     status,why='conditional',[*pending,*why]
             from .adaptive_bindings import enum_pending
@@ -345,6 +357,12 @@ def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=
     witness passes render and (if present) canonical scene application. A failed
     bounded search is conditional unless the supplied facts prove conflict.
     """
+    return _recommend_parameters(method_id, selected, scene=scene, subject=subject, bundle=bundle, append=append)
+
+
+def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene=None, subject=None,
+                          bundle=False, append=False, goal_context_origin=None) -> dict:
+    """Private advisor entry for an explicitly composed transaction prefix."""
     method=deepcopy(_get(method_id));params=method['params']
     if selected is None:selected={}
     if type(selected) is not dict or any(type(k) is not str for k in selected):
@@ -366,7 +384,7 @@ def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=
     blocked=blocked or bool(issues) or valid is False or any(d.impossible() for d in domains.values())
     witness=None; nodes=attempts=0
     if not blocked:
-        witness,last,nodes,attempts=_search(method,domains,selected,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=pending,append=append)
+        witness,last,nodes,attempts=_search(method,domains,selected,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=pending,append=append,goal_context_origin=goal_context_origin)
         if witness is not None:
             reasons.extend(r for r in witness['reasons'] if r not in reasons)
         if witness is None:
@@ -412,7 +430,8 @@ def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=
                             choice,last,n,a=None,[_reason('SEARCH_LIMIT','已达到本次候选检索预算。',f'params.{name}')],0,0
                         else:choice,last,n,a=_search(method,fork,fixed,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=choice_pending,append=append,
                                                      max_nodes=min(128,MAX_QUERY_NODES-total_nodes),
-                                                     max_attempts=min(MAX_WITNESSES,MAX_QUERY_ATTEMPTS-total_attempts))
+                                                     max_attempts=min(MAX_WITNESSES,MAX_QUERY_ATTEMPTS-total_attempts),
+                                                     goal_context_origin=goal_context_origin)
                         total_nodes+=n;total_attempts+=a
                         if choice:
                             state=choice['status'];rs=choice['reasons']
@@ -456,7 +475,7 @@ def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=
             elif any(r['code']=='method_subject_required' for r in pending):
                 base_status,base_reasons,preview='conditional',pending,None
             else:
-                base_status,base_reasons,preview=_scope_check(scene,standard,subject,values,append)
+                base_status,base_reasons,preview=_scope_check(scene,standard,subject,values,append,goal_context_origin=goal_context_origin)
                 if pending and base_status!='disabled':
                     base_status,base_reasons='conditional',[*pending,*base_reasons]
                 from .adaptive_bindings import pending_bindings, enum_pending

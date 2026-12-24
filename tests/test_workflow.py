@@ -112,7 +112,7 @@ class MergeTests(unittest.TestCase):
             "light": field(None, status="unknown"),
             "subjects.lei.pose": field("弯腰拾花", source="第六幅"),
         }}
-        revised = merge_scenes(base, overlay)
+        revised = merge_scenes(base, overlay, replace_goal=True)
         self.assertEqual(revised["goal"], "第六幅")
         self.assertEqual(revised["refs"], base["refs"])
         self.assertEqual(revised["fields"]["light"],

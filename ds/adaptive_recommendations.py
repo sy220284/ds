@@ -1,7 +1,7 @@
 """Read-only scene-aware method discovery, using the parameter advisor."""
 from __future__ import annotations
 
-from .adaptive_parameters import recommend_parameters, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
+from .adaptive_parameters import recommend_parameters, _recommend_parameters, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
 from .methods import load_methods, MethodError
 from .actor_applicability import method_requirements
 
@@ -24,15 +24,19 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     from .adaptive_context import context_summary, preview_changes
     from .domain_errors import OperationError
     base['context']=context_summary(scene)
-    origin=scene;prefix=None
+    origin=scene;prefix=None;resolved_prefix=None
     if selections is not None:
-        prefix,scene=_scheme_preview(origin,selections)
+        prefix,scene,resolved_prefix=_scheme_preview(origin,selections,allow_extension=True)
         base['selected_scheme']=prefix
         if scene is None:
             return {**base,'status':prefix['status'],'results':[],'disabled':[],'reasons':prefix['reasons']}
-        if len(prefix['recommended']['selection']['selections'])>=MAX_SCHEME_METHODS:
-            return {**base,'status':'no_available_match','results':[],'disabled':[],'preferred':None,'alternatives':[],
-                    'reasons':[{'code':'SCHEME_LIMIT','path':'selections','message':'已达到推荐方案手法数量上限；保留已验证前缀。','max_methods':MAX_SCHEME_METHODS}]}
+        if len(resolved_prefix)>=MAX_SCHEME_METHODS:
+            return {**base,'status':'conditional' if prefix['status']=='conditional' else 'no_available_match',
+                    'results':[],'disabled':[],'preferred':None,'alternatives':[],
+                    'reasons':[{'code':'SCHEME_LIMIT','path':'selections',
+                                'message':'已达到推荐方案手法数量上限；保留已验证前缀。' if prefix['status']=='ready' else '已达到推荐方案手法数量上限；前缀仍待复核。',
+                                'max_methods':MAX_SCHEME_METHODS},
+                               *prefix['reasons']]}
     records=load_methods()
     if query is not None:
         from .intent_search import discover_choices
@@ -56,20 +60,24 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     for row in choices:
         method=records[row['id']]
         scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
-        report=recommend_parameters(row['id'],{},scene=scene,subject=subject if scoped else None)
+        if prefix is not None:
+            report=_recommend_parameters(row['id'],{},scene=scene,subject=subject if scoped else None,
+                                         goal_context_origin=origin)
+        else:
+            report=recommend_parameters(row['id'],{},scene=scene,subject=subject if scoped else None)
         nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
         binding_required+=bool(report['binding_review']['pending'])
         result={**row,'status':report['status'],'reasons':report['reasons'],'subject':report['subject'],
                 'recommended':report['recommended'],'parameters':report['parameters'],'catalog_baseline':report['catalog_baseline']}
         # A sparse appearance no-op must not win as an active recommendation.
-        if report['parameter_mode']=='sparse' and result['status']=='ready' and not report['selected']:
+        if report['parameter_mode']=='sparse' and (result['status']=='ready' or _deferred_goal_only(result)) and not report['selected']:
             result['status']='conditional'
             result['reasons']=[{'code':'EXPLICIT_APPEARANCE_REQUIRED','path':'params',
                                 'message':'请先选择需要调整的外貌参数；不自动填身份属性。'}]
-        if prefix is not None and result['status']=='ready':
+        if prefix is not None and (result['status']=='ready' or _deferred_goal_only(result)):
             item={'id':row['id'],'params':report['recommended']['parameters']}
             if scoped:item['subject']=subject
-            full={'selections':[*prefix['recommended']['selection']['selections'],item]}
+            full={'selections':[*resolved_prefix,item]}
             try:
                 assembled=_compose_preview(origin,full)
                 preview=preview_changes(origin,assembled)
@@ -85,8 +93,10 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     ready=[r for r in available if r['status']=='ready']
     def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme') if k in row}
     from .adaptive_bindings import catalog_coverage
+    unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready
     return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
-            'status':'matches' if available else 'no_available_match','results':available[:limit],
+            'status':'conditional' if unresolved_prefix else 'matches' if available else 'no_available_match',
+            **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':available[:limit],
             'disabled':disabled,'available_total':len(available),'total_matches':total,
             'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
             'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
@@ -143,7 +153,21 @@ def _compose_preview(scene,selection):
     return compose_methods(scene,selection,render_method)
 
 
-def _scheme_preview(scene,selection):
+def _compose_prefix(scene,selection):
+    from .method_application import _compose_method_steps
+    from .methods import render_method
+    return _compose_method_steps(scene,selection,render_method)
+
+
+def _deferred_goal_only(report):
+    """Do not advance any incomplete witness except an exact provisional goal review."""
+    return (report['status']=='conditional' and report['recommended'] is not None
+            and bool(report['reasons']) and all(
+                r['code']=='goal_context_review_required' and r.get('deferred_in_scheme') is True
+                for r in report['reasons']))
+
+
+def _scheme_preview(scene,selection, *, allow_extension=False):
     """Resolve explicit selections sequentially and validate the full original transaction.
 
     A bounded greedy prefix can miss some other feasible combination. Do not
@@ -167,7 +191,7 @@ def _scheme_preview(scene,selection):
           'applied':False,'selected':deepcopy(selection),'recommended':None,'reasons':[],'steps':[]}
     checked=validate_scene(scene,strict=False)
     if not checked['ok']:
-        return {**base,'status':'disabled','reasons':[i for i in checked['issues'] if i['severity']=='error']},None
+        return {**base,'status':'disabled','reasons':[i for i in checked['issues'] if i['severity']=='error']},None,None
     base['context']=context_summary(scene)
     original=deepcopy(scene); current=original; resolved=[]
     attempts=nodes=0
@@ -178,27 +202,40 @@ def _scheme_preview(scene,selection):
                           'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
     for index,item in enumerate(selection['selections'],1):
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
-        report=recommend_parameters(item['id'],item.get('params',{}),scene=current,**options)
+        report=_recommend_parameters(item['id'],item.get('params',{}),scene=current,goal_context_origin=original,**options)
         base['steps'].append({'index':index,'method_id':item['id'],'report':report})
         nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
-        if report['status']!='ready' or not report['recommended']:
+        if not report['recommended'] or (report['status']!='ready' and not _deferred_goal_only(report)):
             status=report['status']
             if status=='disabled' and resolved:
                 independent=recommend_parameters(item['id'],item.get('params',{}),scene=original,**options)
                 nodes+=independent['search']['nodes'];attempts+=independent['search']['complete_attempts']
                 if independent['status']!='disabled':status='conditional'
-            return finish(status,report['reasons']),None
+            return finish(status,report['reasons']),None,None
         resolved.append({**item,'params':report['recommended']['parameters']})
-        try:current=_compose_preview(original,{'selections':resolved})
+        try:current=_compose_prefix(original,{'selections':resolved})
         except (MethodError,OperationError) as exc:
             reasons=_scheme_error(exc)
             status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
-            return finish(status,reasons),None
+            return finish(status,reasons),None,None
+    # The complete transaction always replays through the public canonical
+    # boundary. An incomplete goal prefix is never a ready recommendation.
+    try:current=_compose_preview(original,{'selections':resolved})
+    except (MethodError,OperationError) as exc:
+        reasons=_scheme_error(exc)
+        status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
+        report=finish(status,reasons)
+        if allow_extension and reasons and all(r['code']=='goal_context_review_required' for r in reasons):
+            # Keep the checked prefix only for a subsequent whole-scheme
+            # search. No public recommendation/replay witness is delivered.
+            if not preview_changes(original,current)['omitted_changed_fields']:
+                return report,current,resolved
+        return report,None,None
     preview=preview_changes(original,current)
     if preview['omitted_changed_fields']:
-        return finish('conditional',[{'code':'ADAPTIVE_OUTSIDE_FRAME_SCOPE','path':'fields.framing.value','message':'完整组合的最终逐镜可见性省略了候选写入。','omitted_fields':preview['omitted_changed_fields']}]),None
+        return finish('conditional',[{'code':'ADAPTIVE_OUTSIDE_FRAME_SCOPE','path':'fields.framing.value','message':'完整组合的最终逐镜可见性省略了候选写入。','omitted_fields':preview['omitted_changed_fields']}]),None,None
     return finish('ready',[],{'selection':{'selections':resolved},'preview':preview,
-                             'status':'ready','evidence':'canonical_method_compose'}),current
+                             'status':'ready','evidence':'canonical_method_compose'}),current,resolved
 
 
 def recommend_scheme(scene,selection):

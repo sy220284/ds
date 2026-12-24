@@ -241,6 +241,9 @@ def plan_frame_recipe(scene: Any, identity: str, supplied: Any, replace: tuple|l
     result=_apply(scene,updates,set(replace),used)
     if unused:=set(replace)-used:_fail("replace","路径没有发生覆盖，请移除无效授权。",sorted(unused)[0])
     _check(result,strict=True)
+    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
+    if review := goal_literal_review(scene, result):
+        raise WorkflowError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE, "goal", details=review)
     compiled=compile_scene(result)
     if not compiled["ok"]:_fail("compile","当前场景未编译通过。","scene")
     return {"recipe":identity,"scope":"single_frame","parameters":params,"scene":result,

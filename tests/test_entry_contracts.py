@@ -139,9 +139,9 @@ class GoalEditEntryTests(unittest.TestCase):
         before=base()
         with TemporaryDirectory() as folder:
             overlay=Path(folder)/'overlay.json';overlay.write_text(json.dumps({'goal':'新目标','fields':{}}),encoding='utf-8')
-            code,l=run('merge','-',str(overlay),'--json',data=json.dumps(before))
+            code,l=run('merge','-',str(overlay),'--replace-goal','--json',data=json.dumps(before))
             self.assertEqual(code,0,l);self.assertEqual(l['goal'],'新目标')
-            code,report=run('merge','-',str(overlay),'--receipt','--json',data=json.dumps(before))
+            code,report=run('merge','-',str(overlay),'--replace-goal','--receipt','--json',data=json.dumps(before))
             self.assertEqual(code,0,report);self.assertEqual(report['scene'],l)
             self.assertEqual(report['receipt']['goal']['authorization'],'explicit_overlay_goal')
             self.assertEqual(report['receipt']['goal']['before'],before['goal'])

@@ -107,10 +107,10 @@ def resolve_method_dimension(raw: str, paths: set[str]) -> str:
         near = get_close_matches(key, sorted(_DIMENSION_FILTERS), n=10, cutoff=0.6)
         alternatives = tuple(dict.fromkeys(_DIMENSION_FILTERS[name] for name in near))[:3]
     raise OperationError(
-        "unknown_dimension", "未识别该维度。可查看 method coverage，或用 --query 按手法名查找。",
+        "unknown_dimension", "未识别该维度。可查看 method coverage --summary，或用 --query 按手法名查找。",
         dimension=raw,
         suggestions=[{"dimension": option, "label": _DIMENSION_NAMES.get(option, option)} for option in alternatives],
-        next_command=["ds", "method", "coverage", "--json"],
+        next_command=["ds", "method", "coverage", "--summary", "--json"],
     )
 
 

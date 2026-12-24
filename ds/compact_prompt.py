@@ -12,7 +12,10 @@ from .scene_contract import (
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE, _VISUAL_DETAIL_PATHS,
 )
 from .scene_render import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
-from .literal_text import _join_clauses, _opening_clauses, _remaining_goal, _tidy_prose_boundaries
+from .literal_text import (
+    _connected_clause_indices, _join_clauses, _opening_clauses,
+    _remaining_goal, _tidy_prose_boundaries,
+)
 from .prompt_goal import _literal_goal_projection
 from .identity_contract import describe_identity
 from .lighting import format_light_settings
@@ -285,8 +288,10 @@ def _trim_goal_overlap(goal: str, *display: str) -> str:
     comparable = {clause for value in display for clause, _ in _opening_clauses(value)
                   if _unscoped_clause(clause)}
     offset = 0
-    for clause, end in _opening_clauses(goal):
-        if clause not in comparable:
+    clauses = list(_opening_clauses(goal))
+    connected = _connected_clause_indices([clause for clause, _ in clauses])
+    for index, (clause, end) in enumerate(clauses):
+        if index in connected or clause not in comparable:
             break
         offset = end
     return goal[offset:].lstrip(" \t\r\n") if offset else goal
