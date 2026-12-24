@@ -1,0 +1,168 @@
+{
+  "baseline": "1fc165df1d8025a2447515be5e3d6eb85c8a5b28",
+  "cases": {
+    "root_help": {
+      "args": [
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "f630029aa825aced61570fb675499991e23add161a570aa4a3dd3ce8b26f5394",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "schema_help": {
+      "args": [
+        "schema",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "2bf25a3ab5e2ae19bb18c6432bd658656d647c790c6d243af1f984decd0a68f7",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "compile_help": {
+      "args": [
+        "compile",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "777a36a142f870fdb640ab70d0aae82570e7fe14b0cc712b5f17cf405ac0ce8e",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "method_help": {
+      "args": [
+        "method",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "221b656915c486972e155e7dadc8ad3787253113443453feb710f02bbbf5d4f0",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "assets_help": {
+      "args": [
+        "assets",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "e81297ef007a789366d0b17b4940e873ab17179dc84bca8a8048c2634a58cbda",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "plan_help": {
+      "args": [
+        "plan",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "3b04e91ec026d0a657744a20a7a16333eafb338e6b84a77f64b8335ef4dbd669",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "version": {
+      "args": [
+        "--version"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "4c659506087cdcb8dcb55a8c18c57c506f850036f1344a6fc64498988897d985",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "invalid_command": {
+      "args": [
+        "--json",
+        "not-a-command"
+      ],
+      "input": null,
+      "status": 2,
+      "stdout": "27780576480d0af8c69b2a7cad4313d4fb290d491a741ec8c1154e380a60b93e",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "duplicate": {
+      "args": [
+        "validate",
+        "-",
+        "--json"
+      ],
+      "input": "{\"goal\":\"甲\",\"goal\":\"乙\"}",
+      "status": 2,
+      "stdout": "fe35bb18f33aab93c9a6d8a46dce065a8ff4e0fddedd52c4c7fda92d77c2c126",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "bad_json": {
+      "args": [
+        "validate",
+        "-",
+        "--json"
+      ],
+      "input": "{\"goal\":",
+      "status": 2,
+      "stdout": "a1c3c6f3523558eed2a3dd1e5912620830fc5176c22a1f0db7d43db94025c4e0",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "plain_blocked": {
+      "args": [
+        "compile",
+        "-"
+      ],
+      "input": "{\"schema_version\":1,\"goal\":\"测试\",\"profile\":\"portrait\",\"fields\":{}}",
+      "status": 2,
+      "stdout": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr": "03ab50621dc47dc17b9da4c0f243a860b10dd355c1478985c6c72a5eef3666aa"
+    },
+    "merge_help_current": {
+      "args": [
+        "merge",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "9fe535f4867dfb8c6d915a4bb9a0df46a5be3a2bb023f8e0274ad582a5741f75",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "dense_plan_current": {
+      "args": [
+        "plan",
+        "--text",
+        "一位20岁女生在天台穿砖红开衫右手托玻璃罐插三朵雏菊左手捏青绿衣夹，视线：看向左侧半身竖幅4:5，自然光",
+        "--json"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "e09d994b2f65338705425c103928251c4c9919a83ed9897e631df1cdd592a790",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "asset_empty_current": {
+      "args": [
+        "assets",
+        "list",
+        "--dimension",
+        "gaze",
+        "--query",
+        "回头",
+        "--json"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "stderr": "03796f12fdd88facae321d3c0affebf71f9089edbfd571379df7551e62fc1146"
+    },
+    "lighting_compact_current": {
+      "args": [
+        "compile",
+        "examples/09-camera-light.json",
+        "--delivery",
+        "--require-coordination",
+        "--prompt-style",
+        "compact",
+        "--json"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "a47de58d4760dfed73fc9b81a2ad1716e1b9c88fc697e82b614b0ca858712000",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2"
+}

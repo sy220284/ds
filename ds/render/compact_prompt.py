@@ -1,0 +1,620 @@
+"""Opt-in one-frame prose projection; the original compilation remains the trace."""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Mapping
+from copy import deepcopy
+from typing import Any
+
+from ..blocking_contract import describe_blocking, describe_shared_holds
+from ..core.scene_contract import (
+    APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
+    _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE, _VISUAL_DETAIL_PATHS,
+)
+from .scene_render import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
+from ..core.literal_text import (
+    _connected_clause_indices, _join_clauses, _opening_clauses,
+    _remaining_goal, _tidy_prose_boundaries,
+)
+from ..figure_scale import full_figure, figure_placement, literal_scale
+from ..prompt_goal import _literal_goal_projection
+from ..identity_contract import describe_identity
+from ..lighting import format_light_settings
+from ..production import describe_production
+from ..spatial import format_spatial_relations, spatial_anchor_ids
+
+__all__ = ["compact_prompt", "layered_prompt"]
+
+_POSITIONS = {"left": "左", "right": "右", "top": "上", "bottom": "下"}
+_LAYERS = {"foreground": "前景", "midground": "中景", "background": "后景"}
+
+
+def _place(box: list[float]) -> str:
+    """Keep broad authored placement, not a false claim of pixel precision."""
+    x, y, width, height = box
+    cx, cy = x + width / 2, y + height / 2
+    horizontal = "偏左" if cx < .45 else "偏右" if cx > .55 else ""
+    vertical = "靠上" if cy < .32 else "靠下" if cy > .68 else ""
+    return f"画面{'、'.join(item for item in (horizontal, vertical) if item) or '中央'}"
+
+
+def _omitted(path: str, value: Any) -> dict[str, Any]:
+    return {"path": path, "reason": "exact_placement_metadata", "value": deepcopy(value)}
+
+
+def _authored_rows(view: Any, authored: Any, *, by_id: bool = False):
+    """Yield source indices and values for rows that survived a model projection.
+
+    IDs identify anchors, reserve regions, construction guides and light sources
+    even when a view adjusts flags. Unnamed relations/clearances match complete
+    exact records, consuming each occurrence at most once. Never invent a source
+    array index based on the position of a row in the projected view.
+    """
+    if not isinstance(view, (list, tuple)) or not isinstance(authored, (list, tuple)):
+        return
+    if by_id:
+        visible_ids = {row['id'] for row in view if isinstance(row, dict) and 'id' in row}
+        for index, row in enumerate(authored):
+            if isinstance(row, dict) and row.get('id') in visible_ids:
+                yield index, row
+    else:
+        remaining = list(view)
+        for index, row in enumerate(authored):
+            if row in remaining:
+                remaining.remove(row)
+                yield index, row
+
+
+def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dict | None = None,
+                  single_subject: str | None = None) -> tuple[list[str], list[str], list[dict]]:
+    """Separate visual instructions from exact anchor arithmetic and margins."""
+    root = "fields.layout.value"
+    source = layout if source is None else source
+    frame_layout = layout if frame_layout is None else frame_layout
+    anchors = layout["anchors"]
+    linked = spatial_anchor_ids(layout)
+    name_counts = Counter(item["label"] for item in anchors)
+    names = {
+        item["id"]: f"{item['label']}（{item['id']}）"
+        if name_counts[item["label"]] > 1 else item["label"]
+        for item in anchors
+    }
+    attention = [names[key] for key in layout.get("attention", ())]
+    priority = ["观画顺序：" + " → ".join(attention)] if attention else []
+    details, trace = [], []
+    for index, item in _authored_rows(frame_layout.get("anchors", []), source.get("anchors", []), by_id=True):
+        trace.append(_omitted(f"{root}.anchors.{index}.box", item["box"]))
+    for item in anchors:
+        label = names[item["id"]]
+        w, h = item["box"][2:]
+        def size_band(n):
+            return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
+        flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
+        if full_figure(item):
+            flags = [figure_placement(item["box"])]
+        if layer := _LAYERS.get(item.get("layer")):
+            flags.append(layer)
+        if "subject" in item and item["subject"] != single_subject:
+            flags.append(f"主体 {item['subject']}")
+        keep = ("保留完整" if item.get("keep", True) else
+                "关系锚点，取景保留" if item["id"] in linked else "可裁切")
+        flags.append(keep if label == item["role"] else f"{item['role']}，{keep}")
+        details.append(f"{label}（{'，'.join(flags)}）")
+    if safe := layout.get("safe"):
+        if "safe" in source:
+            trace.append(_omitted(f"{root}.safe", source["safe"]))
+        sides = "、".join(label for key, label in _POSITIONS.items() if safe.get(key, 0) > 0)
+        if sides:
+            details.append(f"{sides}方留边，必保元素不得侵入")
+    for index, region in _authored_rows(layout.get("reserved", ()), source.get("reserved", ()), by_id=True):
+        trace.append(_omitted(f"{root}.reserved.{index}.box", region["box"]))
+    for region in layout.get("reserved", ()):
+        details.append(f"{region['label']}（{_place(region['box'])}保持留空，必保元素不得侵入）")
+    for index, relation in _authored_rows(layout.get("relations", ()), source.get("relations", ())):
+        if "tolerance" in relation:
+            trace.append(_omitted(f"{root}.relations.{index}.tolerance", relation["tolerance"]))
+    relation_text = format_spatial_relations({**layout, "attention": []})
+    if relation_text:
+        details.append(relation_text)
+    return priority, details, trace
+
+
+_CANONICAL_VISIBILITY = {
+    "mirror": "镜面",
+    "capture-phone": "实际拍摄手机",
+    "reflected-capture-phone": "拍摄手机的镜中倒影",
+}
+
+
+# These compact labels come from exact catalog vocabulary. An unambiguous
+# owner-provided anchor/object label takes priority over these fallbacks.
+_VISIBLE_FALLBACKS = {"face": "面部", "near-eye": "近侧眼"}
+_FRAMING_LISTS = ("visible", "excluded")
+_CONTINUITY_LISTS = ("locked_fields", "varied_fields")
+
+
+def _without_empty_optional_lists(value: dict, keys: tuple[str, ...]) -> dict:
+    return {key: item for key, item in value.items()
+            if not (key in keys and type(item) is list and len(item) == 0)}
+
+
+def _visible_labels(raw: dict, scene: dict) -> dict:
+    """Project only exact typed IDs with a known, unambiguous display label."""
+    from ..frame_visibility import project_part_labels
+    raw = project_part_labels(raw, scene)
+    typed = _FRAMING_LISTS
+    ids = {name for key in typed if isinstance(raw.get(key), list)
+           for name in raw[key] if isinstance(name, str)}
+    if not ids:
+        return raw
+
+    labels: dict[str, set[str]] = {}
+
+    def remember(identity: Any, label: Any) -> None:
+        if isinstance(identity, str) and identity in ids and isinstance(label, str) and label.strip():
+            labels.setdefault(identity, set()).add(label.strip())
+
+    layout = scene["fields"].get("layout", {})
+    if layout.get("status") in ("specified", "inherited", "variable"):
+        for anchor in layout["value"].get("anchors", ()):
+            remember(anchor.get("id"), anchor.get("label"))
+
+    objects = scene.get("production", {}).get("blocking", {}).get("objects", {})
+    for identity, item in objects.items():
+        remember(identity, item.get("label"))
+
+    candidates = {}
+    for identity in ids:
+        if identity in _CANONICAL_VISIBILITY:
+            candidates[identity] = _CANONICAL_VISIBILITY[identity]
+        elif options := labels.get(identity):
+            candidates[identity] = next(iter(options)) if len(options) == 1 else identity
+        else:
+            candidates[identity] = _VISIBLE_FALLBACKS.get(identity, identity)
+    counts = Counter(candidates.values())
+    replacements = {
+        identity: label if counts[label] == 1 else (
+            f"{label}（{identity}）" if identity in _CANONICAL_VISIBILITY else identity
+        )
+        for identity, label in candidates.items()
+    }
+    return {**raw, **{
+        key: [replacements.get(value, value) if isinstance(value, str) else value for value in raw[key]]
+        for key in typed if isinstance(raw.get(key), list)
+    }}
+
+
+def _framing_text(raw: Any, scene: dict) -> str:
+    if type(raw) is not dict:
+        return _format_value(raw)
+    raw = _visible_labels(_without_empty_optional_lists(raw, _FRAMING_LISTS), scene)
+    if "shot" not in raw:
+        return _format_value(raw)
+    # This is the known FramingSpec key, not a search and replace on scene prose.
+    shot = _format_value(raw["shot"])
+    description = _format_value(raw["description"]) if "description" in raw else ""
+    other = {key: value for key, value in raw.items() if key not in ("shot", "description")}
+    pieces = list(dict.fromkeys(part for part in (shot, description) if part))
+    if other:
+        pieces.append(_format_value(other))
+    return _join_clauses(pieces)
+
+
+def _identity_text(scene: dict, identity: str, *, single_subject: bool = False) -> list[str]:
+    production = scene.get("production", {})
+    cast = production.get("cast", {})
+    if identity not in cast:
+        return []
+    scoped = {**scene, "production": {**production, "cast": {identity: cast[identity]}}}
+    rows = describe_identity(scoped)
+    if single_subject and not cast[identity].get("label"):
+        prefix = f"主体 {identity}的辨识细节："
+        rows = ["辨识细节：" + row.removeprefix(prefix) if row.startswith(prefix) else row for row in rows]
+    return rows
+
+
+def _blocking_text(
+    scene: dict, identity: str, group: str,
+) -> list[str]:
+    production = scene.get("production", {})
+    blocking = production.get("blocking", {})
+    actor = blocking.get("actors", {}).get(identity, {})
+    if group == "action":
+        selected = {key: value for key, value in actor.items() if key != "gaze"}
+    else:
+        gaze = actor.get("gaze", {})
+        focus = {key: value for key, value in gaze.items()
+                 if (key == "mouth") == (group == "expression")}
+        # The same registered target may be stated in both typed sources.
+        # Deduplicate only by exact reference or exact registered object label.
+        if group == "gaze" and "target" in focus:
+            fields = scene["fields"]
+            previous = fields.get(f"subjects.{identity}.gaze", fields.get("character.gaze", {}))
+            authored = previous.get("value")
+            if previous.get("status") in {"specified", "inherited", "variable"} and isinstance(authored, dict):
+                target = focus["target"]
+                object_label = blocking.get("objects", {}).get(target.removeprefix("object:"), {}).get("label") if target.startswith("object:") else None
+                if authored.get("target") == target or (object_label is not None and authored.get("target") == object_label):
+                    focus.pop("target")
+        selected = {"gaze": focus} if focus else {}
+    if not selected:
+        return []
+    # A per-person row must not revalidate the two-owner contract after scoping
+    # away its other actor. Shared instructions are projected once below.
+    individual = {key:value for key,value in blocking.items() if key != "shared_holds"}
+    scoped = {**scene, "production": {**production, "blocking": {
+        **individual, "actors": {identity: selected},
+    }}}
+    cast = production.get("cast", {})
+    record = cast.get(identity, {}) if isinstance(cast, dict) else {}
+    label = record.get("label") if isinstance(record, dict) else None
+    name = " ".join(label.split()) if isinstance(label, str) and label.strip() else f"主体 {identity}"
+    return [line.removeprefix(name + "：") for line in describe_blocking(scoped)]
+
+
+# Old sample-only instructions. Suppress only a whole unattributed and unlocked
+# field containing the exact placeholder, never a substring in creative prose.
+_VISUAL_PLACEHOLDERS = {
+    "material": "根据画面中实际可见物体表现材质",
+    "texture": "保留人物衣物和关键道具的表面层次",
+}
+# Repetition within a plain, unscoped visual display can be redundant. Preserve
+# clauses containing literal text, polarity, time/order or other labels, and
+# never compare subject rows or production instructions with one another.
+_SCOPE_MARKS = "“”‘’「」『』《》`\"'（）()【】〔〕[]{}：:，、,\r\n？！?!"
+_CONTEXT_CUES = ("不", "未", "无", "勿", "别", "禁止", "没有", "先", "再", "随后", "然后",
+                 "之后", "依次", "分别", "每次", "重复", "但", "仅", "只", "除")
+
+
+def _unscoped_clause(clause: str) -> bool:
+    return bool(clause) and not any(ch in clause for ch in _SCOPE_MARKS) and not any(
+        cue in clause for cue in _CONTEXT_CUES
+    )
+
+
+def _deduplicate_adjacent(text: str) -> str:
+    if not any(boundary in text for boundary in "。；"):
+        return text
+    seen = ""
+    start = 0
+    pieces = []
+    for clause, end in _opening_clauses(text):
+        if clause != seen or not _unscoped_clause(clause):
+            pieces.append(text[start:end])
+        seen = clause
+        start = end
+    return "".join(pieces)
+
+
+def _trim_goal_overlap(goal: str, *display: str) -> str:
+    # Match only a leading open instruction, not a later qualification or echo.
+    comparable = {clause for value in display for clause, _ in _opening_clauses(value)
+                  if _unscoped_clause(clause)}
+    offset = 0
+    clauses = list(_opening_clauses(goal))
+    connected = _connected_clause_indices([clause for clause, _ in clauses])
+    for index, (clause, end) in enumerate(clauses):
+        if index in connected or clause not in comparable:
+            break
+        offset = end
+    return goal[offset:].lstrip(" \t\r\n") if offset else goal
+
+
+def _plain_display(path: str, fields: dict, model: dict) -> str | None:
+    entry = fields.get(path, {})
+    raw, text = entry.get("value"), model.get(path)
+    if type(raw) is not str or text is None or entry.get("locked"):
+        return text
+    if path in _VISUAL_PLACEHOLDERS and not entry.get("source"):
+        # A neutral terminal period is presentation, not part of the phrase.
+        if raw.strip().removesuffix("。") == _VISUAL_PLACEHOLDERS[path]:
+            return None
+    # Presentation cleanup is scoped to scene/shot prose. Preserve full
+    # authored visual-detail instructions (including post) for prompt budgets.
+    return _deduplicate_adjacent(text) if path in {"scene", "composition", "framing"} else text
+
+
+def _trace(path: str, reason: str, value: Any) -> dict:
+    return {"path": path, "reason": reason, "value": deepcopy(value)}
+
+
+def _compact_light_names(scene: dict) -> dict:
+    """Use one model-only, readable source namespace for every bound effect."""
+    from ..lighting import compact_light_label
+    entry = scene["fields"].get("light", {})
+    value = entry.get("value")
+    if not isinstance(value, dict) or "lights" not in value:
+        return scene
+    if all("label" in light for light in value["lights"]):
+        return scene
+    projected = deepcopy(scene)
+    for light in projected["fields"]["light"]["value"]["lights"]:
+        if "label" not in light:
+            light["label"] = compact_light_label(light)
+    return projected
+
+
+def _compact_control_trace(layout: dict, source: dict) -> list[dict]:
+    controls = layout.get("controls", {})
+    authored_controls = source.get("controls", {})
+    prefix = "fields.layout.value.controls"
+    rows = []
+    for index, geometry in _authored_rows(controls.get("geometry", []), authored_controls.get("geometry", []), by_id=True):
+        for key in ("box", "at", "weights", "angle_deg"):
+            if key in geometry:
+                rows.append(_trace(f"{prefix}.geometry.{index}.{key}", "geometry_construction_metadata", geometry[key]))
+    for index, clearance in _authored_rows(controls.get("outline_clearance", []), authored_controls.get("outline_clearance", [])):
+        rows.append(_trace(f"{prefix}.outline_clearance.{index}.min_gap", "geometry_clearance_metadata", clearance["min_gap"]))
+    # Crop authority and bindings are machine controls, never extra visual objects.
+    if "crop" in controls and "crop" in authored_controls:
+        rows.append(_trace(f"{prefix}.crop", "layout_crop_policy", authored_controls["crop"]))
+    return rows
+
+
+def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], list[dict]]:
+    from ..global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
+    from ..global_look_controls import split_look_controls
+
+    from ..frame_visibility import project_frame
+
+    authored_fields = compiled["scene"]["fields"]
+    declared_owners = {match[1] for path in authored_fields if (match := _SUBJECT_RE.fullmatch(path))}
+    if any(_ALIAS_RE.fullmatch(path) for path in authored_fields):
+        declared_owners.add("main")
+    single_subject = next(iter(declared_owners)) if compact and len(declared_owners) == 1 else None
+    scene, frame_trace = project_frame(compiled["scene"], compact_single_subject=compact)
+    scopes = (frame_trace or {}).get("subject_scopes", {})
+    source_fields = scene["fields"]
+    subject_labels = {identity: ("画外人物" if identity == single_subject else f"画外主体 {identity}")
+                      for identity, scope in scopes.items() if scope.get("mode") == "offscreen"}
+    if single_subject is not None:
+        subject_labels.setdefault(single_subject, "人物")
+    if compact:
+        scene = _compact_light_names(scene)
+    fields = scene["fields"]
+    sections, model = _sections(scene)
+    labels = {section["path"]: section["label"] for section in sections}
+    production = describe_production(scene)
+    layout = fields["layout"]["value"] if "layout" in model else None
+    projected = layout_for_global_prompt(scene) if layout is not None else None
+    authored_layout = authored_fields.get("layout", {}).get("value")
+    priority, spatial, omissions = (_layout_prose(projected, source=authored_layout, frame_layout=layout,
+                                                  single_subject=single_subject)
+                                    if projected is not None else ([], [], []))
+    rows: list[str] = []
+    # Retain exact author locks as metadata and express the visible ones at the
+    # affected field, not as a redundant detached list of machine labels.
+    fixed = scene.get("coherence", {}).get("fixed", {})
+    locks = {path for path, row in fields.items() if (row.get("locked") or path in fixed) and model.get(path) is not None} if compact else set()
+    if compact:
+        for path, entry in authored_fields.items():
+            if entry.get("locked"):
+                omissions.append(_trace(f"fields.{path}.locked", "field_lock_metadata", True))
+        if layout is not None:
+            omissions.extend(_compact_control_trace(layout, authored_layout))
+
+    def caption(path: str, label: str) -> str:
+        return f"保持{label}" if path in locks else label
+
+    def actor_caption(label: str, identity: str) -> str:
+        return label if identity == single_subject else f"{label} {identity}"
+
+    def person_path(identity: str, attribute: str) -> str:
+        path = f"subjects.{identity}.{attribute}"
+        return f"character.{attribute}" if identity == "main" and path not in fields else path
+
+    def emit(label: str, *values: str | None, verbatim: bool = False) -> None:
+        pieces = list(dict.fromkeys(value for value in values if value))
+        if not pieces:
+            return
+        prose = _join_clauses(pieces)
+        rows.append(f"{label}：{prose if verbatim else _tidy_prose_boundaries(prose)}")
+
+    goal, setting = model.get("goal"), model.get("scene")
+    if goal and setting and type(fields.get("scene", {}).get("value")) is str:
+        goal = _remaining_goal(goal, setting)
+    if goal:
+        goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
+                                          if model.get(path) and type(fields[path]["value"]) is str))
+    emit("视觉焦点", goal)
+    if single_subject and projected is None and not scopes.get(single_subject):
+        emit("取景尺度", literal_scale(fields.get("framing", {}).get("value")))
+    from ..composition_plan import has_reading_order, format_composition_plan
+    if not has_reading_order(scene):
+        if compact and priority and ("layout" in locks or source_fields.get("visual_priority", {}).get("locked")):
+            rows.extend("保持" + row for row in priority)
+        else:
+            rows.extend(priority)
+    elif compact and priority and source_fields.get("visual_priority", {}).get("locked") and model.get("visual_priority") is None:
+        first = projected["attention"][0]
+        emit("保持第一阅读点", next(item["label"] for item in projected["anchors"] if item["id"] == first))
+    scene_display = _plain_display("scene", fields, model)
+    if compact and scene_display and type(fields.get("product", {}).get("value")) is str:
+        product = model.get("product")
+        if product:
+            remaining = _remaining_goal(scene_display, product)
+            if remaining != scene_display:
+                omissions.append({"path": "fields.scene.value", "reason": "exact_product_already_rendered",
+                                  "value": scene_display, "represented_by": ["product"]})
+                scene_display = remaining
+    emit(caption("scene", "场景"), scene_display)
+    for path in ("product", "composition", "framing", "depth", "occlusion"):
+        if model.get(path) is not None:
+            label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
+            raw = fields[path]["value"]
+            if path == "framing":
+                raw = project_global_framing(scene)
+            value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
+                     else _plain_display(path, fields, model))
+            if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
+                value = format_composition_plan(scene, raw, _format_value, compact=True)
+            emit(caption(path, label), value)
+    for key, label in SCENE_PRECISION_AXES.items():
+        emit(caption(key, label), model.get(key))
+    if compact:
+        emit(caption("layout", "布局与保护"), *spatial)
+    if layout is not None and "controls" in layout:
+        emit(caption("layout", "构图与视线控制"), format_global_layout_controls(scene, compact=compact))
+    emit("镜头状态", *production.get("镜头状态", []))
+
+    people: dict[str, dict[str, str]] = {}
+    # A declared actor can have only typed cast/blocking facts in a draft.
+    for path in fields:
+        subject = _SUBJECT_RE.fullmatch(path)
+        if subject or _ALIAS_RE.fullmatch(path):
+            people.setdefault(subject[1] if subject else "main", {})
+    for path, content in model.items():
+        subject = _SUBJECT_RE.fullmatch(path)
+        alias = _ALIAS_RE.fullmatch(path)
+        if subject or alias:
+            identity, attribute = (subject[1], subject[2]) if subject else ("main", alias[1])
+            if content is not None:
+                people.setdefault(identity, {})[attribute] = content
+    for identity, parts in people.items():
+        emit(actor_caption("人物", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
+             for key in ("appearance", "hair", "clothing") if key in parts), *_identity_text(scene, identity, single_subject=identity == single_subject))
+        for key, label in {**APPEARANCE_AXES, **WARDROBE_AXES}.items():
+            emit(caption(person_path(identity, key), actor_caption(label, identity)), parts.get(key))
+
+    emit(caption("interaction", "互动与接触"), model.get("interaction"))
+    emit("共同持物", *describe_shared_holds(scene))
+    for identity, parts in people.items():
+        emit(actor_caption("动作与接触", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
+             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
+        for axis, label in BODY_MOTION_AXES.items():
+            emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
+        gaze = parts.get("gaze")
+        if gaze and person_path(identity, "gaze") in locks:
+            gaze = "保持指定视线：" + gaze
+        emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze"))
+        for axis, label in FACE_MOTION_AXES.items():
+            emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
+        smile = f"{caption(person_path(identity, 'smile'), '笑容')}：{parts['smile']}" if "smile" in parts else None
+        expression = parts.get("expression")
+        if expression and person_path(identity, "expression") in locks:
+            expression = "保持指定神情：" + expression
+        emit(actor_caption("神情", identity), expression, smile,
+             *_blocking_text(scene, identity, "expression"))
+        emit(caption(person_path(identity, "physiology"), actor_caption("即时生理状态", identity)), parts.get("physiology"))
+
+    readable_labels = {"light":"光线", "palette":"配色", "material":"材质", "texture":"纹理",
+                       "style":"风格与媒介", "aesthetics":"审美目标"}
+    grouped = {"material": ("texture", "材质与纹理"), "style": ("aesthetics", "风格与审美")}
+    merged: set[str] = set()
+    for path in _VISUAL_DETAIL_PATHS:
+        if model.get(path) is None or path in merged:
+            continue
+        display = _plain_display(path, fields, model)
+        if compact and path == "light":
+            from ..lighting import format_light_compact
+            from ..global_look_controls import format_look_controls
+            raw, _ = split_look_controls("light", fields[path]["value"])
+            if isinstance(raw, dict) and "lights" in raw:
+                display = _join_clauses([format_light_compact(raw, subject_labels=subject_labels),
+                                        *format_look_controls("light", fields[path]["value"], fields)])
+                if raw.get("checks"):
+                    omissions.append(_trace("fields.light.value.checks", "review_metadata", raw["checks"]))
+        if compact and path in grouped and path not in locks:
+            other, label = grouped[path]
+            # Combine adjacent visual prose, not distinct typed dictionaries or
+            # separately locked scopes. No fuzzy or numeric text deletion.
+            if (other not in locks and type(fields[path]["value"]) is str
+                    and type(fields.get(other, {}).get("value")) is str and model.get(other) is not None):
+                second = _plain_display(other, fields, model)
+                if display and second:
+                    emit(label, display, second)
+                    merged.add(other)
+                    continue
+        emit(caption(path, readable_labels.get(path, labels[path])), display)
+    for row in production.get("环境与造型", []):
+        # The look contract already emits one typed scope per descriptive line.
+        rows.append(row)
+    technical = []
+    for path in _CAMERA_PATHS:
+        if model.get(path) is None:
+            continue
+        if compact and path == "camera.circle_of_confusion_mm":
+            omissions.append(_trace(f"fields.{path}.value", "optical_calculation_metadata", fields[path]["value"]))
+            continue
+        technical.append(f"{caption(path, _MODEL_LABELS.get(path, labels[path]))}：{model[path]}")
+    from ..scene_context import nonphotographic_medium
+    technical_label = "画面参数" if nonphotographic_medium(fields) else "拍摄参数"
+    emit(technical_label, *technical, *production.get("成像意图", []))
+    if not compact and layout is not None:
+        emit("位置参数", model["layout"])
+    light = source_fields.get("light", {}).get("value")
+    if isinstance(light, dict) and "lights" in light:
+        if compact:
+            authored_light = authored_fields["light"]["value"]
+            if "reference_light" in light and "reference_light" in authored_light:
+                omissions.append(_trace("fields.light.value.reference_light", "lighting_balance_metadata", authored_light["reference_light"]))
+            for index, source in _authored_rows(light["lights"], authored_light["lights"], by_id=True):
+                for key in ("azimuth_deg", "elevation_deg", "distance_m", "size_m", "relative_ev"):
+                    if key in source:
+                        reason = "lighting_balance_metadata" if key == "relative_ev" else "lighting_setup_metadata"
+                        omissions.append(_trace(f"fields.light.value.lights.{index}.{key}", reason, source[key]))
+        else:
+            emit("灯位参数", format_light_settings(split_look_controls("light", light)[0]))
+
+    emit(caption("negative", "排除项"), model.get("negative"), verbatim=True)
+    continuity = fields.get("continuity", {}).get("value")
+    if compact:
+        if type(continuity) is dict and model.get("continuity") is not None:
+            visible = {key: value for key, value in continuity.items() if key not in _CONTINUITY_LISTS}
+            authored_continuity = authored_fields.get("continuity", {}).get("value", {})
+            for key in _CONTINUITY_LISTS:
+                if key in authored_continuity:
+                    omissions.append(_trace(f"fields.continuity.value.{key}", "continuity_control_metadata", authored_continuity[key]))
+            emit(caption("continuity", "连续性"), _format_value(visible) if visible else None, verbatim=True)
+        else:
+            emit(caption("continuity", "连续性"), model.get("continuity"), verbatim=True)
+    else:
+        # Keep the historical layered output byte-for-byte compatible.
+        constraints = {**model, "negative": None}
+        if constraints.get("continuity") is not None and type(continuity) is dict:
+            normalized = _without_empty_optional_lists(continuity, _CONTINUITY_LISTS)
+            if normalized != continuity:
+                constraints["continuity"] = _format_value(_continuity_for_prompt(normalized)) or None
+        tail = next((block["text"] for block in _prompt_blocks(
+            sections, constraints, fields, scene_spec=scene,
+        ) if block["id"] == "constraints"), None)
+        emit("连续性与锁定", tail, verbatim=True)
+    emit("参考编辑范围", *production.get("参考编辑范围", []))
+    emit("交付要求", *production.get("输出要求", []), verbatim=True)
+    goal_omissions = []
+    if goal:
+        # Project only after rows exist: invisible/not-rendered facts cannot
+        # justify removal from the creative brief.
+        rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
+        reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
+                                                          declared_fields=compiled["scene"]["fields"])
+        if goal_omissions:
+            rows = (["视觉焦点：" + _tidy_prose_boundaries(reduced)] if reduced else []) + rest
+            omissions.extend(goal_omissions)
+    return rows, omissions if compact else goal_omissions
+
+
+def layered_prompt(compiled: Mapping[str, Any], *, compact: bool = False) -> dict[str, Any]:
+    """Produce one semantic category per row without editing the full machine trace."""
+    if not compiled.get("ok") or not isinstance(compiled.get("prompt"), str):
+        return dict(compiled)
+    rows, omissions = _rows(compiled, compact=compact)
+    output = "\n".join(rows)
+    return {
+        **compiled,
+        "prompt": output,
+        "prompt_style": "compact" if compact else "layered",
+        "prompt_projection": {
+            "version": 3 if compact else 1,
+            "full_characters": len(compiled["prompt"]),
+            "compact_characters": len(output),
+            "omitted": omissions,
+            "lines": rows,
+        },
+    }
+
+
+def compact_prompt(compiled: Mapping[str, Any]) -> dict[str, Any]:
+    """Compact visible language with exact controls retained as machine trace."""
+    return layered_prompt(compiled, compact=True)

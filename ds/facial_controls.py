@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .scene_contract import FACE_MOTION_AXES as FACE_MOTION_AXES
+from .core.scene_contract import FACE_MOTION_AXES as FACE_MOTION_AXES
 
 FACE_MOTION_ALIASES = {
     "gaze_expression": ("眼神状态", "目光质感", "眼神力度"),

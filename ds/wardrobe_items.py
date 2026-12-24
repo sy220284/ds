@@ -102,7 +102,7 @@ def _protect(scene, subject, kind, patch):
 
 
 def plan_wardrobe(scene, request, replace=(), *, preview=False):
-    from .scene_validation import validate_scene
+    from .validation.scene_validation import validate_scene
     from .look_contract import _declared_subjects
     if type(request) is not dict or set(request)-{'subject','items','summary_policy'}:
         _fail('计划格式为 {subject:"a",items:[{id:"coat",kind:"garment",region:"上身",options:["fabric-denim"]}]}。')

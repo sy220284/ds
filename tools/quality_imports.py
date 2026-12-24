@@ -120,6 +120,8 @@ def cyclic_components(edges) -> list[list[str]]:
 
 
 def _cli_module(module: str) -> bool:
+    # The package and all command-family adapters are still one CLI layer.
+    # The compatibility module is part of that layer, not a domain exception.
     return module in {"ds.cli", "ds.cli_workflows"} or module.startswith("ds.cli.")
 
 

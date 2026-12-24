@@ -539,7 +539,7 @@ def _assert_writable(scene,path):
 
 
 def _scene_check(scene, code):
-    from .scene_validation import validate_scene
+    from .validation.scene_validation import validate_scene
     result=validate_scene(scene)
     errors=[i for i in result['issues'] if i['severity']=='error']
     if errors:

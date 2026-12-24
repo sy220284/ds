@@ -8,7 +8,7 @@ import re
 from typing import Any, NamedTuple
 
 from .compiler import compile_scene
-from .scene_validation import validate_scene
+from .validation.scene_validation import validate_scene
 from .delivery_contract import expected_manifest
 from .workflow import WorkflowError
 

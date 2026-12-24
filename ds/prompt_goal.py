@@ -1,9 +1,9 @@
 """Shared model-only goal projection. SceneSpec and source trace stay intact."""
 from __future__ import annotations
 import re
-from .scene_contract import _ALIAS_RE, _SUBJECT_RE
-from .literal_text import _connected_clause_indices, _unquoted_characters
-from .scene_types import GoalOmission
+from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
+from .core.literal_text import _connected_clause_indices, _unquoted_characters
+from .core.scene_types import GoalOmission
 
 def _goal_clauses(text: str) -> list[tuple[str, str]]:
     """Preserve literal/parenthetical text and comma lists owned by a label."""

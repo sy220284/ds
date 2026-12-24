@@ -62,6 +62,20 @@ class DependencyPolicyTests(unittest.TestCase):
         self.assertIn(["ds.cli", "ds.core"], report["eager_cycles"])
         self.assertIn(["ds.adapter", "ds.cli"], report["unexpected_cli_edges"])
 
+    def test_cli_package_workflow_backedge_is_blocked_but_legacy_cli_shim_is_not(self):
+        graph = self.graph({
+            "__main__.py": "from .cli import main",
+            "cli/__init__.py": "from .workflows import dispatch",
+            "cli/workflows.py": "",
+            "cli_workflows.py": "from .cli.workflows import dispatch",
+            "domain.py": "def work():\n    from .cli.workflows import dispatch\n",
+        })
+        report = policy_report(graph, {"allowed_cli_edges": [["ds.__main__", "ds.cli"]],
+                                       "known_runtime_components": []})
+        self.assertFalse(report["ok"])
+        self.assertIn(["ds.domain", "ds.cli.workflows"], report["unexpected_cli_edges"])
+        self.assertNotIn(["ds.cli_workflows", "ds.cli.workflows"], report["unexpected_cli_edges"])
+
     def test_known_delayed_scc_is_diagnostic_and_can_shrink(self):
         graph = self.graph({
             "a.py": "from . import b",

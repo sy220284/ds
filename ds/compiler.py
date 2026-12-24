@@ -2,21 +2,21 @@
 
 from __future__ import annotations
 
-from .scene_types import CompileResult, GoalOmission, PromptBlock, Section
+from .core.scene_types import CompileResult, GoalOmission, PromptBlock, Section
 
 from . import person_defaults as _person_defaults
-from .scene_schema import scene_schema as scene_schema
+from .validation.scene_schema import scene_schema as scene_schema
 from . import wardrobe_controls as _wardrobe_controls
 from . import facial_controls as _facial_controls
 
-from . import scene_contract as _scene_contract
-from . import literal_text as _literal_text
-from . import json_values as _json_values
-from . import scene_validation as _scene_validation
-from .scene_validation import _assess, validate_scene
+from .core import scene_contract as _scene_contract
+from .core import literal_text as _literal_text
+from .core import json_values as _json_values
+from .validation import scene_validation as _scene_validation
+from .validation.scene_validation import _assess, validate_scene
 from . import relations as _relations
-from . import scene_render as _scene_render
-from .scene_render import _assembled_prompt, _prompt_blocks, _sections
+from .render import scene_render as _scene_render
+from .render.scene_render import _assembled_prompt, _prompt_blocks, _sections
 
 # Compatibility-only names retain their original objects without widening __all__.
 _SUBJECT_ATTRS = _scene_contract._SUBJECT_ATTRS

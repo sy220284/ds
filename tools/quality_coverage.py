@@ -34,11 +34,14 @@ def verify_cli_data(report: dict) -> list[str]:
     summarize(report)
     files = report.get("files", {})
     errors = []
-    for name in ("cli", "methods", "assets"):
+    # The package's __init__ owns the actual parser/main and is the console
+    # script target. A legacy flat module or workflow adapter is not evidence.
+    for route in ("ds/cli/__init__.py", "ds/methods.py", "ds/assets.py"):
         matches = [value.get("summary", {}) for path, value in files.items()
-                   if path.replace("\\", "/").endswith(f"ds/{name}.py")]
+                   if (normalized := path.replace("\\", "/")) == route
+                   or normalized.endswith("/" + route)]
         if not any(row.get("covered_lines", 0) > 0 and row.get("covered_branches", 0) > 0 for row in matches):
-            errors.append(f"no branch/line data for installed CLI route ds/{name}.py")
+            errors.append(f"no branch/line data for installed CLI route {route}")
     return errors
 
 

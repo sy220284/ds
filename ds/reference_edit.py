@@ -214,7 +214,7 @@ def describe_reference_edits(scene: Any) -> list[str]:
         return []
     targets, _ = _targets(scene,p)
     ordinals = {ref["id"]:i for i, node in enumerate(_list(scene.get("refs")),1) if (ref := _map(node)) and _text(ref.get("id"))}
-    from .scene_contract import _field_label
+    from .core.scene_contract import _field_label
     result = []
     for row in rows:
         kind, ident = row["target"].split(":",1)

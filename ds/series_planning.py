@@ -9,10 +9,10 @@ from copy import deepcopy
 import re
 from typing import Any
 
-from .domain_errors import OperationError
+from .core.domain_errors import OperationError
 from .method_application import compose_methods
-from .render_service import prepare_render_prompt
-from .scene_validation import checked_scene
+from .render.render_service import prepare_render_prompt
+from .validation.scene_validation import checked_scene
 
 
 def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,

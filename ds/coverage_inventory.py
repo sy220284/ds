@@ -146,7 +146,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
         linked_methods.update({_axis(path) for path in method.get('writes', {})}
                               - {_axis(method['target'])})
 
-    from .scene_schema import scene_schema
+    from .validation.scene_schema import scene_schema
     controls = scene_schema()['global_controls']
     controlled = set(controls['look']['fields']) | set(controls['scene']['paths']) | {'layout'}
     for row in result['dimensions']:

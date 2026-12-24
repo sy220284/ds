@@ -1,6 +1,6 @@
 """Opt-in local body choices alongside the existing pose and action fields."""
 
-from . import scene_contract as _scene_contract
+from .core import scene_contract as _scene_contract
 
 BODY_MOTION_AXES = _scene_contract.BODY_MOTION_AXES
 

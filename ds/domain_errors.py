@@ -1,11 +1,13 @@
-"""Structured operation errors shared by domain services and CLI adapters."""
-from __future__ import annotations
+"""Compatibility imports; implementation lives in ds.core.domain_errors."""
 
-from .scene_types import OperationErrorData
+from .core.domain_errors import (
+    annotations as annotations,
+    OperationErrorData as OperationErrorData,
+    OperationError as OperationError,
+)
 
-
-class OperationError(Exception):
-    def __init__(self, code: str, message: str, *, status: int = 2, **details: object) -> None:
-        super().__init__(message)
-        self.status: int = status
-        self.data: OperationErrorData = {"ok": False, "error": {"code": code, "message": message, **details}}
+__all__ = [
+    "annotations",
+    "OperationErrorData",
+    "OperationError",
+]

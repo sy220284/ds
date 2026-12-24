@@ -54,10 +54,10 @@ show_missing = true
 [tool.mypy]
 python_version = "3.14"
 files = [
-    "ds/json_values.py", "ds/literal_text.py", "ds/scene_types.py", "ds/scene_contract.py",
-    "ds/domain_errors.py", "ds/scene_validation.py", "ds/person_defaults.py",
-    "ds/capabilities.py", "ds/handoff_receipt.py", "ds/compiler.py",
-    "ds/scene_render.py", "ds/prompt_goal.py", "ds/render_service.py",
+    "ds/core/json_values.py", "ds/core/literal_text.py", "ds/core/scene_types.py", "ds/core/scene_contract.py",
+    "ds/core/domain_errors.py", "ds/validation/scene_validation.py", "ds/person_defaults.py",
+    "ds/capabilities.py", "ds/render/handoff_receipt.py", "ds/compiler.py",
+    "ds/render/scene_render.py", "ds/prompt_goal.py", "ds/render/render_service.py",
 ]
 follow_imports = "silent"
 check_untyped_defs = true
@@ -67,7 +67,7 @@ warn_unused_ignores = true
 show_error_codes = true
 
 [[tool.mypy.overrides]]
-module = ["ds.json_values", "ds.literal_text", "ds.scene_types", "ds.scene_contract", "ds.domain_errors"]
+module = ["ds.core.json_values", "ds.core.literal_text", "ds.core.scene_types", "ds.core.scene_contract", "ds.core.domain_errors"]
 disallow_any_generics = true
 disallow_untyped_calls = true
 disallow_incomplete_defs = true

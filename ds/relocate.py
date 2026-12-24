@@ -5,8 +5,8 @@ from copy import deepcopy
 from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES
-from .scene_contract import _ALIAS_RE, _SUBJECT_RE
-from .scene_validation import validate_scene
+from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
+from .validation.scene_validation import validate_scene
 from .wardrobe_controls import WARDROBE_AXES
 from .workflow import (
     ACTIVE, WorkflowError, _active_value_key, _check_goal, _value_key, revise_scene,

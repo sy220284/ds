@@ -1,6 +1,6 @@
 """Independent visible composition and setting cues, not replacement geometry."""
 
-from . import scene_contract as _scene_contract
+from .core import scene_contract as _scene_contract
 
 SCENE_PRECISION_AXES = _scene_contract.SCENE_PRECISION_AXES
 VISUAL_REFERENCE_AXES = _scene_contract.VISUAL_REFERENCE_AXES
