@@ -172,7 +172,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
             if path not in row['structured_paths']:
                 row['structured_paths'].append(path)
             if not route:
-                row['capability_routes'].append({'structured_paths':[path], 'commands':['ds schema --json'],
+                row['capability_routes'].append({'structured_paths':[path], 'commands':['ds schema --summary --json'],
                                                 'contract':'在 schema.global_controls 查阅结构化字段契约；只校验已声明控制。'})
         row['structured_capability'] = row['structured'] or bool(row['structured_paths'])
         # A supplied value may still be manual even when an existing structural route exists.

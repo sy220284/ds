@@ -17,6 +17,14 @@ from .scene_validation import checked_scene
 
 def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
                      defer_angle_intent: bool = False) -> dict[str, Any]:
+    current = _compose_method_steps(scene, selection, render, defer_angle_intent=defer_angle_intent)
+    # Check the whole atomic preview, not a temporary incomplete prefix.
+    return _check_goal_literals(scene, current)
+
+
+def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], render, *,
+                          defer_angle_intent: bool = False) -> dict[str, Any]:
+    """Internal transaction prefix: all canonical step checks except final goal review."""
     options = selection.get("selections")
     if set(selection) != {"selections"} or type(options) is not list or not 1 <= len(options) <= 64:
         raise OperationError("invalid_selections", "expected selections array with 1–64 technique records")
@@ -41,8 +49,8 @@ def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
         if overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set()):
             raise OperationError("method_compose_overlap", "more than one choice writes the same field",
                                 paths=sorted(overlap), selection_index=index)
-        current = apply_method(current, result, subject=subject, append=choice.get("append", False),
-                                overrides=choice.get("params"), defer_angle_intent=defer_angle_intent)
+        current = _apply_method_step(current, result, subject=subject, append=choice.get("append", False),
+                                      overrides=choice.get("params"), defer_angle_intent=defer_angle_intent)
         touched |= paths
     return current
 
@@ -110,9 +118,25 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     return {**kept, "target": target, "description": instruction}
 
 
+def _check_goal_literals(scene: dict, candidate: dict) -> dict:
+    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
+    if review := goal_literal_review(scene, candidate):
+        raise OperationError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE,
+                             path="goal", **review)
+    return candidate
+
+
 def apply_method(scene: dict[str, Any], result: dict[str, Any], *,
-                  subject: str | None, append: bool, overrides: dict | None = None,
-                  defer_angle_intent: bool = False) -> dict[str, Any]:
+                 subject: str | None, append: bool, overrides: dict | None = None,
+                 defer_angle_intent: bool = False) -> dict[str, Any]:
+    candidate = _apply_method_step(scene, result, subject=subject, append=append,
+                                   overrides=overrides, defer_angle_intent=defer_angle_intent)
+    return _check_goal_literals(scene, candidate)
+
+
+def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
+                       subject: str | None, append: bool, overrides: dict | None = None,
+                       defer_angle_intent: bool = False) -> dict[str, Any]:
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent)
     fields = original["fields"]

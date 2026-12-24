@@ -88,3 +88,7 @@ ds compile scene.json --prompt-style compact > prompt.txt
 - 匹配了人物或回头，不代表整句已理解。`女生掂着旧钥匙回头` 会单独提示尚未转换的 `掂着旧钥匙`；每个待答问题展示对应片段。普通残片附当前解析短句及其局部 `span`，不是整段原文的字符偏移。
 - `然后/同时/正在/了` 等先后关系和动作阶段不能当冗词删掉。复杂否定、意愿和双重否定保留整句待明确；多人局部否定不提升为全局排除项。
 - `full/compact/legacy` 都只从模型提示词中移除**已经按原值实际输出**的重复表单或完全覆盖的短句。原始 `scene.goal`、完整 `sections` 和未解析创意不变；引号内文字、未输出值、来源不明值和人物归属不明的目标不会作为可删重复。去重只改变提示词显示，不改变用户简报。
+
+### 创作目标改动提示
+
+直接调用 merge 或 revise 的默认 JSON 仍是一份可复用的 SceneSpec。merge 默认只采用叠加字段，不把不同的 overlay.goal 当成作者授权：忽略时 raw 输出在 stderr 提示 overlay_goal_ignored，--receipt 中 receipt.goal.ignored_overlay_goal 为 true。原目标仍可按实际字段进行精确文字同步；无法证明同步时拒绝相应编辑。确需采用提交的目标时显式使用 merge --replace-goal（必须提供 overlay.goal）；--preserve-goal 与其互斥，拒绝不同叠加目标及隐式目标同步。成功编辑实际改变 goal 时，raw CLI 在 stderr 输出短提示 goal_changed；两类提示均不回显长原文、不破坏 stdout JSON 或成功退出码。--receipt 提供结构化原目标、新目标、授权来源及忽略标记，不重复提示。无忽略且目标未变时不额外提示，失败时保留原结构化错误。

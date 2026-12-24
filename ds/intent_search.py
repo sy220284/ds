@@ -592,7 +592,7 @@ def discover_choices(query: str, *, kind: str | None = None,
             suggestions.append('检测到否定词：未把否定要求映射成正向意图；请单独搜索要保留的正向选项。')
         if dimension:
             suggestions.append('维度筛选没有自动放宽；可去掉 --dimension 查看其它维度的候选。')
-        suggestions.append('查看可选维度：ds assets coverage --json；查看模板：ds template list --json。')
+        suggestions.append('查看可选维度：ds assets coverage --summary --json；查看模板：ds template list --json。')
     hints = dimension_hints(query, axis) if not results else []
     if hints:
         suggestions.append('只识别到维度，未替你选择状态；请按 dimension_suggestions 查看或补充具体状态。')
@@ -607,7 +607,9 @@ def discover_choices(query: str, *, kind: str | None = None,
                 related.append({'dimension': other_axis, 'example_id': row['id'],
                     'reason': '相关选项实际写入此维度；当前筛选保持不变。',
                     'next_command': ['ds', 'discover', query, '--dimension', other_axis,
-                                     *(['--kind', kind] if kind else []), '--json']})
+                                     *(['--kind', kind] if kind else []),
+                                     *(['--profile', profile] if profile else []),
+                                     '--limit', str(limit), *(['--details'] if details else []), '--json']})
     notes = ['候选仅供选择，未修改场景；只匹配登记的关键词，不保证整句语义覆盖。',
              '常用／精调／特定需求仅为阅读层级，不是必填清单；完整选值由 next_command 查看。']
     if profile in ('product', 'scene'):

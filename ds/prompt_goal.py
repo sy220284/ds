@@ -2,7 +2,7 @@
 from __future__ import annotations
 import re
 from .scene_contract import _ALIAS_RE, _SUBJECT_RE
-from .literal_text import _unquoted_characters
+from .literal_text import _connected_clause_indices, _unquoted_characters
 
 def _goal_clauses(text: str) -> list[tuple[str, str]]:
     """Preserve literal/parenthetical text and comma lists owned by a label."""
@@ -40,7 +40,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
     Original goal and all full compilation sections remain unchanged in trace.
     """
-    from .intent_planner import _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text
+    from .intent_planner import MAX_CLAUSES, MAX_TEXT, _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text, _token_run
     represented = {
         path: entry["value"] for path, entry in fields.items()
         if entry.get("source") in ("intent:literal", "intent:literal + default:person") and model.get(path)
@@ -63,7 +63,12 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             for clause, _ in _goal_clauses(value):
                 literals.setdefault(clause, []).append(path)
     retained, omissions = [], []
-    for clause, source in _goal_clauses(goal):
+    clauses = _goal_clauses(goal)
+    connected = _connected_clause_indices([clause for clause, _ in clauses])
+    for index, (clause, source) in enumerate(clauses):
+        if index in connected:
+            retained.append(source)
+            continue
         paths = list(literals.get(clause, []))
         # Quoted text and design notes are not redundant control settings.
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
@@ -80,15 +85,23 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                 # 手持物件被路由拒绝进服装：保留物件意图与原子句分隔，剥掉误导性的「服装：」前缀。
                 retained.append(re.sub(r'^[^，,；;。]{1,6}[：:]\s*', '', source))
                 continue
-        if not paths and (ratio := re.fullmatch(r"(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)", clause)):
-            value = re.sub(r"\s", "", ratio[1]).replace("：", ":").replace("/", ":")
-            if represented.get("aspect_ratio") == value:
-                paths = ["aspect_ratio"]
-        if not paths and (lens := re.fullmatch(r"(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?", clause, re.I)):
-            if represented.get("camera.lens_mm") == float(lens[1]) and (
-                not lens[2] or represented.get("camera.angle") == lens[2]
-            ):
-                paths = ["camera.lens_mm"] + (["camera.angle"] if lens[2] else [])
+        if not paths and len(clause) <= MAX_TEXT:
+            # A fully consumed global token run can normalize numbers or
+            # combine distinct axes, so its original spelling need not appear
+            # verbatim in the rendered prompt. Each exact axis/value must
+            # instead be present in the current, actually emitted literal
+            # fields (represented above); no partial run can justify omission.
+            label = _label(clause)
+            run = _token_run(label[1] if label else clause)
+            if run and run[1] is None and len(run[0]) <= MAX_CLAUSES:
+                axes = set().union(*(axes for _, _, axes in run[0]))
+                global_axes = {"framing", "aspect_ratio", "camera.lens_mm", "camera.angle", "light", "style"}
+                if axes <= global_axes and (not label or label[0] in axes):
+                    parsed = _parse_text(clause, [])
+                    matched = parsed["fields"]
+                    if (set(matched) == axes and not parsed["unresolved"] and not parsed["conflicts"]
+                            and all(represented.get(path) == row["value"] for path, row in matched.items())):
+                        paths = list(matched)
         # The parser may divide one literal facial clause into these two axes.
         if not paths and len(owners) == 1 and not aliases:
             owner = next(iter(owners))

@@ -181,7 +181,7 @@ class ContextualReadinessTests(unittest.TestCase):
         scene['goal']='海边人像，暖棕和米白配色'
         revised=revise_scene(scene,{'palette':['冷白','浅蓝']})
         self.assertFalse(compile_scene(revised)['ok'])
-        merged=merge_scenes(revised,{'goal':'海边人像，冷白与浅蓝配色','fields':{}})
+        merged=merge_scenes(revised,{'goal':'海边人像，冷白与浅蓝配色','fields':{}},replace_goal=True)
         self.assertTrue(compile_scene(merged)['ok'])
         self.assertEqual(merged['provenance']['original_goal'],scene['goal'])
 

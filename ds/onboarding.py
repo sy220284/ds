@@ -88,6 +88,7 @@ def guide() -> dict:
         "expert_workflow": {
             "structured_brief": "ds start --example brief > brief.json；编辑后 ds draft brief.json --scene-only > scene.json",
             "find_options": "ds discover 回眸；选定后用 assets/method/wardrobe 对应 preview/apply。",
+            "inspect_controls": "先用 ds schema --summary --json、ds method coverage --summary --json、ds assets coverage --summary --json 浏览简洁索引；用 schema --section PATH 或 coverage --dimension AXIS 查看完整区段。素材列表为空可加 --summary --json 查看原因。",
             "compose_methods": "ds composition-plan preview；多个手法只有需要时才组合，不叠加相互矛盾的职责。",
             "full_output": "ds compile scene.json --prompt-style full；--prompt-style legacy 保留旧格式。",
             "full_plan": "ds plan --text '你的需求' --out plan.json --verbose；不带 --out 时输出完整 JSON，方便管道。",

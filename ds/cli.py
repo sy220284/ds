@@ -264,7 +264,9 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(merge, "base")
     scene_input(merge, "overlay")
     merge.add_argument("--receipt", action="store_true", help="return new scene plus exact goal-change receipt")
-    merge.add_argument("--preserve-goal", action="store_true", help="reject a differing explicit overlay goal instead of replacing it")
+    merge_goal = merge.add_mutually_exclusive_group()
+    merge_goal.add_argument("--preserve-goal", action="store_true", help="reject differing overlay goals and implicit goal synchronization")
+    merge_goal.add_argument("--replace-goal", action="store_true", help="explicitly authorize the supplied overlay.goal; default ignores a different overlay goal")
 
     import_ = sub("import-skill", "Build a catalog pack from a local visual-craft-atlas ZIP.")
     import_.add_argument("zip", metavar="ZIP")
@@ -552,6 +554,9 @@ def _asset_command(ns: argparse.Namespace) -> Any:
         if getattr(ns, "summary", False):
             from .inspection_views import asset_list_view
             return asset_list_view(catalog, rows, filters, catalog_path=getattr(ns,"asset_catalog",None))
+        if not rows:
+            from .inspection_views import asset_empty_notice
+            print(asset_empty_notice(catalog, filters, catalog_path=getattr(ns,"asset_catalog",None)), file=sys.stderr)
         return rows
     if action == "coverage":
         from .assets import asset_coverage, _dimension
@@ -960,7 +965,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         else:
             scene = apply_production_patch(before, _read_object(ns.production))
         scene = _checked_scene(scene, command)
-        return scene_edit_receipt(before,scene,operation='revise',explicit_goal='goal' in changes) if ns.receipt else scene
+        if ns.receipt:
+            return scene_edit_receipt(before,scene,operation='revise',explicit_goal='goal' in changes)
+        _warn_goal_change(before, scene, 'revise')
+        return scene
 
     if command == "round":
         from .rounds import start_round
@@ -983,10 +991,28 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         base, overlay = _read_pair(ns.base, ns.overlay)
         from .workflow import merge_scenes, scene_edit_receipt
 
-        scene = _checked_scene(merge_scenes(base, overlay, preserve_goal=ns.preserve_goal), command)
-        return scene_edit_receipt(base,scene,operation='merge',explicit_goal='goal' in overlay) if ns.receipt else scene
+        scene = _checked_scene(merge_scenes(base, overlay, preserve_goal=ns.preserve_goal,
+                                            replace_goal=ns.replace_goal), command)
+        ignored = not ns.replace_goal and "goal" in overlay and overlay["goal"] != base["goal"]
+        if ns.receipt:
+            return scene_edit_receipt(base, scene, operation='merge', explicit_goal=ns.replace_goal,
+                                      ignored_overlay_goal=ignored)
+        if ignored:
+            print("overlay_goal_ignored: merge 未采用叠加层 goal；按字段叠加保留原目标。"
+                  "若确认采用该目标，使用 --replace-goal；用 --receipt 查看变更回执。", file=sys.stderr)
+        _warn_goal_change(base, scene, 'merge')
+        return scene
 
     raise AssertionError(f"unhandled command: {command}")
+
+
+def _warn_goal_change(before: dict, after: dict, operation: str) -> None:
+    """Keep raw SceneSpec JSON reusable without silently replacing its goal."""
+    if before.get("goal") == after.get("goal"):
+        return
+    hint = ("；如需禁止变更，使用 --preserve-goal。" if operation == "merge" else "。")
+    print(f"goal_changed: {operation} 已修改原 goal；请核对创作目标。"
+          f"使用 --receipt 查看变更前后及授权来源{hint}", file=sys.stderr)
 
 
 def _emit_json(result: Any, stream) -> None:
@@ -1026,9 +1052,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(plain_guide(result))
             return 0
 
-        if result == [] and not getattr(ns, "json", False):
-            query = (getattr(ns, "asset_query", "") if ns.command == "assets"
-                     else getattr(ns, "query", "") if ns.command in {"method", "template"} else "")
+        if not getattr(ns, "json", False) and not getattr(ns, "summary", False):
+            if ns.command == "schema" and getattr(ns, "section", None) is None:
+                print("当前为完整 schema；简洁浏览加 --summary，精确区段用 --section PATH。stdout 不变。", file=sys.stderr)
+            elif (ns.command in {"assets", "method"} and
+                  getattr(ns, "asset_action" if ns.command == "assets" else "method_action", None) == "coverage" and
+                  getattr(ns, "dimension", None) is None):
+                print("当前为完整覆盖报告；简洁浏览加 --summary，精确维度用 --dimension AXIS。stdout 不变。", file=sys.stderr)
+
+        if result == [] and not getattr(ns, "json", False) and ns.command != "assets":
+            query = getattr(ns, "query", "") if ns.command in {"method", "template"} else ""
             if query:
                 import shlex
                 print("当前筛选未找到候选；可跨维度查看：ds discover "
