@@ -245,6 +245,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(round_)
     round_.add_argument("--goal", required=True, help="新一轮的画面目标")
     round_.add_argument("--changes", metavar="JSON", help="可选：先在新一轮修改已有字段的值")
+    round_.add_argument("--cast-decisions", metavar="JSON", help="改写外貌或静态身份细节时对关联 face/body/hair/marks 逐项 keep、clear 或 {replace: 新细节}")
     round_.add_argument("--lock", action="append", default=[], metavar="FIELD",
                         help="只为新一轮锁定指定字段，可重复提供")
 
@@ -811,7 +812,7 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
     from .methods import render_method
     from .series import audit_series
     from .workflow import WorkflowError, diff_scenes, revise_scene
-    from .production import apply_production_patch, production_series_audit
+    from .production import apply_production_patch
 
     beats = spec.get("beats")
     if not {"beats"} <= set(spec) or set(spec) - {"beats", "variation"} or type(beats) is not list or not 1 <= len(beats) <= 32:
@@ -965,17 +966,16 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
                                 beat_index=issue["index"] + 1, path=issue.get("path"))
         failure.data["audit"] = audit
         raise failure
-    if not audit.get("ok") or not audit["continuity"]["ok"]:
+    if not audit.get("continuity", {}).get("ok") or audit.get("error"):
         failure = _CommandError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
         failure.data["audit"] = audit
         raise failure
-    production_audit = production_series_audit(scenes, baseline=base)
+    production_audit = audit.get("production")
     if production_audit is not None:
         if not production_audit["ok"]:
             failure = _CommandError("series_production_conflict", "制作规格的跨镜检查失败，未输出任何镜头。")
             failure.data["production"] = production_audit
             raise failure
-        audit["production"] = production_audit
     return {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}
 
 
@@ -1207,16 +1207,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 variation = series["variation"]
             series = series["scenes"]
         baseline = _checked_scene(_read_object(ns.baseline), "audit baseline") if ns.baseline else None
-        result = audit_series(series, baseline=baseline, variation=variation)
-        if result.get("ok"):
-            from .production import production_series_audit
-            report = production_series_audit(series, baseline)
-            if report is not None:
-                result["production"] = report
-                result["ok"] = result["ok"] and report["ok"]
-            if baseline is not None:
-                result["ok"] = result["ok"] and result["continuity"]["ok"]
-        return result
+        return audit_series(series, baseline=baseline, variation=variation)
     if command == "method":
         return _method_command(ns)
     if command in {"search", "show"}:
@@ -1395,9 +1386,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "round":
         from .rounds import start_round
 
+        if sum(path == "-" for path in (ns.scene, ns.changes, ns.cast_decisions)) > 1:
+            raise _CommandError("ambiguous_stdin", "新轮输入至多一项可从 stdin 读取。")
         scene, changes = (_read_pair(ns.scene, ns.changes) if ns.changes
                           else (_read_object(ns.scene), None))
-        return _checked_scene(start_round(scene, ns.goal, changes=changes, lock=ns.lock), command)
+        decisions = _read_object(ns.cast_decisions) if ns.cast_decisions else None
+        return _checked_scene(start_round(scene, ns.goal, changes=changes, lock=ns.lock,
+                                          cast_decisions=decisions), command)
 
     if command == "diff":
         before, after = _read_pair(ns.before, ns.after)

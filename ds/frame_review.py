@@ -53,7 +53,8 @@ def frame_review_schema() -> dict[str, Any]:
             "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，不把主观词自动当成成图事实。",
             "事件/主次/元素职责使用观察者的可见依据验收；evidence_required 项仅填 pass 而无 note 按 unknown；无事件的静态画面不强制剧情。",
             "只有可选项允许 not_applicable，并须说明原因。",
-            "状态只反映提交的观察，不代替文件规格验收或自动识图。",
+            "显式可见的已锁定身份与参考区域须提供人工比对依据；未覆盖的作者字段另列。",
+            "状态只反映配置的检查项及提交的观察，不代替完整交付、文件规格验收或自动识图。",
         ],
     }
 
@@ -104,7 +105,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     # frame projection used for prompt and structured conditioning.
     source_scene = scene
     from .frame_visibility import project_frame
-    scene, _ = project_frame(scene)
+    scene, projection = project_frame(scene)
     fields = scene["fields"]
     requirements = {}
 
@@ -270,10 +271,81 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                      "palette_id": palette_id, "color": color},
                     f"production.look.subjects.{subject}.garments", required=False)
 
+
+    # Fixed identity facts are not satisfied just because an unrelated text or
+    # layout checkbox passed. Keep the criterion scoped to the projected frame.
+    from .appearance_controls import APPEARANCE_AXES
+    from .wardrobe_controls import WARDROBE_AXES
+    from .visual_locks import direct_lock_owner, field_lock_owner, protected_reference_bindings
+    from .frame_visibility import _expand
+
+    for path, entry in fields.items():
+        if not (path.startswith('subjects.') or path.startswith('character.')):
+            continue
+        axis = path.rsplit('.', 1)[-1]
+        if (entry.get('status') not in _ACTIVE
+                or axis not in {'appearance', 'hair', 'clothing', *APPEARANCE_AXES, *WARDROBE_AXES}):
+            continue
+        # Frame projection can hide a broad locked descriptor (e.g. appearance)
+        # while leaving one finer, inherited locked detail (e.g. the eyes).
+        # Resolve the leaf's owner against the complete source, but only add
+        # currently projected leaves; a narrow lock is not a mandate to review
+        # every unrelated detail in broad prose.
+        owner = (direct_lock_owner(source_scene, path) if axis in {'appearance', 'hair', 'clothing'}
+                 else field_lock_owner(source_scene, path))
+        if not owner:
+            continue
+        wardrobe = axis in {'clothing', *WARDROBE_AXES}
+        from .compiler import _field_label
+        add(_id('locked.field', path), 'locked_wardrobe' if wardrobe else 'locked_identity',
+            f'{_field_label(path)}的可见固定细节与本轮规格相符', {'declared': entry.get('value')},
+            f'fields.{path}', evidence_required=True)
+
+    cast = _obj(production.get('cast'))
+    for subject, record in cast.items():
+        fixed = set(_arr(record.get('fixed')))
+        approved = record.get('approved_changes')
+        for axis in ('face', 'body', 'hair', 'marks'):
+            if axis not in record or not (axis in fixed or type(approved) is list and axis not in approved):
+                continue
+            add(_id('locked.cast', subject, axis), 'locked_identity',
+                f'{subject} 的固定身份细节（{axis}）可见部分与本轮规格相符',
+                {'subject':subject, 'feature':axis, 'declared':record[axis]},
+                f'production.cast.{subject}.{axis}', evidence_required=True)
+
+    scopes = _obj(_obj(projection).get('subject_scopes'))
+    def part_visible(subject, part):
+        scope = _obj(scopes.get(subject))
+        if scope.get('mode') == 'offscreen':
+            return False
+        if scope.get('mode') != 'partial':
+            return True
+        visible = _expand(scope.get('parts', []))
+        return (part in visible or part == 'skin' and bool(visible & {'face','eyes','nose','mouth','hands','arms'})
+                or part == 'eyes' and bool(visible & {'left_eye','right_eye'})
+                or part == 'hands' and bool(visible & {'left_hand','right_hand'}))
+
+    for subject, refs in protected_reference_bindings(source_scene, source_scene).items():
+        for ref_id, binding in refs.items():
+            for part in binding['parts']:
+                if part_visible(subject, part):
+                    add(_id('locked.reference', subject, ref_id, part), 'reference_fidelity',
+                        f'{subject} 的 {part} 可见部分与明确绑定参考一致，由观察者比对',
+                        {'subject':subject, 'reference_id':ref_id, 'part':part,
+                         **({'region':binding['regions'][part]} if part in binding['regions'] else {})},
+                        'production.reference_bindings', evidence_required=True)
+
     from .frame_measurements import requirements as numeric_requirements
     for row in numeric_requirements(measurements, visual_anchors):
         requirements[row["id"]] = row
     rows = [requirements[k] for k in sorted(requirements)]
+    sources = {row['source'] for row in rows}
+    authored_paths = {f'fields.{path}' for path, record in fields.items() if record.get('status') in _ACTIVE}
+    uncovered = sorted(path for path in authored_paths
+                       if not any(source == path or source.startswith(path + '.') for source in sources))
+    coverage = {'scope': 'configured_criteria_not_full_image_verification',
+                'configured_criteria': len(rows), 'uncovered_authored_paths': uncovered,
+                'actual_image_quality': 'not_inspected'}
     # Match the submitted checklist to the current authored scene. The digest
     # is an opaque identity, never a claim that a particular image was read.
     substantive = {key: source_scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
@@ -286,7 +358,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
     return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
-            "requirements": rows}
+            "requirements": rows, "coverage": coverage}
 
 
 def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
@@ -371,7 +443,7 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
-    return {**plan, "ok": status == "passed", "ready": status == "passed", "frame_id": frame_id,
+    return {**plan, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}

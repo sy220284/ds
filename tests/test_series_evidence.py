@@ -61,7 +61,7 @@ class SeriesEvidenceTests(unittest.TestCase):
         missing = deepcopy(base)
         del missing["fields"]["subjects.a.hair"]
         report = audit_series([good,bad,unl,missing], baseline=base)
-        self.assertTrue(report["ok"])
+        self.assertFalse(report["ok"])
         self.assertEqual(report["summary"]["exact"],6)
         check = report["continuity"]
         self.assertFalse(check["ok"])

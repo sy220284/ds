@@ -95,8 +95,8 @@ class FacialPerformanceAuditTests(unittest.TestCase):
         self.assertEqual(report["pairs"][0]["confirmed_changed_axes"],[])
         x = frame(**face("gaze_expression","定定注视"))
         y = deepcopy(x)
-        x["production"] = {"cast":{"a":{"id":"one"}}}
-        y["production"] = {"cast":{"a":{"id":"two"}}}
+        x["production"] = {"cast":{"a":{"id":"one","revision":1}}}
+        y["production"] = {"cast":{"a":{"id":"two","revision":1}}}
         self.assertEqual(self.performance(x,y)["pairs"],[])
 
     def test_explicit_repeat_keeps_classification_and_other_warnings(self):

@@ -21,6 +21,7 @@ def receipt(plan,value=.12):
     for row in plan['requirements']:
         item={'id':row['id'],'state':'pass'}
         if row['kind']=='anchor_measurement':item['measured']=value if row['expected']['metric']=='height_fraction' else row['expected']['target']
+        if row.get('evidence_required'):item['note']='合成测试观察记录'
         rows.append(item)
     return {'plan_id':plan['plan_id'],'items':rows}
 

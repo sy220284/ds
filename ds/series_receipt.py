@@ -12,7 +12,7 @@ import stat
 from typing import Any
 import warnings
 
-from .delivery_contract import expected_manifest
+from .delivery_contract import expected_manifest, geometry_mismatch, _reduced_aspect
 from .frame_review import FrameReviewError, frame_review_plan, review_frame
 
 __all__ = ["SeriesReceiptError", "series_review_plan", "review_series"]
@@ -239,15 +239,12 @@ def _metadata_issues(shot: dict, artifact: dict, path: str) -> list[dict[str, st
     spec = shot["delivery"] or {}
     issues = []
     width, height = artifact["width_px"], artifact["height_px"]
-    if "width_px" in spec:
-        if (width, height) != (spec["width_px"], spec["height_px"]):
-            issues.append(_issue("SERIES_REVIEW_SIZE_MISMATCH", path,
-                                 f"文件宽高为 {width}×{height}，要求 {spec['width_px']}×{spec['height_px']}。"))
-    else:
-        ratio = shot["aspect_ratio"]
-        if type(ratio) is str and (match := re.fullmatch(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})", ratio)):
-            if width * int(match[2]) != height * int(match[1]):
-                issues.append(_issue("SERIES_REVIEW_ASPECT_MISMATCH", path, f"文件画幅与 {ratio} 不一致。"))
+    mismatch = geometry_mismatch(spec, _reduced_aspect(shot['aspect_ratio']), width, height)
+    if mismatch == 'size':
+        issues.append(_issue("SERIES_REVIEW_SIZE_MISMATCH", path,
+                             f"文件宽高为 {width}×{height}，要求 {spec['width_px']}×{spec['height_px']}。"))
+    elif mismatch == 'aspect':
+        issues.append(_issue("SERIES_REVIEW_ASPECT_MISMATCH", path, f"文件画幅与 {shot['aspect_ratio']} 不一致。"))
     for name, label in (("format", "格式"), ("alpha", "透明通道元数据")):
         if name in spec and spec[name] != artifact[name]:
             issues.append(_issue("SERIES_REVIEW_" + name.upper() + "_MISMATCH", path,
@@ -324,6 +321,7 @@ def review_series(series: Any, receipt: Any, *, artifact_root: str | os.PathLike
     ready = all(row["ready"] for row in rows)
     return {"version": _VERSION, "ok": ready, "ready": ready, "series_plan_id": plan["series_plan_id"],
             "scope": "local_metadata_and_manual_observations" if root is not None else "receipt_only",
+            "ready_scope": "local_container_metadata_and_configured_manual_checks_only",
             "media_read": media_read, "pixel_analysis": False, "shots": rows,
             "unverified": ["decoded_pixel_integrity", "pixel_quality", "transparency_contents",
                            "reference_fidelity", "perceptual_duplicates", "generation_provenance"]}
