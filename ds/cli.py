@@ -120,6 +120,7 @@ def _make_parser() -> argparse.ArgumentParser:
 
     asset_catalog_arg(assets)
     asset_filters(assets)
+    assets.add_argument("--summary", action="store_true", default=argparse.SUPPRESS, help="仅查看素材候选及筛选原因")
     asset_actions = assets.add_subparsers(dest="asset_action")
 
     def asset_sub(name: str, description: str) -> argparse.ArgumentParser:
@@ -128,8 +129,12 @@ def _make_parser() -> argparse.ArgumentParser:
         asset_catalog_arg(parser)
         return parser
 
-    asset_filters(asset_sub("list", "列出候选素材，可用中文维度筛选。"))
-    asset_sub("coverage", "按维度盘点可选素材、参数方法、结构化规格及手填项。")
+    asset_list = asset_sub("list", "列出候选素材，可用中文维度筛选。")
+    asset_filters(asset_list)
+    asset_list.add_argument("--summary", action="store_true", default=argparse.SUPPRESS, help="简洁 ID 及无匹配原因；无此选项保留完整列表")
+    asset_cov = asset_sub("coverage", "按维度盘点可选素材、参数方法、结构化规格及手填项。")
+    asset_cov.add_argument("--summary", action="store_true", default=argparse.SUPPRESS, help="只看分维度计数与回查路径")
+    asset_cov.add_argument("--dimension", metavar="AXIS", help="查看该已知维度完整能力说明")
     atlas = asset_sub("import-atlas", "把明确指定的本地色卡和材质 TSV 变为独立选值目录。")
     atlas.add_argument("--colors", metavar="TSV", help="色彩主册/增补/补遗索引")
     atlas.add_argument("--materials", metavar="TSV", help="材质分类索引")
@@ -230,6 +235,7 @@ def _make_parser() -> argparse.ArgumentParser:
     variants.add_argument("--options", required=True, metavar="PATH", help="JSON choices by field path")
     variants.add_argument("--count", type=_positive_int, default=3, metavar="N")
     variants.add_argument("--seed", type=int, default=0, metavar="N")
+    variants.add_argument("--report", "--envelope", action="store_true", help="return candidate search counts, causes and actionable suggestions instead of a bare list")
 
     diff = sub("diff", "Compare two scenes by field.")
     scene_input(diff, "before")
@@ -239,6 +245,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(revise)
     revise.add_argument("--changes", metavar="PATH", help="JSON values by field path; optional goal updates the current brief atomically")
     revise.add_argument("--production", metavar="PATH", help="replace explicitly named editable production sections")
+    revise.add_argument("--receipt", action="store_true", help="return new scene plus exact goal-change receipt")
     revise.add_argument("--unlock", action="append", default=[], metavar="FIELD",
                         help="allow one change to this locked field (repeatable)")
 
@@ -253,6 +260,8 @@ def _make_parser() -> argparse.ArgumentParser:
     merge = sub("merge", "Merge scene defaults and overrides subject to the base locks.")
     scene_input(merge, "base")
     scene_input(merge, "overlay")
+    merge.add_argument("--receipt", action="store_true", help="return new scene plus exact goal-change receipt")
+    merge.add_argument("--preserve-goal", action="store_true", help="reject a differing explicit overlay goal instead of replacing it")
 
     import_ = sub("import-skill", "Build a catalog pack from a local visual-craft-atlas ZIP.")
     import_.add_argument("zip", metavar="ZIP")
@@ -284,7 +293,10 @@ def _make_parser() -> argparse.ArgumentParser:
                              help="refuse all prompts if any shot fails renderer preflight")
     series_plan.add_argument("--asset-catalog", metavar="JSON",
                              help="为每镜明确选择的 assets 使用指定本地素材目录")
-    sub("schema", "Print machine-readable scene schema information.")
+    schema_parser = sub("schema", "Print machine-readable scene schema information.")
+    schema_view = schema_parser.add_mutually_exclusive_group()
+    schema_view.add_argument("--summary", action="store_true", help="核心契约与按路径查阅索引")
+    schema_view.add_argument("--section", metavar="PATH", help="读取完整子区段，例如 global_controls.scene 或 production.blocking")
     method = sub("method", "List and execute parameterized visual techniques without images.")
     actions = method.add_subparsers(dest="method_action", required=True)
     def method_sub(name: str, help_: str) -> argparse.ArgumentParser:
@@ -297,7 +309,9 @@ def _make_parser() -> argparse.ArgumentParser:
     listing.add_argument("--dimension", help="filter by dimension or Chinese label, e.g. 景别, framing; see method coverage")
     listing.add_argument("--mood", help="按登记的读感候选筛选，例如 恢宏、孤独、梦幻")
     listing.add_argument("--impact", choices=("含蓄", "平衡", "强烈", "极致"), help="按视觉强度筛选")
-    method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
+    method_cov = method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
+    method_cov.add_argument("--summary", action="store_true", help="只看分维度计数和覆盖范围")
+    method_cov.add_argument("--dimension", metavar="AXIS", help="查看指定维度完整规则与参数标签")
     spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
     spec.add_argument("id")
     spec.add_argument("--scene", metavar="JSON", help="可选当前场景，启用自适应参数报告")
@@ -459,7 +473,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
                         param = linked_write["param"]
                         groups[other]["linked_parameters"].add(item["params"][param].get("label", param))
         from .coverage_inventory import annotate_method_coverage
-        return annotate_method_coverage([{"coverage": "selectable" if v["primary_rules"] else
+        rows = annotate_method_coverage([{"coverage": "selectable" if v["primary_rules"] else
                             "linked" if v["linked_rules"] else
                             "structured" if v["dimension"] in {"layout", "camera.sensor",
                               "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm"}
@@ -469,6 +483,10 @@ def _method_command(ns: argparse.Namespace) -> Any:
                  "linked_options": sorted(v["linked_options"]),
                  "linked_parameters": sorted(v["linked_parameters"])}
                 for v in groups.values()])
+        from .inspection_views import method_coverage_view
+        raw = getattr(ns, "dimension", None)
+        dimension = _resolve_method_dimension(raw, set(groups)) if raw is not None else None
+        return method_coverage_view(rows, summary=getattr(ns, "summary", False), dimension=dimension)
     if action == "list":
         from .discovery import discover_methods
 
@@ -943,7 +961,7 @@ _ASSET_FILTERS = ("asset_dimension", "asset_tag", "asset_query")
 
 
 def _asset_bare(ns: argparse.Namespace) -> bool:
-    return ns.asset_action is None and not any(hasattr(ns, name) for name in (*_ASSET_FILTERS, "asset_catalog"))
+    return ns.asset_action is None and not getattr(ns,"summary",False) and not any(hasattr(ns, name) for name in (*_ASSET_FILTERS, "asset_catalog"))
 
 
 def _asset_selections(data: dict[str, Any]) -> list[dict[str, Any]]:
@@ -958,6 +976,8 @@ def _asset_command(ns: argparse.Namespace) -> Any:
     from .assets import apply_asset, apply_assets, asset_schema, list_assets, load_asset_catalog, show_asset
 
     action = ns.asset_action
+    if getattr(ns,"summary",False) and action not in (None,"list","coverage"):
+        raise _CommandError("asset_invalid_filters","--summary 仅用于素材列表或覆盖索引。")
     filters = {name.removeprefix("asset_"): getattr(ns, name, None) for name in _ASSET_FILTERS}
     if action not in (None, "list") and any(value is not None for value in filters.values()):
         raise _CommandError("asset_invalid_filters", "维度、标签和关键词只用于列出候选素材。")
@@ -976,11 +996,18 @@ def _asset_command(ns: argparse.Namespace) -> Any:
         ) for key, path in filenames.items()})
     catalog = load_asset_catalog(getattr(ns, "asset_catalog", None))
     if action in (None, "list"):
-        return list_assets(catalog, **filters)
+        rows = list_assets(catalog, **filters)
+        if getattr(ns, "summary", False):
+            from .inspection_views import asset_list_view
+            return asset_list_view(catalog, rows, filters, catalog_path=getattr(ns,"asset_catalog",None))
+        return rows
     if action == "coverage":
-        from .assets import asset_coverage
-
-        return asset_coverage(catalog)
+        from .assets import asset_coverage, _dimension
+        from .inspection_views import asset_coverage_view
+        raw = getattr(ns,"dimension",None)
+        dimension = _dimension(raw) if raw is not None else None
+        return asset_coverage_view(asset_coverage(catalog), summary=getattr(ns,"summary",False),
+                                   dimension=dimension, catalog_path=getattr(ns,"asset_catalog",None))
     if action in ("show", "schema"):
         return show_asset(catalog, ns.asset_id)
     if action == "compose":
@@ -1223,7 +1250,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "schema":
         from .compiler import scene_schema
 
-        return scene_schema()
+        from .inspection_views import schema_view
+        return schema_view(scene_schema(), summary=getattr(ns,"summary",False), section=getattr(ns,"section",None))
 
     if command == "coordination":
         from .production import coordination_report
@@ -1350,26 +1378,27 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .compiler import validate_scene
         from .workflow import variants
 
-        return variants(scene, options, count=ns.count, seed=ns.seed,
+        return variants(scene, options, count=ns.count, seed=ns.seed, report=ns.report,
                         validator=lambda candidate: validate_scene(candidate, strict=False))
 
     if command == "revise":
         from .production import apply_production_patch, revise_with_production
-        from .workflow import revise_scene
+        from .workflow import revise_scene, scene_edit_receipt
 
         if not (ns.changes or ns.production):
             raise _CommandError("missing_changes", "请提供 --changes 或 --production。")
         if [ns.scene, ns.changes, ns.production].count("-") > 1:
             raise _CommandError("ambiguous_stdin", "修订输入至多一项可从 stdin 读取。")
-        scene = _read_object(ns.scene)
+        before = _read_object(ns.scene)
+        changes = _read_object(ns.changes) if ns.changes else {}
         if ns.production and (ns.changes or ns.unlock):
-            scene = revise_with_production(scene, _read_object(ns.changes) if ns.changes else {},
-                                           _read_object(ns.production), unlock=ns.unlock)
+            scene = revise_with_production(before, changes, _read_object(ns.production), unlock=ns.unlock)
         elif ns.changes or ns.unlock:
-            scene = revise_scene(scene, _read_object(ns.changes) if ns.changes else {}, unlock=ns.unlock)
-        elif ns.production:
-            scene = apply_production_patch(scene, _read_object(ns.production))
-        return _checked_scene(scene, command)
+            scene = revise_scene(before, changes, unlock=ns.unlock)
+        else:
+            scene = apply_production_patch(before, _read_object(ns.production))
+        scene = _checked_scene(scene, command)
+        return scene_edit_receipt(before,scene,operation='revise',explicit_goal='goal' in changes) if ns.receipt else scene
 
     if command == "round":
         from .rounds import start_round
@@ -1390,9 +1419,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
     if command == "merge":
         base, overlay = _read_pair(ns.base, ns.overlay)
-        from .workflow import merge_scenes
+        from .workflow import merge_scenes, scene_edit_receipt
 
-        return _checked_scene(merge_scenes(base, overlay), command)
+        scene = _checked_scene(merge_scenes(base, overlay, preserve_goal=ns.preserve_goal), command)
+        return scene_edit_receipt(base,scene,operation='merge',explicit_goal='goal' in overlay) if ns.receipt else scene
 
     raise AssertionError(f"unhandled command: {command}")
 
@@ -1413,6 +1443,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         plain_compile = ns.command == "compile" and not getattr(ns, "json", False)
         result = _dispatch(ns)
         failure = ns.command in {"compile", "validate", "audit-series", "coordination", "preflight"} and not result.get("ok")
+        if ns.command == "variants" and ns.report:
+            failure = not result.get("ok")
         if ns.command == "series-review" and ns.receipt is not None:
             failure = not result.get("ready")
         if ns.command in {"manifest", "frame-review"} and ns.observed:

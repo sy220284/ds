@@ -308,11 +308,15 @@ def _by_id(catalog: dict) -> dict:
 def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None = None,
                 query: str | None = None) -> list[dict]:
     resolved = _dimension(dimension) if dimension is not None else None
-    from .intent_search import search_rows
+    from .intent_search import normalize, search_rows
 
     axes = {"hair", "hair_style"} if resolved == "hair" else {resolved}
-    rows = [r for r in _by_id(catalog).values()
-            if (resolved is None or r["dimension"] in axes)
+    records=_by_id(catalog)
+    q=normalize(query or "")
+    exact_id=next((identity for identity in records if q==normalize(identity)),None)
+    rows = [r for identity,r in records.items()
+            if (exact_id is None or identity==exact_id)
+            and (resolved is None or r["dimension"] in axes)
             and (tag is None or tag in r["tags"])]
     return search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),
                        query or "", "asset")

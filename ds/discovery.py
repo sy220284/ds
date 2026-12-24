@@ -4,7 +4,7 @@ from __future__ import annotations
 from functools import lru_cache
 import unicodedata
 
-from ._discovery_data import ALIASES, ATLAS_IDS, INTENTS
+from ._discovery_data import ALIASES, ATLAS_IDS, INTENTS, RETRIEVAL_ALIASES
 
 _LEAD = ("这组照片里", "这张照片里", "这张图里", "这张图", "这张", "这幅图里",
          "这幅图", "人物的", "人物", "请问", "怎么处理", "如何处理")
@@ -41,6 +41,23 @@ def _index():
     aliases = {_phrase(term): (identity, term) for identity, terms in ALIASES for term in terms}
     intents = {_phrase(term): (term, candidates) for terms, candidates in INTENTS for term in terms}
     return aliases, intents
+
+
+@lru_cache(maxsize=1)
+def _title_index():
+    from .methods import load_methods
+    result={}
+    for item in load_methods().values():
+        result.setdefault(_text(item["name"]), []).append(item["id"])
+    return {k:tuple(v) for k,v in result.items()}
+
+
+@lru_cache(maxsize=1)
+def _method_ids():
+    return frozenset(_text(identity) for identities in _title_index().values() for identity in identities)
+
+
+_NEW_ALIASES = frozenset(_phrase(term) for _, terms in RETRIEVAL_ALIASES for term in terms)
 
 
 class DiscoveryIndexError(ValueError):
@@ -85,14 +102,36 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
                 for row in sorted(rows, key=lambda row: (row["category"], row["id"]))]
     if not key:
         return []
+    # A complete registered ID is an identity lookup, not a phrase such as
+    # "bokeh" embedded in another method's hyphenated ID. Do not widen a
+    # filter when the requested exact ID exists outside the filtered rows.
+    if raw in _method_ids():
+        return [{**row, **origin_for(row["id"]), "match":{
+            "kind":"id", "term":row["id"], "reason":"编号完全命中。", "candidate_only":False}}
+                for row in rows if raw == _text(row["id"])]
     from .intent_search import intent_hits, registered_phrases, category_only, _negative
     choice_intents = intent_hits(query, "method")
     aliases, intents = _index()
     alias = aliases.get(key)
-    phrase_aliases = {}
-    for phrase in registered_phrases(query, (term for _, term in aliases.values())):
-        identity, term = aliases[_phrase(phrase)]
-        phrase_aliases.setdefault(identity, term)
+    # Positive complete registered names, aliases and curated intent phrases,
+    # with longest overlap protection. No generated ngrams or value prose.
+    # Filtered rows remain hard filters but the global alias/intent vocabulary
+    # still protects a longer phrase from an unrelated short alias.
+    titles = _title_index()
+    vocabulary = {*titles, *(term for _, term in aliases.values()),
+                  *(term for term, _ in intents.values())}
+    matched_phrases = registered_phrases(query, vocabulary)
+    phrase_aliases = {}; phrase_intents = {}
+    for phrase in matched_phrases:
+        for identity in titles.get(_text(phrase), []):
+            phrase_aliases.setdefault(identity, phrase)
+        if entry := aliases.get(_phrase(phrase)):
+            identity, term = entry
+            phrase_aliases.setdefault(identity, term)
+        if entry := intents.get(_phrase(phrase)):
+            term, choices = entry
+            for index, (identity, reason) in enumerate(choices):
+                phrase_intents.setdefault(identity, (index, term, reason))
     intent = next((intents[k] for k in _intent_keys(key) if k in intents), None)
     candidates = ({identity: (index, reason) for index, (identity, reason) in enumerate(intent[1])}
                   if intent else {})
@@ -107,6 +146,8 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
             continue
         elif alias and alias[0] == identity:
             rank, kind, term, reason = (2, 0), "alias", alias[1], "命中此手法的常用别名。"
+            if key in _NEW_ALIASES:
+                reason = "命中摄影/构图词汇的既有手法候选；须核对参数、实际场景与输出维度。"
         elif identity in candidates:
             index, reason = candidates[identity]
             rank, kind, term = (3, index), "intent", intent[0]
@@ -115,13 +156,16 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
         elif identity in choice_intents:
             entry = choice_intents[identity]
             rank, kind, term, reason = (3, entry["order"]), "intent", entry["term"], entry["reason"]
+        elif identity in phrase_intents:
+            index, term, reason = phrase_intents[identity]
+            rank, kind = (3, index), "intent"
         elif identity in phrase_aliases:
             term = phrase_aliases[identity]
-            rank, kind, reason = (3, 0), "intent", "整句中命中已登记的手法别名；仅提供候选，不代表整句需求已满足。"
+            rank, kind, reason = (3, 0), "intent", "整句中命中已登记的手法名称或别名；仅提供候选，不代表整句需求已满足。"
         elif raw in _text(f"{identity} {title}"):
             rank, kind, term, reason = (4, 0), "title", query.strip(), "命中名称或编号片段。"
         else:
             continue
-        hit = {"kind": kind, "term": term, "reason": reason, "candidate_only": kind in {"intent", "aesthetic"}}
+        hit = {"kind": kind, "term": term, "reason": reason, "candidate_only": kind in {"intent", "aesthetic"} or (kind == "alias" and key in _NEW_ALIASES)}
         matches.append((rank, row["category"], identity, {**row, **origin_for(identity), "match": hit}))
     return [row for _, _, _, row in sorted(matches, key=lambda match: match[:3])]

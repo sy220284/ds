@@ -48,6 +48,8 @@ python -m ds schema --json
 
 系列示例有意选择 [双人交接](examples/01-portrait.json)，锁住两位虚构人物的外貌、发型、服装，开放构图、机位和一人的动作。单变量对照只传一个轴；组合探索可传多个轴，无须重写人物描述。焦距、对焦距离等候选在组合后遇到校验冲突时，`variants` 会按同一种子跳过错误组合并补抽，仍不足才报告有效数量、搜索范围和主要冲突。需要改已锁字段时，按字段显式传入 `--unlock`。变体选项 JSON 是“字段路径 → 候选值列表”，改图 JSON 是“字段路径 → 新值”，合并输入含 `fields` 与完整字段记录；未覆盖的 `specified` 字段合并后标为 `inherited`，值和锁不变。可用 `--help` 查看每条命令的完整参数。
 
+`variants --report --json` 可选返回带 `variants` 的搜索报告：请求量、排除基准后的不同组合数、实际检查/返回/拒绝数量、失败原因和修正路径。数量不足仍以非零退出，不把未完成集合伪装成成功，也不改变默认的裸场景数组。变体中换景同样必须能精确同步原目标，不能证明的候选会被单独拒绝并按原种子补抽；确需新目标时用 `series-plan` 为每镜明确 purpose。`merge --receipt` 与 `revise --receipt` 可返回新 `scene` 及目标变更回执（前后 goal、是否变更、作者显式修改或精确字段同步、变动路径）；默认仍返回 SceneSpec。若希望合并时绝不修改目标，加 `--preserve-goal`。主动替换已写场景而无法精确同步旧目标时，须在同一次 `revise` / `merge` 中明确填入 `goal`，也可确认沿用原句。
+
 ### 艺术指导与样图复用
 
 ```sh
@@ -128,7 +130,9 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。
 
-用 `ds assets coverage --json` 盘点每个维度有哪些独立素材与参数；`assets import-atlas` 可将个人色卡/材质/搭配 TSV 转成离线选值目录。详见 [全维度审计](docs/维度审计.md)。
+用 `ds assets coverage --json` 盘点每个维度有哪些独立素材与参数；
+快速浏览可选 `schema --summary`、`method coverage --summary`、`assets coverage --summary`；用 `schema --section PATH` 或 `coverage --dimension AXIS` 查完整细节。已知空素材维度用 `assets list --summary` 查看原因和回查入口。
+`assets import-atlas` 可将个人色卡/材质/搭配 TSV 转成离线选值目录。详见 [全维度审计](docs/维度审计.md)。
 
 ## 可选子维度
 
