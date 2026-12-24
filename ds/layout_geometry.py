@@ -129,10 +129,11 @@ def _build(row,aspect):
         extra['center']=[x+bw/2,y+bh/2]
     elif kind=='golden_spiral':
         # Exact logarithmic golden spiral: radial ratio phi^-1 each quarter turn.
-        count=max(12,round(row.get('turns',2)*48));sign=1 if row.get('clockwise',True) else -1
+        turns=row.get('turns',2)
+        count=max(12,round(turns*48));sign=1 if row.get('clockwise',True) else -1
         rotation=row.get('rotation_deg',0)*pi/180;r0=min(w,h)/2;decay=(sqrt(5)-1)/2
-        paths.append([[w/2+r0*decay**(j/12)*cos(rotation+sign*j*pi/24),
-                       h/2+r0*decay**(j/12)*sin(rotation+sign*j*pi/24)] for j in range(count+1)])
+        paths.append([[w/2+r0*decay**(4*turns*j/count)*cos(rotation+sign*2*pi*turns*j/count),
+                       h/2+r0*decay**(4*turns*j/count)*sin(rotation+sign*2*pi*turns*j/count)] for j in range(count+1)])
         extra['center']=[x+bw/2,y+bh/2]
     elif kind=='root_two':
         rw=min(w,h*sqrt(2));rh=rw/sqrt(2);rect=[(w-rw)/2,(h-rh)/2,rw,rh]

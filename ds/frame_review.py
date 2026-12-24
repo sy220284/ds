@@ -147,6 +147,13 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         add("layout.attention", "attention_order", "主要视觉焦点顺序",
             {"anchors": attention, "labels": [anchors[k]["label"] for k in attention]}, lp + ".attention")
 
+    from .composition_plan import composition_checks
+    for index, layer, checks in composition_checks(scene):
+        for n, check in enumerate(checks):
+            add(_id("composition.check", layer["id"], str(n)), "composition_check", check,
+                {k: layer[k] for k in ("method", "scope", "params", "bindings")},
+                f"fields.composition.value.plan.layers.{index}", required=False)
+
     for route in _arr(layout_report.get("gaze")):
         actor, origin = route["actor"], route["origin"]
         expected = {key: value for key, value in route.items() if key != "geometry"}

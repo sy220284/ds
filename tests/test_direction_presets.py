@@ -21,7 +21,7 @@ class DirectionPresetTests(unittest.TestCase):
         for path in ("style", "aesthetics", "light", "palette"):
             self.assertEqual(scene["fields"][path]["source"], "direction:natural-raw")
         self.assertEqual(scene["coherence"]["fixed"]["style"], scene["fields"]["style"]["value"])
-        self.assertEqual(scene["fields"]["subjects.a.appearance"]["status"], "unknown")
+        self.assertEqual(scene["fields"]["subjects.a.appearance"]["value"], "20岁女性")
         self.assertNotIn("direction", scene)
 
     def test_conflicting_fixed_direction_cannot_silently_mix_or_override(self):

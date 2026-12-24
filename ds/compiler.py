@@ -9,6 +9,7 @@ from collections.abc import Iterator
 from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES
+from .person_defaults import AGE, GENDER, HAIR, discard_default_hair, preset_fields
 from .body_motion import BODY_MOTION_AXES
 from .wardrobe_controls import WARDROBE_AXES, format_garment_palette, garment_palette_problem
 from .scene_precision import SCENE_PRECISION_AXES, VISUAL_REFERENCE_AXES
@@ -202,6 +203,8 @@ def scene_schema() -> dict[str, Any]:
         # Only `draft` uses this placeholder policy when no subjects are supplied.
         # A supplied SceneSpec is never rewritten by validation or compilation.
         "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},
+        "person_defaults": {"age": AGE, "gender": GENDER, "hair": HAIR,
+                            "policy": "omitted fields only; preserve explicit values, unknown and not_applicable"},
         "field_entry": {
             "keys": list(_ENTRY_KEYS),
             "active_statuses": list(_ACTIVE),
@@ -541,6 +544,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
         for attr, allow_na in _REQUIRED_SUBJECT_ATTRS.items():
             if core and attr != "appearance":
                 continue
+            if attr == "hair" and prefix + attr not in fields and any(
+                _active(fields.get(prefix + axis)) for axis in ("hair_style", "hair_topology")
+            ):
+                continue
             if attr == "gaze" and prefix + attr not in fields and actor in layout_gaze:
                 continue
             if attr == "expression" and prefix + attr not in fields and any(
@@ -624,6 +631,10 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                     fields[path] = normalized
             if aliases and subject_ids:
                 issues.append(_issue("AMBIGUOUS_SUBJECT", "character", "单主体别名不得与 subjects.<id> 字段混用。"))
+            if not issues:
+                prefixes = [f"subjects.{name}." for name in subject_ids] + (["character."] if aliases else [])
+                discard_default_hair(fields, scene)
+                fields.update(preset_fields(fields, prefixes, scene))
             shape_ok = not issues
             requirements = _requirements(profile, fields, subject_ids, aliases, detail_level) if profile_valid else {}
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
@@ -675,6 +686,14 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
             issues.extend(validate_global_layout(checked_scene))
+            if not any(i["severity"] == "error" for i in issues):
+                from .global_layout_controls import frame_fit_issues
+                from .scene_templates import guide_issues
+                # Permit editing a source frame before cropping; never export an invalid fit.
+                composition = fields.get("composition", {}).get("value")
+                if strict or delivery or (isinstance(composition, dict) and "plan" in composition):
+                    issues.extend(frame_fit_issues(checked_scene))
+                issues.extend(guide_issues(checked_scene))
             from .composition_plan import validate_composition_plan
             issues.extend(validate_composition_plan(checked_scene))
             from .frame_visibility import validate_frame_visibility
@@ -941,7 +960,11 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         elif path == "layout":
             from .layout import format_layout
 
-            text = format_layout(layout_for_global_prompt(scene))
+            from .composition_plan import has_reading_order
+            projected = layout_for_global_prompt(scene)
+            if has_reading_order(scene):
+                projected = {**projected, "attention": []}
+            text = format_layout(projected)
         elif path == "framing":
             text = _format_global_visual_modes(path, project_global_framing(scene))
         elif path in _TYPED_CAMERA_PATHS:
@@ -1139,7 +1162,9 @@ def _prompt_blocks(
 
         owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
         projected = layout_for_global_prompt(owned_scene)
-        parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
+        from .composition_plan import has_reading_order
+        if not has_reading_order(owned_scene):
+            parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
         controls_text = format_global_layout_controls(owned_scene)
         if controls_text:
             parts.append(controls_text)

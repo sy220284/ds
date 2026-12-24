@@ -81,6 +81,9 @@ class StaticStoryRelationsTests(unittest.TestCase):
     def test_compiler_uses_anchor_label_and_preserves_scene(self):
         scene=json.loads((ROOT/'examples/07-layout.json').read_text())
         row=relation(); row['cue_anchor']='side-sign'
+        # A required story cue must clear the six percent left margin.
+        sign = next(a for a in scene['fields']['layout']['value']['anchors'] if a['id'] == 'side-sign')
+        sign['box'][0] = .06
         scene['fields']['scene']=field({'controls':{'story_relations':[row]}})
         for style in ['full','compact','legacy']:
             cp=subprocess.run([sys.executable,'-B','-m','ds','compile','-','--json','--prompt-style',style],

@@ -24,7 +24,7 @@ def minimal_brief() -> dict:
 
 def brief_help() -> dict:
     return {"hint": "使用 profile/goal/subjects/fields；fields 使用点路径和 {status,value} 记录。"
-                    "从 ds start 开始；示例是格式说明，按自己的任务改写，未填内容保持 unknown。",
+                    "从 ds start 开始；示例是格式说明，按自己的任务改写，未指定外貌和发型时默认 20 岁女性、披肩散发，其他待填项保持 unknown。",
             "example": minimal_brief()}
 
 

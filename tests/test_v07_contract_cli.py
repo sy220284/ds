@@ -60,7 +60,7 @@ class ContractCLITests(unittest.TestCase):
         code, result = run("draft", "-", "--json", data=json.dumps(brief))
         self.assertEqual(code, 0, result)
         self.assertFalse(result["ready"])
-        self.assertEqual(result["scene"]["fields"]["subjects.a.appearance"], {"status": "unknown", "value": None})
+        self.assertEqual(result["scene"]["fields"]["subjects.a.appearance"]["value"], "20岁女性")
         self.assertEqual(result["scene"]["coherence"], brief["coherence"])
         code, raw = run("draft", "-", "--scene-only", "--json", data=json.dumps(brief))
         self.assertEqual(code, 0, raw)

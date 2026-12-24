@@ -102,7 +102,7 @@ def _light_field(subject_id: str, variant: _LightVariant) -> dict[str, Any]:
     }
 
 
-def _check_study_scene(scene: Any) -> tuple[str, dict[str, Any]]:
+def _check_study_scene(scene: Any, mode: str) -> tuple[str, dict[str, Any]]:
     status = validate_scene(scene, strict=True, delivery=True)
     if not status["ok"]:
         raise LightStudyError(
@@ -115,18 +115,19 @@ def _check_study_scene(scene: Any) -> tuple[str, dict[str, Any]]:
     }
     if scene["profile"] != "portrait" or len(subjects) != 1:
         raise LightStudyError("LIGHT_STUDY_SUBJECTS", "首版布光配方需要且只接受一个人像主体。", "fields")
-    if fields.get("light", {}).get("locked") or "light" in scene.get("coherence", {}).get("fixed", {}):
+    if mode == "light" and (fields.get("light", {}).get("locked")
+                            or "light" in scene.get("coherence", {}).get("fixed", {})):
         raise LightStudyError("LIGHT_STUDY_LOCKED_LIGHT", "底稿已固定布光；请另做可变布光底稿。", "fields.light")
 
     for index, ref in enumerate(scene.get("refs", [])):
-        if ref["role"] == "light":
+        if mode == "light" and ref["role"] == "light":
             raise LightStudyError(
                 "LIGHT_STUDY_LIGHT_REFERENCE", "底稿不能沿用固定光线参考；请保留人物和取景参考。",
                 f"refs[{index}]",
             )
     production = scene.get("production", {})
     for index, binding in enumerate(production.get("reference_bindings", [])):
-        if {"light", "lighting"}.intersection(binding["parts"]):
+        if mode == "light" and {"light", "lighting"}.intersection(binding["parts"]):
             raise LightStudyError(
                 "LIGHT_STUDY_LIGHT_REFERENCE", "底稿不能沿用含布光部位的绑定；请另做可变布光底稿。",
                 f"production.reference_bindings[{index}].parts",
@@ -143,13 +144,13 @@ def _check_study_scene(scene: Any) -> tuple[str, dict[str, Any]]:
 def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
     """Expand a portrait into independent light or tonal studies.
 
-    Only the selected field varies. Every other authored value, lock and
+    Full-frame tonal layers track the selected grading. Every other authored value, lock and
     reference binding is copied as-is; a single-frame contract is added
     only if missing. No image generator, file or reference is used.
     """
     if mode not in {"light", "tonality"}:
         raise LightStudyError("LIGHT_STUDY_MODE", "对照模式只能是 light 或 tonality。", "mode")
-    subject_id, delivery = _check_study_scene(scene)
+    subject_id, delivery = _check_study_scene(scene, mode)
     if mode == "tonality":
         fields = scene["fields"]
         if fields.get("grading", {}).get("locked") or "grading" in scene.get("coherence", {}).get("fixed", {}):
@@ -165,6 +166,14 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
         for shot_id, label, value in tonal_variants:
             shot = deepcopy(base)
             shot["fields"]["grading"] = {"status": "variable", "source": f"portrait-tonality-study:v1:{shot_id}", "value": value}
+            composition = shot["fields"].get("composition", {})
+            plan = composition.get("value")
+            if isinstance(plan, dict) and "plan" in plan:
+                for layer in plan["plan"]["layers"]:
+                    if layer["method"] == "ds-aesthetic-tonal-scale" and layer.get("scope", "frame") == "frame":
+                        if composition.get("locked") or "composition" in shot.get("coherence", {}).get("fixed", {}):
+                            raise LightStudyError("LIGHT_STUDY_LOCKED_TONE", "全幅影调层已固定。", "fields.composition")
+                        layer.setdefault("params", {})["scale"] = label
             result = compile_scene(shot, delivery=True)
             if not result["ok"]:
                 raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体与底稿规格冲突。", f"shots.{shot_id}", details={"issues": result["issues"]})

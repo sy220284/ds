@@ -52,8 +52,8 @@ class MethodEngineTests(unittest.TestCase):
         (self.root / "method_data").mkdir()
         self.addCleanup(methods._method_index.cache_clear)
         methods._method_index.cache_clear()
-        self.resource_patch = patch.object(methods.resources, "files", return_value=self.root)
-        self.resource_patch.start()
+        self.resource_patch = patch.object(methods, "resources")
+        self.resource_patch.start().files.return_value = self.root
         self.addCleanup(self.resource_patch.stop)
         self.write("test-pack.json", [WIDE, POSE])
 

@@ -124,6 +124,24 @@ def _parse_intent(raw, anchors):
     return {'statement': statement.strip(), 'primary': primary, 'supporting': deepcopy(supporting)}
 
 
+def _key_direction(scene):
+    light = _value(scene, 'light')
+    lights = light.get('lights') if isinstance(light, dict) else None
+    if not isinstance(lights, list):
+        return None
+    keys = [row for row in lights if isinstance(row, dict) and row.get('role') == 'key']
+    if len(keys) != 1:
+        return None
+    az, el = keys[0].get('azimuth_deg'), keys[0].get('elevation_deg')
+    if not _finite(az) or not _finite(el) or el <= 0:
+        return None
+    if el == 90:
+        return '从主体近上方照来'
+    if 0 < abs(az) < 180:
+        return '从画面右上照来' if az > 0 else '从画面左上照来'
+    return None
+
+
 def _parse(scene, request, *, with_intent=False):
     if (type(request) is not dict or request.keys()-{'version','intent','layers'}
             or ('version' in request and (type(request['version']) is not int or request['version'] != 1))
@@ -153,7 +171,8 @@ def _parse(scene, request, *, with_intent=False):
         if type(supplied) is not dict or type(bindings) is not dict:
             _bad('PLAN_STRUCTURE', 'params 和 bindings 须为对象。', path)
         for name, binding in bindings.items():
-            if name not in method['params'] and name != 'subject':
+            geometric = name == 'subject' and method['id'] in {_THIRDS, _SYMMETRY}
+            if name not in method['params'] and not geometric:
                 _bad('PLAN_BINDING', '绑定名须为此手法的文字参数名或 subject。', path+'.bindings.'+str(name))
             tokens = binding if type(binding) is list else [binding]
             if not tokens or len(tokens)>32:
@@ -161,7 +180,7 @@ def _parse(scene, request, *, with_intent=False):
             selected = [_anchor(token, anchors, path+'.bindings.'+name) for token in tokens]
             if len(set(selected)) != len(selected):
                 _bad('PLAN_BINDING', '同一绑定列表不能重复同一锚点。', path+'.bindings.'+name)
-            if name == 'subject':
+            if geometric:
                 if len(selected) != 1:
                     _bad('PLAN_BINDING', '几何主体须唯一；多个目标使用不同图层。', path+'.bindings.subject')
             else:
@@ -171,7 +190,22 @@ def _parse(scene, request, *, with_intent=False):
                 if name in supplied and supplied[name] != label:
                     _bad('PLAN_BINDING_CONFLICT', '参数文字与绑定标签不同；保留一个明确来源。', path+'.params.'+name)
                 supplied[name] = label
+        if method['id'] == 'atl-08-c4b660dbe054':
+            direction = _key_direction(scene)
+            if direction and supplied.setdefault('key_side', direction) != direction:
+                _bad('PLAN_KEY_DIRECTION', '接触阴影方向与已声明的主光不符。', path+'.params.key_side')
+        if method['id'] == 'ds-spatial-layered-foreground':
+            supplied.setdefault('carriers', '可用的前景边缘')
         rendered = render_method(method['id'], supplied)
+        if method['id'] == _THIRDS and 'subject' in bindings:
+            token = bindings['subject']
+            name = token[0] if isinstance(token, list) else token
+            label = anchors[name[7:]]['label']
+            params = rendered['parameters']
+            rendered['instruction'] = (
+                f'把「{label}」中心放在{params["subject_line"]}，以{params["minor_clue"]}辅助阅读。'
+                f'仅在人物明确侧向注视时，沿已定视线预留约{params["gaze_room_pct"]}%画宽。')
+            rendered['checks'] = [f'「{label}」中心与{params["subject_line"]}对齐，辅助线索不抢主体，保留原定视线。']
         placements = raw.get('placements', [])
         if type(placements) is not list or len(placements)>32:
             _bad('PLAN_POSITION', 'placements 须为至多32条坐标约束。', path+'.placements')
@@ -243,7 +277,11 @@ def _binding_review(scene, parsed):
         else:seen[signature]=row['id']
         if row['method'] not in {'ds-spatial-layered-foreground',_DEEP}:continue
         tokens=row['bindings'].get('carriers')
-        if tokens is None:continue  # Free prose is not machine evidence of carrier count or depth.
+        if tokens is None:
+            issues.append({'severity':'warning', 'code':'PLAN_CARRIERS_UNCONFIRMED',
+                           'path':_BASE+'.layers.'+row['id']+'.bindings.carriers', 'layer':row['id'],
+                           'message':'未绑定承载物，不能验证层数或近远顺序，请在成图中复核。'})
+            continue
         grouped=not isinstance(tokens,list)
         tokens=tokens if isinstance(tokens,list) else [tokens]
         selected=[token[7:] for token in tokens]
@@ -285,7 +323,16 @@ def _check(scene, parsed):
     conflicts=[]
     def report(code, message, path=_BASE, **details):
         conflicts.append({'severity':'error','code':code,'path':path,'message':message,**details})
+    grading = _value(scene, 'grading')
+    match = re.match(r'^[高中低][长中短]调(?=$|[：:，。； ])', grading) if isinstance(grading, str) else None
+    tone = match[0] if match else None
     for item,_ in parsed:
+        if item['method'] == 'ds-aesthetic-tonal-scale' and item['scope'] == 'frame':
+            scale = item['params']['scale']
+            if tone and tone != scale:
+                report('PLAN_TONAL_CONFLICT', '同一画幅不能同时使用两种全局影调。', layer=item['id'],
+                       expected=tone, actual=scale)
+            tone = scale
         for anchor,axis,value in _position_claims(item,anchors):
             key=(anchor,axis)
             if key in positions and abs(positions[key][0]-value)>1e-9:
@@ -396,6 +443,13 @@ def _check_intent(scene, intent):
     layout = _value(scene, 'layout')
     actual = layout.get('attention') if isinstance(layout, dict) else None
     desired = _intent_order(intent)
+    priority = _value(scene, 'visual_priority')
+    if isinstance(priority, str):
+        matches = [key for key, row in _anchors(scene).items()
+                   if priority.strip() in (row['label'], 'anchor:' + key)]
+        if len(matches) == 1 and matches[0] != desired[0]:
+            _bad('PLAN_PRIORITY_CONFLICT', '第一视觉重心与阅读起点不一致。', 'fields.visual_priority',
+                 expected=desired[0], actual=matches[0])
     if actual != desired:
         _bad('PLAN_ATTENTION_MISMATCH', '已有 layout.attention 与整体意图的阅读顺序不同；重新预览，不手工复制两份结论。',
              'fields.layout.value.attention', expected=desired, actual=deepcopy(actual))
@@ -437,12 +491,23 @@ def _coordination(scene, parsed, intent):
     }
 
 
-def _cue_text(value):
-    if isinstance(value, str):
-        return value
-    if isinstance(value, dict) and isinstance(value.get('description'), str):
-        return value['description']
-    return json.dumps(value, ensure_ascii=False, separators=(',', ':'))
+def has_reading_order(scene):
+    value = _value(scene, 'composition')
+    plan = value.get('plan') if isinstance(value, dict) else None
+    return isinstance(plan, dict) and bool(plan.get('intent'))
+
+
+def composition_checks(scene):
+    """Yield the same effective layers as the prompt, with their review criteria."""
+    value = _value(scene, 'composition')
+    if not isinstance(value, dict) or 'plan' not in value:
+        return
+    seen = set()
+    for index, (row, rendered) in enumerate(_parse(scene, value['plan'])):
+        key = _layer_signature(row)
+        if key not in seen:
+            seen.add(key)
+            yield index, row, rendered['checks']
 
 
 def _format_intent(scene, intent):
@@ -450,15 +515,9 @@ def _format_intent(scene, intent):
         return None
     anchors = _anchors(scene)
     order = ' → '.join(anchors[a]['label'] for a in _intent_order(intent))
-    cues = []
-    for path, label in (('mood', '情绪'), ('grading', '影调'), ('aesthetics', '审美目标')):
-        value = _value(scene, path)
-        if value is not None:
-            cues.append(f'{label}「{_cue_text(value)}」')
-    cue_text = '，并令' + '、'.join(cues) + '相互支持' if cues else '，光色与材质服从同一目标'
-    return (f'整体画面意图：{intent["statement"]}。阅读顺序：{order}。'
-            f'协同约束：骨架建立秩序，动线组织先后，空间拉开层次，配重控制张力，框景收束边界{cue_text}；'
-            '局部细节和次要对比不得抢过第一阅读点。')
+    statement = intent["statement"].rstrip("。")
+    return (f'整体画面意图：{statement}。阅读顺序：{order}。'
+            '协同约束：局部细节和次要对比不得抢过第一阅读点。')
 
 
 def plan_composition(scene, request, *, move=(), apply=False):

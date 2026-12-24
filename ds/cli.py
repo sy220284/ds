@@ -151,7 +151,7 @@ def _make_parser() -> argparse.ArgumentParser:
     from .cli_workflows import register_wardrobe_parser
     register_wardrobe_parser(sub, scene_input, _json_flag)
 
-    draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
+    draft = sub("draft", "创建画面规格，未指定的人物默认 20 岁女性、披肩散发。")
     draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")

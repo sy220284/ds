@@ -274,6 +274,40 @@ def _remote(p: dict, names: dict, aspect: float) -> dict:
     )
 
 
+def guide_issues(scene: dict) -> list[dict]:
+    """Validate dependent endpoints of the remote and corridor template guides."""
+    from .layout_geometry import guides
+    fields = scene["fields"]
+    entry = fields.get("layout", {})
+    layout = entry.get("value")
+    if not isinstance(layout, dict) or not layout.get("controls", {}).get("geometry"):
+        return []
+    anchors = {a["id"]: a["box"] for a in layout["anchors"]}
+    issues = []
+    for i, guide in enumerate(guides(layout["controls"], fields)):
+        if guide["kind"] != "finite_diagonal":
+            continue
+        if guide["id"] == "tpl-remote-guide":
+            required = ("tpl-remote-person", "tpl-remote-target", "tpl-remote-guide")
+        elif guide["id"] in ("tpl-corridor-inner", "tpl-corridor-outer"):
+            required = ("tpl-corridor-vanishing",)
+        else:
+            continue
+        line = guide["paths"][0]
+        for key in required:
+            if key not in anchors:
+                continue
+            x, y, w, h = anchors[key]
+            points = line
+            if key == "tpl-remote-guide":
+                points = [[(a+b)/2 for a, b in zip(*line)]]
+            if not any(x-1e-6 <= px <= x+w+1e-6 and y-1e-6 <= py <= y+h+1e-6 for px, py in points):
+                issues.append({"code": "TEMPLATE_GUIDE_DETACHED", "severity": "error",
+                               "path": f"fields.layout.value.controls.geometry.{i}",
+                               "message": f"导线 {guide['id']} 与 {key} 脱离，请同时修订导线和锚点。"})
+    return issues
+
+
 def _waterline(p: dict, names: dict, _aspect: float) -> dict:
     water, limb, actor = names["water"], _LIMBS[p["limb"]], p["actor"]
     upper, line, lower, hand = "tpl-water-upper", "tpl-waterline", "tpl-water-lower", "tpl-water-hand"

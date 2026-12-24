@@ -518,9 +518,20 @@ def optical_estimate_blockers(fields: dict) -> dict[str, str]:
     value = _field_value(fields,"focus") if type(fields) is dict else None
     _,controls = split_scene_controls("focus",value)
     if type(controls) is not dict:
-        return {}
+        controls = {}
     result = {}
     projection = controls.get("projection")
+    if projection is None:
+        from .spatial_perception import PROJECTIONS
+        composition = _field_value(fields, "composition") if type(fields) is dict else None
+        plan = composition.get("plan") if type(composition) is dict else None
+        layers = plan.get("layers") if type(plan) is dict else None
+        for layer in layers if type(layers) is list else ():
+            if type(layer) is dict and layer.get("scope", "frame") == "frame":
+                method = layer.get("method")
+                if isinstance(method, str) and method in PROJECTIONS:
+                    projection = {"model": PROJECTIONS[method]}
+                    break
     spec = _SHAPES["focus"]["projection"]
     if projection and not _record_issues("projection",projection,spec,"projection") and projection["model"]!="rectilinear":
         reason = f"明确使用{_PROJECTIONS[projection['model']]}，不套用理想直线投影薄透镜估算。"

@@ -27,7 +27,7 @@ class SinglePortraitDefault(unittest.TestCase):
         self.assertEqual(code, 0, result)
         self.assertFalse(result['ready'])
         self.assertEqual(actors(result['scene']), {'a'})
-        self.assertEqual(result['scene']['fields']['subjects.a.appearance'], {'status': 'unknown', 'value': None})
+        self.assertEqual(result['scene']['fields']['subjects.a.appearance']['value'], '20岁女性')
         self.assertEqual(result['scene']['fields']['subjects.a.smile'], {'status': 'unknown', 'value': None})
         self.assertNotIn('interaction', result['scene']['fields'])
         self.assertNotIn('subjects', result['coverage']['missing'])
