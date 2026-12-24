@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from .body_contacts import contact_hand_targets
+from .static_appearance import STATIC_APPEARANCE_VISIBLE_PARTS
 import re
 
 _ACTIVE = ('specified', 'inherited', 'variable')
@@ -45,6 +46,10 @@ _AXES = {
                  'garment_finish','garment_pairing','garment_palette','garment_pattern'},
     'accessories': {'ornament'},
 }
+for axis, visible_parts in STATIC_APPEARANCE_VISIBLE_PARTS.items():
+    for part in visible_parts:
+        _AXES.setdefault(part, set()).add(axis)
+
 _SKIN = {'face','eyes','left_eye','right_eye','brows','nose','mouth','neck','shoulders',
          'torso','arms','left_arm','right_arm','hands','left_hand','right_hand','feet','left_foot','right_foot'}
 

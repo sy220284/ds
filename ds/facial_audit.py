@@ -158,11 +158,29 @@ def _visibility(scene: dict, subject: str, signature: dict) -> list[dict]:
     frame = _active(fields.get("framing"))
     frame_dict = _mapping(frame)
     shot = _text(frame_dict.get("shot")) or _text(frame_dict.get("scale")) or _text(frame)
-    excluded = {_text(item) for item in _list(frame_dict.get("excluded"))}
+    from .frame_visibility import _allowed, _lists, _scopes, _PARTS
+
+    excluded = {_text(item) for item in _lists(frame_dict, "excluded")}
     owner = "character" if subject == "main" else "subjects."+subject
     scoped_face = {f"{subject}-face",f"subjects.{subject}.face",owner+".face"}
     scoped_eye = {f"{subject}-near-eye",f"subjects.{subject}.near_eye",owner+".near_eye"}
     axes = sorted(signature)
+    scope = _mapping(_scopes(scene).get(subject))
+    if scope.get("mode") == "offscreen":
+        return [_warning("FACIAL_FACE_EXCLUDED", "人物已明确出画，保留的神态仅为作者规格，不能在本镜读到。",
+                         subject=subject, axes=axes, path="framing.subject_visibility")]
+    outside = []
+    parts = scope.get("parts")
+    included = scope.get("include_fields", [])
+    # Audit may receive incomplete or invalid SceneSpecs; do not invent a
+    # visibility warning from malformed scope or call the projector on it.
+    if (scope.get("mode") == "partial" and type(parts) is list and parts
+            and all(type(p) is str and p in _PARTS for p in parts)
+            and type(included) is list and all(type(p) is str for p in included)):
+        outside = sorted(signature.keys() - _allowed(scope))
+        if outside == axes:
+            return [_warning("FACIAL_FACE_EXCLUDED", "本镜可见范围不含这些已声明的神态，保留的神态仅为作者规格。",
+                             subject=subject, axes=axes, path="framing.subject_visibility")]
     if excluded & (_FACE_TARGETS | scoped_face):
         return [_warning("FACIAL_FACE_EXCLUDED","规格明确将面部排除在画外；这些神态可能无法在这一镜读到。",
                          subject=subject,axes=axes,path="framing.excluded")]
@@ -183,6 +201,9 @@ def _visibility(scene: dict, subject: str, signature: dict) -> list[dict]:
         return [_warning("FACIAL_FACE_EXCLUDED","规格明确将面部排除在画外；这些神态可能无法在这一镜读到。",
                          subject=subject,axes=axes,path=clause_path)]
     out = []
+    if outside:
+        out.append(_warning("FACIAL_PARTIAL_SCOPE", "部分已声明神态超出本镜可见范围，仅作为作者规格保留。",
+                            subject=subject, axes=outside, path="framing.subject_visibility"))
     eye_axes = sorted(_EYE_AXES & signature.keys())
     if _EXPRESSION in signature and "lids" in signature[_EXPRESSION]["facts"]:
         eye_axes.append(_EXPRESSION)

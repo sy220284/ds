@@ -446,8 +446,12 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
 
 def _scene_lines(controls: dict, fields: dict | None = None, object_labels: dict | None = None) -> list[str]:
     lines = []
+    from .lighting import light_source_labels
+    rig = _field_value(fields, "light") if isinstance(fields, dict) else None
+    names = light_source_labels(rig)
     for row in controls.get("light_interactions",[]):
-        parts = [f"{_LIGHT_EFFECTS[row['effect']]}：光源 {row['source_light']}（{_LIGHT_RELATION[row['light_relation']]}）",
+        source = names.get(row["source_light"], row["source_light"])
+        parts = [f"{_LIGHT_EFFECTS[row['effect']]}：光源 {source}（{_LIGHT_RELATION[row['light_relation']]}）",
                  f"穿过{row['medium_region']}的{_LIGHT_MEDIA[row['medium']]}",
                  f"接收区域：{row['receiver']}",f"可见形态：{row['visible_pattern']}"]
         for key,label,choices in (("density","介质密度",_DENSITY),("direction","画面方向",_DIRECTION),

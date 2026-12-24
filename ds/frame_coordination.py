@@ -214,9 +214,17 @@ def require_coordination(result):
     """An opt-in delivery gate; old structural validation remains compatible."""
     if not result["ok"] or result["coordination_status"] != "needs_review":
         return result
-    gated = {**result, "ok":False, "issues":[*result["issues"],
-        {"severity":"error","code":"COORDINATION_REVIEW_REQUIRED","path":"fields.composition",
-         "message":"先处理协调性复核项；规格完整并不代表整体构图协调。"}]}
+    blocker = {"severity":"error","code":"COORDINATION_REVIEW_REQUIRED","path":"fields.composition",
+               "message":"先处理协调性复核项；规格完整并不代表整体构图协调。"}
+    gated = {**result, "ok":False, "issues":[*result["issues"], blocker]}
+    # Optional diagnostic reports retain their independent readiness. Only the
+    # admission state of the requested prompt must reflect this new blocker.
+    capabilities = result.get("capabilities")
+    if capabilities is not None and "prompt" in capabilities:
+        prompt = capabilities["prompt"]
+        gated["capabilities"] = {**capabilities, "prompt": {**prompt, "ready": False,
+            "issues": [*prompt["issues"], {"code": blocker["code"], "path": blocker["path"],
+                "message": blocker["message"], "fix": "处理现有协调性复核项后重新校验；不要为此添加无关构图手法。"}]}}
     if "prompt" in gated:
         gated.update(prompt="", prompt_blocks=[])
     return gated

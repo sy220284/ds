@@ -8,7 +8,6 @@ CONTROL_FIELDS = frozenset(("light", "palette", "material", "texture", "style", 
 _ACTIVE = ("specified", "inherited", "variable")
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _ZONE = {"lit": "受光区", "shade": "暗区", "transition": "明暗过渡区"}
-_LIGHT_ROLE = {"key": "主光", "fill": "补光", "rim": "轮廓光", "background": "背景光", "practical": "实景灯"}
 _EDGE = {"hard": "硬边", "defined": "边界清楚", "soft": "柔边", "diffuse": "漫散边缘"}
 _REFLECTION = {"mirror": "镜面反射", "specular": "定向高光", "diffuse": "漫反射", "colored_bounce": "有色反光"}
 _COLOR = {"object": "固有色", "light": "光源色", "ambient": "环境光色", "reflection": "反射色"}
@@ -189,27 +188,17 @@ def _member_labels(fields: dict, path: str, value: Any = None) -> dict[str, str]
         value = _active(fields, path)
     base, c = split_look_controls(path, value)
     if path == "light":
-        rows, key = (base.get("lights", []) if isinstance(base, dict) else []), "label"
-    else:
-        rows, key = (c.get("surfaces", []) if isinstance(c, dict) else []), "region"
+        from .lighting import light_source_labels
+        return light_source_labels(base)
+    rows = c.get("surfaces", []) if isinstance(c, dict) else []
     if not isinstance(rows, list):
         return {}
     labels = {}
-    for index, row in enumerate(rows):
+    for row in rows:
         if not isinstance(row, dict) or not _valid(row.get("id"), "id"):
             continue
-        if _text(row.get(key)):
-            labels[row["id"]] = row[key].strip()
-        elif path == "light":
-            role = row.get("role")
-            role_label = _LIGHT_ROLE.get(role, "光源") if isinstance(role, str) else "光源"
-            azimuth, elevation = row.get("azimuth_deg"), row.get("elevation_deg")
-            if (type(azimuth) in (int, float) and -180 <= azimuth <= 180
-                    and type(elevation) in (int, float) and -90 <= elevation <= 90):
-                role_label += f"（方位 {azimuth:g}°，仰角 {elevation:g}°）"
-            else:
-                role_label += f"（灯组第 {index + 1} 项）"
-            labels[row["id"]] = role_label
+        if _text(row.get("region")):
+            labels[row["id"]] = row["region"].strip()
     return labels
 
 

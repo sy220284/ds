@@ -380,26 +380,17 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         if model.get(path) is not None:
             display = _plain_display(path, fields, model)
             if compact and path == "light":
-                from .lighting import format_light_visual
+                from .lighting import format_light_visual, format_light_balance
                 from .global_look_controls import format_look_controls
                 raw, _ = split_look_controls("light", fields[path]["value"])
                 if isinstance(raw, dict) and "lights" in raw:
                     visual = {k:v for k,v in raw.items() if k != "checks"}
                     # Relative intensity/temperature are appearance cues; do not
                     # infer actual exposure or hue from them.
-                    balance = []
-                    for source in raw["lights"]:
-                        name = {"key":"主光","fill":"补光","rim":"轮廓光","practical":"画内光源","ambient":"环境光"}.get(source["role"],source["role"])
-                        details = []
-                        if "kelvin" in source:
-                            details.append(f"参考色温 {source['kelvin']} K")
-                        if "relative_ev" in source:
-                            details.append(f"相对亮度 {source['relative_ev']:g} EV")
-                        if details:
-                            balance.append(name + "：" + "，".join(details))
+                    balance = format_light_balance(raw) if not fields[path].get("locked") else ""
                     if raw.get("checks"):
                         omissions.append({"path":"fields.light.value.checks","reason":"review_metadata","value":deepcopy(raw["checks"])})
-                    display = _join_clauses([format_light_visual(visual), *balance,
+                    display = _join_clauses([format_light_visual(visual), balance,
                                             *format_look_controls("light", fields[path]["value"], fields)])
             emit(readable_labels.get(path, labels[path]), display)
     for row in production.get("环境与造型", []):
@@ -418,8 +409,16 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     if isinstance(light, dict) and "lights" in light:
         settings = format_light_settings(split_look_controls("light", light)[0])
         if compact and not fields["light"].get("locked"):
-            omissions.append({"path":"fields.light.value.lights","reason":"lighting_setup_metadata",
-                              "value":deepcopy(light["lights"]), "represented_by":["light.visual"]})
+            for index, source in enumerate(light["lights"]):
+                for key in ("azimuth_deg", "elevation_deg", "distance_m", "size_m"):
+                    # Unnamed sources use their exact angles in the shared
+                    # display name; those authored values already appear.
+                    if key in ("azimuth_deg", "elevation_deg") and "label" not in source:
+                        continue
+                    if key in source:
+                        omissions.append({"path":f"fields.light.value.lights.{index}.{key}",
+                                          "reason":"lighting_setup_metadata","value":deepcopy(source[key]),
+                                          **({"represented_by":["light.visual"]} if key in ("azimuth_deg", "elevation_deg") else {})})
         else:
             emit("灯位参数", settings)
 
