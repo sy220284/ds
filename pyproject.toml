@@ -32,6 +32,7 @@ namespaces = false
 "ds" = ["review_data/*.json"]
 "ds.method_data" = ["*.json"]
 "ds.asset_data" = ["*.json"]
+"ds.style_preset_data" = ["*.json"]
 
 # Instrument real child CLI processes, including the installed console script.
 # The absolute COVERAGE_RCFILE/COVERAGE_FILE are supplied by CI.

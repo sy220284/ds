@@ -1,0 +1,219 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "玻璃",
+        "商品",
+        "可见表面",
+        "填空"
+      ],
+      "id": "material-bound-clear-glass",
+      "name": "已声明物件｜透明玻璃材质表面",
+      "target": "material",
+      "description": "作者须确认该物原有材质；只填写空字段，绑定已声明且明确可见的物件，不改变商品身份或光源。",
+      "value": {
+        "description": "保留{prop_label}的既有材质表现。",
+        "controls": {
+          "surfaces": [
+            {
+              "id": "{prop}",
+              "region": "{prop_label}的主要表面",
+              "material": "透明玻璃",
+              "finish": "光滑，厚边轮廓可辨"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "material"
+        ]
+      },
+      "conflicts": {
+        "ids": [
+          "texture-bound-glaze-detail"
+        ]
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "玻璃",
+        "商品",
+        "可见表面",
+        "填空"
+      ],
+      "id": "texture-bound-glass-edges",
+      "name": "已声明物件｜透明玻璃纹理辨识",
+      "target": "texture",
+      "description": "引用同一已声明材质表面 ID；明确材质为“透明玻璃”才适用。作者须确认原有细节，不虚构物理参数。",
+      "value": {
+        "description": "保留{prop_label}真实表面可读细节。",
+        "controls": {
+          "surfaces": [
+            {
+              "surface_id": "{prop}",
+              "detail": "玻璃边界、厚边和已有折射细节清楚；不添加划痕或人为星芒"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "texture"
+        ],
+        "surface_materials": {
+          "{prop}": "透明玻璃"
+        }
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "陶瓷",
+        "商品",
+        "可见表面",
+        "填空"
+      ],
+      "id": "material-bound-glazed-ceramic",
+      "name": "已声明物件｜有釉陶瓷材质表面",
+      "target": "material",
+      "description": "作者须确认该物原有材质；只填写空字段，绑定已声明且明确可见的物件，不改变商品身份或光源。",
+      "value": {
+        "description": "保留{prop_label}的既有材质表现。",
+        "controls": {
+          "surfaces": [
+            {
+              "id": "{prop}",
+              "region": "{prop_label}的主要表面",
+              "material": "有釉陶瓷",
+              "finish": "釉面平滑，留有原有质地"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "material"
+        ]
+      },
+      "conflicts": {
+        "ids": [
+          "texture-bound-glass-edges"
+        ]
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "陶瓷",
+        "商品",
+        "可见表面",
+        "填空"
+      ],
+      "id": "texture-bound-glaze-detail",
+      "name": "已声明物件｜有釉陶瓷纹理辨识",
+      "target": "texture",
+      "description": "引用同一已声明材质表面 ID；明确材质为“有釉陶瓷”才适用。作者须确认原有细节，不虚构物理参数。",
+      "value": {
+        "description": "保留{prop_label}真实表面可读细节。",
+        "controls": {
+          "surfaces": [
+            {
+              "surface_id": "{prop}",
+              "detail": "保留实际釉面细微起伏与边界；不新增开片、污点或人为磨损"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "texture"
+        ],
+        "surface_materials": {
+          "{prop}": "有釉陶瓷"
+        }
+      }
+    },
+    {
+      "id": "grading-neutral-material-fidelity",
+      "name": "中性影调｜材质辨色优先",
+      "target": "grading",
+      "description": "仅在未定影调时明确选择这项中性成像目标；不改变既有灯、材质或固有色，不作为实物色准测量。",
+      "value": {
+        "tonal_scale": "连续中间调，主体细部层次可辨",
+        "black_point": "暗部有明确黑位但保留关键结构",
+        "white_point": "高光有层次，关键细节不截断",
+        "colour_treatment": "中性色调，保留已声明固有色与环境光色区别",
+        "grain": "低颗粒，不掩盖细微材质",
+        "description": "优先材质辨色和结构可读，不增加固定色偏。"
+      },
+      "requirements": {
+        "empty_fields": [
+          "grading"
+        ]
+      },
+      "tags": [
+        "中性影调",
+        "材质辨色",
+        "黑白场",
+        "低颗粒",
+        "填空"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      }
+    }
+  ]
+}

@@ -88,4 +88,4 @@ python -m ds assets list --dimension 影调 --summary --json
 
 摘要是索引而非裁剪后的完整契约：`full_command`／`dimension_command`／`section_command` 指回完整或精确区段，保留主目标、关联写入、结构能力与适用范围的独立计数、不默认把手法数当质量。schema 的 `--section` 返回带路径的完整原始子值（包括键名本身带句点的字段）；方法覆盖的 `--dimension` 返回原始完整维度行；素材覆盖的 `--dimension` 返回该维度完整能力说明。
 
-例如内置影调 grading 是已知维度，但当前没有以其为主目标的独立素材；默认列表 stdout 仍精确返回 `[]`，退出码 0；stderr 输出一行说明和查阅入口，即使带 `--json` 亦如此。加 `--summary` 时只在 stdout JSON 中明确报告 `known_dimension_no_primary_assets`、相关参数方法和结构化入口。已知维度里的关键词没命中是 `no_matching_assets`，未登记维度仍报错；不会静默扩大筛选。内置目录无关键词匹配时，说明同时保留跨维度 discover 回查命令；显式自定义目录不会建议切到内置目录。没有新素材并不代表没有手填或结构控制能力。显式 `--catalog` 时，摘要的回查命令保留所选本地目录。
+例如商品 product 是已知维度，但当前不提供自动填入商品身份的独立主目标素材；默认列表 stdout 仍精确返回 `[]`，退出码 0；stderr 输出一行说明和查阅入口，即使带 `--json` 亦如此。加 `--summary` 时只在 stdout JSON 中明确报告 `known_dimension_no_primary_assets`、相关参数方法和结构化入口。已知维度里的关键词没命中是 `no_matching_assets`，未登记维度仍报错；不会静默扩大筛选。内置目录无关键词匹配时，说明同时保留跨维度 discover 回查命令；显式自定义目录不会建议切到内置目录。没有新素材并不代表没有手填或结构控制能力。显式 `--catalog` 时，摘要的回查命令保留所选本地目录。

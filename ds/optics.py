@@ -214,6 +214,36 @@ def _angle_intent_issues(fields: dict, orientation: dict) -> list[dict[str, str]
     )]
 
 
+def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
+    """Does a proposed pitch contradict a complete registered angle declaration?
+
+    Consume the same exact vertical declarations and exact planner angle tokens.
+    No inference from general descriptions; a low camera position is not a
+    camera rotation. This also accepts an explicit vertical angle component
+    independently of an authored horizontal component.
+    """
+    angle = _value(fields, "camera.angle")
+    evidence = fields
+    if isinstance(angle, dict) and _text(angle.get("vertical")):
+        evidence = {"camera.angle": {"status": "specified", "value": angle["vertical"]}}
+    if _angle_intent_issues(evidence, {"pitch_deg": pitch}):
+        return True
+    from .goal_claims import control_value
+    entry = evidence.get("camera.angle")
+    if isinstance(entry, dict) and isinstance(entry.get("value"), str):
+        entry = {**entry, "value": entry["value"].strip()}
+    token = control_value("camera.angle", entry)
+    if token == "平视":
+        return abs(pitch) > _VERTICAL_TOLERANCE_DEG
+    if token == "顶视":
+        return abs(pitch + 90) > _VERTICAL_TOLERANCE_DEG
+    if token in {"仰拍", "轻微仰拍"}:
+        return pitch <= 0 or (token == "轻微仰拍" and pitch >= 90 - _VERTICAL_TOLERANCE_DEG)
+    if token in {"俯拍", "轻微俯拍"}:
+        return pitch >= 0 or (token == "轻微俯拍" and pitch <= -90 + _VERTICAL_TOLERANCE_DEG)
+    return False
+
+
 def validate_camera(fields: Any) -> list[dict[str, str]]:
     """Check typed values plus explicit vertical declarations; do not guess from prose."""
     if type(fields) is not dict:

@@ -247,6 +247,13 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
             from ..lighting import format_light
 
             text = format_light(value)
+        elif path == "grading" and isinstance(value, dict) and "camera_look" in value:
+            from ..camera_look import format_camera_look
+
+            look = format_camera_look(dict(scene), value)
+            grain = {"grain": value["grain"]} if "grain" in value else {}
+            text = _join_clauses([look, *([_format_value(grain)] if grain else [])])
+            visual = _join_model_clauses([look, visible_value(grain)])
         elif supplements and (value is None or value == {}):
             text = ""
         else:

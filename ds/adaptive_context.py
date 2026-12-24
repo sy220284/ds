@@ -119,7 +119,11 @@ def context_conflicts(scene,method,selected,subject):
     # A plain-text primary always has the same shape regardless of parameter
     # choices. Reuse the actual typed owner protection for immutable shape loss.
     primary=paths[0]
-    if primary not in {'focus','motion','framing','continuity','interaction'} and not primary.startswith('subjects.'):
+    from .camera_look import camera_look_context_conflicts, independent_grain_method
+    if proven := camera_look_context_conflicts(scene,method,selected):
+        return proven
+    grading_merge = primary == 'grading' and ('camera_look' in method or independent_grain_method(identity))
+    if primary not in {'focus','motion','framing','continuity','interaction'} and not primary.startswith('subjects.') and not grading_merge:
         if lost:=lost_typed_keys(primary,_value(fields,primary),''):
             code={'light':'method_structured_light','palette':'method_structured_palette'}.get(primary,'method_structured_controls')
             return [_issue(code,primary,'文字配方不能替换已声明的结构化控制。',protected_keys=lost)]

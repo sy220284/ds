@@ -109,6 +109,10 @@ def pending_bindings(scene,method,selected,hints):
           for key in sorted(string_slots(method)-selected.keys()-hints.keys())]
     if method['id'] in _FIXED_HUMAN_WORDING and not scene_actor_ids(scene):
         rows.append(_reason('CATALOG_TEMPLATE_REVIEW_REQUIRED',None,'旧配方固定包含人体比例措辞；无人题材需先核对或另选适合的手法。'))
+    if 'camera_look' in method:
+        roles=set(method_requirements(method).get('actor_parameters',[]))
+        rows.extend(_reason('CATALOG_BINDING_REQUIRED',key,'局部肤质区域须明确指定，不自动使用默认部位。')
+                    for key in method['camera_look']['required_explicit_parameters'] if key not in selected and key not in roles)
     return rows
 
 

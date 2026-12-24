@@ -429,6 +429,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
+            from ..camera_look import validate_camera_look
+            issues.extend(validate_camera_look(checked_scene))
             issues.extend(validate_global_layout(checked_scene))
             if not any(i["severity"] == "error" for i in issues):
                 from ..global_layout_controls import frame_fit_issues

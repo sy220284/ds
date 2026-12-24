@@ -128,6 +128,12 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 使用 `ds template list` / `show` 查参数；`preview` 预览结构化差异和验收项，再由 `apply` 输出同一新场景。内置 10 套单帧单人模板：6 套空间构图，以及掌缘远物借位、透窗对位、双手持物、有支撑伸手 4 套人物物件关系。均需显式选用、绑定当前人物和物件，保留外貌、服装、媒介和光色。见[全部构图模板](docs/构图模板.md)与[人物物件关系说明](docs/人物物件关系模板.md)。
 
+## 已有场景的艺术路线
+
+用 [可复用艺术路线](docs/art-routes.md) 显式选择产品接触、无人空间首读或单人眼手动作构图。路线只读返回共同方法见证，不自动补地点、人物或物件；现有 `art-plan` 样案与默认人物常规不变。
+
+[构图与视觉风格预设](docs/style-presets.md) 提供 12 项真实规格组合，以 `ds style-preset list --json` / `show ID` 浏览，有场景后使用 `ds style-preset recommend SCENE --preset ID --bindings REQUEST.json --json`。复用自适应参数与原子方法共同见证，保留原目标、锁和实际对象；成图仍需另验。
+
 ## 人物选值素材
 
 `ds assets list --dimension 肤质 --json` 查询人物候选，`ds assets show ID --json` 查看条件，`ds assets compose SCENE --selections FILE --json` 组合明确选中的值。简报可用 `ds draft BRIEF --assets FILE --json` 一次选择；不指定时不自动填素材。内建目录只包含合成示例，私有目录须显式指定，不自动合并。选值层继续使用场景和交付校验；不给图像生成器的命中率背书。

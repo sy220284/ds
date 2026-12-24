@@ -24,7 +24,10 @@ class GlobalPrecisionIntegration(unittest.TestCase):
         self.assertEqual(len(contract["dimensions"]), 41)
         self.assertEqual(contract["dimensions"]["mood"], "情绪基调")
         self.assertEqual(contract["dimensions"]["grading"], "影调与调色")
-        self.assertEqual(set(contract["global_controls"]), {"layout", "look", "scene"})
+        self.assertEqual(set(contract["global_controls"]), {"layout", "look", "scene", "camera_look"})
+        self.assertIsNone(contract["global_controls"]["camera_look"]["defaults"])
+        self.assertTrue(contract["global_controls"]["camera_look"]["optional"])
+        self.assertEqual(contract["global_controls"]["camera_look"]["field"], "fields.grading.value.camera_look")
 
     def test_invalid_controls_do_not_leak_into_model_prompt(self):
         scene = json.loads((ROOT / "examples" / "02-scene.json").read_text())

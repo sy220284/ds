@@ -230,7 +230,8 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
         error=exc.data['error'];code=error['code']
         if code=='invalid_scene_output' and exc.data.get('issues'):
             return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene', **({'related_path':i['related_path']} if i['code'].startswith('METHOD_LINKED_') and 'related_path' in i else {})} for i in exc.data['issues'] if i['severity']=='error'],None
-        conditional=code in {'method_subject_required','method_gaze_target_unresolved'}
+        conditional=code in {'method_subject_required','method_gaze_target_unresolved',
+                             'camera_look_grading_review_required','camera_look_binding_required'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)
@@ -300,12 +301,21 @@ def _extras(method,key,domains):
     return []
 
 
-def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None):
+def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None, domain_policy=None):
     constraints=method.get('constraints',[])
     from .adaptive_context import parameter_hints
     hints=parameter_hints(scene,method,subject)
+    from .adaptive_policy import preference_values
+    policy=domain_policy or {}
     def extras(key,domains):
-        return [*([hints[key]] if key in hints else []),*_extras(method,key,domains)]
+        return [*([hints[key]] if key in hints else []),*preference_values(policy.get(key,{}),domains[key]),*_extras(method,key,domains)]
+    def provenance(key,value):
+        if key in selected:return "selected"
+        if key in hints and value==hints[key]:return "scene_authored"
+        rule=policy.get(key,{})
+        if "fixed" in rule:return "preset_fixed"
+        if value in preference_values(rule,domains[key]):return "style_preferred"
+        return "catalog_default" if value==method["params"][key]["default"] else "constraint_adjusted"
     req=method_requirements(method)
     # All distinct role pairs use the existing actor requirement, even if the
     # original method did not encode a duplicate ne row.
@@ -336,7 +346,7 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             from .adaptive_bindings import enum_pending
             if status!='disabled' and (needed:=enum_pending(scene,method,values,selected)):
                 status,why='conditional',[*why,*needed]
-            candidate={'parameters':values,'sources':{k:'selected' if k in selected else 'scene_authored' if k in hints and values[k]==hints[k] else 'catalog_default' if values[k]==method['params'][k]['default'] else 'constraint_adjusted' for k in values},'status':status,'reasons':why,
+            candidate={'parameters':values,'sources':{k:provenance(k,values[k]) for k in values},'status':status,'reasons':why,
                        **({'preview':preview} if preview is not None else {})}
             if status=='ready':return candidate
             if status=='conditional' and conditional is None:conditional=candidate
@@ -355,18 +365,18 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
     return result,last,nodes,attempts
 
 
-def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=None, subject=None, bundle=False, append=False) -> dict:
+def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=None, subject=None, bundle=False, append=False, domain_policy=None) -> dict:
     """Return parameter choices, restrictions and a common feasible witness.
 
     The output is advice, not a scene edit. ``ready`` means the recommended
     witness passes render and (if present) canonical scene application. A failed
     bounded search is conditional unless the supplied facts prove conflict.
     """
-    return _recommend_parameters(method_id, selected, scene=scene, subject=subject, bundle=bundle, append=append)
+    return _recommend_parameters(method_id, selected, scene=scene, subject=subject, bundle=bundle, append=append, domain_policy=domain_policy)
 
 
 def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene=None, subject=None,
-                          bundle=False, append=False, goal_context_origin=None) -> dict:
+                          bundle=False, append=False, goal_context_origin=None, domain_policy=None) -> dict:
     """Private advisor entry for an explicitly composed transaction prefix."""
     method=deepcopy(_get(method_id));params=method['params']
     if selected is None:selected={}
@@ -380,16 +390,20 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         raise MethodError('INVALID_SUBJECT','subject 须为主体 ID。',method_id=method_id)
     if type(append) is not bool:
         raise MethodError('INVALID_APPEND','append 须为布尔值。',method_id=method_id)
+    from .adaptive_policy import validate_domain_policy, intersect_policy, policy_accepts
+    policy=validate_domain_policy(method,domain_policy)
     selected=deepcopy(selected);sparse=method.get('parameter_policy')=='explicit' and not bundle
     roster,pending,blocked=_context(scene,method,selected,subject,sparse,defer_linked_context=goal_context_origin is not None)
     domains,issues=_domains(method,selected,roster,subject,sparse,scene)
+    if not issues and policy:
+        issues.extend(intersect_policy(domains,policy,selected))
     reasons=[*pending,*issues]
     valid,why=_propagate(domains,method.get('constraints',[])) if not issues else (False,[])
     reasons.extend(why)
     blocked=blocked or bool(issues) or valid is False or any(d.impossible() for d in domains.values())
     witness=None; nodes=attempts=0
     if not blocked:
-        witness,last,nodes,attempts=_search(method,domains,selected,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=pending,append=append,goal_context_origin=goal_context_origin)
+        witness,last,nodes,attempts=_search(method,domains,selected,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=pending,append=append,goal_context_origin=goal_context_origin,domain_policy=policy)
         if witness is not None:
             reasons.extend(r for r in witness['reasons'] if r not in reasons)
         if witness is None:
@@ -410,7 +424,8 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         if name in selected:row['selected']=selected[name]
         if dom.numeric:
             row['range']=dom.bounds()
-            row['range_scope']='registered_bounds_and_pairwise_constraints; full candidate requires render witness'
+            row['range_scope']=('registered_bounds_style_policy_and_pairwise_constraints; full candidate requires render witness'
+                                if name in policy else 'registered_bounds_and_pairwise_constraints; full candidate requires render witness')
             row['range_status']='disabled' if blocked else 'conditional'  # Bounds are an envelope, not a proof for every real number.
         elif spec['type'] in ('enum','boolean') or ('actor_parameters' in method_requirements(method) and name in method_requirements(method)['actor_parameters'] and roster is not None):
             values=spec.get('choices',[False,True] if spec['type']=='boolean' else sorted(roster or ()))
@@ -436,7 +451,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
                         else:choice,last,n,a=_search(method,fork,fixed,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=choice_pending,append=append,
                                                      max_nodes=min(128,MAX_QUERY_NODES-total_nodes),
                                                      max_attempts=min(MAX_WITNESSES,MAX_QUERY_ATTEMPTS-total_attempts),
-                                                     goal_context_origin=goal_context_origin)
+                                                     goal_context_origin=goal_context_origin,domain_policy=policy)
                         total_nodes+=n;total_attempts+=a
                         if choice:
                             state=choice['status'];rs=choice['reasons']
@@ -476,7 +491,11 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         else:
             values=standard['parameters']
             _,base_reasons,base_blocked=_context(scene,method,values,subject,sparse,defer_linked_context=goal_context_origin is not None)
-            if base_blocked:base_status,preview='disabled',None
+            incompatible=[k for k in policy if k in values and not policy_accepts(policy[k],values[k])]
+            if incompatible:
+                base_status,preview='disabled',None
+                base_reasons=[*base_reasons,*[_reason('STYLE_PARAMETER_CONFLICT','作者默认值不满足此风格硬域。',f'params.{k}') for k in incompatible]]
+            elif base_blocked:base_status,preview='disabled',None
             elif any(r['code']=='method_subject_required' for r in pending):
                 base_status,base_reasons,preview='conditional',pending,None
             else:
@@ -496,4 +515,5 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             'selected':selected,'append':append,'scene_validation':'not_requested' if scene is None else 'authored_scene', 'binding_review':{'status':'conditional' if binding_reasons else 'reviewed_or_explicit','pending':binding_reasons,'catalog_text_slots':sorted(string_slots(method))},'catalog_baseline':baseline,'parameter_mode':'sparse' if sparse else 'bundle' if bundle else 'default_recipe',
             'status':'disabled' if blocked else witness['status'] if witness else 'conditional','reasons':reasons,
             'parameters':rows,'recommended':witness,'search':{'nodes':total_nodes,'complete_attempts':total_attempts,'max_nodes_per_witness':MAX_NODES,'max_nodes':MAX_QUERY_NODES,'max_complete_attempts':MAX_QUERY_ATTEMPTS,'bounded':True},
-            'applied':False,'note':'只推荐通过已知规格约束的完整参数见证；不测真实画面审美。'}
+            'applied':False,'note':'只推荐通过已知规格约束的完整参数见证；不测真实画面审美。',
+            **({'domain_policy':policy} if domain_policy is not None else {})}
