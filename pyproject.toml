@@ -7,7 +7,7 @@ name = "ds-visual-workflow"
 version = "0.12.0"
 description = "Offline scene specification and visual prompt compilation"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = "==3.14.*"
 license = {text = "MIT"}
 authors = [{name = "sy220284"}]
 dependencies = []

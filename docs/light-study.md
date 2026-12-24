@@ -33,3 +33,7 @@ python -m ds series-review scene-plan.json --json
 ```
 
 每条提示词交给出图工具单独生成。核对同一人物、构图或布光表现时，按各独立镜头 ID 填写[成图验收回执](series-artifact-review.md)。
+
+## 只比较影调
+
+使用 `python -m ds light-study SCENE --mode tonality --json` 生成高长调、中长调和低短调三份独立规格。可保留已锁定的布光和光线参考。每份规格会同步 `grading` 和构图计划中的全幅影调层，局部作用域保持原样。若影调或含全幅影调层的构图已锁定，需先明确修订底稿。普通布光对照仍要求光线可修改。

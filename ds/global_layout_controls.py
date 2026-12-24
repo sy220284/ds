@@ -116,9 +116,13 @@ def _token_anchors(token: Any, anchors: dict, bindings: dict) -> set[str]:
     return set()
 
 
-def _framing_anchors(fields: dict, anchors: dict, bindings: dict) -> tuple[set[str], set[str]]:
+def _framing_anchors(fields: dict, anchors: dict, bindings: dict, *, anchor_only: bool = False) -> tuple[set[str], set[str]]:
     framing = _mapping(_val(fields, "framing"))
-    return tuple(set().union(*(_token_anchors(token, anchors, bindings) for token in _array(framing.get(key))))
+    # Legacy framing contains free labels and offscreen cast IDs. Only anchor:
+    # is unambiguously a layout constraint without the controls extension.
+    return tuple(set().union(*(_token_anchors(token, anchors, bindings)
+                               for token in _array(framing.get(key))
+                               if not anchor_only or _text(token).startswith("anchor:")))
                  for key in ("visible", "excluded"))
 
 
@@ -338,9 +342,9 @@ def _crop_issues(controls: dict, anchors: dict, required: set[str]) -> tuple[lis
 
 def validate_global_layout(scene: Any) -> list[dict]:
     fields, layout, anchors, blocking, subjects, controls = _structure(scene)
-    if "controls" not in layout:
+    if not layout:
         return []
-    if type(layout["controls"]) is not dict or not controls:
+    if "controls" in layout and (type(layout["controls"]) is not dict or not controls):
         return [_issue("INVALID_OBJECT", _BASE, "单图布局控制须为非空对象。")]
     issues = _key_errors(controls, {"bindings", "gaze", "outline_clearance", "crop", "geometry", "grouping"}, _BASE)
     if "bindings" in controls and (type(controls["bindings"]) is not dict or len(controls["bindings"]) > 64):
@@ -365,7 +369,7 @@ def validate_global_layout(scene: Any) -> list[dict]:
             if not _id(identity) or (side == "visible" and identity not in anchors):
                 issues.append(_issue("UNKNOWN_ANCHOR", f"fields.framing.value.{side}.{index}",
                                      "anchor: 须使用有效锚点 ID，入画项须具备现有锚点。"))
-    visible, excluded = _framing_anchors(fields, anchors, bound)
+    visible, excluded = _framing_anchors(fields, anchors, bound, anchor_only="controls" not in layout)
     base_keep = {name for name, item in anchors.items() if item.get("keep", True) is True}
     references = _references(controls, anchors) | (story_cue_anchor_ids(fields) & anchors.keys())
     crop_issues, crop_keep = _crop_issues(controls, anchors, base_keep | spatial_anchor_ids(layout) | references | visible)
@@ -386,6 +390,33 @@ def validate_global_layout(scene: Any) -> list[dict]:
     issues.extend(layout_geometry.validate(controls, fields))
     issues.extend(layout_grouping.validate(controls, fields, anchors))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item.get("related_path", "")))
+
+
+def frame_fit_issues(scene: dict) -> list[dict]:
+    """Check the *current* frame after shape validation, not a future crop."""
+    fields, layout, anchors, _, _, controls = _structure(scene)
+    if not anchors:
+        return []
+    protected, _ = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout)
+    required = protected | spatial_anchor_ids(layout)
+    safe = layout.get("safe", {})
+    issues = []
+    for i, (name, row) in enumerate(anchors.items()):
+        if not row.get("keep", True) and name not in required:
+            continue
+        x, y, w, h = row["box"]
+        path = f"fields.layout.value.anchors.{i}.box"
+        for side, gap in (("left", x), ("top", y), ("right", 1-x-w), ("bottom", 1-y-h)):
+            if gap + _EPS < safe.get(side, 0):
+                issues.append(_issue("SAFE_MARGIN", path, f"{name} 的 {side} 留边 {gap:.2%} 小于 {safe[side]:.2%}。"))
+        for zone in layout.get("reserved", []):
+            a, b, width, height = zone["box"]
+            dx = min(x+w, a+width) - max(x, a)
+            dy = min(y+h, b+height) - max(y, b)
+            if min(dx, dy) > _EPS:
+                issues.append(_issue("RESERVED_CONFLICT", path,
+                                    f"{name} 侵入留白 {zone['id']}，交叠占留白框 {dx*dy/(width*height):.2%}。"))
+    return issues
 
 
 def _display_label(name: Any, anchors: dict) -> str:
@@ -432,7 +463,7 @@ def project_global_framing(scene: Any) -> Any:
 
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     value = _val(fields, "framing")
-    if "controls" not in layout or type(value) is not dict:
+    if not anchors or type(value) is not dict:
         return project_part_labels(value, scene)
     bindings = _bindings(anchors, controls)
     cast = _mapping(_mapping(_mapping(scene).get("production")).get("cast"))
@@ -442,6 +473,9 @@ def project_global_framing(scene: Any) -> Any:
             continue
         names: list = []
         for raw in value[side]:
+            if "controls" not in layout and not _text(raw).startswith("anchor:"):
+                names.append(raw)
+                continue
             candidates = _token_anchors(raw, anchors, bindings)
             if candidates:
                 labels = [_display_label(identity, anchors) for identity in sorted(candidates)]
@@ -458,8 +492,8 @@ def project_global_framing(scene: Any) -> Any:
     return project_part_labels(remaining, scene)
 
 
-def _protected(fields: dict, layout: dict, anchors: dict, controls: dict) -> tuple[set[str], set[str]]:
-    visible, excluded = _framing_anchors(fields, anchors, _bindings(anchors, controls))
+def _protected(fields: dict, layout: dict, anchors: dict, controls: dict, *, anchor_only: bool = False) -> tuple[set[str], set[str]]:
+    visible, excluded = _framing_anchors(fields, anchors, _bindings(anchors, controls), anchor_only=anchor_only)
     crop = _mapping(controls.get("crop"))
     explicit_keep = {name for name in _array(crop.get("keep")) if _id(name) and name in anchors}
     if type(crop.get("allow_crop")) is list:
@@ -471,9 +505,9 @@ def _protected(fields: dict, layout: dict, anchors: dict, controls: dict) -> tup
 def layout_for_global_prompt(scene: Any) -> dict:
     """Copy legacy shape for formatting; make extension-protected anchors visible there."""
     fields, layout, anchors, _, _, controls = _structure(scene)
-    if "controls" not in layout and not story_cue_anchor_ids(fields):
+    opt_in, excluded = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout)
+    if "controls" not in layout and not opt_in and not excluded:
         return layout
-    opt_in, excluded = _protected(fields, layout, anchors, controls)
     visual = deepcopy(layout)
     visual.pop("controls", None)
     visual["anchors"] = [item for item in _array(visual.get("anchors"))

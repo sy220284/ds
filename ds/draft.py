@@ -9,6 +9,7 @@ from typing import Any
 
 from .compiler import scene_schema, validate_scene
 from .onboarding import brief_help
+from .person_defaults import preset_fields
 
 __all__ = ["DraftError", "build_draft"]
 
@@ -162,12 +163,12 @@ def build_draft(
             pending[path] = {"status": "unknown", "value": None}
             scaffolded.add(path)
 
-    # Unknown appearance registers the selected (or default solo) role without
-    # choosing any identity data. The compiler derives its field requirements.
-    for name in declared:
-        scaffold(f"subjects.{name}.appearance")
     for path in prepare:
         scaffold(path)
+    prefixes = [f"subjects.{name}." for name in subject_ids] + (["character."] if aliases else [])
+    pending.update(preset_fields(pending, prefixes, scene))
+    for name in declared:
+        scaffold(f"subjects.{name}.appearance")
     if profile == "product":
         scaffold("product")
     for path in validate_scene(scene, strict=False)["coverage"]["required"]:

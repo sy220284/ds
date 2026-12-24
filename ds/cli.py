@@ -151,7 +151,7 @@ def _make_parser() -> argparse.ArgumentParser:
     from .cli_workflows import register_wardrobe_parser
     register_wardrobe_parser(sub, scene_input, _json_flag)
 
-    draft = sub("draft", "Build an editable SceneSpec from an explicit brief, without inventing details.")
+    draft = sub("draft", "创建画面规格，未指定的人物默认 20 岁女性、披肩散发。")
     draft.epilog = "从 ds start 查看完整路径；ds start --example brief 输出正确简报结构。"
     scene_input(draft, "brief")
     draft.add_argument("--scene-only", action="store_true", help="return only the editable SceneSpec")
@@ -1407,6 +1407,9 @@ def _emit_json(result: Any, stream) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    if sys.version_info[:2] != (3, 14):
+        print("ds 需要 Python 3.14.x，请使用 python3.14 -m ds。", file=sys.stderr)
+        return 2
     args = list(sys.argv[1:] if argv is None else argv)
     # Choose the error stream even if parsing fails before there is a namespace.
     plain_compile = bool(args and args[0] == "compile" and "--json" not in args)

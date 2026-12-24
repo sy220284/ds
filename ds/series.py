@@ -159,23 +159,24 @@ def _properties(value: _Value | None) -> dict:
     return value.values if value.mode == "structured" else {"description": value.values}
 
 
-def _arrangement(scene: dict) -> _Value | None:
-    raw = _active(scene["fields"], "composition")
+def _arrangement(raw: Any, skeleton: dict | None) -> _Value | None:
     selected = _select(raw, _ARRANGEMENT)
-    if isinstance(raw, dict) and "plan" in raw:
-        from .composition_plan import skeleton_evidence
-
-        skeleton = skeleton_evidence(scene)
-        if skeleton != {}:
-            return _Value("structured", {**_properties(selected), "skeleton": skeleton})
+    if skeleton != {}:
+        return _Value("structured", {**_properties(selected), "skeleton": skeleton})
     return selected
 
 
 def _frame(scene: dict) -> dict:
     fields = scene["fields"]
+    composition = _active(fields, "composition")
+    plan, skeleton = {}, {}
+    if isinstance(composition, dict) and "plan" in composition:
+        from .composition_plan import composition_evidence
+
+        plan, skeleton = composition_evidence(scene)
     observed = {
         "shot": _select(_active(fields, "framing"), _SHOT),
-        "arrangement": _arrangement(scene),
+        "arrangement": _arrangement(composition, skeleton),
         "angle": _select(_active(fields, "camera.angle"), _ANGLE),
     }
     subject_ids = {match[1] for path in fields if isinstance(path, str)
@@ -200,6 +201,14 @@ def _frame(scene: dict) -> dict:
             if detail is not None:
                 actions[actor] = detail
     state, anchors, topology = _geometry(_active(fields, "layout"))
+    if state == "authored":
+        controls = _active(fields, "layout").get("controls")
+        geometry = controls.get("geometry") if isinstance(controls, dict) else None
+        if isinstance(geometry, list):
+            topology["guides"] = [{k:v for k,v in row.items() if k != "id"}
+                                  for row in geometry if isinstance(row, dict)]
+        if isinstance(composition, dict) and "plan" in composition:
+            topology["plan"] = plan
     lens_mm = _canonical(_active(fields, "camera.lens_mm"))
     if type(lens_mm) not in (int, float) or lens_mm <= 0:
         lens_mm = None
@@ -364,12 +373,18 @@ def _compare_geometry(left: dict, right: dict) -> dict | None:
     attention = _compare_attention(lt["attention"],rt["attention"],a_to_b,b_to_a)
     relations = _compare_spatial_relations(lt["relations"],rt["relations"],a_to_b,b_to_a)
     topology_results = [item["result"] for item in (attention,relations) if item is not None]
+    changes = [key for key in ("guides", "plan") if lt.get(key) != rt.get(key)]
+    if "plan" not in changes and any("plan" in t and t["plan"] is None for t in (lt, rt)):
+        changes.append("plan")
+    if changes:
+        topology_results.append("near")
     results = [item["result"] for item in evidence] + topology_results
     result = "different" if "different" in results else "near" if "near" in results else "same"
     unmatched_a, unmatched_b = sorted(a.keys()-a_to_b.keys()), sorted(b.keys()-b_to_a.keys())
     return {"method":"normalized_geometry","result":result,"anchors":evidence,
             "complete":not unmatched_a and not unmatched_b,"unmatched_left":unmatched_a,"unmatched_right":unmatched_b,
             "topology_complete":"incomplete" not in topology_results,
+            **({"changed_controls":changes} if changes else {}),
             **({"attention":attention} if attention is not None else {}),
             **({"relations":relations} if relations is not None else {})}
 

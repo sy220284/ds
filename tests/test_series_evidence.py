@@ -128,3 +128,27 @@ class SeriesEvidenceTests(unittest.TestCase):
             pair = audit_series([left, other])["pairs"][0]
             self.assertNotEqual(pair["kind"], "exact")
             self.assertEqual(pair["assessment"]["kind"], "unconfirmed")
+
+    def test_authored_layout_ignores_equivalent_plan_tracking_ids_and_defaults(self):
+        from ds.composition_plan import plan_composition
+        base = portrait()
+        layers = [
+            {"id": "axis", "role": "skeleton", "method": "atl-04-cf9e3946d821"},
+            {"id": "air", "role": "weight", "method": "atl-04-61232d8de576"},
+        ]
+        initial = plan_composition(base, {"layers": layers}, apply=True)
+        renamed = deepcopy(initial)
+        for layer in renamed["fields"]["composition"]["value"]["plan"]["layers"]:
+            layer["id"] += "-renamed"
+            layer["params"] = {}
+        pair = audit_series([initial, renamed])["pairs"][0]
+        self.assertEqual(pair["kind"], "exact", pair)
+        self.assertNotIn("layout", pair["changed_dimensions"])
+
+        changed = deepcopy(initial)
+        layer = changed["fields"]["composition"]["value"]["plan"]["layers"][1]
+        layer["params"]["empty_share_pct"] = 60
+        pair = audit_series([initial, changed])["pairs"][0]
+        self.assertEqual(pair["kind"], "near", pair)
+        self.assertIn("layout", pair["changed_dimensions"])
+        self.assertNotEqual(pair["assessment"]["kind"], "confirmed_distinct")

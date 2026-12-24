@@ -42,7 +42,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     from .intent_planner import _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text
     represented = {
         path: entry["value"] for path, entry in fields.items()
-        if entry.get("source") == "intent:literal" and model.get(path)
+        if entry.get("source") in ("intent:literal", "intent:literal + default:person") and model.get(path)
         and model[path] in rendered and entry.get("value") is not None
     }
     if not represented:

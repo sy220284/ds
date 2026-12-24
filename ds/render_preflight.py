@@ -208,6 +208,9 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     if not checked["ok"]:
         return {}, [row for row in checked["issues"] if row["severity"] == "error"]
 
+    from .global_layout_controls import frame_fit_issues
+    if fit := frame_fit_issues(scene):
+        return {}, fit
     authored = {}
     if "geometry" in policy:
         authored["geometry"] = global_layout_report(scene).get("geometry_guides", [])

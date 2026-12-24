@@ -221,6 +221,8 @@ def revise_scene(
     for path, value in changes.items():
         if path != "goal":
             _assign(result["fields"][path], value, changed=modified[path])
+    from .person_defaults import discard_default_hair
+    discard_default_hair(result["fields"], result)
     revise_goal_context(dict(scene), result, dict(changes))
     return result
 

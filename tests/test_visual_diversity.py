@@ -90,7 +90,7 @@ class VisualDiversityTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(json.dumps(original, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
                          ORIGINAL_DIRECTIONS)
 
-    def test_directions_are_explicit_and_seed_no_identity_or_shot(self):
+    def test_directions_preserve_person_defaults_and_seed_no_shot(self):
         brief = {"profile": "portrait", "goal": "呈现一个明确的行动", "subjects": ["a"]}
         unchanged = deepcopy(brief)
         self.assertEqual(apply_direction(brief), unchanged)
@@ -102,7 +102,7 @@ class VisualDiversityTests(unittest.TestCase):
                 self.assertEqual(code, 0, result)
                 actual = result["scene"]
                 active = {p for p, v in actual["fields"].items() if v["status"] == "specified"}
-                self.assertEqual(active, {"style", "aesthetics", "light", "palette"} |
+                self.assertEqual(active, {"style", "aesthetics", "light", "palette", "subjects.a.appearance", "subjects.a.hair"} |
                                  ({"material", "texture"} if identity in {"graphic-high-chroma", "eastern-ink-space"} else set()))
                 self.assertEqual(choices[identity]["fixed_paths"], ["style", "aesthetics", "palette"])
                 self.assertNotIn("light", actual["coherence"]["fixed"])

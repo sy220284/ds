@@ -39,7 +39,7 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(draft["refs"], brief["refs"])
         self.assertEqual(draft["fields"]["subjects.a.appearance"], brief["fields"]["subjects.a.appearance"])
         self.assertEqual(draft["fields"]["subjects.a.gaze"], UNKNOWN)
-        self.assertEqual(draft["fields"]["subjects.b.appearance"], UNKNOWN)
+        self.assertEqual(draft["fields"]["subjects.b.appearance"]["value"], "20岁女性")
         self.assertEqual(draft["fields"]["interaction"], UNKNOWN)
         self.assertEqual(draft["fields"]["subjects.a.action"], UNKNOWN)
         self.assertNotIn("subjects.a.smile", draft["fields"])
@@ -47,7 +47,7 @@ class DraftTests(unittest.TestCase):
         self.assertNotIn("layout", draft["fields"])
         tasks = {item["path"]: item for item in plan["next"]}
         self.assertEqual(tasks["subjects.a.gaze"]["action"], "fill_or_mark_not_applicable")
-        self.assertEqual(tasks["subjects.b.appearance"]["action"], "fill")
+        self.assertNotIn("subjects.b.appearance", tasks)
         self.assertFalse(tasks["subjects.a.action"]["required"])
         self.assertEqual(tasks["subjects.a.action"]["action"], "fill_optional")
         priorities = [item["required"] for item in plan["next"]]

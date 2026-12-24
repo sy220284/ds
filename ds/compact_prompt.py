@@ -302,7 +302,9 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
     emit("视觉焦点", goal)
-    rows.extend(priority)
+    from .composition_plan import has_reading_order
+    if not has_reading_order(scene):
+        rows.extend(priority)
     scene_display = _plain_display("scene", fields, model)
     if compact and scene_display and type(fields.get("product", {}).get("value")) is str:
         product = model.get("product")

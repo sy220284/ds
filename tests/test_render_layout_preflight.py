@@ -246,8 +246,9 @@ class LayoutCapabilityCliTests(unittest.TestCase):
                                     '--layout-control', 'regions=' + policy, data=data)
                 self.assertEqual(proc.returncode, 2)
                 out = json.loads(proc.stdout)
-                self.assertNotIn('prompt', out)
-                self.assertIsNone(out['preflight']['layout_preflight']['handoff'])
+                self.assertIsNone(out.get('prompt'))
+                self.assertIn('LAYOUT_CONTROL_VISIBILITY_CONFLICT', {i['code'] for i in out['issues']})
+                self.assertNotIn('render_preflight', out)
 
     def test_malformed_or_duplicate_flags_fail_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -733,6 +733,8 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
             source = _PHYS_SOURCE + json.dumps(origins, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         result["fields"][path] = {"value": deepcopy(value), "source": source,
                                   "status": "variable" if _obj(fields.get(path)).get("status") == "variable" else "specified"}
+    from .person_defaults import discard_default_hair
+    discard_default_hair(result["fields"], result)
     for entry, env, at in gates:
         _requires(entry, env, result, subjects, at, final_visibility=True)
     _checked_scene(result, "asset_invalid_output")

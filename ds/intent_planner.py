@@ -25,12 +25,14 @@ MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
-_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女性|女子|女生|女孩|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
+_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
+_AGE_PHRASE = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)岁'
+_HAIR_PHRASE = r'披肩散发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
+_IDENTITY = re.compile(r'(?:一(?:位|个))?(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?' + _PERSON)
 _EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
-# 自带补全词表：_PERSON 缺「男生」，多主体提示不能漏掉最常见的搭配。
-_MULTI_PERSON = re.compile(r'(?:' + _PERSON + r'|男生)[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}(?:' + _PERSON + r'|男生)')
+_MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -144,7 +146,7 @@ def _count(clauses: list[str]) -> int | None:
             counts.add(2)
         elif re.search(r'三(?:个|位)(?:成年)?(?:女性|女生|女子|男子|男性|人)',clause):
             counts.add(3)
-        elif re.search(_PERSON,clause):
+        elif re.search(_PERSON,clause) or re.search(r'单人(?:肖像|人像|照)|人像摄影', clause):
             counts.add(1)
     # Explicit plural wins over generic "人物" in another clause, but not an
     # explicit no-person requirement. Ambiguous mixtures need clarification.
@@ -270,13 +272,17 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if re.search(color,clause) and re.search(r'和|与|搭配|为主|为辅',clause):
             put('palette',clause,clause,append=True); known=True
         if len(owners)==1:
-            if m := re.search(r'(?:一(?:位|个))?(?:\d{1,3}岁的?)?(?:银发|白发|黑发|金发)?'+_PERSON,clause):
+            if m := _IDENTITY.search(clause):
                 cover(m[0])
                 if m[0] != '人物':
-                    identity=re.sub(r'银发|白发|黑发|金发','',m[0])
+                    identity=re.sub(_HAIR_PHRASE,'',m[0])
                     if identity not in identity_fragments: identity_fragments.append(identity)
                     known=True
-            if m:=re.search(r'银发|白发|黑色长发|黑发|金色长发|金发',clause):
+            if (age := re.search(_AGE_PHRASE, clause)) and (not m or age[0] not in m[0]):
+                identity_fragments.append(age[0])
+                cover(age[0])
+                known = True
+            if m:=re.search(_HAIR_PHRASE,clause):
                 if 'hair' not in labelled: person('hair',m[0],m[0])
                 known=True
             if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+)',clause):
@@ -332,14 +338,19 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         identity='；'.join(identity_fragments)
         combined=identity+'；'+str(existing or '')
         ages=set(re.findall(r'(\d{1,3})岁',combined))
-        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人',combined) and re.search(r'男生|男孩|男子|男性|男人',combined))
+        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人|女士',combined) and re.search(r'男生|男孩|男子|男性|男人|男士',combined))
         if len(ages)>1 or gender_conflict:
             conflicts.append({'code':'request_conflict','path':path,
                               'message':'同一主体的年龄或性别描述不一致，请明确身份或多人归属。','values':[identity,existing]})
         elif existing:
             if not all(x in existing for x in identity_fragments):
                 fields[path]['value']=identity+'；'+existing
-        else: person('appearance',identity,identity)
+        else:
+            from .person_defaults import complete_identity
+            person('appearance', identity, identity)
+            completed = complete_identity(identity)
+            if completed != identity:
+                fields[path].update(value=completed, source='intent:literal + default:person')
     if negative:
         put('negative','；'.join(dict.fromkeys(negative)),'；'.join(negative))
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
@@ -351,7 +362,7 @@ def _protected(scene: dict, path: str) -> str | None:
     if old.get('locked') or appearance_lock_owner(scene,path): return 'locked_field'
     if path in scene.get('coherence',{}).get('fixed',{}): return 'fixed_field'
     if old.get('status')=='not_applicable': return 'not_applicable'
-    if old.get('status') in _ACTIVE: return 'authored_field'
+    if old.get('status') in _ACTIVE and old.get('source') != 'default:person': return 'authored_field'
     # A broad field and a structured subfield must not evade each other's owner.
     for other,row in fields.items():
         if (other.startswith(path+'.') or path.startswith(other+'.')) and (
@@ -424,6 +435,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
     if ids is None and isinstance(request.get('fields'),dict):
         declared = _owners({'fields':request['fields']})
         if declared: ids = declared
+    if base is None and ids is None and inferred is None and request.get('profile') == 'portrait':
+        ids = ['a']
     original_owners=_owners(base) if base is not None else None
     if original_owners is not None:
         owners=original_owners
