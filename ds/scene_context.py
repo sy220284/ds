@@ -23,7 +23,8 @@ def nonphotographic_medium(fields: dict) -> bool:
                 return False
             if medium == 'illustration':
                 return True
-    value = fields.get('style', {}).get('value')
+    entry = fields.get('style', {})
+    value = entry.get('value') if entry.get('status') in _ACTIVE else None
     return isinstance(value, str) and bool(_NONPHOTO.search(value)) and not bool(_PHOTO.search(value))
 
 

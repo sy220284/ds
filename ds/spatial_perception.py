@@ -35,7 +35,64 @@ def validate_parameters(identity, values):
             reject('opening','共同通道与逐层横向错位超出画宽；缩小错位或减少层数。')
 
 
-def projection_value(result, current, *, append=False):
+def projection_view_signature(identity, params):
+    """Specific, comparable viewpoint/axis facts from validated method params."""
+    if identity == PREFIX+'parallel-projection' and 'view' in params:
+        return ('parallel', params['view'])
+    if identity == PREFIX+'isometric-projection' and 'rotation_deg' in params:
+        return ('isometric', params['rotation_deg'] % 360)
+    if identity == PREFIX+'oblique-projection' and all(k in params for k in ('front','recede_angle','depth_scale')):
+        return ('oblique', params['front'], params['recede_angle'], params['depth_scale'])
+    return None
+
+
+def projection_views_conflict(a_method, a_params, b_method, b_params):
+    """Compare geometric facts only; callers establish same carrier/scope."""
+    a = projection_view_signature(a_method, a_params)
+    b = projection_view_signature(b_method, b_params)
+    return a is not None and b is not None and a != b
+
+
+def resolved_projection_views(projection):
+    """Resolve explicit persisted views through the catalog's real validation.
+
+    The global model alone is a valid legacy record. No viewpoint facts are
+    inferred from legacy prose or source IDs. Return rendered method records.
+    """
+    from .methods import MethodError, render_method
+    if not isinstance(projection, dict) or 'views' not in projection:
+        return []
+    rows = projection['views']
+    path = 'focus.controls.projection.views'
+    if type(rows) is not list or not 1 <= len(rows) <= 32:
+        raise MethodError('SPATIAL_PROJECTION_VIEW_STRUCTURE','需要 1–32 条投影视点记录。',path)
+    rendered = []
+    for index,row in enumerate(rows):
+        if (type(row) is not dict or set(row) != {'method','parameters'} or
+                not isinstance(row['method'],str) or row['method'] not in PROJECTIONS or
+                type(row['parameters']) is not dict):
+            raise MethodError('SPATIAL_PROJECTION_VIEW_STRUCTURE','使用所选投影 method 与 parameters 对象。',f'{path}.{index}')
+        method = row['method']
+        if PROJECTIONS[method] != projection.get('model'):
+            raise MethodError('SPATIAL_PROJECTION_CONFLICT','投影视点与已声明全幅投影模型不一致。',f'{path}.{index}',method)
+        try:
+            result = render_method(method,row['parameters'])
+        except MethodError as exc:
+            raise MethodError('SPATIAL_PROJECTION_VIEW_PARAMETER',str(exc),f'{path}.{index}.parameters',method) from exc
+        params = result['parameters']
+        for previous in rendered:
+            previous_params = previous['parameters']
+            # Exact author-supplied carrier labels only. Do not infer aliases
+            # or interpret a scene description as a geometric assertion.
+            if (params['carrier'].strip() == previous_params['carrier'].strip() and
+                    projection_views_conflict(previous['id'],previous_params,method,params)):
+                raise MethodError('SPATIAL_PROJECTION_VIEW_CONFLICT','同一承载物不能同时采用不同的确定投影视点。',f'{path}.{index}',method)
+        if not any(result['id'] == old['id'] and params == old['parameters'] for old in rendered):
+            rendered.append(result)
+    return rendered
+
+
+def projection_value(result, current, *, append=False, source=None):
     """Merge an explicitly selected projection into focus without losing its owner.
 
     A pre-existing projection mismatch is an error, not permission to replace it.
@@ -53,11 +110,30 @@ def projection_value(result, current, *, append=False):
         raise MethodError('SPATIAL_PROJECTION_CONFLICT',
             'focus.controls.projection.model 与选用手法冲突；先明确修改投影模型，再应用手法。',
             'focus.controls.projection.model',identity)
-    controls['projection']={'model':model}
     previous=value.get('description') if type(current) is dict else current
-    # Focus text is about focus, and remains meaningful under a new projection.
-    # Preserve it even without --append instead of deleting an authored target.
-    value['description']=(previous+'；' if isinstance(previous,str) and previous else '')+result['instruction']
+    # Pre-views records mixed generated instructions and original focus prose.
+    # Keep them readable, but cannot safely identify/remove a former generated
+    # clause on reapplication. Require an explicit migration instead of guessing.
+    legacy_selected = isinstance(source,str) and any(
+        token.startswith('method:') and token.removeprefix('method:') in PROJECTIONS
+        for token in source.split(' + '))
+    if (not isinstance(existing,dict) or 'views' not in existing) and legacy_selected and isinstance(previous,str) and previous.strip():
+        raise MethodError('SPATIAL_PROJECTION_REVIEW_REQUIRED',
+                          '旧投影配方与焦点文字共存；请先明确移除旧投影指令并保留原焦点，再应用新视点。',
+                          'focus.description',identity)
+    projection = {**(existing or {}), 'model':model}
+    prior = resolved_projection_views(projection)
+    views = [{'method':row['id'],'parameters':row['parameters']} for row in prior] if append else []
+    next_view = {'method':identity,'parameters':deepcopy(result['parameters'])}
+    if next_view not in views:
+        views.append(next_view)
+    projection['views'] = views
+    resolved_projection_views(projection)
+    controls['projection'] = projection
+    # Keep authored focus prose separate; projection instructions now have a
+    # single typed owner and are rendered from it during compilation.
+    if isinstance(current,str) and current:
+        value['description']=current
     return value
 
 
@@ -94,6 +170,16 @@ def _value(fields,key):
     return f.get('value') if type(f) is dict and f.get('status') in _ACTIVE else None
 
 
+
+def declared_projection_model(fields):
+    """Use an active structured value, never a source string, as the model."""
+    focus=_value(fields,'focus')
+    controls=focus.get('controls',{}) if type(focus) is dict else {}
+    p=controls.get('projection',{}) if type(controls) is dict else {}
+    model=p.get('model') if type(p) is dict else None
+    return model if isinstance(model,str) else None
+
+
 def validate_selected_methods(fields):
     """Detect hard declared incompatibilities after apply/revise/compose/compile."""
     if type(fields) is not dict:
@@ -106,23 +192,13 @@ def validate_selected_methods(fields):
         if isinstance(source,str):
             for hit in _SOURCE.finditer(source):
                 selected[hit[1]]=path
-    if not selected:
-        return []
     issues=[]
     def issue(code,path,msg):
         issues.append({'severity':'error','code':code,'path':'fields.'+path,'message':msg})
-    projection_keys=set(selected)&PROJECTIONS.keys()
-    focus=_value(fields,'focus')
-    controls=focus.get('controls',{}) if type(focus) is dict else {}
-    p=controls.get('projection',{}) if type(controls) is dict else {}
-    model=p.get('model') if type(p) is dict else None
-    for key in sorted(projection_keys):
-        if model!=PROJECTIONS[key]:
-            issue('SPATIAL_PROJECTION_CONFLICT','focus',
-                  '所选平行/斜投影手法与 focus.controls.projection.model 不一致；请明确保留哪种投影。')
+    model=declared_projection_model(fields)
     # Whole-frame photography is a deliberately explicit structured claim.
     # Local photography, quoted text, or ambiguous natural-language style is not inferred.
-    if projection_keys:
+    if model in ("orthographic", "oblique"):
         for path in ('style','aesthetics','post'):
             value=_value(fields,path)
             if (type(value) is dict and value.get('scope')=='whole_frame'

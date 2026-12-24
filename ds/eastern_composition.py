@@ -10,26 +10,43 @@ _MARKERS = {
     'east-scattered-viewpoints': '散点透视：单画面多视点组织',
     'east-wandering-view': '观察方式为多视点连续空间',
 }
-_SINGLE_PROJECTIONS = {'rectilinear', 'anamorphic', 'fisheye', 'orthographic'}
+SINGLE_PROJECTIONS = frozenset({'rectilinear', 'anamorphic', 'fisheye', 'orthographic', 'oblique'})
 
 
-def validate_eastern_composition(fields: dict, clauses) -> list[dict]:
+def is_multiview_method(identity, params) -> bool:
+    """Resolve a selected method's actual view semantics, not its style label."""
+    return identity == 'east-scattered-viewpoints' or (
+        identity == 'east-wandering-view' and params.get('projection_mode') == '多视点连续空间')
+
+
+def legacy_multiview_methods(fields: dict, clauses=None) -> set[str]:
+    """Only an authored method clause with matching provenance is evidence."""
     composition = fields.get('composition')
-    focus = fields.get('focus')
-    if not all(type(e) is dict and type(e.get('status')) is str and e.get('status') in _ACTIVE for e in (composition, focus)):
-        return []
+    if not (type(composition) is dict and type(composition.get('status')) is str and composition.get('status') in _ACTIVE):
+        return set()
     value = composition.get('value')
     # Existing composition can carry a description, so this also preserves
     # structured specifications without scanning unrelated nested data.
     description = value.get('description') if type(value) is dict else value
     source = composition.get('source')
     if type(description) is not str or type(source) is not str:
-        return []
+        return set()
     sources = source.split(' + ')
-    authored = list(clauses('composition'))
-    if not any('method:'+identity in sources and any(line.startswith(marker) for line in authored)
-               and (identity != 'east-wandering-view' or any(line.startswith('游观式构图：') for line in authored))
-               for identity, marker in _MARKERS.items()):
+    if clauses is None:
+        from .coherence import _clauses
+        authored = list(_clauses(description))
+    else:
+        authored = list(clauses('composition'))
+    return {identity for identity, marker in _MARKERS.items()
+            if 'method:'+identity in sources and any(line.startswith(marker) for line in authored)
+            and (identity != 'east-wandering-view' or any(line.startswith('游观式构图：') for line in authored))}
+
+
+def validate_eastern_composition(fields: dict, clauses) -> list[dict]:
+    focus = fields.get('focus')
+    if not (type(focus) is dict and type(focus.get('status')) is str and focus.get('status') in _ACTIVE):
+        return []
+    if not legacy_multiview_methods(fields, clauses):
         return []
     optical = focus.get('value')
     if type(optical) is not dict:
@@ -37,7 +54,7 @@ def validate_eastern_composition(fields: dict, clauses) -> list[dict]:
     controls = optical.get('controls')
     projection = controls.get('projection') if type(controls) is dict else None
     model = projection.get('model') if type(projection) is dict else None
-    if type(model) is not str or model not in _SINGLE_PROJECTIONS:
+    if type(model) is not str or model not in SINGLE_PROJECTIONS:
         return []
     return [{
         'severity': 'error', 'code': 'EASTERN_PROJECTION_CONFLICT', 'path': 'composition',

@@ -694,7 +694,12 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
             "ds-spatial-parallel-projection", "ds-spatial-oblique-projection", "ds-spatial-isometric-projection"
         }:
             from .spatial_perception import projection_value
-            value = projection_value(result, current, append=append)
+            value = projection_value(result, current, append=append, source=existing.get("source"))
+        elif path == primary and path in {"focus", "motion"}:
+            from .method_optics import merge_method_controls
+            value = merge_method_controls(result, current, append=append)
+            if append and existing.get("source"):
+                source = existing["source"] + " + " + source
         elif path.startswith("subjects.") and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(

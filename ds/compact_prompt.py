@@ -21,7 +21,7 @@ from .prompt_goal import _literal_goal_projection
 from .identity_contract import describe_identity
 from .lighting import format_light_settings
 from .production import describe_production
-from .spatial import format_spatial_relations
+from .spatial import format_spatial_relations, spatial_anchor_ids
 
 __all__ = ["compact_prompt", "layered_prompt"]
 
@@ -46,6 +46,7 @@ def _layout_prose(layout: dict, source: dict | None = None) -> tuple[list[str], 
     """Separate visual instructions from exact anchor arithmetic and margins."""
     root = "fields.layout.value"
     anchors = layout["anchors"]
+    linked = spatial_anchor_ids(layout)
     name_counts = Counter(item["label"] for item in anchors)
     names = {
         item["id"]: f"{item['label']}（{item['id']}）"
@@ -67,7 +68,9 @@ def _layout_prose(layout: dict, source: dict | None = None) -> tuple[list[str], 
             flags.append(layer)
         if "subject" in item:
             flags.append(f"主体 {item['subject']}")
-        flags.append(f"{item['role']}，" + ("保留完整" if item.get("keep", True) else "可裁切"))
+        keep = ("保留完整" if item.get("keep", True) else
+                "关系锚点，取景保留" if item["id"] in linked else "可裁切")
+        flags.append(f"{item['role']}，{keep}")
         details.append(f"{label}（{'，'.join(flags)}）")
     if safe := layout.get("safe"):
         trace.append(_omitted(f"{root}.safe", safe))

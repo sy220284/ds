@@ -29,7 +29,9 @@ python -m ds validate deep-scene.json --strict --json
 python -m ds compile deep-scene.json --json
 ```
 
-`method apply` 输出是新的 SceneSpec；不改原文件。普通方法遵守现有方法命令的替换规则，`--append` 才保留原有纯文本。锁定和 `not_applicable` 一直受保护。正交/斜投影会在 `focus.value.controls.projection` 写入所选模型，保留已有主焦点、焦平面和描述；如果这里已指定另一种模型，会报冲突，要求先明确修改。
+`method apply` 输出是新的 SceneSpec；不改原文件。普通方法遵守现有方法命令的替换规则，`--append` 才保留原有纯文本。锁定和 `not_applicable` 一直受保护。正交/斜投影会在 `focus.value.controls.projection` 写入所选模型及可选的 `views` 数组（每项为 `{method,parameters}`，使用对应方法 schema 的完整解析参数），保留已有主焦点、焦平面和描述。编译时从 `views` 渲染所选投影指令，不再把生成指令追加到焦点描述中。直接重新选择同一模型时，不带 `--append` 替换原投影选项；`--append` 可为不同承载物保留不同视点，但不能要求同一承载物同时使用不同正交视点、等距轴测旋转或斜投影退深/保形参数。如果已指定另一种投影模型，会报冲突，要求先明确修改。
+
+原有只含 `model` 的规格继续可用；旧方法生成的投影文字与原焦点描述可能共存，无法无损拆分。已有旧投影方法来源和描述、却没有 `views` 时，重新应用投影方法会要求先复核并去除旧投影指令，保留原焦点，不猜测文字参数。不同区域的分层计划仍可使用独立局部视点；对有明确同一承载物和重叠作用域的分层/直接方法选项，共用确定视点冲突判断。
 
 ## 空间与投影
 

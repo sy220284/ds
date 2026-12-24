@@ -151,8 +151,21 @@ def _capture_issues(p: dict) -> list[dict]:
     return issues
 
 
-def _describe_capture(scene: dict) -> list[str]:
-    c = _map(_production(scene).get("capture"))
+def capture_conflicts(left: dict, right: dict) -> list[str]:
+    """Compare shared declared references; no speed-to-sharpness inference."""
+    different = []
+    if "shutter_seconds" in left and "shutter_seconds" in right:
+        a, b = left["shutter_seconds"], right["shutter_seconds"]
+        if (type(a) in (int, float) and type(b) in (int, float)
+                and 0 < a <= 3600 and 0 < b <= 3600
+                and not math.isclose(a, b, rel_tol=1e-9, abs_tol=0)):
+            different.append("shutter_seconds")
+    if "motion_intent" in left and "motion_intent" in right and left["motion_intent"] != right["motion_intent"]:
+        different.append("motion_intent")
+    return different
+
+
+def describe_capture_values(c: dict) -> list[str]:
     result = []
     value = c.get("shutter_seconds")
     if value:
@@ -164,6 +177,10 @@ def _describe_capture(scene: dict) -> list[str]:
     if c.get("motion_intent"):
         result.append(_MOTION[c["motion_intent"]])
     return result
+
+
+def _describe_capture(scene: dict) -> list[str]:
+    return describe_capture_values(_map(_production(scene).get("capture")))
 
 
 def validate_production(scene: dict) -> list[dict]:
@@ -185,6 +202,12 @@ def validate_production(scene: dict) -> list[dict]:
                     validate_delivery_manifest, validate_timeline, validate_reference_edits):
         errors.extend(checker(scene))
     errors.extend(_capture_issues(p))
+    motion = _map(scene.get("fields", {}).get("motion"))
+    if motion.get("status") in ("specified", "inherited", "variable"):
+        control = _map(_map(_map(motion.get("value")).get("controls")).get("capture"))
+        for key in capture_conflicts(control, _map(p.get("capture"))):
+            errors.append(_issue("CAPTURE_METHOD_CONFLICT", f"production.capture.{key}",
+                                 "成像参考与 motion.controls.capture 冲突；请统一两处声明。"))
     if not errors:
         errors.extend(_cross_contracts(p, scene=scene))
     return errors
