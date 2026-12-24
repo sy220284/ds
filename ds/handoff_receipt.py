@@ -1,6 +1,7 @@
 """Opt-in compact renderer receipt; keep the source SceneSpec as the authority."""
 from __future__ import annotations
 
+from collections.abc import Mapping
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -8,13 +9,14 @@ from typing import Any
 
 from .delivery_contract import DeliveryError, expected_manifest
 from .frame_visibility import project_frame
+from .scene_types import HandoffReceipt, SceneSpec
 
 
-def _obj(value: Any) -> dict:
+def _obj(value: object) -> dict[str, Any]:
     return value if type(value) is dict else {}
 
 
-def _source_sha256(source: dict) -> str:
+def _source_sha256(source: object) -> str:
     # Hash input before normalization/default application, independent of object
     # ordering/JSON whitespace. Arrays and all authored values remain ordered.
     payload = json.dumps(source, ensure_ascii=False, sort_keys=True,
@@ -22,9 +24,9 @@ def _source_sha256(source: dict) -> str:
     return sha256(payload).hexdigest()
 
 
-def handoff_receipt(compiled: dict, source: dict, *, prompt_style: str,
+def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
                     delivery: bool, require_coordination: bool,
-                    layout_policy: dict | None = None, error: dict | None = None) -> dict:
+                    layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None) -> HandoffReceipt:
     """Project a compiled result without re-rendering, relaxing or adding constraints.
 
     The receipt is an admission report, not a replacement for the editable
@@ -44,12 +46,12 @@ def handoff_receipt(compiled: dict, source: dict, *, prompt_style: str,
     except DeliveryError:
         # Invalid delivery is already covered in the compiler diagnostics.
         planned = None
-    author_constraints = {
+    author_constraints: dict[str, object] = {
         'locked_fields': {path: row for path, row in fields.items() if row.get('locked')},
         'coherence': normalized.get('coherence', {}),
         **{path: fields[path] for path in ('negative', 'continuity', 'framing') if path in fields},
     }
-    result = {
+    result: HandoffReceipt = {
         'handoff_version': 1,
         'ok': admitted,
         'status': 'admitted' if admitted else 'blocked',
@@ -75,9 +77,12 @@ def handoff_receipt(compiled: dict, source: dict, *, prompt_style: str,
         # Lines duplicate the exact prompt, not additional requirements.
         result['prompt_projection'] = {key: value for key, value in compiled['prompt_projection'].items()
                                        if key != 'lines'}
-    for key in ('goal_projection', 'frame_projection', 'render_preflight'):
-        if key in compiled:
-            result[key] = compiled[key]
+    if 'goal_projection' in compiled:
+        result['goal_projection'] = compiled['goal_projection']
+    if 'frame_projection' in compiled:
+        result['frame_projection'] = compiled['frame_projection']
+    if 'render_preflight' in compiled:
+        result['render_preflight'] = compiled['render_preflight']
     if error is not None:
         # Preserve preflight in the same top-level location on either success
         # or failure. Keep the original error code/message and other details.

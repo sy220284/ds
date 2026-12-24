@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
@@ -348,7 +349,7 @@ def _compact_control_trace(layout: dict, source: dict) -> list[dict]:
     return rows
 
 
-def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
+def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], list[dict]]:
     from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
     from .global_look_controls import split_look_controls
 
@@ -589,7 +590,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
     return rows, omissions if compact else goal_omissions
 
 
-def layered_prompt(compiled: dict, *, compact: bool = False) -> dict:
+def layered_prompt(compiled: Mapping[str, Any], *, compact: bool = False) -> dict[str, Any]:
     """Produce one semantic category per row without editing the full machine trace."""
     if not compiled.get("ok") or not isinstance(compiled.get("prompt"), str):
         return dict(compiled)
@@ -609,6 +610,6 @@ def layered_prompt(compiled: dict, *, compact: bool = False) -> dict:
     }
 
 
-def compact_prompt(compiled: dict) -> dict:
+def compact_prompt(compiled: Mapping[str, Any]) -> dict[str, Any]:
     """Compact visible language with exact controls retained as machine trace."""
     return layered_prompt(compiled, compact=True)

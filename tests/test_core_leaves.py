@@ -47,16 +47,19 @@ class CoreLeafTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(ast.literal_eval(result.stdout),
-                         ["ds", "ds.json_values", "ds.literal_text", "ds.scene_contract"])
+                         ["ds", "ds.json_values", "ds.literal_text", "ds.scene_contract", "ds.scene_types"])
 
     def test_no_upward_leaf_imports_including_delayed_ones(self):
-        for leaf in LEAF_SYMBOLS:
+        permitted = {"scene_contract": {"scene_types"}, "scene_types": {"json_values"}}
+        for leaf in (*LEAF_SYMBOLS, "scene_types"):
             path = ROOT / "ds" / f"{leaf}.py"
             with self.subTest(leaf=leaf):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
                     if isinstance(node, ast.ImportFrom):
-                        self.assertFalse(node.level or (node.module or "").split(".")[0] == "ds", ast.dump(node))
+                        if node.level or (node.module or "").split(".")[0] == "ds":
+                            self.assertEqual(node.level, 1, ast.dump(node))
+                            self.assertIn(node.module, permitted.get(leaf, set()), ast.dump(node))
                     elif isinstance(node, ast.Import):
                         self.assertFalse(any(alias.name.split(".")[0] == "ds" for alias in node.names), ast.dump(node))
 

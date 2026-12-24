@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any
+
+from .scene_types import PromptBlock, Section
 
 from .facial_controls import face_prompt_parts
 from .wardrobe_controls import format_garment_palette
@@ -102,7 +105,7 @@ def _format_global_visual_modes(path: str, value: Any) -> str:
     return _join_clauses([label for _, label in translated] + ([_format_value(kept)] if kept else []))
 
 
-def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
+def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
     from .action_stages import field_stage_text, frame_stage_text, has_field_stage
     from .global_layout_controls import layout_for_global_prompt, project_global_framing
@@ -110,7 +113,7 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
     from .global_scene_controls import format_global_scene, split_scene_controls
 
     fields = scene["fields"]
-    result: list[dict[str, str]] = []
+    result: list[Section] = []
     model_text: dict[str, str | None] = {}
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
     gaze_handler = None
@@ -262,12 +265,12 @@ def _layout_preview(layout: dict, *, needs_position: bool) -> str:
 
 
 def _prompt_blocks(
-    sections: list[dict[str, str]],
+    sections: list[Section],
     model_text: dict[str, str | None],
     fields: dict,
     *, scene_spec: dict | None = None,
-) -> list[dict[str, Any]]:
-    blocks: list[dict[str, Any]] = []
+) -> list[PromptBlock]:
+    blocks: list[PromptBlock] = []
     by_path = {section["path"]: section for section in sections}
 
     def block(block_id: str, paths: list[str], parts: list[str], separator: str = "；") -> None:
@@ -321,7 +324,11 @@ def _prompt_blocks(
         alias = _ALIAS_RE.fullmatch(path)
         if not (match or alias):
             continue
-        identity, attr = (match[1], match[2]) if match else ("主体", alias[1])
+        if match is not None:
+            identity, attr = match[1], match[2]
+        else:
+            assert alias is not None
+            identity, attr = "主体", alias[1]
         seen_subject_paths.append(path)
         text = model_text[path]
         if text is not None:
@@ -337,6 +344,7 @@ def _prompt_blocks(
     if "layout" in by_path:
         paths.append("layout")
         detail = model_text["layout"]
+        assert detail is not None  # An active layout trace always has its exact text.
         parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
     light_value = fields.get("light", {}).get("value")
     if "light" in by_path and type(light_value) is dict and "lights" in light_value:
@@ -351,7 +359,7 @@ def _prompt_blocks(
     paths, parts = labeled(_CONSTRAINT_PATHS)
     continuity = fields.get("continuity")
     represented_locks = set()
-    if _active(continuity) and type(continuity["value"]) is dict:
+    if continuity is not None and _active(continuity) and type(continuity["value"]) is dict:
         represented_locks.update(continuity["value"].get("locked_fields", []))
     fixed = [
         _field_label(path) for path in by_path
@@ -372,7 +380,7 @@ _PRODUCTION_BLOCKS = {
 }
 
 
-def _assembled_prompt(blocks: list[dict], production_text: dict[str, list[str]]) -> str | None:
+def _assembled_prompt(blocks: list[PromptBlock], production_text: dict[str, list[str]]) -> str | None:
     if not blocks:
         return None
     ordered = {block["id"]: f"{block['label']}：{block['text']}" for block in blocks}

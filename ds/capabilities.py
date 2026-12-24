@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+from .scene_types import Assessment
 
 
 _ACTIVE = ('specified', 'inherited', 'variable')
@@ -27,7 +28,7 @@ def _active(fields: dict, path: str) -> Any:
     return entry.get('value') if entry.get('status') in _ACTIVE else None
 
 
-def capability_readiness(scene: Any, validation: dict, report_validation: dict | None = None) -> dict:
+def capability_readiness(scene: Any, validation: Assessment, report_validation: Assessment | None = None) -> dict[str, object]:
     """Describe prompt coverage and the actual preconditions of optional reports.
 
     ``validation`` follows the caller's strict/delivery request; optional reports
@@ -51,7 +52,7 @@ def capability_readiness(scene: Any, validation: dict, report_validation: dict |
                      if row['severity'] == 'error' or row['code'] in _COVERAGE_CODES]
     light = is_typed_light(_active(fields, 'light'))
     layout = _active(fields, 'layout') is not None
-    result = {
+    result: dict[str, object] = {
         'prompt': _state(prompt_issues),
         'lighting-report': _state([] if light else [_issue(
             'light_rig_required', 'fields.light.value.lights',

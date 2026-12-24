@@ -7,7 +7,10 @@ depend on this module, never the reverse.
 from __future__ import annotations
 
 import re
-from typing import Any
+from collections.abc import Mapping
+from typing import TypeGuard
+
+from .scene_types import DetailLevel, FieldStatus, Profile
 
 # Shared ordered field axes; domain modules retain their own rules and aliases.
 STATIC_APPEARANCE_AXES = {
@@ -82,9 +85,9 @@ FACE_MOTION_AXES = {
     "jaw_expression": "下颌状态",
 }
 
-_ACTIVE = ("specified", "inherited", "variable")
-_STATUSES = (*_ACTIVE, "unknown", "not_applicable")
-_PROFILES = ("portrait", "scene", "product")
+_ACTIVE: tuple[FieldStatus, ...] = ("specified", "inherited", "variable")
+_STATUSES: tuple[FieldStatus, ...] = (*_ACTIVE, "unknown", "not_applicable")
+_PROFILES: tuple[Profile, ...] = ("portrait", "scene", "product")
 _REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
 _TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence", "production", "provenance", "detail_level")
 _REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other",
@@ -230,7 +233,7 @@ _KEY_LABELS = {
 }
 
 
-def _active(entry: dict[str, Any] | None) -> bool:
+def _active(entry: Mapping[str, object] | None) -> bool:
     return entry is not None and entry["status"] in _ACTIVE
 
 
@@ -246,3 +249,15 @@ def _field_label(path: str) -> str:
     if alias:
         return f"主体的{_SUBJECT_ATTRS[alias[1]]}"
     return {"goal": "画面目标", **_COMMON_PATHS}.get(path, path)
+
+
+def is_field_status(value: object) -> TypeGuard[FieldStatus]:
+    return type(value) is str and value in _STATUSES
+
+
+def is_profile(value: object) -> TypeGuard[Profile]:
+    return type(value) is str and value in _PROFILES
+
+
+def is_detail_level(value: object) -> TypeGuard[DetailLevel]:
+    return type(value) is str and value in ("core", "professional")

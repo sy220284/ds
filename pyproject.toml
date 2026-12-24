@@ -18,7 +18,7 @@ Changelog = "https://github.com/sy220284/ds/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 review = ["Pillow>=11"]
-dev = ["pyflakes>=3.2,<4", "coverage>=7.10.6,<8"]
+dev = ["pyflakes>=3.2,<4", "coverage>=7.10.6,<8", "mypy==1.19.1"]
 
 [project.scripts]
 ds = "ds.cli:main"
@@ -48,3 +48,27 @@ source = ["ds", "*/site-packages/ds"]
 [tool.coverage.report]
 precision = 2
 show_missing = true
+
+# Gradual static checking: preserve validated boundaries without pretending
+# untyped domain extensions are closed schemas.
+[tool.mypy]
+python_version = "3.14"
+files = [
+    "ds/json_values.py", "ds/literal_text.py", "ds/scene_types.py", "ds/scene_contract.py",
+    "ds/domain_errors.py", "ds/scene_validation.py", "ds/person_defaults.py",
+    "ds/capabilities.py", "ds/handoff_receipt.py", "ds/compiler.py",
+    "ds/scene_render.py", "ds/prompt_goal.py", "ds/render_service.py",
+]
+follow_imports = "silent"
+check_untyped_defs = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+warn_unused_ignores = true
+show_error_codes = true
+
+[[tool.mypy.overrides]]
+module = ["ds.json_values", "ds.literal_text", "ds.scene_types", "ds.scene_contract", "ds.domain_errors"]
+disallow_any_generics = true
+disallow_untyped_calls = true
+disallow_incomplete_defs = true
+warn_return_any = true
