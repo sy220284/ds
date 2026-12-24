@@ -83,4 +83,8 @@ class SinglePortraitDefault(unittest.TestCase):
         empty = {'schema_version':1,'profile':'portrait','goal':'缺少人物','fields':{}}
         code, compiled = run('compile','-','--json',data=json.dumps(empty))
         self.assertEqual(code,2,compiled)
-        self.assertEqual(actors(compiled['scene']),set())
+        self.assertIsNone(compiled['scene'])
+        self.assertEqual(compiled['source_trace']['status'], 'omitted')
+        code, explicit = run('compile','-','--json','--include-source',data=json.dumps(empty))
+        self.assertEqual(code,2,explicit)
+        self.assertEqual(actors(explicit['scene']),set())
