@@ -7,7 +7,8 @@ from copy import deepcopy
 import re
 from typing import Any
 
-from .compiler import scene_schema, validate_scene
+from .scene_schema import scene_schema
+from .scene_validation import validate_scene
 from .onboarding import brief_help
 from .person_defaults import preset_fields
 

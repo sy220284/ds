@@ -92,7 +92,7 @@ def _compact_json(node: Any) -> bytes:
 
 def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
-    from .compiler import validate_scene
+    from .scene_validation import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
 
     validated = validate_scene(scene, strict=False)

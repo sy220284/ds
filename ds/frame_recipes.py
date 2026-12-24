@@ -4,7 +4,8 @@ from copy import deepcopy
 from math import isfinite
 import re
 from typing import Any
-from .compiler import compile_scene, validate_scene
+from .compiler import compile_scene
+from .scene_validation import validate_scene
 from .compact_prompt import layered_prompt
 from .workflow import WorkflowError, diff_scenes
 

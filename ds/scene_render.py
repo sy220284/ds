@@ -1,0 +1,386 @@
+"""Shared trace and model-facing scene formatting, independent of compiler orchestration."""
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from .facial_controls import face_prompt_parts
+from .wardrobe_controls import format_garment_palette
+from .relations import has_structured_gaze as _has_structured_gaze
+from .literal_text import _join_clauses, _remaining_goal, _tidy_prose_boundaries
+from .scene_contract import (
+    _ALIAS_RE, _BLOCK_LABELS, _CAMERA_PATHS, _CONSTRAINT_PATHS, _DIMENSIONS,
+    _KEY_LABELS, _MODEL_LABELS, _PROSE_KEYS, _SUBJECT_ATTRS, _SUBJECT_PROMPT_LABELS,
+    _SUBJECT_RE, _TYPED_CAMERA_PATHS, _VISUAL_DETAIL_PATHS, _VISUAL_SCENE_PATHS,
+    _active, _field_label,
+)
+
+
+def _format_value(value: Any) -> str:
+    if type(value) is str:
+        return value
+    if type(value) is list:
+        return "、".join(
+            f"（{_format_value(item)}）" if type(item) in (dict, list) else _format_value(item)
+            for item in value
+        )
+    if type(value) is dict:
+        return _join_clauses([
+            f"{_KEY_LABELS.get(key, key)}：{_format_value(value[key])}"
+            if type(value[key]) not in (list, dict)
+            else f"{_KEY_LABELS.get(key, key)}：（{_format_value(value[key])}）"
+            for key in sorted(value, key=lambda key: (_PROSE_KEYS.get(key, len(_PROSE_KEYS)), key))
+        ])
+    if type(value) is bool:
+        return "是" if value else "否"
+    if value is None:
+        return "未指定"
+    return json.dumps(value, allow_nan=False)
+
+
+def _continuity_for_prompt(value: Any) -> Any:
+    if type(value) is not dict:
+        return value
+    return {
+        key: [_field_label(path) for path in item]
+        if key in ("locked_fields", "varied_fields")
+        else item
+        for key, item in value.items()
+    }
+
+
+def _format_gaze_projection(path: str, raw: Any, projection: Any) -> str | None:
+    if projection is None:
+        return None
+    if type(raw) is not dict or type(projection) is not dict:
+        return _format_value(projection)
+    if path.endswith(".gaze") and "target" in raw:
+        key = next(iter(projection), "")
+        if key.endswith("视线目标") and key not in raw:
+            other = {name: item for name, item in projection.items() if name != key}
+            description = other.pop("description", None)
+            parts = [f"看向{projection[key]}"]
+            if description is not None:
+                parts.append(description)
+            if other:
+                parts.append(_format_value(other))
+            return _join_clauses(parts)
+    elif path == "interaction" and "gaze_targets" in raw:
+        key = next((name for name in projection if name not in raw and name.endswith("视线关系")), None)
+        if key is not None:
+            other = {name: item for name, item in projection.items() if name != key}
+            return _join_clauses([_format_value(other), projection[key]]) if other else projection[key]
+    return _format_value(projection)
+
+
+_FRAME_COLOR_LANGUAGE = {
+    "black_and_white": "全幅黑白，不加局部色",
+    "grayscale": "全幅只用灰阶",
+    "full_color": "全幅保留彩色",
+}
+_FRAME_MEDIUM_LANGUAGE = {
+    "photography": "整幅呈现为摄影作品",
+    "illustration": "整幅呈现为插画",
+    "3d": "整幅呈现为三维渲染",
+}
+
+
+def _format_global_visual_modes(path: str, value: Any) -> str:
+    if not isinstance(value, dict) or value.get("scope") != "whole_frame":
+        return _format_value(value)
+    translated = []
+    for key, labels, axes in (
+        ("color_mode", _FRAME_COLOR_LANGUAGE, {"style", "palette"}),
+        ("render_medium", _FRAME_MEDIUM_LANGUAGE, {"style", "aesthetics", "post"}),
+    ):
+        mode = value.get(key)
+        if path in axes and isinstance(mode, str) and mode in labels:
+            translated.append((key, labels[mode]))
+    if not translated:
+        return _format_value(value)
+    kept = {key: item for key, item in value.items() if key not in {k for k, _ in translated} | {"scope"}}
+    return _join_clauses([label for _, label in translated] + ([_format_value(kept)] if kept else []))
+
+
+def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, str | None]]:
+    """Keep one trace row per active input; normalize only model-facing representations."""
+    from .action_stages import field_stage_text, frame_stage_text, has_field_stage
+    from .global_layout_controls import layout_for_global_prompt, project_global_framing
+    from .global_look_controls import format_look_controls, split_look_controls
+    from .global_scene_controls import format_global_scene, split_scene_controls
+
+    fields = scene["fields"]
+    result: list[dict[str, str]] = []
+    model_text: dict[str, str | None] = {}
+    identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
+    gaze_handler = None
+    object_labels = {}
+    if _has_structured_gaze(fields):
+        from .relations import gaze_object_labels, prepare_gaze_prompt_value
+
+        gaze_handler = prepare_gaze_prompt_value
+        object_labels = gaze_object_labels(scene)
+    gaze_subjects = set(identities)
+    if any(_ALIAS_RE.fullmatch(path) for path in fields):
+        gaze_subjects.add("main")
+
+    def append(path: str, label: str) -> None:
+        item = fields.get(path)
+        if path != "goal" and not _active(item):
+            return
+        value = scene["goal"] if path == "goal" else item["value"]
+        supplements = []
+        if path != "goal":
+            original = value
+            value, _ = split_look_controls(path, value)
+            value, _ = split_scene_controls(path, value)
+            duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
+            supplements = format_look_controls(path, original, fields) + format_global_scene(
+                path, original, fields, object_labels=duty_objects)
+        if path == "goal":
+            focus = frame_stage_text(scene)
+            text = _join_clauses([value, focus]) if focus else _format_value(value)
+        elif has_field_stage(path, value):
+            visible = {key: item for key, item in value.items() if key != "action_stage"}
+            description = visible.pop("description", None)
+            parts = [description] if isinstance(description, str) and description.strip() else []
+            if description is not None and not isinstance(description, str):
+                visible["description"] = description
+            if visible:
+                parts.append(_format_value(visible))
+            cue = field_stage_text(scene, path, value["action_stage"])
+            text = _join_clauses(parts + ([cue] if cue else []))
+            if not text:
+                return  # This exact phase is already projected by the active action row.
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and (
+            facial := face_prompt_parts(path.rsplit(".", 1)[1], value, item.get("source", ""))
+        ) is not None:
+            phrases, other = facial
+            text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
+            from .physiology import format_physiology
+
+            text = format_physiology(value)
+        elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
+            text = format_garment_palette(value, fields)
+        elif path == "composition" and isinstance(value, dict) and "plan" in value:
+            from .composition_plan import format_composition_plan
+            text = format_composition_plan(scene, value, _format_value)
+        elif path == "visual_priority":
+            from .frame_coordination import priority_anchor
+            from .global_layout_controls import _structure
+            _, _, known, _, _, _ = _structure(scene)
+            focus = priority_anchor(value, known)
+            text = known[focus]["label"] if isinstance(value, dict) and focus in known else _format_value(value)
+        elif path == "layout":
+            from .layout import format_layout
+
+            from .composition_plan import has_reading_order
+            projected = layout_for_global_prompt(scene)
+            if has_reading_order(scene):
+                projected = {**projected, "attention": []}
+            text = format_layout(projected)
+        elif path == "framing":
+            text = _format_global_visual_modes(path, project_global_framing(scene))
+        elif path in _TYPED_CAMERA_PATHS:
+            from .optics import format_camera_field
+
+            text = format_camera_field(path, value)
+        elif path == "light" and type(value) is dict and "lights" in value:
+            from .lighting import format_light
+
+            text = format_light(value)
+        elif supplements and (value is None or value == {}):
+            text = ""
+        else:
+            text = _format_global_visual_modes(path, value)
+        if path == "camera.lens_mm":
+            text += " mm"
+        elif path == "camera.aperture":
+            text = "f/" + text
+        text = _join_clauses([part for part in (text, *supplements) if part])
+        result.append({"path": path, "label": label, "text": text})
+
+        if path == "light" and type(value) is dict and "lights" in value:
+            from .lighting import format_light_visual
+
+            model_text[path] = _join_clauses([part for part in (format_light_visual(value), *supplements) if part])
+        elif path == "visual_priority":
+            from .frame_coordination import priority_anchor
+            from .global_layout_controls import _structure
+            _, layout, known, _, _, _ = _structure(scene)
+            order = layout.get("attention", [])
+            focus = priority_anchor(value, known)
+            # Suppress only a literal alias (no other authored wording).
+            exact = focus in known and (value == {"anchor":focus} or value == {"anchor":"anchor:"+focus}
+                    or value in (known[focus]["label"], "anchor:"+focus))
+            model_text[path] = None if exact and order and focus == order[0] else text
+        elif path == "continuity":
+            model_text[path] = _format_value(_continuity_for_prompt(value))
+        elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels)
+            model_text[path] = _format_gaze_projection(path, value, prepared)
+        else:
+            model_text[path] = text
+
+    for path in _VISUAL_SCENE_PATHS:
+        append(path, _field_label(path))
+    append("interaction", _DIMENSIONS["interaction"])
+    for identity in identities:
+        for attr, label in _SUBJECT_ATTRS.items():
+            append(f"subjects.{identity}.{attr}", f"主体 {identity} · {label}")
+    for attr, label in _SUBJECT_ATTRS.items():
+        append(f"character.{attr}", f"主体 · {label}")
+    for path in (*_VISUAL_DETAIL_PATHS, *_CAMERA_PATHS, "layout", *_CONSTRAINT_PATHS):
+        append(path, _field_label(path))
+    return result, model_text
+
+
+def _layout_preview(layout: dict, *, needs_position: bool) -> str:
+    """Summarize a few visible anchors; preserve every exact box in the parameter block."""
+    anchors = layout["anchors"]
+    retained = [item for item in anchors if item.get("keep", True)]
+    attention = layout.get("attention", [])
+    by_id = {item["id"]: item for item in anchors}
+    shown = [by_id[key] for key in attention if key in by_id] or retained or anchors
+    names = []
+    for item in shown[:3]:
+        label = " ".join(item["label"].split())
+        label = label if len(label) <= 16 else label[:15] + "…"
+        if needs_position:
+            x, y, width, height = item["box"]
+            center_x, center_y = x + width / 2, y + height / 2
+            horizontal = "左" if center_x < 1/3 else "右" if center_x > 2/3 else "中"
+            vertical = "上" if center_y < 1/3 else "下" if center_y > 2/3 else "中"
+            position = "中央" if horizontal == vertical == "中" else vertical + horizontal
+            label = f"{label}（{position}）"
+        names.append(label)
+    overflow = f"等 {len(shown)} 处" if len(shown) > len(names) else ""
+    prefix = "观画顺序" if attention else "关键入画" if retained else "位置要点"
+    connector = " → " if attention else "、"
+    return f"{prefix}：{connector.join(names)}{overflow}"
+
+
+def _prompt_blocks(
+    sections: list[dict[str, str]],
+    model_text: dict[str, str | None],
+    fields: dict,
+    *, scene_spec: dict | None = None,
+) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    by_path = {section["path"]: section for section in sections}
+
+    def block(block_id: str, paths: list[str], parts: list[str], separator: str = "；") -> None:
+        if parts:
+            blocks.append({
+                "id": block_id, "label": _BLOCK_LABELS[block_id],
+                "text": _tidy_prose_boundaries(_join_clauses(parts, separator)), "paths": paths,
+            })
+
+    def labeled(paths: tuple[str, ...]) -> tuple[list[str], list[str]]:
+        present = [path for path in paths if path in by_path]
+        parts = []
+        for path in present:
+            text = model_text[path]
+            if text is not None:
+                label = _MODEL_LABELS.get(path, by_path[path]["label"])
+                parts.append(f"{label}：{text}")
+        return present, parts
+
+    # Keep raw trace order stable while the model sees the scene before direction.
+    paths = [path for path in _VISUAL_SCENE_PATHS if path in by_path]
+    _, details = labeled(_VISUAL_SCENE_PATHS[2:])
+    scene = model_text.get("scene")
+    goal = model_text.get("goal")
+    if goal is not None and scene is not None and type(fields["scene"]["value"]) is str:
+        goal = _remaining_goal(goal, scene)
+    parts = ([scene] if scene is not None else []) + ([f"方向：{goal}"] if goal else []) + details
+    if "layout" in by_path:
+        from .global_layout_controls import format_global_layout_controls, layout_for_global_prompt
+
+        owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
+        projected = layout_for_global_prompt(owned_scene)
+        from .composition_plan import has_reading_order
+        if not has_reading_order(owned_scene):
+            parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
+        controls_text = format_global_layout_controls(owned_scene)
+        if controls_text:
+            parts.append(controls_text)
+            paths.append("layout")
+    block("visual_scene", paths, parts)
+
+    by_subject: dict[str, list[str]] = {}
+    seen_subject_paths = []
+    subject_body = []
+    if "interaction" in by_path:
+        seen_subject_paths.append("interaction")
+        if model_text["interaction"] is not None:
+            subject_body.append(f"关系：{model_text['interaction']}")
+    for path in by_path:
+        match = _SUBJECT_RE.fullmatch(path)
+        alias = _ALIAS_RE.fullmatch(path)
+        if not (match or alias):
+            continue
+        identity, attr = (match[1], match[2]) if match else ("主体", alias[1])
+        seen_subject_paths.append(path)
+        text = model_text[path]
+        if text is not None:
+            label = _SUBJECT_PROMPT_LABELS.get(attr)
+            by_subject.setdefault(identity, []).append(f"{label}：{text}" if label else text)
+    for identity, details in by_subject.items():
+        subject_body.append(f"{identity}：{_join_clauses(details)}")
+    block("subjects", seen_subject_paths, subject_body, "。")
+
+    paths, parts = labeled(_VISUAL_DETAIL_PATHS)
+    block("visual_details", paths, parts)
+    paths, parts = labeled(_CAMERA_PATHS)
+    if "layout" in by_path:
+        paths.append("layout")
+        detail = model_text["layout"]
+        parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
+    light_value = fields.get("light", {}).get("value")
+    if "light" in by_path and type(light_value) is dict and "lights" in light_value:
+        from .global_look_controls import split_look_controls
+        from .lighting import format_light_settings
+
+        settings = format_light_settings(split_look_controls("light", light_value)[0])
+        if settings:
+            parts = [f"{_join_clauses(parts)}\n灯位参数：{settings}"] if parts else [f"灯位参数：{settings}"]
+    block("camera", paths, parts)
+
+    paths, parts = labeled(_CONSTRAINT_PATHS)
+    continuity = fields.get("continuity")
+    represented_locks = set()
+    if _active(continuity) and type(continuity["value"]) is dict:
+        represented_locks.update(continuity["value"].get("locked_fields", []))
+    fixed = [
+        _field_label(path) for path in by_path
+        if fields.get(path, {}).get("locked") and path not in represented_locks
+    ]
+    if fixed:
+        parts.append(f"保持不变：{'、'.join(fixed)}")
+    block("constraints", paths, parts)
+    return blocks
+
+
+_PRODUCTION_BLOCKS = {
+    "visual_scene": ("镜头状态",),
+    "subjects": ("人物设定", "动作与接触"),
+    "visual_details": ("环境与造型",),
+    "camera": ("成像意图",),
+    "constraints": ("参考编辑范围", "输出要求"),
+}
+
+
+def _assembled_prompt(blocks: list[dict], production_text: dict[str, list[str]]) -> str | None:
+    if not blocks:
+        return None
+    ordered = {block["id"]: f"{block['label']}：{block['text']}" for block in blocks}
+    lines = []
+    for block in _BLOCK_LABELS:
+        if block in ordered:
+            lines.append(ordered[block])
+        for title in _PRODUCTION_BLOCKS.get(block, ()):
+            if production_text.get(title):
+                lines.append(f"{title}：{'；'.join(production_text[title])}")
+    return "\n".join(lines)
