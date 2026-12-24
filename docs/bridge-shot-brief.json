@@ -1,0 +1,34 @@
+{
+  "profile": "portrait",
+  "goal": "一个人撑伞提箱走过石拱桥，赶往对岸的候船亭。",
+  "fields": {
+    "scene": {
+      "status": "specified",
+      "value": "雨中的河港，单孔石拱桥跨过河面，岸边有一座候船亭，远处屋影隐约。"
+    },
+    "aspect_ratio": {
+      "status": "specified",
+      "value": "3:2"
+    },
+    "subjects.a.clothing": {
+      "status": "specified",
+      "value": "及膝风衣、长裤、短靴"
+    },
+    "subjects.a.pose": {
+      "status": "specified",
+      "value": "右手握伞柄撑一把敞开的圆伞，左手提方形小皮箱，迈步向画面右侧过桥。"
+    },
+    "subjects.a.expression": {
+      "status": "specified",
+      "value": "嘴唇轻合，神情专注"
+    },
+    "subjects.a.gaze": {
+      "status": "specified",
+      "value": "看向画面右侧的桥头"
+    },
+    "negative": {
+      "status": "specified",
+      "value": "无文字、无标识、无其他人。"
+    }
+  }
+}

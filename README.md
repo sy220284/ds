@@ -108,6 +108,8 @@ python -m ds validate examples/16-aesthetic-epic.json --strict --json
 python -m ds compile examples/16-aesthetic-epic.json
 ```
 
+单人简报还没确定构图时，可用 `shot-options` 比较机位、景别和人物位置，用 `--avoid` 排除相似历史方案。出图后可用 `frame-review --measure-figures` 录入人物占比和中心位置，获取修正提示。见[镜头候选与成图复核](docs/shot-options.md)。
+
 `frame-review` 对显式填写的 `mood`、`grading`、`secondary_read` 生成审美达成观察项，并对当前可见的固定身份/服装及明确绑定的身份参考生成需人工依据的检查项。`coverage.uncovered_authored_paths` 列出未转成检查项的已写字段；`ready_scope` 只表示已配置检查项通过，不代表整张图片质量或项目交付全部合格。仍由人看成图，不把形容词或参数通过当成画面达标。
 
 ## 原图集 148 项与新增手法
