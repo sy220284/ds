@@ -250,7 +250,7 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
 
 
 def has_structured_gaze(fields: dict) -> bool:
-    from .scene_contract import _active
+    from .core.scene_contract import _active
 
     return any(
         _active(item) and (

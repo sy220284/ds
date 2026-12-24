@@ -1,92 +1,35 @@
-"""Opt-in compact renderer receipt; keep the source SceneSpec as the authority."""
-from __future__ import annotations
+"""Compatibility imports; implementation lives in ds.render.handoff_receipt."""
 
-from collections.abc import Mapping
-from copy import deepcopy
-from hashlib import sha256
-import json
-from typing import Any
+from .render import handoff_receipt as _implementation
+from .render.handoff_receipt import (
+    annotations as annotations,
+    Mapping as Mapping,
+    deepcopy as deepcopy,
+    sha256 as sha256,
+    json as json,
+    Any as Any,
+    DeliveryError as DeliveryError,
+    expected_manifest as expected_manifest,
+    project_frame as project_frame,
+    HandoffReceipt as HandoffReceipt,
+    SceneSpec as SceneSpec,
+    handoff_receipt as handoff_receipt,
+)
 
-from .delivery_contract import DeliveryError, expected_manifest
-from .frame_visibility import project_frame
-from .scene_types import HandoffReceipt, SceneSpec
+__all__ = [
+    "annotations",
+    "Mapping",
+    "deepcopy",
+    "sha256",
+    "json",
+    "Any",
+    "DeliveryError",
+    "expected_manifest",
+    "project_frame",
+    "HandoffReceipt",
+    "SceneSpec",
+    "handoff_receipt",
+]
 
-
-def _obj(value: object) -> dict[str, Any]:
-    return value if type(value) is dict else {}
-
-
-def _source_sha256(source: object) -> str:
-    # Hash input before normalization/default application, independent of object
-    # ordering/JSON whitespace. Arrays and all authored values remain ordered.
-    payload = json.dumps(source, ensure_ascii=False, sort_keys=True,
-                         separators=(',', ':'), allow_nan=False).encode('utf-8')
-    return sha256(payload).hexdigest()
-
-
-def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
-                    delivery: bool, require_coordination: bool,
-                    layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None) -> HandoffReceipt:
-    """Project a compiled result without re-rendering, relaxing or adding constraints.
-
-    The receipt is an admission report, not a replacement for the editable
-    SceneSpec or a call to a model. Audit fields are not additional prompt text.
-    """
-    admitted = bool(compiled.get('ok')) and error is None
-    normalized = _obj(compiled.get('scene'))
-    fields = _obj(normalized.get('fields'))
-    production = _obj(normalized.get('production'))
-    visible = project_frame(normalized)[0] if compiled.get('ok') else normalized
-    visible_production = _obj(visible.get('production'))
-    # Preserve the order of reference records: reference-edit prose refers to
-    # these ordinals. Never open paths or claim the attachments were sent.
-    refs = normalized.get('refs', [])
-    try:
-        planned = expected_manifest(normalized)['delivery'] if normalized else None
-    except DeliveryError:
-        # Invalid delivery is already covered in the compiler diagnostics.
-        planned = None
-    author_constraints: dict[str, object] = {
-        'locked_fields': {path: row for path, row in fields.items() if row.get('locked')},
-        'coherence': normalized.get('coherence', {}),
-        **{path: fields[path] for path in ('negative', 'continuity', 'framing') if path in fields},
-    }
-    result: HandoffReceipt = {
-        'handoff_version': 1,
-        'ok': admitted,
-        'status': 'admitted' if admitted else 'blocked',
-        'coordination_status': compiled.get('coordination_status'),
-        'prompt': compiled.get('prompt') if admitted else None,
-        'prompt_style': compiled.get('prompt_style', prompt_style),
-        'issues': compiled.get('issues', []),
-        'coverage': compiled.get('coverage', {}),
-        'source_scene_sha256': _source_sha256(source),
-        'source_hash_basis': 'canonical_input_json_utf8',
-        'policy': {'delivery': delivery, 'require_coordination': require_coordination,
-                   'layout_control': layout_policy or {}},
-        'aspect_ratio': _obj(fields.get('aspect_ratio')).get('value'),
-        'delivery': planned,
-        'refs': refs,
-        'reference_bindings': production.get('reference_bindings', []),
-        'reference_edits': visible_production.get('reference_edits', []),
-        'author_constraints': author_constraints,
-        'backend_called': False,
-        'actual_image': 'not_inspected',
-    }
-    if 'prompt_projection' in compiled:
-        # Lines duplicate the exact prompt, not additional requirements.
-        result['prompt_projection'] = {key: value for key, value in compiled['prompt_projection'].items()
-                                       if key != 'lines'}
-    if 'goal_projection' in compiled:
-        result['goal_projection'] = compiled['goal_projection']
-    if 'frame_projection' in compiled:
-        result['frame_projection'] = compiled['frame_projection']
-    if 'render_preflight' in compiled:
-        result['render_preflight'] = compiled['render_preflight']
-    if error is not None:
-        # Preserve preflight in the same top-level location on either success
-        # or failure. Keep the original error code/message and other details.
-        result['error'] = {key: value for key, value in error.items() if key != 'preflight'}
-        if 'preflight' in error:
-            result['render_preflight'] = error['preflight']
-    return deepcopy(result)
+_obj = _implementation._obj
+_source_sha256 = _implementation._source_sha256

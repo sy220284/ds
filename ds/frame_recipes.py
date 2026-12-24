@@ -5,8 +5,8 @@ from math import isfinite
 import re
 from typing import Any
 from .compiler import compile_scene
-from .scene_validation import validate_scene
-from .compact_prompt import layered_prompt
+from .validation.scene_validation import validate_scene
+from .render.compact_prompt import layered_prompt
 from .workflow import WorkflowError, diff_scenes
 
 _ACTIVE = {"specified", "inherited", "variable"}

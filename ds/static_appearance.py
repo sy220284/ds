@@ -1,6 +1,6 @@
 """Optional static morphology detail axes; never transient emotion or physiology."""
 
-from . import scene_contract as _scene_contract
+from .core import scene_contract as _scene_contract
 
 STATIC_APPEARANCE_AXES = _scene_contract.STATIC_APPEARANCE_AXES
 

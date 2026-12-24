@@ -92,7 +92,7 @@ def _compact_json(node: Any) -> bytes:
 
 def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
-    from .scene_validation import validate_scene
+    from .validation.scene_validation import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
 
     validated = validate_scene(scene, strict=False)
@@ -297,7 +297,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         if not owner:
             continue
         wardrobe = axis in {'clothing', *WARDROBE_AXES}
-        from .scene_contract import _field_label
+        from .core.scene_contract import _field_label
         add(_id('locked.field', path), 'locked_wardrobe' if wardrobe else 'locked_identity',
             f'{_field_label(path)}的可见固定细节与本轮规格相符', {'declared': entry.get('value')},
             f'fields.{path}', evidence_required=True)

@@ -186,7 +186,7 @@ def excluded_anchor_ids(scene):
 
 
 def validate_frame_visibility(scene):
-    from .scene_contract import _SUBJECT_ATTRS
+    from .core.scene_contract import _SUBJECT_ATTRS
 
     fields=_obj(scene.get('fields'))
     raw_framing = _value(fields, 'framing')

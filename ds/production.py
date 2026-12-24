@@ -342,7 +342,7 @@ def production_series_audit(scenes: list[dict], baseline: dict | None = None) ->
 
 
 def coordination_report(scene: dict) -> dict:
-    from .scene_validation import validate_scene
+    from .validation.scene_validation import validate_scene
 
     checked = validate_scene(scene, delivery=True)
     p = _production(scene)

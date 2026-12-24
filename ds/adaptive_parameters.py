@@ -163,7 +163,7 @@ def _propagate(domains, constraints):
 
 
 def _context(scene,method,selected,subject,sparse):
-    from .scene_validation import validate_scene
+    from .validation.scene_validation import validate_scene
     reasons=[]
     needs_subject=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
     actor_params=method_requirements(method).get('actor_parameters',[])
@@ -217,7 +217,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
     """Use canonical application on a copy; classify unresolved authored facts."""
     if scene is None:return 'ready',[],None
     from .method_application import apply_method, _apply_method_step
-    from .domain_errors import OperationError
+    from .core.domain_errors import OperationError
     try:
         apply = apply_method if goal_context_origin is None else _apply_method_step
         candidate=apply(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)

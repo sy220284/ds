@@ -718,7 +718,7 @@ def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict |
         frames.append(_frame(scene))
 
     if variation is not None:
-        from .scene_validation import validate_scene
+        from .validation.scene_validation import validate_scene
         for index, scene in enumerate(scenes):
             if not validate_scene(scene)["ok"]:
                 return _error("invalid_variation_scene", "变化预算复核需有效 SceneSpec。", index=index)

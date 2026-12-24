@@ -11,8 +11,8 @@ from typing import Any
 from .appearance_controls import (
     appearance_lock_owner, is_appearance_axis, may_clear_marks, no_added_marks,
 )
-from .domain_errors import OperationError
-from .scene_validation import checked_scene
+from .core.domain_errors import OperationError
+from .validation.scene_validation import checked_scene
 
 
 def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,

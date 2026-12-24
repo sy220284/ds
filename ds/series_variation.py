@@ -5,8 +5,8 @@ from copy import deepcopy
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .scene_contract import _known_path
-from .scene_validation import validate_scene
+from .core.scene_contract import _known_path
+from .validation.scene_validation import validate_scene
 from .workflow import WorkflowError, _value_key
 
 _ACTIVE = {'specified', 'inherited', 'variable'}

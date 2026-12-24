@@ -21,6 +21,10 @@ jobs:
           python-version: "3.14"
       - name: Install package and quality tools
         run: python -m pip install ".[review,dev]"
+      - name: Verify clean wheel and installed package inventory
+        run: |
+          python -m pip wheel --no-deps . --wheel-dir "$RUNNER_TEMP/ds-wheel"
+          python tools/quality_package_inventory.py --wheel "$RUNNER_TEMP/ds-wheel/"*.whl
       - name: Static checks
         run: python -m pyflakes ds tools
       - name: Scoped type boundary checks

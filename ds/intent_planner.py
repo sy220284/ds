@@ -17,9 +17,9 @@ from typing import Any
 
 from .appearance_controls import appearance_lock_owner
 from .assets import apply_assets
-from .scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
-from .literal_text import _unquoted_characters
-from .scene_validation import validate_scene
+from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
+from .core.literal_text import _unquoted_characters
+from .validation.scene_validation import validate_scene
 from .draft import build_draft
 from .intent_search import discover_choices
 

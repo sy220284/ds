@@ -16,12 +16,12 @@ from typing import Any
 
 # Compatibility aliases for earlier Python callers; the domain services own
 # the actual implementations and never import this CLI adapter.
-from .domain_errors import OperationError as _CommandError
-from .scene_validation import checked_scene as _checked_scene
-from .render_service import prepare_render_prompt as _prepare_render_prompt
-from .series_planning import plan_series as _series_plan
-from .dimensions import resolve_method_dimension as _resolve_method_dimension
-from . import method_application as _method_application
+from ..core.domain_errors import OperationError as _CommandError
+from ..validation.scene_validation import checked_scene as _checked_scene
+from ..render.render_service import prepare_render_prompt as _prepare_render_prompt
+from ..series_planning import plan_series as _series_plan
+from ..dimensions import resolve_method_dimension as _resolve_method_dimension
+from .. import method_application as _method_application
 
 _apply_method = _method_application.apply_method
 _compose_methods = _method_application.compose_methods
@@ -54,7 +54,7 @@ def _json_flag(parser: argparse.ArgumentParser) -> None:
 
 def _make_parser() -> argparse.ArgumentParser:
     root = _Parser(prog="ds", description="新手先运行 ds start：简报 → 素材/模板 → 校验/导出。离线编译单张画面的提示词。")
-    from . import __version__
+    from .. import __version__
     root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     _json_flag(root)
     commands = root.add_subparsers(dest="command", required=True)
@@ -91,7 +91,7 @@ def _make_parser() -> argparse.ArgumentParser:
     discover.add_argument("--profile", choices=("portrait", "product", "scene"),
                           help="可选检索范围；product/scene 不推荐需要人物的选项，混合场景请省略")
 
-    from .cli_workflows import register_plan_parsers
+    from .workflows import register_plan_parsers
     register_plan_parsers(sub, scene_input, _json_flag)
 
     search = sub("search", "Search local source references; use method list for runnable rules.")
@@ -152,7 +152,7 @@ def _make_parser() -> argparse.ArgumentParser:
     asset_compose.add_argument("--selections", required=True, metavar="JSON",
                                help="含 selections 列表的对象文件（- 读 stdin）")
 
-    from .cli_workflows import register_wardrobe_parser
+    from .workflows import register_wardrobe_parser
     register_wardrobe_parser(sub, scene_input, _json_flag)
 
     draft = sub("draft", "创建画面规格，未指定的人物默认 20 岁女性、披肩散发。")
@@ -168,7 +168,7 @@ def _make_parser() -> argparse.ArgumentParser:
     relocate.add_argument("--plan", metavar="JSON")
     cards = sub("visual-cards", "查看从样图提炼的复用手法卡；不是出图。")
     cards.add_argument("card_id", nargs="?", metavar="ID")
-    from .cli_workflows import register_template_parser, register_composition_parser
+    from .workflows import register_template_parser, register_composition_parser
     register_template_parser(sub, scene_input, _json_flag)
     register_composition_parser(sub, scene_input, _json_flag)
     frame_recipe = sub("frame-recipe", "应用一个单帧焦点或过肩构图手法。")
@@ -413,9 +413,9 @@ def _source_call(func, *args, **kwargs):
 
 
 def _method_command(ns: argparse.Namespace) -> Any:
-    from .methods import load_methods, method_schema, render_method
-    from .actor_applicability import method_requirements
-    from .dimensions import (_DIMENSION_NAMES, _DIMENSION_ALIASES, axis_for_path as _axis,
+    from ..methods import load_methods, method_schema, render_method
+    from ..actor_applicability import method_requirements
+    from ..dimensions import (_DIMENSION_NAMES, _DIMENSION_ALIASES, axis_for_path as _axis,
                              method_dimension_match)
 
     action = ns.method_action
@@ -439,7 +439,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
                     if isinstance(linked_write, dict) and linked_write.get("param") in item["params"]:
                         param = linked_write["param"]
                         groups[other]["linked_parameters"].add(item["params"][param].get("label", param))
-        from .coverage_inventory import annotate_method_coverage
+        from ..coverage_inventory import annotate_method_coverage
         rows = annotate_method_coverage([{"coverage": "selectable" if v["primary_rules"] else
                             "linked" if v["linked_rules"] else
                             "structured" if v["dimension"] in {"layout", "camera.sensor",
@@ -450,12 +450,12 @@ def _method_command(ns: argparse.Namespace) -> Any:
                  "linked_options": sorted(v["linked_options"]),
                  "linked_parameters": sorted(v["linked_parameters"])}
                 for v in groups.values()])
-        from .inspection_views import method_coverage_view
+        from ..inspection_views import method_coverage_view
         raw = getattr(ns, "dimension", None)
         dimension = _resolve_method_dimension(raw, set(groups)) if raw is not None else None
         return method_coverage_view(rows, summary=getattr(ns, "summary", False), dimension=dimension)
     if action == "list":
-        from .discovery import discover_methods
+        from ..discovery import discover_methods
 
         recipes = load_methods()
         paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
@@ -479,7 +479,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
     if action == "schema":
         schema = method_schema(ns.id)
         if ns.scene is not None or ns.params is not None or ns.subject is not None or ns.bundle:
-            from .adaptive_parameters import recommend_parameters
+            from ..adaptive_parameters import recommend_parameters
             if ns.scene == ns.params == "-":
                 raise _CommandError("ambiguous_stdin", "场景与参数至多一个从 stdin 读取。")
             scene = _read_object(ns.scene) if ns.scene is not None else None
@@ -499,7 +499,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
 def _layout_policy(options: list[str]) -> dict[str, str] | None:
     if not options:
         return None
-    from .render_preflight import LAYOUT_FEATURES, LAYOUT_POLICIES
+    from ..render_preflight import LAYOUT_FEATURES, LAYOUT_POLICIES
 
     policy = {}
     for option in options:
@@ -527,7 +527,7 @@ def _asset_selections(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _asset_command(ns: argparse.Namespace) -> Any:
-    from .assets import apply_asset, apply_assets, asset_schema, list_assets, load_asset_catalog, show_asset
+    from ..assets import apply_asset, apply_assets, asset_schema, list_assets, load_asset_catalog, show_asset
 
     action = ns.asset_action
     if getattr(ns,"summary",False) and action not in (None,"list","coverage"):
@@ -538,7 +538,7 @@ def _asset_command(ns: argparse.Namespace) -> Any:
     if _asset_bare(ns) or (action == "schema" and ns.asset_id is None):
         return asset_schema()
     if action == "import-atlas":
-        from .atlas_import import import_atlas
+        from ..atlas_import import import_atlas
 
         if getattr(ns, "asset_catalog", None):
             raise _CommandError("asset_invalid_input", "导入只读显式 TSV，不会写入或合并已有目录。")
@@ -552,15 +552,15 @@ def _asset_command(ns: argparse.Namespace) -> Any:
     if action in (None, "list"):
         rows = list_assets(catalog, **filters)
         if getattr(ns, "summary", False):
-            from .inspection_views import asset_list_view
+            from ..inspection_views import asset_list_view
             return asset_list_view(catalog, rows, filters, catalog_path=getattr(ns,"asset_catalog",None))
         if not rows:
-            from .inspection_views import asset_empty_notice
+            from ..inspection_views import asset_empty_notice
             print(asset_empty_notice(catalog, filters, catalog_path=getattr(ns,"asset_catalog",None)), file=sys.stderr)
         return rows
     if action == "coverage":
-        from .assets import asset_coverage, _dimension
-        from .inspection_views import asset_coverage_view
+        from ..assets import asset_coverage, _dimension
+        from ..inspection_views import asset_coverage_view
         raw = getattr(ns,"dimension",None)
         dimension = _dimension(raw) if raw is not None else None
         return asset_coverage_view(asset_coverage(catalog), summary=getattr(ns,"summary",False),
@@ -578,7 +578,7 @@ def _asset_command(ns: argparse.Namespace) -> Any:
 
 def _require_report_capability(scene: dict, command: str) -> None:
     """Use the same readiness reasons shown by validate; never fill optional data."""
-    from .compiler import validate_scene
+    from ..compiler import validate_scene
 
     capability = validate_scene(scene)['capabilities'][command]
     if not capability['ready']:
@@ -602,16 +602,16 @@ def _plain_asset_guide(schema: dict[str, Any]) -> str:
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
     if command == "start":
-        from .onboarding import example, guide
+        from ..onboarding import example, guide
         return example(ns.example) if ns.example else guide()
 
 
     if command in {"plan", "apply-plan", "wardrobe", "template", "composition-plan"}:
-        from .cli_workflows import dispatch_workflow
+        from .workflows import dispatch_workflow
         return dispatch_workflow(command, ns, read_json=_read_json, read_object=_read_object,
                                  read_pair=_read_pair, command_error=_CommandError)
     if command == "discover":
-        from .intent_search import discover_choices
+        from ..intent_search import discover_choices
         query = ns.query if ns.query is not None else ns.query_option
         if not query.strip():
             raise _CommandError("invalid_query", "请填写动作、状态或构图词，例如 回眸、屏息、螺旋楼梯。")
@@ -620,22 +620,22 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "assets":
         return _asset_command(ns)
     if command == "art-plan":
-        from .art_plan import build_art_plan
+        from ..art_plan import build_art_plan
 
         return build_art_plan(_read_object(ns.request))
     if command == "relocate":
-        from .relocate import relocate_scene, relocation_requirements
+        from ..relocate import relocate_scene, relocation_requirements
 
         if ns.plan is None:
             return relocation_requirements(_read_object(ns.scene))
         scene, plan = _read_pair(ns.scene, ns.plan)
         return _checked_scene(relocate_scene(scene, plan), command)
     if command == "visual-cards":
-        from .visual_cards import get_visual_card, list_visual_cards
+        from ..visual_cards import get_visual_card, list_visual_cards
 
         return get_visual_card(ns.card_id) if ns.card_id is not None else list_visual_cards()
     if command == "frame-recipe":
-        from .frame_recipes import get_frame_recipe, list_frame_recipes, plan_frame_recipe
+        from ..frame_recipes import get_frame_recipe, list_frame_recipes, plan_frame_recipe
 
         if ns.frame_recipe_action == "list":
             return list_frame_recipes()
@@ -645,11 +645,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         plan = plan_frame_recipe(scene, ns.recipe_id, params, ns.replace)
         return plan if ns.frame_recipe_action == "preview" else plan["scene"]
     if command == "light-study":
-        from .light_study import build_light_study
+        from ..light_study import build_light_study
 
         return build_light_study(_read_object(ns.scene), mode=ns.mode)
     if command == "series-review":
-        from .series_receipt import review_series, series_review_plan
+        from ..series_receipt import review_series, series_review_plan
 
         if ns.receipt is None:
             if ns.artifact_root is not None:
@@ -658,11 +658,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         series, receipt = _read_pair(ns.series, ns.receipt)
         return review_series(series, receipt, artifact_root=ns.artifact_root)
     if command == "reframe":
-        from .layout import reframe_plan
+        from ..layout import reframe_plan
 
         scene = _checked_scene(_read_object(ns.scene), "reframe input")
         if ns.framing is not None:
-            from .workflow import revise_scene
+            from ..workflow import revise_scene
 
             previous = scene.get("fields", {}).get("framing", {}).get("value")
             scene = revise_scene(scene, {"framing": _with_framing_text(previous, ns.framing)})
@@ -681,13 +681,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise failure
         return plan["scene"]
     if command == "camera-report":
-        from .optics import camera_report
+        from ..optics import camera_report
 
         scene = _checked_scene(_read_object(ns.scene), "camera-report")
         return camera_report(scene["fields"])
     if command == "lighting-report":
-        from .global_look_controls import format_look_controls, split_look_controls
-        from .lighting import format_light_settings, format_light_visual
+        from ..global_look_controls import format_look_controls, split_look_controls
+        from ..lighting import format_light_settings, format_light_visual
 
         scene = _checked_scene(_read_object(ns.scene), "lighting-report")
         _require_report_capability(scene, "lighting-report")
@@ -709,7 +709,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         _require_report_capability(scene, "layout-map")
         entry = scene["fields"].get("layout", {})
         source_anchors = entry["value"]["anchors"]
-        from .frame_visibility import project_frame
+        from ..frame_visibility import project_frame
         scene, _ = project_frame(scene)
         authored = scene["fields"].get("layout", {}).get("value") or {"anchors": []}
         ratio = scene["fields"].get("aspect_ratio", {}).get("value")
@@ -718,7 +718,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 "regions": [{**item, "keep": item.get("keep", True)} for item in authored["anchors"]],
                 "safe": authored.get("safe", {}), "reserved": authored.get("reserved", []),
                 "relations": authored.get("relations", []), "attention": authored.get("attention", [])}
-        from .global_layout_controls import global_layout_report, layout_for_global_prompt
+        from ..global_layout_controls import global_layout_report, layout_for_global_prompt
 
         authored_controls = global_layout_report(scene)
         if authored_controls or len(source_anchors) != len(authored["anchors"]) or authored != layout_for_global_prompt(scene):
@@ -733,7 +733,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 result["authored_controls"] = authored_controls
         return result
     if command == "audit-series":
-        from .series import audit_series
+        from ..series import audit_series
 
         if ns.baseline is not None and ns.series == ns.baseline == "-":
             raise _CommandError("ambiguous_stdin", "series and baseline cannot both read stdin")
@@ -755,7 +755,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
-        from .adaptive_parameters import recommend_parameters
+        from ..adaptive_parameters import recommend_parameters
         if ns.method:
             if ns.dimension is not None or ns.selections is not None:
                 raise _CommandError("invalid_recommend_options","--method 不与 --dimension/--selections 同用。")
@@ -763,7 +763,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             return recommend_parameters(ns.method,selected,scene=scene,subject=ns.subject,bundle=ns.bundle)
         if ns.params is not None or ns.bundle:
             raise _CommandError("invalid_recommend_options","--params/--bundle 需要明确 --method。")
-        from .adaptive_recommendations import recommend_methods, recommend_scheme
+        from ..adaptive_recommendations import recommend_methods, recommend_scheme
         scene,selections=_read_pair(ns.scene,ns.selections) if ns.selections is not None else (_read_object(ns.scene),None)
         if selections is not None and ns.query is None and ns.dimension is None:
             if ns.subject is not None:
@@ -783,14 +783,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             )
         if command == "search" and not ns.query.strip():
             raise _CommandError("invalid_query", "search query must not be blank")
-        from .catalog import load_catalog
+        from ..catalog import load_catalog
 
         loaded = _source_call(load_catalog, catalog_path)
         if command == "search":
-            from .catalog import search_catalog
+            from ..catalog import search_catalog
 
             return search_catalog(loaded, ns.query, limit=ns.limit)
-        from .catalog import show_entry
+        from ..catalog import show_entry
 
         try:
             return show_entry(loaded, ns.id)
@@ -799,34 +799,34 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                                 id=ns.id, next_command=runnable) from exc
 
     if command == "import-skill":
-        from .catalog import import_skill
+        from ..catalog import import_skill
 
         return _source_call(import_skill, ns.zip, ns.out,
                             original_pdf=ns.original_pdf, supplement_pdf=ns.supplement_pdf)
 
     if command == "schema":
-        from .compiler import scene_schema
+        from ..compiler import scene_schema
 
-        from .inspection_views import schema_view
+        from ..inspection_views import schema_view
         return schema_view(scene_schema(), summary=getattr(ns,"summary",False), section=getattr(ns,"section",None))
 
     if command == "coordination":
-        from .production import coordination_report
+        from ..production import coordination_report
 
         return coordination_report(_read_object(ns.scene))
 
     if command == "preflight":
-        from .render_preflight import preflight_render
+        from ..render_preflight import preflight_render
 
         return preflight_render(*_read_pair(ns.scene, ns.backend), layout_policy=_layout_policy(ns.layout_control))
 
     if command == "resolutions":
-        from .delivery_contract import resolution_presets
+        from ..delivery_contract import resolution_presets
 
         return resolution_presets(ns.ratio)
 
     if command == "frame-review":
-        from .frame_review import frame_review_plan, review_frame
+        from ..frame_review import frame_review_plan, review_frame
 
         if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure)) > 1:
             raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
@@ -836,7 +836,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene, observations = _read_pair(ns.scene, ns.observed)
         return review_frame(scene, observations, measurements=measurements)
     if command == "manifest":
-        from .delivery_contract import audit_delivery, expected_manifest
+        from ..delivery_contract import audit_delivery, expected_manifest
 
         if ns.observed:
             scene, observed = _read_pair(ns.scene, ns.observed)
@@ -844,14 +844,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return expected_manifest(_checked_scene(_read_object(ns.scene), "manifest"))
 
     if command == "directions":
-        from .directions import list_directions
+        from ..directions import list_directions
 
         return list_directions()
 
     if command == "draft":
-        from .compiler import validate_scene as validate_delivery_scene
-        from .draft import build_draft
-        from .directions import apply_direction
+        from ..compiler import validate_scene as validate_delivery_scene
+        from ..draft import build_draft
+        from ..directions import apply_direction
 
         if ns.asset_catalog and not ns.assets:
             raise _CommandError("asset_selection_required", "--asset-catalog 需与显式的 --assets 一起使用。")
@@ -863,7 +863,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         result = build_draft(prepared, delivery_validator=review)
         if asset_data is not None:
-            from .assets import apply_assets, load_asset_catalog
+            from ..assets import apply_assets, load_asset_catalog
 
             selections = _asset_selections(asset_data)
             applied = apply_assets(result["scene"], selections, catalog=load_asset_catalog(ns.asset_catalog))
@@ -898,25 +898,25 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                     raise _CommandError("layout_control_json_required", "使用 --layout-control 时须加 --json，保留结构化投送数据。")
         scene = _read_object(ns.scene)
         if command == "validate":
-            from .compiler import validate_scene
+            from ..compiler import validate_scene
 
             result = (validate_scene(scene, delivery=True) if ns.delivery
                       else validate_scene(scene, strict=ns.strict))
             if ns.require_coordination:
-                from .frame_coordination import require_coordination
+                from ..frame_coordination import require_coordination
                 result = require_coordination(result)
             if ns.summary:
-                from .diagnostic_output import validation_summary
+                from ..diagnostic_output import validation_summary
                 result = validation_summary(result, flags=tuple(flag for flag, active in (
                     ("--strict", ns.strict), ("--delivery", ns.delivery),
                     ("--require-coordination", ns.require_coordination)) if active))
             return result
-        from .compiler import compile_scene
+        from ..compiler import compile_scene
 
         result = (compile_scene(scene, delivery=True) if ns.delivery
                   else compile_scene(scene, strict=True))
         if ns.require_coordination:
-            from .frame_coordination import require_coordination
+            from ..frame_coordination import require_coordination
             result = require_coordination(result)
         error = None
         try:
@@ -932,25 +932,25 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 raise
             error = {**exc.data["error"], **({"preflight": exc.data["preflight"]} if "preflight" in exc.data else {})}
         if ns.handoff:
-            from .handoff_receipt import handoff_receipt
+            from ..render.handoff_receipt import handoff_receipt
             return handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
                                    require_coordination=ns.require_coordination, layout_policy=policy, error=error)
         if not result.get("ok") and not ns.include_source:
-            from .diagnostic_output import omit_compile_source
+            from ..diagnostic_output import omit_compile_source
             result = omit_compile_source(result, scene)
         return result
 
     if command == "variants":
         scene, options = _read_pair(ns.scene, ns.options)
-        from .compiler import validate_scene
-        from .workflow import variants
+        from ..compiler import validate_scene
+        from ..workflow import variants
 
         return variants(scene, options, count=ns.count, seed=ns.seed, report=ns.report,
                         validator=lambda candidate: validate_scene(candidate, strict=False))
 
     if command == "revise":
-        from .production import apply_production_patch, revise_with_production
-        from .workflow import revise_scene, scene_edit_receipt
+        from ..production import apply_production_patch, revise_with_production
+        from ..workflow import revise_scene, scene_edit_receipt
 
         if not (ns.changes or ns.production):
             raise _CommandError("missing_changes", "请提供 --changes 或 --production。")
@@ -971,7 +971,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return scene
 
     if command == "round":
-        from .rounds import start_round
+        from ..rounds import start_round
 
         if sum(path == "-" for path in (ns.scene, ns.changes, ns.cast_decisions)) > 1:
             raise _CommandError("ambiguous_stdin", "新轮输入至多一项可从 stdin 读取。")
@@ -983,13 +983,13 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
     if command == "diff":
         before, after = _read_pair(ns.before, ns.after)
-        from .workflow import diff_scenes
+        from ..workflow import diff_scenes
 
         return diff_scenes(before, after)
 
     if command == "merge":
         base, overlay = _read_pair(ns.base, ns.overlay)
-        from .workflow import merge_scenes, scene_edit_receipt
+        from ..workflow import merge_scenes, scene_edit_receipt
 
         scene = _checked_scene(merge_scenes(base, overlay, preserve_goal=ns.preserve_goal,
                                             replace_goal=ns.replace_goal), command)
@@ -1048,7 +1048,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(_plain_asset_guide(result))
             return 0
         if ns.command == "start" and not ns.example and not getattr(ns, "json", False):
-            from .onboarding import plain_guide
+            from ..onboarding import plain_guide
             print(plain_guide(result))
             return 0
 
@@ -1067,7 +1067,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print("当前筛选未找到候选；可跨维度查看：ds discover "
                       + shlex.quote(query) + " --json。未自动放宽筛选或修改场景。", file=sys.stderr)
                 if ns.command == "method" and getattr(ns, "dimension", None):
-                    from .intent_search import discover_choices
+                    from ..intent_search import discover_choices
                     try:
                         related = discover_choices(query, kind="method", dimension=ns.dimension,
                                                    details=False)["related_searches"]
@@ -1077,7 +1077,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         print("相关手法实际写入维度：" + "、".join(r["dimension"] for r in related)
                               + "；请明确切换筛选后查看。", file=sys.stderr)
         if failure and not (ns.command == "compile" and ns.include_source):
-            from .diagnostic_output import bound_failure
+            from ..diagnostic_output import bound_failure
             result = bound_failure(result)
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0
@@ -1093,6 +1093,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             if getattr(exc, attribute, None) is not None:
                 detail[attribute] = getattr(exc, attribute)
         error = {"ok": False, "error": detail}
-    from .diagnostic_output import bound_failure
+    from ..diagnostic_output import bound_failure
     _emit_json(bound_failure(error), sys.stderr if plain_compile else sys.stdout)
     return status

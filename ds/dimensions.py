@@ -9,8 +9,8 @@ from .facial_controls import FACE_MOTION_ALIASES
 from .body_motion import BODY_MOTION_ALIASES
 from .wardrobe_controls import WARDROBE_ALIASES
 from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
-from .scene_contract import _COMMON_PATHS, _SUBJECT_ATTRS
-from .domain_errors import OperationError
+from .core.scene_contract import _COMMON_PATHS, _SUBJECT_ATTRS
+from .core.domain_errors import OperationError
 
 _DIMENSION_NAMES = {
     **APPEARANCE_AXES,

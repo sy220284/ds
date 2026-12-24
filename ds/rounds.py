@@ -17,7 +17,7 @@ _PHYSIOLOGY = re.compile(r"(?:subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.phy
 def _declared_physiology(fields: Mapping) -> set[str]:
     # Use the same declaration rules as SceneSpec, not a prefix heuristic:
     # an unknown subjects.<id>.invented_key cannot register a new person.
-    from .scene_contract import _ALIAS_RE, _SUBJECT_RE
+    from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
 
     result = {f"subjects.{match[1]}.physiology" for path in fields
               if (match := _SUBJECT_RE.fullmatch(path))}
@@ -28,7 +28,7 @@ def _declared_physiology(fields: Mapping) -> set[str]:
 
 def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping, decisions: Mapping) -> None:
     """Remove only the old cast hair cue explicitly replaced in this round."""
-    from .scene_contract import _SUBJECT_RE
+    from .core.scene_contract import _SUBJECT_RE
     from .identity_contract import _appearance_key
 
     production = scene.get("production")
@@ -53,7 +53,7 @@ def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping,
 
 def _resolve_cast_appearance(scene: dict, previous: Mapping, changes: Mapping, decisions: Any) -> None:
     """Resolve changed static authoring axes to existing cast features explicitly."""
-    from .scene_contract import _ALIAS_RE, _SUBJECT_RE
+    from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
     from .appearance_controls import _CAST_AXIS
     from .identity_contract import _appearance_key, _detail
 

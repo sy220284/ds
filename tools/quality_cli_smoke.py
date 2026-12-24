@@ -18,7 +18,7 @@ def main() -> None:
     env.pop("PYTHONPATH", None)
     env.pop("DS_CATALOG", None)
     with tempfile.TemporaryDirectory() as folder:
-        for args in (["--version"], ["--help"],
+        for args in (["--version"], ["--help"], ["schema", "--json"],
                      ["method", "schema", "ds-aesthetic-tonal-scale", "--json"],
                      ["assets", "show", "mood-monumental", "--json"]):
             result = subprocess.run([str(Path(cli).resolve()), *args], cwd=folder, env=env,
@@ -26,6 +26,13 @@ def main() -> None:
             if not result.stdout.strip():
                 raise RuntimeError(f"installed ds returned no output for {args}")
             print("installed ds", " ".join(args), "OK")
+        # Exercise real parser failure in the installed entry point, not a
+        # direct import or a mocked adapter.
+        failure = subprocess.run([str(Path(cli).resolve()), "--json", "--not-a-command"],
+                                 cwd=folder, env=env, capture_output=True, text=True, timeout=30)
+        if failure.returncode != 2 or "usage_error" not in failure.stdout:
+            raise RuntimeError("installed ds parser did not return its expected structured error")
+        print("installed ds parser error OK")
 
 
 if __name__ == "__main__":

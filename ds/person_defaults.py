@@ -1,7 +1,7 @@
 """Shared, editable presets for declared people. Never create a cast here."""
 import re
 from collections.abc import Sequence, Mapping
-from .scene_types import SceneFields, FieldRecord
+from .core.scene_types import SceneFields, FieldRecord
 
 AGE = 20
 GENDER = "女性"

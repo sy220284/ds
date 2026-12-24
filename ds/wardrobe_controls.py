@@ -1,6 +1,6 @@
 """Actor-scoped wardrobe details, separate from personal identity and scene materials."""
 
-from . import scene_contract as _scene_contract
+from .core import scene_contract as _scene_contract
 
 WARDROBE_AXES = _scene_contract.WARDROBE_AXES
 

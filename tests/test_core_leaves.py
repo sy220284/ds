@@ -41,18 +41,18 @@ class CoreLeafTests(unittest.TestCase):
     def test_fresh_leaf_imports_do_not_load_compiler_or_domains(self):
         result = subprocess.run(
             [sys.executable, "-c",
-             "import sys; import ds.scene_contract, ds.json_values, ds.literal_text; "
+             "import sys; import ds.core.scene_contract, ds.core.json_values, ds.core.literal_text; "
              "print(sorted(name for name in sys.modules if name == 'ds' or name.startswith('ds.')))"],
             cwd=ROOT, text=True, capture_output=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(ast.literal_eval(result.stdout),
-                         ["ds", "ds.json_values", "ds.literal_text", "ds.scene_contract", "ds.scene_types"])
+                         ["ds", "ds.core", "ds.core.json_values", "ds.core.literal_text", "ds.core.scene_contract", "ds.core.scene_types"])
 
     def test_no_upward_leaf_imports_including_delayed_ones(self):
         permitted = {"scene_contract": {"scene_types"}, "scene_types": {"json_values"}}
         for leaf in (*LEAF_SYMBOLS, "scene_types"):
-            path = ROOT / "ds" / f"{leaf}.py"
+            path = ROOT / "ds" / "core" / f"{leaf}.py"
             with self.subTest(leaf=leaf):
                 tree = ast.parse(path.read_text(encoding="utf-8"))
                 for node in ast.walk(tree):
