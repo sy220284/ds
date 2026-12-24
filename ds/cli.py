@@ -853,6 +853,12 @@ def _series_plan(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool =
         work = deepcopy(base)
         work["goal"] = beat["purpose"]
         changes, selections = beat.get("changes", {}), beat.get("selections", [])
+        if "goal" in changes:
+            if changes["goal"] != beat["purpose"]:
+                raise _CommandError("beat_goal_conflict", "镜头目标与 purpose 冲突，请只用 purpose 声明目标。",
+                                    beat_index=index, path="changes.goal")
+            # A redundant matching goal is root metadata, never a field write.
+            changes = {key: value for key, value in changes.items() if key != "goal"}
         asset_selections = beat.get("assets", [])
         method_paths: set[str] = set()
         try:

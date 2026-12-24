@@ -79,54 +79,72 @@ def _fragments(value: Any) -> list[str]:
     return []
 
 
-def _replace_unquoted(text: str, old: str, new: str) -> str:
-    # Compiler's tokenizer already protects quoted lettering and parenthetical
-    # design notes. Replacement never edits a label or literal inside them.
+def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]]) -> tuple[str, dict]:
+    """Match only the original prose. Ambiguous spans need an authored goal."""
     from .compiler import _unquoted_characters
-    eligible = {index for index, _ in _unquoted_characters(text)}
-    result, start = [], 0
-    while True:
-        found = text.find(old, start)
-        if found < 0:
-            result.append(text[start:])
-            break
-        result.append(text[start:found])
-        end = found + len(old)
-        result.append(new if all(index in eligible for index in range(found, end)) else old)
-        start = end
-    return ''.join(result)
+
+    eligible = {index for index, _ in _unquoted_characters(goal)}
+    spans = {}
+    for path, old, new in replacements:
+        start = goal.find(old)
+        while start >= 0:
+            end = start + len(old)
+            if all(index in eligible for index in range(start, end)):
+                spans.setdefault((start, end, new), []).append(path)
+            start = goal.find(old, end)
+
+    # Coalesce identical edits. Leave an entire overlapping group untouched,
+    # including chains of overlaps, so every field can be reviewed together.
+    edits = sorted(spans)
+    parts, pending = [], {}
+    cursor = i = 0
+    while i < len(edits):
+        start, end, new = edits[i]
+        j = i + 1
+        while j < len(edits) and edits[j][0] < end:
+            end = max(end, edits[j][1])
+            j += 1
+        if j == i + 1:
+            parts.extend((goal[cursor:start], new))
+            cursor = end
+        else:
+            for edit in edits[i:j]:
+                for path in spans[edit]:
+                    pending[path] = [goal[edit[0]:edit[1]]]
+        i = j
+    parts.append(goal[cursor:])
+    return ''.join(parts), pending
 
 
 def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
-    """Preserve source; sync only an exact complete old prose value.
-
-    Partial palette matches need an explicit goal revision. No semantic rewrite,
-    unbounded history, external lookup or implicit deletion is performed.
-    """
-    explicit = 'goal' in changes
+    """Preserve the original goal and synchronize an edit as a single operation."""
     goal = changes.get('goal', before['goal'])
     provenance = deepcopy(before.get('provenance', {}))
-    reviews = [row for row in provenance.get('goal_review', [])
-               if any(fragment in goal for fragment in row['previous_fragments'])] if explicit else list(provenance.get('goal_review', []))
-    changed = goal != before['goal']
-    for path, new in changes.items():
-        if path == 'goal':
-            continue
-        old = before['fields'][path].get('value')
-        if old == new or explicit:
-            continue
-        if isinstance(old, str) and isinstance(new, str) and len(old.strip()) >= 2 and old in goal:
-            updated = _replace_unquoted(goal, old, new)
-            changed = changed or updated != goal
-            goal = updated
-        elif path == 'palette':
-            leftovers = [item for item in _fragments(old) if item in goal and item not in _fragments(new)]
-            if leftovers:
-                reviews = [row for row in reviews if row['path'] != path]
-                reviews.append({'path':path, 'previous_fragments':leftovers})
-                changed = True
+    reviews = provenance.get('goal_review', [])
+    pending = {}
+    if 'goal' in changes:
+        reviews = [row for row in reviews if any(item in goal for item in row['previous_fragments'])]
+    else:
+        replacements = []
+        for path, new in changes.items():
+            old = before['fields'][path].get('value')
+            if old == new:
+                continue
+            if isinstance(old, str) and isinstance(new, str) and len(old.strip()) >= 2 and old in goal:
+                replacements.append((path, old, new))
+            elif path == 'palette':
+                leftovers = [item for item in _fragments(old) if item in goal and item not in _fragments(new)]
+                if leftovers:
+                    pending[path] = leftovers
+        if replacements:
+            goal, ambiguous = _synchronize_goal(goal, replacements)
+            pending.update(ambiguous)
+        if pending:
+            reviews = [row for row in reviews if row['path'] not in pending]
+            reviews.extend({'path': path, 'previous_fragments': pending[path]} for path in sorted(pending))
+
     after['goal'] = goal
-    if changed or provenance:
+    if goal != before['goal'] or pending or provenance:
         provenance.setdefault('original_goal', before['goal'])
         if reviews:
             provenance['goal_review'] = reviews
