@@ -247,3 +247,17 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
     if sentences:
         remaining[_caption_key("视线关系", remaining)] = "；".join(sentences)
     return remaining or None
+
+
+def has_structured_gaze(fields: dict) -> bool:
+    from .scene_contract import _active
+
+    return any(
+        _active(item) and (
+            (path.endswith(".gaze") and (
+                type(item["value"]) is dict or item["value"] == CAMERA_GAZE_TARGET
+            ))
+            or (path == "interaction" and type(item["value"]) is dict and "gaze_targets" in item["value"])
+        )
+        for path, item in fields.items()
+    )

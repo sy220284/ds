@@ -1,0 +1,189 @@
+"""Atomic planning of authored independent series beats.
+
+Each beat starts from the same baseline; compilation, render admission and
+series audit must all succeed before any shots are returned.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+from typing import Any
+
+from .domain_errors import OperationError
+from .method_application import compose_methods
+from .render_service import prepare_render_prompt
+from .scene_validation import checked_scene
+
+
+def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,
+                 prompt_style: str = "full", backend: dict[str, Any] | None = None,
+                 asset_catalog_path: str | None = None) -> dict[str, Any]:
+    from .compiler import compile_scene
+    from .methods import render_method
+    from .series import audit_series
+    from .workflow import WorkflowError, diff_scenes, revise_scene
+    from .production import apply_production_patch
+
+    beats = spec.get("beats")
+    if not {"beats"} <= set(spec) or set(spec) - {"beats", "variation"} or type(beats) is not list or not 1 <= len(beats) <= 32:
+        raise OperationError("invalid_series_beats", "expected an object with 1–32 beats")
+    if asset_catalog_path is not None and not any(type(beat) is dict and "assets" in beat for beat in beats):
+        raise OperationError("asset_selection_required", "--asset-catalog 需搭配至少一镜明确的 assets。")
+    chosen_catalog = None
+    base = checked_scene(base, "series-plan base")
+    variation = spec.get("variation")
+    if "variation" in spec:
+        from .series_variation import prepare_variation
+        try:
+            base = prepare_variation(base, variation, len(beats))
+        except WorkflowError as exc:
+            raise OperationError(exc.code, str(exc), path=exc.path) from exc
+    production = base.get("production", {})
+    count = production.get("delivery", {}).get("count") if isinstance(production, dict) else None
+    if count is not None and count != len(beats):
+        raise OperationError("series_delivery_count_mismatch",
+                            "制作规格的独立图数须等于镜头数。",
+                            expected_count=count, actual_count=len(beats))
+    indexes: set[str] = set()
+    scenes, captions = [], []
+    for index, beat in enumerate(beats, 1):
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production", "assets"}
+                or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
+                or beat["id"] in indexes or type(beat.get("purpose")) is not str
+                or not beat["purpose"].strip() or len(beat["purpose"]) > 300
+                or not {"selections", "changes", "production", "assets"}.intersection(beat)
+                or type(beat.get("selections", [])) is not list
+                or type(beat.get("changes", {})) is not dict
+                or ("assets" in beat and (type(beat["assets"]) is not list or not beat["assets"]))):
+            raise OperationError("invalid_series_beat", "每镜需唯一 ID、画面目标和至少一种明确改动；assets 须为非空列表。",
+                                beat_index=index)
+        indexes.add(beat["id"])
+        # Each shot starts from the same locked source, never from the previous shot.
+        work = deepcopy(base)
+        work["goal"] = beat["purpose"]
+        changes, selections = beat.get("changes", {}), beat.get("selections", [])
+        if "goal" in changes:
+            if changes["goal"] != beat["purpose"]:
+                raise OperationError("beat_goal_conflict", "镜头目标与 purpose 冲突，请只用 purpose 声明目标。",
+                                    beat_index=index, path="changes.goal")
+            # A redundant matching goal is root metadata, never a field write.
+            changes = {key: value for key, value in changes.items() if key != "goal"}
+        asset_selections = beat.get("assets", [])
+        method_paths: set[str] = set()
+        try:
+            # Prove every explicit field belongs to the authored base and its locks.
+            # Do not validate half of a coordinated edit (e.g. gaze plus interaction).
+            # purpose is the explicit new beat goal, not stale base prose.
+            # Include it in the atomic revision so field synchronization cannot
+            # rewrite an authored shot summary (and invalidate its receipt).
+            revised = revise_scene(work, {**changes, "goal": beat["purpose"]}) if changes else work
+        except WorkflowError as exc:
+            raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
+        if selections:
+            def compose_with_beat_guard(source: dict[str, Any]) -> dict[str, Any]:
+                choices = iter(selections)
+
+                def checked_render(identity: str, params: dict | None, *, bundle: bool = False) -> dict:
+                    # compose_methods validates each selection before invoking this
+                    # callback. Guard its exact resolved paths before applying it.
+                    choice = next(choices)
+                    rule = render_method(identity, params, bundle=bundle)
+                    subject = choice.get("subject", "")
+                    if rule.get("parameter_mode") == "sparse" and not rule["parameters"]:
+                        return rule
+                    for template in (rule["target"], *rule.get("writes", {})):
+                        path = template.replace("{subject}", subject)
+                        method_paths.add(path)
+                        if path in changes:
+                            raise OperationError(
+                                "beat_write_overlap",
+                                f"choose either a method or an explicit change for {path}",
+                                beat_index=index, path=path, method_id=identity,
+                            )
+                    return rule
+
+                return compose_methods(source, {"selections": selections}, checked_render,
+                                        defer_angle_intent="camera.orientation" in changes)
+
+            try:
+                if "camera.orientation" in changes:
+                    # Check the unchanged base. After that, defer only old-pitch
+                    # vs new-description conflicts until the prepared orientation
+                    # is restored and strict compilation checks the full beat.
+                    checked_scene(work, "series-plan base")
+                work = compose_with_beat_guard(work)
+            except OperationError as exc:
+                exc.data["error"]["beat_index"] = index
+                raise
+            except ValueError as exc:
+                raise OperationError(
+                    getattr(exc, "code", "invalid_technique"), str(exc), beat_index=index,
+                    method_id=getattr(exc, "method_id", None), parameter=getattr(exc, "parameter", None),
+                ) from exc
+            # Only disjoint, prevalidated edits survive; strict compilation below
+            # still checks the complete assembled beat.
+            for path in changes:
+                work["fields"][path] = revised["fields"][path]
+        else:
+            work = revised
+        if "production" in beat:
+            try:
+                work = apply_production_patch(work, beat["production"], beat=True)
+            except WorkflowError as exc:
+                raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
+        actual_asset_writes = []
+        if asset_selections:
+            from .assets import apply_assets, load_asset_catalog
+
+            forbidden = set(changes) | method_paths | {f"production.{key}" for key in beat.get("production", {})}
+            try:
+                if chosen_catalog is None:
+                    chosen_catalog = load_asset_catalog(asset_catalog_path)
+                applied = apply_assets(work, asset_selections, catalog=chosen_catalog,
+                                       forbidden_paths=sorted(forbidden))
+            except ValueError as exc:
+                code = getattr(exc, "code", "invalid_asset_selection")
+                path = getattr(exc, "path", None)
+                details = getattr(exc, "details", None) or {}
+                related = details.get("related_path")
+                collision = code == "asset_conflict" and related in forbidden
+                info = {"paths": sorted({path, related} - {None})} if collision else {}
+                if details:
+                    info["details"] = details
+                raise OperationError("beat_write_overlap" if collision else code, str(exc),
+                                    beat_index=index, path=path, **info) from exc
+            actual_asset_writes = [row["path"] for row in diff_scenes(work, applied)]
+            work = applied
+        compiled = compile_scene(work, delivery=delivery)
+        if not compiled["ok"]:
+            error = OperationError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
+            error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
+            raise error
+        compiled = prepare_render_prompt(compiled, prompt_style, backend, beat_index=index)
+        scenes.append(work)
+        shot = {"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]}
+        if asset_selections:
+            shot["asset_changes"] = actual_asset_writes
+        if "render_preflight" in compiled:
+            shot["render_preflight"] = compiled["render_preflight"]
+        if "prompt_style" in compiled:
+            shot["prompt_style"] = compiled["prompt_style"]
+        captions.append(shot)
+    audit = audit_series(scenes, baseline=base, variation=variation)
+    if variation is not None and audit.get("variation", {}).get("violations"):
+        issue = audit["variation"]["violations"][0]
+        failure = OperationError(issue["code"], "系列超出明确的变化范围或额度，未输出任何镜头。",
+                                beat_index=issue["index"] + 1, path=issue.get("path"))
+        failure.data["audit"] = audit
+        raise failure
+    if not audit.get("continuity", {}).get("ok") or audit.get("error"):
+        failure = OperationError("series_continuity_conflict", "series violates the authored baseline; no shots were emitted")
+        failure.data["audit"] = audit
+        raise failure
+    production_audit = audit.get("production")
+    if production_audit is not None:
+        if not production_audit["ok"]:
+            failure = OperationError("series_production_conflict", "制作规格的跨镜检查失败，未输出任何镜头。")
+            failure.data["production"] = production_audit
+            raise failure
+    return {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}

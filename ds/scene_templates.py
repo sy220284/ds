@@ -8,7 +8,7 @@ from math import isfinite
 import re
 from typing import Any
 
-from .compiler import validate_scene
+from .scene_validation import validate_scene
 from .composition_guards import _hands
 from .layout import LayoutError, _ratio
 from .workflow import WorkflowError

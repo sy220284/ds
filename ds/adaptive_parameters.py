@@ -163,7 +163,7 @@ def _propagate(domains, constraints):
 
 
 def _context(scene,method,selected,subject,sparse):
-    from .compiler import validate_scene
+    from .scene_validation import validate_scene
     reasons=[]
     needs_subject=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
     actor_params=method_requirements(method).get('actor_parameters',[])

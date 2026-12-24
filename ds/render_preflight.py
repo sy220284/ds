@@ -198,7 +198,7 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     if type(entry) is not dict or entry.get("status") not in _ACTIVE:
         return {}, []
 
-    from .compiler import validate_scene
+    from .scene_validation import validate_scene
     from .global_layout_controls import (
         _bindings, _protected, _structure, global_layout_report, layout_for_global_prompt,
     )

@@ -15,7 +15,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         raise MethodError('INVALID_RECOMMEND_LIMIT',f'候选显示上限须在 1–{MAX_RESULTS} 内。')
     if query is None and dimension is None:
         raise MethodError('RECOMMEND_QUERY_REQUIRED','输入 --query 或 --dimension。')
-    from .compiler import validate_scene
+    from .scene_validation import validate_scene
     checked=validate_scene(scene,strict=False)
     base={'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected',
           'applied':False,'query':query,'dimension':dimension,'subject':subject}
@@ -152,7 +152,7 @@ def _scheme_preview(scene,selection):
     """
     from copy import deepcopy
     from .domain_errors import OperationError
-    from .compiler import validate_scene
+    from .scene_validation import validate_scene
     from .adaptive_context import context_summary, preview_changes
     if (type(selection) is not dict or set(selection)!={'selections'} or
             type(selection['selections']) is not list or not 1<=len(selection['selections'])<=MAX_SCHEME_METHODS):

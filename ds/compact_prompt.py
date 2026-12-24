@@ -11,7 +11,7 @@ from .scene_contract import (
     APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE, _VISUAL_DETAIL_PATHS,
 )
-from .compiler import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
+from .scene_render import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
 from .literal_text import _join_clauses, _opening_clauses, _remaining_goal, _tidy_prose_boundaries
 from .prompt_goal import _literal_goal_projection
 from .identity_contract import describe_identity
