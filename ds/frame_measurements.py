@@ -23,6 +23,14 @@ def _error(message,path):
 
 def requirements(policy,anchors):
     if policy is None:return []
+    if policy == "figures":
+        from .figure_scale import full_figure
+        targets = {key: {"height_fraction": min(.02, row["box"][3] * .15),
+                         "center_x": .03, "center_y": .03}
+                   for key, row in anchors.items() if full_figure(row)}
+        if not targets:
+            raise _error("需要可见且必保的全身锚点，明确填写 subject 和 role=人物全身。", "measurements")
+        policy = {"anchors": targets}
     if type(policy) is not dict or set(policy)!={'anchors'} or type(policy['anchors']) is not dict or not 1<=len(policy['anchors'])<=64:
         raise _error('量化配置使用 {"anchors":{"锚点ID":{"height_fraction":0.02}}}；数值是绝对比例容差。','measurements')
     rows=[]
@@ -64,4 +72,41 @@ def evaluate(item,requirement):
     if state=='pass' and not within:state='fail'
     result.update({'state':state,'measured':value,'target':expected['target'],'tolerance':expected['tolerance'],
                    'absolute_error':error,'within_tolerance':within,'submitted_state':item['state']})
+    if not within and state == "fail":
+        metric = expected['metric']
+        target = expected['target']
+        result["delta_percentage_points"] = round(100 * (value-target), 6)
+        if metric in ("center_x", "center_y"):
+            unit, negative, positive = (("画宽", "左", "右") if metric == "center_x"
+                                        else ("画高", "上", "下"))
+            action = f"向{negative if value > target else positive}移{error:.2%}{unit}"
+        else:
+            action = f"{'缩小' if value > target else '增大'}至{target:.2%}"
+            if value > 0 and metric in ("height_fraction", "width_fraction"):
+                result["target_to_observed_ratio"] = target/value
+                action += f"（按实测的{target/value:.1%}调整）"
+        result["correction"] = f"{requirement['label']}：{action}。"
     return result
+
+
+def figure_correction(results):
+    """Targeted instructions for editing the observed frame, never a replacement spec."""
+    groups = {}
+    for row in results:
+        measurement = row.get("measurement", {})
+        if "correction" not in measurement:
+            continue
+        anchor = row["expected"]["anchor"]
+        instructions = groups.setdefault(anchor, [])
+        instructions.append(measurement["correction"])
+        if row["expected"]["metric"] == "center_y":
+            _, top, _, height = row["expected"]["box"]
+            instructions.append(f"调整后头顶距画面上边缘{top:.2%}，脚底距上边缘{top+height:.2%}。")
+    if not groups:
+        return {}
+    parts = ["以本次观测的原图为底稿，保持画幅、构图环境、画风、人物外貌和动作。"]
+    for anchor, instructions in groups.items():
+        parts.append(f"只调整「{anchor}」对应人物及随身物件，等比调整，保持落脚接触。")
+        parts.extend(instructions)
+    parts.append("人物高度按头顶至脚底计算，不含道具。补齐移位后露出的背景，不增加人物。")
+    return {"correction_prompt": "".join(parts)}

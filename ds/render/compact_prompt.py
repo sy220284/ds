@@ -17,6 +17,7 @@ from ..core.literal_text import (
     _connected_clause_indices, _join_clauses, _opening_clauses,
     _remaining_goal, _tidy_prose_boundaries,
 )
+from ..figure_scale import full_figure, figure_placement, literal_scale
 from ..prompt_goal import _literal_goal_projection
 from ..identity_contract import describe_identity
 from ..lighting import format_light_settings
@@ -90,13 +91,15 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
         def size_band(n):
             return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
         flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
+        if full_figure(item):
+            flags = [figure_placement(item["box"])]
         if layer := _LAYERS.get(item.get("layer")):
             flags.append(layer)
         if "subject" in item and item["subject"] != single_subject:
             flags.append(f"主体 {item['subject']}")
         keep = ("保留完整" if item.get("keep", True) else
                 "关系锚点，取景保留" if item["id"] in linked else "可裁切")
-        flags.append(f"{item['role']}，{keep}")
+        flags.append(keep if label == item["role"] else f"{item['role']}，{keep}")
         details.append(f"{label}（{'，'.join(flags)}）")
     if safe := layout.get("safe"):
         if "safe" in source:
@@ -415,6 +418,8 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
     emit("视觉焦点", goal)
+    if single_subject and projected is None and not scopes.get(single_subject):
+        emit("取景尺度", literal_scale(fields.get("framing", {}).get("value")))
     from ..composition_plan import has_reading_order, format_composition_plan
     if not has_reading_order(scene):
         if compact and priority and ("layout" in locks or source_fields.get("visual_priority", {}).get("locked")):
