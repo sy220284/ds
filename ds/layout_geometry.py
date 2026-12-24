@@ -160,19 +160,56 @@ def guides(controls,fields):
     if 'geometry' not in controls or validate(controls,fields):return []
     return [_build(row,_ratio(fields)) for row in controls['geometry']]
 
-def format_clauses(controls,fields):
+def _region(box):
+    """Coarse visible placement; exact geometry remains in the source/receipt."""
+    x,y,w,h=box
+    if w >= .999999 and h >= .999999:
+        return '整个画面'
+    if w >= .9 and h >= .9:
+        return '近乎全幅的区域'
+    horizontal = '偏左' if x+w/2 < .45 else '偏右' if x+w/2 > .55 else '居中'
+    vertical = '靠上' if y+h/2 < .32 else '靠下' if y+h/2 > .68 else ''
+    size = lambda n: '较小' if n < .3 else '中等' if n < .65 else '较大'
+    return f'画面{horizontal}{vertical}的区域（横向{size(w)}，纵向{size(h)}）'
+
+
+def _cross_intent(row, plan):
+    x,y = row.get('at',[.4,.4])
+    horizontal = '偏左' if x < .45 else '偏右' if x > .55 else '居中'
+    vertical = '偏上' if y < .45 else '偏下' if y > .55 else ''
+    tiers = {}
+    for name, weight in zip(('左臂','右臂','上臂','下臂'),plan['weights']):
+        tiers.setdefault(weight, []).append(name)
+    order = '、'.join('与'.join(tiers[key]) + ('（并列）' if len(tiers[key]) > 1 else '')
+                    for key in sorted(tiers, reverse=True))
+    return f'，交点在该区域{horizontal}{vertical}，视觉强调由强到弱为{order}，不把注意力权重当成线宽'
+
+
+def format_clauses(controls,fields, *, compact=False):
     records=guides(controls,fields);result=[]
     for row,plan in zip(controls.get('geometry',[]),records):
-        x,y,w,h=row['box']; prefix=f"在画面归一化区域 [{x:g},{y:g},{w:g},{h:g}] 安排{plan['label']}"
+        x,y,w,h=row['box']
+        prefix=(f"在{_region(row['box'])}安排{plan['label']}" if compact else
+                f"在画面归一化区域 [{x:g},{y:g},{w:g},{h:g}] 安排{plan['label']}")
         kind=row['kind']
         if kind in ratio_geometry.PARAMS:prefix+=ratio_geometry.clause(row)
-        elif kind=='parallel_lines':prefix+=f"，{row.get('count',3)} 条线沿画面右向为零度的 {row.get('angle_deg',35):g}° 方向等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
+        elif kind=='parallel_lines':
+            if compact:
+                angle = row.get('angle_deg',35) % 180
+                direction = ("近似横向" if angle < 10 or angle > 170 else "近似竖向" if 80 <= angle <= 100
+                             else "从左上斜向右下" if angle < 90 else "从左下斜向右上")
+                prefix+=f"，{row.get('count',3)} 条平行线{direction}等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
+            else:
+                prefix+=f"，{row.get('count',3)} 条线沿画面右向为零度的 {row.get('angle_deg',35):g}° 方向等距展开，间距为该区域短边的 {row.get('spacing',.15)*100:g}%"
         elif kind=='nested_arches':prefix+=f"，{row.get('count',3)} 重拱门共用底部中轴，向内尺度逐重乘 {row.get('shrink',.72):g}，顶部拱弧与两侧立柱连续"
         elif kind=='finite_diagonal':prefix+='，单线连接'+('该区域左上端与右下端' if row.get('diagonal','down')=='down' else '该区域左下端与右上端')
         elif kind=='golden_triangle':prefix+='，主对角线连接'+('左上与右下' if row.get('diagonal','down')=='down' else '左下与右上')+'，其余两角向主线落垂足，以三角分区组织主次'
         elif kind=='spiral_curve':prefix+=f"，以{row.get('turns',1.5):g}圈逐层收束，保留中心开口，起始方向 {row.get('rotation_deg',90):g}°，"+('顺时针' if row.get('clockwise',True) else '逆时针')
         elif kind=='golden_spiral':prefix+=f"，由外向内旋转 {row.get('turns',2):g} 圈，每四分之一圈半径缩至约 0.618 倍，"+('顺时针' if row.get('clockwise',True) else '逆时针')+f"，起始方向 {row.get('rotation_deg',0):g}°"
         elif kind=='root_two':prefix+=f"，区域内先居中放入实像宽高比 √2 的矩形，再沿长边对半分割 {row.get('levels',2)} 层，子矩形旋转后保持同类比例"
+        elif compact:prefix+=_cross_intent(row, plan)
         else:prefix+=f"，交点位于该区域 {row.get('at',[.4,.4])}，左、右、上、下四臂视觉权重为 {plan['weights']}，权重表示注意力分配而非线宽或已测像素"
         result.append(prefix)
+    if compact and result:
+        result.append("用可见景物、光影或留白形成这些构图关系，不额外画构图辅助线")
     return result

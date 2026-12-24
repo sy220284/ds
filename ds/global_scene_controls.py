@@ -7,6 +7,12 @@ import math
 import re
 from typing import Any
 
+from .causal_coordination import (
+    ACTIONS as _CAUSAL_ACTIONS, KINDS as _CAUSAL_KINDS,
+    ACTION_KEYS as _CAUSAL_ACTION_KEYS, ACTION_OPTIONALS as _CAUSAL_ACTION_OPTIONALS,
+    HANDS as _CAUSAL_HANDS, HEAD_DIRECTIONS as _CAUSAL_HEAD, MOUTHS as _CAUSAL_MOUTHS,
+)
+
 __all__ = [
     "split_scene_controls", "validate_global_scene", "format_global_scene",
     "global_scene_controls_schema", "effective_projection_model", "optical_estimate_blockers", "story_cue_anchor_ids",
@@ -148,7 +154,20 @@ _SHAPES = {
         "event_beat": _shape({
             "event":_rule("string",required=True),
             "phase":_rule("enum",required=True,enum=_EVENT_PHASES),"evidence":_rule("string"),
+            "id":_rule("subject_id"),"cue":_rule("string"),"affected":_rule("entity_refs"),
         }),
+        "causal_actions": _shape({
+            "id":_rule("subject_id",required=True),
+            "subject":_rule("subject_id",required=True),
+            "kind":_rule("enum",required=True,enum=_CAUSAL_KINDS),
+            "event":_rule("subject_id"),
+            "action":_rule("enum",required=True,enum=_CAUSAL_ACTIONS),
+            "motivation":_rule("string",required=True),
+            "hand":_rule("enum",enum=_CAUSAL_HANDS),"target":_rule("string"),
+            "head_direction":_rule("enum",enum=_CAUSAL_HEAD),"mouth":_rule("enum",enum=_CAUSAL_MOUTHS),
+            "hand_contact":_rule("enum",enum={"free":"明确空手"}),
+            "gaze_scope":_rule("enum",enum={"visible":"画内目标","offscreen":"画外目标"}),
+        }, repeated=True),
     },
     "focus": {
         "projection": _shape({"model":_rule("enum",required=True,enum=_PROJECTIONS),
@@ -185,6 +204,7 @@ def global_scene_controls_schema() -> dict:
         "boundaries":{
             "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
             "story_relations":"只表达这一帧的可见线索与人物反应；cue_anchor 绑定同帧锚点。left/right_hand_contact 为 free 或与 blocking 完全一致的接触目标；reaction_gaze_target 必须与已声明的同帧视线一致。",
+            "causal_actions":"可选同帧因果声明；event_beat.id 与 cue 成对填写，cue 为 anchor:<id>/object:<id>/subject:<id> 等明确可见引用；affected 可枚举其他受影响可见实体。event_response 的 event 必须匹配 id，parallel_task 不绑定该事件；每项填写 subject/action/motivation 及该动作独有参数。shield_free_hand 需明确 hand_contact=free 或同手已有空手证据；hold/operate/carry 绑定实际物件接触；事件物理目标须绑定 cue/affected。turn_head 绑定方向；look 绑定视线，出画实体可声明 gaze_scope=offscreen；express 绑定唇部可见状态。只核对已有明确声明，未知不推断。",
             "element_duties":"每项引用一个已声明 anchor 或 blocking.objects 物件 ID（不必为简单持物强制新增 layout）；primary/support/context/optional。reason 记录为何保留，不自动增加物件；静态画面不必声明事件。",
             "light_interactions":"光源引用同帧 light.lights 的 ID；light_relation 使用该光源表相对同一受照目标的镜头坐标，不表示介质内另一个参考轴。介质、亮纹及接收面为显式意图，不计算光路。热气的可见部分为凝结水滴。",
             "light_relation_ranges":{"absolute_azimuth_deg":{key:list(band) for key,band in _LIGHT_AZIMUTH_BANDS.items()},
@@ -239,6 +259,9 @@ def _valid(rule: dict, value: Any) -> bool:
         case "string_array":
             return (type(value) is list and 2 <= len(value) <= 8 and all(_text(item) for item in value)
                     and len({item.strip() for item in value})==len(value))
+        case "entity_refs":
+            return (type(value) is list and 1 <= len(value) <= 8 and all(_text(item) for item in value)
+                    and len(set(value)) == len(value))
         case "projection_views":
             # The complete nested shape, method parameters and cross-record
             # constraints are validated together by resolved_projection_views.
@@ -264,6 +287,14 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
             issues.append(_issue("SCENE_CONTROL_INVALID_PROPERTY",f"{path}.{key}","属性值不符合已声明选项"+choice+"。"))
     if issues:
         return issues
+    if name == "event_beat" and (("id" in row) != ("cue" in row) or ("affected" in row and "id" not in row)):
+        issues.append(_issue("SCENE_CONTROL_EVENT_BINDING",path,"结构化因果事件的 id 与可见线索 cue 须同时声明。"))
+    if name == "causal_actions":
+        keys = {"id","subject","kind","action","motivation"} | _CAUSAL_ACTION_KEYS[row["action"]]
+        if row["kind"] == "event_response":
+            keys.add("event")
+        if not keys <= row.keys() or row.keys() - keys - _CAUSAL_ACTION_OPTIONALS.get(row["action"],set()):
+            issues.append(_issue("SCENE_CONTROL_CAUSAL_ACTION",path,"填写当前动作所需的精确参数；事件反应须绑定 event，独立任务不绑定事件。"))
     if name == "element_duties" and ("anchor" in row) == ("object" in row):
         issues.append(_issue("SCENE_CONTROL_ELEMENT_TARGET",path,"职责须且仅须引用一个 anchor 或一个已声明 object。"))
     if name == "story_relations" and row["mechanism"] not in _STORY_ALLOWED[row["effect"]]:
@@ -311,6 +342,8 @@ def _scope(name: str, row: dict) -> tuple[str, ...] | None:
     match name:
         case "story_relations":
             return row["effect"], row["subject"], row["cue_anchor"]
+        case "causal_actions":
+            return (row["id"],)
         case "element_duties":
             return ("anchor",row["anchor"]) if "anchor" in row else ("object",row["object"])
         case "light_interactions":
@@ -342,7 +375,7 @@ def _option_issues(name: str, value: Any, definition: dict, path: str,
             if scope in scopes:
                 issues.append(_issue("SCENE_CONTROL_DUPLICATE_SCOPE",entry,"同一区域的同一控制只填写一次。"))
             scopes.add(scope)
-        if name in {"subject_motion","story_relations"} and subject_ids is not None and row["subject"] not in subject_ids:
+        if name in {"subject_motion","story_relations","causal_actions"} and subject_ids is not None and row["subject"] not in subject_ids:
             issues.append(_issue("SCENE_CONTROL_UNKNOWN_SUBJECT",entry+".subject",
                                  "此控制须绑定已声明的人物。",subject=row["subject"]))
     return issues
@@ -385,15 +418,41 @@ def _light_relation_conflicts(relation: Any, source: dict) -> bool:
     return not low <= abs(azimuth) <= high
 
 
-def story_cue_anchor_ids(fields: Any) -> set[str]:
-    """Identify active well-formed story cues that must survive framing."""
+def story_cue_anchor_ids(fields: Any, *, objects: Any = None) -> set[str]:
+    """Active story / causal evidence; whole-scene callers pass declared objects."""
     value = _field_value(fields,"scene") if type(fields) is dict else None
     controls = value.get("controls") if type(value) is dict else None
-    rows = controls.get("story_relations") if type(controls) is dict else None
-    if type(rows) is not list or not 1 <= len(rows) <= _MAX_ROWS:
+    if type(controls) is not dict:
         return set()
+    rows = controls.get("story_relations")
     shape = _SHAPES["scene"]["story_relations"]
-    return {row["cue_anchor"] for row in rows if not _record_issues("story_relations",row,shape,"")}
+    protected = {row["cue_anchor"] for row in rows if not _record_issues("story_relations",row,shape,"")} if (
+        type(rows) is list and 1 <= len(rows) <= _MAX_ROWS) else set()
+    refs = []
+    event = controls.get("event_beat")
+    if type(event) is dict and not _record_issues("event_beat",event,_SHAPES["scene"]["event_beat"],"") and "cue" in event:
+        refs.extend([event["cue"], *event.get("affected",[])])
+    actions = controls.get("causal_actions")
+    if type(actions) is list and 1 <= len(actions) <= _MAX_ROWS:
+        from .causal_coordination import HAND_ACTIONS
+        refs.extend(row["target"] for row in actions
+                    if not _record_issues("causal_actions",row,_SHAPES["scene"]["causal_actions"],"")
+                    and row["action"] in HAND_ACTIONS)
+    if not refs:
+        return protected
+    layout = _field_value(fields,"layout")
+    anchor_rows = layout.get("anchors") if type(layout) is dict else None
+    anchors = {row["id"]:row for row in anchor_rows if type(row) is dict
+               and type(row.get("id")) is str and type(row.get("label")) is str} if type(anchor_rows) is list else {}
+    raw = layout.get("controls") if type(layout) is dict else None
+    from .global_layout_controls import _bindings
+    from .causal_coordination import _entity_anchors
+    bindings = _bindings(anchors,raw if type(raw) is dict else {})
+    for ref in refs:
+        # Use the same resolver as causal coordination: explicit binding,
+        # exact unbound ID or unique declared object label, never prose.
+        protected.update(_entity_anchors(ref,anchors,bindings,objects if isinstance(objects,dict) else {}))
+    return protected
 
 
 def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> list[dict]:
@@ -496,6 +555,12 @@ def _scene_lines(controls: dict, fields: dict | None = None, object_labels: dict
     if row:
         evidence = f"；可见线索：{row['evidence']}" if "evidence" in row else ""
         lines.append(f"本帧事件：{row['event']}（{_EVENT_PHASES[row['phase']]}）{evidence}")
+    from .causal_coordination import format_causal_actions
+    from .global_layout_controls import _bindings
+    layout_controls = layout.get("controls") if isinstance(layout,dict) else None
+    anchors = {row["id"]:row for row in anchor_rows if isinstance(row,dict) and isinstance(row.get("id"),str) and row["id"] in labels} if isinstance(anchor_rows,list) else {}
+    entity_labels = {ref:labels[key] for key,ref in _bindings(anchors, layout_controls if isinstance(layout_controls,dict) else {}).items()}
+    lines.extend(format_causal_actions(controls, labels, object_labels or {}, entity_labels))
     return lines
 
 

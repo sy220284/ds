@@ -439,11 +439,18 @@ def _clauses(parts: list[str]) -> str:
     return result
 
 
-def _visual(value: dict) -> str:
+def _visual(value: dict, *, compact: bool = False, subject_labels: dict | None = None) -> str:
     parts = [value["description"]] if "description" in value else []
     names = light_source_labels(value)
     for light in _ordered(value["lights"]):
-        section = [f"照向{_target_label(light['target'])}"]
+        target = light['target']
+        label = _target_label(target)
+        if compact and subject_labels:
+            if target['kind'] == 'subject':
+                label = subject_labels.get(target['id'], label)
+            elif target['kind'] == 'subjects':
+                label = '、'.join(subject_labels.get(identity, f"主体 {identity}") for identity in target['ids'])
+        section = [f"照向{label}"]
         if "azimuth_deg" in light:
             section.append(f"由{_local_direction(light['azimuth_deg'], light['elevation_deg'])}照入")
         elif light["role"] == "practical":
@@ -456,14 +463,40 @@ def _visual(value: dict) -> str:
             section.append(f"光色为{light['color']}")
         if "falloff" in light:
             section.append(_FALLOFF[light["falloff"]])
+        if compact:
+            if "kelvin" in light:
+                section.append(f"参考色温 {_number_text(light['kelvin'])} K")
+            if "relative_ev" in light:
+                ev = light['relative_ev']
+                reference = names[value['reference_light']]
+                if light['id'] == value['reference_light']:
+                    section.append("作为相对亮度基准")
+                elif ev == 0:
+                    section.append(f"照明强弱意图与{reference}相当")
+                else:
+                    # EV difference is a declared relative exposure intent, not
+                    # a measurement of emitted light or resulting image pixels.
+                    strength = "较强" if ev > 0 else "较弱"
+                    ratio = 2 ** ev
+                    if abs(ev) < .1:
+                        section.append(f"照明意图略{'强' if ev > 0 else '弱'}于{reference}")
+                    elif ratio < .001 or ratio > 1000:
+                        section.append(f"照明意图远{'强' if ev > 0 else '弱'}于{reference}")
+                    elif ev > 0:
+                        section.append(f"比{reference}{strength}，相对亮度意图约为其 {ratio:.3g} 倍")
+                    else:
+                        section.append(f"比{reference}{strength}，相对亮度意图约为其 {ratio*100:.3g}%")
         parts.append(f"{names[light['id']]}：{'，'.join(section)}")
     if ambient := value.get("ambient"):
         metadata = [ambient[key] for key in ("description", "color") if key in ambient]
         if metadata:
             parts.append(f"环境光：{_clauses(metadata)}")
-        # If only Kelvin was specified, preserve it in the settings block.
-    for check in value.get("checks", []):
-        parts.append(f"复核：{check}")
+        # Color temperature is a source reference, not a prediction of hue.
+        if compact and "kelvin" in ambient:
+            parts.append(f"环境光参考色温 {_number_text(ambient['kelvin'])} K")
+    if not compact:
+        for check in value.get("checks", []):
+            parts.append(f"复核：{check}")
     return _clauses(parts)
 
 
@@ -510,6 +543,23 @@ def format_light_visual(value: Any) -> str:
         return _legacy_format(value)
     _checked(value)
     return _visual(value)
+
+
+def format_light_compact(value: Any, *, subject_labels: dict | None = None) -> str:
+    """Render visible direction, color reference and relative illumination intent once."""
+    if not is_typed_light(value):
+        return _legacy_format(value)
+    _checked(value)
+    return _visual(value, compact=True, subject_labels=subject_labels)
+
+
+def compact_light_label(light: dict) -> str:
+    """Name an unnamed source in a model-only copy without raw angle notation."""
+    if "azimuth_deg" not in light:
+        return "画内实景灯"
+    direction = _local_direction(light['azimuth_deg'], light['elevation_deg'])
+    return direction.replace("画面", "").replace("，高于受照目标", "高位").replace(
+        "，低于受照目标", "低位").replace("，与受照目标同高", "同高")
 
 
 def format_light_settings(value: Any) -> str:

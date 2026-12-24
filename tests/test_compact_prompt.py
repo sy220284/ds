@@ -68,8 +68,8 @@ class CompactPromptTests(unittest.TestCase):
         self.assertTrue(lines[1].startswith("观画顺序："))
         heads = {line.split("：", 1)[0] for line in lines}
         self.assertTrue({"场景", "构图", "景别与裁切", "人物 a", "人物 b",
-                         "动作与接触 a", "视线 a", "光线", "配色", "材质", "纹理",
-                         "风格与媒介", "拍摄参数", "排除项"} <= heads)
+                         "动作与接触 a", "视线 a", "光线", "配色", "材质与纹理",
+                         "风格与审美", "拍摄参数", "排除项"} <= heads)
         layered = layered_prompt(full)
         self.assertEqual(layered["prompt_style"], "layered")
         self.assertTrue(layered["prompt"].startswith("视觉焦点："))
@@ -109,8 +109,11 @@ class CompactPromptTests(unittest.TestCase):
         scene = fixture("03-product.json")
         scene["fields"]["negative"] = {**field("不添加水印"), "locked": True}
         projected = compact_prompt(compile_scene(scene))
-        self.assertIn("排除项：不添加水印", projected["prompt"])
-        self.assertIn("保持不变：排除项", projected["prompt"])
+        self.assertIn("保持排除项：不添加水印", projected["prompt"])
+        self.assertNotIn("保持不变：", projected["prompt"])
+        self.assertTrue(any(row["path"] == "fields.negative.locked" and row["value"] is True
+                            for row in projected["prompt_projection"]["omitted"]))
+        self.assertIn("保持不变：排除项", layered_prompt(compile_scene(scene))["prompt"])
 
     def test_draft_preserves_cast_and_blocking_even_when_legacy_fields_inactive(self):
         scene = {
@@ -127,9 +130,9 @@ class CompactPromptTests(unittest.TestCase):
         full = compile_scene(scene,strict=False)
         self.assertTrue(full["ok"], full["issues"])
         projected = compact_prompt(full)
-        self.assertIn("人物 figure：", projected["prompt"])
+        self.assertIn("人物：", projected["prompt"])
         self.assertIn("窄椭圆脸", projected["prompt"])
-        self.assertIn("动作与接触 figure：保持静止姿态", projected["prompt"])
+        self.assertIn("动作与接触：保持静止姿态", projected["prompt"])
 
     def test_invalid_compile_does_not_generate_compact_prompt(self):
         bad = compile_scene({"profile":"scene"})

@@ -197,21 +197,22 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
             f"{label}及人物的当下反应", story,
             f"fields.scene.value.controls.story_relations.{index}")
 
-    if scene_controls.get("event_beat") or scene_controls.get("story_relations"):
+    if scene_controls.get("event_beat") or scene_controls.get("story_relations") or scene_controls.get("causal_actions"):
         add("harmony.event", "event_coherence", "当前瞬间的事件、触发线索和反应相互解释；不是不相关的摆拍元素",
-            {"event": scene_controls.get("event_beat"), "relations": scene_controls.get("story_relations", [])},
+            {"event": scene_controls.get("event_beat"), "relations": scene_controls.get("story_relations", []),
+             **({"causal_actions":scene_controls["causal_actions"]} if scene_controls.get("causal_actions") else {})},
             "fields.scene.value.controls", evidence_required=True)
     duties = scene_controls.get("element_duties")
     composition = _active_value(fields, "composition")
     if (duties or _obj(composition.get("plan")).get("intent") or scene_controls.get("event_beat")
-            or scene_controls.get("story_relations") or len(attention) > 1
+            or scene_controls.get("story_relations") or scene_controls.get("causal_actions") or len(attention) > 1
             or validated["coordination_status"] == "needs_review"):
         add("harmony.visual_unity","aesthetic_attainment","整体主次、动作、空间、光色与元素职责协调；次要细节不抢第一阅读点",
             {"duties": duties or [], "attention": attention,
              "aesthetics": fields.get("aesthetics", {}).get("value"),
              "check": "持物、姿态、视线和场景细节不是互相无关的拼凑；静态画面可由形式关系成立。"},
             "fields.composition.value", evidence_required=bool(duties or scene_controls.get("event_beat")
-                or scene_controls.get("story_relations") or validated["coordination_status"] == "needs_review"))
+                or scene_controls.get("story_relations") or scene_controls.get("causal_actions") or validated["coordination_status"] == "needs_review"))
     # Aesthetic attainment is observed separately from structural compliance.
     # These rows exist only when the author opted into the corresponding field.
     for path, label in (("mood", "情绪基调"), ("grading", "影调与调色"), ("secondary_read", "第二阅读点")):

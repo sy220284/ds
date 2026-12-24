@@ -371,7 +371,7 @@ def validate_global_layout(scene: Any) -> list[dict]:
                                      "anchor: 须使用有效锚点 ID，入画项须具备现有锚点。"))
     visible, excluded = _framing_anchors(fields, anchors, bound, anchor_only="controls" not in layout)
     base_keep = {name for name, item in anchors.items() if item.get("keep", True) is True}
-    references = _references(controls, anchors) | (story_cue_anchor_ids(fields) & anchors.keys())
+    references = _references(controls, anchors) | (story_cue_anchor_ids(fields, objects=objects) & anchors.keys())
     crop_issues, crop_keep = _crop_issues(controls, anchors, base_keep | spatial_anchor_ids(layout) | references | visible)
     issues.extend(crop_issues)
     both = (visible | base_keep | spatial_anchor_ids(layout) | references | crop_keep) & excluded
@@ -394,10 +394,11 @@ def validate_global_layout(scene: Any) -> list[dict]:
 
 def frame_fit_issues(scene: dict) -> list[dict]:
     """Check the *current* frame after shape validation, not a future crop."""
-    fields, layout, anchors, _, _, controls = _structure(scene)
+    fields, layout, anchors, blocking, _, controls = _structure(scene)
+    objects = _mapping(blocking.get("objects"))
     if not anchors:
         return []
-    protected, _ = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout)
+    protected, _ = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout, objects=objects)
     required = protected | spatial_anchor_ids(layout)
     safe = layout.get("safe", {})
     issues = []
@@ -492,20 +493,21 @@ def project_global_framing(scene: Any) -> Any:
     return project_part_labels(remaining, scene)
 
 
-def _protected(fields: dict, layout: dict, anchors: dict, controls: dict, *, anchor_only: bool = False) -> tuple[set[str], set[str]]:
+def _protected(fields: dict, layout: dict, anchors: dict, controls: dict, *, anchor_only: bool = False, objects: dict | None = None) -> tuple[set[str], set[str]]:
     visible, excluded = _framing_anchors(fields, anchors, _bindings(anchors, controls), anchor_only=anchor_only)
     crop = _mapping(controls.get("crop"))
     explicit_keep = {name for name in _array(crop.get("keep")) if _id(name) and name in anchors}
     if type(crop.get("allow_crop")) is list:
         explicit_keep |= anchors.keys() - {name for name in crop["allow_crop"] if _id(name)} - excluded
-    story = story_cue_anchor_ids(fields) & anchors.keys()
+    story = story_cue_anchor_ids(fields, objects=objects) & anchors.keys()
     return _references(controls, anchors) | visible | explicit_keep | story, excluded
 
 
 def layout_for_global_prompt(scene: Any) -> dict:
     """Copy legacy shape for formatting; make extension-protected anchors visible there."""
-    fields, layout, anchors, _, _, controls = _structure(scene)
-    opt_in, excluded = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout)
+    fields, layout, anchors, blocking, _, controls = _structure(scene)
+    objects = _mapping(blocking.get("objects"))
+    opt_in, excluded = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout, objects=objects)
     if "controls" not in layout and not opt_in and not excluded:
         return layout
     visual = deepcopy(layout)
@@ -518,7 +520,7 @@ def layout_for_global_prompt(scene: Any) -> dict:
     return visual
 
 
-def format_global_layout_controls(scene: Any) -> str:
+def format_global_layout_controls(scene: Any, *, compact: bool = False) -> str:
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     if "controls" not in layout:
         return ""
@@ -539,20 +541,25 @@ def format_global_layout_controls(scene: Any) -> str:
             continue
         a, b = (_display_label(item.get(key), anchors) for key in ("a", "b"))
         if a and b:
-            gap = f"{item['min_gap']*100:.2f}".rstrip("0").rstrip(".")
-            ratio = f"{gap}%" if gap and gap != "0" else "不足 0.01%"
-            clauses.append(f"{a}与{b}的轮廓框至少间隔 {ratio} 的归一化距离，不相切")
-    clauses.extend(layout_geometry.format_clauses(controls, fields))
+            if compact:
+                gap = "细窄但可见的" if item['min_gap'] < .05 else "清楚的" if item['min_gap'] < .2 else "明显宽阔的"
+                clauses.append(f"{a}与{b}的轮廓之间保留{gap}空隙，不相切")
+            else:
+                gap = f"{item['min_gap']*100:.2f}".rstrip("0").rstrip(".")
+                ratio = f"{gap}%" if gap and gap != "0" else "不足 0.01%"
+                clauses.append(f"{a}与{b}的轮廓框至少间隔 {ratio} 的归一化距离，不相切")
+    clauses.extend(layout_geometry.format_clauses(controls, fields, compact=compact))
     clauses.extend(layout_grouping.format_clauses(controls, fields, anchors))
     return "；".join(clauses) + ("。" if clauses else "")
 
 
 def global_layout_report(scene: Any) -> dict:
     """Machine report about evidence in the authored frame only."""
-    fields, layout, anchors, _, _, controls = _structure(scene)
-    if "controls" not in layout and not story_cue_anchor_ids(fields):
+    fields, layout, anchors, blocking, _, controls = _structure(scene)
+    objects = _mapping(blocking.get("objects"))
+    if "controls" not in layout and not story_cue_anchor_ids(fields, objects=objects):
         return {}
-    protected, _ = _protected(fields, layout, anchors, controls)
+    protected, _ = _protected(fields, layout, anchors, controls, objects=objects)
     required = protected | spatial_anchor_ids(layout) | {name for name in anchors if anchors[name].get("keep", True) is True}
     routes = []
     for route in _array(controls.get("gaze")):
@@ -570,9 +577,10 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
     """Apply the baseline geometric planner under explicit single-image constraints."""
     from .layout import LayoutError, _ratio
 
-    fields, layout, anchors, _, _, controls = _structure(scene)
+    fields, layout, anchors, blocking, _, controls = _structure(scene)
+    objects = _mapping(blocking.get("objects"))
     has_controls = "controls" in layout
-    if not has_controls and not story_cue_anchor_ids(fields):
+    if not has_controls and not story_cue_anchor_ids(fields, objects=objects):
         return planner(scene, ratio)
     issues = validate_global_layout(scene)
     if issues:
@@ -582,7 +590,7 @@ def reframe_global_layout(scene: dict, ratio: str, planner: Callable[[dict, str]
         source = _ratio(_val(fields, "aspect_ratio"), "fields.aspect_ratio.value")
         if source != target:
             raise LayoutError("REFRAME_GEOMETRY_REDESIGN_REQUIRED", "改变画幅前请重新设计显式构图几何，避免裁切暗改几何意图。", f"{_BASE}.geometry")
-    must_keep, excluded = _protected(fields, layout, anchors, controls)
+    must_keep, excluded = _protected(fields, layout, anchors, controls, objects=objects)
     original_framing = fields.get("framing")
     working = deepcopy(scene)
     working_fields = working["fields"]

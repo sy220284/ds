@@ -249,7 +249,7 @@ class DeliveryRegressions(unittest.TestCase):
         shot=build_light_study(scene)["shots"][0]["scene"]
         full=compile_scene(shot)
         result=compact_prompt(full)
-        self.assertEqual(result["prompt_projection"]["version"],2)
+        self.assertEqual(result["prompt_projection"]["version"],3)
         self.assertNotIn("复核：",result["prompt"])
         self.assertNotIn("灯位参数：",result["prompt"])
         self.assertIn("参考色温",result["prompt"])
