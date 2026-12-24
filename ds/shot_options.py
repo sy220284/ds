@@ -11,6 +11,7 @@ from .scene_context import nonphotographic_medium
 from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
+from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame
 
 # Relative figure center and height; angles describe view, not actor movement.
 _SHOTS = {
@@ -130,9 +131,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # direction rows; explicit --direction still keeps its authored fixed
         # design. Check the candidate first so a quality suggestion cannot mask
         # invalid original geometry or author intent.
-        if atlas_implicit_direction and classify_scene(scene)["role"]=="ordinary_portrait":
+        if atlas_implicit_direction and classify_scene(scene)["role"] in ("ordinary_portrait", "action", "emotion_close", "full_figure", "environment_full_figure", "environment_establishing"):
             candidate=deepcopy(scene)
-            updates=implicit_direction_defaults(candidate,candidate_family=shot.split("-")[0])
+            updates=implicit_direction_defaults(candidate, candidate_family=shot.split("-")[0],
+                                                candidate_side=shot.split("-")[-1], unresolved=atlas_unresolved_text)
             if updates:
                 candidate["fields"].update(updates)
                 fixed=candidate.get("coherence",{}).get("fixed",{})
@@ -168,6 +170,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             receipt["owned"].append("production.delivery")
             receipt["defaults"]["production.delivery"]=deepcopy(scene["production"]["delivery"])
         receipt["optical_choice"]=optical
+        receipt["lighting_plan"] = lighting_evidence(scene["fields"], SOURCE)
+        receipt["composition_method"] = method_for_frame(scene["fields"])
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(scene["fields"]["layout"]["value"]["anchors"][0]["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
     return scene,receipt
 
@@ -213,7 +217,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             value = fields[path].get("value")
             if expand and isinstance(value, str) and (
                     (path == "framing" and value in ("半身", "全身", "全景", "面部特写", "远景"))
-                    or (path == "composition" and value in ("人物居中", "主体居中", "中心构图"))):
+                    or (path == "composition" and (value in CENTER or value in METHODS))):
                 pinned[path] = value
                 continue
             raise WorkflowError("shot_protected", "请使用未指定布局、构图和景别的简报。", path)
@@ -249,7 +253,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 continue
             try:
                 if ("framing" in pinned and pinned["framing"] != params[3]
-                        or "composition" in pinned and params[0] != .5):
+                        or "composition" in pinned and not allows_position(
+                            pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")

@@ -187,6 +187,14 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
             duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
             supplements = format_look_controls(path, original, fields) + format_global_scene(
                 path, original, fields, object_labels=duty_objects)
+        if path == "composition":
+            from ..shot_language import method_for_frame
+            if method := method_for_frame(fields):
+                supplements.append(method["instruction"])
+        if path == "light":
+            from ..shot_language import light_detail
+            if detail := light_detail(fields):
+                supplements.append(detail)
         if path == "goal":
             focus = frame_stage_text(scene)
             text = _join_clauses([value, focus]) if focus else _format_value(value)
