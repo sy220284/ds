@@ -5,7 +5,8 @@ from collections import defaultdict
 import re
 from typing import Any
 
-from .body_contacts import contact_hand_targets, PARTS
+from .body_contacts import (contact_hand_targets, explicit_empty_hand_path,
+                            hand_contact_path, object_contact_matches, PARTS)
 from .everyday_action_stages import EVERYDAY_PHASES
 
 _BASE = 'production.blocking'
@@ -15,6 +16,7 @@ _ACTION_FIELD = re.compile(rf'(?:subjects\.({_ID})|character)\.(?:action|pose)')
 _TARGET = re.compile(rf'object:({_ID})')
 _HAND_TARGET = re.compile(rf'(object|subject):({_ID})')
 _HANDS_REQUIRED = {'jar_open': 2, 'prop_lift': 2, 'luggage_lift': 1}
+_PHASE_HANDS_REQUIRED = {('hand_transfer', 'shared'): 2}
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
 _DESTINATION_ACTIONS = {'insert_remove', 'tool_action', 'small_addition'}
@@ -58,8 +60,9 @@ def action_stage_schema() -> dict:
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
         'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
         'hand_contacts': {'minimum': dict(_HANDS_REQUIRED),
-                          'scope': '只按已声明的接触判冲突；未填的一侧保持未知，不自动添手。'},
-        'optional_part': '仅 jar_open/separated 可写 part: object:<盖ID>，目标必须为不同且已声明的道具；由同一静帧的声明共享。',
+                          'phase_minimum': {'hand_transfer': {'shared': 2}},
+                          'scope': '只按已声明的接触判冲突；未填的一侧保持未知；明确空手不能承担持物动作，不自动添手。'},
+        'optional_part': '仅 jar_open/separated 可写 part: object:<盖ID>，目标必须为不同且已声明的道具；若 part_of 已声明，须属于罐身；由同一静帧的声明共享，分离部件不再计入原物持握。',
     }
 
 
@@ -92,8 +95,8 @@ def has_field_stage(path: str, value: Any) -> bool:
     return bool(_ACTION_FIELD.fullmatch(path) and isinstance(value, dict) and 'action_stage' in value)
 
 
-def validate_action_stages(scene: dict) -> list[dict]:
-    """Join only explicit claims; different frames are never compared here."""
+def _stage_claims(scene: dict) -> list:
+    """Collect explicitly authored active claims across the three entry points."""
     fields = _mapping(scene.get('fields'))
     layers = _blocking(scene)
     claims = []
@@ -113,8 +116,26 @@ def validate_action_stages(scene: dict) -> list[dict]:
     for identity, record in _mapping(layers.get('actors')).items():
         if isinstance(record, dict) and 'action_stage' in record:
             claims.append((f'{_BASE}.actors.{identity}.action_stage', record['action_stage'], identity, False))
+    return claims
+
+
+def detached_stage_parts(scene: dict) -> set[str]:
+    """Known detached parts are not current contacts on their former parent.
+
+    Call after stage validation; this does not infer any part from prose.
+    """
+    return {raw['part'] for _, raw, _, _ in _stage_claims(scene)
+            if isinstance(raw, dict) and raw.get('action') == 'jar_open'
+            and raw.get('phase') == 'separated' and isinstance(raw.get('part'), str)}
+
+
+def validate_action_stages(scene: dict) -> list[dict]:
+    """Join only explicit claims; different frames are never compared here."""
+    claims = _stage_claims(scene)
     if not claims:
         return []
+    fields = _mapping(scene.get('fields'))
+    layers = _blocking(scene)
     subjects = {match[1] or 'main' for path in fields if isinstance(path, str)
                 and (match := _SUBJECT.fullmatch(path))}
     props = _props(scene)
@@ -162,6 +183,13 @@ def validate_action_stages(scene: dict) -> list[dict]:
                 issues.append(_issue('ACTION_STAGE_INVALID_PART', f'{path}.part',
                                      '独立的盖只在盖已分离时声明，并且必须是与罐身不同的已登记道具。'))
                 continue
+            # A free-standing lid ID is allowed. If its original membership
+            # is authored, however, it must lead to the jar in this claim.
+            if 'part_of' in _mapping(objects.get(part_id[1])) and not object_contact_matches(part, target, objects):
+                issues.append(_issue('ACTION_STAGE_PART_OWNER_CONFLICT', f'{path}.part',
+                                     '已登记的盖归属于其他物件，不能作为本罐已分离的盖。',
+                                     related_paths=[f'{_BASE}.objects.{part_id[1]}.part_of']))
+                continue
             parts[(target, action, phase)].append((path, part))
         if destination is not None:destinations[(target, action)].append((path,destination))
         joined[(target, action)].append((path, phase))
@@ -180,14 +208,21 @@ def validate_action_stages(scene: dict) -> list[dict]:
             first, *other = sorted(f'{path}.part' for path, _ in rows)
             issues.append(_issue('ACTION_STAGE_PART_CONFLICT', first,
                                  '同一静帧的同一罐身不能声明两个不同的盖。', related_paths=other))
+    # A valid separation is a shared fact of the current frame, across
+    # subjects and action families, not just the jar_open claim itself.
+    detached = set(chosen_parts.values())
     checked = set()
     for path, subject, target, action, phase in valid_claims:
         key = (subject, target, action, phase)
         scope = (target, action, phase)
-        if action not in _HANDS_REQUIRED or key in checked or scope in part_conflicts:
+        needed = _PHASE_HANDS_REQUIRED.get((action, phase), _HANDS_REQUIRED.get(action))
+        if needed is None or key in checked or scope in part_conflicts:
             continue
         checked.add(key)
-        hands = contact_hand_targets(_mapping(actors.get(subject)))
+        actor = _mapping(actors.get(subject))
+        actor_path = f'{_BASE}.actors.{subject}'
+        empty = explicit_empty_hand_path(actor, actor_path)
+        hands = contact_hand_targets(actor)
         contacts = {}
         for side in ('left', 'right'):
             contact = hands.get(side)
@@ -203,24 +238,31 @@ def validate_action_stages(scene: dict) -> list[dict]:
                 ):
                     contacts[side] = contact
         part = chosen_parts.get(scope)
-        needed = _HANDS_REQUIRED[action]
         if part:
             # Two distinct roles; an unspecified side may fill either without
             # adding its contact to the specification or to the blocking prose.
-            fits = any(all(side not in contacts or contacts[side] == ref
+            def matches(contact, ref):
+                return object_contact_matches(contact, ref, objects, detached=detached)
+            fits = any(all(side not in contacts or matches(contacts[side], ref)
                            for side, ref in zip(('left', 'right'), pair))
                        for pair in ((target, part), (part, target)))
-            conflicting = [side for side, ref in contacts.items() if ref not in (target, part)]
+            conflicting = [side for side, ref in contacts.items()
+                           if not any(matches(ref, expected) for expected in (target, part))]
             if not fits and not conflicting:
                 conflicting = list(contacts)  # both hands assigned the same role
         else:
-            conflicting = [side for side, ref in contacts.items() if ref != target]
+            # Without an explicit separated part, keep the old exact target
+            # rule for jar_open/separated; membership alone cannot say which
+            # component remains attached at this instant.
+            separated = action == 'jar_open' and phase == 'separated'
+            conflicting = [side for side, ref in contacts.items()
+                           if not (ref == target if separated else object_contact_matches(ref, target, objects, detached=detached))]
             fits = 2 - len(conflicting) >= needed
-        if not fits:
+        if empty or not fits:
             issues.append(_issue(
                 'ACTION_STAGE_HAND_CONTACT_CONFLICT', path,
                 f'此瞬间需要 {needed} 只手完成指定道具动作，当前明确的手部接触与动作不相容。',
-                related_paths=[f'{_BASE}.actors.{subject}.hands.{side}' for side in conflicting],
+                related_paths=[empty] if empty else [hand_contact_path(actor, side, actor_path) for side in conflicting],
                 target=target, subject=subject, required_hands=needed,
             ))
     for (target, action), rows in sorted(joined.items()):

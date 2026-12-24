@@ -16,7 +16,6 @@ from .workflow import WorkflowError
 __all__ = ["list_scene_templates", "get_scene_template", "plan_scene_template", "register_scene_templates"]
 
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
-_ACTOR = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[^.]+\Z")
 _REPLACE = ("composition.description", "framing.description", "layout.attention")
 _WRITES = ("composition", "framing", "layout")
 _PREFIX = {"spiral-stair-scale": "tpl-stair-", "remote-anchor-negative-space": "tpl-remote-",
@@ -161,12 +160,12 @@ def _frame_excluded(framing: dict) -> list:
 
 def _bind(scene: dict, template: dict, params: dict) -> dict:
     fields = scene["fields"]
-    subjects = {match[1] for path in fields if (match := _ACTOR.fullmatch(path))}
-    if any(key.startswith("character.") for key in fields):
-        subjects.add("main")
+    from .actor_applicability import scene_actor_ids, actor_count_matches
+    subjects = scene_actor_ids(scene)
     if params["actor"] not in subjects:
         raise WorkflowError("template_binding", "人物 ID 不在当前 SceneSpec；使用 fields 中已声明主体。", "params.actor")
-    if len(subjects) != template["actor_count"]:
+    if not actor_count_matches(subjects, {"min_actors": template["actor_count"],
+                                         "max_actors": template["actor_count"]}):
         raise WorkflowError("template_actor_count", "此模板只接受明确的单人场景，不会删减或新增人物。", "params.actor")
     objects = scene.get("production", {}).get("blocking", {}).get("objects", {})
     selected = {}

@@ -305,6 +305,7 @@
     "name": "伦勃朗光",
     "category": "05",
     "target": "light",
+    "requirements": {"min_actors": 1},
     "params": {
       "key_side": {
         "type": "enum",
@@ -356,6 +357,7 @@
     "name": "蝴蝶光",
     "category": "05",
     "target": "light",
+    "requirements": {"min_actors": 1},
     "params": {
       "elevation_deg": {
         "type": "integer",
@@ -1224,6 +1226,7 @@
     "name": "皮肤透光",
     "category": "07",
     "target": "material",
+    "requirements": {"min_actors": 1},
     "params": {
       "region": {
         "type": "enum",

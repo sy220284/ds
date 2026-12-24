@@ -770,6 +770,7 @@
     "name": "背影与视线",
     "category": "11",
     "target": "composition",
+    "requirements": {"min_actors": 1},
     "params": {
       "back": {
         "type": "enum",
@@ -834,6 +835,7 @@
     "name": "过肩关系",
     "category": "11",
     "target": "composition",
+    "requirements": {"min_actors": 2},
     "params": {
       "observer": {
         "type": "string",
@@ -864,6 +866,7 @@
     "name": "反应特写",
     "category": "11",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "signal": {
         "type": "string",
@@ -923,6 +926,7 @@
     "name": "戏剧性反讽",
     "category": "11",
     "target": "occlusion",
+    "requirements": {"min_actors": 1},
     "params": {
       "clue": {
         "type": "string",

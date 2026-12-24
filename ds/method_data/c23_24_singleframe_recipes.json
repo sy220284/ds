@@ -155,6 +155,7 @@
     "name": "近物远人与尺度连接",
     "category": "23",
     "target": "composition",
+    "requirements": {"min_actors": 1},
     "params": {
       "near_object": {
         "type": "string",
@@ -251,6 +252,7 @@
     "name": "暖色散景与暗衣分离",
     "category": "24",
     "target": "light",
+    "requirements": {"min_actors": 1},
     "params": {
       "source": {
         "type": "string",

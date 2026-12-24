@@ -4,6 +4,7 @@
     "name": "超广角近摄",
     "category": "01",
     "target": "camera.distance",
+    "requirements": {"min_actors": 1},
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -59,6 +60,7 @@
     "name": "广角环境人像",
     "category": "01",
     "target": "camera.distance",
+    "requirements": {"min_actors": 1},
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -137,6 +139,7 @@
     "name": "中长焦人像",
     "category": "01",
     "target": "camera.distance",
+    "requirements": {"min_actors": 1},
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -400,6 +403,7 @@
     "name": "大远景",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "subject_height_pct": {
         "type": "integer",
@@ -438,6 +442,7 @@
     "name": "全景",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "headroom_pct": {
         "type": "integer",
@@ -476,6 +481,7 @@
     "name": "中全景",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "lower_boundary": {
         "type": "enum",
@@ -516,6 +522,7 @@
     "name": "中景",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "lower_boundary": {
         "type": "enum",
@@ -553,6 +560,7 @@
     "name": "近景与特写",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "crop_variant": {
         "type": "enum",
@@ -593,6 +601,7 @@
     "name": "大特写",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "detail": {
         "type": "enum",
@@ -628,6 +637,7 @@
     "name": "匿名裁切",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1, "min_actors_by_choice": {"remaining_face": {"只保留另一位主体可辨的表情": 2}}},
     "params": {
       "hidden_region": {
         "type": "enum",
@@ -711,6 +721,7 @@
     "name": "刻意挤压视线",
     "category": "02",
     "target": "framing",
+    "requirements": {"min_actors": 1},
     "params": {
       "facing": {
         "type": "enum",
@@ -766,6 +777,7 @@
     "name": "平视正面",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "eye_offset_cm": {
         "type": "integer",
@@ -805,6 +817,7 @@
     "name": "低机位仰拍",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "camera_height_cm": {
         "type": "integer",
@@ -848,6 +861,7 @@
     "name": "高机位俯拍",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "down_tilt_deg": {
         "type": "integer",
@@ -922,6 +936,7 @@
     "name": "正侧面",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "side": {
         "type": "enum",
@@ -999,6 +1014,7 @@
     "name": "第一人称视点",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "viewpoint": {
         "type": "string",
@@ -1047,6 +1063,7 @@
     "name": "物件内部视点",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "container_cue": {
         "type": "string",
@@ -1082,6 +1099,7 @@
     "name": "镜中反打",
     "category": "03",
     "target": "camera.angle",
+    "requirements": {"min_actors": 1},
     "params": {
       "shoulder_position": {
         "type": "enum",

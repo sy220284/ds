@@ -12,7 +12,7 @@ from ds.cli import _apply_method, _CommandError, main
 from ds.compiler import compile_scene, validate_scene
 from ds.methods import render_method
 from ds.optics import camera_report
-from test_compiler import field, make_scene
+from test_compiler import add_subject, field, make_scene
 
 _CONFLICT = "OPTICS_ANGLE_INTENT_CONFLICT"
 _PITCH = "camera.orientation.pitch_deg"
@@ -138,6 +138,8 @@ class CameraIntentTests(unittest.TestCase):
         self.assertTrue(compile_scene(_apply_method(scene, vertical, subject=None, append=False))["ok"])
         # Do not start deriving angles for all catalogue prose by lexical guessing.
         current = shot("窗侧微俯", {"pitch_deg": -5})
+        # This authored high-angle recipe explicitly describes a person.
+        add_subject(current, "a")
         broad = render_method("atl-03-2797b6b61a18")
         self.assertTrue(compile_scene(_apply_method(current, broad, subject=None, append=False))["ok"])
 

@@ -139,6 +139,7 @@
     "name": "眼中光斑形态",
     "category": "24",
     "target": "light",
+    "requirements": {"min_actors": 1},
     "params": {
       "position": {
         "type": "enum",

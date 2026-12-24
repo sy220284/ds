@@ -5,6 +5,7 @@ import re
 import unittest
 
 from ds.cli import _apply_method
+from ds.actor_applicability import method_requirements
 from ds.compiler import compile_scene, scene_schema
 from ds.methods import load_methods, render_method
 from ds.workflow import revise_scene
@@ -106,7 +107,10 @@ class SubjectAxesTests(unittest.TestCase):
         methods = list(load_methods().values())
         for attr in ("pose", "expression"):
             selector = re.compile(rf"^subjects\.\{{subject\}}\.{attr}$")
-            candidate = next(rule for rule in methods if selector.fullmatch(rule["target"]) and not rule.get("writes"))
+            candidate = next(rule for rule in methods if selector.fullmatch(rule["target"])
+                             and not rule.get("writes")
+                             and method_requirements(rule)["min_actors"] <= 1
+                             and not method_requirements(rule).get("actor_parameters"))
             with self.subTest(method=candidate["name"], attr=attr):
                 method = render_method(candidate["id"])
                 output_scene = _apply_method(deepcopy(scene), method, subject="a", append=False)

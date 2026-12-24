@@ -110,11 +110,9 @@ def prepare_variation(baseline: dict | None, policy: Any, count: int) -> dict:
 
 def _protected_production(baseline: dict, path: str) -> bool:
     """Hold concrete typed counterparts, not guessed relations in prose."""
-    fixed = {_stable(key) for key in baseline.get('coherence', {}).get('fixed', {})}
-    fixed.update(_stable(key) for key, value in baseline['fields'].items() if value.get('locked'))
-    if 'palette' in fixed and (path == 'production.look.palette' or path.startswith('production.look.palette.')):
-        return True
-    return False
+    from .visual_locks import palette_lock_owner
+
+    return palette_lock_owner(baseline, path) is not None
 
 
 def _colors_only(path: str, before: dict, after: dict) -> bool:

@@ -249,6 +249,7 @@
     "name": "跟拍",
     "category": "13",
     "target": "motion",
+    "requirements": {"min_actors": 1},
     "params": {
       "position": {
         "type": "enum",
@@ -1017,7 +1018,10 @@
     "name": "交接临界点",
     "category": "16",
     "target": "interaction",
+    "requirements": {"min_actors": 2, "actor_parameters": ["actor_a", "actor_b"]},
     "params": {
+      "actor_a": {"type": "string", "default": "a", "label": "第一主体 ID"},
+      "actor_b": {"type": "string", "default": "b", "label": "第二主体 ID"},
       "object": {
         "type": "enum",
         "default": "短柄雨伞",
@@ -1051,7 +1055,7 @@
         "label": "两人视线分配"
       }
     },
-    "template": "两人交接{object}，定格在{phase}；安排{sight}，把两个握点分别露出，不让重叠的前臂掩盖正在传递的物件。",
+    "template": "主体 {actor_a} 向主体 {actor_b} 交接{object}，定格在{phase}；安排{sight}，把两个握点分别露出，不让重叠的前臂掩盖正在传递的物件。",
     "checks": [
       "能指出双方各自的手与抓点",
       "物品受力有来处，未悬空或穿掌"
@@ -1062,7 +1066,10 @@
     "name": "共同承重",
     "category": "16",
     "target": "interaction",
+    "requirements": {"min_actors": 2, "actor_parameters": ["actor_a", "actor_b"]},
     "params": {
+      "actor_a": {"type": "string", "default": "a", "label": "第一主体 ID"},
+      "actor_b": {"type": "string", "default": "b", "label": "第二主体 ID"},
       "object": {
         "type": "enum",
         "default": "带双把手的箱体",
@@ -1092,7 +1099,7 @@
         "label": "两人协作抬举高度"
       }
     },
-    "template": "两人把{object}抬在{height}，第一主体承担约 {share}% 负荷，另一主体承担余量；靠两侧抓点、手腕和支撑脚显示负荷分配，物件按自身刚柔特性回应拉力。",
+    "template": "主体 {actor_a} 与主体 {actor_b} 把{object}抬在{height}；主体 {actor_a} 承担约 {share}% 负荷，主体 {actor_b} 承担余量；靠两侧抓点、手腕和支撑脚显示负荷分配，物件按自身刚柔特性回应拉力。",
     "checks": [
       "两人各有稳定支撑与真实抓点",
       "物件吊垂或倾斜与负荷比例一致"
@@ -1103,7 +1110,10 @@
     "name": "牵拉与反向支撑",
     "category": "16",
     "target": "interaction",
+    "requirements": {"min_actors": 2, "actor_parameters": ["actor_a", "actor_b"]},
     "params": {
+      "actor_a": {"type": "string", "default": "a", "label": "第一主体 ID"},
+      "actor_b": {"type": "string", "default": "b", "label": "第二主体 ID"},
       "link": {
         "type": "enum",
         "default": "短绳两端",
@@ -1133,7 +1143,7 @@
         "label": "反向借力的上身倾角"
       }
     },
-    "template": "在协作动作中让两人通过{link}建立清楚的力线；反向支撑者采用{stance}，躯干沿拉力反方向倾约 {lean}°，目光落在连接处，手部抓握清楚。",
+    "template": "让主体 {actor_a} 与主体 {actor_b} 通过{link}建立清楚的力线；反向支撑者主体 {actor_b} 采用{stance}，躯干沿拉力反方向倾约 {lean}°，目光落在连接处，手部抓握清楚。",
     "checks": [
       "连接处不悬空、不穿过身体",
       "脚部能阻住拉力，躯干不脱离支撑"

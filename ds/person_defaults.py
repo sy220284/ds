@@ -59,7 +59,10 @@ def preset_fields(fields, prefixes, scene):
     # an individual cue to every member of a mixed cast.
     group = re.search(r"(?:两|三|2|3)(?:位|个)(?:[0-9]{1,3}岁的?)?(?:成年)?(?:男性|女性|男子|女子|男生|女生)", cues)
     identity_cue = single or (group[0] if group and len(prefixes) > 1 else "")
-    refs = scene.get("refs")
+    # Resolve the same explicitly authored owner used at delivery. The
+    # binding validator still rejects incompatible roles or owners later.
+    from .production import references_for_delivery
+    refs = references_for_delivery(scene)
     identities = [ref.get("subject") for ref in refs if isinstance(ref, dict)
                   and ref.get("role") == "identity"] if isinstance(refs, list) else []
     for prefix in sorted(prefixes):

@@ -4,6 +4,7 @@
     "name": "双人同焦面光圈",
     "category": "25",
     "target": "focus",
+    "requirements": {"min_actors": 2},
     "params": {
       "eye": {
         "type": "string",

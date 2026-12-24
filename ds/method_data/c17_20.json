@@ -54,7 +54,9 @@
     "name": "表情错拍",
     "category": "17",
     "target": "subjects.{subject}.expression",
+    "requirements": {"min_actors": 2, "actor_parameters": ["partner_actor"]},
     "params": {
+      "partner_actor": {"type": "string", "default": "b", "label": "同伴主体 ID"},
       "trigger": {
         "type": "string",
         "default": "两人同时听见身后有人叫名字",
@@ -94,7 +96,7 @@
         "label": "反应时差"
       }
     },
-    "template": "把{trigger}之后的两个不同反应阶段同框表现：当前主体{own_stage}；{partner}{partner_stage}。两人错开约{stage_shift}秒，眉峰、眼睑和嘴角依各自阶段呈现，二人的注意力仍由同一件事触发。",
+    "template": "把{trigger}之后的两个不同反应阶段同框表现：当前主体{own_stage}；主体 {partner_actor}（{partner}）{partner_stage}。两人错开约{stage_shift}秒，眉峰、眼睑和嘴角依各自阶段呈现，二人的注意力仍由同一件事触发。",
     "checks": [
       "检查同一触发能解释两人的反应；不要只复制一张表情再调强弱。"
     ],
