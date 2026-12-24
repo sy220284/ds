@@ -424,6 +424,8 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
     from .shape_rhythm_patterns import scaffold, prompt_scaffold
     pattern = scaffold(method_id, values)
     plan = construction_plan(method_id, values)
+    from .method_optics import technique_controls
+    controls = technique_controls(method_id, values)
     return {
         "id": method_id,
         "name": record["name"],
@@ -435,6 +437,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], values)) + (" " + prompt_scaffold(pattern) if pattern else ""),
         **({"scaffold": pattern} if pattern else {}),
         **({"construction_plan": plan} if plan is not None else {}),
+        **({"scene_controls": controls} if controls else {}),
         "checks": [_expand(check, values) for check in checks],
         **({"gaze": deepcopy(record["gaze"])} if "gaze" in record else {}),
         "writes": {

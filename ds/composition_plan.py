@@ -14,7 +14,8 @@ from typing import Any
 
 from .methods import MethodError, method_schema, render_method
 from .actor_applicability import check_method_actors
-from .spatial_perception import PROJECTIONS
+from .spatial_perception import PROJECTIONS, projection_views_conflict, resolved_projection_views
+from .eastern_composition import SINGLE_PROJECTIONS, is_multiview_method, legacy_multiview_methods
 
 _ROLES = {'skeleton':'主骨架', 'path':'观看动线', 'space':'空间层次',
           'weight':'视觉重量', 'frame':'局部框景', 'look':'光色表现'}
@@ -108,7 +109,7 @@ def composition_plan_schema():
             'summary':'preview --summary 只省略重复场景，保留全部图层、检查项、警告和移动授权。',
             'preservation':'保留原 composition.description、其他字段、已有图层；同ID不同内容报错，不静默替换。',
             'visibility':'阅读顺序、作用域、绑定和坐标约束不能引用已声明出画的锚点。',
-            'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。',
+            'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。具有结构化焦面/成像控制的手法必须使用 method apply，不得将其降为图层文字。',
             'move':'preview 列出 required_moves；apply 须为每个移动锚点显式 --move ID，仍遵守锁定和既有布局关系。',
             'review':'已绑定承载物检查声明的层次与顺序；自由文字、配色和光线不自动求解，实际成图另验收。'}
 
@@ -179,7 +180,7 @@ def _parse(scene, request, *, with_intent=False):
         if method.get('writes'):
             _bad('PLAN_SIDE_WRITES', '此手法还写入其他字段；请用 method apply 显式处理，分层构图不丢弃附带写入。', path+'.method')
         supplied = deepcopy(raw.get('params', {}))
-        bindings = raw.get('bindings', {})
+        bindings = deepcopy(raw.get('bindings', {}))
         if type(supplied) is not dict or type(bindings) is not dict:
             _bad('PLAN_STRUCTURE', 'params 和 bindings 须为对象。', path)
         for name, binding in bindings.items():
@@ -190,7 +191,8 @@ def _parse(scene, request, *, with_intent=False):
             # Visibility is an invariant of every anchor reference, including
             # an otherwise invalid parameter binding. Check it before semantics.
             selected = [_anchor(token, anchors, binding_path, excluded) for token in tokens]
-            geometric = name == 'subject' and method['id'] in {_THIRDS, _SYMMETRY}
+            geometric = (method['id'] == _THIRDS and name == 'subject') or (
+                method['id'] == _SYMMETRY and name in {'subject', 'anchor'})
             if name not in method['params'] and not geometric:
                 _bad('PLAN_BINDING', '绑定名须为此手法的文字参数名或 subject。', binding_path)
             if len(set(selected)) != len(selected):
@@ -198,6 +200,7 @@ def _parse(scene, request, *, with_intent=False):
             if geometric:
                 if len(selected) != 1:
                     _bad('PLAN_BINDING', '几何主体须唯一；多个目标使用不同图层。', path+'.bindings.subject')
+                bindings[name] = tokens[0]
             else:
                 if method['params'][name]['type'] != 'string':
                     _bad('PLAN_BINDING', '只有文字参数可用锚点标签绑定。', path+'.bindings.'+name)
@@ -205,6 +208,22 @@ def _parse(scene, request, *, with_intent=False):
                 if name in supplied and supplied[name] != label:
                     _bad('PLAN_BINDING_CONFLICT', '参数文字与绑定标签不同；保留一个明确来源。', path+'.params.'+name)
                 supplied[name] = label
+        if method['id'] == _SYMMETRY and ({'anchor', 'subject'} & bindings.keys()):
+            # One carrier owns both the centre coordinate and the instruction.
+            # The two public aliases must never resolve to different objects.
+            token = bindings.get('subject') or bindings['anchor']
+            if 'anchor' in bindings and bindings['anchor'] != token:
+                _bad('PLAN_BINDING_CONFLICT', '中轴 subject 与 anchor 必须指向同一锚点。', path+'.bindings')
+            label = anchors[token[7:]]['label']
+            # Older serialized subject-only layers included the generic method
+            # default, even though it never identified a second authored object.
+            legacy_default = ('subject' in bindings and 'anchor' not in bindings
+                              and supplied.get('anchor') == method['params']['anchor']['default'])
+            if 'anchor' in supplied and supplied['anchor'] != label and not legacy_default:
+                _bad('PLAN_BINDING_CONFLICT', '中轴文字与几何绑定须为同一锚点。', path+'.params.anchor')
+            supplied['anchor'] = label
+            bindings.pop('subject', None)
+            bindings['anchor'] = token
         if method['id'] == 'atl-08-c4b660dbe054':
             direction = _key_direction(scene)
             if direction and supplied.setdefault('key_side', direction) != direction:
@@ -212,6 +231,8 @@ def _parse(scene, request, *, with_intent=False):
         if method['id'] == 'ds-spatial-layered-foreground':
             supplied.setdefault('carriers', '可用的前景边缘')
         rendered = render_method(method['id'], supplied)
+        if rendered.get('scene_controls'):
+            _bad('PLAN_TYPED_CONTROLS', '此手法声明结构化焦面或成像控制；请用 method apply，在其所属字段中显式保留控制，不能降为构图图层文字。', path+'.method')
         check_method_actors(scene, rendered)
         if method['id'] == _THIRDS and 'subject' in bindings:
             token = bindings['subject']
@@ -250,13 +271,44 @@ def _overlap(left, right, anchors):
 
 
 def _alignment(item):
+    # Return axis, alignment and explicit carrier set. No whole-frame
+    # contradiction follows solely from centring one object and offsetting another.
     if item['method'] == _SYMMETRY:
-        return 'center'
+        axis = item['params'].get('axis')
+        return (0 if axis == '垂直中轴' else 1 if axis == '水平中轴' else None,
+                'center', _bound_refs(item, 'anchor', 'subject'))
     if item['method'] == _THIRDS:
-        return 'off_axis'
+        return 0, 'off_axis', _bound_refs(item, 'subject')
     if item['method'] == _OFFAXIS and abs(item['params']['offset']) > 1e-9:
-        return 'off_axis'
+        return 0, 'off_axis', _bound_refs(item, 'elements')
     return None
+
+
+def _bound_refs(item, *names):
+    return {token for name in names for raw in [item['bindings'].get(name)]
+            for token in (raw if isinstance(raw, list) else [raw]) if token is not None}
+
+
+def _alignment_conflict(a, b):
+    if not a or not b or a[1] == b[1]:
+        return False
+    if a[0] is not None and b[0] is not None and a[0] != b[0]:
+        return False
+    return not (a[2] and b[2] and a[2].isdisjoint(b[2]))
+
+
+def _projection_view_conflict(a, b, entity_bindings):
+    if not projection_views_conflict(a['method'], a['params'], b['method'], b['params']):
+        return False
+    ar, br = _bound_refs(a, 'carrier'), _bound_refs(b, 'carrier')
+    if ar and br:
+        # Different anchors can identify parts of the very same object. Keep
+        # explicit reflections distinct; never merge entities by label guessing.
+        def entities(refs):
+            return refs | {entity_bindings[token[7:]] for token in refs if token[7:] in entity_bindings}
+        return not entities(ar).isdisjoint(entities(br))
+    ac, bc = a['params'].get('carrier'), b['params'].get('carrier')
+    return isinstance(ac,str) and isinstance(bc,str) and ac.strip() == bc.strip()
 
 
 def composition_evidence(scene):
@@ -373,6 +425,10 @@ def _binding_review(scene, parsed):
 
 def _check(scene, parsed):
     anchors, positions = _anchors(scene), {}
+    from .global_layout_controls import _bindings
+    layout = _value(scene, 'layout')
+    controls = layout.get('controls', {}) if isinstance(layout, dict) else {}
+    entity_bindings = _bindings(anchors, controls if isinstance(controls, dict) else {})
     conflicts=[]
     def report(code, message, path=_BASE, **details):
         conflicts.append({'severity':'error','code':code,'path':path,'message':message,**details})
@@ -395,7 +451,7 @@ def _check(scene, parsed):
     # Legacy method apply preserves selected IDs in source. Only intrinsic semantics
     # are inferred from those IDs; off-axis parameters are not reconstructible.
     checked = list(parsed)
-    intrinsic = {_SYMMETRY,_THIRDS,_DEEP,_FLAT} | set(PROJECTIONS)
+    intrinsic = {_SYMMETRY,_THIRDS,_DEEP,_FLAT}
     for path, entry in scene.get('fields',{}).items():
         if not isinstance(entry,dict) or entry.get('status') not in _ACTIVE: continue
         source=entry.get('source','')
@@ -405,27 +461,53 @@ def _check(scene, parsed):
             if token.startswith('method:') and method in intrinsic:
                 checked.append(({'id':'existing:'+path, 'method':method, 'params':{},
                                  'scope':'frame', 'role':'legacy', 'bindings':{}}, {}))
+    focus=_value(scene,'focus')
+    focus=focus.get('controls',{}) if isinstance(focus,dict) else {}
+    projection=focus.get('projection',{}) if isinstance(focus,dict) else {}
+    model=projection.get('model') if isinstance(projection,dict) else None
+    if not isinstance(model,str): model=None
+    # Direct method selection persists its concrete viewpoint/axis parameters.
+    # Source strings on old scenes do not establish a recoverable view.
+    try:
+        views = resolved_projection_views(projection)
+    except MethodError:
+        views = []  # The focus control validator owns malformed view records.
+    for index,view in enumerate(views):
+        checked.append(({'id':f'existing:focus.views.{index}','method':view['id'],
+                         'params':view['parameters'],'scope':'frame','role':'existing','bindings':{}}, {}))
+    # Legacy text must still bear the method's unquoted declaration. Plan rows
+    # instead have explicit method/parameter evidence and need no text heuristic.
+    for identity in sorted(legacy_multiview_methods(scene.get('fields', {}))):
+        checked.append(({'id':'existing:composition', 'method':identity,
+                         'params':{'projection_mode':'多视点连续空间'}, 'scope':'frame',
+                         'role':'legacy', 'bindings':{}}, {}))
     for index,(a,_) in enumerate(checked):
         for b,_ in checked[index+1:]:
             if not _overlap(a['scope'],b['scope'],anchors):
                 continue
             aa,bb=_alignment(a),_alignment(b)
-            if aa and bb and aa!=bb:
+            # For two explicitly placed geometric subjects, the actual global
+            # numeric claims above decide compatibility, including nested scope.
+            # Labels alone cannot distinguish a local centre on a global third.
+            exact_pair = ({a['method'], b['method']} == {_SYMMETRY,_THIRDS}
+                          and aa and bb and aa[2] and bb[2])
+            if _alignment_conflict(aa, bb) and not exact_pair:
                 report('PLAN_ALIGNMENT_CONFLICT','重叠作用域不能同时以中轴对称与偏轴为位置规则。', layers=[a['id'],b['id']])
             pa,pb=PROJECTIONS.get(a['method']),PROJECTIONS.get(b['method'])
             if pa and pb and pa!=pb:
                 report('PLAN_PROJECTION_CONFLICT','同一区域的正交与斜投影互斥。', layers=[a['id'],b['id']])
+            if _projection_view_conflict(a, b, entity_bindings):
+                report('PLAN_PROJECTION_CONFLICT','同一区域同一承载物的确定投影视点互斥。', layers=[a['id'],b['id']])
+            if (pa and is_multiview_method(b['method'], b['params'])) or (pb and is_multiview_method(a['method'], a['params'])):
+                report('EASTERN_PROJECTION_CONFLICT','同一区域不能同时声明多视点和固定单一投影。', layers=[a['id'],b['id']])
             if {a['method'],b['method']}=={_DEEP,_FLAT} or ((_DEEP in {a['method'],b['method']}) and (pa or pb)):
                 report('PLAN_DEPTH_CONFLICT','同一区域的等尺度/平面压缩与透视尺度递减冲突。', layers=[a['id'],b['id']])
             if a['role']==b['role']=='skeleton' and a['scope']==b['scope']:
                 report('PLAN_PRIMARY_CONFLICT','同一作用域只设一个主骨架；辅助手法应明确为动线、重量或框景职责。', layers=[a['id'],b['id']])
-    focus=_value(scene,'focus')
-    focus=focus.get('controls',{}) if isinstance(focus,dict) else {}
-    projection=focus.get('projection',{}) if isinstance(focus,dict) else {}
-    model=projection.get('model') if isinstance(projection,dict) else None
-    if not isinstance(model,str): model=None  # The projection validator owns malformed values.
     for item,_ in parsed:
         selected=PROJECTIONS.get(item['method'])
+        if model in SINGLE_PROJECTIONS and is_multiview_method(item['method'], item['params']):
+            report('EASTERN_PROJECTION_CONFLICT','已选单画面多视点构图，同时明确了单一光学投影。', layer=item['id'])
         if item['method']==_DEEP and model in {'orthographic','oblique'}:
             report('PLAN_DEPTH_CONFLICT','已有等尺度投影与深空间配方的近大远小冲突。',layer=item['id'])
         if selected and model and model!=selected:
@@ -659,19 +741,53 @@ def plan_composition(scene, request, *, move=(), apply=False):
             'scope':'single_frame','actual_image':'not_inspected'}
 
 
+def _validated_stored_plan(scene, plan):
+    """Re-use the plan parser and authored constraints, without compiling."""
+    parsed, intent = _parse(scene, plan, with_intent=True)
+    claims = _check(scene, parsed)
+    _check_intent(scene, intent)
+    anchors = _anchors(scene)
+    for (anchor, axis), (number, _) in claims.items():
+        box = anchors[anchor]['box']
+        if abs(box[axis]+box[axis+2]/2-number)>1e-9:
+            _bad('PLAN_POSITION_MISMATCH','已有锚点不符合计划的明确位置；重新预览并授权移动。',anchor=anchor)
+    return parsed, intent
+
+
+def validated_plan_projection_model(fields):
+    """Return a validated, full-frame projection declared by a plan.
+
+    Local layers do not define the frame's optical model. A plan that cannot
+    be validated is not a basis for waiving optics requirements or estimating
+    a special model; the normal scene validator diagnoses that plan.
+    """
+    if not isinstance(fields, dict) or not all(isinstance(path, str) for path in fields):
+        return None
+    scene = {'fields': fields}
+    value = _value(scene, 'composition')
+    plan = value.get('plan') if isinstance(value, dict) else None
+    layers = plan.get('layers') if isinstance(plan, dict) else None
+    if not isinstance(layers, list) or not any(
+        isinstance(row, dict) and row.get('scope', 'frame') == 'frame'
+        and isinstance(row.get('method'), str) and row['method'] in PROJECTIONS
+        for row in layers
+    ):
+        return None
+    try:
+        parsed, _ = _validated_stored_plan(scene, plan)
+    except (CompositionPlanError, MethodError):
+        return None
+    models = {PROJECTIONS[row['method']] for row, _ in parsed
+              if row['scope'] == 'frame' and row['method'] in PROJECTIONS}
+    return next(iter(models)) if len(models) == 1 else None
+
+
 def validate_composition_plan(scene):
     """Called by every validation/compilation path, including hand-authored specs."""
     value=_value(scene,'composition')
     if not isinstance(value,dict) or 'plan' not in value: return []
     try:
-        parsed, intent=_parse(scene, value['plan'], with_intent=True)
-        claims=_check(scene,parsed)
-        _check_intent(scene, intent)
-        anchors=_anchors(scene)
-        for (anchor,axis),(number,_) in claims.items():
-            box=anchors[anchor]['box']
-            if abs(box[axis]+box[axis+2]/2-number)>1e-9:
-                _bad('PLAN_POSITION_MISMATCH','已有锚点不符合计划的明确位置；重新预览并授权移动。',anchor=anchor)
+        parsed, intent = _validated_stored_plan(scene, value['plan'])
     except (CompositionPlanError,MethodError) as exc:
         conflicts=getattr(exc,'details',{}).get('conflicts')
         return conflicts or [{'severity':'error','code':exc.code,'path':getattr(exc,'path',_BASE),'message':str(exc)}]

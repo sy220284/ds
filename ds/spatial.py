@@ -106,6 +106,36 @@ def _geometry(
     return _issue("SPATIAL_RELATION_UNSATISFIED", path, problem)
 
 
+def _union_covers(target: dict, occluders: list[dict]) -> bool:
+    """Check union coverage in the authored rectangle model, never pixel masks."""
+    b = _edges(target)
+    if b is None:
+        return False
+    clipped = []
+    for row in occluders:
+        a = _edges(row)
+        if a is None:
+            continue
+        x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+        if x1 > x0 and y1 > y0:
+            clipped.append((x0, y0, x1, y1))
+    # Every vertical strip has an unchanged covering set. Merge intervals
+    # before checking it, so overlap between occluders is never counted twice.
+    edges = sorted({b[0], b[2], *(x for row in clipped for x in (row[0], row[2]))})
+    for left, right in zip(edges, edges[1:]):
+        if right - left <= _EPS:
+            continue
+        intervals = sorted((y0, y1) for x0, y0, x1, y1 in clipped if x0 <= left and right <= x1)
+        covered = b[1]
+        for start, end in intervals:
+            if start > covered + _EPS:
+                break
+            covered = max(covered, end)
+        if covered < b[3] - _EPS:
+            return False
+    return True
+
+
 def validate_spatial_relations(
     layout: Any, subject_ids: Collection[str] | None = None
 ) -> list[dict[str, str]]:
@@ -134,6 +164,7 @@ def validate_spatial_relations(
     if not isinstance(rules, list) or len(rules) > 64:
         return issues + [_issue("SPATIAL_INVALID_RELATIONS", rule_path, "空间关系须为不超过 64 项的数组。")]
     seen: set[tuple[str, str, str]] = set()
+    occlusions: dict[str, list[tuple[str, dict]]] = {}
     for index, rule in enumerate(rules):
         path = f"{rule_path}.{index}"
         if not isinstance(rule, dict):
@@ -170,6 +201,17 @@ def validate_spatial_relations(
         failure = _geometry(kind, anchors[a], anchors[b], tolerance, path)
         if failure:
             issues.append(failure)
+        elif kind == "occludes":
+            occlusions.setdefault(b, []).append((path, anchors[a]))
+    # Explicitly optional covered background can be useful; an attention
+    # target is not optional even when the raw box has keep=false.
+    attention_ids = {name for name in attention if _members(name, anchors)} if isinstance(attention, list) else set()
+    for target, rows in occlusions.items():
+        if not (anchors[target].get("keep", True) or target in attention_ids):
+            continue
+        if _union_covers(anchors[target], [row for _, row in rows]):
+            issues.append(_issue("SPATIAL_REQUIRED_BOX_COVERED", rows[0][0],
+                                 "已声明遮挡框的并集覆盖整个必保锚点；请为它保留可见位置。"))
     return issues
 
 

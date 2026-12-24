@@ -526,6 +526,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
     if nonphotographic_medium(fields):
         required.pop("camera.lens_mm", None)
         required.pop("camera.angle", None)
+    from .global_scene_controls import effective_projection_model
+    if effective_projection_model(fields) in ("orthographic", "oblique"):
+        # A strict parallel view is not defined by a physical focal length.
+        required.pop("camera.lens_mm", None)
     if profile == "product":
         if core:
             required["product"] = False

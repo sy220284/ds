@@ -9,7 +9,7 @@ from typing import Any
 
 __all__ = [
     "split_scene_controls", "validate_global_scene", "format_global_scene",
-    "global_scene_controls_schema", "optical_estimate_blockers", "story_cue_anchor_ids",
+    "global_scene_controls_schema", "effective_projection_model", "optical_estimate_blockers", "story_cue_anchor_ids",
 ]
 
 _ACTIVE = {"specified", "inherited", "variable"}
@@ -70,7 +70,7 @@ _BOKEH = {"round": "圆形虚焦亮斑", "oval": "椭圆虚焦亮斑",
 _LEVELS = {"none": "不出现", **_STRENGTH}
 _PLANE_MODES = {
     "normal": "普通焦平面", "tilted": "倾斜焦平面",
-    "split": "分区焦平面", "curved": "弯曲焦面",
+    "split": "分区焦平面", "curved": "弯曲焦面", "stacked": "多焦面堆栈合成",
 }
 _DIRECTION = {
     "left_to_right": "由左向右", "right_to_left": "由右向左", "up": "向上", "down": "向下",
@@ -152,7 +152,8 @@ _SHAPES = {
     },
     "focus": {
         "projection": _shape({"model":_rule("enum",required=True,enum=_PROJECTIONS),
-                              "squeeze":{**_rule("number"),"min_exclusive":1,"max":4}}),
+                              "squeeze":{**_rule("number"),"min_exclusive":1,"max":4},
+                              "views":{**_rule("projection_views"),"items":"{method,parameters}; ds method schema ID", "max_items":32}}),
         "lens_character": _shape({
             "distortion":_rule("enum",enum=_DISTORTION),"bokeh":_rule("enum",enum=_BOKEH),
             "vignetting":_rule("enum",enum=_LEVELS),"flare":_rule("enum",enum=_LEVELS),"cue":_rule("string"),
@@ -163,6 +164,10 @@ _SHAPES = {
         }),
     },
     "motion": {
+        "capture": _shape({
+            "shutter_seconds": {**_rule("number"), "min_exclusive": 0, "max": 3600},
+            "motion_intent": _rule("enum",enum={"freeze":"定格主要动作","motion_blur":"保留有意的运动拖影","still":"静态成像"}),
+        }),
         "camera_motion":_shape(_motion(_CAMERA_EFFECTS)),
         "subject_motion":_shape(_motion(_LOCAL_EFFECTS, subject=_rule("subject_id",required=True),
                                        region=_rule("string")),repeated=True),
@@ -186,7 +191,7 @@ def global_scene_controls_schema() -> dict:
                                      "top_min_elevation_deg":_LIGHT_TOP_MIN_ELEVATION},
             "focus":"投影与镜头观感不替代焦距、感光面、光圈或对焦距离；焦面朝向不是机位朝向。",
             "motion":"分开相机、主体和环境在单帧中的表观痕迹。direction 指画面中的方向，不是机位或对象轨迹。",
-            "optics":"明确的非理想投影不使用直线薄透镜估算；倾斜、分区或弯曲焦面只停用普通景深估算。",
+            "optics":"明确的非理想投影不使用直线薄透镜估算；倾斜、分区、弯曲焦面或多焦面堆栈只停用普通景深估算。motion.capture 是已声明成像参考，须与 production.capture 一致。",
         },
     }
 
@@ -234,6 +239,10 @@ def _valid(rule: dict, value: Any) -> bool:
         case "string_array":
             return (type(value) is list and 2 <= len(value) <= 8 and all(_text(item) for item in value)
                     and len({item.strip() for item in value})==len(value))
+        case "projection_views":
+            # The complete nested shape, method parameters and cross-record
+            # constraints are validated together by resolved_projection_views.
+            return True
     raise AssertionError("unsupported scene-control data type")
 
 
@@ -280,6 +289,13 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
                 issues.append(_issue("SCENE_CONTROL_RECEIVER_SCOPE",path+".receiver","投射焦散须明确区别透光介质与接收亮纹的表面。"))
     if name == "projection" and "squeeze" in row and row["model"] != "anamorphic":
         issues.append(_issue("SCENE_CONTROL_SQUEEZE_SCOPE",path+".squeeze","只有变形宽银幕投影可声明压缩倍率。"))
+    if name == "projection" and "views" in row:
+        from .methods import MethodError
+        from .spatial_perception import resolved_projection_views
+        try:
+            resolved_projection_views(row)
+        except MethodError as exc:
+            issues.append(_issue(exc.code,"fields.focus.value."+exc.parameter.removeprefix("focus."),str(exc)))
     if name == "focal_plane":
         if "zones" in row and row["mode"] != "split":
             issues.append(_issue("SCENE_CONTROL_FOCAL_ZONES_SCOPE",path+".zones","多区焦面只用于明确选择的分区焦面。"))
@@ -485,6 +501,9 @@ def _focus_lines(controls: dict) -> list[str]:
     if row:
         squeeze = f"，压缩倍率 {row['squeeze']:g}×" if "squeeze" in row else ""
         lines.append(f"投影：{_PROJECTIONS[row['model']]}{squeeze}")
+        if "views" in row:
+            from .spatial_perception import resolved_projection_views
+            lines.extend(item['instruction'] for item in resolved_projection_views(row))
     row = controls.get("lens_character")
     if row:
         pieces = []
@@ -523,6 +542,10 @@ def _motion_text(row: dict, effects: dict) -> str:
 
 def _motion_lines(controls: dict) -> list[str]:
     lines = []
+    row = controls.get("capture")
+    if row:
+        from .production import describe_capture_values
+        lines.append("成像参考：" + "；".join(describe_capture_values(row)))
     row = controls.get("camera_motion")
     if row:
         lines.append("镜头动感："+_motion_text(row,_CAMERA_EFFECTS))
@@ -543,6 +566,18 @@ def format_global_scene(path: str, original_value: Any, fields: dict | None = No
     return {"focus":_focus_lines,"motion":_motion_lines}[path](controls)
 
 
+def effective_projection_model(fields: dict) -> str | None:
+    """The active validated frame projection, not provenance or prose."""
+    value = _field_value(fields, "focus") if type(fields) is dict else None
+    _, controls = split_scene_controls("focus", value)
+    if isinstance(controls, dict) and "projection" in controls:
+        projection = controls["projection"]
+        spec = _SHAPES["focus"]["projection"]
+        return projection["model"] if not _record_issues("projection", projection, spec, "projection") else None
+    from .composition_plan import validated_plan_projection_model
+    return validated_plan_projection_model(fields)
+
+
 def optical_estimate_blockers(fields: dict) -> dict[str, str]:
     """Return only estimates unsupported by the author's explicit optical model."""
     value = _field_value(fields,"focus") if type(fields) is dict else None
@@ -550,21 +585,9 @@ def optical_estimate_blockers(fields: dict) -> dict[str, str]:
     if type(controls) is not dict:
         controls = {}
     result = {}
-    projection = controls.get("projection")
-    if projection is None:
-        from .spatial_perception import PROJECTIONS
-        composition = _field_value(fields, "composition") if type(fields) is dict else None
-        plan = composition.get("plan") if type(composition) is dict else None
-        layers = plan.get("layers") if type(plan) is dict else None
-        for layer in layers if type(layers) is list else ():
-            if type(layer) is dict and layer.get("scope", "frame") == "frame":
-                method = layer.get("method")
-                if isinstance(method, str) and method in PROJECTIONS:
-                    projection = {"model": PROJECTIONS[method]}
-                    break
-    spec = _SHAPES["focus"]["projection"]
-    if projection and not _record_issues("projection",projection,spec,"projection") and projection["model"]!="rectilinear":
-        reason = f"明确使用{_PROJECTIONS[projection['model']]}，不套用理想直线投影薄透镜估算。"
+    model = effective_projection_model(fields)
+    if model and model != "rectilinear":
+        reason = f"明确使用{_PROJECTIONS[model]}，不套用理想直线投影薄透镜估算。"
         result.update(field_of_view=reason,depth_of_field=reason)
     plane = controls.get("focal_plane")
     spec = _SHAPES["focus"]["focal_plane"]

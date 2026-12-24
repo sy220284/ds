@@ -108,6 +108,19 @@ for _identity, (_label, _style, _aesthetics, _palette, _mood, _grading, _light) 
         },
     }
 
+# Only directions with explicit medium semantics are upgraded; photo presets
+# and ambiguous mixed styles retain their original author-facing values.
+for _identity in ("graphic-high-chroma", "eastern-ink-space", "flat-memphis",
+                  "retro-screenprint-poster", "pixel-narrative", "vaporwave-dream",
+                  "low-poly-cinematic", "isometric-diorama"):
+    _style = _DIRECTIONS[_identity]["fields"]["style"]
+    _DIRECTIONS[_identity]["fields"]["style"] = {
+        "scope": "whole_frame",
+        "render_medium": "3d" if _identity in ("low-poly-cinematic", "isometric-diorama") else "illustration",
+        "description": _style,
+    }
+_DIRECTIONS["isometric-diorama"]["projection"] = "orthographic"
+
 _FIXED = ("style", "aesthetics")
 
 
@@ -141,7 +154,27 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
             if path in fixed and fixed[path] != value:
                 raise WorkflowError("direction_field_conflict",
                                     "已有风格基准与所选预设不同；请保留一种明确方向。", path)
-            fixed[path] = value
+            fixed[path] = deepcopy(value)
         if path not in fields:
-            fields[path] = {"value": value, "status": "specified", "source": f"direction:{identity}"}
+            fields[path] = {"value": deepcopy(value), "status": "specified", "source": f"direction:{identity}"}
+    if model := _DIRECTIONS[identity].get("projection"):
+        # Orthographic projection is a property of the chosen direction, not
+        # a camera angle, framing, focal length or subject preset.
+        entry = fields.get("focus")
+        if entry is None:
+            fields["focus"] = {"value": {"controls": {"projection": {"model": model}}},
+                               "status": "specified", "source": f"direction:{identity}"}
+        else:
+            current = entry.get("value") if isinstance(entry, dict) else None
+            value = deepcopy(current) if isinstance(current, dict) else {"description": current}
+            controls = value.get("controls", {})
+            previous = controls.get("projection") if isinstance(controls, dict) else None
+            if (not isinstance(entry, dict) or entry.get("status") not in ("specified", "inherited", "variable")
+                    or not isinstance(controls, dict)
+                    or (previous is not None and (not isinstance(previous, dict) or previous.get("model") != model))
+                    or ((entry.get("locked") or "focus" in fixed) and previous is None)):
+                raise WorkflowError("direction_field_conflict", "等距方向需要一致的正交投影；请明确调整已有焦点/投影声明。", "focus")
+            controls["projection"] = {**(previous or {}), "model": model}
+            value["controls"] = controls
+            fields["focus"] = {**entry, "value": value}
     return result
