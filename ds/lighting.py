@@ -14,6 +14,8 @@ from typing import Any
 __all__ = [
     "format_light",
     "format_light_settings",
+    "format_light_balance",
+    "light_source_labels",
     "format_light_visual",
     "is_typed_light",
     "light_schema",
@@ -346,10 +348,48 @@ def _ordered(sources: list[dict]) -> list[dict]:
     return sorted(sources, key=lambda item: _ROLE_ORDER[item["role"]])
 
 
-def _title(light: dict) -> str:
-    role = _ROLES[light["role"]]
-    label = light.get("label", light["id"])
-    return label if role in label else f"{role} {label}"
+def light_source_labels(value: Any) -> dict[str, str]:
+    """One readable, unique source name for rig, parameters and bound effects.
+
+    Source IDs remain internal when the rig supplies enough context for names.
+    Tolerate partial records here: validators own malformed-rig diagnostics.
+    """
+    from collections import Counter
+    sources = value.get("lights") if isinstance(value, dict) else None
+    if not isinstance(sources, list):
+        return {}
+    base = {}
+    for index, light in enumerate(sources, 1):
+        if not isinstance(light, dict) or not _id(light.get("id")):
+            continue
+        role = light.get("role")
+        role = _ROLES.get(role, "光源") if isinstance(role, str) else "光源"
+        label = light.get("label")
+        if _valid_text(label):
+            title = label.strip()
+            if role != "光源" and role not in title:
+                title = f"{role} {title}"
+        else:
+            azimuth, elevation = light.get("azimuth_deg"), light.get("elevation_deg")
+            if (type(azimuth) in (int, float) and -180 <= azimuth <= 180
+                    and type(elevation) in (int, float) and -90 <= elevation <= 90):
+                title = f"{role}（方位 {azimuth:g}°，仰角 {elevation:g}°）"
+            else:
+                title = f"{role}（灯组第 {index} 项）"
+        base[light["id"]] = (title, index)
+    counts = Counter(title for title, _ in base.values())
+    reserved = set(counts)
+    result = {}
+    for identity, (title, index) in base.items():
+        if counts[title] > 1:
+            suffix = f"（灯组第 {index} 项）"
+            unique = title + suffix
+            while unique in reserved:
+                unique += suffix
+            title = unique
+            reserved.add(title)
+        result[identity] = title
+    return result
 
 
 def _target_label(target: dict) -> str:
@@ -401,6 +441,7 @@ def _clauses(parts: list[str]) -> str:
 
 def _visual(value: dict) -> str:
     parts = [value["description"]] if "description" in value else []
+    names = light_source_labels(value)
     for light in _ordered(value["lights"]):
         section = [f"照向{_target_label(light['target'])}"]
         if "azimuth_deg" in light:
@@ -415,7 +456,7 @@ def _visual(value: dict) -> str:
             section.append(f"光色为{light['color']}")
         if "falloff" in light:
             section.append(_FALLOFF[light["falloff"]])
-        parts.append(f"{_title(light)}：{'，'.join(section)}")
+        parts.append(f"{names[light['id']]}：{'，'.join(section)}")
     if ambient := value.get("ambient"):
         metadata = [ambient[key] for key in ("description", "color") if key in ambient]
         if metadata:
@@ -436,27 +477,28 @@ def _number_text(value: int | float, *, signed: bool = False) -> str:
     return f"+{text}" if signed and value > 0 else text
 
 
-def _settings(value: dict) -> str:
+def _settings(value: dict, *, balance_only: bool = False) -> str:
     parts = []
+    names = light_source_labels(value)
     reference = value.get("reference_light")
     if reference:
-        title = next(_title(item) for item in value["lights"] if item["id"] == reference)
+        title = names[reference]
         parts.append(f"档位参照：{title}；相对档位是以该光源为零点的亮度意图，不预估成图实际曝光")
     for light in _ordered(value["lights"]):
         params = []
-        if "azimuth_deg" in light:
+        if not balance_only and "azimuth_deg" in light:
             params.append(f"方位 {_number_text(light['azimuth_deg'], signed=True)}°")
             params.append(f"仰角 {_number_text(light['elevation_deg'], signed=True)}°")
-        if "distance_m" in light:
+        if not balance_only and "distance_m" in light:
             params.append(f"距受照目标 {_number_text(light['distance_m'])} m")
-        if "size_m" in light:
+        if not balance_only and "size_m" in light:
             params.append(f"有效发光宽 {_number_text(light['size_m'])} m")
         if "kelvin" in light:
             params.append(f"参考色温 {_number_text(light['kelvin'])} K")
         if "relative_ev" in light:
-            params.append(f"相对档位 {_number_text(light['relative_ev'], signed=True)} EV")
+            params.append(f"{'相对亮度' if balance_only else '相对档位'} {_number_text(light['relative_ev'], signed=True)} EV")
         if params:
-            parts.append(f"{_title(light)}：{'，'.join(params)}")
+            parts.append(f"{names[light['id']]}：{'，'.join(params)}")
     if (ambient := value.get("ambient")) and "kelvin" in ambient:
         parts.append(f"环境光参考色温 {_number_text(ambient['kelvin'])} K")
     return _clauses(parts)
@@ -476,6 +518,14 @@ def format_light_settings(value: Any) -> str:
         return ""
     _checked(value)
     return _settings(value)
+
+
+def format_light_balance(value: Any) -> str:
+    """Only the authored relative illumination and color references, not setup."""
+    if not is_typed_light(value):
+        return ""
+    _checked(value)
+    return _settings(value, balance_only=True)
 
 
 def format_light(value: Any) -> str:

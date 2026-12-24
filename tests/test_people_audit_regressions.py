@@ -175,3 +175,40 @@ class DeliveryPersonValues(unittest.TestCase):
                     result=compile_scene(base,delivery=True)
                     self.assertFalse(result['ok'])
                     self.assertIn('DELIVERY_NONVISUAL_VALUE',{row['code'] for row in result['issues']})
+
+
+class PersonFrameProjection(unittest.TestCase):
+    def test_new_local_appearance_axes_retained_for_matching_body_part(self):
+        for axis, part in [('hair_topology','hair'),('brow_detail','brows'),
+                           ('nose_detail','nose'),('lip_detail','mouth'),
+                           ('facial_placement','face'),('ear_structure','face'),
+                           ('natural_asymmetry','face')]:
+            with self.subTest(axis=axis):
+                base=scene()
+                base['fields']['subjects.a.'+axis]=field('明确局部细节甲')
+                base['fields']['framing']=field({'subject_visibility':{'a':{'mode':'partial','parts':[part]}}})
+                for style in ('full','compact','legacy'):
+                    code,result=run('compile','-','--delivery','--prompt-style',style,'--json',data=json.dumps(base))
+                    self.assertEqual(code,0,result)
+                    self.assertIn('明确局部细节甲',result['prompt'])
+                    self.assertEqual(result['scene']['fields']['subjects.a.'+axis]['value'],'明确局部细节甲')
+                base['fields']['framing']['value']['subject_visibility']['a']['parts']=['hands']
+                self.assertNotIn('明确局部细节甲',compile_scene(base)['prompt'])
+
+    def test_facial_audit_warns_for_hidden_authored_performance(self):
+        from ds.series import audit_series
+        for mode in ({'mode':'offscreen'}, {'mode':'partial','parts':['hands']}):
+            base=scene()
+            base['fields']['framing']=field({'subject_visibility':{'a':mode}})
+            base['fields']['subjects.a.eyelids']=field({'state':'open'})
+            other=deepcopy(base)
+            other['fields']['subjects.a.eyelids']=field({'state':'closed'})
+            report=audit_series([base,other])['facial_performance']
+            self.assertEqual(report['pairs'][0]['classification'],'confirmed_change')
+            self.assertEqual(report['actual_image'],'not_inspected')
+            for frame in report['frames']:
+                self.assertIn('FACIAL_FACE_EXCLUDED',{w['code'] for w in frame['warnings']})
+        base['fields']['framing']['value']['subject_visibility']['a']={'mode':'partial','parts':['mouth']}
+        base['fields']['subjects.a.mouth_expression']=field({'state':'closed'})
+        report=audit_series([base])['facial_performance']
+        self.assertTrue(any(w['code']=='FACIAL_PARTIAL_SCOPE' and w['axes']==['eyelids'] for w in report['frames'][0]['warnings']))

@@ -17,7 +17,7 @@ from typing import Any
 
 from .appearance_controls import appearance_lock_owner
 from .assets import apply_assets
-from .compiler import validate_scene
+from .compiler import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID, _unquoted_characters, validate_scene
 from .draft import build_draft
 from .intent_search import discover_choices
 
@@ -26,13 +26,34 @@ MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
-_AGE_PHRASE = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)岁'
+_NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
+_AGE_PHRASE = _NUMBER + '岁'
+# Internal namespace sentinel cannot collide with a valid subject ID.
+_ALIAS_OWNER = 'character.'
 _HAIR_PHRASE = r'披肩散发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
-_IDENTITY = re.compile(r'(?:一(?:位|个))?(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?' + _PERSON)
-_EMBEDDED = re.compile(r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)(?:上|中|里|内)?(?:的|有)?(?:一|两|三|[123])?(?:个|位)?(?:' + _PERSON + r'|人)')
+_IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?'
+_IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
+_PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人)'
+_COUNT_NUMBER = r'(?<![0-9一二三四五六七八九十百千万零两])(?:[0-9]+|[一二三四五六七八九十百千万零两]+)'
+_CLASSIFIER = r'(?:个|位|名)'
+_EXACT_COUNT = re.compile(r'(?P<number>' + _COUNT_NUMBER + r')(?P<classifier>' + _CLASSIFIER + r')' + _PERSON_DESCRIPTION)
+# These quantify a group without fixing an exact roster. Recognize the
+# quantifier before an optional age/hair phrase, not just directly before 人.
+_VAGUE_QUANTITY = (r'(?:(?:大约|约|大概|将近|近|至少|至多|最多|超过|不足)' + _COUNT_NUMBER + _CLASSIFIER
+                  + r'|' + _COUNT_NUMBER + r'(?:多|余|来)' + _CLASSIFIER
+                  + r'|' + _COUNT_NUMBER + r'\s*(?:到|至|[-–~～])\s*' + _COUNT_NUMBER + _CLASSIFIER
+                  + r'|(?:几|数|多|若干)' + _CLASSIFIER
+                  + r'|(?:' + _COUNT_NUMBER + r'|几|数|多|若干)?(?:群|组|队|批)'
+                  + r'|很多|许多|众多|一些)')
+_VAGUE_COUNT = re.compile(_VAGUE_QUANTITY + _PERSON_DESCRIPTION)
+_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|壁画|插画|倒影)'
+_EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有)?(?:' + _VAGUE_QUANTITY
+                       + r'|' + _COUNT_NUMBER + _CLASSIFIER + r'?)?' + _PERSON_DESCRIPTION)
+_EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|有)?')
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
+_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -72,12 +93,44 @@ def _record(value: Any) -> dict:
 
 def _owners(scene: dict) -> list[str]:
     fields = scene.get('fields', {})
-    ids = sorted({k.split('.')[1] for k in fields if k.startswith('subjects.') and k.count('.') == 2})
-    return ids or (['character'] if any(k.startswith('character.') for k in fields) else [])
+    ids = sorted({m[1] for key in fields if (m := _SUBJECT_RE.fullmatch(key))})
+    return ids or ([_ALIAS_OWNER] if any(_ALIAS_RE.fullmatch(key) for key in fields) else [])
 
 
 def _subject_path(owner: str, axis: str) -> str:
-    return f'character.{axis}' if owner == 'character' else f'subjects.{owner}.{axis}'
+    return f'character.{axis}' if owner == _ALIAS_OWNER else f'subjects.{owner}.{axis}'
+
+
+def _recognition_view(text: str) -> str:
+    """Mask literal/parenthetical spans without altering their source offsets.
+
+    The view is for recognising syntax only. Stored field values always come
+    from the original text using the same offsets, never from this view.
+    """
+    masked = ['\uffff'] * len(text)
+    for index, char in _unquoted_characters(text):
+        masked[index] = char
+    return ''.join(masked)
+
+
+def _number_value(text: str) -> int | None:
+    """Canonicalize the small, explicit number vocabulary (not age ranges)."""
+    if text.isascii() and text.isdecimal():
+        return int(text) if len(text) <= 3 else None
+    digits = dict(zip('零一二三四五六七八九', range(10))) | {'两': 2}
+    if text in digits:
+        return digits[text]
+    match = re.fullmatch(r'(?:(?P<h>[一二两三四五六七八九])百零?)?'
+                         r'(?:(?P<t>[一二两三四五六七八九]?)十)?'
+                         r'(?P<u>[一二三四五六七八九])?', text)
+    if not match or not text or (match['h'] is None and match['t'] is None):
+        return None
+    # 一百二 is ambiguous shorthand; do not silently choose 102 or 120.
+    if match['h'] and match['t'] is None and match['u'] and '零' not in text:
+        return None
+    return (100 * digits.get(match['h'], 0) +
+            (10 * digits.get(match['t'], 1) if match['t'] is not None else 0) +
+            digits.get(match['u'], 0))
 
 
 def _normalize_request(request: Any) -> dict:
@@ -91,7 +144,7 @@ def _normalize_request(request: Any) -> dict:
         raise PlanError('plan_invalid_request', f'text/goal 须为 1–{MAX_TEXT} 字的非空文本。')
     if 'text' in request and 'goal' in request:
         raise PlanError('plan_invalid_request', 'text 与 goal 选一个；goal 简报不会再按自然词猜字段。')
-    if len(re.split(r'[，,；;。!?！？\n]',text))>MAX_CLAUSES:
+    if len(re.split(r'[，,；;。!?！？\n]', _recognition_view(text))) > MAX_CLAUSES:
         raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
     if 'detail_level' in request and request['detail_level'] not in ('core','professional'):
         raise PlanError('plan_invalid_detail_level','detail_level 选择 core 或 professional。')
@@ -101,19 +154,31 @@ def _normalize_request(request: Any) -> dict:
 
 
 def _clauses(text: str) -> list[str]:
-    # Quotes describe in-scene strings. A labelled value owns its commas until
-    # the next label or sentence/semicolon boundary; never truncate a list.
-    text = re.sub(r'“[^”]*”|「[^」]*」|\"[^\"]*\"|《[^》]*》', '〈画内文字〉', text)
+    # Labelled values own their comma lists, except at the next label. Split
+    # using the protected view, but return original strings, including quotes.
+    view = _recognition_view(text)
     labels = '|'.join(map(re.escape, _LABELS))
-    chunks = re.split(r'[；;。!?！？\n]|[，,]\s*(?=(?:' + labels + r')[:：])', text)
-    result=[]
-    for chunk in chunks:
-        chunk=chunk.strip()
-        if not chunk: continue
-        if re.match(r'^(?:' + labels + r')[:：]', chunk):
-            result.append(chunk)
+    boundary = re.compile(r'[；;。!?！？\n]|[，,]\s*(?=(?:' + labels + r')[:：])')
+    result = []
+    start = 0
+    for match in [*boundary.finditer(view), None]:
+        end = match.start() if match else len(text)
+        chunk = text[start:end].strip()
+        masked = view[start:end].strip()
+        if re.match(r'^(?:' + labels + r')[:：]', masked):
+            if chunk:
+                result.append(chunk)
         else:
-            result.extend(p.strip() for p in re.split(r'[，,]',chunk) if p.strip())
+            # Offsets refer to the original untrimmed chunk, not the view's
+            # stripped text (protected spaces may differ).
+            pos = start
+            for comma in [*re.finditer(r'[，,]', view[start:end]), None]:
+                limit = start + comma.start() if comma else end
+                if piece := text[pos:limit].strip():
+                    result.append(piece)
+                pos = limit + 1
+        if match:
+            start = match.end()
     return result
 
 
@@ -123,6 +188,7 @@ def _label(clause: str) -> tuple[str, str] | None:
 
 
 def _product_context(text: str) -> bool:
+    text = _recognition_view(text)
     explicit = re.search(r'(?:产品|商品)[:：]|产品摄影|商品摄影|商业静物摄影', text)
     opening = re.match(r'\s*(?:(?:拍|拍摄))?一(?:只|个|台|部)[^，,。；;]{0,10}(?:杯|瓶|相机|手机|手表|台灯)', text)
     # An incidental cup in an otherwise landscape brief does not change the
@@ -130,29 +196,96 @@ def _product_context(text: str) -> bool:
     return bool(explicit or opening)
 
 
-def _count(clauses: list[str]) -> int | None:
+def _has_person_cue(view: str) -> bool:
+    return bool(re.search(_PERSON, view) or _EXACT_COUNT.search(view) or _VAGUE_COUNT.search(view)
+                or re.search(_COUNT_NUMBER + r'人', view))
+
+
+def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
+    """Mask only proven represented-person spans, not a whole mixed sentence.
+
+    A remaining locative with people after it is not a proven physical count.
+    A locative ending the clause may govern the following clause instead.
+    """
+    view = list(clause)
+    matches = list(_EMBEDDED.finditer(clause))
+    for match in matches:
+        view[match.start():match.end()] = ['\uffff'] * len(match[0])
+    physical = ''.join(view)
+    locatives = list(_EMBEDDED_LOCATIVE.finditer(physical))
+    ambiguous = any(_has_person_cue(physical[match.end():]) for match in locatives)
+    # A person joined to a represented person by a conjunction or proximity
+    # phrase could still be part of that representation. Do not assume they
+    # are a physical actor simply because the first span was proven.
+    for match in matches:
+        tail = physical[match.end():].lstrip()
+        if re.match(r'和|与|跟|同|及|、|旁|身边|身后|前面|后面', tail) and _has_person_cue(tail):
+            ambiguous = True
+    dangling = any(not physical[match.end():].strip() for match in locatives)
+    return physical, bool(matches), ambiguous, dangling
+
+
+def _count(clauses: list[str]) -> tuple[int | None, bool]:
+    """Return exact/bounded count evidence and whether a plural/scope is unresolved."""
     counts = set()
-    for clause in clauses:
+    generic_person = False
+    uncertain_plural = False
+    pending_locative = False
+    for original in clauses:
+        clause = _recognition_view(original)
         label = _label(clause)
-        if label and label[0] not in _SUBJECT_LABELS:
+        if label and label[0] != 'appearance':
+            pending_locative = False
             continue
-        if _EMBEDDED.search(clause):
+        clause, _, ambiguous, dangling = _embedded_person_view(clause)
+        crosses_locative = pending_locative and _has_person_cue(clause)
+        pending_locative = dangling
+        if ambiguous or crosses_locative:
+            uncertain_plural = True
             continue
         if re.search(r'^(?:不要人物|无人(?!机|车|船|驾驶)|不出现人物|没有人物|空镜)', clause):
-            counts.add(0); continue
+            counts.add(0)
+            continue
         if _NEGATED.match(clause):
             continue
-        if re.search(r'双人|两(?:个|位)(?:成年)?(?:女性|女生|女子|男子|男性|人)',clause):
+        if _MULTI_PERSON.search(clause) or _VAGUE_COUNT.search(clause):
+            uncertain_plural = True
+            continue
+        count_matches = list(_EXACT_COUNT.finditer(clause))
+        if count_matches:
+            for match in count_matches:
+                value = _number_value(match['number'])
+                if value is None or value < 1:
+                    uncertain_plural = True
+                elif value == 1:
+                    generic_person = True
+                else:
+                    counts.add(value)
+                    # 新识别的「名」可核对显式名单；不凭这一量词新增
+                    # 多人默认角色。原有个/位、双人路径保持兼容。
+                    if match['classifier'] == '名':
+                        uncertain_plural = True
+        elif re.search(r'双人', clause):
             counts.add(2)
-        elif re.search(r'三(?:个|位)(?:成年)?(?:女性|女生|女子|男子|男性|人)',clause):
-            counts.add(3)
-        elif re.search(_PERSON,clause) or re.search(r'单人(?:肖像|人像|照)|人像摄影', clause):
+        elif re.search(r'单人(?:肖像|人像|照)', clause):
             counts.add(1)
-    # Explicit plural wins over generic "人物" in another clause, but not an
-    # explicit no-person requirement. Ambiguous mixtures need clarification.
-    if 0 in counts and len(counts)>1:
-        return -1
-    return max(counts) if counts else None
+        elif re.search(_PERSON, clause) or re.search(r'人像摄影', clause):
+            # A person classifier followed by an unparsed descriptor must not
+            # silently fall through to the generic single-person inference.
+            vague = re.search(_VAGUE_QUANTITY + r'[^，,；;。]{0,12}' + _PERSON, clause)
+            unparsed = re.search(r'(?P<number>' + _COUNT_NUMBER + r')(?:位|名)[^，,；;。]{0,12}' + _PERSON, clause)
+            if vague or (unparsed and _number_value(unparsed['number']) != 1):
+                uncertain_plural = True
+            else:
+                generic_person = True
+    # A generic person mention does not override explicit plural evidence.
+    if len(counts) > 1 or (0 in counts and (generic_person or uncertain_plural)):
+        return -1, uncertain_plural
+    if counts:
+        return next(iter(counts)), uncertain_plural
+    if uncertain_plural:
+        return None, True
+    return (1 if generic_person else None), False
 
 
 def _parse_text(text: str, owners: list[str]) -> dict:
@@ -178,17 +311,40 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 return
         fields[path] = row
         cover(phrase)
-        evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0] if path.startswith(('subjects.','character.')) else 'frame'})
+        evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0].removesuffix('.') if path.startswith(('subjects.','character.')) else 'frame'})
     def person(axis, value, phrase, *, append=False):
         if len(owners)==1:
             put(_subject_path(owners[0],axis),value,phrase,append=append)
             return True
         return False
+    def identify_physical_person(view):
+        known = False
+        match = _IDENTITY.search(view)
+        if match:
+            cover(match[0])
+            if match[0] != '人物':
+                identity = re.sub(_HAIR_PHRASE, '', match[0])
+                if identity not in identity_fragments:
+                    identity_fragments.append(identity)
+                known = True
+        age = re.search(_AGE_PHRASE, view)
+        if age and (not match or age[0] not in match[0]):
+            identity_fragments.append(age[0])
+            cover(age[0])
+            known = True
+        if hair := re.search(_HAIR_PHRASE, view):
+            if 'hair' not in labelled:
+                person('hair', hair[0], hair[0])
+            known = True
+        return known
+
+    pending_locative = False
     for original in clauses:
         clause=original
         covered=set()
         label=_label(clause)
         if label:
+            pending_locative = False
             path,value=label
             if path == 'camera.lens_mm':
                 if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?',value,re.I)):
@@ -212,6 +368,28 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 unresolved.append({'text':clause,'reason':'人物字段需明确唯一主体，或使用 subjects.<id>.* 精确字段。'})
             else: positive.append(clause)
             continue
+        masked = _recognition_view(clause)
+        physical, embedded, ambiguous, dangling = _embedded_person_view(masked)
+        crosses_locative = pending_locative and _has_person_cue(physical)
+        pending_locative = dangling
+        if ambiguous or crosses_locative:
+            unresolved.append({'text': clause, 'reason': '照片、屏幕等画内人物的归属未能按明确范围区分；请声明实际人物。原句仍保留。'})
+            if 'scene' not in labelled:
+                put('scene', clause, clause, append=True)
+            continue
+        if masked != clause:
+            # For mixed free prose, preserve the whole environmental clause
+            # only when its non-literal context establishes that domain. We
+            # intentionally do not derive person/action fields from a quoted
+            # span or guess how parenthetical instructions bind.
+            if ('scene' not in labelled and not _NEGATED.match(masked)
+                    and not _COMPLEX_NEGATION.search(masked)
+                    and not _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', masked))
+                    and (_ENVIRONMENT.search(masked) or _EMBEDDED.search(masked))):
+                put('scene', clause, clause, append=True)
+            else:
+                unresolved.append({'text': clause, 'reason': '带引号或括注的原句保留；请明确所属视觉字段，画内文字不按控制项解析。'})
+            continue
         # Modal/double negatives cannot be converted to an opposite action or
         # a simple exclusion. Preserve the entire original relation for review.
         if _COMPLEX_NEGATION.search(clause):
@@ -225,7 +403,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if not clause: continue
         elif _NEGATED.match(clause):
             negative.append(clause); continue
-        if _EMBEDDED.search(clause):
+        if embedded:
+            # Keep the full scene description, but only the unmasked physical
+            # person's identity is an authored person fact. Never infer a
+            # face/age/hair from a person represented in the image.
+            if len(owners) == 1:
+                identify_physical_person(physical)
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         inline_negatives = _SIGNAL_NEGATION.findall(clause)
@@ -272,23 +455,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if re.search(color,clause) and re.search(r'和|与|搭配|为主|为辅',clause):
             put('palette',clause,clause,append=True); known=True
         if len(owners)==1:
-            if m := _IDENTITY.search(clause):
-                cover(m[0])
-                if m[0] != '人物':
-                    identity=re.sub(_HAIR_PHRASE,'',m[0])
-                    if identity not in identity_fragments: identity_fragments.append(identity)
-                    known=True
-            if (age := re.search(_AGE_PHRASE, clause)) and (not m or age[0] not in m[0]):
-                identity_fragments.append(age[0])
-                cover(age[0])
-                known = True
-            if m:=re.search(_HAIR_PHRASE,clause):
-                if 'hair' not in labelled: person('hair',m[0],m[0])
-                known=True
-            if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+)',clause):
+            known = identify_physical_person(clause) or known
+            if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|$)', clause):
                 if 'clothing' not in labelled: person('clothing',m[1],m[0])
                 known=True
-            if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|$)',clause):
+            if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|微笑|大笑|浅笑|看镜头|看向|看着|注视|对视镜头|看相机|$)',clause):
                 if 'pose' not in labelled: person('pose',m[0],m[0],append=True)
                 known=True
             if m:=re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause):
@@ -313,7 +484,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 person('physiology',clause,clause); known=True
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
-        if re.search(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台',clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+        if _ENVIRONMENT.search(clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
@@ -336,9 +507,14 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         path=_subject_path(owners[0],'appearance')
         existing=fields.get(path,{}).get('value')
         identity='；'.join(identity_fragments)
-        combined=identity+'；'+str(existing or '')
-        ages=set(re.findall(r'(\d{1,3})岁',combined))
-        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人|女士',combined) and re.search(r'男生|男孩|男子|男性|男人|男士',combined))
+        combined = identity + '；' + str(existing or '')
+        recognition = _recognition_view(combined)
+        age_terms = re.findall('(' + _NUMBER + ')岁', recognition)
+        ages = {_number_value(term) for term in age_terms}
+        if None in ages:
+            ages.discard(None)
+            unresolved.append({'text': combined, 'reason': '年龄表达无法唯一转换为数值；请确认。'})
+        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人|女士',recognition) and re.search(r'男生|男孩|男子|男性|男人|男士',recognition))
         if len(ages)>1 or gender_conflict:
             conflicts.append({'code':'request_conflict','path':path,
                               'message':'同一主体的年龄或性别描述不一致，请明确身份或多人归属。','values':[identity,existing]})
@@ -428,30 +604,36 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
     text=request.get('text',request.get('goal'))
     natural='text' in request
     clauses=_clauses(text) if natural else []
-    inferred=_count(clauses) if natural else None
+    inferred, uncertain_plural = _count(clauses) if natural else (None, False)
     ids=request.get('subjects')
-    if ids is not None and (not isinstance(ids,list) or any(not isinstance(i,str) or not re.fullmatch(r'[a-z][a-z0-9_-]*',i) for i in ids) or len(set(ids))!=len(ids)):
+    if ids is not None and (not isinstance(ids,list) or any(not isinstance(i,str) or not re.fullmatch(_SUBJECT_ID, i) for i in ids) or len(set(ids))!=len(ids)):
         raise PlanError('plan_invalid_subjects','subjects 使用不重复的小写稳定 ID 数组。')
     if ids is None and isinstance(request.get('fields'),dict):
         declared = _owners({'fields':request['fields']})
         if declared: ids = declared
-    if base is None and ids is None and inferred is None and request.get('profile') == 'portrait':
+    if base is None and ids is None and inferred is None and not uncertain_plural and request.get('profile') == 'portrait':
         ids = ['a']
     original_owners=_owners(base) if base is not None else None
     if original_owners is not None:
-        owners=original_owners
+        owners = original_owners
+    elif ids is not None:
+        owners = ids
+    elif inferred in (1, 2, 3) and not uncertain_plural:
+        owners = [chr(97+i) for i in range(inferred)]
     else:
-        owners=ids if ids is not None else [chr(97+i) for i in range(max(inferred or 0,0))]
+        owners = []
     conflicts=[]; fatal=False
-    if inferred == -1 or (inferred is not None and inferred!=len(owners)) or (
-            original_owners is not None and ids is not None and ids!=original_owners):
-        conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。'})
+    roster_needed = (base is None and ids is None and (uncertain_plural or (inferred or 0) > 3))
+    if inferred == -1 or (not roster_needed and inferred is not None and inferred != len(owners)) or (
+            original_owners is not None and ids is not None and set(ids) != set(original_owners)):
+        conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。',
+                          'inferred_count': inferred, 'declared_count': len(owners)})
         fatal=True
     detail_level=request.get('detail_level') or (base.get('detail_level','professional') if base is not None else ('core' if natural else 'professional'))
     if base is not None and detail_level != base.get('detail_level','professional'):
         conflicts.append({'code':'detail_level_conflict','path':'detail_level','message':'已有场景沿用原验收层级；改层级请先明确修改原场景再重新计划。'}); fatal=True
     profile=request.get('profile') or (base['profile'] if base is not None else (
-        'portrait' if owners else 'product' if _product_context(text) else 'scene'))
+        'portrait' if owners or roster_needed else 'product' if _product_context(text) else 'scene'))
     if base is not None and profile!=base['profile']:
         conflicts.append({'code':'profile_conflict','path':'profile','message':'不自动切换已有场景类型。'}); fatal=True
     parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
@@ -467,8 +649,12 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
     if base is None:
-        brief={'goal':text,
-               'profile':profile,'detail_level':detail_level,'subjects':owners,'fields':requested}
+        brief={'goal':text, 'profile':profile,'detail_level':detail_level,'fields':requested}
+        # Real subjects (even one whose ID is 'character') and the historical
+        # character.* alias occupy different namespaces. Explicit roster+alias
+        # mixing still fails normal draft validation.
+        if owners != [_ALIAS_OWNER] or 'subjects' in request:
+            brief['subjects'] = owners
         for key in ('production','refs','coherence'):
             if key in request: brief[key]=deepcopy(request[key])
         try:
@@ -521,13 +707,14 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         except ValueError as exc:
             conflicts.append({'code':getattr(exc,'code','plan_asset_conflict'),'path':getattr(exc,'path','selections'),'message':str(exc)})
     questions=[]
-    if natural and inferred is None and base is None and ids is None and profile == 'scene' and 'scene' not in parsed['fields']:
+    if natural and not roster_needed and inferred is None and base is None and ids is None and profile == 'scene' and 'scene' not in parsed['fields']:
         questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
-    if natural and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
+    if natural and not roster_needed and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
         questions.append({'path':'subjects','message':'未明确实体人物；当前未创建人物。请显式给出 subjects 或无人物场景。'})
-    # 「女生和男生都在」这类连接句不触发人数计数：不自动增人，但要点明可能多主体。
-    if natural and base is None and len(owners) == 1 and ids is None and _MULTI_PERSON.search(text):
-        questions.append({'path':'subjects','message':'检测到多个人物词以「和/与」连接；本计划只建 1 个主体，不自动增人。多主体请用 subjects 显式声明并分别描述，或分开两次出图。'})
+    if roster_needed or (uncertain_plural and len(owners) < 2):
+        message = ('检测到多个人物词或未明确人数；当前不会猜测人物名单。'
+                   '请用 subjects 显式声明并分别描述。')
+        questions.append({'path':'subjects','message':message, 'inferred_count': inferred})
     # 同一子句只问一次：去重后再进待答列表。
     _asked: set[tuple] = set()
     for item in parsed['unresolved']:

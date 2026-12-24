@@ -47,3 +47,16 @@ STATIC_APPEARANCE_CAST = {
     'hair_topology': ('hair',),
     'skin_region': ('face', 'body'),
 }
+
+# Only the axes with a determinate local scope are automatically projected.
+# skin_region/body_proportion may span cropped body regions; require authors
+# to opt in using include_fields when their prose applies to the visible part.
+STATIC_APPEARANCE_VISIBLE_PARTS = {
+    'ear_structure': ('face',),
+    'natural_asymmetry': ('face',),
+    'facial_placement': ('face',),
+    'brow_detail': ('face', 'brows'),
+    'nose_detail': ('face', 'nose'),
+    'lip_detail': ('face', 'mouth'),
+    'hair_topology': ('hair',),
+}
