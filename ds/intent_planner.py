@@ -567,7 +567,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 return
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
-            if append and isinstance(value,str) and isinstance(fields[path]['value'],str):
+            if path == 'camera.angle' and (fields[path]['value'], value) in (('低机位', '仰拍'), ('高机位','俯拍')):
+                row['value'] = fields[path]['value'] + value
+            elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):
                     row['value']=fields[path]['value']+'；'+value
             else:
@@ -768,7 +770,16 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('scene',clause,clause,append=True); known=True
         if len(owners)==1:
             known = identify_physical_person(clause) or known
-            if m := re.search(_WEAR+r'([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|'+_EXACT_LOCATION.pattern+r'|(?<=[衫裙衣裤鞋帽袍])(?:在|位于)|回头|回眸|回望|转头|微笑|看镜头|看相机|对视镜头|看向|看着|注视|$)', clause):
+            # A relative clause ends before the human owner, not at the next action.
+            relative = re.search(_WEAR + r'([^，,；;。]+?)(?=的' + _IDENTITY.pattern + r')', clause)
+            if relative and _GARMENT_END.search(relative[1]):
+                if 'clothing' not in labelled:
+                    person('clothing',relative[1],relative[0])
+                cover(clause[relative.start():relative.end()+1])
+                if re.fullmatch(r'(?:一|1)(?:位|个|名)', clause[:relative.start()]):
+                    cover(clause[:relative.start()])
+                known=True
+            elif m := re.search(_WEAR+r'([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|'+_EXACT_LOCATION.pattern+r'|(?<=[衫裙衣裤鞋帽袍])(?:在|位于)|回头|回眸|回望|转头|微笑|看镜头|看相机|对视镜头|看向|看着|注视|$)', clause):
                 if 'clothing' not in labelled: person('clothing',m[1],m[0])
                 known=True
             if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|微笑|大笑|浅笑|看镜头|看向|看着|注视|对视镜头|看相机|$)',clause):
@@ -806,10 +817,16 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
         location = _EXACT_LOCATION.search(clause)
+        if not location and len(owners) == 1:
+            location = re.search(r'(?:在|位于)(?:窗边|街角)(?=微笑|回头|回眸|$)', clause)
+        if len(owners) == 1 and re.fullmatch(r'(?:雨后的?|清晨的?|傍晚的?)?(?:街角|窗边)', clause):
+            if 'scene' not in labelled: put('scene',clause,clause,append=True)
+            known=True
         identity = _IDENTITY.match(clause)
         after_identity = bool(location and identity and identity.end() <= location.start()
                               and not clause[identity.end():location.start()].strip()
-                              and (location.end() == len(clause) or _ACTION_PREFIX.fullmatch(clause[location.end():])))
+                              and (location.end() == len(clause) or _ACTION_PREFIX.fullmatch(clause[location.end():])
+                                   or re.fullmatch(r'(?:回头|回眸)?(?:微笑|浅笑|大笑)', clause[location.end():])))
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
@@ -1010,6 +1027,12 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             if key in request: brief[key]=deepcopy(request[key])
         try:
             built=build_draft(brief); candidate=built['scene']
+            # Distinguish planner placeholders from author-reserved empty slots.
+            if natural and profile == "portrait" and detail_level == "core":
+                for path in ("composition", "framing", "style"):
+                    row = candidate["fields"].get(path)
+                    if path not in requested and row == {"status": "unknown", "value": None}:
+                        row["source"] = "plan:open"
         except ValueError as exc:
             conflicts.append({'code':getattr(exc,'code','invalid_scene'),'path':getattr(exc,'path','fields'),
                               'message':str(exc),'details':getattr(exc,'details',None)})

@@ -4,7 +4,7 @@ import re
 # Never infer body size from a face, a prop or a partial crop.
 def full_figure(anchor):
     return bool(anchor.get("subject") and anchor.get("keep", True) and (
-        anchor["role"] in ("全身", "人物全身", "人物尺度标尺")
+        anchor["role"] in ("全身", "人物全身", "人物尺度标尺", "全身人物", "完整人物", "全身人像")
         or anchor["label"] in ("前部完整单人", "梯面上完整的单人轮廓", "完整单人", "人物全身")
     ))
 

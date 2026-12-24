@@ -17,6 +17,8 @@ python -m ds compile examples/00-portrait-single.json
 
 ## 第一次使用：从一张图开始
 
+单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
+
 运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
 无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。

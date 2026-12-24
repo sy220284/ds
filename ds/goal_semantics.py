@@ -106,6 +106,10 @@ def _gaze_conflict(a: str, b: str) -> bool:
 def _conflicts(claim, entry: dict) -> bool:
     path, wanted = claim.path, claim.value
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)
+    if path == "camera.angle" and actual is None and isinstance(entry.get("value"), str):
+        actual = {"从远处略高的位置俯看": "俯拍", "低机位略向上仰拍": "仰拍",
+                  "高机位斜俯视，展开地面层次": "俯拍", "低机位仰拍": "仰拍",
+                  "高机位俯拍": "俯拍"}.get(entry["value"])
     if actual is None:
         return False
     if path == "aspect_ratio":
@@ -153,6 +157,33 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         seen.add(key)
         issues.append({"severity": "error", "code": code, "path": "goal", "related_path": path,
                        "source_span": [start, end], "source_text": text, "message": detail})
+
+    # Compare standalone, unquoted instructions to the final geometry.
+    # A multi-person frame does not establish which figure a bare claim names.
+    from .figure_scale import full_figure
+    from .global_layout_controls import layout_for_global_prompt
+
+    if len(_owners(scene)) == 1 and "layout" in fields:
+        framing = _framing_value(fields.get("framing", {}))
+        if framing in ("半身", "面部特写"):
+            for start, text in pieces:
+                if (re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高[0-9]{1,3}(?:[.][0-9]+)?%", text)
+                        or (framing == "半身" and re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写)", text))
+                        or (framing == "面部特写" and re.fullmatch(r"(?:只拍|仅拍|只要)?半身(?:人像)?", text))
+                        or re.fullmatch(r"(?:只拍|仅拍|只要)?全身(?:人像)?", text)):
+                    add("GOAL_LITERAL_CONFLICT", "framing", text, start, start+len(text),
+                        f"目标「{text}」与当前裁切「{framing}」冲突。")
+        anchors = [a for a in layout_for_global_prompt(scene).get("anchors", []) if full_figure(a)]
+        if len(anchors) == 1:
+            x, _, width, height = anchors[0]["box"]
+            center = x + width / 2
+            for start, text in pieces:
+                ratio = re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高([0-9]{1,3}(?:[.][0-9]+)?)%", text)
+                if (re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写|半身|半身人像)|(?:不要|禁止|不拍)全身", text)
+                        or (text in ("人物居中", "主体居中", "人物位于中轴") and abs(center-.5) > .03)
+                        or (ratio and abs(float(ratio[1])/100-height) > .0050001)):
+                    add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
+                        f"目标「{text}」与全身框冲突，当前中心距左边{center:.1%}，人物占画高{height:.1%}。")
 
     for claim in claims:
         entry = fields.get(claim.path, {})
