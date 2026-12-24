@@ -113,6 +113,9 @@ def impossible_figures(requirements, records):
 
 def figure_correction(results):
     """Targeted instructions for editing the observed frame, never a replacement spec."""
+    from .portrait_motion import LABELS
+    posed = {r["expected"]["anchor"] for r in results if r["kind"] == "anchor_measurement"
+             and r["label"].split("·")[0] in LABELS.values()}
     groups = {}
     protected = {}
     geometry = {}
@@ -155,16 +158,21 @@ def figure_correction(results):
         if row["expected"]["metric"] == "center_y" and "height_fraction" in geometry.get(anchor, {}):
             center, height = row["expected"]["target"], geometry[anchor]["height_fraction"]
             top, bottom = center-height/2, center+height/2
+            if anchor in posed:
+                instructions.append(f"调整后姿态框上下缘距画面上边缘{top:.2%}、{bottom:.2%}。")
+                continue
             instructions.append(f"调整后头顶距画面上边缘{top:.2%}，脚底距上边缘{bottom:.2%}。")
     if not groups:
         return {}
     parts = ["以本次观测的原图为底稿，保持画幅、构图环境、画风、人物外貌和动作。"]
     for anchor, instructions in groups.items():
-        parts.append(f"只调整「{anchor}」对应人物及随身物件，等比调整，保持落脚接触。")
+        contact = "保持原姿态与接触关系" if anchor in posed else "保持落脚接触"
+        parts.append(f"只调整「{anchor}」对应人物及随身物件，等比调整，{contact}。")
         parts.extend(instructions)
         if anchor in protected:
             parts.append("已达标，请保持不变。" + "，".join(protected[anchor]) + "。")
-    parts.append("人物高度按头顶至脚底计算，不含道具。补齐移位后露出的背景，不增加人物。")
+    parts.append("按完整姿态外接框测量，不含道具。" if posed else "人物高度按头顶至脚底计算，不含道具。")
+    parts.append("补齐移位后露出的背景，不增加人物。")
     return {"correction_prompt": "".join(parts)}
 
 

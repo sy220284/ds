@@ -97,7 +97,11 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
             return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
         flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
         if full_figure(item):
-            flags = [figure_placement(item["box"])]
+            from ..portrait_motion import LABELS
+            if item.get("label") in LABELS.values():
+                flags = [_place(item["box"]), f"人物轮廓占画宽{w:.1%}、画高{h:.1%}"]
+            else:
+                flags = [figure_placement(item["box"])]
         elif shot_face and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
             x, y, w, h = item["box"]
             flags = [f"面部占画高{h*100:.4g}%（从发际线到下颌，不含外侧发丝），"

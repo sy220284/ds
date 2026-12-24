@@ -124,8 +124,13 @@ def _conflicts(claim, entry: dict) -> bool:
     if path == "framing":
         return frozenset((_shot(wanted), _shot(actual))) in _SHOT_CONFLICTS
     if path == "camera.angle":
-        return (wanted in _ANGLE_GROUPS and actual in _ANGLE_GROUPS
-                and _ANGLE_GROUPS[wanted] != _ANGLE_GROUPS[actual])
+        def angle(text):
+            degrees = re.search(r"(\d+(?:\.\d+)?)\s*(?:度|°)", text)
+            direction = "up" if "仰拍" in text else "down" if "俯拍" in text else _ANGLE_GROUPS.get(text)
+            return direction, float(degrees[1]) if degrees else None
+        a, ad = angle(wanted)
+        b, bd = angle(actual)
+        return bool(a and b and (a != b or (ad is not None and bd != ad)))
     if path.endswith(".hair"):
         return _hair_conflict(wanted, actual)
     if path.endswith(".gaze"):
@@ -172,6 +177,8 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
 
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
+        from .portrait_motion import check_geometry
+        check_geometry(scene, framing, layout_for_global_prompt(scene).get("anchors", []), pieces, add)
         if framing in ("半身", "面部特写"):
             for start, text in pieces:
                 if (start in definite_heights
