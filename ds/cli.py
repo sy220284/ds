@@ -11,14 +11,13 @@ import os
 from pathlib import Path
 import re
 import sys
-import unicodedata
 import zipfile
 from collections.abc import Sequence
 from typing import Any
 
 
 from .appearance_controls import (
-    APPEARANCE_ALIASES, APPEARANCE_AXES, appearance_lock_owner, is_appearance_axis,
+    appearance_lock_owner, is_appearance_axis,
     may_clear_marks, no_added_marks,
 )
 
@@ -223,6 +222,8 @@ def _make_parser() -> argparse.ArgumentParser:
     layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
                           help="reject a prompt over N Unicode characters; never truncate it")
+    compile_.add_argument("--handoff", action="store_true",
+                          help="opt-in compact JSON receipt; retains delivery checks, refs and conditioning (requires --json)")
 
     variants = sub("variants", "Generate deterministic alternatives for unlocked variable fields.")
     scene_input(variants)
@@ -396,70 +397,13 @@ def _checked_scene(scene: dict[str, Any], command: str, *,
     return scene
 
 
-_DIMENSION_NAMES = {
-    **APPEARANCE_AXES,
-    "pose": "静态姿势", "action": "阶段动作", "expression": "神情",
-    "smile": "笑容", "gaze": "眼神视线", "appearance": "外貌",
-    "hair": "发型", "clothing": "服装", "interaction": "全局人物互动",
-    "subject.interaction": "主体交互",
-    "composition": "构图和视觉动线", "framing": "景别与裁切",
-    "layout": "主体位置和空间关系", "depth": "纵深",
-    "occlusion": "遮挡", "light": "光影", "palette": "配色",
-    "material": "材质", "texture": "表面纹理", "scene": "空间和环境",
-    "style": "表现风格", "aesthetics": "审美与主次", "focus": "对焦和景深",
-    "post": "后期控制", "aspect_ratio": "画幅", "continuity": "图间连续",
-    "motion": "静态动势与镜头运动", "camera.angle": "机位",
-    "camera.lens_mm": "焦距", "camera.distance": "拍摄距离", "camera.aperture": "光圈",
-    "camera.sensor": "感光面", "camera.focus_distance_m": "实际对焦距离",
-    "camera.orientation": "相机三轴朝向", "camera.circle_of_confusion_mm": "景深弥散圈",
-    "product": "物品", "negative": "排除项",
-}
-_DIMENSION_ALIASES = {
-    **APPEARANCE_ALIASES,
-    "pose": ("姿势", "姿态", "静态姿态"), "action": ("动作", "动作阶段"),
-    "expression": ("表情", "神态"), "smile": ("笑",), "gaze": ("眼神", "视线", "目光"),
-    "appearance": ("长相",), "hair": ("头发",), "clothing": ("穿搭", "服饰"),
-    "interaction": ("互动", "人物互动", "全局互动"),
-    "subject.interaction": ("主体互动", "人物自身互动"),
-    "composition": ("构图", "视觉动线", "构图与视觉动线"),
-    "framing": ("景别", "裁切", "取景范围"), "layout": ("布局", "画面布局", "空间关系"),
-    "depth": ("空间纵深", "空间层次"), "occlusion": ("遮挡关系",),
-    "light": ("光线", "布光", "灯光"), "palette": ("色彩", "颜色"),
-    "material": ("材料",), "texture": ("纹理", "表面质感"),
-    "scene": ("场景", "环境"), "style": ("风格",), "aesthetics": ("审美",),
-    "focus": ("对焦", "景深", "对焦与景深"), "post": ("后期", "后期处理"),
-    "aspect_ratio": ("画幅比例", "画面比例", "宽高比"),
-    "continuity": ("连续性", "跨图连续性"), "motion": ("运镜", "镜头运动", "动势"),
-    "camera.angle": ("镜头角度", "机位角度", "角度"), "camera.lens_mm": ("镜头",),
-    "camera.distance": ("机位距离",), "camera.aperture": ("光圈值",),
-    "camera.sensor": ("感光面尺寸", "传感器尺寸"),
-    "camera.focus_distance_m": ("对焦距离",), "camera.orientation": ("相机朝向", "三轴朝向"),
-    "camera.circle_of_confusion_mm": ("弥散圈",), "product": ("物件",), "negative": ("排除",),
-}
-_AMBIGUOUS_DIMENSIONS = {
-    "质感": ("texture", "material"),
-    "视角": ("camera.angle", "camera.lens_mm"),
-    "镜头语言": ("camera.angle", "framing", "motion", "camera.lens_mm"),
-}
-
-
-def _dimension_key(value: str) -> str:
-    return unicodedata.normalize("NFKC", value).strip().casefold()
-
-
-_DIMENSION_FILTERS = {
-    _dimension_key(label): key
-    for key, canonical_label in _DIMENSION_NAMES.items()
-    for label in (key, canonical_label, *_DIMENSION_ALIASES.get(key, ()))
-}
-
-
 def _resolve_method_dimension(raw: str, paths: set[str]) -> str:
+    from .dimensions import (_DIMENSION_NAMES, _DIMENSION_FILTERS, _AMBIGUOUS_DIMENSIONS,
+                             _dimension_key, resolve_dimension)
+
     key = _dimension_key(raw)
-    if key in _DIMENSION_FILTERS:
-        return _DIMENSION_FILTERS[key]
-    if key in paths:
-        return key
+    if resolved := resolve_dimension(raw, paths):
+        return resolved
     alternatives = _AMBIGUOUS_DIMENSIONS.get(key)
     if alternatives is None:
         near = get_close_matches(key, sorted(_DIMENSION_FILTERS), n=10, cutoff=0.6)
@@ -467,19 +411,16 @@ def _resolve_method_dimension(raw: str, paths: set[str]) -> str:
     raise _CommandError(
         "unknown_dimension", "未识别该维度。可查看 method coverage，或用 --query 按手法名查找。",
         dimension=raw,
-        suggestions=[{"dimension": option, "label": _DIMENSION_NAMES[option]} for option in alternatives],
+        suggestions=[{"dimension": option, "label": _DIMENSION_NAMES.get(option, option)} for option in alternatives],
         next_command=["ds", "method", "coverage", "--json"],
     )
 
 
-def _axis(path: str) -> str:
-    if path.startswith("subjects.") and path.endswith(".interaction"):
-        return "subject.interaction"
-    return path.rsplit(".", 1)[-1] if path.startswith("subjects.") else path
-
-
 def _method_command(ns: argparse.Namespace) -> Any:
     from .methods import load_methods, method_schema, render_method
+    from .actor_applicability import method_requirements
+    from .dimensions import (_DIMENSION_NAMES, _DIMENSION_ALIASES, axis_for_path as _axis,
+                             method_dimension_match)
 
     action = ns.method_action
     if action == "coverage":
@@ -521,18 +462,17 @@ def _method_command(ns: argparse.Namespace) -> Any:
         dimension = _resolve_method_dimension(ns.dimension, paths) if ns.dimension is not None else None
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
                  "target": item["target"], "dimension": _axis(item["target"]),
+                 "requirements": method_requirements(item),
                  **({key: deepcopy(item[key]) for key in ("aesthetic_effect", "moods", "impact") if key in item})}
                 for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
                 and (not ns.mood or any(ns.mood in mood for mood in item.get("moods", [])))
                 and (not ns.impact or item.get("impact") == ns.impact)
-                and (not dimension or dimension in {_axis(item["target"]), item["target"]}
-                     or any(dimension in {p, _axis(p)} for p in item.get("writes", {})))]
+                and (not dimension or any(method_dimension_match(item, dimension)))]
         if dimension:
             for row in rows:
                 method = recipes[row["id"]]
-                primary_match = dimension in {_axis(method["target"]), method["target"]}
-                matched_writes = [p for p in method.get("writes", {}) if dimension in {p, _axis(p)}]
+                primary_match, matched_writes = method_dimension_match(method, dimension)
                 row.update(matched_by="primary" if primary_match else "linked",
                            matched_write_paths=matched_writes)
         return discover_methods(rows, ns.query)
@@ -670,6 +610,7 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
         raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
     writes[primary] = result["instruction"]
     from .actor_applicability import check_method_actors
+    from .typed_field_policy import lost_typed_keys
     actors = check_method_actors(original, result, subject=subject)
     candidate = deepcopy(scene)
     for path, value in writes.items():
@@ -709,16 +650,12 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
             )
             if append and path == primary and current is not None and existing.get("source"):
                 source = existing["source"] + " + " + source
-        elif (path == "light" and type(current) is dict and type(value) is str
-              and {"lights", "controls"} & current.keys()):
-            raise _CommandError("method_structured_light",
-                                "文字配方不能替换已声明的灯组或光区关系；用 method render 查看做法，再在结构化光线字段中调整。",
-                                path=path)
-        elif (path == "palette" and type(current) is dict and type(value) is str
-              and current.keys() - {"description"}):
-            raise _CommandError("method_structured_palette",
-                                "文字配方不能替换已声明的配色关系；用 method render 查看做法，再在 palette 中调整色彩角色及光源绑定。",
-                                path=path)
+        elif lost := lost_typed_keys(path, current, value):
+            code = {"light": "method_structured_light", "palette": "method_structured_palette"}.get(
+                path, "method_structured_controls")
+            raise _CommandError(code,
+                                "文字配方不能替换已声明的结构化控制；用 method render 查看做法，再在原字段明确调整。",
+                                path=path, protected_keys=lost)
         elif path == primary == "interaction" and (actors or isinstance(current, dict)):
             value_before = deepcopy(current) if isinstance(current, dict) else {}
             declared = value_before.get("participants", [])
@@ -1323,6 +1260,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command in {"validate", "compile"}:
         policy = None
         if command == "compile":
+            if ns.handoff and not getattr(ns, "json", False):
+                raise _CommandError("handoff_json_required", "使用 --handoff 时须加 --json，避免丢失引用与投送诊断。")
             if ns.scene == ns.backend == "-":
                 raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
             policy = _layout_policy(ns.layout_control)
@@ -1348,13 +1287,23 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.require_coordination:
             from .frame_coordination import require_coordination
             result = require_coordination(result)
-        result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
-                                        layout_policy=policy)
-        if result.get("ok") and ns.max_chars is not None:
-            actual = len(result["prompt"])
-            if actual > ns.max_chars:
-                raise _CommandError("prompt_too_long", f"prompt has {actual} characters, limit is {ns.max_chars}",
-                                    actual=actual, limit=ns.max_chars)
+        error = None
+        try:
+            result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
+                                            layout_policy=policy)
+            if result.get("ok") and ns.max_chars is not None:
+                actual = len(result["prompt"])
+                if actual > ns.max_chars:
+                    raise _CommandError("prompt_too_long", f"prompt has {actual} characters, limit is {ns.max_chars}",
+                                        actual=actual, limit=ns.max_chars)
+        except _CommandError as exc:
+            if not ns.handoff or exc.status != 2:
+                raise
+            error = {**exc.data["error"], **({"preflight": exc.data["preflight"]} if "preflight" in exc.data else {})}
+        if ns.handoff:
+            from .handoff_receipt import handoff_receipt
+            return handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
+                                   require_coordination=ns.require_coordination, layout_policy=policy, error=error)
         return result
 
     if command == "variants":

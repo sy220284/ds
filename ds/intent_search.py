@@ -112,7 +112,7 @@ _ASSET_TARGETS = {
 }
 
 _NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿", "没有", "没", "未", "尚未")
-_RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "title": 4, "text": 5, "value": 6}
+_RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "aesthetic": 3, "title": 4, "text": 5, "value": 6}
 
 _WARDROBE_ALIASES = {
     "耳环": ("ornament-ear-clip", "ornament-ear-drop"),
@@ -171,6 +171,9 @@ def normalize(text: str) -> str:
 
 
 def _negative(query: str) -> bool:
+    # These complete editorial concepts contain a negating character but are
+    # not negation instructions. Only mask the lexical unit, never its prefix.
+    query = re.sub(r"不安|不对称|不规则|不透明|不锈钢|未来", "", query)
     return any(t in query for t in _NEGATION) or bool(re.search(r"\b(?:not|no|without|avoid|don't)\b", query))
 
 
@@ -384,10 +387,19 @@ def _usage(row: dict) -> dict:
             'required': False}
 
 
+def _asset_minimum_actors(row: dict) -> int:
+    targets = [row.get('target', ''), *row.get('patches', {})]
+    return max(row.get('requirements', {}).get('min_actors', 0),
+               int(any(target.startswith(('subjects.', 'character.')) for target in targets)
+                   or any(kind == 'subject' for kind in row.get('bindings', {}).values())))
+
+
 def _person_specific(row: dict) -> bool:
     if row['catalog_kind'] == 'wardrobe' or row.get('target', '').startswith(('subjects.', 'character.')):
         return True
     if row.get('requirements', {}).get('min_actors', 0) > 0:
+        return True
+    if row['catalog_kind'] == 'asset' and _asset_minimum_actors(row) > 0:
         return True
     if row['catalog_kind'] == 'template':
         from .scene_templates import get_scene_template
@@ -397,7 +409,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -416,20 +428,35 @@ def discover_choices(query: str, *, kind: str | None = None,
     from .assets import _dimension, list_assets, load_asset_catalog
     from .discovery import discover_methods
     from .methods import load_methods
+    from .actor_applicability import method_requirements
+    from .dimensions import axis_for_path, method_dimension_match
 
     axis = _dimension(dimension) if dimension is not None else None
     results = []
     if kind in (None, 'asset'):
-        for row in list_assets(load_asset_catalog(), dimension=dimension, query=query):
+        catalog = load_asset_catalog()
+        atom_by_id = {row['id']: row for row in catalog['assets']}
+        for row in list_assets(catalog, dimension=dimension, query=query):
+            if row['kind'] == 'preset':
+                # Presets inherit the actor requirements of their actual atoms;
+                # keep the original record and expose the minimum for discovery.
+                minima = [_asset_minimum_actors(row)]
+                for selection in row['selections']:
+                    minima.append(max(_asset_minimum_actors(atom_by_id[selection['id']]),
+                                      int(bool(selection.get('subject')))))
+                row['requirements'] = {**row.get('requirements', {}), 'min_actors': max(minima)}
             results.append({**row, 'catalog_kind': 'asset',
                             'next_command': ['ds', 'assets', 'show', row['id'], '--json']})
     if kind in (None, 'method'):
         rows = []
         for item in load_methods().values():
-            primary = item['target'].rsplit('.', 1)[-1] if item['target'].startswith('subjects.') else item['target']
-            if axis is None or axis == primary:
+            primary = axis_for_path(item['target'])
+            primary_match, linked = method_dimension_match(item, axis) if axis is not None else (True, [])
+            if primary_match or linked:
                 rows.append(dict(id=item['id'], name=item['name'], target=item['target'],
-                                 dimension=primary, category=item['category'],
+                                 dimension=primary, category=item['category'], requirements=method_requirements(item),
+                                 **({'matched_by': 'primary' if primary_match else 'linked', 'matched_write_paths': linked}
+                                    if axis is not None else {}),
                                  **{key: deepcopy(item[key]) for key in ('aesthetic_effect', 'moods', 'impact') if key in item}))
         for row in discover_methods(rows, query):
             results.append({**row, 'catalog_kind': 'method',

@@ -10,12 +10,9 @@ import re
 from string import Formatter
 from typing import Any
 
-from .appearance_controls import APPEARANCE_ALIASES, appearance_lock_owner
-from .facial_controls import FACE_MOTION_ALIASES
-from .body_motion import BODY_MOTION_ALIASES
-from .wardrobe_controls import WARDROBE_ALIASES
-from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
+from .appearance_controls import appearance_lock_owner
 from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
+from .dimensions import ASSET_DIMENSIONS as _DIMENSIONS, axis_for_path as _axis, resolve_dimension
 from .relations import explicit_gaze_target, gaze_target_key
 
 __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
@@ -45,15 +42,6 @@ _PROD_PATH = re.compile(
     r"production\.(?:cast|reference_bindings|blocking|look|delivery|timeline)"
     r"(?:\.[a-z0-9_{}-]+)+\Z"
 )
-_DIMENSIONS = {**_COMMON_PATHS, **{k: v for k, v in _SUBJECT_ATTRS.items() if k != "interaction"},
-               "subject.interaction": _SUBJECT_ATTRS["interaction"], "preset": "组合预设"}
-_ALIASES = {"姿势": "pose", "姿态": "pose", "神情": "expression", "表情": "expression",
-            "生理": "physiology", "生理状态": "physiology", "身体反应": "physiology",
-            "眼神": "gaze", "光影": "light", "光线": "light", "配色": "palette", "镜头": "camera.angle",
-            "场景": "scene", "景别": "framing", "构图": "composition", "服饰": "clothing",
-            "情绪": "mood", "氛围": "mood", "影调": "grading", "调色": "grading",
-            "脸型": "appearance", "脸部": "appearance",
-            **{alias: axis for axis, aliases in {**APPEARANCE_ALIASES, **FACE_MOTION_ALIASES, **BODY_MOTION_ALIASES, **WARDROBE_ALIASES, **SCENE_PRECISION_ALIASES, **VISUAL_REFERENCE_ALIASES}.items() for alias in aliases}}
 
 
 class AssetError(ValueError):
@@ -305,22 +293,11 @@ def load_asset_catalog(path: str | Path | None = None) -> dict:
     return normalize_asset_catalog(combined, default_origin="synthetic")
 
 
-def _axis(target: str) -> str:
-    if not target.startswith(("subjects.", "character.")):
-        return target
-    attr = target.rsplit(".", 1)[-1]
-    return "subject.interaction" if attr == "interaction" else attr
-
-
 def _dimension(key: str) -> str:
-    normalized = key.strip().casefold()
-    resolved = _ALIASES.get(normalized, _axis(normalized))
-    if resolved in _DIMENSIONS:
-        return resolved
-    named = next((key for key, label in _DIMENSIONS.items() if label == normalized), None)
-    if named is None:
+    resolved = resolve_dimension(key)
+    if resolved not in _DIMENSIONS:
         raise AssetError("asset_unknown_dimension", "未知维度，请查 assets schema。", "dimension", dimension=key)
-    return named
+    return resolved
 
 
 def _by_id(catalog: dict) -> dict:
@@ -572,10 +549,10 @@ def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dic
             ):
                 raise AssetError("asset_conflict", "资产不能用未经验证的描述替换已有的明确视线。", path)
             return {**_obj(old), **value, "target": target}
-    if path == "light" and type(old) is dict and "lights" in old and (
-        type(value) is not dict or "lights" not in value
-    ):
-        raise AssetError("asset_conflict", "文字不能替换已声明的结构化灯组。", path)
+    from .typed_field_policy import lost_typed_keys
+    if lost := lost_typed_keys(path, old, value):
+        raise AssetError("asset_conflict", "素材不能隐式移除或改写已有结构化控制；请在原字段明确调整。",
+                         path, protected_keys=lost)
     if (path in ("framing", "interaction") or path.endswith(".interaction")) and type(old) is dict:
         aliases = ("description", "shot", "shot_size", "scale", "kind", "setting") if path == "framing" else (
             "description", "action", "relation", "scene")
