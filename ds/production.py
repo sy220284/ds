@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .body_contacts import contact_hand_targets
+from .body_contacts import contact_hand_targets, explicit_empty_hand_path, object_contact_matches
 
 from copy import deepcopy
 import math
@@ -87,9 +87,12 @@ def references_for_delivery(scene: dict) -> list:
             else x for x in refs]
 
 
-def _cross_contracts(p: dict) -> list[dict]:
+def _cross_contracts(p: dict, *, scene: dict | None = None) -> list[dict]:
     """Connect the explicitly shared prop between staging and chronology."""
+    from .action_stages import detached_stage_parts
+
     issues = []
+    detached = detached_stage_parts(scene) if scene is not None else set()
     blocking = _map(p.get("blocking"))
     objects = _map(blocking.get("objects"))
     actors = _map(blocking.get("actors"))
@@ -102,18 +105,23 @@ def _cross_contracts(p: dict) -> list[dict]:
         if (not isinstance(holder, str) or prop.get("state") not in ("in_hand", "手持")
                 or holder not in actors):
             continue
-        hands = contact_hand_targets(_map(actors[holder]))
-        if not hands:
+        actor = _map(actors[holder])
+        actor_path = f"production.blocking.actors.{holder}"
+        hands = contact_hand_targets(actor)
+        empty = explicit_empty_hand_path(actor, actor_path)
+        if not hands and not empty:
             continue  # No hand evidence was authored. Do not guess how the prop is held.
+        def matches(contact):
+            return object_contact_matches(contact, f"object:{prop_id}", objects, detached=detached)
         other_hold = any(
-            f"object:{prop_id}" in contact_hand_targets(_map(actor)).values()
+            any(matches(contact) for contact in contact_hand_targets(_map(actor)).values())
             for ident, actor in actors.items() if ident != holder
         )
-        if f"object:{prop_id}" not in hands.values() and (other_hold or set(hands) >= {"left", "right"}):
+        if empty or (not any(matches(contact) for contact in hands.values()) and (other_hold or set(hands) >= {"left", "right"})):
             issues.append(_issue(
                 "PRODUCTION_HOLDER_CONTACT_CONFLICT", f"production.timeline.props.{prop_id}.holder",
                 "道具时序明确写当前人物手持，但手部关系与之冲突。",
-                related_paths=[f"production.blocking.actors.{holder}.hands"],
+                related_paths=[empty or actor_path + ".hands"],
             ))
     return issues
 
@@ -178,7 +186,7 @@ def validate_production(scene: dict) -> list[dict]:
         errors.extend(checker(scene))
     errors.extend(_capture_issues(p))
     if not errors:
-        errors.extend(_cross_contracts(p))
+        errors.extend(_cross_contracts(p, scene=scene))
     return errors
 
 
@@ -204,7 +212,24 @@ def describe_production(scene: dict) -> dict[str, list[str]]:
     return combined
 
 
-def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False) -> dict:
+def revise_with_production(scene: dict, changes: dict, patch: Any, *, unlock: list[str] | tuple[str, ...] = ()) -> dict:
+    """One atomic field revision plus its explicitly authored production patch.
+
+    Only revise_scene's validated one-edit unlocks are suspended while checking
+    the corresponding production facts. The output retains every original
+    lock; other owners (including shared palette users and cast) still apply.
+    """
+    from .workflow import revise_scene
+
+    result = revise_scene(scene, changes, unlock=unlock)
+    policy = deepcopy(result)
+    for path in unlock:
+        policy['fields'][path].pop('locked', None)
+    return apply_production_patch(result, patch, _lock_policy=policy)
+
+
+def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False,
+                           _lock_policy: dict | None = None) -> dict:
     allowed = _BEAT_SECTIONS if beat else _REVISION_SECTIONS
     if type(patch) is not dict or not patch:
         raise WorkflowError("invalid_production_patch", "请提供非空制作模块映射。", "production")
@@ -216,45 +241,51 @@ def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False) -> di
     result = deepcopy(scene)
     result["production"] = {**_production(result), **deepcopy(patch)}
     if not beat:
-        errors = _locked_look_drift(scene, [result])
+        from .identity_contract import audit_identity
+        policy = scene if _lock_policy is None else _lock_policy
+        errors = _locked_look_drift(policy, [result])
         if errors:
             issue = errors[0]
             raise WorkflowError("locked_production_look", issue["message"], issue["path"],
+                                details={"issues": errors})
+        errors = audit_identity(policy, [result])
+        if errors:
+            issue = errors[0]
+            raise WorkflowError("locked_production_identity", issue["message"], issue["path"],
                                 details={"issues": errors})
     return result
 
 
 def _locked_look_drift(baseline: dict, scenes: list[dict]) -> list[dict]:
     """A typed garment or color layer cannot silently replace a locked legacy value."""
+    from .visual_locks import direct_lock_owner, resolved_wardrobe_items
+    from .wardrobe_controls import WARDROBE_AXES
+
     fields = _map(baseline.get("fields"))
-    fixed = _map(_map(baseline.get("coherence")).get("fixed"))
     base_look = _map(_production(baseline).get("look"))
     errors = []
-
-    def wardrobe_signature(garments: Any) -> Any:
-        if type(garments) is not list:
-            return garments
-        return [{key: value for key, value in entry.items() if key not in {"wind_response", "motion"}}
-                if type(entry) is dict else entry for entry in garments]
 
     for index, spec in enumerate(scenes):
         authored = _map(_production(spec).get("look"))
         checks: list[tuple[str, Any, Any, str]] = []
-        if "palette" in fixed or _map(fields.get("palette")).get("locked") is True:
+        if direct_lock_owner(baseline, "palette"):
             checks.append(("production.look.palette", base_look.get("palette"), authored.get("palette"), "palette"))
-        for path, field in fields.items():
+        for path in fields:
             parts = path.split(".")
-            if len(parts) == 3 and parts[0] == "subjects" and parts[2] == "clothing":
+            axis = parts[-1]
+            if axis not in {'clothing', *WARDROBE_AXES}:
+                continue
+            if len(parts) == 3 and parts[0] == "subjects":
                 actor = parts[1]
-            elif path == "character.clothing":
+            elif len(parts) == 2 and parts[0] == "character":
                 actor = "main"
             else:
                 continue
-            if path in fixed or _map(field).get("locked") is True:
-                old = _map(_map(base_look.get("subjects")).get(actor)).get("garments")
-                new = _map(_map(authored.get("subjects")).get(actor)).get("garments")
-                checks.append((f"production.look.subjects.{actor}.garments",
-                               wardrobe_signature(old),wardrobe_signature(new),path))
+            if direct_lock_owner(baseline, path):
+                for bucket in ("garments", "accessories"):
+                    checks.append((f"production.look.subjects.{actor}.{bucket}",
+                                   resolved_wardrobe_items(base_look, actor, bucket, axis),
+                                   resolved_wardrobe_items(authored, actor, bucket, axis), path))
         for path, old, new, source in checks:
             if old != new:
                 errors.append(_issue("PRODUCTION_LOCKED_LOOK_CHANGED", path,

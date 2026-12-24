@@ -42,12 +42,55 @@ def contact_hand_targets(actor):
     return result
 
 
+def explicit_empty_hand_path(actor, path):
+    """Distinguish explicitly empty hands from absent/partial hand evidence."""
+    if contact_hand_targets(actor):
+        return None
+    if actor.get('hands') == {}:
+        return path + '.hands'
+    if actor.get('contacts') == []:
+        return path + '.contacts'
+    return None
+
+
+def hand_contact_path(actor, side, path):
+    """Point diagnostics at the authored contact rather than a synthetic bridge."""
+    if isinstance(actor.get('hands'), dict) and side in actor['hands']:
+        return f'{path}.hands.{side}'
+    for index, row in enumerate(actor.get('contacts', []) if isinstance(actor.get('contacts'), list) else []):
+        if isinstance(row, dict) and row.get('part') == side + '_hand':
+            return f'{path}.contacts.{index}.target'
+    return f'{path}.hands.{side}'
+
+
+def object_contact_matches(contact, target, objects, *, detached=()):
+    """Match exact targets or explicit structural parts, never names/prose.
+
+    A separately declared detached part cannot be counted toward its parent.
+    Invalid/cyclic graphs are diagnosed by blocking validation, not here.
+    """
+    if contact == target:
+        return True
+    seen = set()
+    while isinstance(contact, str) and contact.startswith('object:') and contact not in seen:
+        if contact in detached:
+            return False
+        seen.add(contact)
+        row = objects.get(contact[7:], {})
+        if not isinstance(row, dict):
+            return False
+        contact = row.get('part_of')
+        if contact == target:
+            return True
+    return False
+
+
 def validate_contacts(actor, identity, objects, subjects, path):
     rows=actor.get('contacts');issues=[]
     def error(code,where,message):
         issues.append({'severity':'error','code':code,'path':where,'message':message})
     if not isinstance(rows,list) or not 0<=len(rows)<=32:
-        error('BODY_CONTACT_INVALID',path,'contacts 须为0–32项数组；空数组明确表示未声明接触。');return issues
+        error('BODY_CONTACT_INVALID',path,'contacts 须为0–32项数组；空数组明确表示没有接触。');return issues
     seen=set();hands=actor.get('hands',{})
     for i,row in enumerate(rows):
         loc=f'{path}.{i}'

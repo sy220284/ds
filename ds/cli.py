@@ -668,17 +668,8 @@ def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
     if primary in writes:
         raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
     writes[primary] = result["instruction"]
-    actors = []
-    if primary == "interaction":
-        actors = [value for key, value in sorted(result.get("parameters", {}).items())
-                  if re.fullmatch(r"actor_[a-z]", key)]
-        subjects = {p.split(".")[1] for p in fields if p.startswith("subjects.") and p.count(".") == 2}
-        if any(type(actor) is not str or actor not in subjects for actor in actors):
-            raise _CommandError("method_unknown_actor", "interaction actors must be declared subjects",
-                                actors=actors)
-        if len(actors) != len(set(actors)):
-            raise _CommandError("method_duplicate_actor", "each interaction role needs a distinct subject",
-                                actors=actors)
+    from .actor_applicability import check_method_actors
+    actors = check_method_actors(original, result, subject=subject)
     candidate = deepcopy(scene)
     for path, value in writes.items():
         existing = fields.get(path, {})
@@ -1379,7 +1370,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                         validator=lambda candidate: validate_scene(candidate, strict=False))
 
     if command == "revise":
-        from .production import apply_production_patch
+        from .production import apply_production_patch, revise_with_production
         from .workflow import revise_scene
 
         if not (ns.changes or ns.production):
@@ -1387,9 +1378,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if [ns.scene, ns.changes, ns.production].count("-") > 1:
             raise _CommandError("ambiguous_stdin", "修订输入至多一项可从 stdin 读取。")
         scene = _read_object(ns.scene)
-        if ns.changes or ns.unlock:
+        if ns.production and (ns.changes or ns.unlock):
+            scene = revise_with_production(scene, _read_object(ns.changes) if ns.changes else {},
+                                           _read_object(ns.production), unlock=ns.unlock)
+        elif ns.changes or ns.unlock:
             scene = revise_scene(scene, _read_object(ns.changes) if ns.changes else {}, unlock=ns.unlock)
-        if ns.production:
+        elif ns.production:
             scene = apply_production_patch(scene, _read_object(ns.production))
         return _checked_scene(scene, command)
 

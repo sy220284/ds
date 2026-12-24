@@ -157,6 +157,7 @@
     "aesthetic_effect": "用横向群体节奏、前中远层和明确共同方向建立史诗秩序。",
     "moods": ["恢宏", "庄严", "欢庆"],
     "impact": "强烈",
+    "requirements": {"min_actors": 2},
     "params": {
       "lead": {"type": "string", "default": "已声明的核心人物或关键行动组", "label": "群组视觉重心"},
       "groups": {"type": "integer", "default": 5, "min": 3, "max": 9, "unit": "组", "label": "可辨群组数量"},

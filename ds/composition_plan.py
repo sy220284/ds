@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 from .methods import MethodError, method_schema, render_method
+from .actor_applicability import check_method_actors
 from .spatial_perception import PROJECTIONS
 
 _ROLES = {'skeleton':'主骨架', 'path':'观看动线', 'space':'空间层次',
@@ -211,6 +212,7 @@ def _parse(scene, request, *, with_intent=False):
         if method['id'] == 'ds-spatial-layered-foreground':
             supplied.setdefault('carriers', '可用的前景边缘')
         rendered = render_method(method['id'], supplied)
+        check_method_actors(scene, rendered)
         if method['id'] == _THIRDS and 'subject' in bindings:
             token = bindings['subject']
             name = token[0] if isinstance(token, list) else token

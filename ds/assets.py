@@ -403,10 +403,8 @@ def _expand(preset: dict, subject: str | None, bindings: dict, path: str) -> lis
 
 
 def _subjects(scene: dict) -> set[str]:
-    ids = {m[1] for p in scene["fields"] if (m := _SUBJECT.fullmatch(p))}
-    if any(p.startswith("character.") for p in scene["fields"]):
-        ids.add("main")
-    return ids
+    from .actor_applicability import scene_actor_ids
+    return scene_actor_ids(scene)
 
 
 def _named(records: dict, key: str, fallback: str) -> str:
@@ -466,7 +464,8 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
               final_visibility: bool = False) -> None:
     req = record.get("requirements", {})
     n = len(subjects)
-    if not req.get("min_actors", 0) <= n <= req.get("max_actors", 64):
+    from .actor_applicability import actor_count_matches
+    if not actor_count_matches(subjects, req):
         raise AssetError("asset_requirement", "已声明的主体数量不满足该资产。", at, actual_actors=n)
     fields = scene["fields"]
     framing = _obj(_usable(_obj(fields.get("framing"))))

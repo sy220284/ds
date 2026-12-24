@@ -4,7 +4,9 @@
     "name": "单人接物与手部留空",
     "category": "26",
     "target": "subjects.{subject}.interaction",
+    "requirements": {"min_actors": 2, "actor_parameters": ["partner_actor"]},
     "params": {
+      "partner_actor": {"type": "string", "default": "b", "label": "同伴主体 ID"},
       "hand": {
         "type": "enum",
         "label": "接收手",
@@ -26,7 +28,7 @@
         "default": "另一人的手仍扣住伞柄中段"
       }
     },
-    "template": "主体用{hand}接住{item}；{support}。让双方指尖分别接触不同的握点，关键接触处不要被袖口挡住。",
+    "template": "主体用{hand}接住{item}；主体 {partner_actor} 为另一方，{support}。让双方指尖分别接触不同的握点，关键接触处不要被袖口挡住。",
     "checks": [
       "接收手、物件握点与另一方支撑点分别可见；接触没有被袖口遮挡或合并成同一只手。"
     ]
@@ -36,7 +38,9 @@
     "name": "单人引导同伴的接触边",
     "category": "26",
     "target": "subjects.{subject}.interaction",
+    "requirements": {"min_actors": 2, "actor_parameters": ["partner_actor"]},
     "params": {
+      "partner_actor": {"type": "string", "default": "b", "label": "同伴主体 ID"},
       "side": {
         "type": "enum",
         "label": "靠近侧",
@@ -62,7 +66,7 @@
         ]
       }
     },
-    "template": "主体从{side}接近同伴，{cue}；接触方式为{extent}。画面保留两人之间的间隙和手的归属。",
+    "template": "主体从{side}接近同伴主体 {partner_actor}，{cue}；接触方式为{extent}。画面保留两人之间的间隙和手的归属。",
     "checks": [
       "引导方向、接触强度和两人间隙可读；不接触选项没有生成额外肢体接触。"
     ]

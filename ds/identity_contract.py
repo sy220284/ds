@@ -409,54 +409,17 @@ def _audit_subject_fields(
     return issues
 
 
-_IDENTITY_BINDING_ROLES = {"identity", "body", "hair"}
-_FIXED_REFERENCE_PARTS = {
-    "face": {"face", "eyes", "nose", "mouth", "skin"},
-    "body": {"body", "hands", "skin"},
-    "hair": {"hair"},
-    "marks": {"marks"},
-}
-
-
-def _fixed_bindings(scene: dict, subject: str, fixed: set[str]) -> dict:
-    raw_refs = scene.get("refs")
-    refs = {r["id"]: r for r in raw_refs if type(r) is dict and isinstance(r.get("id"), str)} if type(raw_refs) is list else {}
-    raw_bindings = _obj(scene.get("production")).get("reference_bindings")
-    if type(raw_bindings) is not list:
-        return {}
-    allowed = set().union(*(_FIXED_REFERENCE_PARTS[x] for x in fixed))
-    result = {}
-    for raw in raw_bindings:
-        record = _obj(raw)
-        rid = record.get("ref_id")
-        if not isinstance(rid, str) or rid not in refs:
-            continue
-        ref = refs[rid]
-        role = ref.get("role")
-        if (not isinstance(role, str) or role not in _IDENTITY_BINDING_ROLES
-                or record.get("subject", ref.get("subject")) != subject):
-            continue
-        parts = record.get("parts")
-        if type(parts) is not list:
-            continue
-        scoped = tuple(sorted(p for p in parts if isinstance(p, str) and p in allowed))
-        if scoped:
-            regions = _obj(record.get("regions"))
-            result[rid] = _canonical({
-                "parts": list(scoped), "regions": {k: regions[k] for k in scoped if k in regions},
-                "priority": record.get("priority"), "role": role, "path": ref.get("path"),
-            })
-    return result
-
-
 def audit_identity(baseline: Any, scenes: Any) -> list[dict[str, str]]:
     """Compare approved identity details and guarded live fields against the baseline.
 
     Inputs should already pass scene and identity validation. The baseline
     lock and approval policy is authoritative and is never inferred from shots.
     """
+    from .visual_locks import protected_reference_bindings
+
     base = _cast(baseline)
-    if not base:
+    protected_bindings = protected_reference_bindings(_obj(baseline), _obj(baseline))
+    if not base and not protected_bindings:
         return []
     if type(scenes) is not list:
         return [_issue("IDENTITY_INVALID_AUDIT_SCENES", "scenes", "系列身份复核需要场景数组。")]
@@ -498,8 +461,9 @@ def audit_identity(baseline: Any, scenes: Any) -> list[dict[str, str]]:
                         f"受基准身份约束的外貌细分在此镜头被{label}。",
                         f"baseline.{check.owner}",
                     ))
-            bindings = _fixed_bindings(_obj(baseline), subject, fixed)
-            if bindings and bindings != _fixed_bindings(_obj(shot), subject, fixed):
+        projected = protected_reference_bindings(_obj(shot), _obj(baseline))
+        for subject, bindings in sorted(protected_bindings.items()):
+            if _canonical(bindings) != _canonical(projected.get(subject, {})):
                 issues.append(_issue(
                     "IDENTITY_REFERENCE_DRIFT", f"{prefix}.production.reference_bindings",
                     f"主体 {subject} 的固定身份参考、部位或参考区域变化或缺失。",

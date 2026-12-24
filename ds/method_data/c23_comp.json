@@ -129,6 +129,7 @@
     "name": "纵深错位的斜列群像",
     "category": "23",
     "target": "composition",
+    "requirements": {"min_actors": 3},
     "params": {
       "front": {
         "type": "string",
@@ -549,6 +550,7 @@
     "name": "按画面头脚高控制前后人物尺度",
     "category": "23",
     "target": "depth",
+    "requirements": {"min_actors": 2},
     "params": {
       "near": {
         "type": "string",
@@ -641,6 +643,7 @@
     "name": "相向动势的共用缓冲区",
     "category": "23",
     "target": "composition",
+    "requirements": {"min_actors": 2},
     "params": {
       "left": {
         "type": "string",

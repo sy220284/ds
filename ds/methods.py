@@ -12,6 +12,7 @@ import re
 from typing import Any
 
 from .appearance_controls import APPEARANCE_AXES, disabled_marks_instruction
+from .actor_applicability import method_requirements
 
 __all__ = ["MethodError", "load_methods", "method_schema", "render_method", "merge_sparse_appearance"]
 
@@ -23,7 +24,7 @@ _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z][A-Za-z0-9_]{0,79})\}")
 _TYPES = {"string", "number", "integer", "enum", "boolean"}
 _NUMERIC_TYPES = {"number", "integer"}
 _COMPARISONS = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy", "aesthetic_effect", "moods", "impact"}
+_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy", "aesthetic_effect", "moods", "impact", "requirements"}
 _PARAM_KEYS = {"type", "default", "choices", "min", "max", "unit", "label"}
 
 
@@ -211,6 +212,33 @@ def _check_gaze(gaze: Any, target: str, params: dict, method_id: str) -> None:
     raise _bad("gaze 须声明 camera，或声明 preserve 并指定一个文本目标参数。", method_id)
 
 
+def _validate_requirements(record: dict, method_id: str) -> None:
+    req = record.get("requirements", {})
+    if (type(req) is not dict or req.keys() - {"min_actors", "max_actors", "actor_parameters", "min_actors_by_choice"}
+            or any(type(req[key]) is not int or not 0 <= req[key] <= 64
+                   for key in ("min_actors", "max_actors") if key in req)
+            or req.get("min_actors", 0) > req.get("max_actors", 64)):
+        raise _bad("requirements 人数范围须为有效的 0–64 整数。", method_id)
+    keys = req.get("actor_parameters", [])
+    if (type(keys) is not list or any(type(k) is not str or k not in record["params"]
+                                     or record["params"][k]["type"] != "string" for k in keys)
+            or len(keys) != len(set(keys))):
+        raise _bad("actor_parameters 须引用不同的已登记文字参数。", method_id)
+    by_choice = req.get("min_actors_by_choice", {})
+    if type(by_choice) is not dict or any(
+        name not in record["params"] or record["params"][name]["type"] != "enum"
+        or type(counts) is not dict or not counts
+        or any(choice not in record["params"][name]["choices"]
+               or type(minimum) is not int or not 0 <= minimum <= req.get("max_actors", 64)
+               for choice, minimum in counts.items())
+        for name, counts in by_choice.items()
+    ):
+        raise _bad("min_actors_by_choice 须为已登记枚举选择到人数下限的映射。", method_id)
+    effective = method_requirements(record)
+    if effective["min_actors"] > effective.get("max_actors", 64):
+        raise _bad("角色数超出 requirements 允许的人数。", method_id)
+
+
 def _validate_record(record: Any) -> str:
     if type(record) is not dict or record.keys() - _METHOD_KEYS:
         raise _bad("每项技法须为符合方法数据约定的对象。")
@@ -225,6 +253,7 @@ def _validate_record(record: Any) -> str:
     for name, spec in params.items():
         _check_param(name, spec, identity)
 
+    _validate_requirements(record, identity)
     param_names = set(params)
     used = _check_template(record.get("template"), "template", param_names, identity)
     unused = sorted(param_names - used)
@@ -330,6 +359,7 @@ def method_schema(method_id: str) -> dict:
 
     result = deepcopy(_get(method_id))
     result["applicability"] = method_applicability(result)
+    result["requirements"] = method_requirements(result)
     return result
 
 
@@ -379,6 +409,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         return {
             "id": method_id, "name": record["name"], "category": record["category"],
             "target": record["target"], "parameters": values,
+            "requirements": method_requirements(record, values),
             **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
             "parameter_mode": "bundle" if bundle else "sparse",
             "parameter_sources": {name: "explicit" if name in params else "bundle_default" for name in values},
@@ -398,6 +429,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "name": record["name"],
         "category": record["category"],
         "target": record["target"],
+        "requirements": method_requirements(record, values),
         **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
         "parameters": values,
         "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], values)) + (" " + prompt_scaffold(pattern) if pattern else ""),

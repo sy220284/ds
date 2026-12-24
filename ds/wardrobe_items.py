@@ -90,17 +90,15 @@ def _merge(target, patch, root, replace, changes, *, within=False, conflicts=Non
 
 
 def _protect(scene, subject, kind, patch):
-    axes = ['ornament'] if kind=='accessory' else ['clothing']
-    for key, axis in (('material','garment_material'),('finish','garment_finish'),
-                      ('colors','garment_palette'),('construction','clothing_detail'),('cut','silhouette'),('pattern','garment_pattern')):
-        if key in patch: axes.append(axis)
-    # A locked clothing summary protects the outfit, including its accessories.
-    if kind=='accessory': axes.append('clothing')
+    from .visual_locks import direct_lock_owner, wardrobe_property_axes
+
+    axes = dict.fromkeys(axis for key in patch for axis in wardrobe_property_axes(kind, key))
     for axis in axes:
         for path in (f'subjects.{subject}.{axis}', f'character.{axis}' if subject=='main' else ''):
             entry = scene['fields'].get(path, {})
-            if entry.get('locked') or entry.get('status')=='not_applicable':
-                _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',path,code='wardrobe_locked')
+            owner = direct_lock_owner(scene, path)
+            if owner or entry.get('status')=='not_applicable':
+                _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',owner or path,code='wardrobe_locked')
 
 
 def plan_wardrobe(scene, request, replace=(), *, preview=False):
