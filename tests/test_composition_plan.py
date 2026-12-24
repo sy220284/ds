@@ -294,3 +294,39 @@ class CompositionPlanTests(unittest.TestCase):
         self.assertEqual(rc, 0, result)
         self.assertTrue(any(x['code'] == 'HARMONY_ROLE_DENSITY' for x in result['coordination']['warnings']))
         self.assertNotIn('aesthetic_score', result['coordination'])
+
+    def test_plan_cannot_reference_excluded_or_projected_anchors(self):
+        from ds.compiler import compile_scene, validate_scene
+        from ds.composition_plan import CompositionPlanError, plan_composition
+        source = json.loads((ROOT / 'examples/00-portrait-single.json').read_text())
+        fields = source['fields']
+        layout = {'anchors': [
+            {'id': 'face', 'subject': 'a', 'label': '面部', 'role': '主体', 'keep': False, 'box': [.1,.1,.2,.2]},
+            {'id': 'book', 'label': '书页', 'role': '物件', 'box': [.6,.6,.2,.2]}]}
+        fields['layout'] = {'status': 'specified', 'value': layout}
+        fields['framing']['value'] = {'excluded': ['subject:a']}
+        request = {'layers': [layer('air', EMPTY, 'weight')],
+                   'intent': {'statement': '先看人物', 'primary': 'anchor:face'}}
+        layout['attention'] = ['face']
+        fields['composition']['value'] = {'plan': request}
+        for check in (validate_scene, compile_scene):
+            report = check(source, strict=True)
+            self.assertFalse(report['ok'])
+            self.assertTrue(any(i['code'] == 'PLAN_ANCHOR_EXCLUDED' and i['path'].endswith('.intent.primary')
+                                for i in report['issues']))
+        request['intent']['primary'] = 'anchor:book'
+        layout['attention'] = ['book']
+        self.assertTrue(compile_scene(source)['ok'])
+
+        fields['composition']['value'] = '窗边构图'
+        layout['controls'] = {'bindings': {'face': 'subject:a'}}
+        for framing in ({'excluded': ['anchor:face']}, {'controls': {'excluded': ['anchor:face']}},
+                        {'subject_visibility': {'a': {'mode': 'offscreen'}}}):
+            fields['framing']['value'] = framing
+            for extra in ({'scope': 'anchor:face'}, {'bindings': {'subject': 'anchor:face'}},
+                          {'placements': [{'anchor': 'face', 'center': [.2, .2]}]}):
+                with self.subTest(framing=framing, extra=extra), self.assertRaises(CompositionPlanError) as failure:
+                    plan_composition(source, {'layers': [layer('air', EMPTY, 'weight', **extra)]})
+                self.assertEqual(failure.exception.code, 'PLAN_ANCHOR_EXCLUDED')
+            allowed = {'layers': [layer('air', EMPTY, 'weight', scope='anchor:book')]}
+            self.assertTrue(compile_scene(plan_composition(source, allowed, apply=True))['ok'])

@@ -192,3 +192,43 @@ class ContextualReadinessTests(unittest.TestCase):
         revised=revise_scene(scene,{'palette':['冷白','浅蓝']})
         repeated=revise_scene(revised,{'goal':revised['goal']})
         self.assertFalse(compile_scene(repeated)['ok'])
+
+
+class GoalSynchronizationTests(unittest.TestCase):
+    def test_atomic_replacements_across_revise_merge_and_variants(self):
+        from ds.workflow import merge_scenes, variants
+        scene = make_scene()
+        scene['goal'] = '材质为玻璃，纹理为磨砂。标牌写着“玻璃”。'
+        scene['fields'].update(material=field('玻璃','variable'), texture=field('磨砂','variable'))
+        changes = {'material': '磨砂金属', 'texture': '拉丝'}
+        for edit in (changes, dict(reversed(list(changes.items())))):
+            overlay = {'fields': {key: field(value) for key, value in edit.items()}}
+            options = {key: [value] for key, value in edit.items()}
+            for result in (revise_scene(scene, edit), merge_scenes(scene, overlay),
+                           variants(scene, options, 1, 3, validator=validate_scene)[0]):
+                self.assertEqual(result['goal'], '材质为磨砂金属，纹理为拉丝。标牌写着“玻璃”。')
+                self.assertEqual(result['provenance']['original_goal'], scene['goal'])
+
+    def test_overlapping_replacements_require_an_explicit_goal(self):
+        scene = make_scene()
+        scene['goal'] = '磨砂玻璃'
+        scene['fields'].update(material=field('磨砂玻璃'), texture=field('磨砂'))
+        changes = {'material': '铝板', 'texture': '拉丝'}
+        revised = revise_scene(scene, changes)
+        self.assertEqual(revised['goal'], scene['goal'])
+        self.assertEqual(revised, revise_scene(scene, dict(reversed(list(changes.items())))))
+        self.assertIn('GOAL_STALE_VALUE', {i['code'] for i in validate_scene(revised)['issues']})
+        self.assertTrue(validate_scene(revise_scene(scene, {**changes, 'goal': '拉丝铝板'}))['ok'])
+
+    def test_variant_syncs_palette_before_validation_and_refills_stale_choices(self):
+        from ds.workflow import variants
+        scene = make_scene()
+        scene['goal'] = '暖棕和米白配色'
+        scene['fields']['palette'] = field('暖棕和米白', 'variable')
+        candidate, = variants(scene, {'palette': ['冷白和浅蓝']}, 1, 1, validator=validate_scene)
+        self.assertEqual(candidate['goal'], '冷白和浅蓝配色')
+        self.assertNotIn('暖棕和米白', compile_scene(candidate)['prompt'])
+        scene['fields']['palette'] = field(['暖棕','米白'], 'variable')
+        options = {'palette': [['黑色','蓝色'], ['暖棕','米白','浅灰']]}
+        candidate, = variants(scene, options, 1, 1, validator=validate_scene)
+        self.assertEqual(candidate['fields']['palette']['value'], options['palette'][1])

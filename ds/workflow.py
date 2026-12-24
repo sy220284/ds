@@ -12,6 +12,7 @@ from copy import deepcopy
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
+from .scene_context import revise_goal_context
 
 Scene = dict[str, Any]
 Record = dict[str, Any]
@@ -220,7 +221,6 @@ def revise_scene(
     for path, value in changes.items():
         if path != "goal":
             _assign(result["fields"][path], value, changed=modified[path])
-    from .scene_context import revise_goal_context
     revise_goal_context(dict(scene), result, dict(changes))
     return result
 
@@ -279,7 +279,6 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
             raise WorkflowError("locked_field", "该外貌细节受上级字段或身份规格保护", path, details={"related_path": owner})
     result = deepcopy(dict(base))
     result.update(fields=merged, goal=goal)
-    from .scene_context import revise_goal_context
     revised_values = {path: record.get("value") for path, record in merged.items()
                       if path in fields and path in overlay["fields"] and record.get("status") in ACTIVE}
     if "goal" in overlay:
@@ -398,9 +397,13 @@ def variants(
         if baseline_in_options and rank >= baseline_rank:
             rank += 1
         candidate = deepcopy(dict(scene))
+        changes = {}
         for path, choices, baseline_position in reversed(axes):
             rank, position = divmod(rank, len(choices))
-            _assign(candidate["fields"][path], choices[position], changed=position != baseline_position)
+            if position != baseline_position:
+                changes[path] = choices[position]
+                _assign(candidate["fields"][path], choices[position], changed=True)
+        revise_goal_context(dict(scene), candidate, changes)
         return candidate
 
     rng = random.Random(seed)

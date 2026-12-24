@@ -9,7 +9,7 @@ from copy import deepcopy
 from .body_contacts import contact_hand_targets
 import re
 
-_ACTIVE = {'specified', 'inherited', 'variable'}
+_ACTIVE = ('specified', 'inherited', 'variable')
 _ACTOR = r'[a-z0-9][a-z0-9_-]{0,47}'
 _FIELD = re.compile(rf'(subjects\.({_ACTOR})|character)\.([a-z_]+)\Z')
 _TOKEN = re.compile(rf'(?:subject:({_ACTOR})|subjects\.({_ACTOR})|character)(?:\.([a-z_]+))?\Z')
@@ -153,6 +153,31 @@ def _scopes(scene):
         if owner and owner[1] is None:
             scopes[owner[0]]={'mode':'offscreen'}
     return scopes
+
+
+def _hidden_anchor_ids(layout, hidden):
+    bindings = _obj(_obj(layout.get('controls')).get('bindings'))
+    targets = {f'subject:{actor}' for actor in hidden}
+    anchors = layout.get('anchors')
+    if not isinstance(anchors, list):
+        return set()
+    return {a['id'] for a in anchors if isinstance(a, dict) and isinstance(a.get('id'), str)
+            and ((isinstance(a.get('subject'), str) and a['subject'] in hidden)
+                 or (isinstance(bindings.get(a['id']), str) and bindings[a['id']] in targets))}
+
+
+def excluded_anchor_ids(scene):
+    """Use the same subject projection and exact entity bindings as the prompt."""
+    from .global_layout_controls import _bindings, _structure, _token_anchors
+
+    fields, layout, anchors, _, _, controls = _structure(scene)
+    framing = _obj(_value(fields, 'framing'))
+    hidden = {actor for actor, spec in _scopes(scene).items() if _obj(spec).get('mode') == 'offscreen'}
+    excluded = _hidden_anchor_ids(layout, hidden)
+    bindings = _bindings(anchors, controls)
+    for token in _lists(framing, 'excluded'):
+        excluded.update(_token_anchors(token, anchors, bindings))
+    return excluded
 
 
 def validate_frame_visibility(scene):
@@ -405,8 +430,7 @@ def project_frame(scene):
     # in extended layouts are still rejected by their original validator.
     layout=_value(fields,'layout')
     if isinstance(layout,dict) and hidden:
-        bindings=_obj(_obj(layout.get('controls')).get('bindings'))
-        removed={a['id'] for a in layout.get('anchors',[]) if a.get('subject') in hidden or bindings.get(a['id']) in {f'subject:{x}' for x in hidden}}
+        removed = _hidden_anchor_ids(layout, hidden)
         if removed:
             omit('fields.layout.value.anchors',[a for a in layout['anchors'] if a['id'] in removed])
             layout['anchors']=[a for a in layout['anchors'] if a['id'] not in removed]

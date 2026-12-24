@@ -165,3 +165,19 @@ class SeriesBeatChangeTests(unittest.TestCase):
         self.assertEqual(code,0,out)
         self.assertIn("向下俯 90",out["shots"][0]["prompt"])
         self.assertEqual(out["scenes"][0]["fields"]["continuity"],base["fields"]["continuity"])
+
+    def test_goal_is_metadata_with_or_without_method(self):
+        for choices in ([], [{"id": "atl-04-cf9e3946d821"}]):
+            with self.subTest(selections=choices):
+                shot = beat("one", {"goal": "不同的目标"}, choices)
+                code, out = plan(load_base(), [beat("first", {}), shot])
+                self.assertEqual(code, 2, out)
+                self.assertEqual(out["error"]["code"], "beat_goal_conflict")
+                self.assertEqual(out["error"]["beat_index"], 2)
+                self.assertEqual(out["error"]["path"], "changes.goal")
+                self.assertNotIn("scenes", out)
+                shot["changes"]["goal"] = shot["purpose"]
+                code, out = plan(load_base(), [shot])
+                self.assertEqual(code, 0, out)
+                self.assertEqual(out["scenes"][0]["goal"], shot["purpose"])
+                self.assertNotIn("goal", out["scenes"][0]["fields"])

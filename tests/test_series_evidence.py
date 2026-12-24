@@ -100,3 +100,31 @@ class SeriesEvidenceTests(unittest.TestCase):
         c=audit_series([a,b],baseline=base)["continuity"]
         self.assertEqual(c["checked_fields"],["subjects.main.hair"])
         self.assertEqual(c["violations"],[{"index":1,"frame":2,"path":"subjects.main.hair","code":"fixed_field_missing"}])
+
+    def test_skeleton_rules_are_compared_without_tracking_ids_or_prose_inflation(self):
+        from ds.composition_plan import plan_composition
+        base = {"fields": {"framing": field({"shot": "全景"}), "camera.angle": field({"vertical": "平视"}),
+                           "composition": field({"arrangement": "框中框"})},
+                "goal": "安静的室内", "profile": "scene", "schema_version": 1}
+
+        def frame(method, **params):
+            layer = {"id": "axis", "method": method, "role": "skeleton", "params": params}
+            return plan_composition(base, {"layers": [layer]}, apply=True)
+
+        center = frame("atl-04-82cdb3b49e65")
+        left = frame("atl-04-cf9e3946d821")
+        right = frame("atl-04-cf9e3946d821", subject_line="右侧纵向三分线")
+        for other in (center, right):
+            pair = audit_series([left, other])["pairs"][0]
+            self.assertEqual(pair["kind"], "distinct")
+            self.assertEqual(pair["assessment"]["kind"], "confirmed_distinct")
+            self.assertEqual(pair["changed_dimensions"], ["arrangement"])
+        renamed = deepcopy(left)
+        layer = renamed["fields"]["composition"]["value"]["plan"]["layers"][0]
+        layer["id"] = "another"
+        layer["params"] = {}  # same effective defaults
+        self.assertEqual(audit_series([left, renamed])["pairs"][0]["kind"], "exact")
+        for other in (base, frame("atl-04-cf9e3946d821", minor_clue="窗台")):
+            pair = audit_series([left, other])["pairs"][0]
+            self.assertNotEqual(pair["kind"], "exact")
+            self.assertEqual(pair["assessment"]["kind"], "unconfirmed")
