@@ -1,0 +1,206 @@
+"""Read-only scene-aware method discovery, using the parameter advisor."""
+from __future__ import annotations
+
+from .adaptive_parameters import recommend_parameters, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
+from .methods import load_methods, MethodError
+from .actor_applicability import method_requirements
+
+MAX_CANDIDATES=24
+MAX_RESULTS=12
+
+
+def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=6, selections=None):
+    """Inspect a bounded set of lexical catalog candidates against real scene facts."""
+    if type(limit) is not int or not 1<=limit<=MAX_RESULTS:
+        raise MethodError('INVALID_RECOMMEND_LIMIT',f'候选显示上限须在 1–{MAX_RESULTS} 内。')
+    if query is None and dimension is None:
+        raise MethodError('RECOMMEND_QUERY_REQUIRED','输入 --query 或 --dimension。')
+    from .compiler import validate_scene
+    checked=validate_scene(scene,strict=False)
+    base={'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected',
+          'applied':False,'query':query,'dimension':dimension,'subject':subject}
+    if not checked['ok']:
+        return {**base,'status':'disabled','results':[],'disabled':[],'reasons':[i for i in checked['issues'] if i['severity']=='error']}
+    from .adaptive_context import context_summary, preview_changes
+    from .cli import _CommandError
+    base['context']=context_summary(scene)
+    origin=scene;prefix=None
+    if selections is not None:
+        prefix,scene=_scheme_preview(origin,selections)
+        base['selected_scheme']=prefix
+        if scene is None:
+            return {**base,'status':prefix['status'],'results':[],'disabled':[],'reasons':prefix['reasons']}
+        if len(prefix['recommended']['selection']['selections'])>=MAX_SCHEME_METHODS:
+            return {**base,'status':'no_available_match','results':[],'disabled':[],'preferred':None,'alternatives':[],
+                    'reasons':[{'code':'SCHEME_LIMIT','path':'selections','message':'已达到推荐方案手法数量上限；保留已验证前缀。','max_methods':MAX_SCHEME_METHODS}]}
+    records=load_methods()
+    if query is not None:
+        from .intent_search import discover_choices
+        discovered=discover_choices(query,kind='method',dimension=dimension,limit=MAX_CANDIDATES)
+        choices=discovered['results'];total=discovered['total']
+        suggestions=discovered['suggestions']
+    else:
+        from .dimensions import axis_for_path, method_dimension_match
+        from .cli import _resolve_method_dimension
+        from .discovery import discover_methods
+        axis=_resolve_method_dimension(dimension,{p for m in records.values() for p in (m['target'],*m.get('writes',{}))})
+        options=[]
+        for m in records.values():
+            primary,linked=method_dimension_match(m,axis)
+            if primary or linked:
+                options.append({'id':m['id'],'name':m['name'],'category':m['category'],'target':m['target'],
+                                'dimension':axis_for_path(m['target']),'requirements':method_requirements(m),
+                                'matched_by':'primary' if primary else 'linked','matched_write_paths':linked})
+        options=discover_methods(options,'')
+        choices=options[:MAX_CANDIDATES];total=len(options);suggestions=[]
+    available=[]; disabled=[]; nodes=attempts=0; binding_required=0
+    for row in choices:
+        method=records[row['id']]
+        scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
+        report=recommend_parameters(row['id'],{},scene=scene,subject=subject if scoped else None)
+        nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
+        binding_required+=bool(report['binding_review']['pending'])
+        result={**row,'status':report['status'],'reasons':report['reasons'],'subject':report['subject'],
+                'recommended':report['recommended'],'parameters':report['parameters'],'catalog_baseline':report['catalog_baseline']}
+        # A sparse appearance no-op must not win as an active recommendation.
+        if report['parameter_mode']=='sparse' and result['status']=='ready' and not report['selected']:
+            result['status']='conditional'
+            result['reasons']=[{'code':'EXPLICIT_APPEARANCE_REQUIRED','path':'params',
+                                'message':'请先选择需要调整的外貌参数；不自动填身份属性。'}]
+        if prefix is not None and result['status']=='ready':
+            item={'id':row['id'],'params':report['recommended']['parameters']}
+            if scoped:item['subject']=subject
+            full={'selections':[*prefix['recommended']['selection']['selections'],item]}
+            try:
+                assembled=_compose_preview(origin,full)
+                preview=preview_changes(origin,assembled)
+                if preview['omitted_changed_fields']:
+                    result['status']='conditional'
+                    result['reasons']=[{'code':'ADAPTIVE_OUTSIDE_FRAME_SCOPE','path':'fields.framing.value','message':'完整组合省略了候选写入。'}]
+                else:result['whole_scheme']={'selection':full,'preview':preview,'evidence':'canonical_method_compose'}
+            except (MethodError,_CommandError) as exc:
+                result['reasons']=_scheme_error(exc)
+                result['status']='disabled' if any(r['code']=='method_compose_overlap' for r in result['reasons']) else 'conditional'
+        (disabled if result['status']=='disabled' else available).append(result)
+    available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
+    ready=[r for r in available if r['status']=='ready']
+    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme') if k in row}
+    from .adaptive_bindings import catalog_coverage
+    return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
+            'status':'matches' if available else 'no_available_match','results':available[:limit],
+            'disabled':disabled,'available_total':len(available),'total_matches':total,
+            'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
+            'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
+                       'order':['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id'],
+                       'note':'首选是当前已验证候选中的规格偏好，不是实图审美最优。'},
+            'unexamined':max(0,total-len(choices)), 'suggestions':suggestions,
+            'search':{'evaluated':len(choices),'max_candidates':MAX_CANDIDATES,'nodes':nodes,'complete_attempts':attempts,
+                      'max_nodes':MAX_CANDIDATES*MAX_QUERY_NODES,'max_complete_attempts':MAX_CANDIDATES*MAX_QUERY_ATTEMPTS,'bounded':True},
+            'note':'默认结果不显示已证明不适用项；disabled 保留原因。未检索项不代表禁用。仅验证已知规格，不验证实图。'}
+
+
+def _rank_candidate(row,method):
+    """Evidence hierarchy, not a numeric aesthetic score."""
+    match=row.get('match',{})
+    kind=match.get('kind')
+    witness=row.get('recommended') or {}
+    preview=witness.get('preview',{})
+    metadata={k:method[k] for k in ('aesthetic_effect','moods','impact') if k in method}
+    aesthetic={'status':'registered_match' if kind=='aesthetic' and metadata else 'conditional',
+               'registered':metadata,
+               'reason':'命中作者登记的审美读感；尚非实图审美评测。' if kind=='aesthetic' and metadata else '没有明确的登记审美命中证据；仅按规格及改动排序。'}
+    row['preference']={'feasibility':row['status'],'intent_match':match or None,
+                       'aesthetic_evidence':aesthetic,
+                       'replaced_active_fields':preview.get('replaced_active_fields',[]),
+                       'changed_fields':preview.get('changed_fields',[]),
+                       'scene_authored_parameters':sorted(k for k,v in witness.get('sources',{}).items() if v=='scene_authored'),
+                       'constraint_adjusted_parameters':sorted(k for k,v in witness.get('sources',{}).items() if v=='constraint_adjusted'),
+                       'evidence_scope':'authored_specification_only'}
+    lexical={'id':0,'exact_name':1,'alias':2,'intent':3,'aesthetic':3,'title':4}
+    return (0 if row['status']=='ready' else 1,lexical.get(kind,5),
+            len(preview.get('replaced_active_fields',[])),
+            len(preview.get('changed_fields',[])),
+            len(row['preference']['constraint_adjusted_parameters']),row['id'])
+
+
+MAX_SCHEME_METHODS=12
+
+
+def _scheme_error(exc):
+    from .cli import _CommandError
+    from .adaptive_parameters import _method_reason
+    if isinstance(exc,MethodError):return [_method_reason(exc)]
+    if isinstance(exc,_CommandError):
+        if exc.data.get('issues'):
+            return [i for i in exc.data['issues'] if i['severity']=='error']
+        e=exc.data['error']
+        return [{**e,'path':e.get('path','selections')}]
+    raise exc
+
+
+def _compose_preview(scene,selection):
+    from .cli import _compose_methods
+    from .methods import render_method
+    return _compose_methods(scene,selection,render_method)
+
+
+def _scheme_preview(scene,selection):
+    """Resolve explicit selections sequentially and validate the full original transaction.
+
+    A bounded greedy prefix can miss some other feasible combination. Do not
+    call a sampling failure impossible unless the authoritative apply proves
+    an invariant (e.g. overlapping writes or an independent explicit conflict).
+    """
+    from copy import deepcopy
+    from .cli import _CommandError
+    from .compiler import validate_scene
+    from .adaptive_context import context_summary, preview_changes
+    if (type(selection) is not dict or set(selection)!={'selections'} or
+            type(selection['selections']) is not list or not 1<=len(selection['selections'])<=MAX_SCHEME_METHODS):
+        raise MethodError('INVALID_RECOMMEND_SELECTIONS',f'推荐方案需包含 1–{MAX_SCHEME_METHODS} 条 selections。')
+    for item in selection['selections']:
+        if (type(item) is not dict or set(item)-{'id','subject','bundle','append','params'}
+                or type(item.get('id')) is not str or ('subject' in item and type(item['subject']) is not str)
+                or ('params' in item and type(item['params']) is not dict)
+                or any(k in item and type(item[k]) is not bool for k in ('append','bundle'))):
+            raise MethodError('INVALID_RECOMMEND_SELECTION','使用 id/subject/params/append/bundle 手法记录。')
+    base={'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected',
+          'applied':False,'selected':deepcopy(selection),'recommended':None,'reasons':[],'steps':[]}
+    checked=validate_scene(scene,strict=False)
+    if not checked['ok']:
+        return {**base,'status':'disabled','reasons':[i for i in checked['issues'] if i['severity']=='error']},None
+    base['context']=context_summary(scene)
+    original=deepcopy(scene); current=original; resolved=[]
+    attempts=nodes=0
+    def finish(status,reasons,rec=None):
+        return {**base,'status':status,'reasons':reasons,'recommended':rec,
+                'search':{'nodes':nodes,'complete_attempts':attempts,'max_methods':MAX_SCHEME_METHODS,
+                          'max_nodes':2*MAX_SCHEME_METHODS*MAX_QUERY_NODES,
+                          'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
+    for index,item in enumerate(selection['selections'],1):
+        options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
+        report=recommend_parameters(item['id'],item.get('params',{}),scene=current,**options)
+        base['steps'].append({'index':index,'method_id':item['id'],'report':report})
+        nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
+        if report['status']!='ready' or not report['recommended']:
+            status=report['status']
+            if status=='disabled' and resolved:
+                independent=recommend_parameters(item['id'],item.get('params',{}),scene=original,**options)
+                nodes+=independent['search']['nodes'];attempts+=independent['search']['complete_attempts']
+                if independent['status']!='disabled':status='conditional'
+            return finish(status,report['reasons']),None
+        resolved.append({**item,'params':report['recommended']['parameters']})
+        try:current=_compose_preview(original,{'selections':resolved})
+        except (MethodError,_CommandError) as exc:
+            reasons=_scheme_error(exc)
+            status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
+            return finish(status,reasons),None
+    preview=preview_changes(original,current)
+    if preview['omitted_changed_fields']:
+        return finish('conditional',[{'code':'ADAPTIVE_OUTSIDE_FRAME_SCOPE','path':'fields.framing.value','message':'完整组合的最终逐镜可见性省略了候选写入。','omitted_fields':preview['omitted_changed_fields']}]),None
+    return finish('ready',[],{'selection':{'selections':resolved},'preview':preview,
+                             'status':'ready','evidence':'canonical_method_compose'}),current
+
+
+def recommend_scheme(scene,selection):
+    return _scheme_preview(scene,selection)[0]

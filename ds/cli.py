@@ -300,6 +300,21 @@ def _make_parser() -> argparse.ArgumentParser:
     method_sub("coverage", "Summarize available rules and adjustable parameters by dimension.")
     spec = method_sub("schema", "Show a rule's typed inputs, defaults and limits.")
     spec.add_argument("id")
+    spec.add_argument("--scene", metavar="JSON", help="可选当前场景，启用自适应参数报告")
+    spec.add_argument("--params", metavar="JSON", help="已经明确选择的参数；- 读 stdin")
+    spec.add_argument("--subject", metavar="ID", help="明确绑定当前人物")
+    spec.add_argument("--bundle", action="store_true", help="显式选择完整独立外貌配方")
+    recommend = sub("recommend", "只读推荐已知规格下可行的参数组合，不改 scene。")
+    scene_input(recommend)
+    modes = recommend.add_mutually_exclusive_group()
+    modes.add_argument("--method", metavar="ID")
+    modes.add_argument("--query", metavar="TEXT", help="检索当前场景可行的手法")
+    recommend.add_argument("--dimension", metavar="AXIS", help="限定候选手法写入维度")
+    recommend.add_argument("--limit", type=int, default=6, help="候选展示数量，最多 12")
+    recommend.add_argument("--selections", metavar="JSON", help="明确选择的手法组合；可与 --query/--dimension 一起预览下一个手法")
+    recommend.add_argument("--params", metavar="JSON")
+    recommend.add_argument("--subject", metavar="ID")
+    recommend.add_argument("--bundle", action="store_true")
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
     render.add_argument("id")
     render.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
@@ -477,7 +492,15 @@ def _method_command(ns: argparse.Namespace) -> Any:
                            matched_write_paths=matched_writes)
         return discover_methods(rows, ns.query)
     if action == "schema":
-        return method_schema(ns.id)
+        schema = method_schema(ns.id)
+        if ns.scene is not None or ns.params is not None or ns.subject is not None or ns.bundle:
+            from .adaptive_parameters import recommend_parameters
+            if ns.scene == ns.params == "-":
+                raise _CommandError("ambiguous_stdin", "场景与参数至多一个从 stdin 读取。")
+            scene = _read_object(ns.scene) if ns.scene is not None else None
+            selected = _read_object(ns.params) if ns.params is not None else {}
+            schema["adaptive"] = recommend_parameters(ns.id, selected, scene=scene, subject=ns.subject, bundle=ns.bundle)
+        return schema
     if action == "render":
         return render_method(ns.id, _read_object(ns.params) if ns.params else None, bundle=ns.bundle)
     if action == "compose":
@@ -1147,6 +1170,22 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return audit_series(series, baseline=baseline, variation=variation)
     if command == "method":
         return _method_command(ns)
+    if command == "recommend":
+        from .adaptive_parameters import recommend_parameters
+        if ns.method:
+            if ns.dimension is not None or ns.selections is not None:
+                raise _CommandError("invalid_recommend_options","--method 不与 --dimension/--selections 同用。")
+            scene, selected = _read_pair(ns.scene,ns.params) if ns.params else (_read_object(ns.scene),{})
+            return recommend_parameters(ns.method,selected,scene=scene,subject=ns.subject,bundle=ns.bundle)
+        if ns.params is not None or ns.bundle:
+            raise _CommandError("invalid_recommend_options","--params/--bundle 需要明确 --method。")
+        from .adaptive_recommendations import recommend_methods, recommend_scheme
+        scene,selections=_read_pair(ns.scene,ns.selections) if ns.selections is not None else (_read_object(ns.scene),None)
+        if selections is not None and ns.query is None and ns.dimension is None:
+            if ns.subject is not None:
+                raise _CommandError("invalid_recommend_options","组合主体须写在每条 selection 中。")
+            return recommend_scheme(scene,selections)
+        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=ns.limit,selections=selections)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"

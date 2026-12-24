@@ -1,0 +1,474 @@
+"""Read-only parameter feasibility and deterministic complete witnesses.
+
+The catalog and render_method remain the authority. Interval propagation only
+proves restrictions supported by registered pairwise constraints; bounded
+sampling that cannot find a witness is *conditional*, not proof of infeasibility.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+from dataclasses import dataclass, field
+import math
+import re
+from typing import Any
+
+from .actor_applicability import actor_count_matches, method_requirements, scene_actor_ids
+from .methods import MethodError, _get, _validate_value, render_method
+
+MAX_NODES = 512
+MAX_WITNESSES = 64
+MAX_QUERY_NODES = 2048
+MAX_QUERY_ATTEMPTS = 384
+_NUMERIC = {'integer', 'number'}
+
+
+def _reason(code, message, path, **extra):
+    return {'code':code,'message':message,'path':path,**extra}
+
+
+def _method_reason(exc: MethodError):
+    path = f'params.{exc.parameter}' if exc.parameter and '.' not in exc.parameter else (exc.parameter or 'method')
+    return _reason(exc.code,str(exc),path)
+
+
+def _constraint_reason(rule):
+    return _reason('CONSTRAINT_FAILED',rule['message'],f"params.{rule['left']}",related_path=f"params.{rule['right']}",operator=rule['op'])
+
+
+@dataclass
+class _Domain:
+    spec: dict
+    low: Any = None
+    high: Any = None
+    low_closed: bool = True
+    high_closed: bool = True
+    values: list | None = None
+    excluded: list = field(default_factory=list)
+    reasons: list = field(default_factory=list)
+
+    @classmethod
+    def build(cls,spec):
+        kind=spec['type']
+        if kind in _NUMERIC:
+            return cls(spec,spec.get('min'),spec.get('max'))
+        return cls(spec, values=list(spec['choices']) if kind=='enum' else ([False,True] if kind=='boolean' else None))
+
+    @property
+    def numeric(self):return self.spec['type'] in _NUMERIC
+
+    def bounds(self):
+        return {'min':self.low,'max':self.high,'min_inclusive':self.low_closed,'max_inclusive':self.high_closed,'excluded':sorted(self.excluded)}
+
+    def contains(self, value):
+        if value in self.excluded:return False
+        if self.values is not None:return value in self.values
+        if not self.numeric:return True
+        return ((self.low is None or value>self.low or value==self.low and self.low_closed)
+                and (self.high is None or value<self.high or value==self.high and self.high_closed))
+
+    def _integer_bound(self, value, closed, lower):
+        if self.spec['type']!='integer': return value,closed
+        if lower:return (math.ceil(value) if closed else math.floor(value)+1),True
+        return (math.floor(value) if closed else math.ceil(value)-1),True
+
+    def tighten(self, value, closed, lower, reason):
+        if value is None:return False
+        value,closed=self._integer_bound(value,closed,lower)
+        side='low' if lower else 'high'; bound=getattr(self,side); attr=side+'_closed'; old_closed=getattr(self,attr)
+        if bound is not None and (value<bound if lower else value>bound):return False
+        if value==bound and (not old_closed or closed):return False
+        setattr(self,side,value);setattr(self,attr,closed)
+        if reason not in self.reasons:self.reasons.append(reason)
+        return True
+
+    def remove(self,value,reason):
+        if not self.contains(value):return False
+        if self.values is not None:self.values.remove(value)
+        else:self.excluded.append(value)
+        if reason not in self.reasons:self.reasons.append(reason)
+        # Closed endpoint exclusion also narrows the visible interval. Moving
+        # integer endpoints one unit at a time is bounded by the exclusion set.
+        if self.numeric:
+            for lower in (True,False):
+                side='low' if lower else 'high'
+                while getattr(self,side) in self.excluded and getattr(self,side+'_closed'):
+                    self.tighten(getattr(self,side),False,lower,reason)
+        return True
+
+    def fixed(self,value):
+        if self.numeric:
+            self.low=self.high=value;self.low_closed=self.high_closed=True
+        else:self.values=[value]
+
+    def singleton(self):
+        if self.values is not None and len(self.values)==1:return True,self.values[0]
+        if self.numeric and self.low is not None and self.low==self.high and self.contains(self.low):return True,self.low
+        return False,None
+
+    def impossible(self):
+        if self.values is not None:return not self.values
+        if not self.numeric:return False
+        if self.low is None or self.high is None:return False
+        return self.low>self.high or self.low==self.high and not self.contains(self.low)
+
+    def samples(self, extras=()):
+        default=self.spec['default']; raw=[*extras,default]
+        if self.values is not None:
+            raw.extend(self.values)
+        elif self.numeric:
+            lo,hi=self.low,self.high
+            if lo is not None and hi is not None:
+                a=lo if self.low_closed else math.nextafter(float(lo),math.inf)
+                b=hi if self.high_closed else math.nextafter(float(hi),-math.inf)
+                if self.spec['type']=='integer':
+                    a,b=int(a),int(b)
+                    raw.extend([max(a,min(b,default)),a,b,(a+b)//2])
+                    if 0<=b-a<=24:raw.extend(range(a,b+1))
+                    else:raw.extend([a+1,b-1])
+                else:
+                    # Prefer a legible interior witness near the default rather
+                    # than treating floating epsilon as a meaningful increment.
+                    if not self.contains(default):
+                        nearest=a if default< a else b
+                        interior=(a+b)/2
+                        raw.extend([interior, nearest, a, b])
+                    else:raw.extend([(a+b)/2,a,b])
+                    raw.extend([a+(b-a)*.25,a+(b-a)*.75])
+        result=[]
+        for value in raw:
+            if value not in result and self.contains(value):result.append(value)
+        return result
+
+
+def _propagate(domains, constraints):
+    """Arc restrictions from the same registered relations used by render."""
+    # Real registry has <=9 parameters and acyclic ordering. Iteration cap is
+    # defense in depth: returning unresolved is safer than an unbounded cycle.
+    for _ in range(len(domains)*len(domains)+1):
+        changed=False
+        for rule in constraints:
+            a,b=domains[rule['left']],domains[rule['right']];op=rule['op'];reason=_constraint_reason(rule)
+            if op=='ne':
+                sa,va=a.singleton();sb,vb=b.singleton()
+                if sb:changed|=a.remove(vb,reason)
+                if sa:changed|=b.remove(va,reason)
+            else:
+                if op in ('gt','gte'):a,b=b,a
+                strict=op in ('lt','gt')
+                changed|=a.tighten(b.high,b.high_closed and not strict,False,reason)
+                changed|=b.tighten(a.low,a.low_closed and not strict,True,reason)
+            if a.impossible() or b.impossible():return False,[reason]
+        if not changed:return True,[]
+    return None,[_reason('SEARCH_LIMIT','约束传播已达安全上限；需明确更多参数。','params')]
+
+
+def _context(scene,method,selected,subject,sparse):
+    from .compiler import validate_scene
+    reasons=[]
+    needs_subject=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
+    actor_params=method_requirements(method).get('actor_parameters',[])
+    if subject is not None and not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,47}',subject):
+        return None,[_reason('method_subject_invalid','主体须为小写 ID。','subject')],True
+    if subject is not None and not needs_subject:
+        return None,[_reason('method_subject_unused','此方法无需主体绑定。','subject')],True
+    if scene is None:
+        if needs_subject or actor_params or method_requirements(method)['min_actors']:
+            reasons.append(_reason('SCENE_CONTEXT_REQUIRED','尚无场景角色与绑定证据。','scene.fields'))
+        return None,reasons,False
+    checked=validate_scene(scene,strict=False)
+    if not checked['ok']:
+        return None,[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in checked['issues'] if i['severity']=='error'],True
+    roster=scene_actor_ids(scene)
+    base=method_requirements(method)
+    base_min=base.get('base_min_actors',base['min_actors'])
+    if not actor_count_matches(roster,{'min_actors':base_min,'max_actors':base.get('max_actors',64)}):
+        return roster,[_reason('method_actor_count','当前声明主体数量不满足该手法。','fields',actual_actors=len(roster),min_actors=base_min)],True
+    if needs_subject and subject is None:
+        reasons.append(_reason('method_subject_required','请明确选择已声明主体，不自动推断。','subject'))
+    elif subject is not None and (not needs_subject or subject not in roster):
+        return roster,[_reason('method_subject_not_found' if needs_subject else 'method_subject_unused','此主体绑定与当前场景或方法不符。','subject')],True
+    if any(key not in selected for key in actor_params):
+        reasons.append(_reason('ACTOR_ROLE_CONFIRMATION_REQUIRED','请明确确认各角色归属；候选 ID 不代表已指定角色。','params',
+                               actor_parameters=[k for k in actor_params if k not in selected]))
+    # Same field-level owner protection as canonical method apply. The special
+    # optional-mark recipe may legally do nothing, so leave its gate to apply.
+    if (not sparse or selected) and (not needs_subject or subject is not None) and method['id']!='atl-24-c3831e358467':
+        from .appearance_controls import appearance_lock_owner
+        for template in (method['target'],*method.get('writes',{})):
+            path=template.replace('{subject}',subject or '')
+            existing=scene['fields'].get(path,{})
+            owner=appearance_lock_owner(scene,path)
+            if owner or existing.get('locked') is True:
+                return roster,[ _reason('locked_field','该字段或其身份所有者已锁定。',path,related_path=owner or path)],True
+            if existing.get('status')=='not_applicable':
+                return roster,[_reason('not_applicable','该字段已明确不适用。',path)],True
+    if not sparse or selected:
+        from .adaptive_context import context_conflicts, parameter_hints
+        from .adaptive_bindings import pending_bindings, hidden_binding_conflicts
+        if known:=context_conflicts(scene,method,selected,subject):
+            return roster,known,True
+        if hidden:=hidden_binding_conflicts(scene,method,selected):
+            return roster,hidden,True
+        reasons.extend(pending_bindings(scene,method,selected,parameter_hints(scene,method,subject)))
+    return roster,reasons,False
+
+
+def _scope_check(scene, rendered, subject, witness, append=False):
+    """Use canonical application on a copy; classify unresolved authored facts."""
+    if scene is None:return 'ready',[],None
+    from .cli import _apply_method, _CommandError
+    try:
+        candidate=_apply_method(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)
+    except MethodError as exc:
+        conditional=exc.code in {'APPEARANCE_TEXT_REQUIRES_STRUCTURE'}
+        return ('conditional' if conditional else 'disabled'),[_method_reason(exc)],None
+    except _CommandError as exc:
+        error=exc.data['error'];code=error['code']
+        if code=='invalid_scene_output' and exc.data.get('issues'):
+            return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in exc.data['issues'] if i['severity']=='error'],None
+        conditional=code in {'method_subject_required','method_gaze_target_unresolved'}
+        return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
+    from .adaptive_context import preview_changes
+    preview=preview_changes(scene,candidate)
+    if preview['omitted_changed_fields']:
+        return 'disabled',[_reason('ADAPTIVE_OUTSIDE_FRAME_SCOPE','配方写入会被显式逐镜可见范围省略。','fields.'+p,related_path='fields.framing.value') for p in preview['omitted_changed_fields']],None
+    return 'ready',[],preview
+
+
+def _domains(method,selected,roster,subject,sparse,scene=None):
+    params=method['params']; result={k:_Domain.build(p) for k,p in params.items()}
+    issues=[]
+    for k,v in selected.items():
+        try:_validate_value(k,v,params[k],method['id'])
+        except MethodError as exc:issues.append(_method_reason(exc));continue
+        result[k].fixed(v)
+    if issues:
+        return result,issues
+    req=method_requirements(method)
+    roles=[selected[k] for k in req.get('actor_parameters',[]) if k in selected]
+    if subject is not None:roles.append(subject)
+    if len(roles)!=len(set(roles)):
+        issues.append(_reason('method_duplicate_actor','各角色须不同。','params'))
+    if roster is not None:
+        from .adaptive_bindings import ACTOR_CHOICES
+        all_counts=deepcopy(req.get('min_actors_by_choice',{}))
+        for key,counts in ACTOR_CHOICES.get(method['id'],{}).items():
+            all_counts.setdefault(key,{}).update(counts)
+        for key,counts in all_counts.items():
+            for option,n in counts.items():
+                if n>len(roster):
+                    reason=_reason('method_actor_count','该枚举值需要更多已声明人物。',f'params.{key}',min_actors=n,actual_actors=len(roster))
+                    if key in selected and selected[key]==option:issues.append(reason)
+                    else:result[key].remove(option,reason)
+        from .adaptive_bindings import visible_choice_restrictions
+        for key,options in visible_choice_restrictions(scene,method).items():
+            for option,reason in options.items():
+                if key in selected and selected[key]==option:issues.append(reason)
+                else:result[key].remove(option,reason)
+        for key in req.get('actor_parameters',[]):
+            allowed=sorted(roster-{subject}) if subject is not None else sorted(roster)
+            if key in selected:
+                if selected[key] not in allowed:issues.append(_reason('method_unknown_actor','角色须为已声明且不同的人物。',f'params.{key}'))
+            else:result[key].values=allowed
+    return result,issues
+
+
+def _extras(method,key,domains):
+    # An optional witness hint for the canonical conserved-area guard. It is
+    # not a second validator; render_method still proves the returned values.
+    if method['id']=='ds-spatial-value-masses' and key in ('dark_pct','mid_pct','light_pct'):
+        others=[domains[k].singleton() for k in ('dark_pct','mid_pct','light_pct') if k!=key]
+        if all(fixed for fixed,_ in others):return [100-sum(v for _,v in others)]
+    return []
+
+
+def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES):
+    constraints=method.get('constraints',[])
+    from .adaptive_context import parameter_hints
+    hints=parameter_hints(scene,method,subject)
+    def extras(key,domains):
+        return [*([hints[key]] if key in hints else []),*_extras(method,key,domains)]
+    req=method_requirements(method)
+    # All distinct role pairs use the existing actor requirement, even if the
+    # original method did not encode a duplicate ne row.
+    role_keys=req.get('actor_parameters',[])
+    constraints=[*constraints,*[{'left':a,'right':b,'op':'ne','message':'各角色须为不同主体。'} for i,a in enumerate(role_keys) for b in role_keys[i+1:] if not any(r['op']=='ne' and {r['left'],r['right']}=={a,b} for r in constraints)]]
+    active=list(selected) if sparse else list(method['params'])
+    nodes=0;attempts=0;last=[];conditional=None
+    def visit(ds):
+        nonlocal nodes,attempts,last,conditional
+        nodes+=1
+        if nodes>max_nodes or attempts>=max_attempts:return None
+        valid,why=_propagate(ds,constraints)
+        if valid is not True:
+            last=why;return None
+        if any(d.impossible() for d in ds.values()):return None
+        remaining=[k for k in active if not ds[k].singleton()[0]]
+        if not remaining:
+            values={k:ds[k].singleton()[1] for k in active}
+            attempts+=1
+            try: rendered=render_method(method['id'],values,bundle=bundle)
+            except MethodError as exc:last=[_method_reason(exc)];return None
+            if any(r['code']=='method_subject_required' for r in pending):
+                status,why,preview='conditional',pending,None
+            else:
+                status,why,preview=_scope_check(scene,rendered,subject,values,append)
+                if pending and status!='disabled':
+                    status,why='conditional',[*pending,*why]
+            from .adaptive_bindings import enum_pending
+            if status!='disabled' and (needed:=enum_pending(scene,method,values,selected)):
+                status,why='conditional',[*why,*needed]
+            candidate={'parameters':values,'sources':{k:'selected' if k in selected else 'scene_authored' if k in hints and values[k]==hints[k] else 'catalog_default' if values[k]==method['params'][k]['default'] else 'constraint_adjusted' for k in values},'status':status,'reasons':why,
+                       **({'preview':preview} if preview is not None else {})}
+            if status=='ready':return candidate
+            if status=='conditional' and conditional is None:conditional=candidate
+            last=why
+            return None
+        # Solve the most restricted numeric/finite domain first, with a stable
+        # order tie-break. Unselected free strings never invent subject prose.
+        key=min(remaining,key=lambda k:(len(ds[k].samples(extras(k,ds))),active.index(k)))
+        for value in ds[key].samples(extras(key,ds)):
+            if nodes>=max_nodes or attempts>=max_attempts:break
+            ds_next=deepcopy(ds);ds_next[key].fixed(value)
+            if found:=visit(ds_next):return found
+            if conditional is not None and pending:return conditional
+        return None
+    result=visit(deepcopy(domains)) or conditional
+    return result,last,nodes,attempts
+
+
+def recommend_parameters(method_id: str, selected: dict | None = None, *, scene=None, subject=None, bundle=False, append=False) -> dict:
+    """Return parameter choices, restrictions and a common feasible witness.
+
+    The output is advice, not a scene edit. ``ready`` means the recommended
+    witness passes render and (if present) canonical scene application. A failed
+    bounded search is conditional unless the supplied facts prove conflict.
+    """
+    method=deepcopy(_get(method_id));params=method['params']
+    if selected is None:selected={}
+    if type(selected) is not dict or any(type(k) is not str for k in selected):
+        raise MethodError('INVALID_PARAMETERS','参数须为 JSON 对象。',method_id=method_id)
+    if unknown:=sorted(selected.keys()-params.keys()):
+        raise MethodError('UNKNOWN_PARAMETER',f'未登记参数：{unknown[0]}。',unknown[0],method_id)
+    if type(bundle) is not bool or (bundle and method.get('parameter_policy')!='explicit'):
+        raise MethodError('INVALID_BUNDLE','仅独立外貌方法支持显式 bundle。',method_id=method_id)
+    if subject is not None and type(subject) is not str:
+        raise MethodError('INVALID_SUBJECT','subject 须为主体 ID。',method_id=method_id)
+    if type(append) is not bool:
+        raise MethodError('INVALID_APPEND','append 须为布尔值。',method_id=method_id)
+    selected=deepcopy(selected);sparse=method.get('parameter_policy')=='explicit' and not bundle
+    roster,pending,blocked=_context(scene,method,selected,subject,sparse)
+    domains,issues=_domains(method,selected,roster,subject,sparse,scene)
+    reasons=[*pending,*issues]
+    valid,why=_propagate(domains,method.get('constraints',[])) if not issues else (False,[])
+    reasons.extend(why)
+    blocked=blocked or bool(issues) or valid is False or any(d.impossible() for d in domains.values())
+    witness=None; nodes=attempts=0
+    if not blocked:
+        witness,last,nodes,attempts=_search(method,domains,selected,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=pending,append=append)
+        if witness is not None:
+            reasons.extend(r for r in witness['reasons'] if r not in reasons)
+        if witness is None:
+            reasons.extend(last)
+            # With every active parameter explicitly supplied, canonical
+            # failure is definitive. Otherwise a bounded search proves no such
+            # thing even when all sampled candidates failed.
+            if sparse or set(selected)==set(params):blocked=bool(last)
+            if not blocked:reasons.append(_reason('NO_WITNESS','有界检索未找到完整可行方案；请补充或调整未选择参数。','params'))
+    from .adaptive_bindings import binding_options, string_slots
+    rows={}; total_nodes=nodes;total_attempts=attempts
+    for name,spec in params.items():
+        dom=domains[name]
+        # A selected value stays fixed. Do not pretend an alternative value
+        # can overwrite the user's selection. Other choices are read-only.
+        row={'type':spec['type'],'state':'selected' if name in selected else 'unselected','default':deepcopy(spec['default']),
+             'reasons':deepcopy([*dom.reasons,*[r for r in reasons if r not in dom.reasons]]) if blocked else deepcopy(dom.reasons),'status':'disabled' if blocked else ('conditional' if pending or witness is None or witness['status']=='conditional' else 'ready')}
+        if name in selected:row['selected']=selected[name]
+        if dom.numeric:
+            row['range']=dom.bounds()
+            row['range_scope']='registered_bounds_and_pairwise_constraints; full candidate requires render witness'
+            row['range_status']='disabled' if blocked else 'conditional'  # Bounds are an envelope, not a proof for every real number.
+        elif spec['type'] in ('enum','boolean') or ('actor_parameters' in method_requirements(method) and name in method_requirements(method)['actor_parameters'] and roster is not None):
+            values=spec.get('choices',[False,True] if spec['type']=='boolean' else sorted(roster or ()))
+            row['choices']=[]
+            for value in values:
+                if name in selected and value!=selected[name]:
+                    state='disabled';rs=[_reason('SELECTED_VALUE_PRESERVED','已选值不会被其他候选替换。',f'params.{name}')]
+                elif not dom.contains(value):
+                    state='disabled';rs=deepcopy(dom.reasons) or [_reason('CONSTRAINT_FAILED','不满足已声明参数/角色限制。',f'params.{name}')]
+                elif blocked:
+                    state='disabled';rs=deepcopy(reasons)
+                else:
+                    fixed={**selected,name:value}
+                    _,choice_pending,choice_blocked=_context(scene,method,fixed,subject,sparse) if sparse and name not in selected else (roster,pending,False)
+                    fork=deepcopy(domains);fork[name].fixed(value)
+                    pv,pwhy=_propagate(fork,method.get('constraints',[]))
+                    if choice_blocked:state='disabled';rs=choice_pending
+                    elif pv is False:state='disabled';rs=pwhy
+                    else:
+                        if witness and witness['parameters'].get(name)==value:choice=witness;last=[];n=a=0
+                        elif total_nodes>=MAX_QUERY_NODES or total_attempts>=MAX_QUERY_ATTEMPTS:
+                            choice,last,n,a=None,[_reason('SEARCH_LIMIT','已达到本次候选检索预算。',f'params.{name}')],0,0
+                        else:choice,last,n,a=_search(method,fork,fixed,scene=scene,subject=subject,bundle=bundle,sparse=sparse,pending=choice_pending,append=append,
+                                                     max_nodes=min(128,MAX_QUERY_NODES-total_nodes),
+                                                     max_attempts=min(MAX_WITNESSES,MAX_QUERY_ATTEMPTS-total_attempts))
+                        total_nodes+=n;total_attempts+=a
+                        if choice:
+                            state=choice['status'];rs=choice['reasons']
+                            if sparse and name not in selected:
+                                state='conditional';rs=[*rs,_reason('EXPLICIT_APPEARANCE_REQUIRED','仅在明确选择此外貌参数时应用。',f'params.{name}')]
+                        elif sparse and last and all(r['code'] not in {'SEARCH_LIMIT','NO_WITNESS'} for r in last) and a:
+                            # A sparse query explicitly changes only these leaves.
+                            state='disabled';rs=last
+                        else:state='conditional';rs=[*last,_reason('NO_WITNESS','尚未找到此选择的完整可行见证。',f'params.{name}')]
+                row['choices'].append({'value':value,'status':state,'reasons':rs})
+            row['available']=[x['value'] for x in row['choices'] if x['status']!='disabled']
+            if not row['available'] and row['choices']:
+                row['status']='disabled'
+                for choice in row['choices']:
+                    row['reasons'].extend(r for r in choice['reasons'] if r not in row['reasons'])
+            elif sparse and name not in selected:
+                row['status']='conditional'
+        else:
+            row['input']='explicit_text_or_catalog_default'
+            if name in string_slots(method):
+                row['binding_options']=binding_options(scene,method,name) if roster is not None else []
+                row['binding_required']=name not in selected and (witness is None or witness.get('sources',{}).get(name)!='scene_authored')
+                row['reasons'].extend(r for r in reasons if r['path']==f'params.{name}' and r not in row['reasons'])
+        if witness is not None and name in witness['parameters']:row['recommended']=witness['parameters'][name]
+        rows[name]=row
+    baseline=None
+    binding_reasons=[r for r in reasons if r['code'] in {'CATALOG_BINDING_REQUIRED','CATALOG_TEMPLATE_REVIEW_REQUIRED'}]
+    if scene is None:
+        binding_reasons.extend(_reason('CATALOG_BINDING_REQUIRED','暂无场景；示例文字只用于参数渲染，不代表实体已存在。',f'params.{k}') for k in sorted(string_slots(method)-selected.keys()))
+    if witness:
+        # Compare the same explicit selections with author defaults for the
+        # remaining knobs. This is a spec-level A/B, never an image metric.
+        try:
+            standard=render_method(method_id,selected,bundle=bundle)
+        except MethodError as exc:
+            baseline={'status':'disabled','reasons':[_method_reason(exc)],'parameters':None}
+        else:
+            values=standard['parameters']
+            _,base_reasons,base_blocked=_context(scene,method,values,subject,sparse)
+            if base_blocked:base_status,preview='disabled',None
+            elif any(r['code']=='method_subject_required' for r in pending):
+                base_status,base_reasons,preview='conditional',pending,None
+            else:
+                base_status,base_reasons,preview=_scope_check(scene,standard,subject,values,append)
+                if pending and base_status!='disabled':
+                    base_status,base_reasons='conditional',[*pending,*base_reasons]
+                from .adaptive_bindings import pending_bindings, enum_pending
+                from .adaptive_context import parameter_hints
+                exact_hints={k:v for k,v in parameter_hints(scene,method,subject).items() if values.get(k)==v}
+                missing=[*pending_bindings(scene,method,selected,exact_hints),*enum_pending(scene,method,values,selected)]
+                if missing and base_status!='disabled':
+                    base_status='conditional'
+                    base_reasons.extend(r for r in missing if r not in base_reasons)
+            baseline={'status':base_status,'reasons':base_reasons,'parameters':values,
+                      **({'preview':preview} if preview is not None else {})}
+    return {'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected','method_id':method_id,'subject':subject,
+            'selected':selected,'append':append,'scene_validation':'not_requested' if scene is None else 'authored_scene', 'binding_review':{'status':'conditional' if binding_reasons else 'reviewed_or_explicit','pending':binding_reasons,'catalog_text_slots':sorted(string_slots(method))},'catalog_baseline':baseline,'parameter_mode':'sparse' if sparse else 'bundle' if bundle else 'default_recipe',
+            'status':'disabled' if blocked else witness['status'] if witness else 'conditional','reasons':reasons,
+            'parameters':rows,'recommended':witness,'search':{'nodes':total_nodes,'complete_attempts':total_attempts,'max_nodes_per_witness':MAX_NODES,'max_nodes':MAX_QUERY_NODES,'max_complete_attempts':MAX_QUERY_ATTEMPTS,'bounded':True},
+            'applied':False,'note':'只推荐通过已知规格约束的完整参数见证；不测真实画面审美。'}

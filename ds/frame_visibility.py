@@ -469,3 +469,27 @@ def project_frame(scene):
             if not layout['anchors']:deactivate('layout')
     return projected, {'version':1,'subject_scopes':deepcopy(scopes),'omitted':omissions,
                        'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
+
+
+def field_frame_visible(scene, path):
+    """False for explicitly hidden fine-grained subject fields only.
+
+    Share the projection's axis mapping. A unilateral exclusion does not
+    imply that a bilateral axis (e.g. iris color) is entirely invisible.
+    """
+    owner=_subject(path)
+    if owner is None:
+        return True
+    actor,axis=owner
+    scope=_scopes(scene).get(actor,{})
+    if scope.get('mode')=='offscreen':
+        return False
+    if scope.get('mode')=='partial' and axis not in _allowed(scope):
+        return False
+    if axis in scope.get('include_fields',[]):
+        return True
+    framing=_obj(_value(_obj(scene.get('fields')),'framing'))
+    excluded=[part for raw in _lists(framing,'excluded') if (owner:=_token(raw)) and owner[0]==actor and (part:=owner[1])]
+    parts={part for part,axes in _AXES.items() if axis in axes}
+    leaves={p for p in parts if not (_GROUPS.get(p,set()) & parts)}
+    return not leaves or not leaves <= _expand(excluded)
