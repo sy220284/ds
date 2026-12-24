@@ -215,8 +215,19 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
 
+    create = sub("create", "从单人自然语言简报生成可复用场景及精简提示词。")
+    create.add_argument("text")
+    create.add_argument("--count", type=_positive_int, default=1, help="最多 8 个互异候选")
+    create.add_argument("--direction", help="内置风格 ID，缺省采用生活抓拍")
+    create.add_argument("--avoid", action="append", default=[], metavar="SCENE")
+    create.add_argument("--project", type=Path, help="只读取项目目录里由 --remember 保存的近期场景")
+    create.add_argument("--avoid-recent", type=_positive_int, metavar="N", help="最近 1 至 32 个已选镜头")
+    create.add_argument("--remember", action="store_true", help="显式保存一个方案到项目目录，永不覆盖旧记录")
+    create.add_argument("--closed-set", action="store_true")
+    create.add_argument("--scene-only", action="store_true", help="输出唯一候选的 SceneSpec")
     shots = sub("shot-options", "为未指定构图的单人简报预览不同机位、人物占比与位置。")
     scene_input(shots, "brief")
+    shots.add_argument("--expand", action="store_true", help="探索更多景别和位置，保留适用的已指定景别")
     shots.add_argument("--explore", action="append", default=[], metavar="DIRECTION", help="从 directions 指定候选风格，可重复")
     shots.add_argument("--select", metavar="ID", help="按候选 ID 输出独立 SceneSpec")
     shots.add_argument("--avoid", action="append", default=[], metavar="SCENE", help="排除与历史场景相同或相近的候选，可重复")
@@ -225,6 +236,7 @@ def _make_parser() -> argparse.ArgumentParser:
     frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
+    frame_review.add_argument("--previous", metavar="JSON", help="上一轮同一计划的观测记录，比较人物误差变化")
     measurement = frame_review.add_mutually_exclusive_group()
     measurement.add_argument("--measure-figures", action="store_true", help="按全身锚点检查人物高度与中心位置，使用人工观测")
     measurement.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
@@ -871,22 +883,57 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return resolution_presets(ns.ratio)
 
+    if command == "create":
+        from ..create import create_portraits
+        if len(ns.avoid) > 32 or ns.avoid.count("-") > 1 or (ns.scene_only and ns.count != 1):
+            raise _CommandError("create_inputs", "最多 32 份历史场景，stdin 仅一次，--scene-only 仅限一个候选。")
+        if ns.project is None and (ns.remember or ns.avoid_recent is not None):
+            raise _CommandError("create_project", "历史操作需要 --project 目录。")
+        if (ns.avoid_recent or 1) > 32 or (ns.remember and ns.count != 1):
+            raise _CommandError("create_history", "--avoid-recent 至多 32，保存时请选择单一方案。")
+        history = [_read_object(path) for path in ns.avoid]
+        if ns.project is not None:
+            if ns.project.exists() and not ns.project.is_dir():
+                raise _CommandError("create_project", "项目路径须为目录。")
+            limit = min(ns.avoid_recent or 10, 32-len(history))
+            recent = sorted((p for p in ns.project.glob("ds-shot-*.json")
+                             if not p.is_symlink() and p.is_file()), reverse=True)[:limit]
+            history.extend(_read_object(str(p)) for p in recent)
+        result = create_portraits(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
+                                  avoid=history)
+        if ns.remember:
+            import time
+            from ..intent_planner import write_new_json
+            ns.project.mkdir(parents=True, exist_ok=True)
+            target = ns.project / f"ds-shot-{time.time_ns()}.json"
+            write_new_json(str(target), result["options"][0]["scene"])
+            result["saved"] = str(target)
+        return result["options"][0]["scene"] if ns.scene_only else result
     if command == "shot-options":
         from ..shot_options import shot_options
         if len(ns.avoid) > 32 or [ns.brief, *ns.avoid].count("-") > 1:
             raise _CommandError("shot_inputs", "最多比较 32 份历史场景，标准输入只能使用一次。")
         return shot_options(_read_object(ns.brief), avoid=[_read_object(path) for path in ns.avoid],
-                            select=ns.select, closed=ns.closed_set, explore=ns.explore)
+                            select=ns.select, closed=ns.closed_set, explore=ns.explore, expand=ns.expand)
     if command == "frame-review":
         from ..frame_review import frame_review_plan, review_frame
 
-        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure)) > 1:
+        if ns.previous is not None and (not ns.measure_figures or ns.observed is None):
+            raise _CommandError("review_previous", "--previous 需配合 --measure-figures 和 --observed。")
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous)) > 1:
             raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
         if ns.observed is None:
             return frame_review_plan(_read_object(ns.scene), measurements=measurements)
         scene, observations = _read_pair(ns.scene, ns.observed)
-        return review_frame(scene, observations, measurements=measurements)
+        result = review_frame(scene, observations, measurements=measurements)
+        if ns.previous is not None:
+            from ..frame_measurements import compare_figures
+            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements)
+            result["comparison"] = compare_figures(previous, result)
+            if result["comparison"]["pause_correction"]:
+                result.pop("correction_prompt", None)
+        return result
     if command == "manifest":
         from ..delivery_contract import audit_delivery, expected_manifest
 
@@ -1093,6 +1140,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             failure = failure or not result["production"].get("ok")
         if ns.command == "audit-series" and ns.baseline is not None:
             failure = failure or not result.get("continuity", {}).get("ok")
+        if ns.command == "create" and not ns.scene_only and not getattr(ns, "json", False):
+            for question in result["questions"]:
+                print(question["message"], file=sys.stderr)
+            if result["shortfall"]:
+                print(f"符合条件的方案仅 {len(result['options'])} 个。", file=sys.stderr)
+            print("\n\n".join(item["prompt"] for item in result["options"]))
+            return 0
         if plain_compile and not failure:
             print(result["prompt"])
             return 0

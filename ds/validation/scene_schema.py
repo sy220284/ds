@@ -27,6 +27,15 @@ def scene_schema() -> dict[str, Any]:
 
     return {
         "schema_version": 1,
+        "portrait_workflow": {
+            "create": {"input": "single_person_text", "max_count": 8, "default_direction": "natural-snapshot",
+                       "default_aspect_ratio": "4:5", "output": ["scene", "prompt"], "backend_called": False},
+            "shot-options": {"expand": "--expand", "history_limit": 32, "select": "direction/shot"},
+            "frame-review": {"flag": "--measure-figures", "unit": "fraction_of_frame",
+                             "metrics": ["center_x", "center_y", "height_fraction"],
+                             "center_tolerance": 0.03, "height_tolerance": "min(0.02, 0.15 * target)",
+                             "manual": True, "failure_output": "correction_prompt"},
+        },
         "top_level_keys": list(_TOP_KEYS),
         "required_top_level_keys": list(_REQUIRED_TOP_KEYS),
         "refs": {

@@ -92,8 +92,13 @@ def evaluate(item,requirement):
 def figure_correction(results):
     """Targeted instructions for editing the observed frame, never a replacement spec."""
     groups = {}
+    protected = {}
     for row in results:
         measurement = row.get("measurement", {})
+        if row.get("state") == "pass" and measurement.get("within_tolerance"):
+            expected = row["expected"]
+            protected.setdefault(expected["anchor"], []).append(
+                f"{METRICS[expected['metric']][0]}保持在{measurement['measured']:.2%}")
         if "correction" not in measurement:
             continue
         anchor = row["expected"]["anchor"]
@@ -108,5 +113,24 @@ def figure_correction(results):
     for anchor, instructions in groups.items():
         parts.append(f"只调整「{anchor}」对应人物及随身物件，等比调整，保持落脚接触。")
         parts.extend(instructions)
+        if anchor in protected:
+            parts.append("已达标，请保持不变。" + "，".join(protected[anchor]) + "。")
     parts.append("人物高度按头顶至脚底计算，不含道具。补齐移位后露出的背景，不增加人物。")
     return {"correction_prompt": "".join(parts)}
+
+
+def compare_figures(previous, current):
+    """Compare two validated reviews of the same plan. Never promote missing data."""
+    def errors(review):
+        return {row["id"]: row["measurement"] for row in review["results"]
+                if row["state"] in ("pass", "fail") and "absolute_error" in row.get("measurement", {})}
+
+    before, after = errors(previous), errors(current)
+    common = sorted(before.keys() & after.keys())
+    change = {key: round(100 * (after[key]["absolute_error"] - before[key]["absolute_error"]), 6)
+              for key in common}
+    regressed = [key for key, delta in change.items() if delta > 0 and not after[key]["within_tolerance"]]
+    expected = {row["id"] for row in current["results"] if row["kind"] == "anchor_measurement"}
+    missing = sorted(expected - set(common))
+    return {"change_in_error_percentage_points": change, "regressed": regressed,
+            "missing": missing, "pause_correction": bool(regressed or missing)}

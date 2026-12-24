@@ -508,7 +508,13 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         emit(actor_caption("动作与接触", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
              for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
         for axis, label in BODY_MOTION_AXES.items():
-            emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
+            path = person_path(identity, axis)
+            content = parts.get(axis)
+            if (compact and axis == "head_pose" and content and path not in locks
+                    and fields.get(path, {}).get("source") == "intent:literal"):
+                content = content.removesuffix("；具体转向未指定")
+                model[path] = content  # Goal de-duplication checks the visible rendering.
+            emit(caption(path, actor_caption(label, identity)), content)
         gaze = parts.get("gaze")
         if gaze and person_path(identity, "gaze") in locks:
             gaze = "保持指定视线：" + gaze
