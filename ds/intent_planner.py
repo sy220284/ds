@@ -900,7 +900,9 @@ def _protected(scene: dict, path: str) -> str | None:
     if old.get('locked') or appearance_lock_owner(scene,path): return 'locked_field'
     if path in scene.get('coherence',{}).get('fixed',{}): return 'fixed_field'
     if old.get('status')=='not_applicable': return 'not_applicable'
-    if old.get('status') in _ACTIVE and old.get('source') != 'default:person': return 'authored_field'
+    if old.get('status') in _ACTIVE and old.get('source') != 'default:person':
+        from .default_lifecycle import replaceable_default
+        if not replaceable_default(scene,path): return 'authored_field'
     # A broad field and a structured subfield must not evade each other's owner.
     for other,row in fields.items():
         if (other.startswith(path+'.') or path.startswith(other+'.')) and (
@@ -911,13 +913,24 @@ def _protected(scene: dict, path: str) -> str | None:
 
 def _preview(base: dict | None, result: dict) -> list[dict]:
     before=(base or {}).get('fields',{})
-    return [{'path':k, 'before':deepcopy(before.get(k)), 'after':deepcopy(v)}
-            for k,v in result['fields'].items() if before.get(k)!=v]
+    changes = [{'path':k, 'before':deepcopy(before.get(k)), 'after':deepcopy(v)}
+               for k,v in result['fields'].items() if before.get(k)!=v]
+    from .default_lifecycle import SOURCE
+    changes.extend({'path':k, 'before':deepcopy(v), 'after':None}
+                   for k,v in before.items() if v.get('source') == SOURCE and k not in result['fields'])
+    old_delivery = (base or {}).get('production',{}).get('delivery',{})
+    new_delivery = result.get('production',{}).get('delivery',{})
+    if old_delivery.get('source') == SOURCE and old_delivery != new_delivery:
+        changes.append({'path':'production.delivery','before':deepcopy(old_delivery),'after':deepcopy(new_delivery)})
+    return changes
 
 
 def _candidate(identity: str, scene: dict, base: dict | None, evidence: list, conflicts: list) -> dict:
     validation=validate_scene(scene,strict=True)
+    from .default_lifecycle import lifecycle_receipt
+    defaults = lifecycle_receipt(base,scene) if base is not None else {}
     return {'id':identity, 'scene':deepcopy(scene), 'patch':_preview(base,scene),
+            **({'default_lifecycle':defaults} if defaults else {}),
             'evidence':deepcopy(evidence), 'ready':validation['ok'] and not conflicts,
             'next':[{'path':i['path'],'code':i['code'],'message':i['message']}
                     for i in validation['issues'] if i['severity']=='error'],
@@ -1045,14 +1058,32 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         for key in ('production','refs','coherence'):
             if key in request and request[key]!=base.get(key):
                 conflicts.append({'code':'protected_structure','path':key,'message':'计划不改写已有场景的结构；使用对应命令单独预览。'}); fatal=True
+        explicit_paths = set()
+        from .default_lifecycle import replaceable_default
         for path,row in requested.items():
             old=candidate['fields'].get(path,{})
-            if old.get('value')==row.get('value') and old.get('status')==row.get('status'): continue
+            if old.get('value')==row.get('value') and old.get('status')==row.get('status'):
+                # Exact atlas defaults can be deliberately adopted with
+                # authored metadata, including a new explicit lock.
+                if replaceable_default(base,path):
+                    candidate['fields'][path]=deepcopy(row)
+                explicit_paths.add(path)
+                continue
             protected=_protected(base,path)
             if protected:
                 conflicts.append({'code':protected,'path':path,'message':'保留原值；本计划不执行覆盖。','requested':row})
                 continue
             candidate['fields'][path]=deepcopy(row)
+            explicit_paths.add(path)
+        from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
+        try:
+            require_atlas_reframe(base,candidate,explicit_paths)
+        except ValueError as exc:
+            conflicts.append({'code':getattr(exc,'code','atlas_reframe_required'),'path':'aspect_ratio',
+                              'message':str(exc),'details':getattr(exc,'details',None)})
+            fatal=True
+        else:
+            reconcile_default_lifecycle(base,candidate,explicit_paths=explicit_paths)
         if not validate_scene(candidate,strict=False)['ok']:
             conflicts.append({'code':'invalid_scene','path':'fields','message':'候选违反场景契约。','details':validate_scene(candidate,strict=False)})
             fatal=True
@@ -1166,9 +1197,14 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
     candidates=[]
     for candidate in plan['candidates']:
         changes=[{'path':p['path'],'value':deepcopy(p['after'].get('value'))}
-                 for p in candidate['patch'] if p['after'].get('status') in _ACTIVE]
+                 for p in candidate['patch'] if isinstance(p['after'],dict) and p['after'].get('status') in _ACTIVE]
+        lifecycle_changes = [deepcopy(p) for p in candidate['patch']
+                             if p['after'] is None or p['path'] == 'production.delivery']
         candidates.append({'id':candidate['id'],'ready':candidate['ready'], 'can_apply':candidate['can_apply'],
                            'recognized':changes, 'next':deepcopy(candidate['next']),
+                           **({'default_reconciled':lifecycle_changes} if lifecycle_changes else {}),
+                           **({'default_lifecycle':deepcopy(candidate['default_lifecycle'])}
+                              if 'default_lifecycle' in candidate else {}),
                            **({'goal_change':deepcopy(candidate['goal_change']), 'change_status':candidate['change_status']} if 'goal_change' in candidate else {})})
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,

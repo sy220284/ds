@@ -89,10 +89,58 @@ def evaluate(item,requirement):
     return result
 
 
+def impossible_figures(requirements, records):
+    """Find impossible supplied full-figure geometry, never infer from images."""
+    anchors = {}
+    for requirement in requirements:
+        if requirement["kind"] != "anchor_measurement":
+            continue
+        item = records.get(requirement["id"], {})
+        if item.get("state") == "unknown" or "measured" not in item:
+            continue
+        expected = requirement["expected"]
+        anchors.setdefault(expected["anchor"], {})[expected["metric"]] = item["measured"]
+    invalid = {}
+    for anchor, metrics in anchors.items():
+        height, center = metrics.get("height_fraction"), metrics.get("center_y")
+        if height is not None and height == 0:
+            invalid[anchor] = "全身高度为零，无法确认可见人物或计算比例修正。"
+        elif height is not None and center is not None and (
+                center - height/2 < -1e-12 or center + height/2 > 1 + 1e-12):
+            invalid[anchor] = "高度和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
+    return invalid
+
+
 def figure_correction(results):
     """Targeted instructions for editing the observed frame, never a replacement spec."""
     groups = {}
     protected = {}
+    geometry = {}
+    corrected = set()
+    for row in results:
+        if row["kind"] != "anchor_measurement":
+            continue
+        expected = row["expected"]
+        measurement = row.get("measurement", {})
+        anchor, metric = expected["anchor"], expected["metric"]
+        if metric not in ("height_fraction", "center_y"):
+            continue
+        # Passing measurements are protected at their observed value, not
+        # forcibly snapped to the ideal target when correcting another axis.
+        if row.get("state") == "pass" and measurement.get("within_tolerance"):
+            geometry.setdefault(anchor,{})[metric] = measurement["measured"]
+        elif "correction" in measurement:
+            geometry.setdefault(anchor,{})[metric] = expected["target"]
+            corrected.add(anchor)
+    for anchor in sorted(corrected):
+        height = geometry[anchor].get("height_fraction")
+        center = geometry[anchor].get("center_y")
+        # A legal target box can still be incompatible with one passing
+        # measurement within tolerance. Do not generate a clipping correction
+        # while also claiming the passing geometry will be preserved.
+        if height is not None and center is not None and (
+                center-height/2 < -1e-12 or center+height/2 > 1+1e-12):
+            return {"measurement_review": {anchor: "目标与须保持的实测中心或高度不能同时完整入画，请复核中心和高度后再调整。"}}
     for row in results:
         measurement = row.get("measurement", {})
         if row.get("state") == "pass" and measurement.get("within_tolerance"):
@@ -104,9 +152,10 @@ def figure_correction(results):
         anchor = row["expected"]["anchor"]
         instructions = groups.setdefault(anchor, [])
         instructions.append(measurement["correction"])
-        if row["expected"]["metric"] == "center_y":
-            _, top, _, height = row["expected"]["box"]
-            instructions.append(f"调整后头顶距画面上边缘{top:.2%}，脚底距上边缘{top+height:.2%}。")
+        if row["expected"]["metric"] == "center_y" and "height_fraction" in geometry.get(anchor, {}):
+            center, height = row["expected"]["target"], geometry[anchor]["height_fraction"]
+            top, bottom = center-height/2, center+height/2
+            instructions.append(f"调整后头顶距画面上边缘{top:.2%}，脚底距上边缘{bottom:.2%}。")
     if not groups:
         return {}
     parts = ["以本次观测的原图为底稿，保持画幅、构图环境、画风、人物外貌和动作。"]
@@ -123,7 +172,8 @@ def compare_figures(previous, current):
     """Compare two validated reviews of the same plan. Never promote missing data."""
     def errors(review):
         return {row["id"]: row["measurement"] for row in review["results"]
-                if row["state"] in ("pass", "fail") and "absolute_error" in row.get("measurement", {})}
+                if row["state"] in ("pass", "fail") and "absolute_error" in row.get("measurement", {})
+                and "invalid_observation" not in row["measurement"]}
 
     before, after = errors(previous), errors(current)
     common = sorted(before.keys() & after.keys())
@@ -132,5 +182,8 @@ def compare_figures(previous, current):
     regressed = [key for key, delta in change.items() if delta > 0 and not after[key]["within_tolerance"]]
     expected = {row["id"] for row in current["results"] if row["kind"] == "anchor_measurement"}
     missing = sorted(expected - set(common))
+    reviews = {name: review["measurement_review"] for name, review in (("previous",previous),("current",current))
+               if review.get("measurement_review")}
     return {"change_in_error_percentage_points": change, "regressed": regressed,
-            "missing": missing, "pause_correction": bool(regressed or missing)}
+            "missing": missing, "pause_correction": bool(regressed or missing or reviews),
+            **({"measurement_review": reviews} if reviews else {})}

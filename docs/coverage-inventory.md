@@ -65,6 +65,8 @@ python -m ds compile /tmp/ds-occlusion-scene.json
 
 ### 逐件服装 clothing / wardrobe
 
+已有场景未指定衣装时，可显式运行 ds wardrobe recommend SCENE --subject ID --json 查看按情境拆分的可选逐件方案（不自动应用，不构成人物默认服装）。见 [自适应衣装推荐](wardrobe-recommendations.md)。
+
 概括服装可继续用 `clothing` 字段；需要逐件选择、替换和确认时使用：
 
 ```bash

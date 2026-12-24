@@ -15,7 +15,7 @@ from .adaptive_context import context_summary, preview_changes
 from .adaptive_recommendations import recommend_scheme
 from .core.domain_errors import OperationError
 from .frame_visibility import subject_part_visible
-from .frame_coordination import controls_for, priority_anchor
+from .frame_coordination import controls_for, priority_anchor, require_coordination, coordination_status
 from .global_layout_controls import _structure
 from .composition_plan import _key_direction
 from .method_application import compose_methods
@@ -23,7 +23,6 @@ from .methods import MethodError, method_schema, render_method, _validate_value
 from .core.scene_contract import _ACTIVE
 from .scene_context import nonphotographic_medium
 from .compiler import compile_scene, validate_scene
-from .production import coordination_report
 
 __all__ = ["list_routes", "get_route", "recommend_route"]
 
@@ -658,11 +657,12 @@ def recommend_bound_route(scene, identity, route, request=None, *, context_guard
     # Ready means the complete proposed specification is deliverable, not
     # merely that the individual rules happened to render on a draft.
     delivery=compile_scene(after,delivery=True)
-    coordination=coordination_report(after)
-    if not delivery["ok"] or not coordination["ok"]:
-        issues=[i for i in delivery["issues"] if i["severity"]=="error"]
-        issues.extend(i for i in coordination["issues"] if i["severity"]=="error" and i not in issues)
-        return finish("conditional",issues,validation={"strict_delivery":delivery["ok"],"coordination":coordination["ok"]})
+    admitted=require_coordination(delivery)
+    ready=admitted["ok"] and delivery["coordination_status"]=="ready"
+    if not ready:
+        issues=[i for i in admitted["issues"] if i["severity"]=="error"
+                or coordination_status([i])=="needs_review"]
+        return finish("conditional",issues,validation={"strict_delivery":delivery["ok"],"coordination":False})
     by_method={row["method_id"]:row["report"]["recommended"]["sources"] for row in scheme["steps"]}
     for item in witness["selections"]:
         mid=item["id"]

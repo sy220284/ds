@@ -779,6 +779,13 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
                                   "status": "variable" if _obj(fields.get(path)).get("status") == "variable" else "specified"}
     from .person_defaults import discard_default_hair
     discard_default_hair(result["fields"], result)
+    from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
+    from .workflow import WorkflowError
+    try:
+        require_atlas_reframe(scene, result)
+    except WorkflowError as exc:
+        raise AssetError(exc.code, str(exc), exc.path or "aspect_ratio", **(exc.details or {})) from exc
+    reconcile_default_lifecycle(scene, result, explicit_paths=all_writes)
     for entry, env, at in gates:
         _requires(entry, env, result, subjects, at, final_visibility=True)
     _checked_scene(result, "asset_invalid_output")

@@ -9,18 +9,26 @@ MAX_CANDIDATES=24
 MAX_RESULTS=12
 
 
-def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=6, selections=None):
+def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=6, selections=None, atlas=False):
     """Inspect a bounded set of lexical catalog candidates against real scene facts."""
     if type(limit) is not int or not 1<=limit<=MAX_RESULTS:
         raise MethodError('INVALID_RECOMMEND_LIMIT',f'候选显示上限须在 1–{MAX_RESULTS} 内。')
-    if query is None and dimension is None:
+    if query is None and dimension is None and not atlas:
         raise MethodError('RECOMMEND_QUERY_REQUIRED','输入 --query 或 --dimension。')
     from .validation.scene_validation import validate_scene
     checked=validate_scene(scene,strict=False)
     base={'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected',
           'applied':False,'query':query,'dimension':dimension,'subject':subject}
     if not checked['ok']:
-        return {**base,'status':'disabled','results':[],'disabled':[],'reasons':[i for i in checked['issues'] if i['severity']=='error']}
+        return {**base,'status':'disabled','results':[],'disabled':[],'reasons':[i for i in checked['issues'] if i['severity']=='error'],
+                **({'atlas':{'classification':None,'actual_image':'not_inspected','status':'disabled'}} if atlas else {})}
+    if atlas:
+        from .atlas_recommendation import classify_for_recommend, preferred_dimension, role_preference, role_preference_report, admit_report, method_selection
+        policy=classify_for_recommend(scene)
+        if query is None and dimension is None:
+            dimension=preferred_dimension(policy)
+        base['atlas']={'classification':policy,'search_dimension':dimension,'actual_image':'not_inspected',
+                       'scope':'authored_specification_only'}
     from .adaptive_context import context_summary, preview_changes
     from .core.domain_errors import OperationError
     base['context']=context_summary(scene)
@@ -29,8 +37,10 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         prefix,scene,resolved_prefix=_scheme_preview(origin,selections,allow_extension=True)
         base['selected_scheme']=prefix
         if scene is None:
+            if atlas:base['atlas']['status']=prefix['status']
             return {**base,'status':prefix['status'],'results':[],'disabled':[],'reasons':prefix['reasons']}
         if len(resolved_prefix)>=MAX_SCHEME_METHODS:
+            if atlas:base['atlas']['status']='conditional'
             return {**base,'status':'conditional' if prefix['status']=='conditional' else 'no_available_match',
                     'results':[],'disabled':[],'preferred':None,'alternatives':[],
                     'reasons':[{'code':'SCHEME_LIMIT','path':'selections',
@@ -55,6 +65,10 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                                 'dimension':axis_for_path(m['target']),'requirements':method_requirements(m),
                                 'matched_by':'primary' if primary else 'linked','matched_write_paths':linked})
         options=discover_methods(options,'')
+        if atlas:
+            # Only reorder the actual registered inventory. No new candidates
+            # or relaxed constraints; keep search bounded by the same limits.
+            options.sort(key=lambda row:role_preference(row['id'],policy))
         choices=options[:MAX_CANDIDATES];total=len(options);suggestions=[]
     available=[]; disabled=[]; nodes=attempts=0; binding_required=0
     for row in choices:
@@ -88,19 +102,33 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
             except (MethodError,OperationError) as exc:
                 result['reasons']=_scheme_error(exc)
                 result['status']='disabled' if any(r['code']=='method_compose_overlap' for r in result['reasons']) else 'conditional'
+        if atlas:
+            selection=(result.get('whole_scheme') or {}).get('selection') if prefix is not None else method_selection(row['id'],report)
+            admit_report(origin,result,policy,selection)
         (disabled if result['status']=='disabled' else available).append(result)
-    available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
+    if atlas:
+        def atlas_rank(row):
+            canonical_rank=_rank_candidate(row,records[row['id']])
+            role_rank=role_preference(row['id'],policy)
+            row['atlas']['role_preference']=role_preference_report(row['id'],policy)
+            return (*canonical_rank[:2],role_rank,*canonical_rank[2:])
+        available.sort(key=atlas_rank)
+    else:
+        available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
     ready=[r for r in available if r['status']=='ready']
-    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme') if k in row}
+    if atlas:
+        base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices) else 'disabled',
+                             ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
+    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas') if k in row}
     from .adaptive_bindings import catalog_coverage
     unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready
     return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
-            'status':'conditional' if unresolved_prefix else 'matches' if available else 'no_available_match',
+            'status':'conditional' if unresolved_prefix or (atlas and available and not ready) else 'matches' if available else 'no_available_match',
             **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':available[:limit],
             'disabled':disabled,'available_total':len(available),'total_matches':total,
             'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
             'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
-                       'order':['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id'],
+                       'order':(base['atlas']['ranking_order'] if atlas else ['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id']),
                        'note':'首选是当前已验证候选中的规格偏好，不是实图审美最优。'},
             'unexamined':max(0,total-len(choices)), 'suggestions':suggestions,
             'search':{'evaluated':len(choices),'max_candidates':MAX_CANDIDATES,'nodes':nodes,'complete_attempts':attempts,
@@ -197,6 +225,12 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
         return {**base,'status':'disabled','reasons':[i for i in checked['issues'] if i['severity']=='error']},None,None
     base['context']=context_summary(scene)
     original=deepcopy(scene); current=original; resolved=[]
+    from .default_lifecycle import has_atlas_shot_geometry
+    # A single explicit selection is already final, not a speculative
+    # prefix. Check it through public apply; extending a partial scheme
+    # must still use the established prefix checks without this guard.
+    atlas_single_final = (not allow_extension and len(selection['selections']) == 1
+                          and has_atlas_shot_geometry(original))
     attempts=nodes=0
     def finish(status,reasons,rec=None):
         return {**base,'status':status,'reasons':reasons,'recommended':rec,
@@ -207,7 +241,8 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
         if domain_policies is not None and item['id'] in domain_policies:
             options['domain_policy']=domain_policies[item['id']]
-        report=_recommend_parameters(item['id'],item.get('params',{}),scene=current,goal_context_origin=original,**options)
+        report=_recommend_parameters(item['id'],item.get('params',{}),scene=current,
+                                     goal_context_origin=None if atlas_single_final else original,**options)
         base['steps'].append({'index':index,'method_id':item['id'],'report':report})
         nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
         if not report['recommended'] or (report['status']!='ready' and not _deferred_goal_only(report)):
@@ -218,6 +253,8 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
                 if independent['status']!='disabled':status='conditional'
             return finish(status,report['reasons']),None,None
         resolved.append({**item,'params':report['recommended']['parameters']})
+        if atlas_single_final:
+            continue
         try:current=_compose_prefix(original,{'selections':resolved})
         except (MethodError,OperationError) as exc:
             reasons=_scheme_error(exc)

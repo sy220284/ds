@@ -245,6 +245,30 @@ def validate_frame_visibility(scene):
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
         elif part and spec.get('mode')=='partial' and part in _PARTS and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
+    # Historical unextended layout anchors are normally projected away with
+    # their hidden actor. An explicit stable visible anchor request is
+    # different: dropping it would silently discard an authored requirement.
+    layout = _obj(_value(fields, 'layout'))
+    if 'controls' not in layout:
+        hidden = {actor for actor, spec in scopes.items() if spec.get('mode') == 'offscreen'}
+        hidden_anchors = _hidden_anchor_ids(layout, hidden)
+        visible_anchors = {token.removeprefix('anchor:') for token in _lists(framing, 'visible')
+                           if isinstance(token, str) and token.startswith('anchor:')}
+        explicit_hidden = {owner[0] for token in _lists(framing, 'excluded')
+                           if (owner := _token(token)) and owner[1] is None}
+        conflicts = sorted(visible_anchors & _hidden_anchor_ids(layout, explicit_hidden))
+        if conflicts:
+            # Legacy author include/exclude contradictions historically
+            # surface through layout preflight with this exact diagnostic.
+            # Keep that contract while blocking earlier at strict validation.
+            labels = {a['id']: a['label'] for a in layout['anchors']
+                      if isinstance(a, dict) and a.get('id') in conflicts and isinstance(a.get('label'), str)}
+            names = '、'.join(labels.get(name, name) for name in conflicts)
+            issues.append({'severity':'error','code':'LAYOUT_CONTROL_VISIBILITY_CONFLICT',
+                           'path':'fields.framing.value.excluded',
+                           'message':f'「{names}」同时被要求入画保留和出画。','anchor_ids':conflicts})
+        if visible_anchors & (hidden_anchors-set(conflicts)):
+            error('fields.framing.value.visible', '整人出画与其明确指定的布局锚点必入画冲突。')
     # New/nested spellings must not bypass the established typed layout contract.
     # Ordinary top-level excluded already went through that validator unchanged.
     canonical = deepcopy(scene)

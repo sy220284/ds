@@ -402,6 +402,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
     plan = frame_review_plan(scene, measurements=measurements)
     records, frame_id = _observation(observations, plan)
+    from .frame_measurements import impossible_figures
+    invalid_figures = impossible_figures(plan["requirements"], records) if measurements == "figures" else {}
     counts = {state: 0 for state in (*_STATES, "missing")}
     results = []
     issues = []
@@ -413,6 +415,13 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         numerical = evaluate(record, requirement)
         if numerical is not None:
             state = numerical["state"]
+            invalid_reason = invalid_figures.get(requirement["expected"]["anchor"])
+            if invalid_reason and state != "unknown":
+                state = numerical["state"] = "fail"
+                numerical["invalid_observation"] = invalid_reason
+            if invalid_figures:
+                for key in ("correction", "target_to_observed_ratio", "delta_percentage_points"):
+                    numerical.pop(key, None)
         if state == "pass" and requirement.get("evidence_required") and not record.get("note"):
             state = "unknown"
         counts[state] += 1
@@ -430,7 +439,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
                          "FRAME_REVIEW_UNKNOWN" if record else "FRAME_REVIEW_MISSING"),
                 "path": requirement["source"], "requirement_id": identity,
                 "message": (
-                    f"{requirement['label']}：目标 {numerical['target']:.2%}，手工观测 {numerical['measured']:.2%}，"
+                    numerical["invalid_observation"] if numerical is not None and "invalid_observation" in numerical
+                    else f"{requirement['label']}：目标 {numerical['target']:.2%}，手工观测 {numerical['measured']:.2%}，"
                     f"允许偏差 ±{numerical['tolerance']*100:g} 个百分点，实际偏差 {numerical['absolute_error']*100:g} 个百分点。"
                     if numerical is not None and numerical.get("within_tolerance") is False and state == "fail"
                     else f"{requirement['label']}：{'未通过' if state == 'fail' else '待确认'}。"
@@ -445,7 +455,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
     from .frame_measurements import figure_correction
-    feedback = figure_correction(results) if measurements == "figures" else {}
+    feedback = ({"measurement_review": invalid_figures} if invalid_figures else
+                figure_correction(results) if measurements == "figures" else {})
     return {**plan, **feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},

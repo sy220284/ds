@@ -1,0 +1,530 @@
+"""Versioned, scoped composition preferences. No renderer or image inspection.
+
+Match finite cues only in unquoted, non-question goal pieces and active typed
+fields. Cues never create a new actor, object, fact or optical measurement.
+Uncertain or negative cues can withhold a soft default, not prove a fact.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+
+from .core.scene_contract import _ACTIVE, _SUBJECT_RE, _ALIAS_RE
+from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_claims
+from .literal_text import _unquoted_characters
+from .appearance_controls import appearance_lock_owner
+
+VERSION = "atlas-quality-v1"
+SOURCE = "default:" + VERSION
+_EYE_CLOSED = r"闭眼|闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼(?!镜|罩)|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着"
+_CUES = {
+    "nonphoto": r"水彩|水墨|油画|版画|版印|插画|动漫|漫画|卡通|黏土|微缩模型|像素画|3D渲染|三维渲染",
+    "special": r"证件照|商务肖像|定妆照|婚纱|广告海报|剪影|静物|产品图",
+    "back": r"背影|背对(?:镜头|相机|观众)|人物不露脸|脸不可见|面部不可见|遮住脸",
+    "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
+    "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
+    "face_crop": r"面部特写|脸部特写|头像特写|大头照",
+    "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物很小|环境大远景|大远景",
+    "environment": r"环境人像|环境全身|环境肖像",
+    "full": r"从头到脚|全身(?:人像|肖像)?|全景",
+    "action": r"走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步",
+    "hands": r"手持|持伞|撑伞|拿着|拿起|握住|捧着|怀抱|抱着|托着|托住|举着|递出|接过|提着|提起|手提包|提裙|双手|左手|右手|手中",
+    "expression": r"微笑|浅笑|大笑|笑开|哭泣|泪|严肃|悲伤|愤怒|生气|专注|惊喜|恐惧|平静|神情|神态|表情|抿嘴|抿唇|紧抿|闭嘴|唇[部]?紧闭|双唇闭合|双唇紧闭|嘴巴闭合|咬唇|嘟嘴|皱眉|嘴唇|双唇|屏息|憋气|喘息|呼吸",
+    "eyes": _EYE_CLOSED + r"|蒙眼|眼罩|墨镜",
+    "mask": r"(?:戴|戴着|佩戴|戴上)(?:[^，,。；;]{0,6})?口罩|口罩遮|口罩盖|面罩|氧气罩|口鼻被遮|遮住口鼻|遮住下半张脸",
+    "gaze": r"视线|目光|眼神|看向|看着|直视|对视|注视|看镜头|看相机|闭眼|眯眼",
+    "ornament": r"配饰|首饰|饰品|眼镜|墨镜|耳环|耳坠|耳钉|项链|吊坠|手表|腕表|手链|手镯|银镯|戒指|胸针|发饰|发卡|发夹|围巾|丝巾|帽子|领带|腰带|佩戴|戴着|口罩",
+    "hair": r"发型|头发|刘海|短发|长发|扎发|马尾|辫子|盘发|光头|秃头|发髻|发丝",
+    "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑",
+    "text": r"文字|标题|标牌|路牌|招牌|广告|海报|书页|封面|菜单|字幕|字样|标识|印字|标注|印有|印着|写有|写着|logo|水印|书籍",
+    "monochrome": r"黑白|灰阶|单色|单一色|monochrome|grayscale|black_and_white|greyscale",
+    "light": r"逆光|侧光|柔光|顶光|自然光|窗光|灯光|光线|光影|夕阳|日落|黄昏|夜景|阳光|高调|低调|背光|补光|纯白背景|黑色背景|霓虹|影棚|棚拍",
+    "palette": r"低饱和|高饱和|冷色调|暖色调|配色|色温|冷暖|同色系|邻近色",
+    "rain": r"(?:正在|仍在)?下(?:着)?雨|雨天|大雨|暴雨|持续降雨",
+    "clear_sun": r"(?:晴空|晴天|晴朗无云|无云晴日).{0,5}(?:烈日|硬日光|硬阳光|直射日光)|晴朗无云",
+    "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|\d+\s*[:：/]\s*\d+",
+    "size": r"分辨率|像素|\d+\s*[x×]\s*\d+|多格|拼图|多图|\b[248]k\b",
+}
+_NEG = re.compile(r"(?:不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
+_QUESTION = re.compile(r"[？?]|是否|要不要|能否|可否|或者|还是|吗(?:$|[，,。；;？！?])|[0-9]\s*%[，, ]*或\s*[0-9]")
+_SOFT_ACTOR = ("expression", "physiology", "gaze", "pose", "hand_gesture", "ornament", "hair_style", "skin_finish")
+
+
+_DEFAULT_VALUES = {
+    "aspect_ratio":"4:5",
+    "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
+    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
+    "gaze":{"target":"offscreen:left","description":"视线自然落在画外明确方向，不直视镜头。"},
+    "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
+    "hand_gesture":"入画的手自然放松、空着，不持额外道具；不为手势改变裁切。",
+    "ornament":"不佩戴额外装饰性配饰。",
+    "hair_style":"保留披肩散发，发尾自然略有动势，少量发丝贴近面颊；不指定风源。",
+    "skin_finish":"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。",
+    "texture":"保留真实材质和自然明暗过渡，避免过度锐化。",
+    "style":"自然电影感写实摄影，保留生活抓拍的自然纹理，后期克制",
+    "aesthetics":"真实动作与生活痕迹优先，装饰和特效不抢主体",
+    "light":"沿用场景中可解释的自然光和环境反射，亮暗自然过渡",
+    "palette":"物体本色为主，主色低到中饱和，少量局部色作强调",
+}
+
+
+_LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
+
+
+def implicit_direction_defaults(scene, *, candidate_family=None):
+    """Return only natural-snapshot rows traceably seeded, not author values.
+
+    Called only by create's implicit route, never by explicit --direction.
+    """
+    out={path:{"status":"specified","value":deepcopy(_DEFAULT_VALUES[path]),"source":SOURCE}
+         for path,row in _map(scene.get("fields")).items() if path in ("style","aesthetics","light","palette")
+         and _map(row).get("source")=="direction:natural-snapshot"}
+    if candidate_family in ("waist","face") and "light" in out:
+        out["light"]["value"]=_LOCAL_FACE_LIGHT
+    return out
+
+
+def owned_default_value(path,value) -> bool:
+    """Additional proof for lifecycle: compare to an actual emitted value."""
+    key=path.rsplit(".",1)[-1] if isinstance(path,str) and path.startswith(("subjects.","character.")) else path
+    if key=="light" and value==_LOCAL_FACE_LIGHT:return True
+    if key=="gaze":
+        return value==_DEFAULT_VALUES[key] or value=={**_DEFAULT_VALUES[key],"target":"offscreen:right"}
+    return key in _DEFAULT_VALUES and value==_DEFAULT_VALUES[key]
+
+
+def _map(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _active(record):
+    return _map(record).get("status") in _ACTIVE
+
+
+def _value(fields, path):
+    row = _map(fields.get(path))
+    return row.get("value") if _active(row) else None
+
+
+def _is_new_source(row):
+    return _map(row).get("source") == SOURCE
+
+
+def _strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _strings(item)
+
+
+def _prefixes(fields):
+    return sorted({path.rsplit(".", 1)[0]+"." for path in fields if isinstance(path, str) and
+                   (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path))})
+
+
+def _unquoted(text):
+    visible = {index for index, _ in _unquoted_characters(text)}
+    return "".join(ch if index in visible else " " for index, ch in enumerate(text))
+
+
+def _cue_rows(text, path):
+    """Record bounded words as scoped evidence, not synthesized fields."""
+    cleaned = _unquoted(text)
+    for key, pattern in _CUES.items():
+        for match in re.finditer(pattern, cleaned, re.I):
+            before = cleaned[max(0, match.start()-12):match.start()]
+            state = "uncertain" if _QUESTION.search(text) else "negated" if _NEG.search(before) else "affirmed"
+            # A garment named 半身裙 is not an author instruction about a shot.
+            if key == "full" and cleaned[match.end():].startswith("裙"):
+                continue
+            yield {"fact":key,"path":path,"state":state,"token":match.group()}
+
+
+# Hard author-goal admission is narrower than proposal vetoes: only whole,
+# unquoted affirmative clauses owned by the single declared subject qualify.
+_OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
+_GAZE_TARGET = r"(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|注视|对视|看)(?P<outside>画外)?(?P<target>镜头|相机|左侧|左方|左边|右侧|右方|右边|前方|远方|远处|窗外|上方|下方)"
+_HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
+_NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
+_EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
+
+
+def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:
+    """Finite hard-control evidence from intact goal clauses, never guesses."""
+    fields=_map(scene.get("fields"));prefixes=_prefixes(fields);goal=scene.get("goal")
+    if len(prefixes)!=1 or not isinstance(goal,str) or _QUESTION.search(goal):return []
+    pattern={"eyes":r"(?:"+_EYE_CLOSED+r")", "gaze":_GAZE_TARGET,"hands":_HELD}.get(kind)
+    if pattern is None:return []
+    results=[]
+    for start,text in goal_pieces(scene):
+        match=re.fullmatch(_OWNER_PREFIX+pattern,text)
+        if not match:continue
+        row={"start":start,"end":start+len(text),"text":text}
+        if kind=="gaze":
+            target=match["target"]
+            if target in ("镜头","相机"):
+                target="camera:lens"
+            elif match["outside"]:
+                target={"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
+                        "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
+                        "上方":"offscreen:up","下方":"offscreen:down"}.get(target,target)
+            row["target"]=target
+        if kind=="hands":
+            if _NON_LITERAL_OBJECT.search(match["object"]):continue
+            row["hand"]={"左手":"left_hand","右手":"right_hand","双手":"hands","两手":"hands"}[match["hand"]]
+        results.append(row)
+    return results
+
+
+def explicit_all_hands_empty(value):
+    """Only explicit both/visible-hands emptiness, not one free hand."""
+    return isinstance(value,str) and bool(_EMPTY_ALL.match(_unquoted(value).strip()))
+
+
+def classify_scene(scene: dict) -> dict:
+    """Classify only recoverably scoped author/typed facts; never inspect pixels."""
+    fields = _map(scene.get("fields"))
+    production = _map(scene.get("production"))
+    prefixes = _prefixes(fields)
+    prefix = prefixes[0] if len(prefixes) == 1 else None
+    owner = (prefix.split(".")[1] if prefix.startswith("subjects.") else "main") if prefix else None
+    evidence = []
+    # A quoted goal clause is not author shot evidence. Still retain a writing
+    # verb outside quotes as a conservative no-text veto.
+    for _, piece in goal_pieces(scene):
+        rows=list(_cue_rows(piece,"goal"))
+        if isinstance(scene.get("goal"),str) and _QUESTION.search(scene["goal"]):
+            for row in rows:row["state"]="uncertain"
+        evidence.extend(rows)
+    goal = scene.get("goal", "")
+    if isinstance(goal,str):
+        for row in _cue_rows(goal,"goal"):
+            if row["fact"] == "text" and row not in evidence:
+                evidence.append(row)
+    for path,row in fields.items():
+        if not _active(row) or _is_new_source(row) or str(row.get("source","")).startswith("shot:"):
+            continue
+        if row.get("source") == "default:person":
+            continue
+        # Only known semantic owner fields participate, never arbitrary nested
+        # object identifiers or represented pictures as action/role evidence.
+        if path not in ("scene","framing","style","aesthetics","post","light","palette","weather","time_of_day","negative","composition","aspect_ratio") and not (prefix and path.startswith(prefix)):
+            continue
+        if path == "negative":
+            # Exclusion fields are constraints, not positive facts.
+            continue
+        for value in _strings(row.get("value")):
+            for found in _cue_rows(value,path):
+                if found["fact"] in ("full","face_crop","detail","offscreen","environment_first","environment") and path not in ("framing","scene","composition"):
+                    continue
+                if str(row.get("source","")).startswith("intent:literal") and isinstance(goal,str) and _QUESTION.search(goal):
+                    found["state"]="uncertain"
+                evidence.append(found)
+    # Exact typed evidence, not aliases inferred from field names alone.
+    def typed(fact,path,token):
+        uncertain=isinstance(goal,str) and _QUESTION.search(goal) and str(_map(fields.get(path)).get("source","")).startswith("intent:literal")
+        evidence.append({"fact":fact,"path":path,"state":"uncertain" if uncertain else "affirmed","token":token})
+    def yes(key): return any(r["fact"]==key and r["state"]=="affirmed" for r in evidence)
+    if prefix:
+        eyelids = _value(fields,prefix+"eyelids")
+        if _map(eyelids).get("state") in ("closed","shut"):
+            typed("eyes",prefix+"eyelids","closed")
+        for axis in ("pose","action","hand_gesture","interaction","body_balance","body_orientation","head_pose","footwork"):
+            if _value(fields,prefix+axis) is not None and not _is_new_source(fields[prefix+axis]):
+                typed("action",prefix+axis,axis)
+        if _value(fields,prefix+"hand_gesture") is not None and not _is_new_source(fields[prefix+"hand_gesture"]):
+            typed("hands",prefix+"hand_gesture","authored_hand_gesture")
+        gaze=_value(fields,prefix+"gaze")
+        if gaze is not None and not _is_new_source(fields[prefix+"gaze"]):typed("gaze",prefix+"gaze","authored_gaze")
+    if production.get("blocking"):
+        typed("action","production.blocking","authored_blocking")
+        typed("hands","production.blocking","explicit_contact_context")
+    look=_map(production.get("look"))
+    if _map(look.get("subjects")):
+        typed("ornament","production.look.subjects","authored_look")
+    if look.get("palette"):
+        typed("palette","production.look.palette","authored_palette")
+    for path in ("style","aesthetics","post"):
+        value=_map(_value(fields,path))
+        if value.get("scope")=="whole_frame" and value.get("render_medium") not in (None,"photography"):
+            typed("nonphoto",path,str(value["render_medium"]))
+        if value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale"):
+            typed("monochrome",path,str(value["color_mode"]))
+    frame=_value(fields,"framing")
+    for path,row in _map(_map(frame).get("subject_visibility")).items():
+        mode=_map(row).get("mode")
+        if mode=="offscreen":typed("offscreen","framing",path)
+        elif mode=="partial":typed("detail","framing",path)
+    for container in (frame,_map(frame).get("controls")):
+        excluded=_map(container).get("excluded",[])
+        if isinstance(excluded,list) and any(isinstance(token,str) and token.startswith(("subject:","subjects.","character.")) for token in excluded):
+            typed("detail","framing","explicit_exclusion")
+    claims=goal_claims(scene)
+    exact_scale=None
+    heights=figure_height_claims(scene)
+    scale_uncertain=any(row.height is None for row in heights)
+    if not scale_uncertain:
+        for height in heights:
+            if height.height is not None and .01<=height.height<=.98:
+                exact_scale=height.height;typed("exact_scale","goal",height.text);break
+    # Deliberate role ordering. Author shot clauses take precedence over
+    # general mood words. Uncertain cues can only withhold proposals.
+    if scene.get("profile") in ("scene","product"):
+        role="product_scene"
+    elif len(prefixes)!=1:
+        role="interaction" if len(prefixes)>1 else "unresolved"
+    elif yes("nonphoto"):
+        role="nonphoto"
+    elif yes("offscreen") or yes("environment_first") or frame=="远景" or exact_scale is not None and exact_scale<=.25:
+        role="environment_establishing"
+    elif yes("detail"):
+        role="detail_insert"
+    elif yes("back"):
+        role="back_view"
+    elif yes("face_crop"):
+        role="emotion_close"
+    elif yes("environment"):
+        role="environment_full_figure"
+    elif yes("full") or exact_scale is not None:
+        role="full_figure"
+    elif yes("action") or yes("hands"):
+        role="action"
+    elif yes("special") or yes("monochrome"):
+        role="special_portrait"
+    else:
+        role="ordinary_portrait"
+    facts={key:yes(key) for key in _CUES}
+    blocked=[]
+    if scale_uncertain:
+        blocked.append({"reason":"scale_choice_required","paths":["goal"],"status":"conditional"})
+    if yes("rain") and yes("clear_sun"):
+        blocked.append({"reason":"authored_weather_light_conflict","paths":["weather","light"]})
+    if not _active(fields.get("scene")):
+        blocked.append({"reason":"scene_missing","paths":["scene"]})
+    heights={"environment_establishing":[.04,.25],"environment_full_figure":[.55,.75],"full_figure":[.80,.88],"ordinary_portrait":[.78,.86]}
+    return {"version":VERSION,"role":role,"owner":owner,"prefix":prefix,"facts":facts,"evidence":evidence,
+            "blocked":blocked,"exact_scale":exact_scale,"recommended_height":heights.get(role),
+            "claims":[{"path":r.path,"value":r.value} for r in claims],"actual_image":"not_inspected"}
+
+
+def _withheld(policy, key):
+    return any(r["fact"]==key for r in policy["evidence"])
+
+
+def _candidate_family(scene):
+    fields=_map(scene.get("fields")); frame=_value(fields,"framing")
+    if isinstance(frame,str):
+        if "面部特写" in frame:return "face"
+        if "半身" in frame:return "waist"
+        if "远景" in frame:return "environment"
+        if "全身" in frame or "全景" in frame:return "portrait"
+    return None
+
+
+def _incompatible(scene, policy, family):
+    """Dependencies invalidate soft defaults only, not explicit author values."""
+    f=policy["facts"];prefix=policy["prefix"];fields=_map(scene.get("fields"));production=_map(scene.get("production"))
+    result={}
+    def paths(axes,why):
+        if prefix:
+            result.update({prefix+axis:why for axis in axes})
+    if policy["role"] not in ("ordinary_portrait","emotion_close") or family not in (None,"waist","face"):
+        paths(_SOFT_ACTOR,"role_or_crop_not_ordinary_visible_portrait")
+        result.update({p:"role_or_crop_not_ordinary_visible_portrait" for p in ("texture",)})
+    if not prefix:return result
+    authored=lambda axis: prefix+axis in fields and not _is_new_source(fields[prefix+axis])
+    if _withheld(policy,"eyes") or authored("eyelids"):
+        paths(("gaze","expression","physiology"),"author_eye_state")
+        result["light"]="author_eye_state"
+    if _withheld(policy,"mask"):
+        paths(("expression","physiology","skin_finish","hair_style","ornament"),"author_face_coverage")
+    if _withheld(policy,"expression") or any(authored(axis) for axis in ("expression","smile","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression","gaze_expression")):
+        paths(("expression","physiology"),"author_expression_or_physiology")
+    if _withheld(policy,"gaze") or authored("gaze") or authored("head_pose"):
+        paths(("gaze",),"author_gaze_or_orientation")
+    if _withheld(policy,"hands") or _withheld(policy,"action"):
+        paths(("hand_gesture","pose","expression","physiology","gaze"),"author_action_or_contact")
+    if _withheld(policy,"ornament") or authored("ornament"):
+        paths(("ornament",),"author_accessory_context")
+    hair=_map(fields.get(prefix+"hair"))
+    if _withheld(policy,"hair") or hair.get("source")!="default:person" or authored("hair_topology") or authored("hair_color"):
+        paths(("hair_style",),"author_hair_context")
+    if _withheld(policy,"skin") or any(authored(k) for k in ("skin_tone","skin_detail","skin_region")):
+        paths(("skin_finish",),"author_skin_context")
+    if family=="face":paths(("pose","hand_gesture","ornament"),"face_crop_no_body_default")
+    if f["monochrome"] or f["palette"]:result["palette"]="author_color_context"
+    if f["light"]:result["light"]="author_light_context"
+    if f["text"]:result["production.delivery.text"]="author_text_context"
+    ratio=_value(fields,"aspect_ratio")
+    if ratio is not None and not equivalent("aspect_ratio",ratio,"4:5"):result["production.delivery.size"]="author_aspect_changed"
+    if production.get("cast") or production.get("reference_edits") or scene.get("refs"):
+        paths(_SOFT_ACTOR,"author_reference_or_identity")
+    return result
+
+
+def inapplicable_defaults(scene:dict)->dict[str,str]:
+    """Narrow invalidation, not merely the complement of new suggestions.
+
+    A current role preference can be different without contradicting an older
+    pose or expression. Only confirmed scope change/coupled author facts cancel
+    corresponding soft proposals. Caller decides exact ownership and locks.
+    """
+    policy=classify_scene(scene); f=policy["facts"]; prefix=policy["prefix"]; fields=_map(scene.get("fields")); role=policy["role"]
+    result={}
+    def paths(axes,reason):
+        targets=[prefix] if prefix else _prefixes(fields)
+        for target in targets:
+            result.update({target+axis:reason for axis in axes})
+    def authored(axis):return prefix and _active(fields.get(prefix+axis)) and not _is_new_source(fields[prefix+axis])
+    if role in ("environment_establishing","detail_insert","back_view","nonphoto","product_scene","interaction"):
+        paths(_SOFT_ACTOR,"author_role_or_visibility_changed")
+        if role=="nonphoto":
+            result.update({path:"author_medium_changed" for path in ("style","texture","light","palette","aesthetics")})
+        else:
+            result.update({path:"author_role_or_visibility_changed" for path in ("light","palette","texture")})
+    if role=="emotion_close" or _candidate_family(scene)=="face":
+        paths(("pose","hand_gesture","ornament"),"author_face_crop")
+    if f["eyes"]:
+        paths(("gaze","expression","physiology"),"author_eye_state")
+    if f["mask"]:
+        paths(("expression","physiology","skin_finish","hair_style","ornament"),"author_face_coverage")
+    if f["expression"] or any(authored(a) for a in ("expression","smile","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression")):
+        paths(("expression","physiology"),"author_expression_or_physiology")
+    if affirmative_actor_goal(scene,"gaze") or authored("head_pose"):
+        paths(("gaze",),"author_gaze_or_orientation")
+    if f["hands"] or authored("hand_gesture"):
+        paths(("hand_gesture",),"author_hand_contact")
+    if authored("action") or any(authored(a) for a in ("body_balance","body_orientation","head_pose","footwork")):
+        paths(("pose",),"author_body_motion")
+    if f["ornament"] or authored("ornament"):
+        paths(("ornament",),"author_accessory_context")
+    if f["hair"] or authored("hair_topology") or authored("hair_color") or prefix and _map(fields.get(prefix+"hair")).get("source")!="default:person" and authored("hair"):
+        paths(("hair_style",),"author_hair_context")
+    if f["skin"] or any(authored(a) for a in ("skin_tone","skin_detail","skin_region")):
+        paths(("skin_finish",),"author_skin_context")
+    if f["monochrome"]:result["palette"]="author_monochrome"
+    if f["special"] and any(r["token"]=="剪影" and r["state"]=="affirmed" for r in policy["evidence"]):
+        result["light"]="author_silhouette"
+    if f["text"]:result["production.delivery.text"]="author_text_context"
+    ratio=_value(fields,"aspect_ratio")
+    if ratio is not None and not equivalent("aspect_ratio",ratio,"4:5"):
+        result["production.delivery.size"]="author_aspect_changed"
+    return result
+
+
+def unresolved_author_text(scene:dict) -> bool:
+    """Bounded planner residual check for explicit expanded-shot briefs.
+
+    Do not build, apply or infer a fresh plan; only ask the existing literal
+    parser which parts of the saved goal it cannot account for. Its proposed
+    fields are ignored. Create already has its own actual plan questions.
+    """
+    from .intent_planner import MAX_TEXT, MAX_CLAUSES, _clauses, _owners, _parse_text
+    goal=scene.get("goal")
+    if not isinstance(goal,str) or len(goal)>MAX_TEXT or len(_clauses(goal))>MAX_CLAUSES:
+        return True
+    parsed=_parse_text(goal,_owners(scene))
+    return bool(parsed["unresolved"] or parsed["conflicts"])
+
+
+def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, unresolved_text=False):
+    """Pure suggestions for one selected shot, never replace input fields."""
+    policy=classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
+    receipt={"version":VERSION,"source":SOURCE,"role":policy["role"],"status":"skipped","applied":[],"skipped":[],"unresolved_author_text":bool(unresolved_text),"actual_image":"not_inspected"}
+    if policy["blocked"] or policy["role"]!="ordinary_portrait" or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
+        receipt["skipped"].append({"path":"portrait","reason":"no_fresh_ordinary_scope_or_required_fact"})
+        return {},None,receipt
+    family=candidate_family or _candidate_family(scene)
+    unsuitable=_incompatible(scene,policy,family)
+    fixed=_map(_map(scene.get("coherence")).get("fixed")); additions={}
+    def fill(path,value):
+        if path in fields or path in fixed or appearance_lock_owner(scene,path):
+            reason="author_field_unknown_na_or_protected"
+        elif path in unsuitable:
+            reason=unsuitable[path]
+        else:
+            additions[path]={"status":"specified","value":value,"source":SOURCE};return
+        receipt["skipped"].append({"path":path,"reason":reason})
+    def actor(axis,value):fill(prefix+axis,value)
+    # All face- and body-local cues need the selected crop to expose that area.
+    if family in ("waist","face"):
+        for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
+            if unresolved_text:
+                receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
+            elif axis == "gaze" and (_withheld(policy,"gaze") or _withheld(policy,"eyes")):
+                receipt["skipped"].append({"path":prefix+"gaze","reason":"author_gaze_or_eye_context"})
+            elif family=="face" and axis in ("pose","hand_gesture","ornament"):
+                receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
+            else:
+                value=deepcopy(_DEFAULT_VALUES[axis])
+                if axis=="gaze" and isinstance(candidate_shot,str) and candidate_shot.endswith("-left"):
+                    value["target"]="offscreen:right"
+                actor(axis,value)
+        fill("texture",_DEFAULT_VALUES["texture"])
+    else:
+        for axis in _SOFT_ACTOR:receipt["skipped"].append({"path":prefix+axis,"reason":"candidate_crop_not_close_ordinary_portrait"})
+    delivery=None
+    if _value(fields,"aspect_ratio")=="4:5" and "delivery" not in production and not _withheld(policy,"size"):
+        delivery={"count":1,"independent":True,"width_px":1024,"height_px":1280,"source":SOURCE}
+        if not _withheld(policy,"text") and "negative" not in fields:
+            delivery["text"]={"mode":"none"}
+        else:receipt["skipped"].append({"path":"production.delivery.text","reason":"author_text_context"})
+    else:receipt["skipped"].append({"path":"production.delivery","reason":"author_geometry_or_delivery"})
+    receipt["applied"]=[*additions,*(["production.delivery"] if delivery else [])]
+    if receipt["applied"]:receipt["status"]="applied"
+    return additions,delivery,receipt
+
+
+def rank_candidates(pool, count, scene):
+    """Select legal candidates only. Weight evidence, then explore diversity."""
+    policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
+    direction=_value(fields,prefix+"gaze"); target=.5
+    if isinstance(direction,dict):direction=direction.get("target")
+    if isinstance(direction,str):
+        if re.fullmatch(r"(?:看向|看着|注视)?左(?:边|侧|方)|offscreen:left",direction):target=2/3
+        if re.fullmatch(r"(?:看向|看着|注视)?右(?:边|侧|方)|offscreen:right",direction):target=1/3
+    preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
+    def features(row):
+        x,_,w,h=row["box"]
+        return row["id"].split("/")[-1].split("-")[0],x+w/2,h,row["camera.angle"]
+    def explain(row):
+        family,x,h,_=features(row)
+        intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
+        hierarchy=25 if preferred and (family==preferred or family=="scale") else 10 if preferred else 0
+        position_score=10*(1-min(1,abs(x-target)*1.5))
+        interval=policy.get("recommended_height")
+        if family in ("portrait","environment","envfull","scale","wide","center","high") and interval and role!="ordinary_portrait":
+            distance=max(interval[0]-h, h-interval[1], 0)
+            if policy.get("exact_scale") is not None:distance=abs(h-policy["exact_scale"])
+            scale_score=10*(1-min(1,distance/.35))
+            geometry_reason="planned_box_position_and_role_height"
+        elif family in ("waist","face") and role in ("ordinary_portrait","emotion_close"):
+            scale_score=10 if family==preferred else 6
+            geometry_reason="planned_visible_crop_box_not_full_body_height"
+        else:
+            scale_score=5
+            geometry_reason="planned_box_no_role_height_evidence"
+        geometry=position_score+scale_score
+        known_light=int(_active(fields.get("light")))+int(_active(fields.get("palette")))
+        light=0  # shared author constraints are not candidate-level quality evidence
+        context=10 if policy["facts"]["action"] and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
+        axes={"intent":{"score":intent,"max":30,"reason":"role_fit" if intent==30 else "alternative_or_unspecified_role"},
+              "hierarchy":{"score":hierarchy,"max":25,"reason":"role_reading_fit" if hierarchy==25 else "alternative_or_unknown_reading"},
+              "geometry":{"score":round(geometry,4),"max":20,"reason":geometry_reason,"gaze_side_known":target!=.5},
+              "light_color":{"score":light,"max":15,"reason":"author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored"},
+              "context":{"score":context,"max":10,"reason":"role_context_fit" if context else "unknown_not_scored"}}
+        return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability"}
+    remaining=list(pool);chosen=[];out=[]
+    while remaining and len(out)<count:
+        used={features(r)[0] for r in chosen}
+        fresh=[r for r in remaining if features(r)[0] not in used] or remaining
+        def key(row):
+            family,x,h,angle=features(row)
+            novelty=min((abs(x-cx)+abs(h-ch)+.25*(angle!=ca) for _,cx,ch,ca in map(features,chosen)),default=0)
+            return explain(row)["score"]+novelty
+        best=max(fresh,key=key);remaining.remove(best);chosen.append(best);out.append((best,explain(best)))
+    return out

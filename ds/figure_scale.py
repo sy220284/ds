@@ -1,6 +1,8 @@
 """Shared full-figure targets for visible layout prose and manual review."""
 import re
 
+from .core.literal_text import _unquoted_characters
+
 # Never infer body size from a face, a prop or a partial crop.
 def full_figure(anchor):
     return bool(anchor.get("subject") and anchor.get("keep", True) and (
@@ -22,12 +24,123 @@ def figure_placement(box):
             f"头顶和脚底分别距上边{y*100:.4g}%、{(y+height)*100:.4g}%，不计随身道具")
 
 
+# Bare 或 is common in unrelated visual descriptions. Only a finite
+# alternative to this explicit body-height statement is undecided geometry.
+_NUMERIC_ALTERNATIVE = re.compile(
+    r"人物(?:从头到脚|全身)?(?:只|仅|约)?占画高\s*"
+    r"\d+(?:\.\d+)?\s*[%％]\s*(?:[，,、]\s*)?或(?:是)?\s*"
+    r"(?:人物(?:从头到脚|全身)?(?:只|仅|约)?占画高\s*)?\d+(?:\.\d+)?\s*[%％]"
+)
+
+
+def _affirmative_view(text):
+    """Mask quotes, parenthetical text and unmistakable questions/alternatives."""
+    chars = ["\uffff"] * len(text)
+    for index, char in _unquoted_characters(text):
+        chars[index] = char
+    view = "".join(chars)
+    for sentence in re.finditer(r"([^。；;！？!?\n]+)([。；;！？!?\n]?)", view):
+        body, terminal = sentence.groups()
+        if (terminal in ("？", "?") or any(word in body for word in ("还是", "或者", "是否", "要不要"))
+                or _NUMERIC_ALTERNATIVE.search(body)):
+            chars[sentence.start():sentence.end()] = ["\uffff"] * (sentence.end()-sentence.start())
+    return "".join(chars)
+
+
+# Only affirmative, exact shot phrases at an independent clause boundary.
+# A garment's 半身裙, a quoted inscription and a question are not shot intent.
+_PARTIAL_SHOT = re.compile(
+    r"(?:^|[，,。；;！？!?])\s*(?:景别[：:]\s*)?"
+    r"(?:只拍|只取|仅拍|仅取)?(?:横幅|竖幅)?"
+    r"(?:(?:一位|一个|一名)(?:\d{1,2}岁)?(?:女生|男生|女性|男性|女子|男子|人物)(?:的|拍摄)?"
+    r"|单人|双人|人物|拍摄)?"
+    r"(?:上半身|半身|面部特写|脸部特写|手部特写|双手特写|大特写|头肩特写|头肩近景|"
+    r"中近景|近景|膝盖以上|膝上景)(?:人像|肖像)?(?=\s*[，,。；;！!]|\s*$)"
+)
+
+
+def _partial_alias(value):
+    if not isinstance(value, str):
+        return False
+    from .shot_semantics import TYPED_SHOTS
+    from .wardrobe_facts import _SHOTS
+    from .scene_templates import _FULL_FIGURE_INCOMPATIBLE
+
+    text = value.strip().casefold()
+    shot = TYPED_SHOTS.get(text)
+    if shot is not None:
+        return shot in ("head", "half")
+    return (text in _SHOTS or
+            re.sub(r"[-_\s]+", " ", text) in _FULL_FIGURE_INCOMPATIBLE)
+
+
+def explicit_partial_shot(value):
+    return isinstance(value, str) and (
+        _partial_alias(value) or bool(_PARTIAL_SHOT.search(_affirmative_view(value))))
+
+
+def typed_partial_shot(value):
+    if not isinstance(value, dict):
+        return False
+    controls = value.get("controls")
+    return any(_partial_alias(container.get(key))
+               for container in (value, controls if isinstance(controls, dict) else {})
+               for key in ("shot", "shot_size", "shot_scale", "scale", "distance_class", "size", "景别", "kind", "setting"))
+
+
+def figure_scope_conflicts(scene):
+    """Whole-figure targets cannot coexist with an affirmative partial crop."""
+    from .frame_visibility import _scopes, _lists, _token
+
+    fields = scene["fields"]
+    layout = fields.get("layout", {})
+    framing = fields.get("framing", {})
+    if layout.get("status") not in ("specified", "inherited", "variable"):
+        return []
+    if framing.get("status") not in ("specified", "inherited", "variable"):
+        return []
+    if not isinstance(layout.get("value"), dict):
+        return []
+    value = framing.get("value")
+    scopes = _scopes(scene)
+    # A whole-body height target needs the body's lower endpoint. A back
+    # view, covered hands, or hidden facial features are not body crops.
+    essential = {"feet", "left_foot", "right_foot", "torso"}
+    excluded = {owner[0] for token in _lists(value if isinstance(value, dict) else {}, "excluded")
+                if (owner := _token(token)) and owner[1] in essential}
+    owners = {path.split(".")[1] if path.startswith("subjects.") else "main"
+              for path in fields if path.startswith(("subjects.", "character."))}
+    prose = value.get("description") if isinstance(value, dict) else value
+    # An unowned global shot label may describe the near subject while a
+    # separate distant actor remains a complete figure. Only attribute the
+    # crop when its owner is unambiguous in this frame.
+    visible_owners = {actor for actor in owners if scopes.get(actor, {}).get("mode") != "offscreen"}
+    partial_owner = (next(iter(visible_owners)) if len(visible_owners) == 1
+                     and (typed_partial_shot(value) or explicit_partial_shot(prose)) else None)
+    issues = []
+    for index, anchor in enumerate(layout["value"].get("anchors", [])):
+        if not full_figure(anchor):
+            continue
+        actor = anchor["subject"]
+        mode = scopes.get(actor, {}).get("mode")
+        # Whole-subject offscreen is a projection. Canonical visibility
+        # checks explicit contradictions; historical anchors are omitted
+        # without deleting author layout, references or locks.
+        if mode == "offscreen":
+            continue
+        if mode == "partial" or actor in excluded or actor == partial_owner:
+            issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
+                           "path": f"fields.layout.value.anchors.{index}",
+                           "message": "全身必保锚点与同一主体的局部取景或出画要求冲突，请修订取景或锚点。"})
+    return issues
+
+
 # A narrow literal fallback for existing single-person briefs without boxes.
-_HEIGHT = re.compile(r"(?:^|[，。；])人物(?:从头到脚|全身)(?:只|约)?占画高\s*(\d{1,2}(?:\.\d+)?)\s*%(?=[，。；]|$)")
+_HEIGHT = re.compile(r"(?:^|[，。；])人物(?:从头到脚|全身)(?:只|仅|约)?占画高\s*(\d{1,2}(?:\.\d+)?)\s*%(?=\s*[，。；]|\s*$)")
 
 
 def literal_scale(framing):
-    if isinstance(framing, str) and len(matches := _HEIGHT.findall(framing)) == 1:
+    if isinstance(framing, str) and len(matches := _HEIGHT.findall(_affirmative_view(framing))) == 1:
         height = float(matches[0]) / 100
         if .01 <= height <= .2:
             return _scale(height)

@@ -570,7 +570,12 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
     """Plan the crop, honoring opt-in authored visibility and crop controls."""
     from .global_layout_controls import reframe_global_layout
 
-    return reframe_global_layout(scene, ratio, _reframe_geometry_plan)
+    plan = reframe_global_layout(scene, ratio, _reframe_geometry_plan)
+    from .default_lifecycle import reconcile_default_lifecycle
+    removed = reconcile_default_lifecycle(scene, plan["scene"], explicit_paths=("aspect_ratio", "layout"))
+    if removed:
+        plan["default_reconciled"] = removed
+    return plan
 
 
 def reframe_scene(scene: dict, ratio: str) -> dict:

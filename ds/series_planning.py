@@ -23,6 +23,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
     from .series import audit_series
     from .workflow import WorkflowError, diff_scenes, revise_scene
     from .production import apply_production_patch
+    from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
 
     beats = spec.get("beats")
     if not {"beats"} <= set(spec) or set(spec) - {"beats", "variation"} or type(beats) is not list or not 1 <= len(beats) <= 32:
@@ -76,7 +77,8 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             # purpose is the explicit new beat goal, not stale base prose.
             # Include it in the atomic revision so field synchronization cannot
             # rewrite an authored shot summary (and invalidate its receipt).
-            revised = revise_scene(work, {**changes, "goal": beat["purpose"]}) if changes else work
+            revised = revise_scene(work, {**changes, "goal": beat["purpose"]},
+                                   _defer_default_lifecycle=True, _defer_atlas_reframe=True) if changes else work
         except WorkflowError as exc:
             raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
         if selections:
@@ -103,7 +105,8 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                     return rule
 
                 return compose_methods(source, {"selections": selections}, checked_render,
-                                        defer_angle_intent="camera.orientation" in changes)
+                                        defer_angle_intent="camera.orientation" in changes,
+                                        _defer_default_lifecycle=True)
 
             try:
                 if "camera.orientation" in changes:
@@ -128,9 +131,11 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             work = revised
         if "production" in beat:
             try:
-                work = apply_production_patch(work, beat["production"], beat=True)
+                work = apply_production_patch(work, beat["production"], beat=True,
+                                              _defer_default_lifecycle=True)
             except WorkflowError as exc:
                 raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path) from exc
+        reconcile_default_lifecycle(base, work, explicit_paths=(*changes, *method_paths))
         actual_asset_writes = []
         if asset_selections:
             from .assets import apply_assets, load_asset_catalog
@@ -153,7 +158,16 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                 raise OperationError("beat_write_overlap" if collision else code, str(exc),
                                     beat_index=index, path=path, **info) from exc
             actual_asset_writes = [row["path"] for row in diff_scenes(work, applied)]
+            previous = work
             work = applied
+            # Authored asset writes already own their source records. Recheck
+            # untouched defaults against the complete resulting beat.
+            reconcile_default_lifecycle(previous, work)
+        try:
+            require_atlas_reframe(base, work)
+        except WorkflowError as exc:
+            raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path,
+                                 **(exc.details or {})) from exc
         compiled = compile_scene(work, delivery=delivery)
         if not compiled["ok"]:
             error = OperationError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)

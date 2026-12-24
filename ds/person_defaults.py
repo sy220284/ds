@@ -42,6 +42,12 @@ def discard_default_hair[T](fields: dict[str, T], scene: Mapping[str, object]) -
         detail = fields[path]
         if not isinstance(detail, dict) or detail.get("status") not in ("specified", "variable", "inherited"):
             continue
+        # Atlas quality may add natural movement to its existing loose-hair
+        # fallback; this is not an authored alternative hairstyle.
+        if detail.get("source") == "default:atlas-quality-v1":
+            from .composition_policy import owned_default_value
+            if owned_default_value(path, detail.get("value")):
+                continue
         key = path.rsplit(".", 1)[0] + ".hair"
         old = fields.get(key)
         if (isinstance(old, dict) and old.get("source") == SOURCE and old.get("value") == HAIR

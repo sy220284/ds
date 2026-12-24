@@ -447,6 +447,9 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
 
             visibility_issues = validate_frame_visibility(checked_scene)
             issues.extend(visibility_issues)
+            if not any(row["severity"] == "error" for row in issues):
+                from ..figure_scale import figure_scope_conflicts
+                issues.extend(figure_scope_conflicts(checked_scene))
             if not visibility_issues:
                 from ..catalog_semantic_guards import validate_catalog_semantics
 
