@@ -699,6 +699,9 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             from .frame_visibility import validate_frame_visibility
 
             issues.extend(validate_frame_visibility(checked_scene))
+            if not any(row["severity"] == "error" for row in issues):
+                from .frame_coordination import validate_frame_coordination
+                issues.extend(validate_frame_coordination(checked_scene))
 
             from .face_guards import validate_face_guards
 
@@ -772,7 +775,9 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             normalized_scene = None
     if normalized_scene is not None and "production" in scene and production is not None:
         normalized_scene["production"] = production
-    return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage}, normalized_scene
+    from .frame_coordination import coordination_status
+    return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage,
+            "coordination_status": coordination_status(issues)}, normalized_scene
 
 
 def validate_scene(scene: Any, strict: bool = False, *, delivery: bool = False) -> dict[str, Any]:
@@ -927,7 +932,9 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             original = value
             value, _ = split_look_controls(path, value)
             value, _ = split_scene_controls(path, value)
-            supplements = format_look_controls(path, original, fields) + format_global_scene(path, original, fields)
+            duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
+            supplements = format_look_controls(path, original, fields) + format_global_scene(
+                path, original, fields, object_labels=duty_objects)
         if path == "goal":
             focus = frame_stage_text(scene)
             text = _join_clauses([value, focus]) if focus else _format_value(value)
@@ -957,6 +964,12 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
         elif path == "composition" and isinstance(value, dict) and "plan" in value:
             from .composition_plan import format_composition_plan
             text = format_composition_plan(scene, value, _format_value)
+        elif path == "visual_priority":
+            from .frame_coordination import priority_anchor
+            from .global_layout_controls import _structure
+            _, _, known, _, _, _ = _structure(scene)
+            focus = priority_anchor(value, known)
+            text = known[focus]["label"] if isinstance(value, dict) and focus in known else _format_value(value)
         elif path == "layout":
             from .layout import format_layout
 
@@ -990,6 +1003,16 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
             from .lighting import format_light_visual
 
             model_text[path] = _join_clauses([part for part in (format_light_visual(value), *supplements) if part])
+        elif path == "visual_priority":
+            from .frame_coordination import priority_anchor
+            from .global_layout_controls import _structure
+            _, layout, known, _, _, _ = _structure(scene)
+            order = layout.get("attention", [])
+            focus = priority_anchor(value, known)
+            # Suppress only a literal alias (no other authored wording).
+            exact = focus in known and (value == {"anchor":focus} or value == {"anchor":"anchor:"+focus}
+                    or value in (known[focus]["label"], "anchor:"+focus))
+            model_text[path] = None if exact and order and focus == order[0] else text
         elif path == "continuity":
             model_text[path] = _format_value(_continuity_for_prompt(value))
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):

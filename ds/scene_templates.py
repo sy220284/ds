@@ -535,6 +535,8 @@ def plan_scene_template(scene: Any, identity: str, supplied: Any, replace: tuple
     if unused := sorted(set(replace) - used):
         raise WorkflowError("template_replace", "没有需替换的现有值；移除无效的 --replace 参数再试。", unused[0])
     _layout_fit(result["fields"]["layout"]["value"], payload["layout"])
+    from .scene_context import reconcile_field_edits
+    reconcile_field_edits(scene, result)
     _check_scene(result, "template_invalid_result")
     return {"template": identity, "parameters": args, "changes": changes, "checks": template["checks"],
             "actual_image": "not_inspected", "scene": result}

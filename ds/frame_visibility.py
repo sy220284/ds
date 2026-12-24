@@ -266,12 +266,37 @@ def _allowed(spec):
     return axes
 
 
+def subject_part_visible(scene, actor, part):
+    """False only for a part explicitly outside the authored frame."""
+    spec = _scopes(scene).get(actor, {})
+    if spec.get('mode') == 'offscreen':
+        return False
+    framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
+    if any(owner and owner[0] == actor and owner[1] and _overlaps([part], owner[1])
+           for token in _lists(framing, 'excluded') if (owner := _token(token))):
+        return False
+    return spec.get('mode') != 'partial' or _covers(spec.get('parts', []), part)
+
+
 def project_frame(scene):
     """Return a model-facing copy plus an explicit omission trace; never mutate input."""
     scopes=_scopes(scene)
-    if not scopes:
+    raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
+    nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
+    if not scopes and not nested_lists:
         return scene, None
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
+    if nested_lists:
+        framing = fields['framing']['value']
+        nested = _obj(framing.get('controls'))
+        for key in ('visible','excluded'):
+            if key in nested:
+                framing[key] = list(dict.fromkeys([*framing.get(key, []), *nested.pop(key)]))
+        if not nested:
+            framing.pop('controls', None)
+        if not scopes:
+            return projected, {'version':1,'subject_scopes':{},'omitted':[],
+                               'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
     hidden={a for a,s in restricted.items() if s['mode']=='offscreen'}
     def omit(path,value,reason='outside_declared_frame_scope'):

@@ -143,7 +143,7 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 ## 送进生图模型前
 
-`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --prompt-style compact` 可得突出首读焦点的短版，模型参数、保持项和交付规格仍保留。
+`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --require-coordination --prompt-style compact --json` 作为新生图流程。短版保留首读焦点、相对尺度、可见光效、保持项和交付规格；精确框位和灯位设置保留在原规格/投送数据与省略记录。
 
 ### 明确要求结构化构图
 
@@ -191,4 +191,4 @@ python -m unittest discover -s tests
 可选 `intent` 先定义一句整体画面目标和已有锚点的阅读顺序，让六类层与 `mood`、`grading`、光色共同服务一个画面；冲突不会静默覆盖。
 计划保留方法参数、作用域和锚点绑定，不把多个配方压成互相覆盖的一段文字。
 `preview` 只预览，`apply` 只输出新场景；移动已有框需逐项 `--move`，不会解除锁定。
-[完整可复制旋梯例子与边界](docs/composition-plan.md)；[整体协调原则与提醒](docs/构图整体协调.md)。六题真实成图匿名对照见[第一轮结果](evaluation/blind-review/README.md)：协调版 4 胜 2 负、总分 138∶137，下一步据此优先做去重和任务适配，不宣称稳定提升。
+[逻辑先行、元素职责及协调性交付门禁](docs/coherent-frame.md)；[完整可复制旋梯例子与边界](docs/composition-plan.md)；[整体协调原则与提醒](docs/构图整体协调.md)。六题真实成图匿名对照见[第一轮结果](evaluation/blind-review/README.md)：协调版 4 胜 2 负、总分 138∶137，下一步据此优先做去重和任务适配，不宣称稳定提升。

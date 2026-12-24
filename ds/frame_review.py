@@ -51,6 +51,7 @@ def frame_review_schema() -> dict[str, Any]:
         "rules": [
             "每项由观察者填写；缺项和 unknown 不算通过。",
             "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，不把主观词自动当成成图事实。",
+            "事件/主次/元素职责使用观察者的可见依据验收；evidence_required 项仅填 pass 而无 note 按 unknown；无事件的静态画面不强制剧情。",
             "只有可选项允许 not_applicable，并须说明原因。",
             "状态只反映提交的观察，不代替文件规格验收或自动识图。",
         ],
@@ -99,13 +100,19 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
             "FRAME_REVIEW_INVALID_SCENE", "先修正场景规格，再做成图验收。", "scene",
             details={"issues": [row for row in validated["issues"] if row["severity"] == "error"]},
         )
+    # Fingerprint the authoring source; review only the facts present in the same
+    # frame projection used for prompt and structured conditioning.
+    source_scene = scene
+    from .frame_visibility import project_frame
+    scene, _ = project_frame(scene)
     fields = scene["fields"]
     requirements = {}
 
-    def add(identity, kind, label, expected, path, *, required=True):
+    def add(identity, kind, label, expected, path, *, required=True, evidence_required=False):
         requirements.setdefault(identity, {
             "id": identity, "kind": kind, "label": label, "expected": deepcopy(expected),
             "source": path, "required": required,
+            **({"evidence_required": True} if evidence_required else {}),
         })
 
     layout = _active_value(fields, "layout")
@@ -119,6 +126,13 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
             pretty = anchors.get(token.removeprefix("anchor:"), {}).get("label", token)
             add(_id("framing." + key, token), kind, f"{pretty}{desc}", {"target": token},
                 "fields.framing.value." + key)
+
+    original_framing = _active_value(source_scene["fields"], "framing")
+    for actor, spec in _obj(original_framing.get("subject_visibility")).items():
+        if spec["mode"] != "full":
+            add(_id("framing.subject_scope", actor), "subject_visibility",
+                f"{actor}逐镜可见范围", {"subject": actor, **spec},
+                "fields.framing.value.subject_visibility")
 
     attention = _arr(layout.get("attention"))
     visible = set(_arr(framing.get("visible")))
@@ -182,6 +196,21 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
             f"{label}及人物的当下反应", story,
             f"fields.scene.value.controls.story_relations.{index}")
 
+    if scene_controls.get("event_beat") or scene_controls.get("story_relations"):
+        add("harmony.event", "event_coherence", "当前瞬间的事件、触发线索和反应相互解释；不是不相关的摆拍元素",
+            {"event": scene_controls.get("event_beat"), "relations": scene_controls.get("story_relations", [])},
+            "fields.scene.value.controls", evidence_required=True)
+    duties = scene_controls.get("element_duties")
+    composition = _active_value(fields, "composition")
+    if (duties or _obj(composition.get("plan")).get("intent") or scene_controls.get("event_beat")
+            or scene_controls.get("story_relations") or len(attention) > 1
+            or validated["coordination_status"] == "needs_review"):
+        add("harmony.visual_unity","aesthetic_attainment","整体主次、动作、空间、光色与元素职责协调；次要细节不抢第一阅读点",
+            {"duties": duties or [], "attention": attention,
+             "aesthetics": fields.get("aesthetics", {}).get("value"),
+             "check": "持物、姿态、视线和场景细节不是互相无关的拼凑；静态画面可由形式关系成立。"},
+            "fields.composition.value", evidence_required=bool(duties or scene_controls.get("event_beat")
+                or scene_controls.get("story_relations") or validated["coordination_status"] == "needs_review"))
     # Aesthetic attainment is observed separately from structural compliance.
     # These rows exist only when the author opted into the corresponding field.
     for path, label in (("mood", "情绪基调"), ("grading", "影调与调色"), ("secondary_read", "第二阅读点")):
@@ -247,8 +276,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     rows = [requirements[k] for k in sorted(requirements)]
     # Match the submitted checklist to the current authored scene. The digest
     # is an opaque identity, never a claim that a particular image was read.
-    substantive = {key: scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
-                   if key in scene}
+    substantive = {key: source_scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
+                   if key in source_scene}
     if "refs" in scene:
         substantive["refs"] = [{k: v for k, v in row.items() if k != "note"}
                                 for row in scene["refs"]]
@@ -311,6 +340,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         numerical = evaluate(record, requirement)
         if numerical is not None:
             state = numerical["state"]
+        if state == "pass" and requirement.get("evidence_required") and not record.get("note"):
+            state = "unknown"
         counts[state] += 1
         counts["missing"] += int(record is None)  # Counts as a subset of unknown.
         result = {**requirement, "state": state, "submitted": record is not None}
@@ -334,5 +365,13 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
             })
     status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
               else "passed" if counts["pass"] else "not_reviewable")
+    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence"}]
+    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence"}]
+    def group_status(rows):
+        states = [row["state"] for row in rows]
+        return ("not_configured" if not rows else "failed" if "fail" in states
+                else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
     return {**plan, "ok": status == "passed", "ready": status == "passed", "frame_id": frame_id,
+            "assessment": {"structural_observations": group_status(structural),
+                           "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}

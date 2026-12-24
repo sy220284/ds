@@ -205,6 +205,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(validate)
     validate.add_argument("--strict", action="store_true", help="require complete applicable scene fields")
     validate.add_argument("--delivery", action="store_true", help="require delivery-ready content and coherent declared references")
+    validate.add_argument("--require-coordination", action="store_true", help="fail if authored frame coordination needs review")
 
     preflight = sub("preflight", "Compare planned image size with an offline renderer capability record.")
     scene_input(preflight)
@@ -215,6 +216,7 @@ def _make_parser() -> argparse.ArgumentParser:
     compile_ = sub("compile", "Compile a complete scene into a prompt.")
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
+    compile_.add_argument("--require-coordination", action="store_true", help="withhold prompt while frame coordination needs review")
     compile_.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
                           help="layered full prompt, shorter layered prompt, or legacy grouping")
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
@@ -1166,7 +1168,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
         _require_report_capability(scene, "layout-map")
         entry = scene["fields"].get("layout", {})
-        authored = entry["value"]
+        source_anchors = entry["value"]["anchors"]
+        from .frame_visibility import project_frame
+        scene, _ = project_frame(scene)
+        authored = scene["fields"].get("layout", {}).get("value") or {"anchors": []}
         ratio = scene["fields"].get("aspect_ratio", {}).get("value")
         result = {"layout_map_version": 1, "coordinate_system": "normalized xywh; top-left origin",
                 "aspect_ratio": ratio,
@@ -1176,15 +1181,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from .global_layout_controls import global_layout_report, layout_for_global_prompt
 
         authored_controls = global_layout_report(scene)
-        if authored_controls:
+        if authored_controls or len(source_anchors) != len(authored["anchors"]) or authored != layout_for_global_prompt(scene):
             # Export the same frame that the compiler describes, not off-frame
             # working anchors or unprotected source coordinates as controls.
             projected = layout_for_global_prompt(scene)
-            kept_ids = {item["id"] for item in projected["anchors"]}
-            result["excluded_region_ids"] = sorted(item["id"] for item in authored["anchors"]
+            kept_ids = {item["id"] for item in projected.get("anchors", [])}
+            result["excluded_region_ids"] = sorted(item["id"] for item in source_anchors
                                                   if item["id"] not in kept_ids)
-            result["regions"] = [{**item, "keep": item.get("keep", True)} for item in projected["anchors"]]
-            result["authored_controls"] = authored_controls
+            result["regions"] = [{**item, "keep": item.get("keep", True)} for item in projected.get("anchors", [])]
+            if authored_controls:
+                result["authored_controls"] = authored_controls
         return result
     if command == "audit-series":
         from .series import audit_series
@@ -1342,12 +1348,19 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if command == "validate":
             from .compiler import validate_scene
 
-            return (validate_scene(scene, delivery=True) if ns.delivery
-                    else validate_scene(scene, strict=ns.strict))
+            result = (validate_scene(scene, delivery=True) if ns.delivery
+                      else validate_scene(scene, strict=ns.strict))
+            if ns.require_coordination:
+                from .frame_coordination import require_coordination
+                result = require_coordination(result)
+            return result
         from .compiler import compile_scene
 
         result = (compile_scene(scene, delivery=True) if ns.delivery
                   else compile_scene(scene, strict=True))
+        if ns.require_coordination:
+            from .frame_coordination import require_coordination
+            result = require_coordination(result)
         result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
                                         layout_policy=policy)
         if result.get("ok") and ns.max_chars is not None:
