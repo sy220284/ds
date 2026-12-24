@@ -52,9 +52,11 @@ class MethodEngineTests(unittest.TestCase):
         (self.root / "method_data").mkdir()
         self.addCleanup(methods._method_index.cache_clear)
         methods._method_index.cache_clear()
-        self.resource_patch = patch.object(methods, "resources")
-        self.resource_patch.start().files.return_value = self.root
-        self.addCleanup(self.resource_patch.stop)
+        # Only the method pack is synthetic. Leave the separate scope reviews
+        # and other packages on their real resource loaders, even on first import.
+        resources = patch.object(methods, "resources")
+        resources.start().files.return_value = self.root
+        self.addCleanup(resources.stop)
         self.write("test-pack.json", [WIDE, POSE])
 
     def write(self, name, data):

@@ -26,7 +26,7 @@ _TARGETS = {
     'look': {'light','palette','material','texture','style','aesthetics','mood','grading','post','material_tone_reference','ambient_color_reference'},
 }
 _ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,47}\Z')
-_ACTIVE = {'specified','inherited','variable'}
+_ACTIVE = ('specified', 'inherited', 'variable')
 _BASE = 'fields.composition.value.plan'
 _SYMMETRY = 'atl-04-82cdb3b49e65'
 _THIRDS = 'atl-04-cf9e3946d821'
@@ -65,9 +65,16 @@ def _anchors(scene):
     return valid
 
 
-def _anchor(token, anchors, path):
+def _require_visible(identity, excluded, path):
+    if identity in excluded:
+        _bad('PLAN_ANCHOR_EXCLUDED', f'锚点「{identity}」已声明出画，请调整构图引用或取景范围。', path,
+             anchor=identity)
+
+
+def _anchor(token, anchors, path, excluded):
     if not isinstance(token,str) or not token.startswith('anchor:') or token[7:] not in anchors:
         _bad('PLAN_BINDING', '引用须为已声明的 anchor:<id>；先查看 fields.layout.value.anchors。', path)
+    _require_visible(token[7:], excluded, path)
     return token[7:]
 
 
@@ -99,12 +106,13 @@ def composition_plan_schema():
             'intent':'可选 intent 用一句整体目标和现有锚点阅读顺序统摄六类层；apply 同步 layout.attention，冲突时拒绝。',
             'summary':'preview --summary 只省略重复场景，保留全部图层、检查项、警告和移动授权。',
             'preservation':'保留原 composition.description、其他字段、已有图层；同ID不同内容报错，不静默替换。',
+            'visibility':'阅读顺序、作用域、绑定和坐标约束不能引用已声明出画的锚点。',
             'geometry':'只检查明确参数、投影模型、作用域与已有归一化框；三分/中轴可约束已绑定锚点中心，其余图层为文字意图。',
             'move':'preview 列出 required_moves；apply 须为每个移动锚点显式 --move ID，仍遵守锁定和既有布局关系。',
             'review':'已绑定承载物检查声明的层次与顺序；自由文字、配色和光线不自动求解，实际成图另验收。'}
 
 
-def _parse_intent(raw, anchors):
+def _parse_intent(raw, anchors, excluded):
     if raw is None:
         return None
     path = _BASE + '.intent'
@@ -113,11 +121,11 @@ def _parse_intent(raw, anchors):
     statement, primary, supporting = raw.get('statement'), raw.get('primary'), raw.get('supporting', [])
     if not isinstance(statement, str) or not 1 <= len(statement.strip()) <= 240 or any(ord(c) < 32 for c in statement):
         _bad('PLAN_INTENT', 'statement 须为 1–240 字的具体整体目标，不能含控制字符。', path + '.statement')
-    _anchor(primary, anchors, path + '.primary')
+    _anchor(primary, anchors, path + '.primary', excluded)
     if type(supporting) is not list or len(supporting) > 11:
         _bad('PLAN_INTENT', 'supporting 须为至多 11 个有序后续阅读点。', path + '.supporting')
     for index, token in enumerate(supporting):
-        _anchor(token, anchors, f'{path}.supporting.{index}')
+        _anchor(token, anchors, f'{path}.supporting.{index}', excluded)
     order = [primary, *supporting]
     if len(set(order)) != len(order):
         _bad('PLAN_INTENT', '阅读顺序不能重复同一锚点。', path + '.supporting')
@@ -147,7 +155,10 @@ def _parse(scene, request, *, with_intent=False):
             or ('version' in request and (type(request['version']) is not int or request['version'] != 1))
             or type(request.get('layers')) is not list or not 1 <= len(request['layers']) <= 32):
         _bad('PLAN_STRUCTURE', '使用 {"version":1,"layers":[...]}；单帧计划须有1–32层。请运行 composition-plan schema。')
+    from .frame_visibility import excluded_anchor_ids
+
     anchors = _anchors(scene)
+    excluded = excluded_anchor_ids(scene)
     ids, parsed = set(), []
     for n, raw in enumerate(request['layers']):
         path = f'{_BASE}.layers.{n}'
@@ -160,7 +171,7 @@ def _parse(scene, request, *, with_intent=False):
         if not isinstance(role,str) or role not in _ROLES:
             _bad('PLAN_ROLE', 'role 须从 schema 的六种职责中选择。', path+'.role')
         if scope != 'frame':
-            _anchor(scope, anchors, path+'.scope')
+            _anchor(scope, anchors, path+'.scope', excluded)
         method = method_schema(raw.get('method'))
         if method['target'] not in _TARGETS[role]:
             _bad('PLAN_ROLE_TARGET', '该手法不属于所选构图职责；人物身份和动作应在独立字段中编辑。', path+'.role')
@@ -171,13 +182,16 @@ def _parse(scene, request, *, with_intent=False):
         if type(supplied) is not dict or type(bindings) is not dict:
             _bad('PLAN_STRUCTURE', 'params 和 bindings 须为对象。', path)
         for name, binding in bindings.items():
-            geometric = name == 'subject' and method['id'] in {_THIRDS, _SYMMETRY}
-            if name not in method['params'] and not geometric:
-                _bad('PLAN_BINDING', '绑定名须为此手法的文字参数名或 subject。', path+'.bindings.'+str(name))
+            binding_path = path+'.bindings.'+str(name)
             tokens = binding if type(binding) is list else [binding]
             if not tokens or len(tokens)>32:
-                _bad('PLAN_BINDING', '绑定列表须有1–32个锚点。', path+'.bindings.'+name)
-            selected = [_anchor(token, anchors, path+'.bindings.'+name) for token in tokens]
+                _bad('PLAN_BINDING', '绑定列表须有1–32个锚点。', binding_path)
+            # Visibility is an invariant of every anchor reference, including
+            # an otherwise invalid parameter binding. Check it before semantics.
+            selected = [_anchor(token, anchors, binding_path, excluded) for token in tokens]
+            geometric = name == 'subject' and method['id'] in {_THIRDS, _SYMMETRY}
+            if name not in method['params'] and not geometric:
+                _bad('PLAN_BINDING', '绑定名须为此手法的文字参数名或 subject。', binding_path)
             if len(set(selected)) != len(selected):
                 _bad('PLAN_BINDING', '同一绑定列表不能重复同一锚点。', path+'.bindings.'+name)
             if geometric:
@@ -213,6 +227,7 @@ def _parse(scene, request, *, with_intent=False):
             at = path+f'.placements.{i}'
             if type(row) is not dict or row.keys() != {'anchor','center'} or not isinstance(row.get('anchor'),str) or row.get('anchor') not in anchors:
                 _bad('PLAN_POSITION', '使用 {"anchor":"已有ID","center":[x,y]}。', at)
+            _require_visible(row['anchor'], excluded, at + '.anchor')
             center = row['center']
             if type(center) is not list or len(center)!=2 or not all(_finite(x) and 0<=x<=1 for x in center):
                 _bad('PLAN_POSITION', 'center 是两项0–1有限数值，不能填布尔值。', at+'.center')
@@ -221,7 +236,7 @@ def _parse(scene, request, *, with_intent=False):
         if placements:
             normalized['placements'] = deepcopy(placements)
         parsed.append((normalized, rendered))
-    intent = _parse_intent(request.get('intent'), anchors)
+    intent = _parse_intent(request.get('intent'), anchors, excluded)
     return (parsed, intent) if with_intent else parsed
 
 
@@ -240,6 +255,42 @@ def _alignment(item):
     if item['method'] == _OFFAXIS and abs(item['params']['offset']) > 1e-9:
         return 'off_axis'
     return None
+
+
+def composition_evidence(scene):
+    """Resolve one canonical plan and its skeleton from the same parsed layers."""
+    value = _value(scene, 'composition')
+    if not isinstance(value, dict) or 'plan' not in value:
+        return {}, {}
+    try:
+        parsed, intent = _parse(scene, value['plan'], with_intent=True)
+    except (CompositionPlanError, MethodError):
+        # audit-series accepts partial scenes. Unresolved plans cannot prove equality.
+        return None, None
+    layers = []
+    skeleton = {}
+    for row, _ in parsed:
+        bindings = {key: tokens[0] if isinstance(tokens, list) and len(tokens) == 1 else tokens
+                    for key, tokens in row['bindings'].items()}
+        normalized = {
+            'method': row['method'], 'params': row['params'], 'bindings': bindings,
+            'placements': sorted(row.get('placements', []), key=lambda item: item['anchor']),
+        }
+        layers.append({'role': row['role'], 'scope': row['scope'], **normalized})
+        if row['role'] != 'skeleton' or skeleton is None:
+            continue
+        scope = row['scope']
+        if scope in skeleton:
+            skeleton = None
+            continue
+        axis_key = {_SYMMETRY: 'axis', _THIRDS: 'subject_line'}.get(row['method'])
+        skeleton[scope] = {**normalized, 'axis': row['params'].get(axis_key)}
+    return {'layers': layers, 'intent': intent}, skeleton
+
+
+def skeleton_evidence(scene):
+    """Resolve defaults and ignore tracking IDs in skeleton comparisons."""
+    return composition_evidence(scene)[1]
 
 
 def _position_claims(item, anchors):

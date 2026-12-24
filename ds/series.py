@@ -153,11 +153,30 @@ def _geometry(data: Any) -> tuple[str, dict, dict]:
     return ("authored" if anchors else "empty"), anchors, topology
 
 
+def _properties(value: _Value | None) -> dict:
+    if value is None:
+        return {}
+    return value.values if value.mode == "structured" else {"description": value.values}
+
+
+def _arrangement(raw: Any, skeleton: dict | None) -> _Value | None:
+    selected = _select(raw, _ARRANGEMENT)
+    if skeleton != {}:
+        return _Value("structured", {**_properties(selected), "skeleton": skeleton})
+    return selected
+
+
 def _frame(scene: dict) -> dict:
     fields = scene["fields"]
+    composition = _active(fields, "composition")
+    plan, skeleton = {}, {}
+    if isinstance(composition, dict) and "plan" in composition:
+        from .composition_plan import composition_evidence
+
+        plan, skeleton = composition_evidence(scene)
     observed = {
         "shot": _select(_active(fields, "framing"), _SHOT),
-        "arrangement": _select(_active(fields, "composition"), _ARRANGEMENT),
+        "arrangement": _arrangement(composition, skeleton),
         "angle": _select(_active(fields, "camera.angle"), _ANGLE),
     }
     subject_ids = {match[1] for path in fields if isinstance(path, str)
@@ -188,9 +207,8 @@ def _frame(scene: dict) -> dict:
         if isinstance(geometry, list):
             topology["guides"] = [{k:v for k,v in row.items() if k != "id"}
                                   for row in geometry if isinstance(row, dict)]
-        composition = _active(fields, "composition")
-        if isinstance(composition, dict):
-            topology["plan"] = composition.get("plan")
+        if isinstance(composition, dict) and "plan" in composition:
+            topology["plan"] = plan
     lens_mm = _canonical(_active(fields, "camera.lens_mm"))
     if type(lens_mm) not in (int, float) or lens_mm <= 0:
         lens_mm = None
@@ -215,6 +233,29 @@ def _compare_value(left: _Value | None, right: _Value | None) -> dict | None:
     return {"method":"structured", "result":"different" if changed else "same",
             "left":{key:a[key] for key in common}, "right":{key:b[key] for key in common},
             "matched_properties":common, "changed_properties":changed}
+
+
+def _compare_arrangement(left: _Value | None, right: _Value | None) -> dict | None:
+    a, b = _properties(left), _properties(right)
+    if "skeleton" not in a and "skeleton" not in b:
+        return _compare_value(left, right)
+
+    # Compare scopes directly. A missing plan, a new binding or a prose edit
+    # prevents an exact match but cannot by itself establish new geometry.
+    x, y = a.get("skeleton", {}), b.get("skeleton", {})
+    row = _compare_value(_Value("structured", {**a, "skeleton": x}),
+                         _Value("structured", {**b, "skeleton": y}))
+    if x is None or y is None:
+        if "skeleton" not in row["changed_properties"]:
+            row["changed_properties"].append("skeleton")
+    else:
+        row["axis_changes"] = sorted(scope for scope in x.keys() & y.keys()
+                                     if x[scope]["axis"] and y[scope]["axis"]
+                                     and x[scope]["axis"] != y[scope]["axis"])
+    changes = set(row["changed_properties"])
+    if changes and changes <= {"skeleton", "description"} and not row.get("axis_changes"):
+        row["result"] = "near"
+    return row
 
 
 def _compare_poses(left: dict, right: dict, key: str = "poses") -> dict | None:
@@ -333,6 +374,8 @@ def _compare_geometry(left: dict, right: dict) -> dict | None:
     relations = _compare_spatial_relations(lt["relations"],rt["relations"],a_to_b,b_to_a)
     topology_results = [item["result"] for item in (attention,relations) if item is not None]
     changes = [key for key in ("guides", "plan") if lt.get(key) != rt.get(key)]
+    if "plan" not in changes and any("plan" in t and t["plan"] is None for t in (lt, rt)):
+        changes.append("plan")
     if changes:
         topology_results.append("near")
     results = [item["result"] for item in evidence] + topology_results
@@ -413,6 +456,14 @@ def _grade_structured(axis: str, row: dict) -> tuple[bool, bool, bool]:
         return False, False, row["result"] != "same"
     known = changed = prose = False
     for key in row["matched_properties"]:
+        if key == "skeleton":
+            if row.get("axis_changes"):
+                known = changed = True
+            elif key in row["changed_properties"]:
+                prose = True
+            elif any(item["axis"] for item in row["left"][key].values()):
+                known = True
+            continue
         before, after = (_coded_property(axis,key,row[side][key]) for side in ("left","right"))
         if before is not None and after is not None:
             known = True
@@ -459,6 +510,8 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
             comparison = _compare_poses(left,right,"actions")
         elif axis == "layout":
             comparison = _compare_geometry(left,right)
+        elif axis == "arrangement":
+            comparison = _compare_arrangement(left[axis], right[axis])
         elif axis == "orientation":
             comparison = _compare_orientation(left[axis], right[axis])
         else:
