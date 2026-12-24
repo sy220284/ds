@@ -95,7 +95,9 @@ def project_part_labels(value, scene):
     if not isinstance(value, dict):
         return value
     owners = {subject[0] for path in _obj(scene.get('fields')) if (subject := _subject(path))}
-    cast = _obj(_obj(scene.get('production')).get('cast'))
+    from .person_labels import actor_display_names
+
+    names = actor_display_names(scene, fallback="人物")
 
     def label(raw):
         owner = _token(raw)
@@ -108,8 +110,7 @@ def project_part_labels(value, scene):
         if not owner or owner[0] not in owners or owner[1] not in _PARTS:
             return raw
         actor, part = owner
-        name = _obj(cast.get(actor)).get('label')
-        name = ' '.join(name.split()) if isinstance(name, str) and name.strip() else '人物 ' + actor
+        name = names.get(actor, '人物 ' + actor)
         return name + '的' + _PARTS[part]
 
     projected = deepcopy(value)

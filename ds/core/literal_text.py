@@ -48,6 +48,32 @@ def _unquoted_characters(text: str) -> Iterator[tuple[int, str]]:
             yield index, char
 
 
+def _join_model_clauses(parts: list[str], separator: str = "；") -> str:
+    """Join visible fragments at an outer boundary without editing quoted content.
+
+    A dangling comma, enumeration mark or colon immediately before a new
+    independent fragment is replaced by the requested separator. A final
+    standalone fragment, parentheses, and literals remain untouched.
+    """
+    nonempty = [part for part in parts if part]
+    result: list[str] = []
+    for index, part in enumerate(nonempty):
+        if index == len(nonempty) - 1:
+            result.append(part)
+            break
+        if part.rstrip().endswith(("。", "；", "！", "？", ";", "!", "?")):
+            result.append(part)
+            continue
+        boundary = len(part.rstrip())
+        outside = {offset for offset, _ in _unquoted_characters(part)}
+        while boundary and boundary - 1 in outside and part[boundary - 1] in "，、,：:":
+            boundary -= 1
+        if boundary != len(part.rstrip()):
+            part = part[:boundary] + part[len(part.rstrip()):]
+        result.extend((part, separator))
+    return "".join(result)
+
+
 def _opening_clauses(text: str) -> Iterator[tuple[str, int]]:
     """Yield literal clause keys and end offsets, ignoring neutral end marks."""
     start = 0

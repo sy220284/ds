@@ -528,7 +528,7 @@ def _scene_lines(controls: dict, fields: dict | None = None, object_labels: dict
         cue = labels.get(row["cue_anchor"],row["cue_anchor"])
         lines.append(f"单帧叙事（{_STORY_EFFECTS[row['effect']]}｜{_STORY_MECHANISMS[row['mechanism']]}）："
                      f"线索 {cue}呈现{row['evidence']}；主体 {row['subject']} 的可见反应：{row['reaction']}" +
-                     "".join(f"；{label}手空手" for side,label in (("left","左"),("right","右"))
+                     "".join(f"；{label}手未持物" for side,label in (("left","左"),("right","右"))
                              if row.get(side+"_hand_contact") == "free"))
     for row in controls.get("element_duties", []):
         # The reason explains the editorial choice in the source, not a new

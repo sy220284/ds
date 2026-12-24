@@ -19,7 +19,7 @@ def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
                      defer_angle_intent: bool = False) -> dict[str, Any]:
     current = _compose_method_steps(scene, selection, render, defer_angle_intent=defer_angle_intent)
     # Check the whole atomic preview, not a temporary incomplete prefix.
-    return _check_goal_literals(scene, current)
+    return _check_linked_context(_check_goal_literals(scene, current))
 
 
 def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], render, *,
@@ -126,19 +126,29 @@ def _check_goal_literals(scene: dict, candidate: dict) -> dict:
     return candidate
 
 
+def _check_linked_context(candidate: dict) -> dict:
+    from .linked_method_contract import linked_method_issues
+    if issues:=linked_method_issues(candidate["fields"]):
+        error=OperationError("invalid_scene_output","method transaction would return stale linked technique text")
+        error.data["issues"]=issues
+        raise error
+    return candidate
+
+
 def apply_method(scene: dict[str, Any], result: dict[str, Any], *,
                  subject: str | None, append: bool, overrides: dict | None = None,
                  defer_angle_intent: bool = False) -> dict[str, Any]:
     candidate = _apply_method_step(scene, result, subject=subject, append=append,
                                    overrides=overrides, defer_angle_intent=defer_angle_intent)
-    return _check_goal_literals(scene, candidate)
+    return _check_linked_context(_check_goal_literals(scene, candidate))
 
 
 def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                        subject: str | None, append: bool, overrides: dict | None = None,
                        defer_angle_intent: bool = False) -> dict[str, Any]:
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
-    original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent)
+    original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
+                             defer_linked_context=True)
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
     needs_subject = any("{subject}" in path for path in paths)
@@ -243,4 +253,5 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         candidate["fields"][path] = {"value": value,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
-    return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
+    return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent,
+                         defer_linked_context=True)

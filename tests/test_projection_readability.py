@@ -1,4 +1,4 @@
-"""Readable prompt projection does not rewrite SceneSpec, legacy or authored detail."""
+"""Readable prompt projection keeps SceneSpec and authored detail, including legacy."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -50,8 +50,11 @@ class ProjectionReadabilityTests(unittest.TestCase):
             self.assertNotIn("固定字段：（）", text)
             self.assertNotIn("变化字段：（）", text)
         baseline = compile_scene(scene)["prompt"]
-        self.assertEqual(baseline.count("需入画：（）"), 2)
-        self.assertIn("需出画：（）", baseline)
+        # Legacy model text also omits empty optional arrays; authored signage remains literal.
+        self.assertEqual(baseline.count("需入画：（）"), 1)
+        self.assertNotIn("需出画：（）", baseline)
+        self.assertEqual(compile_scene(scene)["scene"]["fields"]["framing"]["value"]["visible"], [])
+        self.assertEqual(compile_scene(scene)["scene"]["fields"]["framing"]["value"]["excluded"], [])
 
     def test_exact_visibility_vocabulary_translates_without_touching_original_prose(self):
         scene = base()
@@ -155,8 +158,9 @@ class ProjectionReadabilityTests(unittest.TestCase):
                 for term in ("黄铜包角的哑光氧化边", "纸边绒毛", "特意借用 35mm 照片的颗粒与侧逆光"):
                     self.assertIn(term, output)
                 if style == "legacy":
-                    self.assertIn("需入画：（）", output)
+                    self.assertNotIn("需入画：（）", output)
                     self.assertIn("需出画：（face、near-eye）", output)
+                    self.assertEqual(result["scene"]["fields"]["framing"]["value"]["visible"], [])
                 else:
                     self.assertNotIn("需入画：（）", output)
                     self.assertIn("需出画：（面部、近侧眼）", output)

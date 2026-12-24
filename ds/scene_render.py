@@ -54,3 +54,8 @@ _layout_preview = _implementation._layout_preview
 _prompt_blocks = _implementation._prompt_blocks
 _PRODUCTION_BLOCKS = _implementation._PRODUCTION_BLOCKS
 _assembled_prompt = _implementation._assembled_prompt
+
+_join_model_clauses = _implementation._join_model_clauses
+
+_format_visual_value = _implementation._format_visual_value
+_VISUAL_PROPERTY_LABELS = _implementation._VISUAL_PROPERTY_LABELS

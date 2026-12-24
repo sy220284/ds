@@ -858,6 +858,22 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 fields[path].update(value=completed, source='intent:literal + default:person')
     if negative:
         put('negative','；'.join(dict.fromkeys(negative)),'；'.join(negative))
+    if len(owners)==1:
+        # Only an already resolved unique subject can share scope with an
+        # unqualified exact negative instruction. Do not compare across actors.
+        from .literal_polarity import literal_polarities, polarity_conflict
+        exclusions = [fact for clause in negative for fact in literal_polarities(clause) if not fact[2]]
+        for axis in ('gaze', 'expression'):
+            path = _subject_path(owners[0], axis)
+            value = fields.get(path, {}).get('value')
+            if axis == 'gaze' and isinstance(value, dict) and value.get('target') == 'camera:lens':
+                facts = [('gaze', 'camera:lens', True, 'camera:lens')]
+            else:
+                facts = literal_polarities(value)
+            if pair := polarity_conflict([*facts, *exclusions], axis=axis):
+                conflicts.append({'code':'request_conflict','path':path,
+                                  'message':'同一主体同一画面给出明确正反指令，请选定一个。原文未修改。',
+                                  'values':list(pair)})
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
 
 
