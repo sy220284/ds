@@ -116,6 +116,15 @@ def dedup_style(display, second):
 def compact_goal(goal, fields, model, rendered, names):
     """Exact same-actor expressions and duplicate style, with an omission receipt."""
     omissions = []
+    if len(names) == 1 and str(fields.get("layout", {}).get("source","")).startswith("shot:"):
+        for path, entry in fields.items():
+            tag = {"pose":"姿势", "action":"动作", "expression":"神情"}.get(path.rsplit(".", 1)[-1])
+            value = entry.get("value")
+            if tag and isinstance(value, str) and value in rendered and value in (model.get(path) or ""):
+                first = re.split("[，,；;。]",value)[0]
+                goal, removed = _remove_exact_clause(goal, tag+"："+first)
+                if removed:
+                    omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":removed,"represented_by":[path]})
     for identity, name in names.items():
         # A human noun uniquely resolved to this owner can prove the scope of
         # the entire exact expression. Do not guess from an arbitrary broad cue.

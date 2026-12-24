@@ -187,6 +187,10 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
             supplements = format_look_controls(path, original, fields) + format_global_scene(
                 path, original, fields, object_labels=duty_objects)
+        if path.endswith((".action", ".pose", ".expression", ".hand_gesture")):
+            from ..portrait_motion import shot_cue
+            if cue := shot_cue(path, value, scene):
+                supplements.append(cue)
         if path == "composition":
             from ..shot_language import method_for_frame
             if method := method_for_frame(fields):

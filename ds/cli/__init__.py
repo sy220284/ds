@@ -1156,6 +1156,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.command == "create" and not ns.scene_only and not getattr(ns, "json", False):
             for question in result["questions"]:
                 print(question["message"], file=sys.stderr)
+            for warning in dict.fromkeys(note for item in result["options"]
+                                         for note in item["policy"].get("portrait_warnings", [])):
+                print(warning, file=sys.stderr)
             if result["shortfall"]:
                 print(f"符合条件的方案仅 {len(result['options'])} 个。", file=sys.stderr)
             print("\n\n".join(item["prompt"] for item in result["options"]))

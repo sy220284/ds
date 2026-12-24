@@ -13,6 +13,7 @@ from .scene_context import nonphotographic_medium
 from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
+from . import portrait_motion as motion
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -58,15 +59,25 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     crop = scale in ("半身", "面部特写")
     role = {"半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
     width = h * {"半身": .64, "面部特写": .72}.get(scale, .42) / ratio
-    if width / 2 > min(x, 1-x):
+    pose = motion.pose_kind(fields) if expand else None
+    if expand:
+        faces = [item for item in motion.face_claims(brief) if not item[1].startswith("头部")]
+        face_height = min(faces[0][3], max(h, faces[0][2])) if faces else None
+        if scale == "面部特写" and face_height is not None and not 0 < face_height <= 1:
+            raise WorkflowError("PORTRAIT_FACE_SIZE", "面部画高必须大于零且不超过画面。", "layout")
+        if pose == "lying" and shot.startswith("scale-") and h * 2.4 > ratio:
+            raise WorkflowError("PORTRAIT_POSE", "横卧姿态在此画幅放不下指定画高，请放宽占比或改用横幅。", "layout")
+        y, width, h = motion.geometry(pose, shot, ratio, x, y, h, scale,
+                                      shot.startswith("scale-"), face_height)
+    if width / 2 > min(x, 1-x) or h / 2 > min(y, 1-y) + 1e-8:
         raise WorkflowError("shot_width", "当前画幅放不下该人物框。", "aspect_ratio")
-    anchor = {"id": "figure", "subject": owner, "label": role, "role": role,
+    anchor = {"id": "figure", "subject": owner, "label": role if crop else motion.LABELS.get(pose, role), "role": role,
               "box": [x-width/2, y-h/2, width, h], "keep": True}
     where = ("左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
              else "左侧三分线" if x < .5 else "右侧三分线")
     writes = {"layout": {"anchors": [anchor]}, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
-    if not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
+    if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
@@ -75,17 +86,22 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         writes["framing"] = "半身，腰部附近自然裁切，保留头顶" if scale == "半身" else "面部特写，完整保留发际与下颌"
         # A visible crop must never be used as a full-body measurement.
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
+               and not (expand and motion.crop_compatible(r["value"], scale))
                for p, r in fields.items()):
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
             writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
             if expand and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
-                writes["composition"] += "；头顶留白目标约4–8%画高，脸部视觉份量目标约20–30%画高"
+                writes["composition"] += "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化"
+        elif pose in motion.LABELS:
+            writes["composition"] += "。按姿态轮廓留边，避免切断关节"
         elif h <= .4:
             writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
         else:
             writes["composition"] += "。画面边缘避开关节"
+    if not crop and pose in motion.LABELS:
+        writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
     for path in ("framing", "composition"):
         if path in fields:
             writes.pop(path)
@@ -186,6 +202,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             receipt["owned"].append("production.delivery")
             receipt["defaults"]["production.delivery"]=deepcopy(scene["production"]["delivery"])
         receipt["optical_choice"]=optical
+        receipt["portrait_warnings"] = motion.review_notes(scene, h, crop)
         receipt["lighting_plan"] = lighting_evidence(scene["fields"], SOURCE)
         if receipt.get("scene_effects") and "light" in receipt["scene_effects"]["applied"]:
             context = receipt["scene_effects"]["context"]["kind"]
@@ -201,6 +218,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             tolerance = min(.02, anchor["box"][3] * .15) if full_figure(anchor) else .05
             receipt["review_measurements"] = {"anchors": {anchor["id"]: {
                 "height_fraction": tolerance, "center_x": .03, "center_y": .03}}}
+            if pose == "lying" and full_figure(anchor):
+                receipt["review_measurements"]["anchors"][anchor["id"]]["width_fraction"] = .03
     return scene,receipt
 
 
@@ -272,6 +291,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     if expand and atlas_unresolved_text is None:
         atlas_unresolved_text=unresolved_author_text(base)
     shots = _expanded_shots(policy) if expand else _SHOTS
+    facts = motion.actor_facts(fields) if expand else set()
+    leg_action = expand and any(
+        r["fact"] == "action" and r["state"] == "affirmed"
+        and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙","行走","走过")
+        for r in policy["evidence"])
     if expand:
         if policy["blocked"]:
             raise WorkflowError("shot_policy_blocked", "先解决作者事实或补充明确场景。", "fields",details={"policy":policy})
@@ -299,7 +323,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
-                if expand and params[3] in ("半身","面部特写") and (policy["facts"]["hands"] or any(r["fact"]=="action" and r["state"]=="affirmed" and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙","行走","走过") for r in policy["evidence"])):
+                if expand and params[3] in ("半身","面部特写") and (
+                        leg_action or policy["facts"]["hands"] and not (params[3] == "半身" and "upper" in facts)):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")
                 if expand and policy["role"]=="emotion_close" and params[3]!="面部特写":
                     raise WorkflowError("shot_policy_role", "作者明确面部特写。", "framing")
@@ -326,6 +351,12 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                             **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm")},
                             **({"policy":receipt} if expand else {})})
     if not options:
+        for row in excluded:
+            if row["reason"].startswith("PORTRAIT_"):
+                raise WorkflowError(row["reason"], row["message"].removeprefix("layout: "), "layout", details={"excluded":excluded})
+            for issue in (row.get("details") or {}).get("issues", []):
+                if issue["code"].startswith("PORTRAIT_"):
+                    raise WorkflowError(issue["code"], issue["message"], "layout", details={"excluded":excluded})
         raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查所选 ID、简报和历史。",
                             "select", details={"excluded": excluded})
     return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"policy":policy} if expand else {})}

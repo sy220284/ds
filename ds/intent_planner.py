@@ -32,7 +32,7 @@ _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
 # Internal namespace sentinel cannot collide with a valid subject ID.
 _ALIAS_OWNER = 'character.'
-_HAIR_PHRASE = r'披肩散发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
+_HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
 _IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?'
 _IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
 _PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人)'
@@ -77,7 +77,8 @@ _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','
 _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:上|里|内|旁|边|附近)?')
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
 _SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|半身|中景|近景|远景|面部特写|大特写|全景)'
-_LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?'
+_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
+_LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
 
 # A complete, finite control grammar shared by comma boundaries and inline
@@ -86,7 +87,6 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<shot>{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
 )
-_ANGLE_CLAUSE = r'(?:机位)?(?:平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)'
 _LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
 _GAZE_CLAUSE = r'(?:(?:看向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
 _EXPRESSION_CLAUSE = r'微笑|大笑|浅笑|平静|惊喜|好奇|专注'
@@ -391,6 +391,11 @@ def _split_inline_controls(piece: str) -> list[str]:
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
+    from .portrait_motion import FACE_SIZE, HEADS
+    if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
+        return {"layout"}
+    if HEADS.fullmatch(text):
+        return {"appearance"}
     run = _token_run(text)
     if run:
         tokens, _ = run
@@ -548,6 +553,8 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clauses = _clauses(text)
     from .goal_claims import figure_height_claims
+    from .portrait_motion import kind, HEADS, face_claims
+    face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
@@ -608,7 +615,15 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         return known
 
     pending_locative = False
+    cursor = 0
     for original in clauses:
+        offset = text.find(original, cursor)
+        if offset >= 0:
+            cursor = offset + len(original)
+            if (re.match(r"\s*[?？]", text[cursor:]) and
+                    (kind(original) or HEADS.fullmatch(original) or re.fullmatch(_ANGLE_CLAUSE,original))):
+                unresolved.append({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
+                continue
         clause=original
         covered=set()
         label=_label(clause)
@@ -627,7 +642,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 positive.append(clause)
                 continue
             if path == 'camera.lens_mm':
-                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?',value,re.I)):
+                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?',value,re.I)):
                     unresolved.append({'text':clause,'reason':'焦距填写数字毫米，例如 焦距：50mm。'}); continue
                 value=float(lens[1])
                 if lens[2]: put('camera.angle',lens[2],clause)
@@ -685,6 +700,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             continue
         # Modal/double negatives cannot be converted to an opposite action or
         # a simple exclusion. Preserve the entire original relation for review.
+        if len(owners) == 1 and kind(clause) == "foot" and "action" not in labelled:
+            positive.append(clause)
+            person("action", clause, clause, append=True)
+            continue
         if _COMPLEX_NEGATION.search(clause):
             unresolved.append({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue
@@ -718,9 +737,52 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         clause = positive_clause
         if not clause: continue
         positive.append(clause)
+        if len(owners) == 1 and clause == "特写" and any(kind(c) == "face" for c in clauses):
+            put("framing","面部特写",clause)
+            continue
+        if len(owners) == 1 and clause in face_sizes and not clause.startswith("头部") and "面部特写" in clauses:
+            continue
+        if len(owners) == 1 and (HEADS.fullmatch(clause) or re.fullmatch(
+                r"(?:身高)?1\d\d(?:cm|厘米)(?:纤细清瘦)?|纤细清瘦", clause, re.I)):
+            if "appearance" not in labelled:
+                identity_fragments.append(clause)
+                continue
         if len(owners) == 1 and clause in scales:
             # The exact height belongs to the layout policy, not clothing or identity.
             continue
+        if len(owners) == 1:
+            location = _EXACT_LOCATION.search(clause)
+            token = clause
+            if re.fullmatch(r"(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
+                person("body_orientation", clause, clause)
+                continue
+            if re.fullmatch(r"(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
+                person("head_pose", clause, clause)
+                continue
+            if re.fullmatch(r"戴(?:着)?(?:帽子|棒球帽|贝雷帽|草帽)",clause):
+                person("ornament", clause, clause)
+                continue
+            if clause == "眼睛看向镜头":
+                person("gaze", {"target":"camera:lens"}, clause)
+                continue
+            if location and (_IDENTITY.fullmatch(clause[:location.start()]) or location.start() == 0):
+                token = clause[location.end():]
+            # Existing location grammar separates the support from gaze,
+            # head movement and expression in a single phrase.
+            motion = None if token.startswith(("坐在", "蹲在")) else kind(token)
+            if re.fullmatch(r"手持(?:相机|手机|雨伞|花束|书本|水杯)", token) and "hand_gesture" not in labelled:
+                person("hand_gesture", token, token)
+                if token == clause:
+                    continue
+                clause = clause[:location.end()]
+            if motion and token not in ("微笑", "大笑", "抿嘴"):
+                axis = {"face":"expression", "upper":"hand_gesture", "lying":"pose",
+                        "seated":"pose", "low":"pose"}.get(motion, "action")
+                if axis not in labelled:
+                    person(axis, token, token, append=True)
+                    if token == clause:
+                        continue
+                    clause = clause[:location.end()]
         if _HAND_START.match(clause):
             parts = _hand_parts(clause)
             if len(owners) != 1:
