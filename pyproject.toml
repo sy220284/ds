@@ -18,7 +18,7 @@ Changelog = "https://github.com/sy220284/ds/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 review = ["Pillow>=11"]
-dev = ["pyflakes>=3.2,<4"]
+dev = ["pyflakes>=3.2,<4", "coverage>=7.10.6,<8"]
 
 [project.scripts]
 ds = "ds.cli:main"
@@ -32,3 +32,19 @@ namespaces = false
 "ds" = ["review_data/*.json"]
 "ds.method_data" = ["*.json"]
 "ds.asset_data" = ["*.json"]
+
+# Instrument real child CLI processes, including the installed console script.
+# The absolute COVERAGE_RCFILE/COVERAGE_FILE are supplied by CI.
+[tool.coverage.run]
+branch = true
+source_pkgs = ["ds"]
+parallel = true
+patch = ["subprocess"]
+relative_files = true
+
+[tool.coverage.paths]
+source = ["ds", "*/site-packages/ds"]
+
+[tool.coverage.report]
+precision = 2
+show_missing = true

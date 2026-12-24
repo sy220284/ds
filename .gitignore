@@ -6,6 +6,8 @@ build/
 dist/
 *.egg-info/
 .coverage
+.coverage.*
+coverage-artifacts/
 htmlcov/
 .DS_Store
 

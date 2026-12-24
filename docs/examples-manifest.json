@@ -1,0 +1,519 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {"path": "examples/00-portrait-single.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/01-portrait.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/02-scene.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/03-product.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/04-series-options.json", "kind": "variant-options", "workflow": "variants", "expected": "four distinct validated candidates", "requires": ["examples/01-portrait.json"]},
+    {"path": "examples/05-expression-change.json", "kind": "field-patch", "workflow": "revise", "expected": "specified revision applied", "requires": ["examples/01-portrait.json"]},
+    {"path": "examples/06-light-overlay.json", "kind": "field-overlay", "workflow": "merge", "expected": "valid overlay", "requires": ["examples/01-portrait.json"]},
+    {"path": "examples/07-layout.json", "kind": "scene-complete", "workflow": "layout", "expected": "strict/delivery ready; authored layout map", "requires": []},
+    {"path": "examples/08-series-demo.py", "kind": "python-demo", "workflow": "series-demo", "expected": "emits three synthetic scenes; audit reports evidence", "requires": ["examples/07-layout.json"]},
+    {"path": "examples/09-camera-light.json", "kind": "scene-complete", "workflow": "camera-light", "expected": "strict/delivery ready; optical and lighting authored reports", "requires": []},
+    {"path": "examples/10-coherent-portrait-brief.json", "kind": "brief", "workflow": "coherent-series", "expected": "draft delivers complete synthetic base", "requires": []},
+    {"path": "examples/11-coherent-portrait-beats.json", "kind": "series-beats", "workflow": "coherent-series", "expected": "three beat plan and continuity audit pass", "requires": ["examples/10-coherent-portrait-brief.json"]},
+    {"path": "examples/12-portrait-production-brief.json", "kind": "brief", "workflow": "production-series", "expected": "draft delivers complete synthetic base", "requires": []},
+    {"path": "examples/13-portrait-production-beats.json", "kind": "series-beats", "workflow": "production-series", "expected": "three beat plan and continuity audit pass", "requires": ["examples/12-portrait-production-brief.json"]},
+    {"path": "examples/14-graphic-umbrella-brief.json", "kind": "brief", "workflow": "graphic-umbrella", "expected": "explicit existing umbrella binding, then compile", "requires": []},
+    {"path": "examples/15-lighthouse-art-plan.json", "kind": "art-plan-request", "workflow": "art-plan", "expected": "offline route recommendations", "requires": []},
+    {"path": "examples/16-aesthetic-epic.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/16-layered-composition-scene.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/17-layered-composition-plan.json", "kind": "composition-plan", "workflow": "layered-plan", "expected": "preview and explicit move apply; delivery/coordination ready", "requires": ["examples/16-layered-composition-scene.json"]},
+    {"path": "examples/18-coordinated-composition-plan.json", "kind": "composition-plan", "workflow": "coordinated-plan", "expected": "preview and explicit move apply; delivery/coordination ready", "requires": ["examples/16-layered-composition-scene.json"]},
+    {"path": "examples/intent-planner/stair-request.json", "kind": "intent-request", "workflow": "intent", "expected": "literal candidate; explicit apply and structural validation", "requires": []},
+    {"path": "examples/one-factor/synthetic-studio.json", "kind": "scene-complete", "workflow": "one-factor", "expected": "strict/delivery ready; single-axis comparison and verify", "requires": []},
+    {"path": "examples/portrait-presets/01-single-base.json", "kind": "scene-base", "workflow": "portrait-single", "expected": "strict rejects incomplete camera/framing until explicit preset selected", "requires": []},
+    {"path": "examples/portrait-presets/02-handoff-base.json", "kind": "scene-base", "workflow": "portrait-handoff", "expected": "strict rejects incomplete framing and interaction until explicit partner/prop bound", "requires": []},
+    {"path": "examples/portrait-presets/03-handoff-bindings.json", "kind": "asset-bindings", "workflow": "portrait-handoff", "expected": "declared partner and prop binding; full delivery ready", "requires": ["examples/portrait-presets/02-handoff-base.json"]},
+    {"path": "examples/portrait-presets/04-direct-selection.json", "kind": "asset-selection", "workflow": "portrait-single", "expected": "direct-selfie selected; full delivery ready", "requires": ["examples/portrait-presets/01-single-base.json"]},
+    {"path": "examples/single-frame/body-contacts.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
+    {"path": "examples/single-frame/occlusion-container-params.json", "kind": "template-parameters", "workflow": "occlusion-template", "expected": "bound container viewpoint template preview/apply then full delivery", "requires": ["examples/single-frame/occlusion-container-scene.json"]},
+    {"path": "examples/single-frame/occlusion-container-scene.json", "kind": "scene-base", "workflow": "occlusion-template", "expected": "strict rejects missing composition and framing until explicit template applied", "requires": []},
+    {"path": "examples/synthetic-skill/SKILL.md", "kind": "reference-markdown", "workflow": "synthetic-catalog", "expected": "bundled synthetic ZIP import; offline searchable source", "requires": []},
+    {"path": "examples/synthetic-skill/references/01.md", "kind": "reference-markdown", "workflow": "synthetic-catalog", "expected": "bundled synthetic ZIP import; offline searchable source", "requires": []},
+    {"path": "examples/synthetic-skill/references/examples.md", "kind": "reference-markdown", "workflow": "synthetic-catalog", "expected": "bundled synthetic ZIP import; offline searchable source", "requires": []},
+    {"path": "examples/synthetic-skill/references/index.md", "kind": "reference-markdown", "workflow": "synthetic-catalog", "expected": "bundled synthetic ZIP import; offline searchable source", "requires": []}
+  ],
+  "workflows": {
+    "scene-complete": {
+      "for_each_entry": true,
+      "steps": [
+        {"command": "ds", "args": ["validate", "{example}", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{example}", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{example}", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{example}", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{example}", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/07-layout.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "examples/07-layout.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "examples/07-layout.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "examples/07-layout.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        },
+        {"command": "ds", "args": ["layout-map", "examples/07-layout.json"], "exit": 0,
+          "assertions": [
+            {"path": [], "nonempty": true},
+            {"path": ["aspect_ratio"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "aspect_ratio", "value"]}},
+            {"path": ["regions", 0, "id"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 0, "id"]}},
+            {"path": ["regions", 0, "box"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 0, "box"]}},
+            {"path": ["regions", 1, "id"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 1, "id"]}},
+            {"path": ["regions", 1, "box"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 1, "box"]}},
+            {"path": ["regions", 2, "id"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 2, "id"]}},
+            {"path": ["regions", 2, "box"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 2, "box"]}},
+            {"path": ["regions", 3, "id"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 3, "id"]}},
+            {"path": ["regions", 3, "box"], "equals_from": {"from": "examples/07-layout.json", "path": ["fields", "layout", "value", "anchors", 3, "box"]}}
+          ]
+        }
+      ]
+    },
+    "camera-light": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/09-camera-light.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "examples/09-camera-light.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        },
+        {"command": "ds", "args": ["camera-report", "examples/09-camera-light.json"], "exit": 0,
+          "assertions": [
+            {"path": [], "nonempty": true},
+            {"path": ["ok"], "equals": true},
+            {"path": ["focal_length_mm"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "camera.lens_mm", "value"]}},
+            {"path": ["sensor", "width_mm"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "camera.sensor", "value", "width_mm"]}},
+            {"path": ["sensor", "height_mm"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "camera.sensor", "value", "height_mm"]}}
+          ]
+        },
+        {"command": "ds", "args": ["lighting-report", "examples/09-camera-light.json"], "exit": 0,
+          "assertions": [
+            {"path": [], "nonempty": true},
+            {"path": ["rig", "lights"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "light", "value", "lights"]}},
+            {"path": ["rig", "reference_light"], "equals_from": {"from": "examples/09-camera-light.json", "path": ["fields", "light", "value", "reference_light"]}}
+          ]
+        }
+      ]
+    },
+    "one-factor": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/one-factor/synthetic-studio.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "examples/one-factor/synthetic-studio.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "examples/one-factor/synthetic-studio.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "examples/one-factor/synthetic-studio.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "examples/one-factor/synthetic-studio.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        },
+        {"command": "compare", "args": ["create", "examples/one-factor/synthetic-studio.json", "--field", "camera.angle", "--value", "\"轻微俯拍\""], "exit": 0, "output": "{tmp}/angle.json",
+          "assertions": [
+            {"path": ["factor", "field"], "equals": "camera.angle"},
+            {"path": ["factor", "pointer"], "equals": ""},
+            {"path": ["factor", "before"], "equals_from": {"from": "examples/one-factor/synthetic-studio.json", "path": ["fields", "camera.angle", "value"]}},
+            {"path": ["factor", "after"], "equals": "轻微俯拍"}
+          ]
+        },
+        {"command": "compare", "args": ["verify", "{tmp}/angle.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "compare", "args": ["create", "examples/one-factor/synthetic-studio.json", "--field", "light", "--pointer", "/quality", "--value", "\"硬光\""], "exit": 0, "output": "{tmp}/light.json",
+          "assertions": [
+            {"path": ["factor", "field"], "equals": "light"},
+            {"path": ["factor", "pointer"], "equals": "/quality"},
+            {"path": ["factor", "before"], "equals_from": {"from": "examples/one-factor/synthetic-studio.json", "path": ["fields", "light", "value", "quality"]}},
+            {"path": ["factor", "after"], "equals": "硬光"}
+          ]
+        },
+        {"command": "compare", "args": ["verify", "{tmp}/light.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]}
+      ]
+    },
+    "variants": {
+      "steps": [
+        {"command": "ds", "args": ["variants", "examples/01-portrait.json", "--options", "examples/04-series-options.json", "--count", "4", "--seed", "7"], "exit": 0, "assertions": [{"path": [], "length": 4}, {"path": [0, "schema_version"], "equals": 1}], "variant_contract": {"base": "examples/01-portrait.json", "options": "examples/04-series-options.json", "preserve_goal": true}}
+      ]
+    },
+    "revise": {
+      "steps": [
+        {"command": "ds", "args": ["revise", "examples/01-portrait.json", "--changes", "examples/05-expression-change.json"], "exit": 0, "output": "{tmp}/revised.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "subjects.a.expression", "value"], "equals_from": {"from": "examples/05-expression-change.json", "path": ["subjects.a.expression"]}},
+            {"path": ["fields", "subjects.a.expression", "value"], "not_equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.expression", "value"]}},
+            {"path": ["fields", "subjects.a.appearance", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.appearance", "value"]}},
+            {"path": ["fields", "subjects.a.appearance", "locked"], "equals": true},
+            {"path": ["fields", "subjects.a.hair", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.hair", "value"]}},
+            {"path": ["fields", "subjects.a.hair", "locked"], "equals": true},
+            {"path": ["fields", "subjects.a.clothing", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.clothing", "value"]}},
+            {"path": ["fields", "subjects.a.clothing", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.appearance", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.appearance", "value"]}},
+            {"path": ["fields", "subjects.b.appearance", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.hair", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.hair", "value"]}},
+            {"path": ["fields", "subjects.b.hair", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.clothing", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.clothing", "value"]}},
+            {"path": ["fields", "subjects.b.clothing", "locked"], "equals": true}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/revised.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]}
+      ]
+    },
+    "merge": {
+      "steps": [
+        {"command": "ds", "args": ["merge", "examples/01-portrait.json", "examples/06-light-overlay.json"], "exit": 0, "output": "{tmp}/merged.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "light"], "equals_from": {"from": "examples/06-light-overlay.json", "path": ["fields", "light"]}},
+            {"path": ["fields", "light", "value"], "not_equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "light", "value"]}},
+            {"path": ["fields", "subjects.a.appearance", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.appearance", "value"]}},
+            {"path": ["fields", "subjects.a.appearance", "locked"], "equals": true},
+            {"path": ["fields", "subjects.a.hair", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.hair", "value"]}},
+            {"path": ["fields", "subjects.a.hair", "locked"], "equals": true},
+            {"path": ["fields", "subjects.a.clothing", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.a.clothing", "value"]}},
+            {"path": ["fields", "subjects.a.clothing", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.appearance", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.appearance", "value"]}},
+            {"path": ["fields", "subjects.b.appearance", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.hair", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.hair", "value"]}},
+            {"path": ["fields", "subjects.b.hair", "locked"], "equals": true},
+            {"path": ["fields", "subjects.b.clothing", "value"], "equals_from": {"from": "examples/01-portrait.json", "path": ["fields", "subjects.b.clothing", "value"]}},
+            {"path": ["fields", "subjects.b.clothing", "locked"], "equals": true}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/merged.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]}
+      ]
+    },
+    "series-demo": {
+      "steps": [
+        {"command": "python", "args": ["examples/08-series-demo.py"], "exit": 0, "output": "{tmp}/series.json",
+          "assertions": [
+            {"path": ["scenes"], "length": 3},
+            {"path": ["scenes", 0, "goal"], "equals_from": {"from": "examples/07-layout.json", "path": ["goal"]}},
+            {"path": ["scenes", 1, "goal"], "equals_from": {"from": "examples/07-layout.json", "path": ["goal"]}},
+            {"path": ["scenes", 2, "fields", "camera.lens_mm", "value"], "equals": 28},
+            {"path": ["scenes", 2, "fields", "framing", "value"], "not_equals_from": {"from": "examples/07-layout.json", "path": ["fields", "framing", "value"]}}
+          ]
+        },
+        {"command": "ds", "args": ["audit-series", "{tmp}/series.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}, {"path": ["pairs"], "nonempty": true}]}
+      ]
+    },
+    "coherent-series": {
+      "steps": [
+        {"command": "ds", "args": ["draft", "examples/10-coherent-portrait-brief.json", "--scene-only"], "exit": 0, "assertions": [{"path": ["schema_version"], "equals": 1}, {"path": ["goal"], "equals_from": {"from": "examples/10-coherent-portrait-brief.json", "path": ["goal"]}}], "output": "{tmp}/portrait.json"},
+        {"command": "ds", "args": ["validate", "{tmp}/portrait.json", "--delivery"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["series-plan", "{tmp}/portrait.json", "--beats", "examples/11-coherent-portrait-beats.json", "--delivery"], "exit": 0, "output": "{tmp}/shots.json",
+          "assertions": [
+            {"path": ["scenes"], "length": 3},
+            {"path": ["shots"], "length": 3},
+            {"path": ["shots", 0, "id"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "id"]}},
+            {"path": ["shots", 0, "purpose"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "purpose"]}},
+            {"path": ["shots", 0, "prompt"], "nonempty": true},
+            {"path": ["scenes", 0, "goal"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "purpose"]}},
+            {"path": ["scenes", 0, "fields", "layout", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "changes", "layout"]}},
+            {"path": ["scenes", 0, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "changes", "camera.angle"]}},
+            {"path": ["scenes", 0, "fields", "framing", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "changes", "framing"]}},
+            {"path": ["scenes", 0, "fields", "composition", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 0, "changes", "composition"]}},
+            {"path": ["shots", 1, "id"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "id"]}},
+            {"path": ["shots", 1, "purpose"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "purpose"]}},
+            {"path": ["shots", 1, "prompt"], "nonempty": true},
+            {"path": ["scenes", 1, "goal"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "purpose"]}},
+            {"path": ["scenes", 1, "fields", "layout", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "changes", "layout"]}},
+            {"path": ["scenes", 1, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "changes", "camera.angle"]}},
+            {"path": ["scenes", 1, "fields", "framing", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "changes", "framing"]}},
+            {"path": ["scenes", 1, "fields", "composition", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 1, "changes", "composition"]}},
+            {"path": ["shots", 2, "id"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "id"]}},
+            {"path": ["shots", 2, "purpose"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "purpose"]}},
+            {"path": ["shots", 2, "prompt"], "nonempty": true},
+            {"path": ["scenes", 2, "goal"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "purpose"]}},
+            {"path": ["scenes", 2, "fields", "layout", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "changes", "layout"]}},
+            {"path": ["scenes", 2, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "changes", "camera.angle"]}},
+            {"path": ["scenes", 2, "fields", "framing", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "changes", "framing"]}},
+            {"path": ["scenes", 2, "fields", "composition", "value"], "equals_from": {"from": "examples/11-coherent-portrait-beats.json", "path": ["beats", 2, "changes", "composition"]}}
+          ]
+        },
+        {"command": "ds", "args": ["audit-series", "{tmp}/shots.json", "--baseline", "{tmp}/portrait.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]}
+      ]
+    },
+    "production-series": {
+      "steps": [
+        {"command": "ds", "args": ["draft", "examples/12-portrait-production-brief.json", "--scene-only"], "exit": 0, "assertions": [{"path": ["schema_version"], "equals": 1}, {"path": ["goal"], "equals_from": {"from": "examples/12-portrait-production-brief.json", "path": ["goal"]}}], "output": "{tmp}/portrait.json"},
+        {"command": "ds", "args": ["validate", "{tmp}/portrait.json", "--delivery"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["series-plan", "{tmp}/portrait.json", "--beats", "examples/13-portrait-production-beats.json", "--delivery"], "exit": 0, "output": "{tmp}/shots.json",
+          "assertions": [
+            {"path": ["scenes"], "length": 3},
+            {"path": ["shots"], "length": 3},
+            {"path": ["shots", 0, "id"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "id"]}},
+            {"path": ["shots", 0, "purpose"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "purpose"]}},
+            {"path": ["shots", 0, "prompt"], "nonempty": true},
+            {"path": ["scenes", 0, "goal"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "purpose"]}},
+            {"path": ["scenes", 0, "fields", "layout", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "layout"]}},
+            {"path": ["scenes", 0, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "camera.angle"]}},
+            {"path": ["scenes", 0, "fields", "framing", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "framing"]}},
+            {"path": ["scenes", 0, "fields", "composition", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "composition"]}},
+            {"path": ["scenes", 0, "fields", "subjects.a.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "subjects.a.pose"]}},
+            {"path": ["scenes", 0, "fields", "subjects.b.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "subjects.b.pose"]}},
+            {"path": ["scenes", 0, "fields", "subjects.a.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "subjects.a.interaction"]}},
+            {"path": ["scenes", 0, "fields", "subjects.b.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "subjects.b.interaction"]}},
+            {"path": ["scenes", 0, "fields", "interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "changes", "interaction"]}},
+            {"path": ["scenes", 0, "production", "timeline", "props", "umbrella", "holder"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "production", "timeline", "props", "umbrella", "holder"]}},
+            {"path": ["scenes", 0, "production", "blocking", "actors", "a", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "production", "blocking", "actors", "a", "hands"]}},
+            {"path": ["scenes", 0, "production", "blocking", "actors", "b", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 0, "production", "blocking", "actors", "b", "hands"]}},
+            {"path": ["shots", 1, "id"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "id"]}},
+            {"path": ["shots", 1, "purpose"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "purpose"]}},
+            {"path": ["shots", 1, "prompt"], "nonempty": true},
+            {"path": ["scenes", 1, "goal"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "purpose"]}},
+            {"path": ["scenes", 1, "fields", "layout", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "layout"]}},
+            {"path": ["scenes", 1, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "camera.angle"]}},
+            {"path": ["scenes", 1, "fields", "framing", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "framing"]}},
+            {"path": ["scenes", 1, "fields", "composition", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "composition"]}},
+            {"path": ["scenes", 1, "fields", "subjects.a.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "subjects.a.pose"]}},
+            {"path": ["scenes", 1, "fields", "subjects.b.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "subjects.b.pose"]}},
+            {"path": ["scenes", 1, "fields", "subjects.a.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "subjects.a.interaction"]}},
+            {"path": ["scenes", 1, "fields", "subjects.b.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "subjects.b.interaction"]}},
+            {"path": ["scenes", 1, "fields", "interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "changes", "interaction"]}},
+            {"path": ["scenes", 1, "production", "timeline", "props", "umbrella", "holder"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "production", "timeline", "props", "umbrella", "holder"]}},
+            {"path": ["scenes", 1, "production", "blocking", "actors", "a", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "production", "blocking", "actors", "a", "hands"]}},
+            {"path": ["scenes", 1, "production", "blocking", "actors", "b", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 1, "production", "blocking", "actors", "b", "hands"]}},
+            {"path": ["shots", 2, "id"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "id"]}},
+            {"path": ["shots", 2, "purpose"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "purpose"]}},
+            {"path": ["shots", 2, "prompt"], "nonempty": true},
+            {"path": ["scenes", 2, "goal"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "purpose"]}},
+            {"path": ["scenes", 2, "fields", "layout", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "layout"]}},
+            {"path": ["scenes", 2, "fields", "camera.angle", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "camera.angle"]}},
+            {"path": ["scenes", 2, "fields", "framing", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "framing"]}},
+            {"path": ["scenes", 2, "fields", "composition", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "composition"]}},
+            {"path": ["scenes", 2, "fields", "subjects.a.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "subjects.a.pose"]}},
+            {"path": ["scenes", 2, "fields", "subjects.b.pose", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "subjects.b.pose"]}},
+            {"path": ["scenes", 2, "fields", "subjects.a.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "subjects.a.interaction"]}},
+            {"path": ["scenes", 2, "fields", "subjects.b.interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "subjects.b.interaction"]}},
+            {"path": ["scenes", 2, "fields", "interaction", "value"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "changes", "interaction"]}},
+            {"path": ["scenes", 2, "production", "timeline", "props", "umbrella", "holder"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "production", "timeline", "props", "umbrella", "holder"]}},
+            {"path": ["scenes", 2, "production", "blocking", "actors", "a", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "production", "blocking", "actors", "a", "hands"]}},
+            {"path": ["scenes", 2, "production", "blocking", "actors", "b", "hands"], "equals_from": {"from": "examples/13-portrait-production-beats.json", "path": ["beats", 2, "production", "blocking", "actors", "b", "hands"]}}
+          ]
+        },
+        {"command": "ds", "args": ["audit-series", "{tmp}/shots.json", "--baseline", "{tmp}/portrait.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["manifest", "{tmp}/portrait.json"], "exit": 0, "assertions": [{"path": ["slots"], "length": 3}]}
+      ]
+    },
+    "graphic-umbrella": {
+      "steps": [
+        {"command": "ds", "args": ["draft", "examples/14-graphic-umbrella-brief.json", "--assets", "-", "--scene-only"], "exit": 0, "stdin_json": {"selections": [{"id": "action-umbrella-close", "subject": "a", "bindings": {"prop": "umbrella"}}]}, "output": "{tmp}/graphic.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["goal"], "equals_from": {"from": "examples/14-graphic-umbrella-brief.json", "path": ["goal"]}},
+            {"path": ["fields", "subjects.a.action", "source"], "equals": "asset:action-umbrella-close"},
+            {"path": ["fields", "subjects.a.action", "value", "action_stage", "action"], "equals_from": {"from": "examples/14-graphic-umbrella-brief.json", "path": ["production", "blocking", "frame_action", "action"]}},
+            {"path": ["fields", "subjects.a.action", "value", "action_stage", "phase"], "equals_from": {"from": "examples/14-graphic-umbrella-brief.json", "path": ["production", "blocking", "frame_action", "phase"]}},
+            {"path": ["fields", "subjects.a.action", "value", "action_stage", "target"], "equals_from": {"from": "examples/14-graphic-umbrella-brief.json", "path": ["production", "blocking", "frame_action", "target"]}}
+          ]
+        },
+        {"command": "ds", "args": ["compile", "{tmp}/graphic.json", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/graphic.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/graphic.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/graphic.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "art-plan": {
+      "steps": [
+        {"command": "ds", "args": ["art-plan", "examples/15-lighthouse-art-plan.json"], "exit": 0,
+          "assertions": [
+            {"path": ["routes"], "nonempty": true},
+            {"path": ["goal"], "equals_from": {"from": "examples/15-lighthouse-art-plan.json", "path": ["goal"]}},
+            {"path": ["approach"], "equals_from": {"from": "examples/15-lighthouse-art-plan.json", "path": ["approach"]}}
+          ]
+        }
+      ]
+    },
+    "layered-plan": {
+      "steps": [
+        {"command": "ds", "args": ["composition-plan", "preview", "examples/16-layered-composition-scene.json", "--plan", "examples/17-layered-composition-plan.json", "--summary"], "exit": 0, "assertions": [{"path": ["required_moves"], "contains": "tpl-stair-person"}]},
+        {"command": "ds", "args": ["composition-plan", "apply", "examples/16-layered-composition-scene.json", "--plan", "examples/17-layered-composition-plan.json", "--move", "tpl-stair-person"], "exit": 0, "output": "{tmp}/applied.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "composition", "value", "plan", "layers"], "length": 2},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "id"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 0, "id"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "method"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 0, "method"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "role"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 0, "role"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "id"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 1, "id"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "method"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 1, "method"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "role"], "equals_from": {"from": "examples/17-layered-composition-plan.json", "path": ["layers", 1, "role"]}},
+            {"path": ["fields", "layout", "value", "anchors", 2, "id"], "equals": "tpl-stair-person"},
+            {"path": ["fields", "layout", "value", "anchors", 2, "box"], "not_equals_from": {"from": "examples/16-layered-composition-scene.json", "path": ["fields", "layout", "value", "anchors", 2, "box"]}}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/applied.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{tmp}/applied.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/applied.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/applied.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/applied.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "coordinated-plan": {
+      "steps": [
+        {"command": "ds", "args": ["composition-plan", "preview", "examples/16-layered-composition-scene.json", "--plan", "examples/18-coordinated-composition-plan.json", "--summary"], "exit": 0, "assertions": [{"path": ["required_moves"], "contains": "tpl-stair-person"}]},
+        {"command": "ds", "args": ["composition-plan", "apply", "examples/16-layered-composition-scene.json", "--plan", "examples/18-coordinated-composition-plan.json", "--move", "tpl-stair-person"], "exit": 0, "output": "{tmp}/applied.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "composition", "value", "plan", "layers"], "length": 3},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "id"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 0, "id"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "method"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 0, "method"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 0, "role"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 0, "role"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "id"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 1, "id"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "method"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 1, "method"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 1, "role"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 1, "role"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 2, "id"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 2, "id"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 2, "method"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 2, "method"]}},
+            {"path": ["fields", "composition", "value", "plan", "layers", 2, "role"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["layers", 2, "role"]}},
+            {"path": ["fields", "layout", "value", "anchors", 2, "id"], "equals": "tpl-stair-person"},
+            {"path": ["fields", "layout", "value", "anchors", 2, "box"], "not_equals_from": {"from": "examples/16-layered-composition-scene.json", "path": ["fields", "layout", "value", "anchors", 2, "box"]}},
+            {"path": ["fields", "composition", "value", "plan", "intent"], "equals_from": {"from": "examples/18-coordinated-composition-plan.json", "path": ["intent"]}},
+            {"path": ["fields", "layout", "value", "attention"], "equals": ["tpl-stair-upper", "tpl-stair-landing", "tpl-stair-person"]}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/applied.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{tmp}/applied.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/applied.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/applied.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/applied.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "intent": {
+      "steps": [
+        {"command": "ds", "args": ["plan", "examples/intent-planner/stair-request.json"], "exit": 0, "assertions": [{"path": ["candidates", 0, "id"], "equals": "literal"}, {"path": ["candidates", 0, "scene", "goal"], "equals_from": {"from": "examples/intent-planner/stair-request.json", "path": ["text"]}}], "output": "{tmp}/plan.json"},
+        {"command": "ds", "args": ["apply-plan", "{tmp}/plan.json", "--candidate", "literal"], "exit": 0, "assertions": [{"path": ["schema_version"], "equals": 1}, {"path": [], "equals_from": {"from": "{tmp}/plan.json", "path": ["candidates", 0, "scene"]}}], "output": "{tmp}/scene.json"},
+        {"command": "ds", "args": ["validate", "{tmp}/scene.json"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]}
+      ]
+    },
+    "portrait-single": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/portrait-presets/01-single-base.json", "--strict"], "exit": 2,
+          "assertions": [
+            {"path": ["ok"], "equals": false},
+            {"path": ["coverage", "missing"], "contains": "camera.angle"},
+            {"path": ["coverage", "missing"], "contains": "framing"}
+          ]
+        },
+        {"command": "ds", "args": ["assets", "compose", "examples/portrait-presets/01-single-base.json", "--selections", "examples/portrait-presets/04-direct-selection.json"], "exit": 0, "output": "{tmp}/direct.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "framing", "value", "excluded"], "contains": "capture-phone"},
+            {"path": ["fields", "framing", "value", "excluded"], "contains": "reflected-capture-phone"},
+            {"path": ["fields", "camera.angle", "source"], "equals": "asset:angle-selfie-direct-front"}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/direct.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{tmp}/direct.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/direct.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/direct.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/direct.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "portrait-handoff": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/portrait-presets/02-handoff-base.json", "--strict"], "exit": 2,
+          "assertions": [
+            {"path": ["ok"], "equals": false},
+            {"path": ["coverage", "missing"], "contains": "framing"},
+            {"path": ["coverage", "missing"], "contains": "interaction"}
+          ]
+        },
+        {"command": "ds", "args": ["assets", "apply", "examples/portrait-presets/02-handoff-base.json", "portrait-two-person-handoff", "--subject", "a", "--bindings", "examples/portrait-presets/03-handoff-bindings.json"], "exit": 0, "output": "{tmp}/handoff.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "interaction", "value", "participants"], "equals": ["a", "b"]},
+            {"path": ["fields", "framing", "value", "visible"], "contains": "folder"},
+            {"path": ["fields", "interaction", "source"], "equals": "asset:interaction-asymmetric-handoff"}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/handoff.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{tmp}/handoff.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/handoff.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/handoff.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/handoff.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "occlusion-template": {
+      "steps": [
+        {"command": "ds", "args": ["validate", "examples/single-frame/occlusion-container-scene.json", "--strict"], "exit": 2,
+          "assertions": [
+            {"path": ["ok"], "equals": false},
+            {"path": ["coverage", "missing"], "contains": "composition"},
+            {"path": ["coverage", "missing"], "contains": "framing"}
+          ]
+        },
+        {"command": "ds", "args": ["template", "preview", "examples/single-frame/occlusion-container-scene.json", "inside-container-viewpoint", "--params", "examples/single-frame/occlusion-container-params.json"], "exit": 0, "assertions": [{"path": ["scene", "schema_version"], "equals": 1}, {"path": ["template"], "equals": "inside-container-viewpoint"}]},
+        {"command": "ds", "args": ["template", "apply", "examples/single-frame/occlusion-container-scene.json", "inside-container-viewpoint", "--params", "examples/single-frame/occlusion-container-params.json"], "exit": 0, "output": "{tmp}/occlusion.json",
+          "assertions": [
+            {"path": ["schema_version"], "equals": 1},
+            {"path": ["fields", "composition", "source"], "equals": "template:inside-container-viewpoint"},
+            {"path": ["fields", "framing", "value", "visible"], "contains": "anchor:tpl-container-opening"}
+          ]
+        },
+        {"command": "ds", "args": ["validate", "{tmp}/occlusion.json", "--strict"], "exit": 0, "assertions": [{"path": ["ok"], "equals": true}]},
+        {"command": "ds", "args": ["compile", "{tmp}/occlusion.json", "--delivery", "--require-coordination", "--prompt-style", "compact"], "exit": 0,
+          "assertions": [
+            {"path": ["ok"], "equals": true},
+            {"path": ["coordination_status"], "equals": "ready"},
+            {"path": ["prompt"], "nonempty": true},
+            {"path": ["scene", "goal"], "equals_from": {"from": "{tmp}/occlusion.json", "path": ["goal"]}},
+            {"path": ["scene", "profile"], "equals_from": {"from": "{tmp}/occlusion.json", "path": ["profile"]}},
+            {"path": ["scene", "fields", "aspect_ratio", "value"], "equals_from": {"from": "{tmp}/occlusion.json", "path": ["fields", "aspect_ratio", "value"]}}
+          ]
+        }
+      ]
+    },
+    "synthetic-catalog": {
+      "steps": [
+        {"command": "python", "args": ["-m", "zipfile", "-c", "{tmp}/skill.zip", "examples/synthetic-skill"], "exit": 0, "json": false},
+        {"command": "ds", "args": ["import-skill", "{tmp}/skill.zip", "--out", "{tmp}/catalog"], "exit": 0, "assertions": [{"path": ["catalog_path"], "nonempty": true}]},
+        {"command": "ds", "args": ["search", "背光", "--catalog", "{tmp}/catalog"], "exit": 0, "assertions": [{"path": [0, "id"], "nonempty": true}, {"path": [0, "name"], "equals": "背光分层"}], "output": "{tmp}/search.json"},
+        {"command": "ds", "args": ["show", {"from": "{tmp}/search.json", "path": [0, "id"]}, "--catalog", "{tmp}/catalog"], "exit": 0, "assertions": [{"path": [], "nonempty": true}, {"path": ["id"], "equals_from": {"from": "{tmp}/search.json", "path": [0, "id"]}}]}
+      ]
+    }
+  }
+}

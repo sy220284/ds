@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "source_commit": "89f5d8b05dbe0a722e6988507f6b7d16e3c470c7",
+  "source_tree": "6f5101e1c4df74e4e351afcdc63f3945c48087cf",
+  "python": "3.14.11",
+  "coverage_version": "7.18.0",
+  "scope": "all 175 baseline unittest modules; six disjoint groups; patch=subprocess; branch and statement data combined; excludes new example-workflow and installed-only smoke",
+  "test_count": 1600,
+  "test_failures": 0,
+  "test_groups": [
+    {
+      "tests": 300,
+      "elapsed_seconds": 656.928
+    },
+    {
+      "tests": 247,
+      "elapsed_seconds": 432.564
+    },
+    {
+      "tests": 297,
+      "elapsed_seconds": 686.86
+    },
+    {
+      "tests": 225,
+      "elapsed_seconds": 572.81
+    },
+    {
+      "tests": 246,
+      "elapsed_seconds": 517.13
+    },
+    {
+      "tests": 285,
+      "elapsed_seconds": 432.531
+    }
+  ],
+  "covered_package_files": 95,
+  "metrics": {
+    "statements": {
+      "covered": 16438,
+      "total": 17630,
+      "percent": 93.23879750425411
+    },
+    "branches": {
+      "covered": 7814,
+      "total": 8936,
+      "percent": 87.44404655326768
+    }
+  },
+  "ratchet": "compare first integrated-tree CI with equal test scope before enforcing either measured rate"
+}

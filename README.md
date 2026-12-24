@@ -193,6 +193,8 @@ ds compile scene.json --backend backend.json --layout-control geometry=required 
 python -m unittest discover -s tests
 ```
 
+开发验收另见 [测试覆盖与依赖门禁](docs/quality-checks.md)；[示例清单](docs/examples-manifest.json) 区分完整场景、待填基底、简报、参数和资料文件，CI 按各自真实命令验证，不把全部 JSON 当作 SceneSpec。
+
 验证的是字段完整、变体受控、编译可复现，并非保证生成器照做。画面另按 [验收方法](docs/验收.md) 看图；实现边界见 [实现路线](docs/实现计划.md)。
 
 ## 准确描述一张图

@@ -11,7 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -22,20 +22,45 @@ jobs:
       - name: Install package and quality tools
         run: python -m pip install ".[review,dev]"
       - name: Static checks
-        run: python -m pyflakes ds
-      - name: Installed CLI and bundled-data smoke
+        run: python -m pyflakes ds tools
+      - name: Prepare coverage and artifact paths
+        id: coverage_paths
         run: |
-          ds --version
-          ds --help >/dev/null
-          cd "$RUNNER_TEMP"
-          ds method schema ds-aesthetic-tonal-scale --json >/dev/null
-          ds assets show mood-monumental --json >/dev/null
+          mkdir -p "$RUNNER_TEMP/ds-coverage" coverage-artifacts
+          echo "COVERAGE_RCFILE=$GITHUB_WORKSPACE/pyproject.toml" >> "$GITHUB_ENV"
+          echo "COVERAGE_FILE=$RUNNER_TEMP/ds-coverage/.coverage" >> "$GITHUB_ENV"
+      - name: Import architecture and fresh-process smoke
+        run: |
+          python tools/quality_imports.py --smoke > coverage-artifacts/imports.json
+          cat coverage-artifacts/imports.json
+      - name: Installed CLI and bundled-data smoke with child coverage proof
+        run: |
+          python -m coverage run tools/quality_cli_smoke.py
+          # The smoke parent never imports ds. Its combined data must come
+          # from real, installed CLI children, rather than an in-process test.
+          python -m coverage combine
+          python -m coverage json -o coverage-artifacts/installed-cli.json
+          python tools/quality_coverage.py coverage-artifacts/installed-cli.json --cli-proof
       - name: Ensure the suite is not empty
         run: python -c 'import sys, unittest; n = unittest.defaultTestLoader.discover("tests").countTestCases(); print(f"{n} tests discovered"); sys.exit(not n)'
-      - name: Full tests
-        run: python -m unittest discover -s tests
-      - name: Validate bundled synthetic scenes
+      - name: Full tests and example workflows (branch and line coverage)
+        run: python -m coverage run -m unittest discover -s tests
+      - name: Combine and report coverage
+        if: always() && steps.coverage_paths.outcome == 'success'
         run: |
-          python -m ds validate examples/01-portrait.json --strict --json
-          python -m ds validate examples/02-scene.json --strict --json
-          python -m ds validate examples/03-product.json --strict --json
+          # Preserve installed-smoke data already combined for its proof;
+          # coverage.py can auto-combine/delete raw files during reporting.
+          python -m coverage combine --append
+          python -m coverage json -o coverage-artifacts/coverage.json
+          python -m coverage report > coverage-artifacts/coverage.txt
+          cat coverage-artifacts/coverage.txt
+          # Establish comparable integrated-tree evidence before enabling a
+          # ratchet; no guessed aggregate fail-under threshold.
+          python tools/quality_coverage.py coverage-artifacts/coverage.json --baseline docs/coverage-baseline.json --output coverage-artifacts/summary.json
+      - name: Upload coverage and dependency evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ds-quality-${{ github.run_id }}-${{ github.run_attempt }}
+          path: coverage-artifacts/
+          if-no-files-found: ignore
