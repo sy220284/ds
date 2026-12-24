@@ -421,7 +421,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
             "writes": {},
         }
     raw_writes = record.get("writes", {})
-    from .shape_rhythm_patterns import scaffold, prompt_scaffold
+    from .shape_rhythm_patterns import scaffold, prompt_scaffold, prompt_values
     pattern = scaffold(method_id, values)
     plan = construction_plan(method_id, values)
     from .method_optics import technique_controls
@@ -434,7 +434,7 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "requirements": method_requirements(record, values),
         **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
         "parameters": values,
-        "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], values)) + (" " + prompt_scaffold(pattern) if pattern else ""),
+        "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], prompt_values(method_id, values))) + (" " + prompt_scaffold(pattern) if pattern else ""),
         **({"scaffold": pattern} if pattern else {}),
         **({"construction_plan": plan} if plan is not None else {}),
         **({"scene_controls": controls} if controls else {}),

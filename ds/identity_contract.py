@@ -263,10 +263,13 @@ def _cast(scene: Any) -> dict:
     return _obj(_obj(_obj(scene).get("production")).get("cast"))
 
 
-def describe_identity(scene: Any) -> list[str]:
+def describe_identity(scene: Any, *, names: dict[str, str] | None = None) -> list[str]:
     """Return only authored visual identity details for a model-facing prompt."""
+    from .person_labels import actor_display_names, cast_label
+
     owners = _subject_keys(_obj(scene))
     cast = _cast(scene)
+    names = actor_display_names(_obj(scene)) if names is None else names
     lines = []
     for subject in sorted(owners):
         record = _obj(cast.get(subject))
@@ -276,9 +279,8 @@ def describe_identity(scene: Any) -> list[str]:
             if key in record and _detail(record[key])
         ]
         if parts:
-            person = record["label"].strip() if _text(record.get("label")) else (
-                "主体" if subject == "main" and owners[subject] == "character" else f"主体 {subject}"
-            )
+            person = ("主体" if subject == "main" and owners[subject] == "character"
+                      and not cast_label(_obj(scene), subject) else names.get(subject, f"主体 {subject}"))
             lines.append(f"{person}的辨识细节：{'；'.join(parts)}")
     return lines
 

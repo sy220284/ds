@@ -106,8 +106,10 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
     is not semantic contradiction detection: a retained exact fragment (e.g.
     append) is not stale by this rule. No goal or provenance is modified.
     """
+    from .goal_claims import control_value, equivalent, goal_claims
     goal = before["goal"]
     current_goal = after["goal"]
+    bindings = current_bindings = None
     conflicts = []
     for path, old in sorted(before["fields"].items()):
         new = after["fields"].get(path, {})
@@ -116,6 +118,31 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
         old_value = old.get("value")
         new_value = new.get("value") if new.get("status") in _ACTIVE else None
         if old_value == new_value:
+            continue
+        old_control = control_value(path, old)
+        new_control = control_value(path, new)
+        if old_control is not None and equivalent(path, old_control, new_control) and not isinstance(old_value, dict):
+            # A different spelling of the same control (4:5 vs 8:10)
+            # is not a changed visual fact or permission to edit free prose.
+            continue
+        if old_control is not None and not equivalent(path, old_control, new_control):
+            if bindings is None:
+                bindings = goal_claims(before)
+                current_bindings = bindings if current_goal == goal else goal_claims(after)
+            removed = list(dict.fromkeys(
+                claim.phrase for claim in bindings
+                if claim.path == path and equivalent(path, claim.value, old_control)
+                and any(current.path == path and equivalent(path, current.value, old_control) for current in current_bindings)
+            ))
+            # Keep existing protection for descriptive leaves of a typed field;
+            # never treat a known shot token inside an unrelated garment as
+            # a claim about the camera.
+            if isinstance(old_value, dict):
+                removed.extend(part for part in _fragments(old_value)
+                               if _contains_unquoted(goal, part) and _contains_unquoted(current_goal, part)
+                               and not any(_contains_unquoted(value, part) for value in _fragments(new_value)))
+            if removed:
+                conflicts.append({"path": path, "previous_fragments": list(dict.fromkeys(removed))})
             continue
         retained = _fragments(new_value)
         removed = list(dict.fromkeys(
@@ -132,12 +159,16 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
             "next_action": "revise_goal_or_field_explicitly"}
 
 
-def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]]) -> tuple[str, dict]:
+def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]], *,
+                      qualified: list[tuple[str, int, int, str]] = ()) -> tuple[str, dict]:
     """Match only the original prose. Ambiguous spans need an authored goal."""
     from .core.literal_text import _unquoted_characters
 
     eligible = {index for index, _ in _unquoted_characters(goal)}
     spans = {}
+    for path, start, end, new in qualified:
+        if all(index in eligible for index in range(start, end)):
+            spans.setdefault((start, end, new), []).append(path)
     for path, old, new in replacements:
         start = goal.find(old)
         while start >= 0:
@@ -202,10 +233,39 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
     if 'goal' in changes:
         reviews = [row for row in reviews if any(_contains_unquoted(goal,item) for item in row['previous_fragments'])]
     else:
+        from .goal_claims import control_value, equivalent, goal_claims, replacement
+        bindings = None
         replacements = []
+        qualified = []
         for path, new in changes.items():
-            old = before['fields'][path].get('value')
+            old_record = before['fields'][path]
+            old = old_record.get('value')
             if old == new:
+                continue
+            new_record = after['fields'].get(path, {})
+            old_control = control_value(path, old_record)
+            new_control = control_value(path, new_record)
+            if old_control is not None and equivalent(path, old_control, new_control) and not isinstance(old, dict):
+                continue
+            if old_control is not None and not equivalent(path, old_control, new_control):
+                if bindings is None:
+                    bindings = goal_claims(before)
+                for claim in bindings:
+                    if claim.path != path or not equivalent(path, claim.value, old_control):
+                        continue
+                    revised = replacement(claim, new_record)
+                    if revised is None:
+                        pending.setdefault(path, []).append(claim.phrase)
+                    elif revised != claim.token:
+                        qualified.append((path, claim.start, claim.end, revised))
+                # A typed control may also carry old descriptive prose. If it
+                # disappeared, require author review rather than guessing a
+                # new description or rewriting some other field's word.
+                if isinstance(old, dict):
+                    leftovers = [part for part in _fragments(old) if _contains_unquoted(goal, part)
+                                 and not any(_contains_unquoted(now, part) for now in _fragments(new))]
+                    if leftovers:
+                        pending.setdefault(path, []).extend(leftovers)
                 continue
             pairs = [(a, b) for a, b in _text_changes(old, new) if _contains_unquoted(goal,a)]
             if path == 'palette' and not (isinstance(old, str) and isinstance(new, str)):
@@ -219,13 +279,14 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
                          if _contains_unquoted(goal,item) and item not in _fragments(new) and item not in paired]
             if leftovers:
                 pending[path] = leftovers
-        if replacements:
-            goal, ambiguous = _synchronize_goal(goal, replacements)
-            pending.update(ambiguous)
+        if replacements or qualified:
+            goal, ambiguous = _synchronize_goal(goal, replacements, qualified=qualified)
+            for path, fragments in ambiguous.items():
+                pending.setdefault(path, []).extend(fragments)
         reviews = [row for row in reviews if any(_contains_unquoted(goal,item) for item in row['previous_fragments'])]
         if pending:
             reviews = [row for row in reviews if row['path'] not in pending]
-            reviews.extend({'path': path, 'previous_fragments': pending[path]} for path in sorted(pending))
+            reviews.extend({'path': path, 'previous_fragments': list(dict.fromkeys(pending[path]))} for path in sorted(pending))
 
     after['goal'] = goal
     if goal != before['goal'] or pending or provenance:

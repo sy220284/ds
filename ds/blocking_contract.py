@@ -371,10 +371,9 @@ def describe_blocking(scene: Any) -> list[str]:
         return []
     objects = policy.get("objects",{})
     descriptions = []
-    cast = scene.get("production", {}).get("cast", {})
-    cast = cast if isinstance(cast, dict) else {}
-    names = {identity: " ".join(row["label"].split()) for identity, row in cast.items()
-             if isinstance(row, dict) and isinstance(row.get("label"), str) and row["label"].strip()}
+    from .person_labels import actor_display_names
+
+    names = actor_display_names(scene)
     for identity,actor in sorted(policy["actors"].items()):
         clauses = []
         phase = actor.get("phase")
@@ -412,11 +411,13 @@ def describe_shared_holds(scene: Any) -> list[str]:
     if not present or not isinstance(policy, dict) or not policy.get('shared_holds') or validate_blocking(scene):
         return []
     objects = policy.get('objects', {})
-    cast = scene.get('production', {}).get('cast', {})
+    from .person_labels import actor_display_names
+
+    names = actor_display_names(scene, fallback="人物")
+
     def person(identity):
-        record = cast.get(identity, {})
-        label = record.get('label') if isinstance(record, dict) else None
-        return ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物 '+identity
+        return names.get(identity, "人物 " + identity)
+
     lines = []
     for hold in policy['shared_holds']:
         links = [f"{person(g['actor'])}的{_HANDS[g['hand']]}手握住{_label(g['part'], objects)}" for g in hold['grips']]

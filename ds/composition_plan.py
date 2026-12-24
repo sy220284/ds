@@ -796,7 +796,7 @@ def validate_composition_plan(scene):
             *({"severity":"warning", "path":_BASE, **row} for row in diagnostics)]
 
 
-def format_composition_plan(scene, value, format_other, *, compact=False):
+def format_composition_plan(scene, value, format_other, *, compact=False, omissions=None):
     """Render fresh instructions, never dump opaque method/binding IDs into prompts."""
     remainder={k:v for k,v in value.items() if k!='plan'}
     parts=[format_other(remainder)] if remainder else []
@@ -813,11 +813,21 @@ def format_composition_plan(scene, value, format_other, *, compact=False):
     for row,_ in parsed:canonical.setdefault(_layer_signature(row),row['id'])
     # A fixed role order gives one clear reading hierarchy without deleting user order within roles.
     for role,label in _ROLES.items():
-        for row,rendered in parsed:
+        for index,(row,rendered) in enumerate(parsed):
             if row['role']!=role or canonical[_layer_signature(row)]!=row['id']: continue
             scope='全幅' if row['scope']=='frame' else '仅在「'+anchors[row['scope'][7:]]['label']+'」区域'
             if compact:
-                instruction = rendered["instruction"]
+                from .method_prompt_projection import compact_scaffold_instruction
+                instruction, metadata = compact_scaffold_instruction(rendered)
+                if metadata and omissions is not None:
+                    path = f'fields.composition.value.plan.layers.{index}'
+                    authored_params = value['plan']['layers'][index].get('params', {})
+                    if 'seed' in authored_params:
+                        trace_value = metadata['value']
+                        path += '.params.seed'
+                    else:
+                        trace_value = {**metadata, 'source':'method_default'}
+                    omissions.append({'path':path, 'reason':'registered_scaffold_metadata', 'value':trace_value})
                 parts.append(instruction if scope == '全幅' else f"{scope}：{instruction}")
             else:
                 parts.append(f'{label}（{scope}）：{rendered["instruction"]}')

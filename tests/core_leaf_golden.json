@@ -1,7 +1,7 @@
 {
   "schema": {
     "exit": 0,
-    "sha256": "eef0c77e355c8a52cfa3a4b6d80af149ca1772d4b7029479171d49d0c526234a"
+    "sha256": "011c2d1669676e919ab4034d1995e768e227c26653e5f9607b8880e59564e086"
   },
   "scenes": {
     "00-portrait-single.json": {
@@ -77,15 +77,15 @@
     "09-camera-light.json": {
       "full": {
         "exit": 0,
-        "sha256": "49ac3e31e24c2a567633d1e84bff8a7dc28606a86de0c8e9ce69c23f5fc6a1c8"
+        "sha256": "c2987f1adae0b7963b24172c10837f8a978aaf44c2b690ea883cf83c6f3926ee"
       },
       "compact": {
         "exit": 0,
-        "sha256": "a47de58d4760dfed73fc9b81a2ad1716e1b9c88fc697e82b614b0ca858712000"
+        "sha256": "76eeede84dd77c3ec79403361f73f0ea12abff5276edbe06df62cb2d2516d61b"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "33fb9dfab0b1dcce809e0f50a667758261aca2a493e6af34eaa0d97060d6ca8b"
+        "sha256": "65374c01d8f14f8e401aac44704bb910b0597c3ac9224805d54d6d4037a621dd"
       }
     },
     "16-aesthetic-epic.json": {

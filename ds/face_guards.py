@@ -29,6 +29,8 @@ _CLOSED_EYES = {
 }
 _CLOSED_LIPS = {"闭唇", "闭口", "抿嘴", "双唇轻抿", "嘴唇闭合"}
 _VISIBLE_TEETH = {"露齿", "牙齿可见", "上齿可见", "张嘴笑露齿"}
+_BROAD_OPEN_ASSET = "asset:smile-broad-open"
+_BROAD_OPEN_VALUE = "嘴角向外展开，上齿成一道自然弧线，可见唇内暗部；不要求眼睛闭合。"
 
 
 def _object(value: Any) -> dict:
@@ -91,6 +93,10 @@ def _actor_facts(
         source = f"{path}.description" if data else path
         if axis != "mouth_expression" and words in _CLOSED_EYES:
             facts["closed_eyes"].add(source)
+        if axis == "smile" and _object(fields.get(path)).get("source") == _BROAD_OPEN_ASSET and value == _BROAD_OPEN_VALUE:
+            # The registered instruction expressly shows upper teeth. Source
+            # alone is not evidence after an author revises the text.
+            facts["visible_teeth"].add(path)
         if axis in ("mouth_expression", "smile", "expression"):
             if words in _CLOSED_LIPS or _mouth_fact(words) == "closed":
                 facts["closed_lips"].add(source)

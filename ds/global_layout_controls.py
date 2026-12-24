@@ -439,7 +439,7 @@ def layout_object_labels(scene: Any) -> dict[str, str | None]:
             for identity, labels in names.items()}
 
 
-def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, cast: dict) -> str:
+def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, actor_names: dict) -> str:
     if target == _CAMERA:
         return "拍摄镜头"
     if target in _OFFSCREEN:
@@ -454,7 +454,7 @@ def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, ca
     if kind == "object":
         original = _text(_mapping(_mapping(blocking.get("objects")).get(identity)).get("label")) or "所绑定物件"
     else:
-        original = _text(_mapping(cast.get(identity)).get("label")).strip() or f"主体 {identity}"
+        original = actor_names.get(identity, f"主体 {identity}")
     return f"{original}的倒影" if target.startswith("reflection:") else original
 
 
@@ -467,7 +467,9 @@ def project_global_framing(scene: Any) -> Any:
     if not anchors or type(value) is not dict:
         return project_part_labels(value, scene)
     bindings = _bindings(anchors, controls)
-    cast = _mapping(_mapping(_mapping(scene).get("production")).get("cast"))
+    from .person_labels import actor_display_names
+
+    actor_names = actor_display_names(_mapping(scene))
     remaining = deepcopy(value)
     for side in ("visible", "excluded"):
         if type(value.get(side)) is not list:
@@ -481,7 +483,7 @@ def project_global_framing(scene: Any) -> Any:
             if candidates:
                 labels = [_display_label(identity, anchors) for identity in sorted(candidates)]
             elif _REF.fullmatch(_text(raw)):
-                labels = [_target_label(raw, anchors, bindings, blocking, cast)]
+                labels = [_target_label(raw, anchors, bindings, blocking, actor_names)]
             elif _text(raw).startswith("anchor:") and _id(raw.removeprefix("anchor:")):
                 labels = [f"已标注出画的锚点「{raw.removeprefix('anchor:')}」"]
             else:
@@ -525,12 +527,14 @@ def format_global_layout_controls(scene: Any, *, compact: bool = False) -> str:
     if "controls" not in layout:
         return ""
     bindings, clauses = _bindings(anchors, controls), []
-    cast = _mapping(_mapping(_mapping(scene).get("production")).get("cast"))
+    from .person_labels import actor_display_names
+
+    actor_names = actor_display_names(_mapping(scene))
     for route in _array(controls.get("gaze")):
         if type(route) is not dict or not (origin := _display_label(route.get("origin"), anchors)):
             continue
         target = _text(route.get("target"))
-        label = _display_label(route.get("anchor"), anchors) or _target_label(target, anchors, bindings, blocking, cast)
+        label = _display_label(route.get("anchor"), anchors) or _target_label(target, anchors, bindings, blocking, actor_names)
         if not label:
             continue
         direction = _DIRECTIONS.get(_text(route.get("direction")))

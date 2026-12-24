@@ -12,13 +12,17 @@ from ..core.scene_contract import (
     APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
     _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE, _VISUAL_DETAIL_PATHS,
 )
-from .scene_render import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
+from .scene_render import _format_value as _legacy_format_value, _format_visual_value, _prompt_blocks, _continuity_for_prompt, _sections
+
+# Retain the former imported private symbol for compatibility.
+_format_value = _legacy_format_value
 from ..core.literal_text import (
-    _connected_clause_indices, _join_clauses, _opening_clauses,
+    _connected_clause_indices, _join_clauses, _join_model_clauses, _opening_clauses,
     _remaining_goal, _tidy_prose_boundaries,
 )
 from ..prompt_goal import _literal_goal_projection
 from ..identity_contract import describe_identity
+from ..person_labels import actor_display_names, cast_label
 from ..lighting import format_light_settings
 from ..production import describe_production
 from ..spatial import format_spatial_relations, spatial_anchor_ids
@@ -126,7 +130,11 @@ _CANONICAL_VISIBILITY = {
 
 # These compact labels come from exact catalog vocabulary. An unambiguous
 # owner-provided anchor/object label takes priority over these fallbacks.
-_VISIBLE_FALLBACKS = {"face": "面部", "near-eye": "近侧眼"}
+_VISIBLE_FALLBACKS = {
+    "face": "面部", "near-eye": "近侧眼",
+    "foot-ground-contact": "脚底与地面接触处",
+    "glass-pane": "玻璃面", "long_coat_hem": "长外套下摆",
+}
 _FRAMING_LISTS = ("visible", "excluded")
 _CONTINUITY_LISTS = ("locked_fields", "varied_fields")
 
@@ -184,17 +192,17 @@ def _visible_labels(raw: dict, scene: dict) -> dict:
 
 def _framing_text(raw: Any, scene: dict) -> str:
     if type(raw) is not dict:
-        return _format_value(raw)
+        return _format_visual_value(raw, path="framing")
     raw = _visible_labels(_without_empty_optional_lists(raw, _FRAMING_LISTS), scene)
     if "shot" not in raw:
-        return _format_value(raw)
+        return _format_visual_value(raw, path="framing")
     # This is the known FramingSpec key, not a search and replace on scene prose.
-    shot = _format_value(raw["shot"])
-    description = _format_value(raw["description"]) if "description" in raw else ""
+    shot = _format_visual_value(raw["shot"])
+    description = _format_visual_value(raw["description"]) if "description" in raw else ""
     other = {key: value for key, value in raw.items() if key not in ("shot", "description")}
     pieces = list(dict.fromkeys(part for part in (shot, description) if part))
     if other:
-        pieces.append(_format_value(other))
+        pieces.append(_format_visual_value(other, path="framing"))
     return _join_clauses(pieces)
 
 
@@ -204,7 +212,7 @@ def _identity_text(scene: dict, identity: str, *, single_subject: bool = False) 
     if identity not in cast:
         return []
     scoped = {**scene, "production": {**production, "cast": {identity: cast[identity]}}}
-    rows = describe_identity(scoped)
+    rows = describe_identity(scoped, names=actor_display_names(scene))
     if single_subject and not cast[identity].get("label"):
         prefix = f"主体 {identity}的辨识细节："
         rows = ["辨识细节：" + row.removeprefix(prefix) if row.startswith(prefix) else row for row in rows]
@@ -243,10 +251,7 @@ def _blocking_text(
     scoped = {**scene, "production": {**production, "blocking": {
         **individual, "actors": {identity: selected},
     }}}
-    cast = production.get("cast", {})
-    record = cast.get(identity, {}) if isinstance(cast, dict) else {}
-    label = record.get("label") if isinstance(record, dict) else None
-    name = " ".join(label.split()) if isinstance(label, str) and label.strip() else f"主体 {identity}"
+    name = actor_display_names(scene).get(identity, f"主体 {identity}")
     return [line.removeprefix(name + "：") for line in describe_blocking(scoped)]
 
 
@@ -405,7 +410,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         pieces = list(dict.fromkeys(value for value in values if value))
         if not pieces:
             return
-        prose = _join_clauses(pieces)
+        prose = _join_clauses(pieces) if verbatim else _join_model_clauses(pieces)
         rows.append(f"{label}：{prose if verbatim else _tidy_prose_boundaries(prose)}")
 
     goal, setting = model.get("goal"), model.get("scene")
@@ -443,7 +448,17 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
             if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
-                value = format_composition_plan(scene, raw, _format_value, compact=True)
+                value = format_composition_plan(scene, raw, lambda item: _format_visual_value(item, path="composition"), compact=True,
+                                                omissions=omissions)
+            elif compact and path == "composition" and isinstance(value, str) and isinstance(raw, str):
+                from ..method_prompt_projection import compact_method_composition
+                # Prove the source recipe against its unchanged field text;
+                # presentation cleanup may otherwise alter an author's slot.
+                projected, metadata = compact_method_composition(raw, fields[path].get("source"))
+                if metadata:
+                    value = projected if fields[path].get("locked") else _deduplicate_adjacent(projected)
+                    omissions.extend(_trace("fields.composition.value", "registered_scaffold_metadata", row)
+                                     for row in metadata)
             emit(caption(path, label), value)
     for key, label in SCENE_PRECISION_AXES.items():
         emit(caption(key, label), model.get(key))
@@ -466,9 +481,19 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
             identity, attribute = (subject[1], subject[2]) if subject else ("main", alias[1])
             if content is not None:
                 people.setdefault(identity, {})[attribute] = content
+    names = actor_display_names(scene)
     for identity, parts in people.items():
-        emit(actor_caption("人物", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
-             for key in ("appearance", "hair", "clothing") if key in parts), *_identity_text(scene, identity, single_subject=identity == single_subject))
+        title = actor_caption("人物", identity)
+        visible = [f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
+                   for key in ("appearance", "hair", "clothing") if key in parts]
+        visible.extend(_identity_text(scene, identity, single_subject=identity == single_subject))
+        if cast_label(scene, identity):
+            name = names[identity]
+            if visible:
+                title += f"（{name}）"
+            elif parts or scene.get("production", {}).get("blocking", {}).get("actors", {}).get(identity):
+                visible.append(f"称呼：{name}")
+        emit(title, *visible)
         for key, label in {**APPEARANCE_AXES, **WARDROBE_AXES}.items():
             emit(caption(person_path(identity, key), actor_caption(label, identity)), parts.get(key))
 
@@ -555,13 +580,15 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     emit(caption("negative", "排除项"), model.get("negative"), verbatim=True)
     continuity = fields.get("continuity", {}).get("value")
     if compact:
-        if type(continuity) is dict and model.get("continuity") is not None:
+        if type(continuity) is dict:
+            # Original continuity locks remain in the receipt even when all
+            # their visible values have been removed by frame projection.
             visible = {key: value for key, value in continuity.items() if key not in _CONTINUITY_LISTS}
             authored_continuity = authored_fields.get("continuity", {}).get("value", {})
             for key in _CONTINUITY_LISTS:
                 if key in authored_continuity:
                     omissions.append(_trace(f"fields.continuity.value.{key}", "continuity_control_metadata", authored_continuity[key]))
-            emit(caption("continuity", "连续性"), _format_value(visible) if visible else None, verbatim=True)
+            emit(caption("continuity", "连续性"), _format_visual_value(visible) if visible else None, verbatim=True)
         else:
             emit(caption("continuity", "连续性"), model.get("continuity"), verbatim=True)
     else:
@@ -570,7 +597,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if constraints.get("continuity") is not None and type(continuity) is dict:
             normalized = _without_empty_optional_lists(continuity, _CONTINUITY_LISTS)
             if normalized != continuity:
-                constraints["continuity"] = _format_value(_continuity_for_prompt(normalized)) or None
+                constraints["continuity"] = _format_visual_value(_continuity_for_prompt(normalized)) or None
         tail = next((block["text"] for block in _prompt_blocks(
             sections, constraints, fields, scene_spec=scene,
         ) if block["id"] == "constraints"), None)

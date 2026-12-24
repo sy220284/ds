@@ -30,12 +30,15 @@ type LegacyIssues = list[Issue | dict[str, Any]]
 
 def checked_scene[T](scene: T, command: str, *,
                      candidate_index: int | None = None,
-                     defer_angle_intent: bool = False) -> T:
+                     defer_angle_intent: bool = False,
+                     defer_linked_context: bool = False) -> T:
     validation = validate_scene(scene, strict=False)
     errors = [item for item in validation["issues"] if item["severity"] == "error"]
-    deferred = (defer_angle_intent and errors and
-                all(item["code"] == "OPTICS_ANGLE_INTENT_CONFLICT" for item in errors))
-    if not validation["ok"] and not deferred:
+    from ..linked_method_contract import LINKED_REVIEW_CODES
+    remaining = [item for item in errors
+                 if not (defer_angle_intent and item["code"] == "OPTICS_ANGLE_INTENT_CONFLICT")
+                 and not (defer_linked_context and item["code"] in LINKED_REVIEW_CODES)]
+    if not validation["ok"] and remaining:
         output = command if candidate_index is None else f"{command} candidate {candidate_index}"
         error = OperationError("invalid_scene_output", f"{output} would return an invalid scene")
         if candidate_index is not None:
@@ -382,6 +385,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 from ..optics import validate_camera
 
                 issues.extend(validate_camera(fields))
+            from ..linked_method_contract import linked_method_issues
+            issues.extend(linked_method_issues(fields))
             light = fields.get("light")
             if light is not None and _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
                 from ..lighting import validate_light
@@ -438,7 +443,15 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             issues.extend(validate_composition_plan(checked_scene))
             from ..frame_visibility import validate_frame_visibility
 
-            issues.extend(validate_frame_visibility(checked_scene))
+            visibility_issues = validate_frame_visibility(checked_scene)
+            issues.extend(visibility_issues)
+            if not visibility_issues:
+                from ..catalog_semantic_guards import validate_catalog_semantics
+
+                issues.extend(validate_catalog_semantics(checked_scene))
+            if (strict or delivery) and not any(row["severity"] == "error" for row in issues):
+                from ..goal_semantics import goal_literal_issues
+                issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
             if not any(row["severity"] == "error" for row in issues):
                 from ..frame_coordination import validate_frame_coordination
                 issues.extend(validate_frame_coordination(checked_scene))

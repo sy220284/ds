@@ -71,3 +71,7 @@ _compact_control_trace = _implementation._compact_control_trace
 _rows = _implementation._rows
 
 _connected_clause_indices = _implementation._connected_clause_indices
+
+_join_model_clauses = _implementation._join_model_clauses
+
+_format_visual_value = _implementation._format_visual_value

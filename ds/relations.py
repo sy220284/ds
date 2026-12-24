@@ -115,6 +115,11 @@ def _label(target: Target, object_labels: dict[str, str] | None = None) -> str:
         return f"主体 {value}"
     if kind == "object" and object_labels is not None:
         return object_labels[value]
+    if kind == "literal":
+        return {
+            "offscreen:left": "画外左侧", "offscreen:right": "画外右侧",
+            "offscreen:up": "画外上方", "offscreen:down": "画外下方",
+        }.get(value, value)
     return _CAMERA_LABEL if kind == "camera" else value
 
 
@@ -153,7 +158,7 @@ def _portable_path(source: str, base: str) -> str:
 
 def check_gaze_relations(fields: dict, subject_ids: set[str],
                          object_labels: dict[str, str] | None = None) -> list[dict[str, str]]:
-    """Validate active opt-in declarations without inspecting descriptions."""
+    """Validate active opt-in declarations and exact incompatible polarity."""
     issues = []
     local: dict[str, tuple[str, Target]] = {}
 
@@ -175,6 +180,15 @@ def check_gaze_relations(fields: dict, subject_ids: set[str],
             add(problem[0], path, problem[1])
         elif target is not None:
             local[actor] = (path, target)
+            if target == ("camera", CAMERA_GAZE_TARGET) and value is not None:
+                from .literal_polarity import literal_polarities
+
+                for axis, key, affirmative, phrase in literal_polarities(value.get("description")):
+                    if axis == "gaze" and key == CAMERA_GAZE_TARGET and not affirmative:
+                        add("GAZE_DESCRIPTION_CONFLICT", path,
+                            f"结构化视线目标为镜头，但同一主体 description 明确要求「{phrase}」；请明确一项。")
+                        issues[-1]["source_text"] = phrase
+                        break
 
     common = _as_active_object(fields.get(_INTERACTION))
     if common is not None and _MAP in common:

@@ -160,9 +160,10 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "a47de58d4760dfed73fc9b81a2ad1716e1b9c88fc697e82b614b0ca858712000",
+      "stdout": "76eeede84dd77c3ec79403361f73f0ea12abff5276edbe06df62cb2d2516d61b",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   },
-  "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2"
+  "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2",
+  "intentional_prompt_change": "lighting_compact_current: direction and height grammatical split; source and validation unchanged (language optimization)"
 }

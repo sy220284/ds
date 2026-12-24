@@ -301,7 +301,9 @@ def format_causal_actions(controls, anchor_labels, object_labels, entity_labels=
         prefix = (f"人物 {row['subject']} 的事件反应（动因：{row['motivation']}）："
                   if row["kind"] == "event_response" else
                   f"人物 {row['subject']} 的独立任务（目的：{row['motivation']}）：")
-        if action in HAND_ACTIONS:
+        if action == "shield_free_hand":
+            phrase = f"空着的{HANDS[row['hand']]}手遮挡{label(row['target'])}"
+        elif action in HAND_ACTIONS:
             phrase = f"{HANDS[row['hand']]}手{ACTIONS[action]}{label(row['target'])}"
         elif action == "turn_head":
             phrase = "头转向"+HEAD_DIRECTIONS[row["head_direction"]]

@@ -160,10 +160,11 @@ def _compose_prefix(scene,selection):
 
 
 def _deferred_goal_only(report):
-    """Do not advance any incomplete witness except an exact provisional goal review."""
+    """Do not advance any incomplete witness except exact provisional transaction reviews."""
+    from .linked_method_contract import LINKED_REVIEW_CODES
     return (report['status']=='conditional' and report['recommended'] is not None
             and bool(report['reasons']) and all(
-                r['code']=='goal_context_review_required' and r.get('deferred_in_scheme') is True
+                r['code'] in LINKED_REVIEW_CODES|{'goal_context_review_required'} and r.get('deferred_in_scheme') is True
                 for r in report['reasons']))
 
 

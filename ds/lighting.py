@@ -404,12 +404,12 @@ def _target_label(target: dict) -> str:
     return ("背景" if kind == "background" else "道具") + (f"「{label}」" if label else "")
 
 
-def _local_direction(azimuth: float, elevation: float) -> str:
+def _direction_parts(azimuth: float, elevation: float) -> tuple[str, str | None]:
     """Qualitative labels for the visual passage; explicitly authored angles are kept late."""
     if elevation == 90:
-        return "正上方"
+        return "正上方", None
     if elevation == -90:
-        return "正下方"
+        return "正下方", None
 
     extent = abs(azimuth)
     side = "右" if azimuth >= 0 else "左"
@@ -424,10 +424,15 @@ def _local_direction(azimuth: float, elevation: float) -> str:
     else:
         direction = "正后方"
     if elevation > 0:
-        return f"{direction}，高于受照目标"
+        return direction, "高于受照目标"
     if elevation < 0:
-        return f"{direction}，低于受照目标"
-    return f"{direction}，与受照目标同高"
+        return direction, "低于受照目标"
+    return direction, "与受照目标同高"
+
+
+def _local_direction(azimuth: float, elevation: float) -> str:
+    direction, height = _direction_parts(azimuth, elevation)
+    return f"{direction}，{height}" if height else direction
 
 
 def _clauses(parts: list[str]) -> str:
@@ -452,7 +457,10 @@ def _visual(value: dict, *, compact: bool = False, subject_labels: dict | None =
                 label = '、'.join(subject_labels.get(identity, f"主体 {identity}") for identity in target['ids'])
         section = [f"照向{label}"]
         if "azimuth_deg" in light:
-            section.append(f"由{_local_direction(light['azimuth_deg'], light['elevation_deg'])}照入")
+            direction, height = _direction_parts(light['azimuth_deg'], light['elevation_deg'])
+            section.append(f"由{direction}照入")
+            if height:
+                section.append(f"光源{height}")
         elif light["role"] == "practical":
             section.append("发光体在画内可见")
         if "modifier" in light:

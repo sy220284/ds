@@ -1,0 +1,162 @@
+"""Small source-qualified catalog contradictions, never a prose interpreter.
+
+Only a registered fact still present in its field and an exact authored or
+typed competing fact are evidence. Generic shot words do not identify actors;
+when more than one actor is visible, their respective crops are unresolved.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+import re
+from typing import Any
+
+from .actor_applicability import scene_actor_ids
+from .coherence import _active, _clauses, _descriptions
+from .frame_visibility import _scopes, _token, field_frame_visible
+from .shot_semantics import TYPED_SHOTS as _TYPED_SHOTS
+
+_FULL = "atl-02-3daa593fc128"
+_HEAD = "atl-02-d75a4d2a92ee"
+_EMPTY = "atl-11-50e36abc7cc1"
+_PONY_SOURCE = "asset:hair-style-soft-high-ponytail"
+_PONY_VALUE = "发束固定在后脑上部，长马尾后垂，顶发不贴成整体硬壳。"
+_LOOSE = re.compile(
+    r"(?:(?:黑色|深棕色|棕色)?长发)?完全(?:披肩散发|散落|散开)"
+    r"(?:[，,](?:未扎起|没有扎起|从不扎起|没有任何束发))?[。.]?"
+)
+_NEVER_TIED = frozenset(("全头长发未扎起", "所有头发均未扎起", "所有头发都未扎起", "头发完全散落，未扎起"))
+# These are affirmative current-shot declarations, not words inside an
+# action, sign, reflection, future sequence or arbitrary description.
+_AUTHORED_SHOT = re.compile(
+    r"(?:竖幅|横幅)?(?:单人|人物)?(?P<shot>全身|全身人像|半身|半身人像|头肩近景|面部特写|脸部特写)"
+    r"(?:[，,]保留.+)?"
+)
+_SHOT_LABELS = {"full":"全身", "half":"半身", "head":"头肩／面部"}
+_HEAD_CLAUSE = re.compile(r"画框收紧为(?:头肩近景|脸部特写|脸和一侧肩部)")
+_FULL_CONTINUATION = re.compile(
+    r"头顶余量约占画高 [0-9]+%，鞋底以下约占 [0-9]+%，横向(?:朝行进方向多留一些|两侧均衡，保留完整站姿|朝正在交流的对象多留一些)"
+)
+_HEAD_CONTINUATION = re.compile(
+    r"注视方向前方留约画宽 [0-9]+% 的空间，把(?:眼睛|视线所及的侧脸|嘴角及其附近表情)设为第一清晰区，放弃无关背景"
+)
+
+
+def _object(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _sources(entry: dict) -> set[str]:
+    value = entry.get("source")
+    return {part.strip() for part in value.split(" + ")} if isinstance(value, str) else set()
+
+
+def _current(fields: dict, path: str) -> dict:
+    entry = fields.get(path)
+    return entry if _active(entry) else {}
+
+
+def _text_clauses(entry: dict) -> Iterable[str]:
+    for text in _descriptions(entry.get("value")):
+        yield from _clauses(text)
+
+
+def _issue(code: str, path: str, message: str, related: Iterable[str]) -> dict:
+    return {"severity":"error", "code":code, "path":path, "message":message,
+            "related_paths":sorted(set(related) - {path})}
+
+
+def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
+    value = entry.get("value")
+    typed = _object(value)
+    paths: dict[str, set[str]] = {}
+    affirmative: set[str] = set()
+
+    def mark(shot: str, path: str) -> None:
+        paths.setdefault(shot, set()).add(path)
+        affirmative.add(path)
+
+    for prefix, container in (("framing.value", typed), ("framing.value.controls", _object(typed.get("controls")))):
+        for key in ("shot", "shot_size", "scale"):
+            hint = container.get(key)
+            if isinstance(hint, str) and hint in _TYPED_SHOTS:
+                mark(_TYPED_SHOTS[hint], prefix+"."+key)
+    clauses = list(_text_clauses(entry))
+    # Only a current framing clause anchored to a named shot type, not
+    # occurrences of a body word in another field (e.g. "半身侧向窗").
+    for clause in clauses:
+        if found := _AUTHORED_SHOT.fullmatch(clause):
+            mark(_TYPED_SHOTS[found["shot"]], "framing")
+    sources = _sources(entry)
+    registered = False
+    for first, second in zip(clauses, clauses[1:]):
+        if ("method:"+_FULL in sources and first == "把人物从发顶取到鞋底并保留脚下落点"
+                and _FULL_CONTINUATION.fullmatch(second)):
+            mark("full", "framing")
+            registered = True
+        if ("method:"+_HEAD in sources and _HEAD_CLAUSE.fullmatch(first)
+                and _HEAD_CONTINUATION.fullmatch(second)):
+            mark("head", "framing")
+            registered = True
+    return paths, affirmative, registered
+
+
+def validate_catalog_semantics(scene: dict) -> list[dict]:
+    """Check only the normalized scene after typed visibility has been validated."""
+    fields = scene["fields"]
+    scopes = _scopes(scene)
+    owners = scene_actor_ids(scene)
+    visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
+    issues = []
+
+    for actor in sorted(visible):
+        prefix = "character" if actor == "main" and any(path.startswith("character.") for path in fields) else "subjects."+actor
+        hair_path, style_path = prefix+".hair", prefix+".hair_style"
+        hair, style = _current(fields, hair_path), _current(fields, style_path)
+        value = hair.get("value")
+        if (isinstance(value, str) and (_LOOSE.fullmatch(value.strip()) or value.strip().rstrip("。") in _NEVER_TIED)
+                and style.get("source") == _PONY_SOURCE and style.get("value") == _PONY_VALUE
+                and field_frame_visible(scene, hair_path) and field_frame_visible(scene, style_path)):
+            issues.append(_issue("COHERENCE_HAIR_TIE_CONFLICT", style_path,
+                f"主体 {actor} 的发型同时要求头发完全散开且使用高束马尾；请保留散发，或在原发型字段明确改为束发。",
+                (hair_path,)))
+
+    if len(visible) != 1 or len(owners) != 1:
+        return issues  # A group roster alone does not bind unqualified recipes to one actor.
+    actor = next(iter(visible))
+    entry = _current(fields, "framing")
+    shots, affirmative, registered = _shot_facts(entry)
+    if len(shots) > 1 and registered:
+        labels = "、".join(_SHOT_LABELS[key] for key in sorted(shots))
+        issues.append(_issue("FRAME_SHOT_SCALE_CONFLICT", "framing",
+            f"同一在画人物同时被指定为不同景别（{labels}）；请选择一种裁切，替换旧景别而非 append 叠加。",
+            set().union(*shots.values())))
+
+    if scene.get("profile") != "portrait":
+        return issues  # No evidence that a lone scene bystander is its action protagonist.
+
+    composition = _current(fields, "composition")
+    clauses = list(_text_clauses(composition))
+    if "method:"+_EMPTY not in _sources(composition) or not any(
+        re.fullmatch(r"用(?:能看清出入口关系的远景|顺着纵深展开的全景|标清路径转向的广角视野)交代.+，把.+当作人物还未出现的线索", first)
+        and second == "画面不纳入正在行动的主角，留出可推断的进出方向"
+        for first, second in zip(clauses, clauses[1:])
+    ):
+        return issues
+
+    # Typed visibility explicitly requires this actor to appear; a retained
+    # cast by itself does not. The known single-person current shot is also an
+    # affirmative visible statement.
+    framing = _object(entry.get("value"))
+    if _object(scopes.get(actor)).get("mode") in {"full", "partial"}:
+        affirmative.add("framing.value.subject_visibility."+actor)
+    for index, mapping in enumerate((framing, _object(framing.get("controls")))):
+        prefix = "framing.value" + (".controls" if index else "")
+        if isinstance(mapping.get("visible"), list):
+            for token in mapping["visible"]:
+                if (owner := _token(token)) and owner[0] == actor:
+                    affirmative.add(prefix+".visible")
+    if affirmative:
+        issues.append(_issue("FRAME_EMPTY_SHOT_ACTOR_CONFLICT", "composition",
+            f"空镜手法要求行动主角不入画，但人物 {actor} 被明确要求入画；请选择含人物的构图，或在 framing 明确出画并更新旧景别／构图说明。",
+            affirmative))
+    return issues

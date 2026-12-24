@@ -4,13 +4,15 @@ from __future__ import annotations
 import json
 from collections.abc import Mapping
 from typing import Any
+from collections.abc import Callable
 
 from ..core.scene_types import PromptBlock, Section
 
 from ..facial_controls import face_prompt_parts
 from ..wardrobe_controls import format_garment_palette
 from ..relations import has_structured_gaze as _has_structured_gaze
-from ..core.literal_text import _join_clauses, _remaining_goal, _tidy_prose_boundaries
+from ..core.literal_text import _join_clauses, _join_model_clauses, _remaining_goal, _tidy_prose_boundaries
+from ..person_labels import actor_display_names, cast_label
 from ..core.scene_contract import (
     _ALIAS_RE, _BLOCK_LABELS, _CAMERA_PATHS, _CONSTRAINT_PATHS, _DIMENSIONS,
     _KEY_LABELS, _MODEL_LABELS, _PROSE_KEYS, _SUBJECT_ATTRS, _SUBJECT_PROMPT_LABELS,
@@ -41,6 +43,45 @@ def _format_value(value: Any) -> str:
     return json.dumps(value, allow_nan=False)
 
 
+# This vocabulary is deliberately limited to observed visual property keys.
+# Unknown authored keys and every nonempty scalar value stay literal.
+_VISUAL_PROPERTY_LABELS = {
+    "clothing_detail": {"collar": "领口", "shoulders": "肩部", "buttons": "纽扣"},
+    "pose": {"stance": "站姿"},
+    "framing": {"shot": "景别", "shot_size": "景别"},
+    "camera.angle": {"vertical": "垂直机位", "horizontal": "水平方位"},
+    "composition": {"arrangement": "布局方式"},
+}
+
+def _format_visual_value(value: Any, *, path: str = "") -> str:
+    """Render nonempty authored visual properties without absent-value tokens.
+
+    This is presentation only: None, empty text and recursively empty
+    containers supply no visible fact. False, 0, unknown nonempty properties,
+    literal quotations and every original source value are preserved.
+    """
+    if value is None:
+        return ""
+    if type(value) is str:
+        return value if value.strip() else ""
+    if type(value) is list:
+        parts = []
+        for item in value:
+            if text := _format_visual_value(item, path=path):
+                parts.append(f"（{text}）" if type(item) in (dict, list) else text)
+        return "、".join(parts)
+    if type(value) is dict:
+        parts = []
+        axis = path.rsplit(".", 1)[1] if _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path) else path
+        labels = _VISUAL_PROPERTY_LABELS.get(axis, {})
+        for key in sorted(value, key=lambda key: (_PROSE_KEYS.get(key, len(_PROSE_KEYS)), key)):
+            if text := _format_visual_value(value[key], path=path):
+                label = labels.get(key, _KEY_LABELS.get(key, key))
+                parts.append(f"{label}：（{text}）" if type(value[key]) in (list, dict) else f"{label}：{text}")
+        return _join_model_clauses(parts)
+    return _format_value(value)
+
+
 def _continuity_for_prompt(value: Any) -> Any:
     if type(value) is not dict:
         return value
@@ -56,24 +97,24 @@ def _format_gaze_projection(path: str, raw: Any, projection: Any) -> str | None:
     if projection is None:
         return None
     if type(raw) is not dict or type(projection) is not dict:
-        return _format_value(projection)
+        return _format_visual_value(projection)
     if path.endswith(".gaze") and "target" in raw:
         key = next(iter(projection), "")
         if key.endswith("视线目标") and key not in raw:
             other = {name: item for name, item in projection.items() if name != key}
             description = other.pop("description", None)
             parts = [f"看向{projection[key]}"]
-            if description is not None:
+            if description:
                 parts.append(description)
             if other:
-                parts.append(_format_value(other))
-            return _join_clauses(parts)
+                parts.append(_format_visual_value(other))
+            return _join_model_clauses(parts)
     elif path == "interaction" and "gaze_targets" in raw:
         key = next((name for name in projection if name not in raw and name.endswith("视线关系")), None)
         if key is not None:
             other = {name: item for name, item in projection.items() if name != key}
-            return _join_clauses([_format_value(other), projection[key]]) if other else projection[key]
-    return _format_value(projection)
+            return _join_model_clauses([_format_visual_value(other), projection[key]])
+    return _format_visual_value(projection)
 
 
 _FRAME_COLOR_LANGUAGE = {
@@ -88,9 +129,10 @@ _FRAME_MEDIUM_LANGUAGE = {
 }
 
 
-def _format_global_visual_modes(path: str, value: Any) -> str:
+def _format_global_visual_modes(path: str, value: Any,
+                                formatter: Callable[[Any], str] = _format_value) -> str:
     if not isinstance(value, dict) or value.get("scope") != "whole_frame":
-        return _format_value(value)
+        return formatter(value)
     translated = []
     for key, labels, axes in (
         ("color_mode", _FRAME_COLOR_LANGUAGE, {"style", "palette"}),
@@ -100,9 +142,9 @@ def _format_global_visual_modes(path: str, value: Any) -> str:
         if path in axes and isinstance(mode, str) and mode in labels:
             translated.append((key, labels[mode]))
     if not translated:
-        return _format_value(value)
+        return formatter(value)
     kept = {key: item for key, item in value.items() if key not in {k for k, _ in translated} | {"scope"}}
-    return _join_clauses([label for _, label in translated] + ([_format_value(kept)] if kept else []))
+    return _join_clauses([label for _, label in translated] + ([formatted] if (formatted := formatter(kept)) else []))
 
 
 def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | None]]:
@@ -133,6 +175,11 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
             return
         value = scene["goal"] if path == "goal" else item["value"]
         supplements = []
+        visual: str | None = None
+
+        def visible_value(item: Any) -> str:
+            return _format_visual_value(item, path=path)
+
         if path != "goal":
             original = value
             value, _ = split_look_controls(path, value)
@@ -153,6 +200,8 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
                 parts.append(_format_value(visible))
             cue = field_stage_text(scene, path, value["action_stage"])
             text = _join_clauses(parts + ([cue] if cue else []))
+            visual = _join_model_clauses(([description] if isinstance(description, str) and description.strip() else [])
+                                         + [visible_value(visible)] + ([cue] if cue else []))
             if not text:
                 return  # This exact phase is already projected by the active action row.
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and (
@@ -160,6 +209,7 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
         ) is not None:
             phrases, other = facial
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+            visual = _join_model_clauses(phrases + [visible_value(other)])
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
             from ..physiology import format_physiology
 
@@ -169,12 +219,14 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
         elif path == "composition" and isinstance(value, dict) and "plan" in value:
             from ..composition_plan import format_composition_plan
             text = format_composition_plan(scene, value, _format_value)
+            visual = format_composition_plan(scene, value, visible_value)
         elif path == "visual_priority":
             from ..frame_coordination import priority_anchor
             from ..global_layout_controls import _structure
             _, _, known, _, _, _ = _structure(scene)
             focus = priority_anchor(value, known)
             text = known[focus]["label"] if isinstance(value, dict) and focus in known else _format_value(value)
+            visual = known[focus]["label"] if isinstance(value, dict) and focus in known else visible_value(value)
         elif path == "layout":
             from ..layout import format_layout
 
@@ -184,7 +236,9 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
                 projected = {**projected, "attention": []}
             text = format_layout(projected)
         elif path == "framing":
-            text = _format_global_visual_modes(path, project_global_framing(scene))
+            projected_framing = project_global_framing(scene)
+            text = _format_global_visual_modes(path, projected_framing)
+            visual = _format_global_visual_modes(path, projected_framing, visible_value)
         elif path in _TYPED_CAMERA_PATHS:
             from ..optics import format_camera_field
 
@@ -197,11 +251,17 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
             text = ""
         else:
             text = _format_global_visual_modes(path, value)
+            visual = _format_global_visual_modes(path, value, visible_value)
         if path == "camera.lens_mm":
             text += " mm"
+            if visual:
+                visual += " mm"
         elif path == "camera.aperture":
             text = "f/" + text
+            if visual:
+                visual = "f/" + visual
         text = _join_clauses([part for part in (text, *supplements) if part])
+        visual_text = text if visual is None else _join_model_clauses([visual, *supplements])
         result.append({"path": path, "label": label, "text": text})
 
         if path == "light" and type(value) is dict and "lights" in value:
@@ -217,14 +277,14 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
             # Suppress only a literal alias (no other authored wording).
             exact = focus in known and (value == {"anchor":focus} or value == {"anchor":"anchor:"+focus}
                     or value in (known[focus]["label"], "anchor:"+focus))
-            model_text[path] = None if exact and order and focus == order[0] else text
+            model_text[path] = None if exact and order and focus == order[0] else visual_text or None
         elif path == "continuity":
-            model_text[path] = _format_value(_continuity_for_prompt(value))
+            model_text[path] = _format_visual_value(_continuity_for_prompt(value)) or None
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
             prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
-            model_text[path] = text
+            model_text[path] = visual_text or None
 
     for path in _VISUAL_SCENE_PATHS:
         append(path, _field_label(path))
@@ -277,7 +337,7 @@ def _prompt_blocks(
         if parts:
             blocks.append({
                 "id": block_id, "label": _BLOCK_LABELS[block_id],
-                "text": _tidy_prose_boundaries(_join_clauses(parts, separator)), "paths": paths,
+                "text": _tidy_prose_boundaries(_join_model_clauses(parts, separator)), "paths": paths,
             })
 
     def labeled(paths: tuple[str, ...]) -> tuple[list[str], list[str]]:
@@ -334,8 +394,13 @@ def _prompt_blocks(
         if text is not None:
             label = _SUBJECT_PROMPT_LABELS.get(attr)
             by_subject.setdefault(identity, []).append(f"{label}：{text}" if label else text)
+    person_scene = scene_spec if scene_spec is not None else {"fields": fields}
+    names = actor_display_names(person_scene)
     for identity, details in by_subject.items():
-        subject_body.append(f"{identity}：{_join_clauses(details)}")
+        actor = "main" if identity == "主体" else identity
+        name = names.get(actor)
+        heading = f"{identity}（{name}）" if name and cast_label(person_scene, actor) else identity
+        subject_body.append(f"{heading}：{_join_model_clauses(details)}")
     block("subjects", seen_subject_paths, subject_body, "。")
 
     paths, parts = labeled(_VISUAL_DETAIL_PATHS)
@@ -390,5 +455,5 @@ def _assembled_prompt(blocks: list[PromptBlock], production_text: dict[str, list
             lines.append(ordered[block])
         for title in _PRODUCTION_BLOCKS.get(block, ()):
             if production_text.get(title):
-                lines.append(f"{title}：{'；'.join(production_text[title])}")
+                lines.append(f"{title}：{_join_model_clauses(production_text[title])}")
     return "\n".join(lines)

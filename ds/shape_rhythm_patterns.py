@@ -8,6 +8,24 @@ from random import Random
 
 KINDS = frozenset('t v wave zigzag triangle diamond concentric quadrants radial off-axis dual-axis odd grid scatter checkerboard stair cascade branch alternating progressive random'.split())
 
+_PROMPT_ENUM_LABELS = {
+    'pattern-radial': ('direction', {'inward':'向心', 'outward':'离心'}),
+    'pattern-triangle': ('apex', {'down':'向下', 'up':'向上', 'left':'向左', 'right':'向右'}),
+    'pattern-quadrants': ('primary', {
+        'top-left':'左上象限', 'top-right':'右上象限',
+        'bottom-left':'左下象限', 'bottom-right':'右下象限',
+    }),
+}
+
+
+def prompt_values(method_id, values):
+    """Translate only registered enum parameters for prose, not scaffold inputs."""
+    row = _PROMPT_ENUM_LABELS.get(method_id)
+    if row is None:
+        return values
+    key, labels = row
+    return {**values, key: labels[values[key]]}
+
 
 def scaffold(method_id, values):
     """Called after the public method schema has checked all scalar inputs."""

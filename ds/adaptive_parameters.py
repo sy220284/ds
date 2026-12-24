@@ -162,7 +162,7 @@ def _propagate(domains, constraints):
     return None,[_reason('SEARCH_LIMIT','约束传播已达安全上限；需明确更多参数。','params')]
 
 
-def _context(scene,method,selected,subject,sparse):
+def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     from .validation.scene_validation import validate_scene
     reasons=[]
     needs_subject=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
@@ -176,8 +176,10 @@ def _context(scene,method,selected,subject,sparse):
             reasons.append(_reason('SCENE_CONTEXT_REQUIRED','尚无场景角色与绑定证据。','scene.fields'))
         return None,reasons,False
     checked=validate_scene(scene,strict=False)
-    if not checked['ok']:
-        return None,[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in checked['issues'] if i['severity']=='error'],True
+    from .linked_method_contract import LINKED_REVIEW_CODES
+    errors=[i for i in checked['issues'] if i['severity']=='error' and not (defer_linked_context and i['code'] in LINKED_REVIEW_CODES)]
+    if not checked['ok'] and errors:
+        return None,[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in errors],True
     roster=scene_actor_ids(scene)
     base=method_requirements(method)
     base_min=base.get('base_min_actors',base['min_actors'])
@@ -227,7 +229,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
     except OperationError as exc:
         error=exc.data['error'];code=error['code']
         if code=='invalid_scene_output' and exc.data.get('issues'):
-            return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in exc.data['issues'] if i['severity']=='error'],None
+            return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene', **({'related_path':i['related_path']} if i['code'].startswith('METHOD_LINKED_') and 'related_path' in i else {})} for i in exc.data['issues'] if i['severity']=='error'],None
         conditional=code in {'method_subject_required','method_gaze_target_unresolved'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
@@ -236,15 +238,18 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
         return 'disabled',[_reason('ADAPTIVE_OUTSIDE_FRAME_SCOPE','配方写入会被显式逐镜可见范围省略。','fields.'+p,related_path='fields.framing.value') for p in preview['omitted_changed_fields']],None
     if goal_context_origin is not None:
         from .scene_context import goal_literal_review
+        provisional=[]
         if review := goal_literal_review(goal_context_origin, candidate):
-            # Only a transaction prefix may carry this unresolved condition.
-            # In particular, comparing against the intermediate scene would
-            # forget literals removed by an earlier step.
-            return 'conditional',[_reason(
+            # Compare against the authored original, not intermediate prose.
+            provisional.append(_reason(
                 'goal_context_review_required',
                 '当前组合前缀仍缺少 goal 引用的原描述；完整组合必须恢复该描述或明确修订目标。',
                 'goal', related_path=review['related_path'], conflicts=review['conflicts'],
-                deferred_in_scheme=True)],preview
+                deferred_in_scheme=True))
+        from .linked_method_contract import linked_method_issues
+        for issue in linked_method_issues(candidate["fields"]):
+            provisional.append({k:v for k,v in issue.items() if k!="severity"}|{"deferred_in_scheme":True})
+        if provisional:return 'conditional',provisional,preview
     return 'ready',[],preview
 
 
@@ -376,7 +381,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
     if type(append) is not bool:
         raise MethodError('INVALID_APPEND','append 须为布尔值。',method_id=method_id)
     selected=deepcopy(selected);sparse=method.get('parameter_policy')=='explicit' and not bundle
-    roster,pending,blocked=_context(scene,method,selected,subject,sparse)
+    roster,pending,blocked=_context(scene,method,selected,subject,sparse,defer_linked_context=goal_context_origin is not None)
     domains,issues=_domains(method,selected,roster,subject,sparse,scene)
     reasons=[*pending,*issues]
     valid,why=_propagate(domains,method.get('constraints',[])) if not issues else (False,[])
@@ -419,7 +424,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
                     state='disabled';rs=deepcopy(reasons)
                 else:
                     fixed={**selected,name:value}
-                    _,choice_pending,choice_blocked=_context(scene,method,fixed,subject,sparse) if sparse and name not in selected else (roster,pending,False)
+                    _,choice_pending,choice_blocked=_context(scene,method,fixed,subject,sparse,defer_linked_context=goal_context_origin is not None) if sparse and name not in selected else (roster,pending,False)
                     fork=deepcopy(domains);fork[name].fixed(value)
                     pv,pwhy=_propagate(fork,method.get('constraints',[]))
                     if choice_blocked:state='disabled';rs=choice_pending
@@ -470,7 +475,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             baseline={'status':'disabled','reasons':[_method_reason(exc)],'parameters':None}
         else:
             values=standard['parameters']
-            _,base_reasons,base_blocked=_context(scene,method,values,subject,sparse)
+            _,base_reasons,base_blocked=_context(scene,method,values,subject,sparse,defer_linked_context=goal_context_origin is not None)
             if base_blocked:base_status,preview='disabled',None
             elif any(r['code']=='method_subject_required' for r in pending):
                 base_status,base_reasons,preview='conditional',pending,None

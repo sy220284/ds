@@ -20,3 +20,5 @@ _remaining_goal = _implementation._remaining_goal
 _tidy_prose_boundaries = _implementation._tidy_prose_boundaries
 
 _connected_clause_indices = _implementation._connected_clause_indices
+
+_join_model_clauses = _implementation._join_model_clauses

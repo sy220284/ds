@@ -1,0 +1,243 @@
+"""Small exact goal-control bindings, not general natural-language inference.
+
+Only tokens the planner already recognizes, in a recoverable unquoted source
+slice, provide evidence for a path-qualified edit. Never edit a substring of
+an arbitrary goal or synthesize a new intent from catalog similarity.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import re
+from typing import Any
+
+from .literal_text import _unquoted_characters
+
+_ACTIVE = {"specified", "inherited", "variable"}
+
+
+@dataclass(frozen=True)
+class GoalClaim:
+    path: str
+    value: str | float
+    start: int
+    end: int
+    phrase: str
+    token: str
+
+
+def _actor_axis(path: str) -> str:
+    if path.startswith(("subjects.", "character.")):
+        return path.rsplit(".", 1)[-1]
+    return path
+
+
+def _gaze_literal(value: Any) -> str | None:
+    from .intent_planner import _GAZE_CLAUSE
+    if not isinstance(value, str):
+        return None
+    if re.fullmatch(_GAZE_CLAUSE, value):
+        target = re.sub(r"^(?:看向|看着|注视|对视|看)", "", value)
+        return "camera:lens" if target in ("镜头", "相机") else target
+    # Exact independent polarity literals also provide source evidence for
+    # the four explicit directions, including on pre-dense-parser drafts.
+    from .literal_polarity import literal_polarities
+
+    facts = literal_polarities(value)
+    if len(facts) == 1 and facts[0][0] == "gaze" and facts[0][2] and facts[0][3] == value:
+        return facts[0][1]
+    return None
+
+
+def control_value(path: str, entry: Any) -> str | float | None:
+    """Only normalize known exact control values; ignore arbitrary prose."""
+    if not isinstance(entry, dict) or entry.get("status") not in _ACTIVE:
+        return None
+    value = entry.get("value")
+    axis = _actor_axis(path)
+    if axis == "camera.lens_mm":
+        if type(value) not in (int, float):
+            return None
+        try:
+            number = float(value)
+        except (OverflowError, ValueError):
+            return None
+        return number if math.isfinite(number) and number > 0 else None
+    if axis == "aspect_ratio":
+        return value if isinstance(value, str) and re.fullmatch(r"[1-9]\d{0,5}:[1-9]\d{0,5}", value) else None
+    if axis == "framing":
+        from .intent_planner import _SHOT_CLAUSE
+        return value if isinstance(value, str) and re.fullmatch(_SHOT_CLAUSE, value) else None
+    if axis == "camera.angle":
+        from .intent_planner import _ANGLE_CLAUSE
+        return value.removeprefix("机位") if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
+    if axis == "hair":
+        from .intent_planner import _HAIR_PHRASE
+        return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
+    if axis == "gaze":
+        if isinstance(value, dict) and isinstance(value.get("target"), str):
+            target = value["target"]
+            return "camera:lens" if target in ("镜头", "相机", "camera:lens") else target
+        return "camera:lens" if value == "camera:lens" else _gaze_literal(value)
+    return None
+
+
+def goal_pieces(scene: dict) -> list[tuple[int, str]]:
+    from .intent_planner import MAX_CLAUSES, MAX_TEXT, _clauses
+    goal = scene.get("goal")
+    if not isinstance(goal, str) or len(goal) > MAX_TEXT:
+        return []
+    pieces = _clauses(goal)
+    if len(pieces) > MAX_CLAUSES:
+        return []
+    eligible = {index for index, _ in _unquoted_characters(goal)}
+    cursor = 0
+    result = []
+    for piece in pieces:
+        start = goal.find(piece, cursor)
+        if start == -1:
+            # Fail closed: a token with no recoverable source span is not an
+            # authorization to replace a different occurrence.
+            return []
+        cursor = start + len(piece)
+        if all(index in eligible for index in range(start, cursor)):
+            result.append((start, piece))
+    return result
+
+
+def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> list[GoalClaim]:
+    """Extract exact global controls and uniquely bound gaze/hair from goal slices."""
+    from .intent_planner import (
+        _ANGLE_CLAUSE, _FRAME_PAIRS, _HAIR_PHRASE, _LENS_CLAUSE, _RATIO_CLAUSE, _SHOT_CLAUSE,
+        _label, _owners, _ratio_value, _subject_path,
+    )
+    from .scene_contract import _ALIAS_RE, _SUBJECT_RE
+    fields = scene.get("fields")
+    if not isinstance(fields, dict) or any(not isinstance(path, str) for path in fields):
+        return []
+    owners = _owners(scene)
+    mixed = any(_ALIAS_RE.fullmatch(path) for path in fields) and any(_SUBJECT_RE.fullmatch(path) for path in fields)
+    unique = len(owners) == 1 and not mixed
+    claims: list[GoalClaim] = []
+    for origin, piece in (goal_pieces(scene) if pieces is None else pieces):
+        label = _label(piece)
+        if label:
+            axis, text = label
+            prefix = re.match(r"[^:：]+[:：]\s*", piece)
+            if prefix is None or not text:
+                continue
+            offset = prefix.end()
+        else:
+            axis, text, offset = None, piece, 0
+
+        def add(path: str, value: str | float, start: int, end: int,
+                phrase: str | None = None) -> None:
+            token = text[start:end]
+            claims.append(GoalClaim(path, value, origin + offset + start, origin + offset + end,
+                                    token if phrase is None else phrase, token))
+
+        if axis in (None, "framing", "aspect_ratio"):
+            pair = next((match for pattern in _FRAME_PAIRS if (match := pattern.fullmatch(text))), None)
+            if pair:
+                add("framing", pair["shot"], *pair.span("shot"))
+                add("aspect_ratio", _ratio_value(pair["ratio"]), *pair.span("ratio"))
+                continue
+            if axis in (None, "aspect_ratio") and re.fullmatch(_RATIO_CLAUSE, text):
+                add("aspect_ratio", _ratio_value(text), 0, len(text))
+                continue
+            if axis in (None, "framing") and re.fullmatch(_SHOT_CLAUSE, text):
+                add("framing", text, 0, len(text))
+                continue
+
+        if axis in (None, "camera.lens_mm", "camera.angle"):
+            if axis in (None, "camera.lens_mm"):
+                lens = re.match(_LENS_CLAUSE, text, re.I)
+                # "50mm镜头的环境肖像" is a bounded lens specification,
+                # not arbitrary text following a number.
+                if lens and (lens.end() == len(text) or re.fullmatch(
+                    r"(?:的|下的)?(?:环境肖像|肖像|人像|静物|风景|画面|取景|拍摄)", text[lens.end():]
+                )):
+                    numeric = float(lens[1])
+                    if math.isfinite(numeric):
+                        # The numeric review evidence must survive a disjoint
+                        # edit to the angle in this same compound token.
+                        phrase = lens[0][:lens.start(2)] if lens[2] else lens[0]
+                        add("camera.lens_mm", numeric, *lens.span(1), phrase=phrase)
+                    if lens[2]:
+                        add("camera.angle", lens[2], *lens.span(2))
+                    continue
+                if axis == "camera.lens_mm" and re.fullmatch(r"\d+(?:\.\d+)?", text):
+                    numeric = float(text)
+                    if math.isfinite(numeric):
+                        add("camera.lens_mm", numeric, 0, len(text))
+                    continue
+            if axis in (None, "camera.angle") and re.fullmatch(_ANGLE_CLAUSE, text):
+                add("camera.angle", text.removeprefix("机位"), 0, len(text))
+                continue
+
+        if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
+            add(_subject_path(owners[0], "gaze"), target, 0, len(text))
+            continue
+        # Explicit hairstyle declaration/change only, never a hair word in
+        # unbounded narrative, represented people, or a different actor.
+        if unique and axis == "hair" and re.fullmatch(_HAIR_PHRASE, text):
+            add(_subject_path(owners[0], "hair"), text, 0, len(text))
+        elif unique and axis is None:
+            hair = re.fullmatch(
+                r"(?:(?:同一位|同一名|同一|这位|该位)?(?:女性|女生|女子|男性|男生|男子|人物|主体))?"
+                r"(?:改成|换成|保持|仍为|仍然为|仍然是|是)?\s*(" + _HAIR_PHRASE + r")", text)
+            if hair:
+                add(_subject_path(owners[0], "hair"), hair[1], *hair.span(1))
+    return claims
+
+
+def equivalent(path: str, a: Any, b: Any) -> bool:
+    """Aspect ratios represent proportions, not the author's unreduced spelling."""
+    if path == "aspect_ratio" and isinstance(a, str) and isinstance(b, str):
+        left = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", a)
+        right = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", b)
+        if left and right:
+            return int(left[1]) * int(right[2]) == int(left[2]) * int(right[1])
+    return a == b
+
+
+def replacement(claim: GoalClaim, entry: Any) -> str | None:
+    """Render a new value in the proven token, or require explicit author review."""
+    from .intent_planner import _ANGLE_CLAUSE, _RATIO_CLAUSE, _SHOT_CLAUSE
+    path, old = claim.path, claim.token
+    new = control_value(path, entry)
+    if new is None:
+        return None
+    if path == "camera.lens_mm":
+        # Preserve the original units/angle; only the numeric span changes.
+        value = str(int(new)) if new.is_integer() else str(new)
+        return value if re.fullmatch(r"\d+(?:\.\d+)?", value) else None
+    if path == "aspect_ratio":
+        ratio = re.fullmatch(_RATIO_CLAUSE, old)
+        if ratio is None:
+            return None
+        directions = set(re.findall(r"横幅|竖幅", old))
+        left, right = map(int, new.split(":"))
+        if len(directions) > 1 or directions and left == right:
+            return None
+        if directions:
+            old_left, old_right = map(int, claim.value.split(":"))
+            if ("横幅" in directions and old_left <= old_right) or ("竖幅" in directions and old_left >= old_right):
+                return None
+        start, end = ratio.span(1)
+        token = old[:start] + new + old[end:]
+        return re.sub(r"横幅|竖幅", "横幅" if left > right else "竖幅", token) if directions else token
+    if path == "framing":
+        return new if isinstance(new, str) and re.fullmatch(_SHOT_CLAUSE, new) else None
+    if path == "camera.angle":
+        value = "机位" + new if old.startswith("机位") else new
+        return value if re.fullmatch(_ANGLE_CLAUSE, value) else None
+    if _actor_axis(path) == "hair":
+        return new
+    if _actor_axis(path) == "gaze":
+        prefix = re.match(r"看向|看着|注视|对视|看", old)
+        if prefix is None:
+            return None
+        value = prefix[0] + ("镜头" if new == "camera:lens" else new)
+        return value if _gaze_literal(value) == new else None
+    return None
