@@ -211,6 +211,25 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     from .global_layout_controls import frame_fit_issues
     if fit := frame_fit_issues(scene):
         return {}, fit
+    from .frame_visibility import project_frame
+
+    if "regions" in policy:
+        # First retain legacy explicit include/exclude conflict detection on
+        # the source. A frame-local subject_visibility scope may project an
+        # otherwise retained reference anchor, but explicit legacy excluded
+        # lists must not bypass the established handoff conflict check.
+        fields, base, by_id, _, _, controls = _structure(scene)
+        protected, excluded = _protected(fields, base, by_id, controls)
+        fixed = spatial_anchor_ids(base) | protected | {
+            name for name, anchor in by_id.items() if anchor.get("keep", True) is True}
+        if conflicts := sorted(fixed & excluded):
+            labels = "、".join(by_id[name]["label"] for name in conflicts)
+            return {}, [{
+                **_issue("LAYOUT_CONTROL_VISIBILITY_CONFLICT", "fields.framing.value.excluded",
+                         f"「{labels}」同时被要求入画保留和出画。"),
+                "anchor_ids": conflicts,
+            }]
+    scene, _ = project_frame(scene)
     authored = {}
     if "geometry" in policy:
         authored["geometry"] = global_layout_report(scene).get("geometry_guides", [])
@@ -219,21 +238,10 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
         bindings = _bindings(by_id, controls)
         protected, excluded = _protected(fields, base, by_id, controls)
         linked = spatial_anchor_ids(base) | protected
-        fixed = linked | {name for name, anchor in by_id.items() if anchor.get("keep", True) is True}
-        if conflicts := sorted(fixed & excluded):
-            # The legacy compiler only cross-checks these tokens when the
-            # layout already has opt-in controls. Never admit a handoff that
-            # drops a region its source prompt protects.
-            labels = "、".join(by_id[name]["label"] for name in conflicts)
-            return {}, [{
-                **_issue("LAYOUT_CONTROL_VISIBILITY_CONFLICT", "fields.framing.value.excluded",
-                         f"「{labels}」同时被要求入画保留和出画。"),
-                "anchor_ids": conflicts,
-            }]
         authored["regions"] = [
             {**deepcopy(row), "keep": row.get("keep", True) or row["id"] in linked,
              **({"entity": bindings[row["id"]]} if row["id"] in bindings else {})}
-            for row in layout_for_global_prompt(scene)["anchors"] if row["id"] not in excluded
+            for row in layout_for_global_prompt(scene).get("anchors", []) if row["id"] not in excluded
         ]
     return authored, []
 

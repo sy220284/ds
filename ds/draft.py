@@ -225,6 +225,10 @@ def build_draft(
             "path": path, "label": _label(path, schema), "action": "resolve_issue",
             "required": True, "message": issue["message"], "code": issue["code"],
         })
+    for issue in review["issues"]:
+        if issue["severity"] == "warning" and issue["code"].startswith("HARMONY_"):
+            actions.append({"path": issue["path"], "label": "整体协调性", "action": "review_coordination",
+                            "required": False, "message": issue["message"], "code": issue["code"]})
     blocking_paths = {item["path"] for item in actions}
     for path in sorted(set(prepare) - blocking_paths, key=_path_key):
         if pending[path]["status"] == "unknown":
@@ -235,5 +239,6 @@ def build_draft(
     return {
         "scene": scene, "ready": bool(review["ok"]) and not missing,
         "readiness": "delivery" if delivery_validator is not None else "strict",
+        "coordination_status": review.get("coordination_status", editable["coordination_status"]),
         "next": actions, "coverage": coverage, "scaffolded": sorted(scaffolded, key=_path_key),
     }

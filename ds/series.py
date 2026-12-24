@@ -235,14 +235,41 @@ def _compare_value(left: _Value | None, right: _Value | None) -> dict | None:
             "matched_properties":common, "changed_properties":changed}
 
 
-def _compare_arrangement(left: _Value | None, right: _Value | None) -> dict | None:
+def _remap_plan(value, mapping):
+    """Rewrite only typed anchor identities of the comparison copy."""
+    def token(raw):
+        if isinstance(raw, list):
+            return [token(item) for item in raw]
+        if isinstance(raw, str) and raw.startswith("anchor:"):
+            return "anchor:" + mapping.get(raw[7:], raw[7:])
+        return raw
+
+    def layer(row):
+        return {**row,
+                **({"scope": token(row["scope"])} if "scope" in row else {}),
+                "bindings": {key: token(item) for key, item in row["bindings"].items()},
+                "placements": sorted([{**item, "anchor": mapping.get(item["anchor"], item["anchor"])}
+                                      for item in row["placements"]], key=lambda item: item["anchor"])}
+
+    if value is None:
+        return None
+    if "layers" in value:
+        intent = value.get("intent")
+        if intent:
+            intent = {**intent, "primary": token(intent["primary"]),
+                      "supporting": token(intent.get("supporting", []))}
+        return {**value, "layers": [layer(row) for row in value["layers"]], "intent": intent}
+    return {token(scope): layer(row) for scope, row in value.items()}
+
+
+def _compare_arrangement(left: _Value | None, right: _Value | None, mapping=None) -> dict | None:
     a, b = _properties(left), _properties(right)
     if "skeleton" not in a and "skeleton" not in b:
         return _compare_value(left, right)
 
     # Compare scopes directly. A missing plan, a new binding or a prose edit
     # prevents an exact match but cannot by itself establish new geometry.
-    x, y = a.get("skeleton", {}), b.get("skeleton", {})
+    x, y = a.get("skeleton", {}), _remap_plan(b.get("skeleton", {}), mapping or {})
     row = _compare_value(_Value("structured", {**a, "skeleton": x}),
                          _Value("structured", {**b, "skeleton": y}))
     if x is None or y is None:
@@ -373,7 +400,8 @@ def _compare_geometry(left: dict, right: dict) -> dict | None:
     attention = _compare_attention(lt["attention"],rt["attention"],a_to_b,b_to_a)
     relations = _compare_spatial_relations(lt["relations"],rt["relations"],a_to_b,b_to_a)
     topology_results = [item["result"] for item in (attention,relations) if item is not None]
-    changes = [key for key in ("guides", "plan") if lt.get(key) != rt.get(key)]
+    changes = [key for key in ("guides", "plan") if lt.get(key) != (
+        _remap_plan(rt.get(key), b_to_a) if key == "plan" else rt.get(key))]
     if "plan" not in changes and any("plan" in t and t["plan"] is None for t in (lt, rt)):
         changes.append("plan")
     if changes:
@@ -511,7 +539,8 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
         elif axis == "layout":
             comparison = _compare_geometry(left,right)
         elif axis == "arrangement":
-            comparison = _compare_arrangement(left[axis], right[axis])
+            mapping = {r:l for l,r,_ in _bind_anchors(left["anchors"], right["anchors"])}
+            comparison = _compare_arrangement(left[axis], right[axis], mapping)
         elif axis == "orientation":
             comparison = _compare_orientation(left[axis], right[axis])
         else:

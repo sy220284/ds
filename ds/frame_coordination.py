@@ -1,0 +1,233 @@
+"""Cross-domain checks on authored frame facts, not image or language inference."""
+from __future__ import annotations
+
+import re
+from .body_contacts import contact_hand_targets
+from .frame_visibility import excluded_anchor_ids, subject_part_visible, _lists, _scopes
+from .global_layout_controls import _bindings, _structure, _existing_gaze, _known_target, _OFFSCREEN, _CAMERA
+from .global_scene_controls import _field_value
+
+_ROOT = "fields.scene.value.controls"
+_LEAD = re.compile(r"^(?:先看|第一眼(?:看|看到|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
+
+
+def _obj(value):
+    return value if isinstance(value, dict) else {}
+
+
+def _value(fields, key):
+    return _field_value(fields, key)
+
+
+def _exact_anchor(raw, anchors):
+    hits = [key for key,row in anchors.items() if raw in (row["label"], "anchor:"+key)]
+    return hits[0] if len(hits) == 1 else None
+
+
+def priority_claims(value, anchors):
+    """Read explicit anchor aliases or narrowly scoped conventional clauses.
+
+    Unknown remaining prose is not silently considered validated by a matching
+    first clause. Return the known prefix and whether more review is needed.
+    """
+    if isinstance(value, dict) and set(value) == {"anchor"}:
+        raw = value["anchor"]
+        return ([raw.removeprefix("anchor:")], False) if isinstance(raw,str) else ([],True)
+    if not isinstance(value,str):
+        return [], value is not None
+    if (exact := _exact_anchor(value.strip(), anchors)) is not None:
+        return [exact], False
+    clauses = [part.strip() for part in re.split(r"[，,；;。]", value.strip()) if part.strip()]
+    if not clauses:
+        return [], True
+    first = _LEAD.fullmatch(clauses[0])
+    if first is None or (anchor := _exact_anchor(first[1].strip(), anchors)) is None:
+        return [], True
+    claims = [anchor]
+    for clause in clauses[1:]:
+        match = re.fullmatch(r"(?:再看|然后看|其次看|最后看|第二眼看|再读)\s*(.+)", clause)
+        if not match or (anchor := _exact_anchor(match[1].strip(), anchors)) is None:
+            return claims, True
+        claims.append(anchor)
+    return claims, False
+
+
+def priority_anchor(value, anchors):
+    claims, _ = priority_claims(value, anchors)
+    return claims[0] if claims else None
+
+
+def controls_for(scene):
+    return _obj(_obj(_value(scene["fields"], "scene")).get("controls"))
+
+
+def _prop_anchors(target, anchors, bindings, objects):
+    """Prefer explicit entity binding; exact ID/label only if unambiguous."""
+    matched = {key for key, ref in bindings.items() if ref == target}
+    if matched:
+        return matched
+    identity = target.removeprefix("object:")
+    if identity in anchors and identity not in bindings:
+        return {identity}
+    label = objects[identity]["label"]
+    matches = {key for key, row in anchors.items() if key not in bindings and row["label"] == label}
+    return matches if len(matches) == 1 else set()
+
+
+def validate_frame_coordination(scene):
+    """Call after component validation; all hard errors rely on explicit claims."""
+    fields, layout, anchors, blocking, subjects, layout_controls = _structure(scene)
+    controls = controls_for(scene)
+    excluded = excluded_anchor_ids(scene)
+    attention = layout.get("attention", [])
+    primary = attention[0] if attention else None
+    issues = []
+
+    def issue(code, path, message, severity="warning", **other):
+        issues.append({"severity":severity,"code":"HARMONY_"+code,"path":path,"message":message,**other})
+
+    priority = _value(fields, "visual_priority")
+    reading_claims, unresolved_priority = priority_claims(priority, anchors)
+    focus = reading_claims[0] if reading_claims else None
+    if focus is not None:
+        if (any(key not in anchors or key in excluded for key in reading_claims)
+                or len(set(reading_claims)) != len(reading_claims)
+                or (attention and reading_claims != attention[:len(reading_claims)])):
+            issue("PRIORITY_CONFLICT", "fields.visual_priority", "第一阅读点与布局顺序或出画声明冲突；只保留一个明确来源。", "error",
+                  expected=attention or primary, actual=reading_claims)
+        elif unresolved_priority:
+            issue("PRIORITY_REVIEW", "fields.visual_priority", "第一阅读点已对应，但其余重心文字未能唯一核对；请同步结构化阅读顺序。")
+    elif isinstance(priority, dict) and set(priority) == {"anchor"}:
+        issue("PRIORITY_CONFLICT", "fields.visual_priority", "anchor 须引用同帧已声明的锚点。", "error")
+    elif primary and priority is not None:
+        issue("PRIORITY_REVIEW", "fields.visual_priority", "已有明确布局阅读顺序，但独立重心文字无法精确对应；复核文字是否与第一阅读点一致。")
+
+    objects = blocking.get("objects", {})
+    actors = blocking.get("actors", {})
+    bindings = _bindings(anchors, layout_controls)
+    framing_excluded = set(_lists(_obj(_value(fields,"framing")), "excluded"))
+    duties = {row["anchor"]: row for row in controls.get("element_duties", []) if "anchor" in row}
+    object_duties = {row["object"]: row for row in controls.get("element_duties", []) if "object" in row}
+    declared_primary = [key for key,row in duties.items() if row["role"] == "primary"]
+    declared_primary += ["object:"+key for key,row in object_duties.items() if row["role"] == "primary"]
+    # Compare all explicit first-focus owners even if the attention list is omitted.
+    if primary is None and focus in anchors and focus not in excluded:
+        primary = focus
+    if primary is None and len(declared_primary) == 1 and declared_primary[0] in anchors:
+        primary = declared_primary[0]
+    if len(declared_primary) > 1:
+        issue("PRIORITY_CONFLICT", _ROOT+".element_duties", "只能声明一个主落点。", "error")
+    if priority is not None and not reading_claims and declared_primary and not any(
+            row["code"] in {"HARMONY_PRIORITY_REVIEW","HARMONY_PRIORITY_CONFLICT"} for row in issues):
+        # With no layout, object-level duties can still own the first focus.
+        # Match only exact declared object labels; otherwise keep the prose
+        # for review instead of asserting that it agrees.
+        object_labels = {"object:"+key:{"label":row["label"]} for key,row in objects.items()}
+        object_claims, unknown = priority_claims(priority, object_labels)
+        if object_claims and object_claims[0] not in declared_primary:
+            issue("PRIORITY_CONFLICT", "fields.visual_priority", "物件重心文字与已声明的唯一主落点不一致。", "error")
+        elif not object_claims or unknown or len(object_claims) > 1:
+            issue("PRIORITY_REVIEW", "fields.visual_priority", "独立重心文字未能与已声明主落点唯一对应；请核对或用同一明确来源。")
+    for key,row in duties.items():
+        if key not in anchors or key in excluded:
+            issue("ELEMENT_SCOPE", _ROOT+".element_duties", "职责须指向同帧实际可见的锚点。", "error", anchor=key)
+        elif primary and ((row["role"] == "primary") != (key == primary)):
+            issue("PRIORITY_CONFLICT", _ROOT+".element_duties", "元素职责与唯一阅读起点不一致。", "error", anchor=key)
+    for key,row in object_duties.items():
+        target = "object:"+key
+        if key not in objects:
+            issue("ELEMENT_SCOPE", _ROOT+".element_duties", "物件职责必须引用已声明的 blocking.objects ID。", "error", object=key)
+            continue
+        ids = _prop_anchors(target, anchors, bindings, objects)
+        if target in framing_excluded or (ids and ids <= excluded):
+            issue("ELEMENT_SCOPE", _ROOT+".element_duties", "元素职责引用了明确出画的物件。", "error", object=key)
+        if ids & duties.keys():
+            issue("ELEMENT_DUTY_CONFLICT", _ROOT+".element_duties", "同一物件的锚点与物件职责不能重复声明。", "error", object=key)
+        if primary and ((row["role"] == "primary") != (primary in ids)):
+            issue("PRIORITY_CONFLICT", _ROOT+".element_duties", "物件职责与唯一阅读起点不一致。", "error", object=key)
+    claims = {}
+    gaze_claims = {}
+    relations = controls.get("story_relations", [])
+    for index, row in enumerate(relations):
+        actor = row["subject"]
+        actor_record = _obj(actors.get(actor))
+        hands = contact_hand_targets(actor_record)
+        path = f"{_ROOT}.story_relations.{index}"
+        if _scopes(scene).get(actor, {}).get("mode") == "offscreen":
+            issue("REACTION_OUTSIDE_FRAME",path,"叙事明确要求人物可见反应，但人物不在本镜可见范围。","error")
+        unresolved = []
+        for side in ("left","right"):
+            key = side + "_hand_contact"
+            declared = row.get(key)
+            actual = hands.get(side)
+            if declared is None:
+                if actual and subject_part_visible(scene,actor,side+"_hand"):
+                    unresolved.append(side)
+                continue
+            previous = claims.setdefault((actor,side), declared)
+            if previous != declared or (declared == "free" and actual is not None) or (declared != "free" and actual != declared):
+                issue("HAND_CONFLICT",path+"."+key,"反应所需的手部状态与本帧主要接触不一致；请同步 blocking，不能让同一只手同时做两件互斥的事。","error",
+                      actor=actor, declared=declared, actual=actual)
+            elif not subject_part_visible(scene,actor,side+"_hand"):
+                issue("REACTION_OUTSIDE_FRAME",path+"."+key,"叙事要求可见的手部反应，但该手已明确出画。","error")
+        gaze = row.get("reaction_gaze_target")
+        if gaze is not None:
+            known = gaze == _CAMERA or gaze in _OFFSCREEN or _known_target(gaze, subjects, objects, bindings)
+            existing = [target for _,target in _existing_gaze(fields, blocking, actor, subjects, objects)]
+            existing += [route["target"] for route in layout_controls.get("gaze", []) if route["actor"] == actor]
+            previous = gaze_claims.setdefault(actor, gaze)
+            if not known or previous != gaze or any(target != gaze for target in existing):
+                issue("GAZE_CONFLICT",path+".reaction_gaze_target","反应视线与同帧已声明的注视目标不一致，或引用未知实体。","error")
+            elif not existing:
+                issue("GAZE_CONFLICT",path+".reaction_gaze_target","反应视线须同时由人物 gaze 或布局视线承载；避免写入两个独立目标。","error")
+            elif not any(subject_part_visible(scene,actor, part) for part in ("left_eye","right_eye")):
+                issue("REACTION_OUTSIDE_FRAME",path+".reaction_gaze_target","反应视线要求可见眼睛，但双眼明确在画外。","error")
+        if unresolved:
+            issue("REACTION_REVIEW",path,"反应文字与已占用手部未建立明确对应；核对动作、接触、视线是否由同一事件解释。",actor=actor,hands=unresolved)
+
+    # Two different held props can be perfectly reasonable. Do not remove or
+    # reject them; request an authored relationship for visible multiple props,
+    # even without a layout or attention list. Object duties avoid extra anchors.
+    for actor, record in actors.items():
+        held = {target for side,target in contact_hand_targets(record).items()
+                if subject_part_visible(scene,actor,side+"_hand") and target.startswith("object:")
+                and target[7:] in objects and objects[target[7:]]["kind"] == "prop"}
+        if len(held) < 2:
+            continue
+        visible = {}
+        for target in held:
+            ids = _prop_anchors(target, anchors, bindings, objects)
+            if target in framing_excluded or (ids and ids <= excluded):
+                continue
+            visible[target] = ids - excluded
+        if len(visible) < 2:
+            continue
+        missing = [objects[target[7:]]["label"] for target, ids in sorted(visible.items())
+                   if target[7:] not in object_duties and not (ids and ids <= duties.keys())]
+        if missing:
+            issue("PROP_DUTY_REVIEW", _ROOT+".element_duties",
+                  "同一人物同时持有多个可见物件，请交代它们与画面目标的关系；可直接绑定物件职责，无需新增布局或道具。", actor=actor, props=missing)
+    return issues
+
+
+def require_coordination(result):
+    """An opt-in delivery gate; old structural validation remains compatible."""
+    if not result["ok"] or result["coordination_status"] != "needs_review":
+        return result
+    gated = {**result, "ok":False, "issues":[*result["issues"],
+        {"severity":"error","code":"COORDINATION_REVIEW_REQUIRED","path":"fields.composition",
+         "message":"先处理协调性复核项；规格完整并不代表整体构图协调。"}]}
+    if "prompt" in gated:
+        gated.update(prompt="", prompt_blocks=[])
+    return gated
+
+
+def coordination_status(issues):
+    if any(row["severity"] == "error" for row in issues):
+        return "blocked"
+    # Missing a named method category is useful advice, never a requirement to
+    # add another method. The gate targets unresolved competing facts/roles.
+    advisory = {"HARMONY_PATH_REVIEW","HARMONY_SPACE_REVIEW","HARMONY_WEIGHT_REVIEW","HARMONY_LOOK_REVIEW",
+                "HARMONY_OVER_ORCHESTRATION","HARMONY_ROLE_DENSITY"}
+    return "needs_review" if any(row["code"].startswith("HARMONY_") and row["code"] not in advisory
+                                 for row in issues) else "ready"

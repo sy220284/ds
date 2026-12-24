@@ -115,6 +115,9 @@ def _check_study_scene(scene: Any, mode: str) -> tuple[str, dict[str, Any]]:
     }
     if scene["profile"] != "portrait" or len(subjects) != 1:
         raise LightStudyError("LIGHT_STUDY_SUBJECTS", "首版布光配方需要且只接受一个人像主体。", "fields")
+    from .frame_visibility import subject_part_visible
+    if mode == "light" and not subject_part_visible(scene, next(iter(subjects)), "face"):
+        raise LightStudyError("LIGHT_STUDY_FACE_OUTSIDE_FRAME", "面部明确不在本镜范围，不能进行面部布光对照。", "fields.framing")
     if mode == "light" and (fields.get("light", {}).get("locked")
                             or "light" in scene.get("coherence", {}).get("fixed", {})):
         raise LightStudyError("LIGHT_STUDY_LOCKED_LIGHT", "底稿已固定布光；请另做可变布光底稿。", "fields.light")
@@ -150,6 +153,7 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
     """
     if mode not in {"light", "tonality"}:
         raise LightStudyError("LIGHT_STUDY_MODE", "对照模式只能是 light 或 tonality。", "mode")
+    from .scene_context import reconcile_field_edits
     subject_id, delivery = _check_study_scene(scene, mode)
     if mode == "tonality":
         fields = scene["fields"]
@@ -174,6 +178,7 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
                         if composition.get("locked") or "composition" in shot.get("coherence", {}).get("fixed", {}):
                             raise LightStudyError("LIGHT_STUDY_LOCKED_TONE", "全幅影调层已固定。", "fields.composition")
                         layer.setdefault("params", {})["scale"] = label
+            reconcile_field_edits(base, shot)
             result = compile_scene(shot, delivery=True)
             if not result["ok"]:
                 raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体与底稿规格冲突。", f"shots.{shot_id}", details={"issues": result["issues"]})
@@ -195,6 +200,7 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
     for variant in _VARIANTS:
         shot = deepcopy(base)
         shot["fields"]["light"] = _light_field(subject_id, variant)
+        reconcile_field_edits(base, shot)
         result = compile_scene(shot, delivery=True)
         if not result["ok"]:
             raise LightStudyError(

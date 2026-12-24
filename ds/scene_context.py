@@ -37,6 +37,19 @@ def _text(value: Any) -> bool:
     return True
 
 
+def _contains_unquoted(text, fragment):
+    from .compiler import _unquoted_characters
+    if not isinstance(text,str):
+        return False
+    eligible = {index for index, _ in _unquoted_characters(text)}
+    start = text.find(fragment)
+    while start >= 0:
+        if all(index in eligible for index in range(start,start+len(fragment))):
+            return True
+        start = text.find(fragment, start+len(fragment))
+    return False
+
+
 def provenance_issues(scene: dict) -> list[dict]:
     raw = scene.get('provenance')
     if raw is None and 'provenance' not in scene:
@@ -59,7 +72,7 @@ def provenance_issues(scene: dict) -> list[dict]:
     issues = []
     goal = scene.get('goal', '')
     for row in raw.get('goal_review', []):
-        fragments = [item for item in row['previous_fragments'] if item in goal]
+        fragments = [item for item in row['previous_fragments'] if _contains_unquoted(goal,item)]
         if fragments:
             issues.append({'severity':'error','code':'GOAL_STALE_VALUE','path':'goal',
                 'related_path':row['path'],
@@ -116,6 +129,30 @@ def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]]) -> tu
     return ''.join(parts), pending
 
 
+def _text_changes(old, new):
+    """Pair explicit descriptive leaves, not IDs, parameter values or list indices."""
+    if isinstance(old, str) and isinstance(new, str):
+        if old != new and len(old.strip()) >= 2:
+            yield old, new
+        return
+    if isinstance(old, str) and isinstance(new, dict):
+        yield from _text_changes(old, new.get('description'))
+    elif isinstance(old, dict) and isinstance(new, str):
+        yield from _text_changes(old.get('description'), new)
+    elif isinstance(old, dict) and isinstance(new, dict):
+        for key in ('description', 'color', 'name'):
+            if key in old and key in new:
+                yield from _text_changes(old[key], new[key])
+
+
+def reconcile_field_edits(before: dict, after: dict) -> None:
+    """Use one goal transaction for command-generated changes to existing facts."""
+    changes = {p: row.get('value') for p, row in after['fields'].items()
+               if p in before['fields'] and row.get('value') != before['fields'][p].get('value')}
+    if changes:
+        revise_goal_context(before, after, changes)
+
+
 def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
     """Preserve the original goal and synchronize an edit as a single operation."""
     goal = changes.get('goal', before['goal'])
@@ -123,22 +160,29 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
     reviews = provenance.get('goal_review', [])
     pending = {}
     if 'goal' in changes:
-        reviews = [row for row in reviews if any(item in goal for item in row['previous_fragments'])]
+        reviews = [row for row in reviews if any(_contains_unquoted(goal,item) for item in row['previous_fragments'])]
     else:
         replacements = []
         for path, new in changes.items():
             old = before['fields'][path].get('value')
             if old == new:
                 continue
-            if isinstance(old, str) and isinstance(new, str) and len(old.strip()) >= 2 and old in goal:
-                replacements.append((path, old, new))
-            elif path == 'palette':
-                leftovers = [item for item in _fragments(old) if item in goal and item not in _fragments(new)]
-                if leftovers:
-                    pending[path] = leftovers
+            pairs = [(a, b) for a, b in _text_changes(old, new) if _contains_unquoted(goal,a)]
+            if path == 'palette' and not (isinstance(old, str) and isinstance(new, str)):
+                pairs = []  # No inferred pairing of palette entries.
+            unique = [(a,b) for a,b in pairs if not any(
+                other != path and other not in changes and a in _fragments(record.get('value'))
+                for other,record in before['fields'].items() if record.get('status') in _ACTIVE)]
+            replacements.extend((path, a, b) for a,b in unique)
+            paired = {a for a, _ in unique}
+            leftovers = [item for item in _fragments(old)
+                         if _contains_unquoted(goal,item) and item not in _fragments(new) and item not in paired]
+            if leftovers:
+                pending[path] = leftovers
         if replacements:
             goal, ambiguous = _synchronize_goal(goal, replacements)
             pending.update(ambiguous)
+        reviews = [row for row in reviews if any(_contains_unquoted(goal,item) for item in row['previous_fragments'])]
         if pending:
             reviews = [row for row in reviews if row['path'] not in pending]
             reviews.extend({'path': path, 'previous_fragments': pending[path]} for path in sorted(pending))

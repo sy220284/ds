@@ -508,8 +508,14 @@ def _check_intent(scene, intent):
 
 def _coordination(scene, parsed, intent):
     anchors = _anchors(scene)
-    order = _intent_order(intent)
-    counts = Counter(row['role'] for row, _ in parsed)
+    layout = _value(scene, 'layout')
+    raw_order = layout.get("attention", []) if isinstance(layout, dict) else []
+    order = _intent_order(intent) if intent else (
+        [key for key in raw_order if isinstance(key, str) and key in anchors] if isinstance(raw_order, list) else [])
+    effective = {}
+    for row, _ in parsed:
+        effective.setdefault(_layer_signature(row), row)
+    counts = Counter(row['role'] for row in effective.values())
     warnings = []
     def warn(code, message, **details):
         warnings.append({'code': code, 'message': message, **details})
@@ -517,20 +523,33 @@ def _coordination(scene, parsed, intent):
         warn('HARMONY_PATH_REVIEW', '有多个阅读点但没有观看动线层；确认既有轮廓、朝向或明暗能承接先后，不必为补字段而加手法。')
     if len({anchors[a].get('layer') for a in anchors if anchors[a].get('layer')}) > 1 and not counts['space']:
         warn('HARMONY_SPACE_REVIEW', '锚点已有多个空间层但没有空间组织层；复核遮叠、尺度和清晰度是否共同说明距离。')
-    if not counts['weight'] and (layout_reserved := (_value(scene, 'layout') or {}).get('reserved')):
+    if not counts['weight'] and isinstance(layout, dict) and isinstance((layout_reserved := layout.get('reserved')), list) and layout_reserved:
         warn('HARMONY_WEIGHT_REVIEW', '画面声明了留白/保留区但没有视觉重量层；确认主体重量与空域形成有意反差。', reserved=len(layout_reserved))
-    if len(parsed) > 8:
-        warn('HARMONY_OVER_ORCHESTRATION', '当前超过 8 个手法层；优先删去不能改变阅读顺序、空间或情绪的重复层。', layers=len(parsed))
-    for role in ('path', 'space', 'weight', 'frame', 'look'):
-        if counts[role] > 3:
-            warn('HARMONY_ROLE_DENSITY', f'{_ROLES[role]}已有 {counts[role]} 层；检查是否在用多个参数重复同一效果。', role=role)
+    if len(effective) > 8:
+        warn('HARMONY_OVER_ORCHESTRATION', '当前超过 8 个手法层；优先删去不能改变阅读顺序、空间或情绪的重复层。', layers=len(effective))
+    weights = {}
+    for row in effective.values():
+        params = row['params']
+        if 'empty_share_pct' not in params:
+            continue
+        # Multiple percentages of the very same declared scope/surface are
+        # competing whole-region directions, not an invitation to average.
+        key = json.dumps([row['scope'], row['bindings'], params.get('empty_surface'),
+                          params.get('anchor_position')], sort_keys=True, ensure_ascii=False)
+        weights.setdefault(key, set()).add(params['empty_share_pct'])
+    if any(len(values) > 1 for values in weights.values()):
+        warn('HARMONY_WEIGHT_CONFLICT', '同一留白区域存在多个不同占比；选定一个意图，不平均、不堆叠。')
+    scoped_counts = Counter((row['role'],row['scope']) for row in effective.values())
+    for (role,scope), count in sorted(scoped_counts.items()):
+        if role in ('path','space','weight','frame','look') and count > 3:
+            warn('HARMONY_ROLE_DENSITY', f'{_ROLES[role]}在同一范围已有 {count} 层；检查是否重复同一效果。', role=role, scope=scope)
     cues = {path: deepcopy(_value(scene, path)) for path in ('mood', 'grading', 'aesthetics', 'light', 'palette', 'focus')
             if _value(scene, path) is not None}
     if ('mood' in cues or 'grading' in cues) and not counts['look']:
         warn('HARMONY_LOOK_REVIEW', '情绪或影调已指定，但分层计划没有光色表现层；已有 light/palette 仍可承担，需人工核对它们是否支持整体目标。')
     return {
-        'statement': intent['statement'],
-        'primary': anchors[order[0]]['label'],
+        'statement': intent['statement'] if intent else None,
+        'primary': anchors[order[0]]['label'] if order else None,
         'reading_order': [anchors[a]['label'] for a in order],
         'layer_support': [{'id': row['id'], 'role': row['role'], 'duty': _ROLES[row['role']]} for row, _ in parsed],
         'global_cues': cues,
@@ -634,7 +653,7 @@ def plan_composition(scene, request, *, move=(), apply=False):
             'review':['保留原构图文字；需核对其与新增图层是否语义一致。','除明确中心坐标/投影/区域冲突外，其他手法是创作意图，不是已验证几何。',
                       '成图后复核实际主体占比、遮挡、负形、光色与手法检查清单。'],
             'warnings':[i for i in _binding_review(candidate,existing) if i['severity']=='warning'],
-            **({'coordination': _coordination(candidate, existing, effective_intent)} if effective_intent else {}),
+            'coordination': _coordination(candidate, existing, effective_intent),
             'scope':'single_frame','actual_image':'not_inspected'}
 
 
@@ -654,10 +673,12 @@ def validate_composition_plan(scene):
     except (CompositionPlanError,MethodError) as exc:
         conflicts=getattr(exc,'details',{}).get('conflicts')
         return conflicts or [{'severity':'error','code':exc.code,'path':getattr(exc,'path',_BASE),'message':str(exc)}]
-    return _binding_review(scene,parsed)
+    diagnostics = _coordination(scene, parsed, intent)["warnings"]
+    return [*_binding_review(scene,parsed),
+            *({"severity":"warning", "path":_BASE, **row} for row in diagnostics)]
 
 
-def format_composition_plan(scene, value, format_other):
+def format_composition_plan(scene, value, format_other, *, compact=False):
     """Render fresh instructions, never dump opaque method/binding IDs into prompts."""
     remainder={k:v for k,v in value.items() if k!='plan'}
     parts=[format_other(remainder)] if remainder else []
@@ -665,7 +686,11 @@ def format_composition_plan(scene, value, format_other):
     parsed, intent=_parse(scene, value['plan'], with_intent=True)
     overall = _format_intent(scene, intent)
     if overall:
-        parts.append(overall)
+        if compact:
+            labels = ' → '.join(anchors[a]['label'] for a in _intent_order(intent))
+            parts.append(f"{intent['statement'].rstrip('。')}。阅读顺序：{labels}。次要区域的视觉对比弱于第一落点。")
+        else:
+            parts.append(overall)
     canonical={}
     for row,_ in parsed:canonical.setdefault(_layer_signature(row),row['id'])
     # A fixed role order gives one clear reading hierarchy without deleting user order within roles.
@@ -673,7 +698,11 @@ def format_composition_plan(scene, value, format_other):
         for row,rendered in parsed:
             if row['role']!=role or canonical[_layer_signature(row)]!=row['id']: continue
             scope='全幅' if row['scope']=='frame' else '仅在「'+anchors[row['scope'][7:]]['label']+'」区域'
-            parts.append(f'{label}（{scope}）：{rendered["instruction"]}')
+            if compact:
+                instruction = rendered["instruction"]
+                parts.append(instruction if scope == '全幅' else f"{scope}：{instruction}")
+            else:
+                parts.append(f'{label}（{scope}）：{rendered["instruction"]}')
     return '；'.join(parts)
 
 

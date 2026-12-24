@@ -59,7 +59,10 @@ def _layout_prose(layout: dict, source: dict | None = None) -> tuple[list[str], 
         trace.append(_omitted(f"{root}.anchors.{index}.box", item["box"]))
     for item in anchors:
         label = names[item["id"]]
-        flags = [_place(item["box"])]
+        w, h = item["box"][2:]
+        def size_band(n):
+            return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
+        flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
         if layer := _LAYERS.get(item.get("layer")):
             flags.append(layer)
         if "subject" in item:
@@ -302,7 +305,7 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
     emit("视觉焦点", goal)
-    from .composition_plan import has_reading_order
+    from .composition_plan import has_reading_order, format_composition_plan
     if not has_reading_order(scene):
         rows.extend(priority)
     scene_display = _plain_display("scene", fields, model)
@@ -323,6 +326,8 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
                 raw = project_global_framing(scene)
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
+            if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
+                value = format_composition_plan(scene, raw, _format_value, compact=True)
             emit(label, value)
     for key, label in SCENE_PRECISION_AXES.items():
         emit(label, model.get(key))
@@ -370,7 +375,30 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
                        "style":"风格与媒介", "aesthetics":"审美目标"}
     for path in _VISUAL_DETAIL_PATHS:
         if model.get(path) is not None:
-            emit(readable_labels.get(path, labels[path]), _plain_display(path, fields, model))
+            display = _plain_display(path, fields, model)
+            if compact and path == "light":
+                from .lighting import format_light_visual
+                from .global_look_controls import format_look_controls
+                raw, _ = split_look_controls("light", fields[path]["value"])
+                if isinstance(raw, dict) and "lights" in raw:
+                    visual = {k:v for k,v in raw.items() if k != "checks"}
+                    # Relative intensity/temperature are appearance cues; do not
+                    # infer actual exposure or hue from them.
+                    balance = []
+                    for source in raw["lights"]:
+                        name = {"key":"主光","fill":"补光","rim":"轮廓光","practical":"画内光源","ambient":"环境光"}.get(source["role"],source["role"])
+                        details = []
+                        if "kelvin" in source:
+                            details.append(f"参考色温 {source['kelvin']} K")
+                        if "relative_ev" in source:
+                            details.append(f"相对亮度 {source['relative_ev']:g} EV")
+                        if details:
+                            balance.append(name + "：" + "，".join(details))
+                    if raw.get("checks"):
+                        omissions.append({"path":"fields.light.value.checks","reason":"review_metadata","value":deepcopy(raw["checks"])})
+                    display = _join_clauses([format_light_visual(visual), *balance,
+                                            *format_look_controls("light", fields[path]["value"], fields)])
+            emit(readable_labels.get(path, labels[path]), display)
     for row in production.get("环境与造型", []):
         # The look contract already emits one typed scope per descriptive line.
         rows.append(row)
@@ -385,7 +413,12 @@ def _rows(compiled: dict, *, compact: bool) -> tuple[list[str], list[dict]]:
         emit("位置参数", model["layout"])
     light = fields.get("light", {}).get("value")
     if isinstance(light, dict) and "lights" in light:
-        emit("灯位参数", format_light_settings(split_look_controls("light", light)[0]))
+        settings = format_light_settings(split_look_controls("light", light)[0])
+        if compact and not fields["light"].get("locked"):
+            omissions.append({"path":"fields.light.value.lights","reason":"lighting_setup_metadata",
+                              "value":deepcopy(light["lights"]), "represented_by":["light.visual"]})
+        else:
+            emit("灯位参数", settings)
 
     emit("排除项", model.get("negative"), verbatim=True)
     # Reuse the canonical continuity/lock paragraph, without the already isolated exclusions.
@@ -425,7 +458,7 @@ def layered_prompt(compiled: dict, *, compact: bool = False) -> dict:
         "prompt": output,
         "prompt_style": "compact" if compact else "layered",
         "prompt_projection": {
-            "version": 1,
+            "version": 2 if compact else 1,
             "full_characters": len(compiled["prompt"]),
             "compact_characters": len(output),
             "omitted": omissions,

@@ -103,6 +103,8 @@ def _shape(keys: dict, *, repeated: bool = False) -> dict:
             **({"min_items":1,"max_items":_MAX_ROWS} if repeated else {})}
 
 
+_ELEMENT_ROLES = {"primary":"主落点","support":"支持主意图","context":"环境交代","optional":"弱化的辅助元素"}
+
 _SHAPES = {
     "scene": {
         "story_relations": _shape({
@@ -112,6 +114,15 @@ _SHAPES = {
             "mechanism":_rule("enum",required=True,enum=_STORY_MECHANISMS),
             "evidence":_rule("string",required=True),
             "reaction":_rule("string",required=True),
+            "left_hand_contact":_rule("string"),
+            "right_hand_contact":_rule("string"),
+            "reaction_gaze_target":_rule("string"),
+        }, repeated=True),
+        "element_duties": _shape({
+            "anchor":_rule("subject_id"),
+            "object":_rule("subject_id"),
+            "role":_rule("enum",required=True,enum=_ELEMENT_ROLES),
+            "reason":_rule("string",required=True),
         }, repeated=True),
         "light_interactions": _shape({
             "effect":_rule("enum",required=True,enum=_LIGHT_EFFECTS),
@@ -163,12 +174,13 @@ _SHAPES = {
 
 def global_scene_controls_schema() -> dict:
     return {
-        "version":2,"scope":"visible_single_frame","defaults":None,
+        "version":3,"scope":"visible_single_frame","defaults":None,
         "envelope":"fields.<scene|focus|motion>.value.controls",
         "paths":deepcopy(_SHAPES),
         "boundaries":{
             "scene":"空间线索只描述既有载体与可见作用，不重排锚点、关系或观画顺序；事件阶段只指这一帧。",
-            "story_relations":"只表达这一帧的可见线索与人物反应；cue_anchor 绑定有效 layout 的已声明锚点，不引入画外事件或时间线。",
+            "story_relations":"只表达这一帧的可见线索与人物反应；cue_anchor 绑定同帧锚点。left/right_hand_contact 为 free 或与 blocking 完全一致的接触目标；reaction_gaze_target 必须与已声明的同帧视线一致。",
+            "element_duties":"每项引用一个已声明 anchor 或 blocking.objects 物件 ID（不必为简单持物强制新增 layout）；primary/support/context/optional。reason 记录为何保留，不自动增加物件；静态画面不必声明事件。",
             "light_interactions":"光源引用同帧 light.lights 的 ID；light_relation 使用该光源表相对同一受照目标的镜头坐标，不表示介质内另一个参考轴。介质、亮纹及接收面为显式意图，不计算光路。热气的可见部分为凝结水滴。",
             "light_relation_ranges":{"absolute_azimuth_deg":{key:list(band) for key,band in _LIGHT_AZIMUTH_BANDS.items()},
                                      "top_min_elevation_deg":_LIGHT_TOP_MIN_ELEVATION},
@@ -243,6 +255,8 @@ def _record_issues(name: str, row: Any, definition: dict, path: str) -> list[dic
             issues.append(_issue("SCENE_CONTROL_INVALID_PROPERTY",f"{path}.{key}","属性值不符合已声明选项"+choice+"。"))
     if issues:
         return issues
+    if name == "element_duties" and ("anchor" in row) == ("object" in row):
+        issues.append(_issue("SCENE_CONTROL_ELEMENT_TARGET",path,"职责须且仅须引用一个 anchor 或一个已声明 object。"))
     if name == "story_relations" and row["mechanism"] not in _STORY_ALLOWED[row["effect"]]:
         issues.append(_issue("SCENE_CONTROL_STORY_MECHANISM",path+".mechanism","叙事手法与线索作用不匹配。"))
     if name == "light_interactions":
@@ -281,6 +295,8 @@ def _scope(name: str, row: dict) -> tuple[str, ...] | None:
     match name:
         case "story_relations":
             return row["effect"], row["subject"], row["cue_anchor"]
+        case "element_duties":
+            return ("anchor",row["anchor"]) if "anchor" in row else ("object",row["object"])
         case "light_interactions":
             return row["effect"], row["source_light"], row["medium_region"].strip(), row["receiver"].strip()
         case "atmospheric_media":
@@ -412,7 +428,7 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     return issues
 
 
-def _scene_lines(controls: dict, fields: dict | None = None) -> list[str]:
+def _scene_lines(controls: dict, fields: dict | None = None, object_labels: dict | None = None) -> list[str]:
     lines = []
     for row in controls.get("light_interactions",[]):
         parts = [f"{_LIGHT_EFFECTS[row['effect']]}：光源 {row['source_light']}（{_LIGHT_RELATION[row['light_relation']]}）",
@@ -432,7 +448,21 @@ def _scene_lines(controls: dict, fields: dict | None = None) -> list[str]:
     for row in controls.get("story_relations",[]):
         cue = labels.get(row["cue_anchor"],row["cue_anchor"])
         lines.append(f"单帧叙事（{_STORY_EFFECTS[row['effect']]}｜{_STORY_MECHANISMS[row['mechanism']]}）："
-                     f"线索 {cue}呈现{row['evidence']}；主体 {row['subject']} 的可见反应：{row['reaction']}")
+                     f"线索 {cue}呈现{row['evidence']}；主体 {row['subject']} 的可见反应：{row['reaction']}" +
+                     "".join(f"；{label}手空手" for side,label in (("left","左"),("right","右"))
+                             if row.get(side+"_hand_contact") == "free"))
+    for row in controls.get("element_duties", []):
+        # The reason explains the editorial choice in the source, not a new
+        # object for the renderer to invent.
+        if "anchor" in row:
+            label = labels.get(row["anchor"], row["anchor"])
+        else:
+            label = (object_labels or {}).get(row["object"])
+            if not label:
+                continue  # The standalone fields-only formatter has no blocking inventory.
+        direction = {"primary":"保持第一视觉落点","support":"清晰承接主落点，不抢主角",
+                     "context":"只交代环境，不制造竞争焦点","optional":"弱化，不另设视觉中心"}[row["role"]]
+        lines.append(f"{label}：{direction}")
     for row in controls.get("spatial_guides",[]):
         lines.append(f"空间导向（{_GUIDES[row['kind']]}｜{row['carrier']}）：{row['cue']}")
     for row in controls.get("atmospheric_media",[]):
@@ -503,13 +533,13 @@ def _motion_lines(controls: dict) -> list[str]:
     return lines
 
 
-def format_global_scene(path: str, original_value: Any, fields: dict | None = None) -> list[str]:
+def format_global_scene(path: str, original_value: Any, fields: dict | None = None, *, object_labels: dict | None = None) -> list[str]:
     """Render only the opt-in lines; callers render the separated legacy part."""
     _,controls = split_scene_controls(path,original_value)
     if controls is None or _control_issues(path,controls):
         return []
     if path == "scene":
-        return _scene_lines(controls,fields)
+        return _scene_lines(controls,fields,object_labels)
     return {"focus":_focus_lines,"motion":_motion_lines}[path](controls)
 
 

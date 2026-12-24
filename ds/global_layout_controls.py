@@ -121,14 +121,14 @@ def _framing_anchors(fields: dict, anchors: dict, bindings: dict, *, anchor_only
     # Legacy framing contains free labels and offscreen cast IDs. Only anchor:
     # is unambiguously a layout constraint without the controls extension.
     return tuple(set().union(*(_token_anchors(token, anchors, bindings)
-                               for token in _array(framing.get(key))
+                               for token in [*_array(framing.get(key)), *_array(_mapping(framing.get("controls")).get(key))]
                                if not anchor_only or _text(token).startswith("anchor:")))
                  for key in ("visible", "excluded"))
 
 
 def _declared_entity_tokens(fields: dict, side: str) -> set[str]:
     framing = _mapping(_val(fields, "framing"))
-    return {token for token in _array(framing.get(side)) if _REF.fullmatch(_text(token))}
+    return {token for token in [*_array(framing.get(side)), *_array(_mapping(framing.get("controls")).get(side))] if _REF.fullmatch(_text(token))}
 
 
 def _references(controls: dict, anchors: dict) -> set[str]:
