@@ -173,7 +173,8 @@ def start_round(
         # still run, including unknown/deep paths and invalid values.
         for path in sorted(physiology_changes & allowed_physiology):
             fields[path] = {"status": "unknown", "value": None}
-        result = revise_scene(result, changes)
+        # The independent-round --goal already explicitly confirms the new context.
+        result = revise_scene(result, {"goal":goal, **changes})
         fields = result["fields"]
     _resolve_cast_appearance(result, original_fields, changes or {}, cast_decisions)
     if changes is not None:

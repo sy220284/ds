@@ -224,6 +224,7 @@ def revise_scene(
     from .person_defaults import discard_default_hair
     discard_default_hair(result["fields"], result)
     revise_goal_context(dict(scene), result, dict(changes))
+    _require_scene_goal_decision(scene, result, changes)
     return result
 
 
@@ -261,7 +262,7 @@ def merge_fields(*layers: Mapping[str, Record]) -> dict[str, Record]:
     return merged
 
 
-def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
+def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *, preserve_goal: bool = False) -> Scene:
     """Apply a partial scene overlay (fields, optional goal and matching identity)."""
     fields = _scene_fields(base)
     overlay = _mapping(overlay, "overlay")
@@ -274,6 +275,8 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
             raise WorkflowError("scene_mismatch", "叠加层不能改变场景版本或类型", key)
     goal = overlay.get("goal", base["goal"])
     _check_goal(goal)
+    if preserve_goal and goal != base["goal"]:
+        raise WorkflowError("goal_change_not_allowed", "--preserve-goal 不接受不同的叠加目标；移除 overlay.goal 或明确放开此限制。", "goal")
     merged = merge_fields(fields, overlay.get("fields"))
     for path in overlay["fields"]:
         owner = appearance_lock_owner(base, path)
@@ -286,8 +289,53 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any]) -> Scene:
     if "goal" in overlay:
         revised_values["goal"] = goal
     revise_goal_context(dict(base), result, revised_values)
+    if preserve_goal and result['goal'] != base['goal']:
+        raise WorkflowError('goal_change_not_allowed', '字段叠加将同步修改原目标；请明确检查 goal 或移除 --preserve-goal。', 'goal')
+    # An explicitly cleared authored setting has the same review requirement
+    # as replacing it, even though inactive records are not textual sync inputs.
+    context_changes = dict(revised_values)
+    if 'scene' in overlay['fields'] and merged.get('scene', {}).get('status') not in ACTIVE:
+        context_changes['scene'] = merged.get('scene', {}).get('value')
+    _require_scene_goal_decision(base, result, context_changes)
     return result
 
+
+
+def _require_scene_goal_decision(before: Mapping, after: Mapping, changes: Mapping) -> None:
+    """Changing an authored setting needs an explicitly considered goal.
+
+    Preserve established exact-literal synchronization. When the old setting
+    has no synchronizable wording in the goal, do not guess a new intent or
+    silently reuse a possibly stale brief. Even keeping the same goal is a
+    valid explicit decision. Filling an unknown scene is not a relocation.
+    """
+    if 'goal' in changes or 'scene' not in changes:
+        return
+    old = before['fields'].get('scene', {})
+    if old.get('status') not in ACTIVE or old.get('value') == changes['scene']:
+        return
+    from .scene_context import _text_changes, _contains_unquoted
+    pairs = _text_changes(old.get('value'), changes['scene'])
+    if after['goal'] != before['goal'] and any(
+            _contains_unquoted(before['goal'], previous) and _contains_unquoted(after['goal'], current)
+            for previous, current in pairs if current.strip()):
+        return
+    raise WorkflowError('goal_context_review_required',
+                        '场景已变，但无法证明原目标的场景描述已同步。请在同一次修订中明确填写 goal（也可确认保留原文）。',
+                        'goal', details={'related_path':'scene','next_action':'confirm_or_replace_goal'})
+
+
+def scene_edit_receipt(before: Mapping, after: Mapping, *, operation: str, explicit_goal: bool) -> dict:
+    """Opt-in read-only mutation receipt, with no new SceneSpec attributes."""
+    changed = before['goal'] != after['goal']
+    authorization = ('explicit_overlay_goal' if operation == 'merge' else 'explicit_goal_revision') if explicit_goal else (
+        'literal_field_synchronization' if changed else 'preserved')
+    return {'ok': True, 'scope':'authored_scene_edit', 'scene':deepcopy(after),
+            'receipt':{'operation': operation,
+                       'goal':{'before':before['goal'],'after':after['goal'],'changed':changed,
+                               'authorization':authorization},
+                       'changed_paths':[row['path'] for row in diff_scenes(before, after)],
+                       'actual_image':'not_inspected'}}
 
 def diff_scenes(before: Mapping[str, Any], after: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Return sorted, independent snapshots of changed fields and root metadata."""
@@ -323,14 +371,15 @@ def _validation_errors(report: Mapping[str, Any]) -> list[dict[str, str]]:
     return [issue for issue in report.get("issues", ()) if issue.get("severity") == "error"]
 
 
-def variants(
+def _variant_search(
     scene: Mapping[str, Any],
     options: Mapping[str, list[Any]],
     count: int,
     seed: int,
     *,
     validator: Callable[[Scene], Mapping[str, Any]] | None = None,
-) -> list[Scene]:
+    report: bool = False,
+) -> list[Scene] | dict:
     """Sample independent variants, optionally checking and refilling invalid draws.
 
     The validator returns a report with `ok` and compiler-style `issues`.
@@ -385,7 +434,23 @@ def variants(
         axes.append((path, choices, baseline_position))
 
     available = size - int(baseline_in_options)
+    def envelope(candidates, *, examined, rejected, exhausted, search_limit, error=None, common_issues=(), suggestions=()):
+        return {'ok':error is None, 'status':error['code'] if error else 'complete',
+                'scope':'authored_candidate_search', 'seed':seed, 'variants':candidates,
+                'validation_mode':'provided_validator' if validator is not None else 'structural_only',
+                'axes':[{'path':path,'distinct_options':len(choices),'baseline_included':baseline_position is not None}
+                        for path,choices,baseline_position in axes],
+                'stats':{'requested':count,'available':available,'examined':examined,
+                         'valid':examined-rejected if examined or not available else None,
+                         'rejected':rejected,'returned':len(candidates),
+                         'exhausted':exhausted,'search_limit':search_limit},
+                'common_issues':list(common_issues),'suggestions':list(suggestions),
+                **({'error':error} if error else {}), 'actual_image':'not_inspected'}
     if count > available:
+        if report:
+            return envelope([],examined=0,rejected=0,exhausted=available==0,search_limit=0,
+                            error={'code':'insufficient_variants','message':f'仅有 {available} 个非基准、不重复组合，少于请求的 {count} 个。'},
+                            suggestions=['add_distinct_options','reduce_count'])
         raise WorkflowError(
             "insufficient_variants", f"有 {available} 个不重复且不同于原图的组合，少于请求的 {count} 个",
             details={
@@ -406,13 +471,11 @@ def variants(
                 changes[path] = choices[position]
                 _assign(candidate["fields"][path], choices[position], changed=True)
         revise_goal_context(dict(scene), candidate, changes)
+        _require_scene_goal_decision(scene, candidate, changes)
         return candidate
 
     rng = random.Random(seed)
     initial_ranks = _sample_indices(available, count, rng)
-    if validator is None:
-        return [make_candidate(rank) for rank in initial_ranks]
-
     budget = min(available, MAX_VARIANT_CHECKS, max(64, count * 8))
     accepted: list[Scene] = []
     rejections: Counter[tuple[str, str]] = Counter()
@@ -421,24 +484,35 @@ def variants(
 
     def check(rank: int) -> None:
         nonlocal examined
-        candidate = make_candidate(rank)
-        report = validator(candidate)
         examined += 1
-        if report["ok"]:
-            accepted.append(candidate)
-            return
+        try:
+            candidate = make_candidate(rank)
+        except WorkflowError as exc:
+            if exc.code != 'goal_context_review_required':
+                raise
+            validation = {'ok': False, 'issues':[{'severity':'error','code':exc.code,
+                           'path':exc.path or 'goal','message':str(exc)}]}
+        else:
+            validation = validator(candidate) if validator is not None else {'ok': True}
+            if validation['ok']:
+                accepted.append(candidate)
+                return
         errors = {}
-        for issue in _validation_errors(report):
+        for issue in _validation_errors(validation):
             key = issue["path"], issue["code"]
             errors.setdefault(key, issue.get("message", ""))
         rejections.update(errors.keys())
         for key, message in errors.items():
             messages.setdefault(key, message)
 
+    def summarize_rejections():
+        return [{"path": path, "code": code, "count": rejected, "message": messages[(path, code)]}
+                for (path, code), rejected in sorted(rejections.items(), key=lambda item: (-item[1], item[0]))[:8]]
+
     for rank in initial_ranks:
         check(rank)
     if len(accepted) == count:
-        return accepted
+        return envelope(accepted,examined=examined,rejected=examined-len(accepted),exhausted=examined==available,search_limit=budget,common_issues=summarize_rejections()) if report else accepted
 
     # Translate a sample from the complement of the initial ranks to the
     # original rank space. Removing k earlier points shifts an index by k.
@@ -446,13 +520,18 @@ def variants(
     for rank in _sample_indices(available - count, budget - count, rng):
         check(rank + bisect_right(skip_edges, rank))
         if len(accepted) == count:
-            return accepted
+            return envelope(accepted,examined=examined,rejected=examined-len(accepted),exhausted=examined==available,search_limit=budget,common_issues=summarize_rejections()) if report else accepted
 
     exhausted = examined == available
-    summary = [
-        {"path": path, "code": code, "count": rejected, "message": messages[(path, code)]}
-        for (path, code), rejected in sorted(rejections.items(), key=lambda item: (-item[1], item[0]))[:8]
-    ]
+    summary = summarize_rejections()
+    suggestions = ['adjust_options' if exhausted else 'narrow_options','reduce_count']
+    if any(row['code']=='goal_context_review_required' for row in summary):
+        suggestions.append('use_series_plan_with_explicit_goal')
+    if report:
+        return envelope([],examined=examined,rejected=examined-len(accepted),exhausted=exhausted,search_limit=budget,
+                        error={'code':'insufficient_valid_variants' if exhausted else 'variant_search_limit',
+                               'message': f'检查 {examined} 个组合，找到 {len(accepted)} 个有效候选，少于请求的 {count} 个；未返回部分集合。'},
+                        common_issues=summary,suggestions=suggestions)
     raise WorkflowError(
         "insufficient_valid_variants" if exhausted else "variant_search_limit",
         (f"已查完 {examined} 个组合，仅有 {len(accepted)} 个通过校验，少于请求的 {count} 个；调整候选值或减少数量。"
@@ -462,6 +541,26 @@ def variants(
             "requested": count, "available": available, "examined": examined,
             "valid": len(accepted), "rejected": examined - len(accepted),
             "search_limit": budget, "exhausted": exhausted, "common_issues": summary,
-            "suggestions": ["adjust_options" if exhausted else "narrow_options", "reduce_count"],
+            "suggestions": suggestions,
         },
     )
+
+
+def variants(
+    scene: Mapping[str, Any], options: Mapping[str, list[Any]], count: int, seed: int, *,
+    validator: Callable[[Scene], Mapping[str, Any]] | None = None, report: bool = False,
+) -> list[Scene] | dict:
+    """Legacy list or opt-in count/error envelope; no partial candidate output."""
+    try:
+        return _variant_search(scene, options, count, seed, validator=validator, report=report)
+    except WorkflowError as exc:
+        if not report:
+            raise
+        return {'ok':False,'status':exc.code,'scope':'authored_candidate_search','seed':seed,
+                'validation_mode':'provided_validator' if validator is not None else 'structural_only',
+                'variants':[], 'axes':[],
+                'stats':{'requested':count,'returned':0,'available':None,'examined':0,
+                         'valid':None,'rejected':0,'exhausted':False,'search_limit':0},
+                'suggestions':['correct_scene_or_options'], 'common_issues':[],
+                'actual_image':'not_inspected', 'error':{'code':exc.code,'message':str(exc),
+                                                     'path':exc.path,'details':exc.details}}

@@ -87,6 +87,35 @@ _FAMILIES += (
     }),
 )
 
+# Authored state aliases: describe only the requested body channel and keep
+# multi-stage, direction-specific and emotional alternatives separate.
+_FAMILIES += (
+    (("眯眼微笑", "微眯眼睛笑"), {
+        "asset": (("eyelid-motion-light-squint", "微眯动态只控制眼睑，不推断情绪。"),
+                  ("smile-closed-small", "独立的小弧度笑容候选；与眼睑选项需一起复核，未形成组合见证。")),
+    }),
+    (("眼睛微眯", "微微眯眼", "略微眯眼"), {
+        "asset": (("eyelid-motion-light-squint", "眼睑局部微眯候选；不设置笑容、光线或感情。"),),
+    }),
+    (("抿嘴", "微抿嘴", "微微抿嘴", "抿住嘴唇"), {
+        "asset": (("mouth-motion-press-light", "微抿双唇候选，只调整唇部开合及压力，不自动赋予害羞、紧张或笑意。"),),
+    }),
+    (("嘴角微扬", "嘴角轻扬", "嘴角略微上扬"), {
+        "asset": (("smile-closed-small", "轻合双唇的小弧度笑容候选；不自动规定眼神或情绪，也不是单侧嘴角。"),),
+    }),
+    (("眼睛看向远方", "目光望向远方", "视线望向远处"), {
+        "asset": (("natural-gaze-distant-scene", "远眺候选：绑定已声明远点，保持头部和情绪独立。"),),
+        "method": (("atl-22-2a98fc6a4c07", "越过近物远眺的手法候选；仍需已有近、远参照。"),),
+    }),
+    (("视线落在手中物件", "看向手中物件", "目光落在手里的物品", "注视手中道具"), {
+        "asset": (("gaze-track-named-prop", "注视已登记道具候选，须绑定实际道具；不指定左手或右手。"),),
+        "method": (("atl-22-d6089c1c02fe", "近处物件视线候选；需声明物件和具体接触细节。"),),
+    }),
+    (("双手托住物件", "双手托着物件", "双手托住道具"), {
+        "template": (("two-hand-prop-support", "双手持物结构候选，须明确两手分工和道具；不适用于单手要求。"),),
+    }),
+)
+
 _CATEGORY_HINTS = {
     "呼吸": ("physiology", "生理状态"), "换气": ("physiology", "生理状态"),
     "生理状态": ("physiology", "生理状态"),
@@ -99,6 +128,9 @@ _CATEGORY_HINTS = {
 }
 
 _ASSET_TARGETS = {
+    "mouth-motion-press-light": "mouth_expression", "smile-closed-small": "smile",
+    "eyelid-motion-light-squint": "eyelids",
+    "gaze-track-named-prop": "gaze",
     "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
     "natural-head-left-back": "head_pose", "natural-head-right-back": "head_pose",
     "eyelid-motion-natural-open": "eyelids", "eyelid-motion-uneven-open": "eyelids",
@@ -171,10 +203,19 @@ def normalize(text: str) -> str:
 
 
 def _negative(query: str) -> bool:
-    # These complete editorial concepts contain a negating character but are
-    # not negation instructions. Only mask the lexical unit, never its prefix.
-    query = re.sub(r"不安|不对称|不规则|不透明|不锈钢|未来", "", query)
-    return any(t in query for t in _NEGATION) or bool(re.search(r"\b(?:not|no|without|avoid|don't)\b", query))
+    # Explicit contrast wins even when its next word is a lexical concept
+    # (e.g. "而非对称构图" must not recall the excluded symmetry).
+    query = query.replace("’", "'").replace("‘", "'").replace("ʼ", "'")
+    # 非常 is an affirmative intensifier, including after 而. Keep any
+    # separate negation (非常不想 -> 不想) and explicit 而非非常 -> 而非.
+    query = query.replace("非常", "")
+    if any(t in query for t in ("而非", "并非", "绝非")):
+        return True
+    # Complete editorial concepts can contain a negating character without
+    # being a negation instruction. Mask the whole unit, not its prefix.
+    query = re.sub(r"不安|不对称|不规则|不透明|不锈钢|未来|非对称|非线性|非均匀|非关键|非叙事|非写实|非摄影|非直线|非正交", "", query)
+    return ("非" in query or any(t in query for t in _NEGATION)
+            or bool(re.search(r"\b(?:not|no|without|avoid|never|don't|can't|cannot|exclude|excluding|forbid|forbidden|omit|rather than|instead of)\b", query)))
 
 
 def registered_phrases(query: str, phrases) -> list[str]:
@@ -189,6 +230,7 @@ def registered_phrases(query: str, phrases) -> list[str]:
         return []
     spans = []
     protected = [match.span() for match in _NON_ACTION_COMPOUND.finditer(q)]
+    opposite_symmetry = [match.span() for match in re.finditer(r"(?:不|非)对称", q)]
     for phrase in set(phrases):
         term = normalize(phrase)
         if not term or (len(term) < 2 and q != term):
@@ -196,7 +238,15 @@ def registered_phrases(query: str, phrases) -> list[str]:
         start = 0
         while (index := q.find(term, start)) >= 0:
             end = index + len(term)
-            if not any(index < right and end > left for left, right in protected):
+            def ascii_word(c):
+                return c.isascii() and (c.isalnum() or c == "_")
+            word_boundary = ((index == 0 or not ascii_word(term[0]) or not ascii_word(q[index-1]))
+                             and (end == len(q) or not ascii_word(term[-1]) or not ascii_word(q[end])))
+            # The interior symmetric word is not a positive occurrence in
+            # an asymmetric concept. Complete registered asymmetric phrases
+            # still match from the outer span start.
+            inner_opposite = term.startswith("对称") and any(left < index < right for left,right in opposite_symmetry)
+            if word_boundary and not inner_opposite and not any(index < right and end > left for left, right in protected):
                 spans.append((index, end, term))
             start = end
     selected = []
@@ -269,7 +319,10 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
     q = normalize(query)
     if not q:
         return deepcopy(rows)
-    intents = intent_hits(q, kind)
+    exact=[row for row in rows if q==normalize(row['id'])]
+    if exact:
+        rows=exact
+    intents = {} if exact else intent_hits(q, kind)
     matches = []
     for row in rows:
         identity, name = row['id'], row.get('name', row.get('title', ''))
@@ -321,6 +374,8 @@ def search_wardrobe(query: str = '') -> list[dict]:
     rows = _wardrobe_rows()
     if not q:
         return [deepcopy(r) for r in rows]
+    if any(q==normalize(row['id']) for row in rows):
+        return search_rows(rows, query, 'wardrobe')
     candidates = {}
     if not _negative(q):
         for term in registered_phrases(q, _WARDROBE_ALIASES):
@@ -413,6 +468,26 @@ def _brief_result(row: dict) -> dict:
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
+@lru_cache(maxsize=1)
+def _registered_id_kinds():
+    """Bundled IDs only. Explicit local asset catalogs are handled by list_assets."""
+    from .methods import load_methods
+    from .assets import load_asset_catalog
+    from .scene_templates import list_scene_templates
+    catalog=load_asset_catalog()
+    groups={
+        'method':load_methods().keys(),
+        'asset':(r['id'] for section in ('assets','presets') for r in catalog[section]),
+        'template':(r['id'] for r in list_scene_templates()),
+        'wardrobe':(r['id'] for r in _wardrobe_rows()),
+    }
+    index={}
+    for kind, ids in groups.items():
+        for identity in ids:
+            index.setdefault(normalize(identity),set()).add(kind)
+    return {k:frozenset(v) for k,v in index.items()}
+
+
 def discover_choices(query: str, *, kind: str | None = None,
                      dimension: str | None = None, limit: int = 12,
                      details: bool = True, profile: str | None = None) -> dict:
@@ -432,8 +507,14 @@ def discover_choices(query: str, *, kind: str | None = None,
     from .dimensions import axis_for_path, method_dimension_match
 
     axis = _dimension(dimension) if dimension is not None else None
+    q=normalize(query)
+    # Do not tokenize a known ID across catalogs. Ordinary Chinese queries
+    # need not load a separate index; direct aliases remain searchable.
+    exact_kinds=_registered_id_kinds().get(q) if re.fullmatch(r"[a-z0-9][a-z0-9._-]{1,127}",q) else None
+    def selected_catalog(name):
+        return kind in (None,name) and (exact_kinds is None or name in exact_kinds)
     results = []
-    if kind in (None, 'asset'):
+    if selected_catalog('asset'):
         catalog = load_asset_catalog()
         atom_by_id = {row['id']: row for row in catalog['assets']}
         for row in list_assets(catalog, dimension=dimension, query=query):
@@ -447,7 +528,7 @@ def discover_choices(query: str, *, kind: str | None = None,
                 row['requirements'] = {**row.get('requirements', {}), 'min_actors': max(minima)}
             results.append({**row, 'catalog_kind': 'asset',
                             'next_command': ['ds', 'assets', 'show', row['id'], '--json']})
-    if kind in (None, 'method'):
+    if selected_catalog('method'):
         rows = []
         for item in load_methods().values():
             primary = axis_for_path(item['target'])
@@ -461,7 +542,7 @@ def discover_choices(query: str, *, kind: str | None = None,
         for row in discover_methods(rows, query):
             results.append({**row, 'catalog_kind': 'method',
                             'next_command': ['ds', 'method', 'schema', row['id'], '--json']})
-    if kind in (None, 'template') and axis is None:
+    if selected_catalog('template') and axis is None:
         for row in search_templates(query):
             if (normalize(query) in _GENERIC_TEMPLATE_WORDS
                     and row['match']['kind'] not in ('id', 'exact_name', 'alias', 'intent')):
@@ -469,7 +550,7 @@ def discover_choices(query: str, *, kind: str | None = None,
             results.append({**row, 'catalog_kind': 'template',
                             'write_fields': ['composition', 'framing', 'layout'],
                             'next_command': ['ds', 'template', 'show', row['id'], '--json']})
-    if kind in (None, 'wardrobe'):
+    if selected_catalog('wardrobe'):
         for row in search_wardrobe(query):
             item_axis = 'ornament' if row['kinds'] == ['accessory'] else 'clothing'
             if axis is not None and axis != item_axis:
@@ -478,6 +559,8 @@ def discover_choices(query: str, *, kind: str | None = None,
                             'target': 'production.look.subjects.{subject}.' + (
                                 'accessories' if item_axis == 'ornament' else 'garments'),
                             'next_command': ['ds', 'wardrobe', 'list', '--query', row['id'], '--json']})
+    if exact_kinds is not None:
+        results=[row for row in results if normalize(row['id'])==q and row['match']['kind']=='id']
     if normalize(query) in ('全身', '半身', '近景', '远景'):
         # A generic shot query should not infer specialty objects from prose
         # (e.g. a collar recipe which happens to mention a close shot).

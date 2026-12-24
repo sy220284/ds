@@ -14,6 +14,7 @@ def register_plan_parsers(sub, scene_input, json_flag) -> None:
     plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
     plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
+    plan.add_argument("--goal-mode", choices=("preserve","replace"), help="已有场景的新目标必须明确保留或替换；不会自动覆盖")
     plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
     plan.add_argument("--detail-level", choices=("core", "professional"), help="新自然简报默认 core；professional 使用完整专业验收，已有场景保留原层级")
     plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
@@ -79,6 +80,8 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
     if command in {"plan", "apply-plan"}:
         from .intent_planner import apply_plan, plan_intent, summarize_plan, write_new_json
         if command == "plan":
+            if ns.request == "-" and ns.scene == "-":
+                raise command_error("ambiguous_stdin", "需求与源场景至多一项从 stdin 读取。")
             if bool(ns.request) == bool(ns.text):
                 raise command_error("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
             request = read_json(ns.request) if ns.request else {"text": ns.text}
@@ -90,8 +93,18 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
                 if request.get("detail_level", ns.detail_level) != ns.detail_level:
                     raise command_error("plan_detail_conflict", "文件与 --detail-level 不同，请保留一个明确选择。")
                 request = dict(request, detail_level=ns.detail_level)
+            if ns.goal_mode:
+                if type(request) is str:
+                    request = {"text":request}
+                if type(request) is not dict:
+                    raise command_error("plan_invalid_request", "请求须为 JSON 对象。")
+                if request.get("goal_mode", ns.goal_mode) != ns.goal_mode:
+                    raise command_error("plan_goal_mode_conflict", "文件与 --goal-mode 不同，请保留一个明确选择。")
+                request = dict(request, goal_mode=ns.goal_mode)
             result = plan_intent(request, scene=read_object(ns.scene) if ns.scene else None)
         else:
+            if ns.plan == "-" and ns.scene == "-":
+                raise command_error("ambiguous_stdin", "计划与源场景至多一项从 stdin 读取。")
             result = apply_plan(read_object(ns.plan), ns.candidate,
                                 scene=read_object(ns.scene) if ns.scene else None)
         if ns.out:

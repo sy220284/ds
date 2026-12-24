@@ -24,7 +24,7 @@ from .intent_search import discover_choices
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
-_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections'}
+_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
@@ -53,7 +53,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台')
+_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -71,6 +71,12 @@ _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
+_EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:上|里|内|旁|边|附近)?')
+_RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)'
+_SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|半身|中景|近景|远景|面部特写|大特写|全景)'
+_LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?'
+_STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
+
 _HELD_OBJECT = re.compile(r'^[^，,；;。]{0,6}(?:花束|提灯|伞|箱|包|袋|杯|书|镜|扇|杖|灯)$')
 
 
@@ -142,6 +148,12 @@ def _normalize_request(request: Any) -> dict:
     text = request.get('text', request.get('goal'))
     if not isinstance(text,str) or not text.strip() or len(text)>MAX_TEXT:
         raise PlanError('plan_invalid_request', f'text/goal 须为 1–{MAX_TEXT} 字的非空文本。')
+    if 'profile' in request and (type(request['profile']) is not str or request['profile'] not in ('portrait','scene','product')):
+        raise PlanError('plan_invalid_profile','profile 必须明确选择 portrait、scene 或 product；不填写则由现有规则确定。')
+    if 'subjects' in request and type(request['subjects']) is not list:
+        raise PlanError('plan_invalid_subjects','subjects 须为显式稳定主体 ID 数组；无人用 []，推断时省略此键。')
+    if 'goal_mode' in request and request['goal_mode'] not in ('preserve','replace'):
+        raise PlanError('plan_invalid_goal_mode','goal_mode 只接受 preserve 或 replace。')
     if 'text' in request and 'goal' in request:
         raise PlanError('plan_invalid_request', 'text 与 goal 选一个；goal 简报不会再按自然词猜字段。')
     if len(re.split(r'[，,；;。!?！？\n]', _recognition_view(text))) > MAX_CLAUSES:
@@ -153,26 +165,68 @@ def _normalize_request(request: Any) -> dict:
     return request
 
 
+def _standalone_control_axis(text: str) -> str | None:
+    """Unambiguous complete controls may end a labelled comma-list value.
+
+    An adjective, garment region or arbitrary creative prose is never a marker.
+    This rule operates on the protected view, never on words inside quotes.
+    """
+    text = text.strip()
+    for axis, pattern in (
+        ('aspect_ratio', _RATIO_CLAUSE), ('framing', _SHOT_CLAUSE),
+        ('style', _STYLE_CLAUSE), ('camera.lens_mm', _LENS_CLAUSE),
+        ('light', r'自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光'),
+        ('camera.angle', r'平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍'),
+    ):
+        if re.fullmatch(pattern,text,re.I):
+            return axis
+    # A proven locative starts a new semantic clause even when its remaining
+    # words have no recognized action. They are *not* evidence for clothing.
+    if _EXACT_LOCATION.match(text):
+        return 'scene'
+    return None
+
+
 def _clauses(text: str) -> list[str]:
-    # Labelled values own their comma lists, except at the next label. Split
-    # using the protected view, but return original strings, including quotes.
+    # Labelled values own their comma lists, except the next label or an exact
+    # distinct standalone control. Keep all other prose and source spelling.
     view = _recognition_view(text)
     labels = '|'.join(map(re.escape, _LABELS))
-    boundary = re.compile(r'[；;。!?！？\n]|[，,]\s*(?=(?:' + labels + r')[:：])')
+    label_prefix = r'(?:' + labels + r')\s*[:：]'
+    boundary = re.compile(r'[；;。!?！？\n]|[，,]\s*(?=' + label_prefix + r')')
     result = []
     start = 0
     for match in [*boundary.finditer(view), None]:
         end = match.start() if match else len(text)
         chunk = text[start:end].strip()
         masked = view[start:end].strip()
-        if re.match(r'^(?:' + labels + r')[:：]', masked):
-            if chunk:
-                result.append(chunk)
+        label = _label(masked)
+        commas = list(re.finditer(r'[，,]', view[start:end]))
+        if label:
+            # A label owns an ordinary comma-list until a full next control.
+            split = None
+            for i, comma in enumerate(commas):
+                following_end = start + commas[i+1].start() if i+1 < len(commas) else end
+                axis = _standalone_control_axis(view[start+comma.end():following_end])
+                if axis is not None and axis != label[0]:
+                    split = i
+                    break
+            if split is None:
+                if chunk:
+                    result.append(chunk)
+            else:
+                prefix_end = start + commas[split].start()
+                if chunk := text[start:prefix_end].strip():
+                    result.append(chunk)
+                pos = start + commas[split].end()
+                for comma in [*commas[split+1:], None]:
+                    limit = start + comma.start() if comma else end
+                    if piece := text[pos:limit].strip():
+                        result.append(piece)
+                    pos = limit + 1
         else:
-            # Offsets refer to the original untrimmed chunk, not the view's
-            # stripped text (protected spaces may differ).
             pos = start
-            for comma in [*re.finditer(r'[，,]', view[start:end]), None]:
+            for comma in [*commas, None]:
                 limit = start + comma.start() if comma else end
                 if piece := text[pos:limit].strip():
                     result.append(piece)
@@ -183,8 +237,9 @@ def _clauses(text: str) -> list[str]:
 
 
 def _label(clause: str) -> tuple[str, str] | None:
-    match = re.fullmatch(r'([^:：]+)[:：]\s*(.+)', clause)
-    return (_LABELS[match[1]], match[2].strip()) if match and match[1] in _LABELS else None
+    match = re.fullmatch(r'([^:：]+)[:：]\s*(.*)', clause)
+    key = match[1].strip() if match else ''
+    return (_LABELS[key], match[2].strip()) if match and key in _LABELS else None
 
 
 def _product_context(text: str) -> bool:
@@ -346,6 +401,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if label:
             pending_locative = False
             path,value=label
+            if not value:
+                unresolved.append({'path':path,'text':clause,'reason':'标签已明确，请填写对应的具体值。'})
+                continue
             if path == 'camera.lens_mm':
                 if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?',value,re.I)):
                     unresolved.append({'text':clause,'reason':'焦距填写数字毫米，例如 焦距：50mm。'}); continue
@@ -426,18 +484,18 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if not clause: continue
         positive.append(clause)
         known = False
-        if m := re.fullmatch(r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)',clause):
+        if m := re.fullmatch(_RATIO_CLAUSE,clause):
             put('aspect_ratio',re.sub(r'\s','',m[1]).replace('：',':').replace('/',':'),clause); known=True
-        if m := re.fullmatch(r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)?',clause,re.I):
+        if m := re.fullmatch(_LENS_CLAUSE,clause,re.I):
             put('camera.lens_mm',float(m[1]),clause); known=True
             if m[2]: put('camera.angle',m[2],clause)
         if re.fullmatch(r'(?:机位)?(?:平视|俯拍|仰拍|顶视|低机位|轻微俯拍|轻微仰拍)',clause):
             put('camera.angle',clause,clause); known=True
-        if re.fullmatch(r'(?:单人|双人|人物|拍摄)?(?:全身|半身|近景|远景|面部特写|全景)',clause):
+        if re.fullmatch(_SHOT_CLAUSE,clause):
             put('framing',clause,clause); known=True
-        if re.fullmatch(r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)',clause):
+        if re.fullmatch(_STYLE_CLAUSE,clause):
             put('style',clause,clause); known=True
-        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|霓虹反光|霓虹灯光)',clause):
+        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
@@ -456,7 +514,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('palette',clause,clause,append=True); known=True
         if len(owners)==1:
             known = identify_physical_person(clause) or known
-            if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|$)', clause):
+            if m := re.search(r'(?:穿着|身穿|穿)([^，,；;。]+?)(?=坐在|站在|倚靠|蹲在|'+_EXACT_LOCATION.pattern+r'|(?<=[衫裙衣裤鞋帽袍])(?:在|位于)|回头|回眸|回望|转头|微笑|看向|看着|$)', clause):
                 if 'clothing' not in labelled: person('clothing',m[1],m[0])
                 known=True
             if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|微笑|大笑|浅笑|看镜头|看向|看着|注视|对视镜头|看相机|$)',clause):
@@ -484,7 +542,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 person('physiology',clause,clause); known=True
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
-        if _ENVIRONMENT.search(clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+        location = _EXACT_LOCATION.search(clause)
+        if location and (location.start() == 0 or re.search(r'穿着|身穿|穿',clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
+            if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
+            known=True
+        elif _ENVIRONMENT.search(clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
@@ -601,8 +663,12 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
     base=_json_copy(scene) if scene is not None else None
     if base is not None and not validate_scene(base,strict=False)['ok']:
         raise PlanError('plan_invalid_scene','原场景格式错误；先运行 ds validate 修正。')
+    if base is None and 'goal_mode' in request:
+        raise PlanError('plan_goal_mode_requires_scene','goal_mode 用于已有场景；新简报直接写 goal 或 text。')
     text=request.get('text',request.get('goal'))
     natural='text' in request
+    goal_mode = request.get('goal_mode')
+    goal_question = base is not None and not natural and text != base['goal'] and goal_mode is None
     clauses=_clauses(text) if natural else []
     inferred, uncertain_plural = _count(clauses) if natural else (None, False)
     ids=request.get('subjects')
@@ -665,6 +731,9 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             candidate=None; fatal=True
     else:
         candidate=deepcopy(base)
+        if goal_mode == 'replace':
+            from .scene_context import revise_goal_context
+            revise_goal_context(base,candidate,{'goal':text})
         for key in ('production','refs','coherence'):
             if key in request and request[key]!=base.get(key):
                 conflicts.append({'code':'protected_structure','path':key,'message':'计划不改写已有场景的结构；使用对应命令单独预览。'}); fatal=True
@@ -707,6 +776,10 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         except ValueError as exc:
             conflicts.append({'code':getattr(exc,'code','plan_asset_conflict'),'path':getattr(exc,'path','selections'),'message':str(exc)})
     questions=[]
+    if goal_question:
+        questions.append({'path':'goal','code':'goal_mode_required','blocking':True,
+                          'message':'已明确提供不同 goal；选择 goal_mode=replace 修改目标，或 preserve 明确保留原目标。',
+                          'choices':['replace','preserve']})
     if natural and not roster_needed and inferred is None and base is None and ids is None and profile == 'scene' and 'scene' not in parsed['fields']:
         questions.append({'path':'subjects','message':'主体类型尚未明确；当前未创建人物，可声明产品、无人场景或人物。'})
     if natural and not roster_needed and inferred is None and base is None and ids is None and profile not in {'product','scene'}:
@@ -721,20 +794,52 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         key=(item['reason'],item['text'])
         if key in _asked: continue
         _asked.add(key)
-        questions.append({'path':'request','message':f"待明确「{item['text']}」：{item['reason']}",
+        questions.append({'path':item.get('path','request'),'message':f"待明确「{item['text']}」：{item['reason']}",
                           'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}})
+    for question in questions:
+        # A new literal brief keeps unresolved prose verbatim for a draft; an
+        # unresolved roster or a dropped source-context request is not usable.
+        question.setdefault('blocking', question['path'] != 'request' or (
+            base is not None and (goal_mode != 'replace' and question.get('text','') not in base['goal'])))
     for c in candidates:
         c['ready'] = c['ready'] and not questions and not conflicts
-    return {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,
+        c['can_apply'] = not conflicts and not any(q['blocking'] for q in questions)
+        if base is not None:
+            c['goal_change'] = {'before':base['goal'],'after':c['scene']['goal'],
+                                'changed':base['goal'] != c['scene']['goal'],
+                                'authorization':'explicit_replace' if goal_mode == 'replace' else
+                                                'explicit_preserve' if goal_mode == 'preserve' else 'preserve_existing'}
+            c['change_status'] = ('needs_confirmation' if not c['can_apply'] else 'changed'
+                                  if c['patch'] or c['goal_change']['changed'] else 'unchanged')
+    result = {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,
             'applied':False,'constraints':{'subject_count':len(owners),'profile':profile,'detail_level':detail_level,'preserve_authored':True,
                                         'templates_auto_apply':False,'max_clauses':MAX_CLAUSES},
             'candidates':candidates,'conflicts':conflicts,'questions':questions,
             'choices':_choices(parsed['positive'],candidate,len(owners)) if candidate is not None else [],
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
-            'next_commands':['ds apply-plan PLAN --candidate ' + ('selected' if any(c['id']=='selected' for c in candidates) else 'literal') + (' --scene SOURCE.json' if base is not None else '') + ' --out scene.json',
-                             'ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact',
-                             'ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json']}
+            }
+    result['next_commands'] = _plan_next_commands(result)
+    return result
+
+
+def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: str | None = None) -> list[str]:
+    choices = [row for row in plan['candidates'] if row.get('can_apply')]
+    if not choices:
+        return ['ds plan REQUEST.json' + (' --scene ' + shlex.quote(source_path or 'SOURCE.json') if plan.get('source_scene') is not None else '') + ' --json', 'ds schema --json']
+    selection = next((row for row in choices if row['id'] == 'selected'), choices[0])
+    source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
+    commands = [f"ds apply-plan {shlex.quote(saved_path)} --candidate {selection['id']}{source_arg} --out scene.json"]
+    if selection['ready']:
+        commands.extend(['ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact'])
+        if selection['validation'].get('coordination_status') == 'ready':
+            delivery = validate_scene(selection['scene'],delivery=True)
+            if delivery['ok'] and delivery.get('coordination_status') == 'ready':
+                commands.append('ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json')
+    else:
+        commands.append('ds schema --json')
+    return commands
+
 
 
 def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = None) -> dict:
@@ -747,10 +852,9 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
     for candidate in plan['candidates']:
         changes=[{'path':p['path'],'value':deepcopy(p['after'].get('value'))}
                  for p in candidate['patch'] if p['after'].get('status') in _ACTIVE]
-        candidates.append({'id':candidate['id'],'ready':candidate['ready'],
-                           'recognized':changes, 'next':deepcopy(candidate['next'])})
-    selection = 'selected' if any(c['id']=='selected' for c in candidates) else 'literal'
-    source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
+        candidates.append({'id':candidate['id'],'ready':candidate['ready'], 'can_apply':candidate['can_apply'],
+                           'recognized':changes, 'next':deepcopy(candidate['next']),
+                           **({'goal_change':deepcopy(candidate['goal_change']), 'change_status':candidate['change_status']} if 'goal_change' in candidate else {})})
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
             'conflicts':deepcopy(plan['conflicts']),'questions':deepcopy(plan['questions']),
@@ -758,10 +862,7 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
                        for c in plan['choices'][:5]],
             'choice_count':len(plan['choices']),
             'details':'完整来源、差异及候选保存在 saved_plan；--verbose 输出完整计划。',
-            'next_commands':[
-                f'ds apply-plan {shlex.quote(saved_path)} --candidate {selection}{source_arg} --out scene.json',
-                'ds compile scene.json --prompt-style compact',
-                'ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json'],
+            'next_commands':_plan_next_commands(plan,saved_path=saved_path,source_path=source_path),
             'note':'ready 只表示提示词规则通过，不是成图验收；专业细节按需补充。'}
 
 
@@ -778,6 +879,8 @@ def apply_plan(plan: Any, candidate_id: str, *, scene: dict | None = None) -> di
         raise PlanError('plan_changed','计划被改动或本地目录已更新；重新预览后再应用。')
     if rebuilt['conflicts']:
         raise PlanError('plan_conflicts','先处理 conflicts；不会用未修改的旧场景冒充新请求结果。',details=rebuilt['conflicts'])
+    if blocking := [q for q in rebuilt['questions'] if q.get('blocking')]:
+        raise PlanError('plan_questions','先明确待确认的目标、主体或未保留的输入；不会用旧场景冒充新请求。',details=blocking)
     chosen=next((c for c in rebuilt['candidates'] if c['id']==candidate_id),None)
     if chosen is None:
         raise PlanError('plan_unknown_candidate','没有这个可用候选；请核对 candidates 和 conflicts。')
