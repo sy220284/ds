@@ -13,6 +13,7 @@ from .core.scene_contract import _ACTIVE, _SUBJECT_RE, _ALIAS_RE
 from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_claims
 from .literal_text import _unquoted_characters
 from .appearance_controls import appearance_lock_owner
+from .shot_language import LIGHTS, gaze_column, light_choice
 
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
@@ -43,7 +44,7 @@ _CUES = {
     "rain": r"(?:正在|仍在)?下(?:着)?雨|雨天|大雨|暴雨|持续降雨",
     "clear_sun": r"(?:晴空|晴天|晴朗无云|无云晴日).{0,5}(?:烈日|硬日光|硬阳光|直射日光)|晴朗无云",
     "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|\d+\s*[:：/]\s*\d+",
-    "size": r"分辨率|像素|\d+\s*[x×]\s*\d+|多格|拼图|多图|\b[248]k\b",
+    "size": r"分辨率|像素(?!插画|画|簇|风|艺术)|\d+\s*[x×]\s*\d+|多格|拼图|多图|\b[248]k\b",
 }
 _NEG = re.compile(r"(?:不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _QUESTION = re.compile(r"[？?]|是否|要不要|能否|可否|或者|还是|吗(?:$|[，,。；;？！?])|[0-9]\s*%[，, ]*或\s*[0-9]")
@@ -52,13 +53,12 @@ _SOFT_ACTOR = ("expression", "physiology", "gaze", "pose", "hand_gesture", "orna
 
 _DEFAULT_VALUES = {
     "aspect_ratio":"4:5",
-    "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
-    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
     "gaze":{"target":"offscreen:left","description":"视线自然落在画外明确方向，不直视镜头。"},
-    "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
-    "hand_gesture":"入画的手自然放松、空着，不持额外道具；不为手势改变裁切。",
     "ornament":"不佩戴额外装饰性配饰。",
-    "hair_style":"保留披肩散发，发尾自然略有动势，少量发丝贴近面颊；不指定风源。",
+    "expression": "眉眼舒展，唇部放松微张，抓住神情刚起的一刻。",
+    "hair_style": "发尾略有动势，少量发丝贴近面颊。",
+    "hand_gesture": "入画的手自然放松，不持道具。",
+    "pose": "肩线放松，一侧略低，躯干微转。",
     "skin_finish":"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。",
     "texture":"保留真实材质和自然明暗过渡，避免过度锐化。",
     "style":"自然电影感写实摄影，保留生活抓拍的自然纹理，后期克制",
@@ -71,7 +71,7 @@ _DEFAULT_VALUES = {
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
 
 
-def implicit_direction_defaults(scene, *, candidate_family=None):
+def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=None, unresolved=False):
     """Return only natural-snapshot rows traceably seeded, not author values.
 
     Called only by create's implicit route, never by explicit --direction.
@@ -79,15 +79,40 @@ def implicit_direction_defaults(scene, *, candidate_family=None):
     out={path:{"status":"specified","value":deepcopy(_DEFAULT_VALUES[path]),"source":SOURCE}
          for path,row in _map(scene.get("fields")).items() if path in ("style","aesthetics","light","palette")
          and _map(row).get("source")=="direction:natural-snapshot"}
-    if candidate_family in ("waist","face") and "light" in out:
-        out["light"]["value"]=_LOCAL_FACE_LIGHT
+    fields = scene["fields"]
+    policy = classify_scene(scene)
+    if policy["role"] != "ordinary_portrait":
+        out = {path: row for path, row in out.items() if path == "light"}
+    fixed = scene.get("coherence", {}).get("fixed", {})
+    if "light" in out:
+        if ("light" in fixed or fields["light"].get("locked") or unresolved
+                or scene.get("refs") or scene.get("production", {}).get("cast")
+                or any(r["fact"] == "light" and r["path"] != "light" for r in policy["evidence"])):
+            del out["light"]
+        elif candidate_family:
+            choice = light_choice(candidate_family, candidate_side)
+            out["light"]["value"] = LIGHTS[choice]
     return out
+
+
+# Preserve retirement of earlier v1 records after tightening automatic prose.
+_PREVIOUS = {
+    "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
+    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
+    "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
+    "hand_gesture":"入画的手自然放松、空着，不持额外道具；不为手势改变裁切。",
+    "hair_style":"保留披肩散发，发尾自然略有动势，少量发丝贴近面颊；不指定风源。",
+}
+_VARIANTS = {"expression": "眉梢放松，嘴唇微张，保留笑意刚退的瞬间。",
+             "pose": "双肩自然错开，重心稍偏向一侧。"}
 
 
 def owned_default_value(path,value) -> bool:
     """Additional proof for lifecycle: compare to an actual emitted value."""
     key=path.rsplit(".",1)[-1] if isinstance(path,str) and path.startswith(("subjects.","character.")) else path
-    if key=="light" and value==_LOCAL_FACE_LIGHT:return True
+    if key == "light" and (value == _LOCAL_FACE_LIGHT or value in LIGHTS.values()):return True
+    if key in _PREVIOUS and value == _PREVIOUS[key]:return True
+    if key in _VARIANTS and value == _VARIANTS[key]:return True
     if key=="gaze":
         return value==_DEFAULT_VALUES[key] or value=={**_DEFAULT_VALUES[key],"target":"offscreen:right"}
     return key in _DEFAULT_VALUES and value==_DEFAULT_VALUES[key]
@@ -453,7 +478,9 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     # All face- and body-local cues need the selected crop to expose that area.
     if family in ("waist","face"):
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
-            if unresolved_text:
+            if axis == "physiology":
+                receipt["skipped"].append({"path": prefix+axis, "reason":"explicit_physiology_only"})
+            elif unresolved_text:
                 receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
             elif axis == "gaze" and (_withheld(policy,"gaze") or _withheld(policy,"eyes")):
                 receipt["skipped"].append({"path":prefix+"gaze","reason":"author_gaze_or_eye_context"})
@@ -461,6 +488,8 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
                 receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
             else:
                 value=deepcopy(_DEFAULT_VALUES[axis])
+                if axis in _VARIANTS and candidate_shot and candidate_shot.endswith("-right"):
+                    value=_VARIANTS[axis]
                 if axis=="gaze" and isinstance(candidate_shot,str) and candidate_shot.endswith("-left"):
                     value["target"]="offscreen:right"
                 actor(axis,value)
@@ -482,15 +511,17 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
 def rank_candidates(pool, count, scene):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
-    direction=_value(fields,prefix+"gaze"); target=.5
-    if isinstance(direction,dict):direction=direction.get("target")
-    if isinstance(direction,str):
-        if re.fullmatch(r"(?:看向|看着|注视)?左(?:边|侧|方)|offscreen:left",direction):target=2/3
-        if re.fullmatch(r"(?:看向|看着|注视)?右(?:边|侧|方)|offscreen:right",direction):target=1/3
+    target = gaze_column(_value(fields, prefix+"gaze"))
     preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     def features(row):
         x,_,w,h=row["box"]
         return row["id"].split("/")[-1].split("-")[0],x+w/2,h,row["camera.angle"]
+    # For an open vista, reserve space for the surroundings. This preference
+    # is only for our own soft plans, never for a supplied visual direction.
+    vista = (role == "ordinary_portrait" and not _value(fields, prefix+"gaze")
+             and not _value(fields, "composition")
+             and re.fullmatch(r"(?:在|位于)?(?:海边|海岸|山谷|山谷里)", str(_value(fields, "scene"))))
+    used_lights = set()
     def explain(row):
         family,x,h,_=features(row)
         intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
@@ -510,21 +541,45 @@ def rank_candidates(pool, count, scene):
             geometry_reason="planned_box_no_role_height_evidence"
         geometry=position_score+scale_score
         known_light=int(_active(fields.get("light")))+int(_active(fields.get("palette")))
-        light=0  # shared author constraints are not candidate-level quality evidence
+        lighting = (row.get("policy") or {}).get("lighting_plan")
+        # Only score a light plan actually admitted into the candidate. An
+        # author-specified or shared style is a constraint, not earned points.
+        light = 0
+        if lighting in LIGHTS:
+            close = family in ("waist", "face")
+            scale_match = (close if lighting in ("rim", "side") else
+                           not close and ((lighting == "depth") == (h <= .4)))
+            # Reserve the last three points for a distinct lighting treatment
+            # in this shortlist. Reuse never changes the first recommendation.
+            light = (12 if scale_match else 8) + 3 * (lighting not in used_lights)
         context=10 if policy["facts"]["action"] and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
+        vista_room = bool(vista and lighting and family == "waist" and abs(x-.5) > .1)
+        if vista_room:
+            context = 9
         axes={"intent":{"score":intent,"max":30,"reason":"role_fit" if intent==30 else "alternative_or_unspecified_role"},
               "hierarchy":{"score":hierarchy,"max":25,"reason":"role_reading_fit" if hierarchy==25 else "alternative_or_unknown_reading"},
               "geometry":{"score":round(geometry,4),"max":20,"reason":geometry_reason,"gaze_side_known":target!=.5},
-              "light_color":{"score":light,"max":15,"reason":"author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored"},
-              "context":{"score":context,"max":10,"reason":"role_context_fit" if context else "unknown_not_scored"}}
+              "light_color":{"score":light,"max":15,"reason":("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored")},
+              "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
         return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability"}
     remaining=list(pool);chosen=[];out=[]
     while remaining and len(out)<count:
         used={features(r)[0] for r in chosen}
         fresh=[r for r in remaining if features(r)[0] not in used] or remaining
+        positions = [round(features(previous)[1], 3) for previous in chosen]
         def key(row):
             family,x,h,angle=features(row)
             novelty=min((abs(x-cx)+abs(h-ch)+.25*(angle!=ca) for _,cx,ch,ca in map(features,chosen)),default=0)
-            return explain(row)["score"]+novelty
-        best=max(fresh,key=key);remaining.remove(best);chosen.append(best);out.append((best,explain(best)))
+            # The first shot retains the original optimum. Later choices can
+            # trade position score for a new column, never a worse role match.
+            spread = 0
+            if chosen and target == .5:
+                spread = 12 / (1 + positions.count(round(x, 3)) ** 2)
+            return explain(row)["score"] + novelty + spread
+        best = max(fresh, key=key)
+        remaining.remove(best)
+        chosen.append(best)
+        out.append((best, explain(best)))
+        if plan := (best.get("policy") or {}).get("lighting_plan"):
+            used_lights.add(plan)
     return out

@@ -55,7 +55,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶')
+_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -547,6 +547,8 @@ def _count(clauses: list[str]) -> tuple[int | None, bool]:
 def _parse_text(text: str, owners: list[str]) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clauses = _clauses(text)
+    from .goal_claims import figure_height_claims
+    scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
     clause, covered = '', set()
@@ -716,6 +718,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         clause = positive_clause
         if not clause: continue
         positive.append(clause)
+        if len(owners) == 1 and clause in scales:
+            # The exact height belongs to the layout policy, not clothing or identity.
+            continue
         if _HAND_START.match(clause):
             parts = _hand_parts(clause)
             if len(owners) != 1:
@@ -758,7 +763,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('atmosphere',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
-        if re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
+        if clause in ("三分法", "框中框", "框中框构图") or re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
             put('composition',clause,clause,append=True); known=True
         if re.match(r'^(?:前景|中景|后景|背景|远景)(?:为|是|有|少量|一|些|：|:)',clause):
             put('depth',clause,clause,append=True); known=True
