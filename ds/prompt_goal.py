@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from .scene_contract import _ALIAS_RE, _SUBJECT_RE
 from .literal_text import _connected_clause_indices, _unquoted_characters
+from .scene_types import GoalOmission
 
 def _goal_clauses(text: str) -> list[tuple[str, str]]:
     """Preserve literal/parenthetical text and comma lists owned by a label."""
@@ -33,14 +34,17 @@ def _goal_clauses(text: str) -> list[tuple[str, str]]:
     return result
 
 
-def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str, *,
-                             declared_fields: dict | None = None) -> tuple[str, list[dict]]:
+def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str | None, *,
+                             declared_fields: dict | None = None) -> tuple[str, list[GoalOmission]]:
     """Deduplicate only exact planner literals with current emitted evidence.
 
     No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
     Original goal and all full compilation sections remain unchanged in trace.
     """
     from .intent_planner import MAX_CLAUSES, MAX_TEXT, _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text, _token_run
+    if rendered is None:
+        # A non-strict draft can have no other emitted blocks. No evidence of duplication.
+        return goal, []
     represented = {
         path: entry["value"] for path, entry in fields.items()
         if entry.get("source") in ("intent:literal", "intent:literal + default:person") and model.get(path)
@@ -62,7 +66,8 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if type(value) is str:
             for clause, _ in _goal_clauses(value):
                 literals.setdefault(clause, []).append(path)
-    retained, omissions = [], []
+    retained: list[str] = []
+    omissions: list[GoalOmission] = []
     clauses = _goal_clauses(goal)
     connected = _connected_clause_indices([clause for clause, _ in clauses])
     for index, (clause, source) in enumerate(clauses):

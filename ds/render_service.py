@@ -4,11 +4,12 @@ from __future__ import annotations
 from typing import Any
 
 from .domain_errors import OperationError
+from .scene_types import CompileResult
 
 
-def prepare_render_prompt(compiled: dict[str, Any], prompt_style: str,
+def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style: str,
                            backend: dict[str, Any] | None, *, beat_index: int | None = None,
-                           layout_policy: dict[str, str] | None = None) -> dict[str, Any]:
+                           layout_policy: dict[str, str] | None = None) -> CompileResult | dict[str, Any]:
     if not compiled.get("ok"):
         return compiled
     preflight = None

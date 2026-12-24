@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import math
-from typing import Any
+from collections.abc import Iterable
+from typing import TypeGuard
 
 
-def _is_text(value: Any) -> bool:
+type JSONScalar = str | int | float | bool | None
+type JSONObject = dict[str, JSONValue]
+type JSONNonNull = str | int | float | bool | list[JSONValue] | JSONObject
+type JSONValue = JSONNonNull | None
+
+
+def _is_text(value: object) -> TypeGuard[str]:
     if type(value) is not str:
         return False
     try:
@@ -16,11 +23,11 @@ def _is_text(value: Any) -> bool:
     return True
 
 
-def _sorted_keys(value: dict) -> list[str]:
+def _sorted_keys(value: Iterable[object]) -> list[str]:
     return sorted(key for key in value if _is_text(key))
 
 
-def _clone_json(value: Any, depth: int = 0) -> Any:
+def _clone_json(value: object, depth: int = 0) -> JSONValue:
     """Validate structured input and copy without retaining references."""
     if depth > 32:
         raise ValueError("值嵌套超过 32 层，或存在循环引用。")
@@ -42,7 +49,7 @@ def _clone_json(value: Any, depth: int = 0) -> Any:
     raise ValueError("值须为有限数字或其他有效的 UTF-8 JSON 数据。")
 
 
-def _meaningful(value: Any) -> bool:
+def _meaningful(value: object) -> bool:
     if type(value) is str:
         return bool(value.strip())
     if type(value) is list:

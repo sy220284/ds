@@ -1,5 +1,7 @@
 """Shared, editable presets for declared people. Never create a cast here."""
 import re
+from collections.abc import Sequence, Mapping
+from .scene_types import SceneFields, FieldRecord
 
 AGE = 20
 GENDER = "女性"
@@ -10,27 +12,27 @@ _AGE = re.compile(r"(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)岁
 _GENDER = re.compile(r"男性|男生|男子|男孩|男人|男士|男青年|男孩儿|女性|女生|女子|女孩|女人|女士|女青年|非二元")
 
 
-def complete_identity(text):
+def complete_identity(text: str) -> str:
     """Only augment the planner's recognized identity, never rewrite authored fields."""
     age = "" if _AGE.search(text) else f"{AGE}岁"
     gender = "" if _GENDER.search(text) else GENDER
     return "，".join(filter(None, (text, age + gender)))
 
 
-def identity(text):
+def identity(text: str) -> str:
     """Keep explicit age/sex cues in a single-person brief, supplying missing axes."""
     age = _AGE.search(text)
     gender = _GENDER.search(text)
     return (age[0] if age else f"{AGE}岁") + (gender[0] if gender else GENDER)
 
 
-def _positive_cues(text):
+def _positive_cues(text: str) -> str:
     """Do not project exclusions or embedded imagery onto the portrait."""
     return "，".join(part for part in re.split(r"[，,。；;\n]", text)
                     if not re.search(r"不|没有|禁止|避免|排除|屏幕|海报|画像|照片|倒影|文字|[“「]", part))
 
 
-def discard_default_hair(fields, scene):
+def discard_default_hair[T](fields: dict[str, T], scene: Mapping[str, object]) -> None:
     """A specific hairstyle supersedes only our own, editable fallback."""
     coherence = scene.get("coherence")
     fixed = coherence.get("fixed") if isinstance(coherence, dict) else None
@@ -47,9 +49,9 @@ def discard_default_hair(fields, scene):
             del fields[key]
 
 
-def preset_fields(fields, prefixes, scene):
+def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: dict[str, object]) -> SceneFields:
     """Only supply omitted fields. Unknown and N/A are deliberate author choices."""
-    result = {}
+    result: dict[str, FieldRecord] = {}
     goal = scene.get("goal")
     production = scene.get("production")
     cast = production.get("cast") if isinstance(production, dict) else None

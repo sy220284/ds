@@ -8,18 +8,29 @@ from .facial_controls import face_value_problem
 from .wardrobe_controls import garment_palette_problem
 from .person_defaults import discard_default_hair, preset_fields
 from .relations import has_structured_gaze as _has_structured_gaze
-from .json_values import _clone_json, _is_text, _meaningful, _sorted_keys
+from .json_values import JSONValue, _clone_json, _is_text, _meaningful, _sorted_keys
+from .scene_types import (
+    Assessment, Coverage, FieldRecord, FixedField, InactiveField, Issue,
+    SceneFields, SceneSpec, Severity, ValidationResult, VariableField,
+    is_issue_records, is_reference_records,
+)
+
 from .scene_contract import (
-    FACE_MOTION_AXES, _ACTIVE, _ALIAS_RE, _ASPECT_MAX_RATIO, _ASPECT_MAX_SIDE,
-    _ASPECT_RE, _BASE_REQUIRED, _CORE_REQUIRED, _ENTRY_KEYS, _PROFILES,
+    FACE_MOTION_AXES, _ALIAS_RE, _ASPECT_MAX_RATIO, _ASPECT_MAX_SIDE,
+    _ASPECT_RE, _BASE_REQUIRED, _CORE_REQUIRED, _ENTRY_KEYS,
     _REF_ROLES, _REQUIRED_SUBJECT_ATTRS, _STATUSES, _SUBJECT_RE, _TOP_KEYS,
-    _TYPED_CAMERA_PATHS, _active, _known_path,
+    _TYPED_CAMERA_PATHS, _active, _known_path, is_field_status, is_profile, is_detail_level,
 )
 
 
-def checked_scene(scene: dict[str, Any], command: str, *,
-                   candidate_index: int | None = None,
-                   defer_angle_intent: bool = False) -> dict[str, Any]:
+# Domain validators still return open dictionaries with heterogeneous extras.
+# Prove the required Issue header once at the assessment boundary.
+type LegacyIssues = list[Issue | dict[str, Any]]
+
+
+def checked_scene[T](scene: T, command: str, *,
+                     candidate_index: int | None = None,
+                     defer_angle_intent: bool = False) -> T:
     validation = validate_scene(scene, strict=False)
     errors = [item for item in validation["issues"] if item["severity"] == "error"]
     deferred = (defer_angle_intent and errors and
@@ -29,16 +40,17 @@ def checked_scene(scene: dict[str, Any], command: str, *,
         error = OperationError("invalid_scene_output", f"{output} would return an invalid scene")
         if candidate_index is not None:
             error.data["error"]["candidate_index"] = candidate_index
-        error.data.update(issues=validation["issues"], coverage=validation["coverage"])
+        error.data["issues"] = validation["issues"]
+        error.data["coverage"] = validation["coverage"]
         raise error
     return scene
 
 
-def _issue(code: str, path: str, message: str, *, severity: str = "error") -> dict[str, str]:
+def _issue(code: str, path: str, message: str, *, severity: Severity = "error") -> Issue:
     return {"severity": severity, "code": code, "path": path, "message": message}
 
 
-def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | None:
+def _reference_metadata(raw: object, issues: LegacyIssues) -> list[JSONValue] | None:
     if type(raw) is not list:
         issues.append(_issue("INVALID_REFS", "refs", "refs 须为引用记录数组。"))
         return None
@@ -48,6 +60,7 @@ def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | 
         issues.append(_issue("INVALID_REFS", "refs", str(error)))
         return None
 
+    assert type(refs) is list  # Cloning a JSON array preserves its type.
     seen: set[str] = set()
     for index, record in enumerate(refs):
         path = f"refs[{index}]"
@@ -72,7 +85,7 @@ def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | 
     return refs
 
 
-def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | None:
+def _field_entry(path: str, raw: object, issues: LegacyIssues) -> FieldRecord | None:
     if type(raw) is not dict:
         issues.append(_issue("INVALID_FIELD", path, "字段须为含 status 和 value 的对象。"))
         return None
@@ -82,70 +95,93 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         issues.append(_issue("INVALID_FIELD", path, "字段只支持 value、status、source、locked。"))
         return None
     status = raw.get("status")
-    if type(status) is not str or status not in _STATUSES:
+    if not is_field_status(status):
         issues.append(_issue("INVALID_STATUS", path, f"status 须为 {', '.join(_STATUSES)}。"))
         return None
-    if "source" in raw and (not _is_text(raw["source"]) or not raw["source"].strip()):
-        issues.append(_issue("INVALID_SOURCE", path, "source 须为非空 UTF-8 字符串。"))
-        return None
-    if "locked" in raw and type(raw["locked"]) is not bool:
-        issues.append(_issue("INVALID_LOCK", path, "locked 须为布尔值。"))
-        return None
-    if raw.get("locked") and status not in ("specified", "inherited"):
+    source: str | None = None
+    if "source" in raw:
+        source_value = raw["source"]
+        if not _is_text(source_value) or not source_value.strip():
+            issues.append(_issue("INVALID_SOURCE", path, "source 须为非空 UTF-8 字符串。"))
+            return None
+        source = source_value
+    locked: bool | None = None
+    if "locked" in raw:
+        locked_value = raw["locked"]
+        if type(locked_value) is not bool:
+            issues.append(_issue("INVALID_LOCK", path, "locked 须为布尔值。"))
+            return None
+        locked = locked_value
+    if locked and status not in ("specified", "inherited"):
         issues.append(_issue("LOCK_CONFLICT", path, "仅有具体值的指定或继承字段可以锁定。"))
         return None
 
-    value = raw.get("value")
-    if status not in _ACTIVE:
-        if value is not None:
+    raw_value: object = raw.get("value")
+    if status == "unknown" or status == "not_applicable":
+        if raw_value is not None:
             issues.append(_issue("STATUS_VALUE_CONFLICT", path, "未决定或不适用状态不得携带画面值。"))
             return None
-    else:
-        try:
-            value = _clone_json(value)
-        except ValueError as error:
-            issues.append(_issue("INVALID_VALUE", path, str(error)))
-            return None
-        subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
-        if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
-            issues.append(_issue("FACE_INVALID_VALUE", path, problem))
-            return None
-        if subject_path and path.endswith(".physiology"):
-            from .physiology import physiology_value_problem
+        inactive: InactiveField = {"value": None, "status": status}
+        if source is not None:
+            inactive["source"] = source
+        if locked is not None:
+            inactive["locked"] = False
+        return inactive
 
-            if problem := physiology_value_problem(value):
-                issues.append(_issue("PHYSIOLOGY_INVALID_VALUE", path, problem))
-                return None
-        if not _meaningful(value):
-            issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
-            return None
-        if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
-            issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
-            return None
-        if path in ("camera.lens_mm", "camera.aperture"):
-            if type(value) not in (int, float) or value <= 0:
-                issues.append(_issue("INVALID_VALUE", path, "焦距、光圈数值须为正数。"))
-                return None
-        if path == "aspect_ratio" and (type(value) is not str or not _ASPECT_RE.fullmatch(value)):
-            issues.append(_issue("INVALID_ASPECT_RATIO", path, "填两个正整数，以冒号分隔，例如 3:2。"))
-            return None
-        if path == "aspect_ratio":
-            # 格式合法仍须数值合理：拦 99999:1 这类格式对、数值荒谬的透传。
-            w, h = (int(part) for part in value.split(":"))
-            if max(w, h) > _ASPECT_MAX_SIDE or max(w, h) / min(w, h) > _ASPECT_MAX_RATIO:
-                issues.append(_issue(
-                    "INVALID_ASPECT_RATIO", path,
-                    f"画幅每边至多 {_ASPECT_MAX_SIDE}，宽高比至多 {_ASPECT_MAX_RATIO}:1；请填真实输出需求。"))
-                return None
+    try:
+        value = _clone_json(raw_value)
+    except ValueError as error:
+        issues.append(_issue("INVALID_VALUE", path, str(error)))
+        return None
+    subject_path = _SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)
+    if subject_path and (problem := face_value_problem(path.rsplit(".", 1)[1], value)):
+        issues.append(_issue("FACE_INVALID_VALUE", path, problem))
+        return None
+    if subject_path and path.endswith(".physiology"):
+        from .physiology import physiology_value_problem
 
-    entry = {"value": value, "status": status}
-    for key in ("source", "locked"):
-        if key in raw:
-            entry[key] = raw[key]
-    return entry
+        if problem := physiology_value_problem(value):
+            issues.append(_issue("PHYSIOLOGY_INVALID_VALUE", path, problem))
+            return None
+    if value is None or not _meaningful(value):
+        issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
+        return None
+    if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
+        issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
+        return None
+    if path in ("camera.lens_mm", "camera.aperture"):
+        if (type(value) is not int and type(value) is not float) or value <= 0:
+            issues.append(_issue("INVALID_VALUE", path, "焦距、光圈数值须为正数。"))
+            return None
+    if path == "aspect_ratio" and (type(value) is not str or not _ASPECT_RE.fullmatch(value)):
+        issues.append(_issue("INVALID_ASPECT_RATIO", path, "填两个正整数，以冒号分隔，例如 3:2。"))
+        return None
+    if path == "aspect_ratio":
+        assert isinstance(value, str)  # The exact-type check above established this.
+        # 格式合法仍须数值合理：拦 99999:1 这类格式对、数值荒谬的透传。
+        w, h = (int(part) for part in value.split(":"))
+        if max(w, h) > _ASPECT_MAX_SIDE or max(w, h) / min(w, h) > _ASPECT_MAX_RATIO:
+            issues.append(_issue(
+                "INVALID_ASPECT_RATIO", path,
+                f"画幅每边至多 {_ASPECT_MAX_SIDE}，宽高比至多 {_ASPECT_MAX_RATIO}:1；请填真实输出需求。"))
+            return None
+
+    if status == "variable":
+        variable: VariableField = {"value": value, "status": status}
+        if source is not None:
+            variable["source"] = source
+        if locked is not None:
+            variable["locked"] = False
+        return variable
+    fixed: FixedField = {"value": value, "status": status}
+    if source is not None:
+        fixed["source"] = source
+    if locked is not None:
+        fixed["locked"] = locked
+    return fixed
 
 
-def _identifiers(value: Any, key: str, path: str, issues: list[dict[str, str]]) -> set[str]:
+def _identifiers(value: Any, key: str, path: str, issues: LegacyIssues) -> set[str]:
     if type(value) is not list or any(type(item) is not str or not item.strip() for item in value):
         issues.append(_issue("INVALID_RELATION", path, f"{key} 须为非空标识组成的数组。"))
         return set()
@@ -154,7 +190,7 @@ def _identifiers(value: Any, key: str, path: str, issues: list[dict[str, str]]) 
     return set(value)
 
 
-def _check_relations(fields: dict, subject_ids: set[str], issues: list[dict[str, str]]) -> None:
+def _check_relations(fields: dict, subject_ids: set[str], issues: LegacyIssues) -> None:
     common = fields.get("interaction")
     common_na = common is not None and common["status"] == "not_applicable"
     for path, entry in fields.items():
@@ -267,7 +303,7 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
             for key in members
         ):
             required["interaction"] = True
-        if _active(common) and type(common["value"]) is dict:
+        if common is not None and _active(common) and type(common["value"]) is dict:
             participants = common["value"].get("participants")
             if type(participants) is list and all(type(item) is str for item in participants):
                 for key in members - set(participants):
@@ -275,14 +311,14 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
     return required
 
 
-def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dict | None]:
+def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
     from .global_layout_controls import validate_global_layout
     from .global_look_controls import split_look_controls, validate_global_look
     from .global_scene_controls import validate_global_scene
 
-    issues: list[dict[str, str]] = []
-    fields: dict = {}
-    requirements: dict = {}
+    issues: LegacyIssues = []
+    fields: SceneFields = {}
+    requirements: dict[str, bool] = {}
     shape_ok = False
     refs = None
     production = None
@@ -307,8 +343,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
         if detail_level not in ("core", "professional"):
             issues.append(_issue("INVALID_DETAIL_LEVEL", "detail_level", "detail_level 须为 core 或 professional。"))
         profile = scene.get("profile")
-        profile_valid = type(profile) is str and profile in _PROFILES
-        if not profile_valid:
+        if not is_profile(profile):
             issues.append(_issue("INVALID_PROFILE", "profile", "profile 须为 portrait、scene 或 product。"))
         if "refs" in scene:
             refs = _reference_metadata(scene["refs"], issues)
@@ -340,7 +375,7 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 discard_default_hair(fields, scene)
                 fields.update(preset_fields(fields, prefixes, scene))
             shape_ok = not issues
-            requirements = _requirements(profile, fields, subject_ids, aliases, detail_level) if profile_valid else {}
+            requirements = _requirements(profile, fields, subject_ids, aliases, detail_level) if is_profile(profile) else {}
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
             if any(_active(fields.get(key)) for key in _TYPED_CAMERA_PATHS):
@@ -348,12 +383,12 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
 
                 issues.extend(validate_camera(fields))
             light = fields.get("light")
-            if _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
+            if light is not None and _active(light) and type(light["value"]) is dict and "lights" in light["value"]:
                 from .lighting import validate_light
 
                 issues.extend(validate_light(split_look_controls("light", light["value"])[0], subject_ids=declared_subject_ids))
             layout = fields.get("layout")
-            if _active(layout):
+            if layout is not None and _active(layout):
                 from .layout import validate_layout
 
                 issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
@@ -394,7 +429,8 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
                 from .global_layout_controls import frame_fit_issues
                 from .scene_templates import guide_issues
                 # Permit editing a source frame before cropping; never export an invalid fit.
-                composition = fields.get("composition", {}).get("value")
+                composition_entry = fields.get("composition")
+                composition = composition_entry["value"] if composition_entry is not None else None
                 if strict or delivery or (isinstance(composition, dict) and "plan" in composition):
                     issues.extend(frame_fit_issues(checked_scene))
                 issues.extend(guide_issues(checked_scene))
@@ -419,10 +455,11 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
             else:
                 issues.extend(validate_spatial_contract(fields))
 
-    derived = {}
+    derived: dict[str, list[str]] = {}
     if shape_ok and not any(row["severity"] == "error" for row in issues):
         from .wardrobe_facts import wardrobe_coverage
         derived = wardrobe_coverage(scene)
+        assert type(scene) is dict  # shape_ok only follows a dictionary input.
         if scene.get("profile") == "product":
             # A person's garment is not evidence about the product's substance.
             derived.pop("material", None)
@@ -451,44 +488,51 @@ def _assess(scene: Any, strict: bool, delivery: bool = False) -> tuple[dict, dic
         issues.append(_issue(issue_code, path, message, severity="error" if strict else "warning"))
 
     bins = {status: [path for path, item in fields.items() if item["status"] == status] for status in _STATUSES}
-    coverage = {
+    coverage: Coverage = {
         "required": sorted(requirements),
         "missing": missing,
         "resolved": sorted(path for path, item in fields.items() if _active(item)),
         "not_applicable": bins["not_applicable"],
         "unknown": bins["unknown"],
         "by_status": bins,
-        **({"derived": derived} if derived else {}),
     }
+    if derived:
+        coverage["derived"] = derived
     issues.sort(key=lambda row: (row["path"], row["severity"], row["code"], row["message"]))
-    normalized_scene = (
-        {"schema_version": 1, "goal": scene["goal"], "profile": scene["profile"], "fields": fields}
-        if shape_ok
-        else None
-    )
-    if normalized_scene is not None:
-        for key in ("provenance", "detail_level"):
-            if key in scene:
-                normalized_scene[key] = _clone_json(scene[key])
-    if normalized_scene is not None and refs is not None:
-        normalized_scene["refs"] = refs
-    if normalized_scene is not None and "coherence" in scene:
+    normalized_scene: SceneSpec | None = None
+    if shape_ok:
+        # Shape checks above have already proven these exact raw members.
+        assert type(scene) is dict
+        goal = scene["goal"]
+        profile = scene["profile"]
+        assert _is_text(goal) and is_profile(profile)
+        normalized_scene = {"schema_version": 1, "goal": goal, "profile": profile, "fields": fields}
+        if "provenance" in scene:
+            normalized_scene["provenance"] = _clone_json(scene["provenance"])
+        if "detail_level" in scene:
+            detail = _clone_json(scene["detail_level"])
+            assert is_detail_level(detail)
+            normalized_scene["detail_level"] = detail
+        if refs is not None:
+            assert is_reference_records(refs)  # Invalid metadata cannot reach shape_ok.
+            normalized_scene["refs"] = refs
+    if normalized_scene is not None and type(scene) is dict and "coherence" in scene:
         try:
             normalized_scene["coherence"] = _clone_json(scene["coherence"])
         except ValueError:
             normalized_scene = None
-    if normalized_scene is not None and "production" in scene and production is not None:
+    if normalized_scene is not None and type(scene) is dict and "production" in scene and production is not None:
         normalized_scene["production"] = production
     from .frame_coordination import coordination_status
+    assert is_issue_records(issues)  # Internal legacy diagnostic header, not input admission.
     return {"ok": not any(row["severity"] == "error" for row in issues), "issues": issues, "coverage": coverage,
             "coordination_status": coordination_status(issues)}, normalized_scene
 
 
-def validate_scene(scene: Any, strict: bool = False, *, delivery: bool = False) -> dict[str, Any]:
+def validate_scene(scene: object, strict: bool = False, *, delivery: bool = False) -> ValidationResult:
     """Check type, modality coverage and explicitly structured conflicts."""
     from .capabilities import capability_readiness
 
     result, normalized = _assess(scene, strict or delivery, delivery)
     baseline = _assess(scene, False)[0] if delivery else result
-    result['capabilities'] = capability_readiness(normalized or scene, result, baseline)
-    return result
+    return {**result, 'capabilities': capability_readiness(normalized or scene, result, baseline)}

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from .scene_types import CompileResult, GoalOmission, PromptBlock, Section
 
 from . import person_defaults as _person_defaults
 from .scene_schema import scene_schema as scene_schema
@@ -98,13 +98,14 @@ _opening_clauses = _literal_text._opening_clauses
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
 
 
-def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) -> dict[str, Any]:
+def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False) -> CompileResult:
     """Compile visual-first Chinese prose without discarding active fields."""
     result, normalized_scene = _assess(scene, strict or delivery, delivery)
-    sections, blocks = [], []
+    sections: list[Section] = []
+    blocks: list[PromptBlock] = []
     production_text = {}
     frame_projection = None
-    goal_omissions = []
+    goal_omissions: list[GoalOmission] = []
     if result["ok"] and normalized_scene is not None:
         from .frame_visibility import project_frame
 
@@ -122,18 +123,22 @@ def compile_scene(scene: Any, strict: bool = True, *, delivery: bool = False) ->
         if goal := model_text.get("goal"):
             rest = _prompt_blocks(visible_sections, {**model_text, "goal": None},
                                   visible_scene["fields"], scene_spec=visible_scene)
+            rendered = _assembled_prompt(rest, production_text)
             projected_goal, goal_omissions = _literal_goal_projection(
-                goal, visible_scene["fields"], model_text, _assembled_prompt(rest, production_text),
+                goal, visible_scene["fields"], model_text, rendered,
                 declared_fields=normalized_scene["fields"])
             if goal_omissions:
                 blocks = _prompt_blocks(visible_sections, {**model_text, "goal": projected_goal},
                                         visible_scene["fields"], scene_spec=visible_scene)
-    return {
+    compiled: CompileResult = {
         **result,
         "prompt": _assembled_prompt(blocks, production_text),
         "sections": sections,
         "prompt_blocks": blocks,
         "scene": normalized_scene,
-        **({"goal_projection": {"omitted": goal_omissions}} if goal_omissions else {}),
-        **({"frame_projection": frame_projection} if frame_projection is not None else {}),
     }
+    if goal_omissions:
+        compiled["goal_projection"] = {"omitted": goal_omissions}
+    if frame_projection is not None:
+        compiled["frame_projection"] = frame_projection
+    return compiled

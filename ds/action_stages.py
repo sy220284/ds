@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Mapping
 import re
 from typing import Any
 
@@ -322,7 +323,7 @@ def actor_stage_text(scene: dict, subject: str, raw: Any) -> str:
     return ''
 
 
-def frame_stage_text(scene: dict) -> str:
+def frame_stage_text(scene: Mapping[str, Any]) -> str:
     blocking = _blocking(scene)
     record = _mapping(blocking.get('frame_action'))
     subject = record.get('subject')
@@ -336,7 +337,7 @@ def frame_stage_text(scene: dict) -> str:
     return f'本镜停在主体 {subject} 的这一刻，{text}' if text else ''
 
 
-def field_stage_text(scene: dict, path: str, raw: Any) -> str:
+def field_stage_text(scene: Mapping[str, Any], path: str, raw: Any) -> str:
     """Prefer active action over pose for one identically scoped stage cue."""
     match = _ACTION_FIELD.fullmatch(path)
     if not match or not isinstance(raw, dict):
