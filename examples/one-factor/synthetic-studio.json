@@ -15,7 +15,7 @@
     "texture": {"value": "陶器细小颗粒与木纹", "status": "specified"},
     "camera.lens_mm": {"value": 50, "status": "specified"},
     "camera.angle": {"value": "与主体平视", "status": "specified"},
-    "subjects.a.appearance": {"value": "虚构的32岁成年女性，圆脸、柔和下颌，鼻梁平直；无雀斑", "status": "specified", "locked": true},
+    "subjects.a.appearance": {"value": "虚构的32岁成年女性，圆脸、柔和下颌，鼻梁平直；肤色均匀自然", "status": "specified", "locked": true},
     "subjects.a.hair": {"value": "黑色长发低束", "status": "specified", "locked": true},
     "subjects.a.clothing": {"value": "灰蓝色棉布工作衫，袖口自然折起", "status": "specified", "locked": true},
     "subjects.a.pose": {"value": "站在木桌旁，右手轻搭桌沿", "status": "specified"},

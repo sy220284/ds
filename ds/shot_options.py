@@ -1,10 +1,12 @@
 """Explicit exploration of alternative solo portrait shots from one open brief."""
 from copy import deepcopy
+import re
 
 from .directions import apply_direction, list_directions
 from .draft import build_draft
 from .composition_policy import classify_scene, propose_defaults, implicit_direction_defaults, unresolved_author_text, SOURCE
 from .frame_coordination import require_coordination
+from .figure_scale import full_figure
 from .global_scene_controls import effective_projection_model
 from .layout import _ratio
 from .scene_context import nonphotographic_medium
@@ -141,7 +143,21 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 for path in updates:fixed.pop(path,None)
                 if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
                     scene=candidate
+        effect_receipt = None
+        if atlas_implicit_direction:
+            from .scene_visual_effects import propose_scene_effects
+            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], classify_scene(scene))
+            if effects:
+                candidate = deepcopy(scene)
+                candidate["fields"].update(effects)
+                if require_coordination(validate_scene(candidate, delivery=True))["ok"]:
+                    scene = candidate
+                else:
+                    effect_receipt["skipped"].extend(effect_receipt["applied"])
+                    effect_receipt["applied"] = []
         additions,delivery,receipt=propose_defaults(scene,candidate_family=shot.split("-")[0],candidate_shot=shot,unresolved_text=atlas_unresolved_text)
+        if effect_receipt is not None:
+            receipt["scene_effects"] = effect_receipt
         candidate=deepcopy(scene)
         candidate["fields"].update(additions)
         if delivery:candidate.setdefault("production",{})["delivery"]=delivery
@@ -171,8 +187,20 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             receipt["defaults"]["production.delivery"]=deepcopy(scene["production"]["delivery"])
         receipt["optical_choice"]=optical
         receipt["lighting_plan"] = lighting_evidence(scene["fields"], SOURCE)
+        if receipt.get("scene_effects") and "light" in receipt["scene_effects"]["applied"]:
+            context = receipt["scene_effects"]["context"]["kind"]
+            crop = "near" if shot.split("-")[0] in ("face", "waist") else "wide"
+            receipt["lighting_plan"] = f"scene:{context}:{crop}"
         receipt["composition_method"] = method_for_frame(scene["fields"])
-        receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(scene["fields"]["layout"]["value"]["anchors"][0]["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        anchor = scene["fields"]["layout"]["value"]["anchors"][0]
+        receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        # The existing frame-review --measure contract can consume this
+        # configuration. Never infer or fill measured image values.
+        if full_figure(anchor) or (anchor["role"] == "面部" and anchor.get("keep", True)
+                                  and shot.startswith("face-")):
+            tolerance = min(.02, anchor["box"][3] * .15) if full_figure(anchor) else .05
+            receipt["review_measurements"] = {"anchors": {anchor["id"]: {
+                "height_fraction": tolerance, "center_x": .03, "center_y": .03}}}
     return scene,receipt
 
 
@@ -220,6 +248,13 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     or (path == "composition" and (value in CENTER or value in METHODS))):
                 pinned[path] = value
                 continue
+            # A finite, non-positional background-space request does not
+            # claim a particular subject position or anchor. Keep the exact
+            # author prose; admit only small full-figure geometry below.
+            if (expand and path == "composition" and isinstance(value, str)
+                    and re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", value)):
+                pinned["open_space"] = value
+                continue
             raise WorkflowError("shot_protected", "请使用未指定布局、构图和景别的简报。", path)
     if not fields.get("aspect_ratio", {}).get("value"):
         raise WorkflowError("shot_ratio", "明确画幅后再计算人物框。", "fields.aspect_ratio")
@@ -256,6 +291,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                         or "composition" in pinned and not allows_position(
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
+                if "open_space" in pinned and (params[3] in ("半身", "面部特写") or params[2] > .25):
+                    raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
                 if expand and policy["role"]=="full_figure" and params[3] in ("半身","面部特写"):

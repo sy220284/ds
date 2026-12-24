@@ -1,0 +1,166 @@
+"""Bounded, scene-grounded design proposals, not observations or new scene facts."""
+from __future__ import annotations
+
+import re
+from .core.literal_text import _unquoted_characters
+
+# A primary spatial cue and two crop-compatible lighting variants per scene.
+# No weather, new objects, technical lighting ratios or time are inferred.
+_EFFECTS = {
+    "night": (
+        r"夜景|夜间|夜晚",
+        "以近处人物与远处灯光的大小和亮暗差建立夜景纵深，远层亮点避开人物头部轮廓。",
+        "利用夜间环境亮区形成侧前方光线，面颊受光侧可辨，背光面保留深色层次，远处灯光不与脸部重合。",
+        "以夜间环境亮区映出人物轮廓，近远亮点有层次，远处灯光不淹没主体。",
+        2 / 3, False),
+    "rainstreet": (
+        r"雨后",
+        "利用雨后街景中可见的地面反射与通道方向组织纵深，人物与反光亮区错位。",
+        "雨后环境的开敞天光从侧面塑形，人物与暗处街景分开，地面反射作为低处光亮层次。",
+        "开敞天光与地面环境反射形成上下层次，人物轮廓避开地面亮形。",
+        1 / 3, False),
+    "coast": (
+        r"海边|海岸|沙滩|海滨",
+        "以海岸线与海天层次展开空间，人物轮廓避开海天交界的切线，背景保留连续的水面与天空。",
+        "侧向天光照亮人物受光侧，另一侧保留柔和暗部，海面与人物轮廓的明暗错开。",
+        "侧向天光照亮人物轮廓，海面与天空保留不同明度层次，人物不被明亮水面吞没。",
+        2 / 3, False),
+    "roof": (
+        r"天台|楼顶|屋顶|观景台",
+        "以场地边缘和远处开阔环境建立近远层次，人物旁保留向外延展的空间，边缘线避开头部。",
+        "斜向开阔天光在人物受光面与暗面之间形成清晰过渡，远处亮区不压住人物轮廓。",
+        "斜向开阔天光分出近处场地和远处环境的明暗层次，人物与背景轮廓分离。",
+        1 / 3, False),
+    "garden": (
+        r"公园|森林|竹林|林间|花园|园林",
+        "用近远植被的层次围出主读区域，人物与背景枝叶错位，保留可辨认的环境纵深。",
+        "从植被间可利用的侧向环境光塑形，人物受光侧清楚，背景植被形成较暗的深浅色层。",
+        "选择有方向的环境天光，近远植被的受光面与暗面交替，人物所在层次清楚。",
+        1 / 3, False),
+    "window": (
+        r"窗边|窗畔|窗前|落地窗",
+        "以窗面与室内空间的交界形成框景和深浅层次，人物轮廓避开窗框切线。",
+        "窗光从人物侧前方进入，受光面到背光面的色阶自然变化，室内暗面仍有细节。",
+        "窗光在窗面与室内之间形成方向明确的亮暗分区，人物轮廓和室内空间可辨。",
+        2 / 3, False),
+    "street": (
+        r"街角|街道|街巷|车站|站台|巷口",
+        "沿街道或通道的既有方向组织纵深，人物避开背景线条与轮廓的相切。",
+        "选择来自开敞方向的侧光，受光面与街景暗面错开，背景亮部保留结构。",
+        "沿街景既有的明暗分区形成纵深，人物轮廓在受光与阴影交界附近清楚可辨。",
+        1 / 3, False),
+    "architecture": (
+        r"鸟居|柱廊|拱廊|长廊|建筑走廊|玻璃大厅|美术馆|寺庙",
+        "让现有建筑结构的重复、框景或透视线成为主轴，前后结构连续，人物落在清楚的空间节点。",
+        "以有方向的环境光塑造建筑与人物的受光面，保留明暗切面和柔和反射，脸部可辨。",
+        "让建筑结构的受光面与阴影区沿透视方向形成明暗节奏，人物轮廓落在清晰的亮暗交界。",
+        .5, True),
+    "canyon": (
+        r"峡谷|山谷|狭缝岩壁|砂岩峡谷",
+        "利用已有地形的曲线与高低变化呈现纵深和尺度，人物落在开阔空间，不与地形边缘相切。",
+        "选择从开敞方向来的侧向环境光，让岩壁和人物产生分明的受光与背光层次。",
+        "选择有方向的环境天光，地形受光面与阴影面形成大块明暗，人物轮廓与岩壁错开。",
+        2 / 3, True),
+}
+
+_SOURCE = "default:atlas-quality-v1"
+_GENERIC_LIGHT = "沿用场景中可解释的自然光和环境反射，亮暗自然过渡"
+_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
+_EXPLICIT_LIGHT = re.compile(r"逆光|背光|侧光|顶光|正面光|柔光|硬光|补光|自然光|窗光|光线|光影|光束|日光|夕阳|日落|灯光|霓虹|剪影|阴天|下雨|雨天|晴天|高调|低调")
+_COMPLEX = re.compile(r"不是|并非|不要|不在|没有|无(?:海|窗|树|街|建筑)|避免|禁止|是否|或者|还是|[?？]")
+_CLOSE = {"face", "waist"}
+_ALLOWED = {"ordinary_portrait", "emotion_close", "environment_full_figure", "environment_establishing", "action", "full_figure"}
+
+
+def _value(scene, path):
+    row = scene.get("fields", {}).get(path, {})
+    return row.get("value") if row.get("status") in ("specified", "inherited", "variable") else None
+
+
+def _visible(text):
+    if not isinstance(text, str):
+        return ""
+    visible = dict(_unquoted_characters(text))
+    return "".join(visible.get(i, " ") for i in range(len(text)))
+
+
+def context_for(scene):
+    text = _value(scene, "scene")
+    if not isinstance(text, str) or _COMPLEX.search(text):
+        return None
+    # No quoted carrier can establish an actual location.
+    cleaned = _visible(text)
+    if re.search(_EFFECTS["night"][0], cleaned) and re.search(r"城市|山城|江边|街|天台|观景台|楼宇", cleaned):
+        matches = [("night", _EFFECTS["night"], re.search(_EFFECTS["night"][0], cleaned))]
+    elif re.search(r"雨后", cleaned) and re.search(_EFFECTS["street"][0], cleaned):
+        matches = [("rainstreet", _EFFECTS["rainstreet"], re.search(r"雨后", cleaned))]
+    else:
+        matches = [(key, row, re.search(row[0], cleaned)) for key, row in _EFFECTS.items()
+                   if key not in ("night", "rainstreet") and re.search(row[0], cleaned)]
+        # Unresolved night context must not accidentally receive daylight.
+        if re.search(_EFFECTS["night"][0], cleaned):
+            return None
+    if len(matches) != 1:
+        return None
+    key, row, match = matches[0]
+    return {"kind": key, "cue": match.group(), "position": row[4], "environment_preferred": row[5]}
+
+
+def effect_value(path, value):
+    """Narrow domain for source-owned lifecycle retirement."""
+    if path not in ("light", "depth"):
+        return False
+    return isinstance(value, str) and any(
+        value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
+    )
+
+
+def expected_effects(scene, family, policy):
+    context = context_for(scene)
+    if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
+            or scene.get("production", {}).get("reference_edits") or scene.get("production", {}).get("cast")):
+        return context, {}
+    row = _EFFECTS[context["kind"]]
+    values = {}
+    from .shot_language import METHODS
+    composition = _value(scene, "composition")
+    if family != "face" and not (isinstance(composition, str) and composition in METHODS):
+        values["depth"] = row[1]
+    authored_goal = _visible(scene.get("goal", ""))
+    scene_text = _visible(_value(scene, "scene"))
+    # Explicit light or weather is an authored direction, not permission to add
+    # another source. In those cases preserve the existing light.
+    if (not _EXPLICIT_LIGHT.search(authored_goal + scene_text)
+            and not policy["facts"]["eyes"] and not policy["facts"]["mask"] and not policy["facts"]["back"]):
+        values["light"] = row[2] if family in _CLOSE else row[3]
+    return context, values
+
+
+def propose_scene_effects(scene, family, policy):
+    context, values = expected_effects(scene, family, policy)
+    if not context:
+        return {}, None
+    from .visual_locks import field_lock_owner
+    fields = scene["fields"]
+    updates = {}
+    skipped = []
+    for path, value in values.items():
+        old = fields.get(path, {})
+        owner = field_lock_owner(scene, path)
+        if owner is not None or path in scene.get("prepare", []):
+            skipped.append(path)
+            continue
+        if path == "light":
+            # Only replace the exact natural direction's own baseline, not an
+            # explicit or user-edited row, even if the author chose same prose.
+            from .shot_language import LIGHTS
+            if old.get("source") not in (_SOURCE, "direction:natural-snapshot") or old.get("value") not in (_GENERIC_LIGHT, _FACE_LIGHT, *LIGHTS.values()):
+                skipped.append(path)
+                continue
+        elif path in fields:
+            skipped.append(path)
+            continue
+        updates[path] = {"status": "specified", "value": value, "source": _SOURCE}
+    receipt = {"context": context, "applied": list(updates), "skipped": skipped,
+               "actual_image": "not_inspected", "scope": "creative_design_not_scene_fact_or_measurement"}
+    return updates, receipt

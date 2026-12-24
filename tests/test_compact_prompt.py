@@ -67,8 +67,8 @@ class CompactPromptTests(unittest.TestCase):
         self.assertTrue(lines[0].startswith("视觉焦点："))
         self.assertTrue(lines[1].startswith("观画顺序："))
         heads = {line.split("：", 1)[0] for line in lines}
-        self.assertTrue({"场景", "构图", "景别与裁切", "人物 a", "人物 b",
-                         "动作与接触 a", "视线 a", "光线", "配色", "材质与纹理",
+        self.assertTrue({"场景", "构图", "景别与裁切", "人物（女性）", "人物（男性）",
+                         "动作与接触（女性）", "视线（女性）", "光线", "配色", "材质与纹理",
                          "风格与审美", "拍摄参数", "排除项"} <= heads)
         layered = layered_prompt(full)
         self.assertEqual(layered["prompt_style"], "layered")

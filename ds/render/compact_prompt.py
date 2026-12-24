@@ -21,6 +21,7 @@ from ..core.literal_text import (
     _remaining_goal, _tidy_prose_boundaries,
 )
 from ..figure_scale import full_figure, figure_placement, literal_scale
+from .model_visual_language import model_actor_names, compact_goal, dedup_style, concrete_visual_text
 from ..prompt_goal import _literal_goal_projection
 from ..identity_contract import describe_identity
 from ..person_labels import actor_display_names, cast_label
@@ -71,7 +72,7 @@ def _authored_rows(view: Any, authored: Any, *, by_id: bool = False):
 
 
 def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dict | None = None,
-                  single_subject: str | None = None) -> tuple[list[str], list[str], list[dict]]:
+                  single_subject: str | None = None, shot_face: bool = False, actor_names: dict | None = None) -> tuple[list[str], list[str], list[dict]]:
     """Separate visual instructions from exact anchor arithmetic and margins."""
     root = "fields.layout.value"
     source = layout if source is None else source
@@ -97,10 +98,15 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
         flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
         if full_figure(item):
             flags = [figure_placement(item["box"])]
+        elif shot_face and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
+            x, y, w, h = item["box"]
+            flags = [f"面部占画高{h*100:.4g}%（从发际线到下颌，不含外侧发丝），"
+                     f"面部中线距左边{(x+w/2)*100:.4g}%，发际线与下颌距上边{y*100:.4g}%、{(y+h)*100:.4g}%",
+                     "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
         if layer := _LAYERS.get(item.get("layer")):
             flags.append(layer)
         if "subject" in item and item["subject"] != single_subject:
-            flags.append(f"主体 {item['subject']}")
+            flags.append((actor_names or {}).get(item["subject"], f"主体 {item['subject']}"))
         keep = ("保留完整" if item.get("keep", True) else
                 "关系锚点，取景保留" if item["id"] in linked else "可裁切")
         flags.append(keep if label == item["role"] else f"{item['role']}，{keep}")
@@ -209,13 +215,13 @@ def _framing_text(raw: Any, scene: dict) -> str:
     return _join_clauses(pieces)
 
 
-def _identity_text(scene: dict, identity: str, *, single_subject: bool = False) -> list[str]:
+def _identity_text(scene: dict, identity: str, *, single_subject: bool = False, names: dict | None = None) -> list[str]:
     production = scene.get("production", {})
     cast = production.get("cast", {})
     if identity not in cast:
         return []
     scoped = {**scene, "production": {**production, "cast": {identity: cast[identity]}}}
-    rows = describe_identity(scoped, names=actor_display_names(scene))
+    rows = describe_identity(scoped, names=actor_display_names(scene) if names is None else names)
     if single_subject and not cast[identity].get("label"):
         prefix = f"主体 {identity}的辨识细节："
         rows = ["辨识细节：" + row.removeprefix(prefix) if row.startswith(prefix) else row for row in rows]
@@ -223,7 +229,7 @@ def _identity_text(scene: dict, identity: str, *, single_subject: bool = False) 
 
 
 def _blocking_text(
-    scene: dict, identity: str, group: str,
+    scene: dict, identity: str, group: str, names: dict | None = None,
 ) -> list[str]:
     production = scene.get("production", {})
     blocking = production.get("blocking", {})
@@ -254,8 +260,8 @@ def _blocking_text(
     scoped = {**scene, "production": {**production, "blocking": {
         **individual, "actors": {identity: selected},
     }}}
-    name = actor_display_names(scene).get(identity, f"主体 {identity}")
-    return [line.removeprefix(name + "：") for line in describe_blocking(scoped)]
+    name = (actor_display_names(scene) if names is None else names).get(identity, f"主体 {identity}")
+    return [line.removeprefix(name + "：") for line in describe_blocking(scoped, names=names)]
 
 
 # Old sample-only instructions. Suppress only a whole unattributed and unlocked
@@ -378,14 +384,23 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     if compact:
         scene = _compact_light_names(scene)
     fields = scene["fields"]
-    sections, model = _sections(scene)
+    names = model_actor_names(scene) if compact else actor_display_names(scene)
+    if compact and single_subject is None:
+        # Source-local labels for typed bindings, not replacements in authored text.
+        subject_labels.update({identity:name for identity, name in names.items() if identity not in subject_labels})
+    sections, model = _sections(scene, subject_labels=subject_labels if compact and single_subject is None else None)
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
     projected = layout_for_global_prompt(scene) if layout is not None else None
     authored_layout = authored_fields.get("layout", {}).get("value")
     priority, spatial, omissions = (_layout_prose(projected, source=authored_layout, frame_layout=layout,
-                                                  single_subject=single_subject)
+                                                  single_subject=single_subject,
+                                                  actor_names=names if compact else None,
+                                                  shot_face=(
+                                                      str(authored_fields.get("layout", {}).get("source", "")).startswith("shot:face-")
+                                                      and authored_fields.get("framing", {}).get("value") in
+                                                      ("面部特写", "面部特写，完整保留发际与下颌")))
                                     if projected is not None else ([], [], []))
     rows: list[str] = []
     # Retain exact author locks as metadata and express the visible ones at the
@@ -403,7 +418,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         return f"保持{label}" if path in locks else label
 
     def actor_caption(label: str, identity: str) -> str:
-        return label if identity == single_subject else f"{label} {identity}"
+        if identity == single_subject:
+            return label
+        name = names.get(identity, f"主体 {identity}")
+        if compact and name not in (f"主体 {identity}", f"人物 {identity}"):
+            return f"{label}（{name}）"
+        return f"{label} {identity}"
 
     def person_path(identity: str, attribute: str) -> str:
         path = f"subjects.{identity}.{attribute}"
@@ -470,7 +490,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     if compact:
         emit(caption("layout", "布局与保护"), *spatial)
     if layout is not None and "controls" in layout:
-        emit(caption("layout", "构图与视线控制"), format_global_layout_controls(scene, compact=compact))
+        emit(caption("layout", "构图与视线控制"), format_global_layout_controls(scene, compact=compact, subject_labels=names if compact else None))
     emit("镜头状态", *production.get("镜头状态", []))
 
     people: dict[str, dict[str, str]] = {}
@@ -486,13 +506,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
             identity, attribute = (subject[1], subject[2]) if subject else ("main", alias[1])
             if content is not None:
                 people.setdefault(identity, {})[attribute] = content
-    names = actor_display_names(scene)
-    for identity, parts in people.items():
+    def actor_identity(identity, parts):
         title = actor_caption("人物", identity)
         visible = [f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
                    for key in ("appearance", "hair", "clothing") if key in parts]
-        visible.extend(_identity_text(scene, identity, single_subject=identity == single_subject))
-        if cast_label(scene, identity):
+        visible.extend(_identity_text(scene, identity, single_subject=identity == single_subject, names=names if compact else None))
+        if cast_label(scene, identity) and not compact:
             name = names[identity]
             if visible:
                 title += f"（{name}）"
@@ -502,11 +521,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         for key, label in {**APPEARANCE_AXES, **WARDROBE_AXES}.items():
             emit(caption(person_path(identity, key), actor_caption(label, identity)), parts.get(key))
 
-    emit(caption("interaction", "互动与接触"), model.get("interaction"))
-    emit("共同持物", *describe_shared_holds(scene))
-    for identity, parts in people.items():
+
+    def actor_motion(identity, parts):
         emit(actor_caption("动作与接触", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
-             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action"))
+             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action", names=names if compact and single_subject is None else None))
         for axis, label in BODY_MOTION_AXES.items():
             path = person_path(identity, axis)
             content = parts.get(axis)
@@ -518,7 +536,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         gaze = parts.get("gaze")
         if gaze and person_path(identity, "gaze") in locks:
             gaze = "保持指定视线：" + gaze
-        emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze"))
+        emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=names if compact and single_subject is None else None))
         for axis, label in FACE_MOTION_AXES.items():
             emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
         smile = f"{caption(person_path(identity, 'smile'), '笑容')}：{parts['smile']}" if "smile" in parts else None
@@ -526,8 +544,23 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if expression and person_path(identity, "expression") in locks:
             expression = "保持指定神情：" + expression
         emit(actor_caption("神情", identity), expression, smile,
-             *_blocking_text(scene, identity, "expression"))
+             *_blocking_text(scene, identity, "expression", names=names if compact and single_subject is None else None))
         emit(caption(person_path(identity, "physiology"), actor_caption("即时生理状态", identity)), parts.get("physiology"))
+
+    def shared():
+        emit(caption("interaction", "互动与接触"), model.get("interaction"))
+        emit("共同持物", *describe_shared_holds(scene, names=names if compact and single_subject is None else None))
+    if compact:
+        for identity, parts in people.items():
+            actor_identity(identity, parts)
+            actor_motion(identity, parts)
+        shared()
+    else:
+        for identity, parts in people.items():
+            actor_identity(identity, parts)
+        shared()
+        for identity, parts in people.items():
+            actor_motion(identity, parts)
 
     readable_labels = {"light":"光线", "palette":"配色", "material":"材质", "texture":"纹理",
                        "style":"风格与媒介", "aesthetics":"审美目标"}
@@ -537,12 +570,16 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if model.get(path) is None or path in merged:
             continue
         display = _plain_display(path, fields, model)
+        if compact and path not in locks and type(fields[path]["value"]) is str:
+            display, replaced = concrete_visual_text(path, display)
+            for piece in replaced:
+                omissions.append(_trace(f"fields.{path}.value", "visible_design_projection", piece))
         if compact and path == "light":
             from ..lighting import format_light_compact
             from ..global_look_controls import format_look_controls
             raw, _ = split_look_controls("light", fields[path]["value"])
             if isinstance(raw, dict) and "lights" in raw:
-                display = _join_clauses([format_light_compact(raw, subject_labels=subject_labels),
+                display = _join_clauses([format_light_compact(raw, subject_labels=subject_labels, visual_only=True),
                                         *format_look_controls("light", fields[path]["value"], fields)])
                 if raw.get("checks"):
                     omissions.append(_trace("fields.light.value.checks", "review_metadata", raw["checks"]))
@@ -554,6 +591,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                     and type(fields.get(other, {}).get("value")) is str and model.get(other) is not None):
                 second = _plain_display(other, fields, model)
                 if display and second:
+                    second, replaced = concrete_visual_text(other, second)
+                    for piece in replaced:
+                        omissions.append(_trace(f"fields.{other}.value", "visible_design_projection", piece))
+                    if path == "style":
+                        second, dropped = dedup_style(display, second)
+                        for piece in dropped:
+                            omissions.append({**_trace(f"fields.{other}.value", "exact_style_already_rendered", piece),
+                                              "represented_by": ["style"]})
                     emit(label, display, second)
                     merged.add(other)
                     continue
@@ -622,6 +667,9 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
+        if compact and reduced:
+            reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names)
+            goal_omissions.extend(extra_omissions)
         if goal_omissions:
             rows = (["视觉焦点：" + _tidy_prose_boundaries(reduced)] if reduced else []) + rest
             omissions.extend(goal_omissions)

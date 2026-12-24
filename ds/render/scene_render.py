@@ -147,7 +147,7 @@ def _format_global_visual_modes(path: str, value: Any,
     return _join_clauses([label for _, label in translated] + ([formatted] if (formatted := formatter(kept)) else []))
 
 
-def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | None]]:
+def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None = None) -> tuple[list[Section], dict[str, str | None]]:
     """Keep one trace row per active input; normalize only model-facing representations."""
     from ..action_stages import field_stage_text, frame_stage_text, has_field_stage
     from ..global_layout_controls import layout_for_global_prompt, project_global_framing
@@ -160,7 +160,7 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
     gaze_handler = None
     object_labels = {}
-    if _has_structured_gaze(fields):
+    if _has_structured_gaze(fields) or subject_labels is not None:
         from ..relations import gaze_object_labels, prepare_gaze_prompt_value
 
         gaze_handler = prepare_gaze_prompt_value
@@ -296,7 +296,7 @@ def _sections(scene: Mapping[str, Any]) -> tuple[list[Section], dict[str, str | 
         elif path == "continuity":
             model_text[path] = _format_visual_value(_continuity_for_prompt(value)) or None
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
-            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels)
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels, subject_labels)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
             model_text[path] = visual_text or None

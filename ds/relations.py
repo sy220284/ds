@@ -109,10 +109,10 @@ def _target(value: Any, subject_ids: set[str],
     return ("literal", value), None
 
 
-def _label(target: Target, object_labels: dict[str, str] | None = None) -> str:
+def _label(target: Target, object_labels: dict[str, str] | None = None, subject_labels: dict[str, str] | None = None) -> str:
     kind, value = target
     if kind == "subject":
-        return f"主体 {value}"
+        return (subject_labels or {}).get(value, f"主体 {value}")
     if kind == "object" and object_labels is not None:
         return object_labels[value]
     if kind == "literal":
@@ -225,7 +225,7 @@ def _caption_key(base: str, remaining: dict) -> str:
 
 
 def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: set[str],
-                              object_labels: dict[str, str] | None = None) -> Any:
+                              object_labels: dict[str, str] | None = None, subject_labels: dict[str, str] | None = None) -> Any:
     """Return a human-readable projection, preserving the input and old prose.
 
     None means the interaction held only gaze declarations already presented
@@ -239,7 +239,11 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
         target, _ = _target(value["target"], subject_ids, object_labels)
         if target is not None:
             remaining = {key: item for key, item in value.items() if key != "target"}
-            return {_caption_key("视线目标", remaining): _label(target, object_labels), **remaining}
+            return {_caption_key("视线目标", remaining): _label(target, object_labels, subject_labels), **remaining}
+    if path == _INTERACTION and subject_labels is not None:
+        participants = value.get("participants")
+        if isinstance(participants, list) and all(isinstance(actor, str) and actor in subject_ids for actor in participants):
+            value = {**value, "participants": [subject_labels.get(actor, f"主体 {actor}") for actor in participants]}
     if path != _INTERACTION or type(value.get(_MAP)) is not dict:
         return value
 
@@ -256,7 +260,8 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
             local_path = "character.gaze"
         local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids, object_labels)
         if target != local_target:
-            sentences.append(f"主体 {actor} 看向{_label(target, object_labels)}")
+            actor_label = (subject_labels or {}).get(actor, f"主体 {actor}")
+            sentences.append(f"{actor_label} 看向{_label(target, object_labels, subject_labels)}")
     remaining = {key: item for key, item in value.items() if key != _MAP}
     if sentences:
         remaining[_caption_key("视线关系", remaining)] = "；".join(sentences)

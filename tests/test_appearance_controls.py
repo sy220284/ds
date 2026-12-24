@@ -14,7 +14,7 @@ from test_compiler import add_subject, field, make_scene
 
 _CONTROLS = {
     "iris_color": ("ds-27-iris-color", {"base_color": "灰绿"}),
-    "skin_finish": ("ds-27-skin-finish", {"roughness": "有细小不均，不磨平"}),
+    "skin_finish": ("ds-27-skin-finish", {"roughness": "细密自然纹理，不磨平"}),
     "skin_tone": ("ds-27-skin-tone", {"depth": "中深", "undertone": "橄榄调"}),
     "hair_style": ("ds-27-hair-style", {"length": "及腰", "bangs": "无刘海"}),
     "hair_color": ("ds-27-hair-color", {"base_color": "深自然棕", "highlights": "无另加挑染"}),
@@ -69,7 +69,7 @@ class AppearanceControlsTests(unittest.TestCase):
                 self.assertEqual(item["target"], f"subjects.{{subject}}.{axis}")
                 for key, value in values.items():
                     self.assertIn(value, item["params"][key]["choices"])
-        self.assertIn(_DETAIL, [x["id"] for x in self.run_cli("method", "list", "--dimension", "雀斑")])
+        self.assertIn(_DETAIL, [x["id"] for x in self.run_cli("method", "list", "--dimension", "局部标记")])
         for query, field_name in (("虹膜", "iris_color"), ("肤质", "skin_finish"), ("发型细化", "hair_style")):
             rows = self.run_cli("method", "list", "--dimension", query)
             self.assertEqual([x["id"] for x in rows], [_CONTROLS[field_name][0]])
@@ -88,7 +88,7 @@ class AppearanceControlsTests(unittest.TestCase):
             self.assertEqual(first["fields"][old], entry)
         for style in ("full", "compact", "legacy"):
             compiled = self.run_cli("compile", self.document("composed", first), "--prompt-style", style, "--json")
-            for cue in ("灰绿", "有细小不均", "中深", "及腰", "深自然棕"):
+            for cue in ("灰绿", "细密自然纹理", "中深", "及腰", "深自然棕"):
                 self.assertIn(cue, compiled["prompt"])
             self.assertEqual({s["path"] for s in compiled["sections"]} & changed, changed)
             self.assertNotIn("雀斑", compiled["prompt"])
@@ -113,9 +113,13 @@ class AppearanceControlsTests(unittest.TestCase):
         self.assertEqual(neutral["instruction"], custom_off["instruction"])
         for absent in ("%","不生效位置","鼻梁上缘","none"):
             self.assertNotIn(absent, custom_off["instruction"])
-        explicit = self.apply(base, _DETAIL, {"pattern": "稀疏细小雀斑"})
-        self.assertIn("稀疏细小雀斑", explicit["fields"][path]["value"])
-        self.assertIn("13%", explicit["fields"][path]["value"])
+        self.assertNotIn("稀疏细小雀斑", schema["params"]["pattern"]["choices"])
+        rejected = self.apply(base, _DETAIL, {"pattern": "稀疏细小雀斑"}, status=2)
+        self.assertIn("error", rejected)
+        # Existing saved authoring data from the previous catalog can still be
+        # reset by the original method's off switch, without affecting identity.
+        explicit = scene()
+        explicit["fields"][path] = field("在鼻梁呈现稀疏细小雀斑", source=f"method:{_DETAIL}")
         finish = self.apply(explicit, _CONTROLS["skin_finish"][0], {"finish":"自然半哑光"})
         off = self.apply(finish, _DETAIL, {"pattern": "none"})
         self.assertNotIn("稀疏细小雀斑", off["fields"][path]["value"])

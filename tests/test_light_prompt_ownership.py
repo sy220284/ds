@@ -54,8 +54,9 @@ class LightPromptOwnership(unittest.TestCase):
         self.assertEqual(rc, 0, result)
         prompt = result["prompt"]
         self.assertIn("主光 左后狭缝灯", prompt)
-        self.assertIn("参考色温 2800 K，作为相对亮度基准", prompt)
-        self.assertIn("参考色温 9000 K，比主光 左后狭缝灯较弱，相对亮度意图约为其 25%", prompt)
+        self.assertIn("参考色温 2800 K", prompt)
+        self.assertIn("参考色温 9000 K，光照强度比主光 左后狭缝灯明显较弱", prompt)
+        self.assertNotIn("25%", prompt)
         self.assertNotIn(" EV", prompt)
         full_code, full = compile_cli(scene(), "full")
         self.assertEqual(full_code, 0, full)

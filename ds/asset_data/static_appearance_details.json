@@ -688,7 +688,7 @@
         "局部结构",
         "static-appearance-detail"
       ],
-      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不主动新增局部标记。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "authored-static-details-v1"
@@ -709,7 +709,7 @@
         "局部结构",
         "static-appearance-detail"
       ],
-      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不主动新增局部标记。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "authored-static-details-v1"
@@ -717,11 +717,11 @@
     },
     {
       "id": "static-skin-region-3",
-      "name": "局部皮肤结构与色差｜额部有自然浅纹，不叠加抬眉状态",
+      "name": "局部皮肤结构与色差｜额部细腻自然，不额外强调纹理",
       "target": "subjects.{subject}.skin_region",
       "value": {
-        "静态细纹分布": "额部有自然浅纹，不叠加抬眉状态",
-        "局部固有肤色色差": "颈侧比面部略深，衔接自然"
+        "静态细纹分布": "额部细腻自然，不额外强调纹理",
+        "局部固有肤色色差": "颈侧与面部肤色自然均匀衔接"
       },
       "tags": [
         "局部肤质",
@@ -730,7 +730,7 @@
         "局部结构",
         "static-appearance-detail"
       ],
-      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不主动新增局部标记。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "authored-static-details-v1"
@@ -738,10 +738,10 @@
     },
     {
       "id": "static-skin-region-4",
-      "name": "局部皮肤结构与色差｜局部色差较小，但不同区域不完全同色",
+      "name": "局部皮肤结构与色差｜肤色整体均匀，各区域柔和过渡",
       "target": "subjects.{subject}.skin_region",
       "value": {
-        "局部固有肤色色差": "局部色差较小，但不同区域不完全同色",
+        "局部固有肤色色差": "肤色整体均匀，各区域柔和过渡",
         "局部表面纹理": "耳前与鬓侧纹理细密、没有均匀贴图重复"
       },
       "tags": [
@@ -751,7 +751,7 @@
         "局部结构",
         "static-appearance-detail"
       ],
-      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不新增雀斑。",
+      "description": "局部纹理为稳定的可见肤质，不补汗、红眼、潮红或疲态；细纹与绒毛按实际景别呈现，不主动新增局部标记。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "authored-static-details-v1"
