@@ -22,7 +22,7 @@ __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_
 
 _FILES = ("static_appearance_details.json", "portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
           "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "physiology_presets.json", "natural_performance.json", "dynamic_pose_bundles.json", "retrieval_states.json",
-          "aesthetic_moods.json")
+          "aesthetic_moods.json", "bound_surfaces_grading.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -37,7 +37,7 @@ _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirem
                "conflicts", "patches", "provenance"}
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
-_REQ_KEYS = {"min_actors", "max_actors", "visible", "fields"}
+_REQ_KEYS = {"min_actors", "max_actors", "visible", "fields", "empty_fields", "surface_materials"}
 _BIND_TYPES = {"subject", "prop", "support"}
 _MISSING = object()
 _PROD_PATH = re.compile(
@@ -64,6 +64,8 @@ def asset_schema() -> dict:
             "max_actors": "maximum count of declared subjects",
             "visible": "exact visible identifiers in framing or kept anchor IDs; no prose inference",
             "fields": "mapping from SceneSpec fields to exact, active expected values",
+            "empty_fields": "fill-only: known SceneSpec fields absent or unknown before the atomic edit; locked, not-applicable and active fields are rejected",
+            "surface_materials": "map of exact final material.controls.surfaces IDs (or single bound-slot placeholders) to explicit material literals; checked after all atomic writes, not inferred from provenance or prose",
         },
         "conflicts": {"ids": "other asset IDs", "tags": "exact other asset tags",
                       "scope": "intersecting actors unless a rule writes a global field"},
@@ -155,6 +157,22 @@ def _requirements(value: Any, slots: dict, allowed: set[str], path: str) -> None
     if "visible" in value:
         _uniq_text(value["visible"], f"{path}.visible")
         _templates(value["visible"], allowed, f"{path}.visible")
+    if "empty_fields" in value:
+        _uniq_text(value["empty_fields"], f"{path}.empty_fields")
+        for field in value["empty_fields"]:
+            _target(field, slots, f"{path}.empty_fields")
+    if "surface_materials" in value:
+        materials = value["surface_materials"]
+        at = f"{path}.surface_materials"
+        if type(materials) is not dict or not 1 <= len(materials) <= 24:
+            raise _bad(at, "材质先决条件须为 1–24 个确切表面 ID 与材质文字的映射。")
+        for surface_id, material in materials.items():
+            if not isinstance(surface_id, str) or not (_SUBJECT_ID.fullmatch(surface_id)
+                    or re.fullmatch(r"\{[a-z][a-z0-9_]{0,31}\}", surface_id)):
+                raise _bad(at, "表面 ID 须为稳定 ID 或完整单一绑定占位符。")
+            _templates(surface_id, allowed, at)
+            if not _text(material) or len(material) > 400 or "{" in material or "}" in material:
+                raise _bad(at, "材质须为明确非空文字，不支持占位符。")
     if "fields" in value:
         if type(value["fields"]) is not dict:
             raise _bad(f"{path}.fields", "字段要求须写成字段到明确期望值的映射。")
@@ -451,17 +469,53 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
     if not actor_count_matches(subjects, req):
         raise AssetError("asset_requirement", "已声明的主体数量不满足该资产。", at, actual_actors=n)
     fields = scene["fields"]
+    if not final_visibility:
+        for template in req.get("empty_fields", []):
+            path = _concrete(template, env, fields, at)
+            old = _obj(fields.get(path))
+            owner = appearance_lock_owner(scene, path)
+            if owner or old.get("locked") is True:
+                raise AssetError("asset_locked_field", "该填空字段受锁定保护。", path, owner=owner or path)
+            if old.get("status") == "not_applicable":
+                raise AssetError("asset_not_applicable", "该填空字段明确不适用。", path)
+            if old.get("status") in _ACTIVE:
+                raise AssetError("asset_requirement", "填空素材不能替换现有作者内容。", at,
+                                 field=path, actual_status=old["status"])
     framing = _obj(_usable(_obj(fields.get("framing"))))
-    visibility = {x for x in framing.get("visible", []) if type(x) is str} if type(framing.get("visible")) is list else set()
-    excluded = {x for x in framing.get("excluded", []) if type(x) is str} if type(framing.get("excluded")) is list else set()
-    layout = _obj(_usable(_obj(fields.get("layout")))).get("anchors", [])
-    if type(layout) is list:
-        visibility |= {x["id"] for x in layout if type(x) is dict and type(x.get("id")) is str
-                       and x.get("keep", True) is True}
+    from .frame_visibility import _lists, excluded_anchor_ids
+    from .global_layout_controls import _bindings, _structure
+    visibility = {x for x in _lists(framing, "visible") if type(x) is str}
+    excluded = {x for x in _lists(framing, "excluded") if type(x) is str}
+    _, _, anchors, _, _, controls = _structure(scene)
+    bindings = _bindings(anchors, controls)
+    hidden = excluded_anchor_ids(scene)
+    excluded |= hidden | {"anchor:" + key for key in hidden}
+    for identity, row in anchors.items():
+        if row.get("keep", True) is True and identity not in hidden and bindings.get(identity) not in excluded:
+            visibility.update((identity, "anchor:" + identity))
+            if identity in bindings:
+                visibility.add(bindings[identity])
     for label in req.get("visible", []):
         resolved = _subst(label, env, at)
         if resolved in excluded or (final_visibility and resolved not in visibility):
             raise AssetError("asset_requirement", "该资产需要已明确保留的可见锚点。", at, required_visible=resolved)
+    if final_visibility and req.get("surface_materials"):
+        # Resolve the actual same surface after all selected writes. A batch
+        # may create the material before texture, regardless of input order.
+        # No comparison with provenance, other surfaces, or descriptive prose.
+        surfaces = _obj(_obj(_usable(_obj(fields.get("material")))).get("controls")).get("surfaces", [])
+        surfaces = surfaces if type(surfaces) is list else []
+        for template, expected in req["surface_materials"].items():
+            surface_id = _subst(template, env, at)
+            matches = [row for row in surfaces if _obj(row).get("id") == surface_id]
+            path = "fields.material.value.controls.surfaces"
+            if len(matches) != 1:
+                raise AssetError("asset_invalid_output", "纹理需要同镜唯一明确的材质表面 ID。", path,
+                                 surface_id=surface_id, expected_material=expected, actual_material=None)
+            actual = matches[0].get("material")
+            if not _same(actual, expected):
+                raise AssetError("asset_requirement", "所绑定表面的明确材质与素材要求不同或未确认；请选择匹配材质的纹理，不改写已有材质。", path,
+                                 surface_id=surface_id, expected_material=expected, actual_material=actual)
     for template, wanted in req.get("fields", {}).items():
         path = _concrete(template, env, fields, at)
         if path.startswith("production."):
@@ -555,6 +609,14 @@ def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dic
             ):
                 raise AssetError("asset_conflict", "资产不能用未经验证的描述替换已有的明确视线。", path)
             return {**_obj(old), **value, "target": target}
+    if path == "grading" and isinstance(value, dict) and set(value) == {"grain"}:
+        from .camera_look import marker, merge_independent_grain
+        from .core.domain_errors import OperationError
+        if marker(old) is not None:
+            try:
+                return merge_independent_grain(old, value["grain"])
+            except OperationError as exc:
+                raise AssetError("asset_conflict", str(exc), "grading.grain") from exc
     from .typed_field_policy import lost_typed_keys
     if lost := lost_typed_keys(path, old, value):
         raise AssetError("asset_conflict", "素材不能隐式移除或改写已有结构化控制；请在原字段明确调整。",

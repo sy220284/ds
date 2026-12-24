@@ -23,6 +23,7 @@ def scene_schema() -> dict[str, Any]:
     from ..global_layout_controls import global_layout_controls_schema
     from ..global_look_controls import global_look_controls_schema
     from ..global_scene_controls import global_scene_controls_schema
+    from ..camera_look import camera_look_schema
 
     return {
         "schema_version": 1,
@@ -65,6 +66,7 @@ def scene_schema() -> dict[str, Any]:
             "layout": global_layout_controls_schema(),
             "look": global_look_controls_schema(),
             "scene": global_scene_controls_schema(),
+            "camera_look": camera_look_schema(),
         },
         "required": {
             "core": sorted(_CORE_REQUIRED),
@@ -104,7 +106,7 @@ def scene_schema() -> dict[str, Any]:
             "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
             "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
             "mood": "visible emotional reading and evidence; free text or {tone,description?,intensity?}",
-            "grading": "visible tonal and colour response; free text or {tonal_scale?,black_point?,white_point?,colour_treatment?,grain?,description?}",
+            "grading": "visible tonal and colour response; free text or {tonal_scale?,black_point?,white_point?,colour_treatment?,grain?,description?}; optional camera look {camera_look:{method,parameters},grain?}",
         },
         "prompt_block_order": list(_BLOCK_LABELS),
         "layout": {

@@ -1,0 +1,1209 @@
+{
+  "schema_version": 1,
+  "presets": [
+    {
+      "id": "context-candid",
+      "name": "环境纪实瞬间",
+      "family": "visual_direction",
+      "aliases": [
+        "生活纪实",
+        "环境人像",
+        "自然抓拍"
+      ],
+      "profile": "portrait",
+      "actors": 1,
+      "media": "photography",
+      "purpose": "读取已有眼手动作与场境，三分空间、主次清晰、克制中间调互相支持。",
+      "avoid": "不模拟摆拍，不新增场所线索，不强定广角或快门。",
+      "direction_refs": [
+        "natural-snapshot",
+        "natural-raw"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "single-portrait-visible-action",
+          "branch": "visible-action"
+        },
+        "extra_bindings": {
+          "action_context_confirmed": {
+            "kind": "confirmation",
+            "label": "既有动作及其环境关系真实成立，保留原裁切"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "ds-aesthetic-tonal-scale",
+            "bindings": {
+              "subject": "priority"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "tone"
+        ],
+        "domain_policy": {
+          "atl-04-cf9e3946d821": {
+            "gaze_room_pct": {
+              "min": 28,
+              "max": 44,
+              "prefer": {
+                "target": 36
+              }
+            }
+          },
+          "atl-24-0ecf5009b206": {
+            "secondary_detail": {
+              "allowed": [
+                "读到轮廓和大块明暗，微纹理稍软",
+                "清楚辨认结构，细颗粒压低"
+              ],
+              "prefer": "清楚辨认结构，细颗粒压低"
+            }
+          },
+          "ds-aesthetic-tonal-scale": {
+            "scale": {
+              "allowed": [
+                "中长调",
+                "中中调"
+              ],
+              "prefer": "中中调"
+            },
+            "shadow_detail": {
+              "min": 4,
+              "max": 8,
+              "prefer": {
+                "target": 6
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "window-intimate",
+      "name": "窗光近人像",
+      "family": "visual_direction",
+      "aliases": [
+        "窗边人像",
+        "亲近感",
+        "柔光肖像"
+      ],
+      "profile": "portrait",
+      "actors": 1,
+      "media": "photography",
+      "purpose": "已有窗侧柔光与眼手关系可见的近半身肖像，三分视线、主次清晰与轻柔物色互相支持。",
+      "avoid": "不发明窗户、反光板或人物动作；不强制浅景深和改动原裁切。",
+      "direction_refs": [
+        "natural-raw",
+        "film-35mm"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S2",
+          "S4",
+          "S6"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "single-portrait-visible-action",
+          "branch": "visible-action"
+        },
+        "extra_bindings": {
+          "window": {
+            "kind": "visible_binding",
+            "label": "已有窗面或实际窗形光源"
+          },
+          "window_context_confirmed": {
+            "kind": "confirmation",
+            "label": "已有窗源照明、近/半身裁切及关键可见接触已确认"
+          },
+          "protect": {
+            "kind": "visible_binding",
+            "label": "原有肤色或重要物色"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "ds-aesthetic-colour-treatment",
+            "bindings": {
+              "protect": "protect"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "window-light"
+        ],
+        "domain_policy": {
+          "atl-04-cf9e3946d821": {
+            "gaze_room_pct": {
+              "min": 24,
+              "max": 40,
+              "prefer": {
+                "target": 30
+              }
+            }
+          },
+          "atl-24-0ecf5009b206": {
+            "secondary_detail": {
+              "allowed": [
+                "只读轮廓，内部纹理不抢眼",
+                "读到轮廓和大块明暗，微纹理稍软"
+              ],
+              "prefer": "读到轮廓和大块明暗，微纹理稍软"
+            }
+          },
+          "ds-aesthetic-colour-treatment": {
+            "treatment": {
+              "allowed": [
+                "奶油般低反差暖白",
+                "中性物色与轻微胶片色偏"
+              ],
+              "prefer": "中性物色与轻微胶片色偏"
+            },
+            "strength_pct": {
+              "min": 5,
+              "max": 25,
+              "prefer": {
+                "target": 12
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "sculptural-editorial",
+      "name": "全身时装 · 光影大形",
+      "family": "visual_direction",
+      "aliases": [
+        "全身时装",
+        "雕塑感全身",
+        "斜向光影"
+      ],
+      "profile": "portrait",
+      "actors": 1,
+      "media": "photography",
+      "purpose": "保留已声明完整服装、头脚与既有斜向姿态，以有方向的现有光影和层次塑造大形。",
+      "avoid": "不改变已有动作、服装、光源或原布局；不用语义不明的走姿。",
+      "direction_refs": [
+        "controlled-editorial",
+        "hard-light-low-key"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S3",
+          "S4",
+          "S5"
+        ]
+      },
+      "branch": {
+        "bindings": {
+          "actor": {
+            "kind": "subject_ref",
+            "label": "既有单人主体"
+          },
+          "body_anchor": {
+            "kind": "visible_binding",
+            "label": "已确认全身锚点",
+            "required_when": "typed_layout"
+          },
+          "full_body_confirmed": {
+            "kind": "confirmation",
+            "label": "完整头脚、服装和姿态及斜向关系都已声明"
+          },
+          "light_shape_confirmed": {
+            "kind": "confirmation",
+            "label": "已存在有方向的硬或边界光及相符承影关系"
+          },
+          "primary": {
+            "kind": "visible_binding",
+            "label": "既有首读服装或人物大形"
+          },
+          "diagonal_element": {
+            "kind": "visible_binding",
+            "label": "现有可辨斜线"
+          },
+          "diagonal_direction": {
+            "kind": "explicit_choice",
+            "label": "现有斜向方向",
+            "method": "atl-04-7d2bebc94d76",
+            "parameter": "diagonal_direction"
+          },
+          "figure_relation": {
+            "kind": "explicit_choice",
+            "label": "人物原有斜向关系",
+            "method": "atl-04-7d2bebc94d76",
+            "parameter": "figure_relation"
+          },
+          "lead_space": {
+            "kind": "explicit_choice",
+            "label": "现有动作侧余量",
+            "method": "atl-02-3daa593fc128",
+            "parameter": "lead_space"
+          }
+        },
+        "steps": [
+          {
+            "id": "atl-04-7d2bebc94d76",
+            "bindings": {
+              "diagonal_element": "diagonal_element",
+              "diagonal_direction": "diagonal_direction",
+              "figure_relation": "figure_relation"
+            },
+            "append": true
+          },
+          {
+            "id": "atl-02-3daa593fc128",
+            "bindings": {
+              "lead_space": "lead_space"
+            },
+            "append": true
+          },
+          {
+            "id": "ds-aesthetic-tonal-scale",
+            "bindings": {
+              "subject": "primary"
+            },
+            "append": true
+          }
+        ],
+        "first_attention": "primary",
+        "guards": [
+          "full-body",
+          "sculptural-light",
+          "tone"
+        ],
+        "domain_policy": {
+          "atl-02-3daa593fc128": {
+            "headroom_pct": {
+              "min": 4,
+              "max": 12,
+              "prefer": {
+                "target": 7
+              }
+            },
+            "ground_margin_pct": {
+              "min": 5,
+              "max": 16,
+              "prefer": {
+                "target": 10
+              }
+            }
+          },
+          "ds-aesthetic-tonal-scale": {
+            "scale": {
+              "allowed": [
+                "中长调",
+                "中中调",
+                "低中调"
+              ],
+              "prefer": "中长调"
+            },
+            "shadow_detail": {
+              "min": 4,
+              "max": 8,
+              "prefer": {
+                "target": 5
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "high-key-copyspace",
+      "name": "高调留白版式",
+      "family": "composition",
+      "aliases": [
+        "商业留白",
+        "文案留白",
+        "高调极简"
+      ],
+      "profile": "product",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "使用已声明且不与商品重叠的连续留白区，明确主读与高调层次。",
+      "avoid": "不自动造字、不删已有商品，不移动构图框，不把保留框当成测量像素。",
+      "direction_refs": [
+        "controlled-editorial"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "bindings": {
+          "product": {
+            "kind": "product_ref",
+            "label": "已声明主商品"
+          },
+          "product_count": {
+            "kind": "one_product",
+            "label": "明确单件主商品"
+          },
+          "reserve": {
+            "kind": "reserved_ref",
+            "label": "已声明文案或留空区域"
+          },
+          "return_to": {
+            "kind": "visible_binding",
+            "label": "已有商品首读锚点"
+          },
+          "closing": {
+            "kind": "visible_binding",
+            "label": "已有收束区域"
+          },
+          "copyspace_confirmed": {
+            "kind": "confirmation",
+            "label": "原留空是所需用途，原文字和必保信息不改变"
+          }
+        },
+        "steps": [
+          {
+            "id": "east-opening-and-closing",
+            "bindings": {
+              "opening": "reserve",
+              "closing": "closing",
+              "return_to": "return_to"
+            },
+            "append": true
+          },
+          {
+            "id": "ds-aesthetic-tonal-scale",
+            "bindings": {
+              "subject": "return_to"
+            },
+            "append": true
+          }
+        ],
+        "first_attention": "return_to",
+        "guards": [
+          "copyspace",
+          "tone"
+        ],
+        "domain_policy": {
+          "east-opening-and-closing": {
+            "open_share": {
+              "min": 32,
+              "max": 45,
+              "prefer": {
+                "target": 38
+              }
+            },
+            "throat": {
+              "min": 8,
+              "max": 20,
+              "prefer": {
+                "target": 12
+              }
+            }
+          },
+          "ds-aesthetic-tonal-scale": {
+            "scale": {
+              "allowed": [
+                "高长调",
+                "高中调"
+              ],
+              "prefer": "高中调"
+            },
+            "shadow_detail": {
+              "min": 5,
+              "max": 9,
+              "prefer": {
+                "target": 7
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "reflective-packshot",
+      "name": "反光材质雕塑商品",
+      "family": "visual_direction",
+      "aliases": [
+        "玻璃商品",
+        "反光商品",
+        "金属玻璃静物"
+      ],
+      "profile": "product",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "已知商品支撑接触与展示面清晰，原有小配重和实际反射条带描出表面。",
+      "avoid": "不改变商品身份、标签、已设光圈；反射设备须真实存在，不能生成新装饰。",
+      "direction_refs": [
+        "controlled-editorial",
+        "natural-raw"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "single-product-readable-contact",
+          "branch": "contact-focus"
+        },
+        "extra_bindings": {
+          "mass": {
+            "kind": "visible_binding",
+            "label": "原商品的大形"
+          },
+          "counter": {
+            "kind": "visible_binding",
+            "label": "已有对侧小配重"
+          },
+          "reflective_surface_confirmed": {
+            "kind": "confirmation",
+            "label": "已有反光材质与下面选择的真实反射装置"
+          },
+          "reflection_setup": {
+            "kind": "explicit_choice",
+            "label": "当前真实反射源",
+            "method": "atl-07-c35e294eeba2",
+            "parameter": "reflection_setup"
+          },
+          "reflection_axis": {
+            "kind": "explicit_choice",
+            "label": "已知表面反射轴",
+            "method": "atl-07-c35e294eeba2",
+            "parameter": "reflection_axis"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "atl-23-725c9f8d4f6d",
+            "bindings": {
+              "mass": "mass",
+              "counter": "counter"
+            },
+            "append": true
+          },
+          {
+            "id": "atl-07-c35e294eeba2",
+            "bindings": {
+              "reflection_setup": "reflection_setup",
+              "reflection_axis": "reflection_axis"
+            },
+            "append": true
+          }
+        ],
+        "distinct": [
+          [
+            "mass",
+            "counter"
+          ]
+        ],
+        "first_attention": "mass",
+        "domain_policy": {
+          "atl-25-12643494021f": {
+            "aperture": {
+              "min": 8,
+              "max": 11,
+              "prefer": {
+                "target": 9
+              }
+            }
+          },
+          "atl-23-725c9f8d4f6d": {
+            "strength": {
+              "allowed": [
+                "靠明度差集中注意",
+                "靠清晰外缘集中注意"
+              ],
+              "prefer": "靠清晰外缘集中注意"
+            }
+          },
+          "atl-07-c35e294eeba2": {
+            "light_stripe_pct": {
+              "min": 15,
+              "max": 40,
+              "prefer": {
+                "target": 26
+              }
+            },
+            "dark_stripe_pct": {
+              "min": 8,
+              "max": 25,
+              "prefer": {
+                "target": 14
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "direct-flash-snapshot",
+      "name": "直闪随拍 · 旧数码感",
+      "family": "visual_direction",
+      "aliases": [
+        "机顶直闪",
+        "直闪抓拍",
+        "旧数码随拍"
+      ],
+      "profile": "portrait",
+      "actors": 1,
+      "media": "photography",
+      "purpose": "只在作者已声明近轴硬主光并确认实际直闪时，保留偏心视线和关键动作，以克制颗粒强化现场感。",
+      "avoid": "不新建闪灯、不模拟真实 ISO 或器材、不默认红眼，不用模糊掩盖动作。",
+      "direction_refs": [
+        "natural-snapshot",
+        "film-35mm"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S4",
+          "S5"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "single-portrait-visible-action",
+          "branch": "visible-action"
+        },
+        "extra_bindings": {
+          "flash_confirmed": {
+            "kind": "confirmation",
+            "label": "实际或预设的近轴直闪明确获作者同意，原事件与裁切保留"
+          },
+          "edge": {
+            "kind": "visible_binding",
+            "label": "需保留清晰的真实边缘"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "ds-aesthetic-grain-halation",
+            "bindings": {
+              "edge": "edge"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "direct-flash"
+        ],
+        "domain_policy": {
+          "atl-04-cf9e3946d821": {
+            "gaze_room_pct": {
+              "min": 25,
+              "max": 42,
+              "prefer": {
+                "target": 32
+              }
+            }
+          },
+          "atl-24-0ecf5009b206": {
+            "secondary_detail": {
+              "allowed": [
+                "读到轮廓和大块明暗，微纹理稍软",
+                "清楚辨认结构，细颗粒压低"
+              ],
+              "prefer": "清楚辨认结构，细颗粒压低"
+            }
+          },
+          "ds-aesthetic-grain-halation": {
+            "grain": {
+              "allowed": [
+                "细颗粒仅在中灰与暗部轻微可见",
+                "中等颗粒覆盖均匀但保留边缘"
+              ],
+              "prefer": "细颗粒仅在中灰与暗部轻微可见"
+            },
+            "halation": {
+              "fixed": "不加晕光"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "overhead-modular",
+      "name": "垂直顶俯模块化静物",
+      "family": "composition",
+      "aliases": [
+        "顶拍静物",
+        "模块阵列",
+        "四件静物网格"
+      ],
+      "profile": "scene",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "原有四件独立静物的真实二行二列可见参照，按实际框位组织点阵和垂直顶俯。",
+      "avoid": "仅支持已证明的四件 2×2 网格，不增加单元或移动物件，不猜顶拍机位。",
+      "direction_refs": [
+        "controlled-editorial"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "bindings": {
+          "elements": {
+            "kind": "group_ref",
+            "label": "四件实际声明且可见的 prop 锚点",
+            "count": 4
+          },
+          "ground_pattern": {
+            "kind": "visible_binding",
+            "label": "已有承物面纹理/边线"
+          },
+          "overhead_confirmed": {
+            "kind": "confirmation",
+            "label": "已知物件同一承载面、垂直顶拍及可辨接触"
+          }
+        },
+        "steps": [
+          {
+            "id": "pattern-grid",
+            "bindings": {
+              "elements": "elements"
+            },
+            "append": true
+          },
+          {
+            "id": "atl-03-948d90b1b3b0",
+            "bindings": {
+              "ground_pattern": "ground_pattern"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "overhead-grid"
+        ],
+        "domain_policy": {
+          "pattern-grid": {
+            "rows": {
+              "fixed": 2
+            },
+            "columns": {
+              "fixed": 2
+            }
+          },
+          "atl-03-948d90b1b3b0": {
+            "subject_spacing_pct": {
+              "min": 3,
+              "max": 8,
+              "prefer": {
+                "target": 6
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "architectural-corrected",
+      "name": "建筑端正轴线",
+      "family": "composition",
+      "aliases": [
+        "建筑一点透视",
+        "端墙轴线",
+        "建筑竖线"
+      ],
+      "profile": "scene",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "既有建筑轴线、读入路径与三层空间；明确一个灭点及实际作者机位高度，保持水平端面。",
+      "avoid": "不自动添门洞，不将斜视改成轴线，不伪造移轴镜或实际高度，不强加焦距。",
+      "direction_refs": [
+        "controlled-editorial",
+        "natural-raw"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "empty-space-reading-path",
+          "branch": "layered-path"
+        },
+        "extra_bindings": {
+          "space": {
+            "kind": "visible_binding",
+            "label": "既有端面建筑空间"
+          },
+          "architecture_confirmed": {
+            "kind": "confirmation",
+            "label": "明确既有一点轴线、真实端面与实际相机高度，视线经过原首读点"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "atl-23-f01769fca063",
+            "bindings": {
+              "space": "space",
+              "far": "far_anchor"
+            },
+            "append": true
+          }
+        ],
+        "required_params": {
+          "atl-23-f01769fca063": [
+            "height",
+            "vp_x"
+          ]
+        },
+        "guards": [
+          "architecture"
+        ],
+        "domain_policy": {
+          "atl-23-f01769fca063": {
+            "vp_x": {
+              "min": 35,
+              "max": 65,
+              "prefer": {
+                "target": 50
+              }
+            }
+          },
+          "atl-08-b9848fbb764d": {
+            "near_area_pct": {
+              "min": 5,
+              "max": 18,
+              "prefer": {
+                "target": 12
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "layered-tele-landscape",
+      "name": "长焦隔层风景",
+      "family": "composition",
+      "aliases": [
+        "长焦风光",
+        "远站位压缩",
+        "三层风景"
+      ],
+      "profile": "scene",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "已有前中后参照和远观看位置；仅在明确全幅等效与实际焦距一一对应时提供长焦相对空间观感。",
+      "avoid": "不自动补山体/雾/远景；不猜等效换算或真实景深，非实测镜头。",
+      "direction_refs": [
+        "natural-raw",
+        "epic-widescreen"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S2",
+          "S3",
+          "S6"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "empty-space-reading-path",
+          "branch": "layered-path"
+        },
+        "extra_bindings": {
+          "tele_context_confirmed": {
+            "kind": "confirmation",
+            "label": "已有远观看位置及前中后实际参照；明确选定相机至主要主体距离"
+          },
+          "overlap": {
+            "kind": "explicit_choice",
+            "label": "既有远景与主体叠置关系",
+            "method": "atl-01-61d1e85d673f",
+            "parameter": "overlap"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "atl-01-61d1e85d673f",
+            "bindings": {
+              "far_anchor": "far_anchor",
+              "overlap": "overlap"
+            },
+            "append": true
+          }
+        ],
+        "required_params": {
+          "atl-01-61d1e85d673f": [
+            "camera_distance_m"
+          ]
+        },
+        "guards": [
+          "tele-photo"
+        ],
+        "domain_policy": {
+          "atl-01-61d1e85d673f": {
+            "focal_mm": {
+              "min": 135,
+              "max": 200,
+              "prefer": {
+                "target": 165
+              }
+            },
+            "overlap": {
+              "allowed": [
+                "远景只叠在主体侧后方",
+                "远景从主体两侧包围"
+              ]
+            }
+          },
+          "atl-08-b9848fbb764d": {
+            "near_area_pct": {
+              "min": 4,
+              "max": 15,
+              "prefer": {
+                "target": 10
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "blue-hour-reflection",
+      "name": "暮色实景暖岛与倒影",
+      "family": "visual_direction",
+      "aliases": [
+        "暮色暖岛",
+        "夜景倒影",
+        "实景灯阅读路径"
+      ],
+      "profile": "scene",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "已有暖实景灯、同身份的实际倒影和空间读入路径，窄暖晕光与克制颗粒保留首读。",
+      "avoid": "不增加雨、霓虹、水面或第二个灯，不改色温或原光源。",
+      "direction_refs": [
+        "cinematic-teal-orange",
+        "noir-neon"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S3",
+          "S4",
+          "S5"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "empty-space-reading-path",
+          "branch": "layered-path"
+        },
+        "extra_bindings": {
+          "practical": {
+            "kind": "light_ref",
+            "label": "已声明暖画内实景灯 ID"
+          },
+          "reflection": {
+            "kind": "visible_binding",
+            "label": "既有同灯物件的实际倒影锚点"
+          },
+          "dusk_reflection_confirmed": {
+            "kind": "confirmation",
+            "label": "既有夜/暮环境与同一暖灯的反射关系已确认，暖灯是允许窄晕的最强亮点"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "ds-aesthetic-grain-halation",
+            "bindings": {
+              "edge": "destination"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "practical-reflection"
+        ],
+        "domain_policy": {
+          "ds-aesthetic-grain-halation": {
+            "grain": {
+              "fixed": "细颗粒仅在中灰与暗部轻微可见"
+            },
+            "halation": {
+              "fixed": "最强高光源周边有窄暖晕"
+            }
+          },
+          "atl-08-b9848fbb764d": {
+            "near_area_pct": {
+              "min": 4,
+              "max": 18,
+              "prefer": {
+                "target": 10
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "monochrome-graphic",
+      "name": "黑白明暗排布",
+      "family": "visual_direction",
+      "aliases": [
+        "黑白静物",
+        "灰阶重量",
+        "黑白商品"
+      ],
+      "profile": "product",
+      "actors": 0,
+      "media": "photography",
+      "purpose": "已有明确黑白/灰阶商品，非对称配重与细节主次结合黑白灰大形及黑白场。",
+      "avoid": "不转换原色商品、无需更改用户身份色，不添加色彩或剪裁细节。",
+      "direction_refs": [
+        "documentary-monochrome",
+        "controlled-editorial"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S3",
+          "S4"
+        ]
+      },
+      "branch": {
+        "route_ref": {
+          "id": "single-product-readable-contact",
+          "branch": "balance-focus"
+        },
+        "extra_bindings": {
+          "monochrome_confirmed": {
+            "kind": "confirmation",
+            "label": "明确作者原有整幅黑白/灰阶目标并保护必读标签与信息"
+          },
+          "dark_carrier": {
+            "kind": "visible_binding",
+            "label": "实际可读暗区"
+          },
+          "black": {
+            "kind": "visible_binding",
+            "label": "实际黑位细节"
+          },
+          "white": {
+            "kind": "visible_binding",
+            "label": "实际白位细节"
+          }
+        },
+        "extra_steps": [
+          {
+            "id": "ds-spatial-value-masses",
+            "bindings": {
+              "focal": "priority",
+              "dark_carrier": "dark_carrier"
+            },
+            "append": true
+          },
+          {
+            "id": "ds-aesthetic-black-white-points",
+            "bindings": {
+              "black": "black",
+              "white": "white"
+            },
+            "append": true
+          }
+        ],
+        "guards": [
+          "monochrome"
+        ],
+        "domain_policy": {
+          "ds-spatial-value-masses": {
+            "dark_pct": {
+              "min": 35,
+              "max": 65,
+              "prefer": {
+                "target": 50
+              }
+            },
+            "mid_pct": {
+              "min": 20,
+              "max": 50,
+              "prefer": {
+                "target": 35
+              }
+            },
+            "light_pct": {
+              "min": 8,
+              "max": 30,
+              "prefer": {
+                "target": 15
+              }
+            },
+            "light_islands": {
+              "min": 1,
+              "max": 2,
+              "prefer": {
+                "target": 1
+              }
+            }
+          },
+          "ds-aesthetic-black-white-points": {
+            "mid_pct": {
+              "min": 35,
+              "max": 60,
+              "prefer": {
+                "target": 46
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "limited-ink-poster",
+      "name": "限色平面印刷插画",
+      "family": "composition",
+      "aliases": [
+        "限色版画",
+        "两色印刷",
+        "图底负形"
+      ],
+      "profile": "scene",
+      "actors": 0,
+      "media": "illustration",
+      "purpose": "已明示印刷插画、实际两侧轮廓与有限原色版，通过负形清晰和实际纸底组织画面。",
+      "avoid": "不凭空增色、做渐变摄影或写入相机物理参数；不移动形体填补空隙。",
+      "direction_refs": [
+        "retro-screenprint-poster",
+        "graphic-high-chroma"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-style-v1",
+        "research_refs": [
+          "S1",
+          "S4"
+        ]
+      },
+      "branch": {
+        "bindings": {
+          "edges": {
+            "kind": "group_ref",
+            "label": "已有两侧可见轮廓锚点",
+            "count": 2
+          },
+          "silhouette_shape": {
+            "kind": "explicit_choice",
+            "label": "原有负形开口形状",
+            "method": "atl-04-25b87dc425d3",
+            "parameter": "silhouette_shape"
+          },
+          "separation": {
+            "kind": "explicit_choice",
+            "label": "已有图底反差关系",
+            "method": "atl-04-25b87dc425d3",
+            "parameter": "separation"
+          },
+          "paper": {
+            "kind": "visible_binding",
+            "label": "明确既有底纸材质"
+          },
+          "silhouette": {
+            "kind": "visible_binding",
+            "label": "既有最深色轮廓"
+          },
+          "registration": {
+            "kind": "explicit_choice",
+            "label": "原版印刷套准方式",
+            "method": "atl-12-6d7f279b9e10",
+            "parameter": "registration"
+          },
+          "ink_context_confirmed": {
+            "kind": "confirmation",
+            "label": "已明确媒介、原有限制色版和关键结构，不新增色版"
+          }
+        },
+        "steps": [
+          {
+            "id": "atl-04-25b87dc425d3",
+            "bindings": {
+              "enclosing_edges": "edges",
+              "silhouette_shape": "silhouette_shape",
+              "separation": "separation"
+            },
+            "append": true
+          },
+          {
+            "id": "atl-12-6d7f279b9e10",
+            "bindings": {
+              "paper": "paper",
+              "silhouette": "silhouette",
+              "registration": "registration"
+            },
+            "append": true
+          }
+        ],
+        "first_attention": "silhouette",
+        "required_params": {
+          "atl-12-6d7f279b9e10": [
+            "plates"
+          ]
+        },
+        "guards": [
+          "ink-negative"
+        ],
+        "domain_policy": {
+          "atl-12-6d7f279b9e10": {
+            "plates": {
+              "min": 2,
+              "max": 4
+            }
+          }
+        }
+      }
+    }
+  ]
+}

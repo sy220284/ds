@@ -58,8 +58,32 @@ _ROUTES = {
     },
     'grading': {
         'structured_paths': ['fields.grading'],
-        'commands': ['ds assets list --dimension grading --json', 'ds draft --help', 'ds light-study --help'],
-        'contract': '影调、调色、黑白场和颗粒是整体成像目标；与光位分工，仍须真实图片验收。',
+        'commands': ['ds assets list --dimension grading --json', 'ds method list --dimension grading --json', 'ds draft --help', 'ds light-study --help'],
+        'contract': '影调、调色、黑白场和颗粒是整体成像目标；可选择填空式结构素材或独立参数方法，与光位分工，仍须真实图片验收。',
+        'related_template_ids': [],
+    },
+    'material': {
+        'structured_paths': ['fields.material.value.controls.surfaces'],
+        'commands': ['ds assets list --dimension material --summary --json', 'ds method list --dimension material --json', 'ds schema --section global_controls.look --json'],
+        'contract': '结构化材质表面 ID 与纹理联动；作者确认已有可见物件，填空素材不覆盖现有材质。',
+        'related_template_ids': [],
+    },
+    'texture': {
+        'structured_paths': ['fields.texture.value.controls.surfaces'],
+        'commands': ['ds assets list --dimension texture --summary --json', 'ds method list --dimension texture --json', 'ds schema --section global_controls.look --json'],
+        'contract': '可以引用同镜已声明材质表面 ID，不凭空增加物件或声称实物测量。',
+        'related_template_ids': [],
+    },
+    'product': {
+        'structured_paths': [],
+        'commands': ['ds route list --profile product --json', 'ds method list --dimension product --json', 'ds schema --section required --json'],
+        'contract': '商品身份必须由原场景明确声明；可使用既有单物商品路线或方法改善可读性，不自动填入商品身份。',
+        'related_template_ids': [],
+    },
+    'scene': {
+        'structured_paths': ['fields.scene.value.controls'],
+        'commands': ['ds route list --profile scene --json', 'ds assets list --dimension scene --summary --json', 'ds schema --section global_controls.scene --json'],
+        'contract': '复用既有场景和可见空间参照；主题场景素材是显式选择而非默认新增故事。',
         'related_template_ids': [],
     },
     'clothing': {

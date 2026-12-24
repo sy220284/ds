@@ -172,6 +172,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     writes[primary] = result["instruction"]
     from .actor_applicability import check_method_actors
     from .typed_field_policy import lost_typed_keys
+    from .camera_look import is_camera_look_id, independent_grain_method, marker, merge_camera_look, merge_independent_grain
     actors = check_method_actors(original, result, subject=subject)
     candidate = deepcopy(scene)
     for path, value in writes.items():
@@ -190,7 +191,19 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             raise OperationError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
         source = f'method:{result["id"]}'
         current = existing.get("value")
-        if path == primary and "parameter_mode" in result:
+        if path == primary == "grading" and is_camera_look_id(result["id"]):
+            value = merge_camera_look(original, current, result, overrides)
+            if value == current:
+                continue  # Preserve the exact existing entry, including source/status.
+            if existing.get("source"):
+                source = existing["source"] + " + " + source
+        elif path == primary == "grading" and marker(current) is not None and independent_grain_method(result["id"]):
+            value = merge_independent_grain(current, value)
+            if value == current:
+                continue
+            if existing.get("source"):
+                source = existing["source"] + " + " + source
+        elif path == primary and "parameter_mode" in result:
             from .methods import merge_sparse_appearance
             value, source = merge_sparse_appearance(existing, result)
         elif path == primary == "focus" and result["id"] in {

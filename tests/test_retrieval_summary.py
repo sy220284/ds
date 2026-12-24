@@ -108,7 +108,7 @@ class RetrievalSummaryTests(unittest.TestCase):
         code,summary,size=cli('method','coverage','--summary')
         self.assertEqual(code,0,summary);self.assertLess(size,full_bytes/2)
         self.assertEqual(summary['total_dimensions'],len(full))
-        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),355)
+        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),362)
         expected=next(x for x in full if x['dimension']=='camera.lens_mm')
         code,scoped,_=cli('method','coverage','--dimension','镜头')
         self.assertEqual(code,0,scoped);self.assertEqual(scoped,[expected])
@@ -117,7 +117,7 @@ class RetrievalSummaryTests(unittest.TestCase):
         self.assertEqual(row['primary_rules_by_scope'],expected['primary_rules_by_scope'])
         self.assertEqual(cli('method','coverage')[1],full)
 
-    def test_asset_coverage_summary_and_known_empty_grading(self):
+    def test_asset_coverage_summary_and_known_empty_product(self):
         code,full,full_bytes=cli('assets','coverage')
         self.assertEqual(code,0)
         code,summary,size=cli('assets','coverage','--summary')
@@ -128,11 +128,14 @@ class RetrievalSummaryTests(unittest.TestCase):
         code,details,_=cli('assets','coverage','--dimension','影调')
         self.assertEqual(code,0,details);self.assertEqual(details['coverage'],expected)
         code,r,_=cli('assets','list','--dimension','grading','--summary')
+        self.assertEqual(code,0,r);self.assertEqual(r['status'],'matches')
+        self.assertEqual([row['id'] for row in r['results']],['grading-neutral-material-fidelity'])
+        code,r,_=cli('assets','list','--dimension','product','--summary')
         self.assertEqual(code,0,r);self.assertEqual(r['status'],'known_dimension_no_primary_assets')
         self.assertEqual(r['total'],0);self.assertEqual(r['results'],[])
         self.assertTrue(r['coverage']['capability_routes'])
         self.assertGreater(r['coverage']['primary_methods'],0)
-        self.assertEqual(cli('assets','list','--dimension','grading')[1],[])
+        self.assertEqual(cli('assets','list','--dimension','product')[1],[])
         code,r,_=cli('assets','list','--dimension','fake-dimension','--summary')
         self.assertEqual(code,2,r);self.assertEqual(r['error']['code'],'asset_unknown_dimension')
         code,r,_=cli('assets','list','--dimension','hair_style','--query','xyznotmatching','--summary')
@@ -144,7 +147,7 @@ class RetrievalSummaryTests(unittest.TestCase):
         if not r['dimensions']:
             self.assertEqual(r['status'],'known_dimension_no_method_coverage')
             self.assertIn('assets',r['next_command'])
-        code,r,_=cli('assets','--dimension','影调','--summary')
+        code,r,_=cli('assets','--dimension','物品','--summary')
         self.assertEqual(code,0,r)
         self.assertEqual(r['status'],'known_dimension_no_primary_assets')
 

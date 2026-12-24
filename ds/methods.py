@@ -24,7 +24,7 @@ _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z][A-Za-z0-9_]{0,79})\}")
 _TYPES = {"string", "number", "integer", "enum", "boolean"}
 _NUMERIC_TYPES = {"number", "integer"}
 _COMPARISONS = {"lt": operator.lt, "lte": operator.le, "gt": operator.gt, "gte": operator.ge}
-_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy", "aesthetic_effect", "moods", "impact", "requirements"}
+_METHOD_KEYS = {"id", "name", "category", "target", "params", "template", "checks", "constraints", "writes", "gaze", "parameter_policy", "aesthetic_effect", "moods", "impact", "requirements", "camera_look"}
 _PARAM_KEYS = {"type", "default", "choices", "min", "max", "unit", "label"}
 
 
@@ -294,6 +294,11 @@ def _validate_record(record: Any) -> str:
         labels = [spec.get("label") for spec in params.values()]
         if not all(_text(label) for label in labels) or len(set(labels)) != len(labels):
             raise _bad("explicit 参数需要唯一中文 label。", identity)
+    from .camera_look import validate_method_metadata
+    try:
+        validate_method_metadata(record)
+    except ValueError as exc:
+        raise _bad(str(exc), identity) from exc
     return identity
 
 
@@ -433,6 +438,9 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "target": record["target"],
         "requirements": method_requirements(record, values),
         **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
+        **({"camera_look": deepcopy(record["camera_look"]),
+            "parameter_sources": {name: "explicit" if name in params else "catalog_default" for name in values}}
+           if "camera_look" in record else {}),
         "parameters": values,
         "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], prompt_values(method_id, values))) + (" " + prompt_scaffold(pattern) if pattern else ""),
         **({"scaffold": pattern} if pattern else {}),

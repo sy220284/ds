@@ -61,7 +61,7 @@ python -m ds compile /tmp/ds-occlusion-scene.json
 `ds directions --json` 列出已有方向。在简报选择 `"direction":"natural-raw"` 等 ID，再走 `ds draft`。
 方向会共同设置风格、审美目标、光线与配色；自己已明确的固定项与它冲突时会报告。
 
-`aesthetics` 当前有 20 项直接素材；`mood` 有 16 项直接素材。`grading` 没有以它为主目标的素材，但有独立的 `fields.grading` 结构、九段影调/黑白场/调色/颗粒手法及 `light-study` 对照入口。三者不是同一计数项，不把素材数量当审美分数。
+`aesthetics` 当前有 20 项直接素材；`mood` 有 16 项直接素材。`grading` 有 1 项中性材质辨色填空素材，另有独立的 `fields.grading` 结构、九段影调/黑白场/调色/颗粒手法、7 项 [相机观感参考](camera-look.md) 及 `light-study` 对照入口。另有材质 material、纹理 texture 各 2 项绑定实际可见物件的结构化素材。商品 product 不添加虚构身份，仍为 0 项，可走只读单物路线。具体 [结构化填空素材](bound-content-assets.md)。三者不是同一计数项，不把素材数量当审美分数。
 
 ### 逐件服装 clothing / wardrobe
 
@@ -94,15 +94,15 @@ python -m ds wardrobe preview --help
 同轮用 `revise`、`merge` 等保留契约；不同提示词用 `round` 清理旧锁及旧 continuity。
 仅在已有独立画面明确需要对照基准时使用 `audit-series --baseline`；不新增组图、分镜或视频功能。
 
-## 355 条手法适用范围复核
+## 362 条手法适用范围复核
 
 `ds method schema ID --json` 返回 `applicability`；`ds assets coverage --json` 返回 `method_scope_summary`。复核清单位于 `ds/review_data/scope_reviews.json`，按 33 个批次记录正文判断、例外和批次数量；数量与内置目录不一致时盘点会直接报过期，避免新条目悄悄继承旧结论。
 
-本轮 355 条均已复核，`unreviewed=0`：
+本轮 362 条均已复核（含 7 项新增相机观感参考），`unreviewed=0`：
 
 | 范围 | 数量 | 判定边界 |
 |---|---:|---|
-| `single_frame` | 332 | 一个完整静态画面或一次成像结果；长曝光、频闪、静帧动作仍属于此类 |
+| `single_frame` | 339 | 一个完整静态画面或一次成像结果；长曝光、频闪、静帧动作仍属于此类 |
 | `cross_frame_reference` | 4 | 需要前后帧、反切、切点或多个时间位置对照 |
 | `motion_design_still` | 14 | 服务镜头/画幅运动设计，但只交付一个阶段或终点关键帧 |
 | `multi_capture_composite` | 3 | 焦点堆栈、双重曝光、曝光融合，依赖多次采集或图层合成 |

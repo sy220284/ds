@@ -1,0 +1,578 @@
+[
+  {
+    "id": "ds-camera-look-neutral-baseline",
+    "name": "相机观感｜无相机风格基准",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "DS",
+      "model_reference": "中性基准",
+      "mode_reference": "Neutral baseline",
+      "scope": "visual_intent_only",
+      "evidence": "authored_neutral_baseline",
+      "required_explicit_parameters": []
+    },
+    "aesthetic_effect": "保留原始画面明暗、物色与纹理，不主动引入品牌观感。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      }
+    },
+    "template": "相机观感｜无相机风格基准：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ]
+  },
+  {
+    "id": "ds-camera-look-canon-portrait",
+    "name": "相机观感｜佳能柔和人像 Canon Portrait",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Canon",
+      "model_reference": "EOS 5D Mark II",
+      "mode_reference": "Portrait",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [
+        "actor_a",
+        "skin_region"
+      ],
+      "source_url": "https://support.usa.canon.com/kb/s/article/ART167865"
+    },
+    "aesthetic_effect": "参考人像模式的细腻中间调与自然肤质，已有肤色不改。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      },
+      "actor_a": {
+        "type": "string",
+        "default": "main",
+        "label": "已声明人物ID（须明确选择）"
+      },
+      "skin_region": {
+        "type": "enum",
+        "default": "face",
+        "choices": [
+          "face",
+          "neck",
+          "hands"
+        ],
+        "label": "明确皮肤部位"
+      },
+      "skin_detail": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非磨皮半径）",
+        "label": "既有皮肤纹理边缘"
+      }
+    },
+    "template": "相机观感｜佳能柔和人像 Canon Portrait：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。已声明人物 {actor_a} 的皮肤区域 {skin_region}：纹理边缘参考档 {skin_detail}；保留肤色、原可见痕迹与真实皮肤结构。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ],
+    "requirements": {
+      "actor_parameters": [
+        "actor_a"
+      ],
+      "min_actors": 1
+    }
+  },
+  {
+    "id": "ds-camera-look-canon-neutral",
+    "name": "相机观感｜佳能中性克制 Canon Neutral",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Canon",
+      "model_reference": "EOS 5D Mark II",
+      "mode_reference": "Neutral",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [],
+      "source_url": "https://support.usa.canon.com/kb/s/article/ART167865"
+    },
+    "aesthetic_effect": "中性、克制的色调与可编辑层次，避免艳度堆叠。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      }
+    },
+    "template": "相机观感｜佳能中性克制 Canon Neutral：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ]
+  },
+  {
+    "id": "ds-camera-look-nikon-flat",
+    "name": "相机观感｜尼康宽影调 Nikon D850 Flat",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Nikon",
+      "model_reference": "D850",
+      "mode_reference": "Flat",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [],
+      "source_url": "https://onlinemanual.nikonimglib.com/d850/en/13_image_enhancement_01.html"
+    },
+    "aesthetic_effect": "压低整体反差，保留亮暗两侧较长过渡；不声称增加传感器动态范围。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": -2,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 2,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 2,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      }
+    },
+    "template": "相机观感｜尼康宽影调 Nikon D850 Flat：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ]
+  },
+  {
+    "id": "ds-camera-look-nikon-portrait",
+    "name": "相机观感｜尼康立体肤质 Nikon D850 Portrait",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Nikon",
+      "model_reference": "D850",
+      "mode_reference": "Portrait",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [
+        "actor_a",
+        "skin_region"
+      ],
+      "source_url": "https://onlinemanual.nikonimglib.com/d850/en/13_image_enhancement_01.html"
+    },
+    "aesthetic_effect": "保留自然皮肤质地、圆润的明暗转折与明确轮廓。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      },
+      "actor_a": {
+        "type": "string",
+        "default": "main",
+        "label": "已声明人物ID（须明确选择）"
+      },
+      "skin_region": {
+        "type": "enum",
+        "default": "face",
+        "choices": [
+          "face",
+          "neck",
+          "hands"
+        ],
+        "label": "明确皮肤部位"
+      },
+      "skin_detail": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非磨皮半径）",
+        "label": "既有皮肤纹理边缘"
+      }
+    },
+    "template": "相机观感｜尼康立体肤质 Nikon D850 Portrait：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。已声明人物 {actor_a} 的皮肤区域 {skin_region}：纹理边缘参考档 {skin_detail}；保留肤色、原可见痕迹与真实皮肤结构。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ],
+    "requirements": {
+      "actor_parameters": [
+        "actor_a"
+      ],
+      "min_actors": 1
+    }
+  },
+  {
+    "id": "ds-camera-look-pentax-bright",
+    "name": "相机观感｜宾得清亮鲜明 Pentax K-1 Bright",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Pentax",
+      "model_reference": "K-1",
+      "mode_reference": "Bright",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [],
+      "source_url": "https://www.ricoh-imaging.co.jp/english/products/custom_image/index.html",
+      "model_source_url": "https://www.ricoh-imaging.co.jp/english/products/k-1/feature/06.html"
+    },
+    "aesthetic_effect": "清亮的中间调和较鲜明边缘，现色板范围内增强区分。",
+    "impact": "平衡",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      }
+    },
+    "template": "相机观感｜宾得清亮鲜明 Pentax K-1 Bright：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ]
+  },
+  {
+    "id": "ds-camera-look-pentax-muted",
+    "name": "相机观感｜宾得低彩柔和 Pentax K-1 Muted",
+    "category": "33",
+    "target": "grading",
+    "camera_look": {
+      "maker": "Pentax",
+      "model_reference": "K-1",
+      "mode_reference": "Muted",
+      "scope": "visual_intent_only",
+      "evidence": "manufacturer_documentation",
+      "required_explicit_parameters": [],
+      "source_url": "https://www.ricoh-imaging.co.jp/english/products/custom_image/parameter/index.html",
+      "model_source_url": "https://www.ricoh-imaging.co.jp/english/products/k-1/feature/06.html"
+    },
+    "aesthetic_effect": "压低显示彩度、柔化明暗交界，保留物色和纹理依据。",
+    "impact": "含蓄",
+    "params": {
+      "contrast": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "整体反差"
+      },
+      "midtone": {
+        "type": "integer",
+        "default": 0,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "中间调亮度"
+      },
+      "saturation": {
+        "type": "integer",
+        "default": -2,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "成像彩度"
+      },
+      "highlight": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "高光层次保留"
+      },
+      "shadow": {
+        "type": "integer",
+        "default": 1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "暗部层次保留"
+      },
+      "sharpness": {
+        "type": "integer",
+        "default": -1,
+        "min": -2,
+        "max": 2,
+        "unit": "DS 创作意图档（非厂商刻度）",
+        "label": "轮廓锐化观感"
+      }
+    },
+    "template": "相机观感｜宾得低彩柔和 Pentax K-1 Muted：反差{contrast}，中间调{midtone}，彩度{saturation}，高光层次保留{highlight}，暗部层次保留{shadow}，轮廓锐化{sharpness}；0 为沿用现有观感、正负档仅为 DS 调整方向，不是厂商相机设置。以原来的固有色、配色、天气、已有光线、场景位置及固定要求为准；不增加光源、天气或改写肤色。",
+    "checks": [
+      "原画幅、光向、天气、人物身份及物件颜色保留；变化只属于渲染外观。",
+      "高光/暗部与关键材质仍有层次，没有因品牌观感而造出额外光线或改变本色。",
+      "这是视觉参考，必须实际查看成图，非真实相机传感器/RAW/色准仿真。"
+    ]
+  }
+]

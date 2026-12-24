@@ -168,7 +168,7 @@ def _deferred_goal_only(report):
                 for r in report['reasons']))
 
 
-def _scheme_preview(scene,selection, *, allow_extension=False):
+def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=None):
     """Resolve explicit selections sequentially and validate the full original transaction.
 
     A bounded greedy prefix can miss some other feasible combination. Do not
@@ -188,6 +188,8 @@ def _scheme_preview(scene,selection, *, allow_extension=False):
                 or ('params' in item and type(item['params']) is not dict)
                 or any(k in item and type(item[k]) is not bool for k in ('append','bundle'))):
             raise MethodError('INVALID_RECOMMEND_SELECTION','使用 id/subject/params/append/bundle 手法记录。')
+    if domain_policies is not None and (type(domain_policies) is not dict or domain_policies.keys()-{item["id"] for item in selection["selections"]}):
+        raise MethodError("INVALID_DOMAIN_POLICY","组合的参数策略须对应本次明确选择的方法。")
     base={'schema_version':1,'scope':'authored_specification_only','actual_image':'not_inspected',
           'applied':False,'selected':deepcopy(selection),'recommended':None,'reasons':[],'steps':[]}
     checked=validate_scene(scene,strict=False)
@@ -203,6 +205,8 @@ def _scheme_preview(scene,selection, *, allow_extension=False):
                           'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
     for index,item in enumerate(selection['selections'],1):
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
+        if domain_policies is not None and item['id'] in domain_policies:
+            options['domain_policy']=domain_policies[item['id']]
         report=_recommend_parameters(item['id'],item.get('params',{}),scene=current,goal_context_origin=original,**options)
         base['steps'].append({'index':index,'method_id':item['id'],'report':report})
         nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
@@ -239,5 +243,5 @@ def _scheme_preview(scene,selection, *, allow_extension=False):
                              'status':'ready','evidence':'canonical_method_compose'}),current,resolved
 
 
-def recommend_scheme(scene,selection):
-    return _scheme_preview(scene,selection)[0]
+def recommend_scheme(scene,selection,*,domain_policies=None):
+    return _scheme_preview(scene,selection,domain_policies=domain_policies)[0]

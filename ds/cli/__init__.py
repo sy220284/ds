@@ -163,6 +163,22 @@ def _make_parser() -> argparse.ArgumentParser:
     draft.add_argument("--asset-catalog", metavar="JSON", help="为 --assets 使用指定本地素材目录")
     art = sub("art-plan", "为明确登记的艺术方向生成可编辑画面方案。")
     scene_input(art, "request")
+    route = sub("route", "查阅并只读推荐既有场景的可复用艺术路线。")
+    route_actions = route.add_subparsers(dest="route_action", required=True)
+    route_list = route_actions.add_parser("list", help="路线目录")
+    _json_flag(route_list)
+    route_list.add_argument("--profile", choices=("portrait","product","scene"))
+    route_list.add_argument("--query", metavar="TEXT")
+    route_show = route_actions.add_parser("show", help="查路线分支、明确绑定及参数契约")
+    _json_flag(route_show)
+    route_show.add_argument("route_id")
+    route_recommend = route_actions.add_parser("recommend", help="只读共同见证与实际可交付性复核")
+    _json_flag(route_recommend)
+    scene_input(route_recommend)
+    route_recommend.add_argument("--route", required=True, metavar="ID")
+    route_recommend.add_argument("--bindings", metavar="JSON", help="显式分支/槽位与可选参数文件")
+    from ..style_preset_cli import register_style_preset_parser
+    register_style_preset_parser(sub, scene_input, _json_flag)
     relocate = sub("relocate", "换景前列出要复核的字段，或应用逐项确认的换景方案。")
     scene_input(relocate)
     relocate.add_argument("--plan", metavar="JSON")
@@ -327,11 +343,13 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(recommend)
     modes = recommend.add_mutually_exclusive_group()
     modes.add_argument("--method", metavar="ID")
+    modes.add_argument("--preset", metavar="ID", help="使用已登记风格预设的同一只读引擎")
     modes.add_argument("--query", metavar="TEXT", help="检索当前场景可行的手法")
     recommend.add_argument("--dimension", metavar="AXIS", help="限定候选手法写入维度")
     recommend.add_argument("--limit", type=int, default=6, help="候选展示数量，最多 12")
     recommend.add_argument("--selections", metavar="JSON", help="明确选择的手法组合；可与 --query/--dimension 一起预览下一个手法")
     recommend.add_argument("--params", metavar="JSON")
+    recommend.add_argument("--bindings","--request",dest="preset_bindings",metavar="JSON",help="风格预设的明确槽位/参数请求")
     recommend.add_argument("--subject", metavar="ID")
     recommend.add_argument("--bundle", action="store_true")
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
@@ -623,6 +641,17 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from ..art_plan import build_art_plan
 
         return build_art_plan(_read_object(ns.request))
+    if command == "route":
+        from ..art_routes import get_route, list_routes, recommend_route
+        if ns.route_action == "list":
+            return list_routes(profile=ns.profile, query=ns.query)
+        if ns.route_action == "show":
+            return get_route(ns.route_id)
+        scene, request = _read_pair(ns.scene, ns.bindings) if ns.bindings else (_read_object(ns.scene), {})
+        return recommend_route(scene, ns.route, request)
+    if command == "style-preset":
+        from ..style_preset_cli import dispatch_style_preset
+        return dispatch_style_preset(ns, _read_object, _read_pair)
     if command == "relocate":
         from ..relocate import relocate_scene, relocation_requirements
 
@@ -755,6 +784,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
+        if getattr(ns,"preset",None):
+            if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit!=6:
+                raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
+            from ..style_presets import recommend_style_preset
+            scene,request=_read_pair(ns.scene,ns.preset_bindings) if ns.preset_bindings else (_read_object(ns.scene),{})
+            return recommend_style_preset(scene,ns.preset,request)
+        if getattr(ns,"preset_bindings",None):
+            raise _CommandError("invalid_recommend_options","--bindings 需要 --preset。")
         from ..adaptive_parameters import recommend_parameters
         if ns.method:
             if ns.dimension is not None or ns.selections is not None:

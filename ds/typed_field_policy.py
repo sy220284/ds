@@ -17,6 +17,8 @@ def lost_typed_keys(path: str, old, new) -> list[str]:
         protected.update(k for k in ('lights', 'reference_light') if k in old)
     if path == 'palette':
         protected.update(old.keys() - {'description'})
+    if path == 'grading' and 'camera_look' in old:
+        protected.add('camera_look')
     if not isinstance(new, dict):
         return sorted(protected)
     return sorted(key for key in protected if key not in new or new[key] != old[key])

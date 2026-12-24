@@ -231,6 +231,8 @@ def _parse(scene, request, *, with_intent=False):
         if method['id'] == 'ds-spatial-layered-foreground':
             supplied.setdefault('carriers', '可用的前景边缘')
         rendered = render_method(method['id'], supplied)
+        if rendered.get('camera_look'):
+            _bad('PLAN_TYPED_CONTROLS', '此手法声明独立相机观感；请用 method apply 在 grading 中保留参数与地域绑定，不能降为构图图层文字。', path+'.method')
         if rendered.get('scene_controls'):
             _bad('PLAN_TYPED_CONTROLS', '此手法声明结构化焦面或成像控制；请用 method apply，在其所属字段中显式保留控制，不能降为构图图层文字。', path+'.method')
         check_method_actors(scene, rendered)
