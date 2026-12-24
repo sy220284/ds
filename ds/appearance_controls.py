@@ -9,21 +9,8 @@ from .static_appearance import (
     STATIC_APPEARANCE_AXES, STATIC_APPEARANCE_ALIASES,
     STATIC_APPEARANCE_UMBRELLAS, STATIC_APPEARANCE_CAST,
 )
+from .scene_contract import APPEARANCE_AXES as APPEARANCE_AXES
 
-APPEARANCE_AXES = {
-    **STATIC_APPEARANCE_AXES,
-    "face_shape": "脸型与骨相轮廓",
-    "eye_shape": "基础眼型",
-    "brow_shape": "基础眉形",
-    "nose_shape": "基础鼻型",
-    "lip_shape": "基础唇形",
-    "iris_color": "虹膜颜色",
-    "skin_tone": "肤色深浅与底调",
-    "skin_finish": "皮肤微质感",
-    "skin_detail": "皮肤局部标记",
-    "hair_style": "发型结构",
-    "hair_color": "发色",
-}
 APPEARANCE_ALIASES = {
     **STATIC_APPEARANCE_ALIASES,
     "face_shape": ("脸型", "面部轮廓", "骨相"),

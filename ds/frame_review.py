@@ -297,7 +297,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         if not owner:
             continue
         wardrobe = axis in {'clothing', *WARDROBE_AXES}
-        from .compiler import _field_label
+        from .scene_contract import _field_label
         add(_id('locked.field', path), 'locked_wardrobe' if wardrobe else 'locked_identity',
             f'{_field_label(path)}的可见固定细节与本轮规格相符', {'declared': entry.get('value')},
             f'fields.{path}', evidence_required=True)

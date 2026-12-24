@@ -11,7 +11,9 @@ from string import Formatter
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS, _clone_json, validate_scene
+from .scene_contract import _COMMON_PATHS, _SUBJECT_ATTRS
+from .json_values import _clone_json
+from .compiler import validate_scene
 from .dimensions import ASSET_DIMENSIONS as _DIMENSIONS, axis_for_path as _axis, resolve_dimension
 from .relations import explicit_gaze_target, gaze_target_key
 

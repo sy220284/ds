@@ -1,14 +1,9 @@
 """Actor-scoped wardrobe details, separate from personal identity and scene materials."""
-WARDROBE_AXES = {
-    "silhouette": "服装轮廓与衣长",
-    "clothing_detail": "服装局部结构",
-    "garment_material": "服装面料与物性",
-    "garment_finish": "服装表面工艺",
-    "garment_pairing": "不同材质的搭配",
-    "garment_palette": "服装部位配色",
-    "garment_pattern": "服装纹样与位置",
-    "ornament": "人物配饰",
-}
+
+from . import scene_contract as _scene_contract
+
+WARDROBE_AXES = _scene_contract.WARDROBE_AXES
+
 WARDROBE_ALIASES = {
     "silhouette": ("服装轮廓", "廓形", "衣长"),
     "clothing_detail": ("领肩袖", "服装结构", "款式细节"),

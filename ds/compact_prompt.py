@@ -7,16 +7,12 @@ from copy import deepcopy
 from typing import Any
 
 from .blocking_contract import describe_blocking, describe_shared_holds
-from .appearance_controls import APPEARANCE_AXES
-from .body_motion import BODY_MOTION_AXES
-from .wardrobe_controls import WARDROBE_AXES
-from .scene_precision import SCENE_PRECISION_AXES
-from .facial_controls import FACE_MOTION_AXES
-from .compiler import (
-    _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE,
-    _VISUAL_DETAIL_PATHS, _format_value, _join_clauses, _prompt_blocks,
-    _continuity_for_prompt, _opening_clauses, _remaining_goal, _sections, _tidy_prose_boundaries,
+from .scene_contract import (
+    APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
+    _CAMERA_PATHS, _MODEL_LABELS, _SUBJECT_ATTRS, _SUBJECT_RE, _ALIAS_RE, _VISUAL_DETAIL_PATHS,
 )
+from .compiler import _format_value, _prompt_blocks, _continuity_for_prompt, _sections
+from .literal_text import _join_clauses, _opening_clauses, _remaining_goal, _tidy_prose_boundaries
 from .prompt_goal import _literal_goal_projection
 from .identity_contract import describe_identity
 from .lighting import format_light_settings

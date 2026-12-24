@@ -22,7 +22,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     if not checked['ok']:
         return {**base,'status':'disabled','results':[],'disabled':[],'reasons':[i for i in checked['issues'] if i['severity']=='error']}
     from .adaptive_context import context_summary, preview_changes
-    from .cli import _CommandError
+    from .domain_errors import OperationError
     base['context']=context_summary(scene)
     origin=scene;prefix=None
     if selections is not None:
@@ -40,10 +40,9 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         choices=discovered['results'];total=discovered['total']
         suggestions=discovered['suggestions']
     else:
-        from .dimensions import axis_for_path, method_dimension_match
-        from .cli import _resolve_method_dimension
+        from .dimensions import axis_for_path, method_dimension_match, resolve_method_dimension
         from .discovery import discover_methods
-        axis=_resolve_method_dimension(dimension,{p for m in records.values() for p in (m['target'],*m.get('writes',{}))})
+        axis=resolve_method_dimension(dimension,{p for m in records.values() for p in (m['target'],*m.get('writes',{}))})
         options=[]
         for m in records.values():
             primary,linked=method_dimension_match(m,axis)
@@ -78,7 +77,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                     result['status']='conditional'
                     result['reasons']=[{'code':'ADAPTIVE_OUTSIDE_FRAME_SCOPE','path':'fields.framing.value','message':'完整组合省略了候选写入。'}]
                 else:result['whole_scheme']={'selection':full,'preview':preview,'evidence':'canonical_method_compose'}
-            except (MethodError,_CommandError) as exc:
+            except (MethodError,OperationError) as exc:
                 result['reasons']=_scheme_error(exc)
                 result['status']='disabled' if any(r['code']=='method_compose_overlap' for r in result['reasons']) else 'conditional'
         (disabled if result['status']=='disabled' else available).append(result)
@@ -127,10 +126,10 @@ MAX_SCHEME_METHODS=12
 
 
 def _scheme_error(exc):
-    from .cli import _CommandError
+    from .domain_errors import OperationError
     from .adaptive_parameters import _method_reason
     if isinstance(exc,MethodError):return [_method_reason(exc)]
-    if isinstance(exc,_CommandError):
+    if isinstance(exc,OperationError):
         if exc.data.get('issues'):
             return [i for i in exc.data['issues'] if i['severity']=='error']
         e=exc.data['error']
@@ -139,9 +138,9 @@ def _scheme_error(exc):
 
 
 def _compose_preview(scene,selection):
-    from .cli import _compose_methods
+    from .method_application import compose_methods
     from .methods import render_method
-    return _compose_methods(scene,selection,render_method)
+    return compose_methods(scene,selection,render_method)
 
 
 def _scheme_preview(scene,selection):
@@ -152,7 +151,7 @@ def _scheme_preview(scene,selection):
     an invariant (e.g. overlapping writes or an independent explicit conflict).
     """
     from copy import deepcopy
-    from .cli import _CommandError
+    from .domain_errors import OperationError
     from .compiler import validate_scene
     from .adaptive_context import context_summary, preview_changes
     if (type(selection) is not dict or set(selection)!={'selections'} or
@@ -191,7 +190,7 @@ def _scheme_preview(scene,selection):
             return finish(status,report['reasons']),None
         resolved.append({**item,'params':report['recommended']['parameters']})
         try:current=_compose_preview(original,{'selections':resolved})
-        except (MethodError,_CommandError) as exc:
+        except (MethodError,OperationError) as exc:
             reasons=_scheme_error(exc)
             status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
             return finish(status,reasons),None

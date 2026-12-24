@@ -3,166 +3,77 @@
 from __future__ import annotations
 
 import json
-import math
-import re
-from collections.abc import Iterator
 from typing import Any
 
-from .appearance_controls import APPEARANCE_AXES
 from .person_defaults import AGE, GENDER, HAIR, discard_default_hair, preset_fields
-from .body_motion import BODY_MOTION_AXES
-from .wardrobe_controls import WARDROBE_AXES, format_garment_palette, garment_palette_problem
-from .scene_precision import SCENE_PRECISION_AXES, VISUAL_REFERENCE_AXES
-from .facial_controls import FACE_MOTION_AXES, face_prompt_parts, face_value_problem
+from .wardrobe_controls import format_garment_palette, garment_palette_problem
+from .facial_controls import face_prompt_parts, face_value_problem
+
+from . import scene_contract as _scene_contract
+from . import literal_text as _literal_text
+
+# Compatibility exports for the historically shared compiler primitives.
+from .scene_contract import (
+    FACE_MOTION_AXES as FACE_MOTION_AXES,
+    _ACTIVE as _ACTIVE,
+    _STATUSES as _STATUSES,
+    _PROFILES as _PROFILES,
+    _REQUIRED_TOP_KEYS as _REQUIRED_TOP_KEYS,
+    _TOP_KEYS as _TOP_KEYS,
+    _REF_ROLES as _REF_ROLES,
+    _ENTRY_KEYS as _ENTRY_KEYS,
+    _SUBJECT_ATTRS as _SUBJECT_ATTRS,
+    _REQUIRED_SUBJECT_ATTRS as _REQUIRED_SUBJECT_ATTRS,
+    _OPTIONAL_SUBJECT_ATTRS as _OPTIONAL_SUBJECT_ATTRS,
+    _DIMENSIONS as _DIMENSIONS,
+    _BASE_REQUIRED as _BASE_REQUIRED,
+    _CORE_REQUIRED as _CORE_REQUIRED,
+    _COMMON_PATHS as _COMMON_PATHS,
+    _VISUAL_SCENE_PATHS as _VISUAL_SCENE_PATHS,
+    _VISUAL_DETAIL_PATHS as _VISUAL_DETAIL_PATHS,
+    _TYPED_CAMERA_PATHS as _TYPED_CAMERA_PATHS,
+    _CAMERA_PATHS as _CAMERA_PATHS,
+    _CONSTRAINT_PATHS as _CONSTRAINT_PATHS,
+    _BLOCK_LABELS as _BLOCK_LABELS,
+    _MODEL_LABELS as _MODEL_LABELS,
+    _PROSE_KEYS as _PROSE_KEYS,
+    _SUBJECT_PROMPT_LABELS as _SUBJECT_PROMPT_LABELS,
+    _SUBJECT_RE as _SUBJECT_RE,
+    _ALIAS_RE as _ALIAS_RE,
+    _ASPECT_RE as _ASPECT_RE,
+    _ASPECT_MAX_SIDE as _ASPECT_MAX_SIDE,
+    _ASPECT_MAX_RATIO as _ASPECT_MAX_RATIO,
+    _KEY_LABELS as _KEY_LABELS,
+    _active as _active,
+    _known_path as _known_path,
+    _field_label as _field_label,
+)
+from .json_values import (
+    _is_text as _is_text,
+    _sorted_keys as _sorted_keys,
+    _clone_json as _clone_json,
+    _meaningful as _meaningful,
+)
+from .literal_text import (
+    _join_clauses as _join_clauses,
+    _remaining_goal as _remaining_goal,
+    _tidy_prose_boundaries as _tidy_prose_boundaries,
+)
+
+# Compatibility-only names retain their original objects without widening __all__.
+APPEARANCE_AXES = _scene_contract.APPEARANCE_AXES
+BODY_MOTION_AXES = _scene_contract.BODY_MOTION_AXES
+WARDROBE_AXES = _scene_contract.WARDROBE_AXES
+SCENE_PRECISION_AXES = _scene_contract.SCENE_PRECISION_AXES
+VISUAL_REFERENCE_AXES = _scene_contract.VISUAL_REFERENCE_AXES
+_EARLY = _scene_contract._EARLY
+_SUBJECT_ID = _scene_contract._SUBJECT_ID
+_PROSE_LITERALS = _literal_text._PROSE_LITERALS
+_PROSE_BRACKETS = _literal_text._PROSE_BRACKETS
+_unquoted_characters = _literal_text._unquoted_characters
+_opening_clauses = _literal_text._opening_clauses
 
 __all__ = ["compile_scene", "scene_schema", "validate_scene"]
-
-_ACTIVE = ("specified", "inherited", "variable")
-_STATUSES = (*_ACTIVE, "unknown", "not_applicable")
-_PROFILES = ("portrait", "scene", "product")
-_REQUIRED_TOP_KEYS = ("schema_version", "goal", "profile", "fields")
-_TOP_KEYS = (*_REQUIRED_TOP_KEYS, "refs", "coherence", "production", "provenance", "detail_level")
-_REF_ROLES = ("identity", "clothing", "composition", "light", "style", "material", "pose", "other",
-              "body", "hair", "expression", "scene", "camera", "edit_base")
-_ENTRY_KEYS = ("value", "status", "source", "locked")
-
-# Insertion order is the presentation order, not a dependency on input order.
-_SUBJECT_ATTRS = {
-    "appearance": "外貌",
-    **APPEARANCE_AXES,
-    "hair": "发型",
-    "clothing": "服装",
-    **WARDROBE_AXES,
-    "pose": "姿态与重心",
-    **BODY_MOTION_AXES,
-    "action": "动作",
-    "expression": "神态",
-    **FACE_MOTION_AXES,
-    "physiology": "即时生理状态",
-    "smile": "笑容",
-    "gaze": "视线",
-    "interaction": "交互动作",
-}
-_REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
-_EARLY = {
-    "product": "物品",
-    "scene": "场景",
-}
-_DIMENSIONS = {
-    "interaction": "主体关系",
-    "continuity": "连续性",
-    "composition": "构图与动线",
-    **SCENE_PRECISION_AXES,
-    "framing": "景别与裁切",
-    "aspect_ratio": "画幅",
-    "camera.angle": "机位角度",
-    "camera.lens_mm": "焦距",
-    "camera.distance": "拍摄距离",
-    "camera.aperture": "光圈",
-    "camera.sensor": "感光面尺寸",
-    "camera.focus_distance_m": "实际对焦距离",
-    "camera.orientation": "偏航、俯仰与横滚",
-    "camera.circle_of_confusion_mm": "容许弥散圈",
-    "depth": "空间层次",
-    "occlusion": "遮挡关系",
-    "focus": "对焦与景深",
-    "layout": "构图锚点",
-    "motion": "快门与动感",
-    "light": "光线",
-    "palette": "配色",
-    **VISUAL_REFERENCE_AXES,
-    "material": "材质",
-    "texture": "表面质感",
-    "style": "表现风格",
-    "aesthetics": "审美目标",
-    "mood": "情绪基调",
-    "grading": "影调与调色",
-    "post": "合成与后期",
-    "negative": "排除项",
-}
-_BASE_REQUIRED = {
-    "scene": False,
-    "composition": False,
-    "framing": False,
-    "aspect_ratio": False,
-    "palette": False,
-    "style": False,
-    "light": False,
-    "aesthetics": True,
-    "material": True,
-    "texture": True,
-    "camera.lens_mm": True,
-    "camera.angle": True,
-}
-_CORE_REQUIRED = {key: False for key in ("scene", "composition", "framing", "aspect_ratio", "style")}
-_COMMON_PATHS = {**_EARLY, **_DIMENSIONS}
-_VISUAL_SCENE_PATHS = (
-    "goal", "scene", "product", "composition", "depth", "occlusion", "framing", *SCENE_PRECISION_AXES,
-)
-_VISUAL_DETAIL_PATHS = (
-    "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "mood", "grading", "focus", "motion", "post",
-)
-_TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
-_CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
-_CONSTRAINT_PATHS = ("negative", "continuity")
-_BLOCK_LABELS = {
-    "visual_scene": "画面",
-    "subjects": "人物",
-    "visual_details": "光色与质感",
-    "camera": "拍摄参数",
-    "constraints": "限制",
-}
-_MODEL_LABELS = {
-    "composition": "构图",
-    "depth": "空间",
-    "negative": "排除",
-    "camera.angle": "机位",
-}
-_PROSE_KEYS = {
-    key: index for index, key in enumerate((
-        "description", "tone", "tonal_scale", "black_point", "white_point", "colour_treatment", "grain",
-        "foreground", "midground", "background", "direction", "quality",
-        "intensity", "position", "participants", "visible", "excluded", "locked_fields", "varied_fields",
-    ))
-}
-_SUBJECT_PROMPT_LABELS = {
-    **APPEARANCE_AXES,
-    **FACE_MOTION_AXES,
-    "physiology": "即时生理状态",
-    **BODY_MOTION_AXES,
-    **WARDROBE_AXES,
-    "clothing": "服装", "pose": "姿态与重心", "action": "动作",
-    "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
-}
-_SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
-_SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")
-_ALIAS_RE = re.compile(rf"character\.({'|'.join(_SUBJECT_ATTRS)})")
-_ASPECT_RE = re.compile(r"[1-9][0-9]{0,5}:[1-9][0-9]{0,5}")
-# 画幅数值上限：每边像素单位与宽高比的合理边界，格式合法但数值荒谬时拒绝。
-_ASPECT_MAX_SIDE = 10000
-_ASPECT_MAX_RATIO = 100
-_KEY_LABELS = {
-    "description": "画面描述",
-    "tone": "读感",
-    "tonal_scale": "整体影调",
-    "black_point": "黑位",
-    "white_point": "白位",
-    "colour_treatment": "色彩处理",
-    "grain": "颗粒",
-    "direction": "方向",
-    "quality": "光质",
-    "participants": "主体",
-    "intensity": "强度",
-    "position": "位置",
-    "foreground": "前景",
-    "midground": "中景",
-    "background": "背景",
-    "visible": "需入画",
-    "excluded": "需出画",
-    "locked_fields": "固定字段",
-    "varied_fields": "变化字段",
-}
 
 
 def scene_schema() -> dict[str, Any]:
@@ -284,42 +195,6 @@ def _issue(code: str, path: str, message: str, *, severity: str = "error") -> di
     return {"severity": severity, "code": code, "path": path, "message": message}
 
 
-def _is_text(value: Any) -> bool:
-    if type(value) is not str:
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
-def _sorted_keys(value: dict) -> list[str]:
-    return sorted(key for key in value if _is_text(key))
-
-
-def _clone_json(value: Any, depth: int = 0) -> Any:
-    """Validate structured input and copy without retaining references."""
-    if depth > 32:
-        raise ValueError("值嵌套超过 32 层，或存在循环引用。")
-    if value is None or type(value) is bool:
-        return value
-    if _is_text(value):
-        return value
-    if type(value) is int and value.bit_length() <= 4096:
-        return value
-    if type(value) is float and math.isfinite(value):
-        return value
-    if type(value) is list:
-        return [_clone_json(item, depth + 1) for item in value]
-    if type(value) is dict:
-        keys = _sorted_keys(value)
-        if len(keys) != len(value):
-            raise ValueError("对象键须为有效的 UTF-8 字符串。")
-        return {key: _clone_json(value[key], depth + 1) for key in keys}
-    raise ValueError("值须为有限数字或其他有效的 UTF-8 JSON 数据。")
-
-
 def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | None:
     if type(raw) is not list:
         issues.append(_issue("INVALID_REFS", "refs", "refs 须为引用记录数组。"))
@@ -352,20 +227,6 @@ def _reference_metadata(raw: Any, issues: list[dict[str, str]]) -> list[dict] | 
             if key in record and not _is_text(record[key]):
                 issues.append(_issue("INVALID_REFS", path, f"引用的 {key} 须为 UTF-8 字符串。"))
     return refs
-
-
-def _meaningful(value: Any) -> bool:
-    if type(value) is str:
-        return bool(value.strip())
-    if type(value) is list:
-        return any(_meaningful(item) for item in value)
-    if type(value) is dict:
-        return any(_meaningful(item) for item in value.values())
-    return value is not None
-
-
-def _active(entry: dict[str, Any] | None) -> bool:
-    return entry is not None and entry["status"] in _ACTIVE
 
 
 def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | None:
@@ -439,10 +300,6 @@ def _field_entry(path: str, raw: Any, issues: list[dict[str, str]]) -> dict | No
         if key in raw:
             entry[key] = raw[key]
     return entry
-
-
-def _known_path(path: str) -> bool:
-    return path in _COMMON_PATHS or bool(_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path))
 
 
 def _identifiers(value: Any, key: str, path: str, issues: list[dict[str, str]]) -> set[str]:
@@ -830,16 +687,6 @@ def _format_value(value: Any) -> str:
     return json.dumps(value, allow_nan=False)
 
 
-def _field_label(path: str) -> str:
-    subject = _SUBJECT_RE.fullmatch(path)
-    if subject:
-        return f"{subject[1]} 的{_SUBJECT_ATTRS[subject[2]]}"
-    alias = _ALIAS_RE.fullmatch(path)
-    if alias:
-        return f"主体的{_SUBJECT_ATTRS[alias[1]]}"
-    return {"goal": "画面目标", **_COMMON_PATHS}.get(path, path)
-
-
 def _continuity_for_prompt(value: Any) -> Any:
     if type(value) is not dict:
         return value
@@ -1036,93 +883,6 @@ def _sections(scene: dict[str, Any]) -> tuple[list[dict[str, str]], dict[str, st
     for path in (*_VISUAL_DETAIL_PATHS, *_CAMERA_PATHS, "layout", *_CONSTRAINT_PATHS):
         append(path, _field_label(path))
     return result, model_text
-
-
-def _join_clauses(parts: list[str], separator: str = "；") -> str:
-    """Combine clauses without rewriting an input sentence or duplicating punctuation."""
-    rendered: list[str] = []
-    for part in parts:
-        if rendered and not rendered[-1].rstrip().endswith(("。", "；", "！", "？", ";", "!", "?")):
-            rendered.append(separator)
-        rendered.append(part)
-    return "".join(rendered)
-
-
-_PROSE_LITERALS = {
-    "“": "”", "‘": "’", "「": "」", "『": "』", "《": "》", '"': '"', "'": "'", "`": "`",
-}
-_PROSE_BRACKETS = {"（": "）", "【": "】", "〔": "〕", "(": ")", "[": "]", "{": "}"}
-
-
-def _unquoted_characters(text: str) -> Iterator[tuple[int, str]]:
-    """Visit boundaries outside literal text and parenthetical detail."""
-    stack: list[str] = []
-    literal = ""
-    escaped = False
-    for index, char in enumerate(text):
-        if literal:
-            if char == literal and not escaped:
-                literal = ""
-            escaped = char == "\\" and not escaped
-            continue
-        if char == "'" and 0 < index < len(text) - 1 and (
-            text[index - 1].isascii() and text[index - 1].isalnum()
-            and text[index + 1].isascii() and text[index + 1].isalnum()
-        ):
-            continue  # e.g. O'Neil does not open a quoted passage.
-        if char in _PROSE_LITERALS:
-            literal = _PROSE_LITERALS[char]
-        elif stack and char == stack[-1]:
-            stack.pop()
-        elif char in _PROSE_BRACKETS:
-            stack.append(_PROSE_BRACKETS[char])
-        elif not stack:
-            yield index, char
-
-
-def _opening_clauses(text: str) -> Iterator[tuple[str, int]]:
-    """Yield literal clause keys and end offsets, ignoring neutral end marks."""
-    start = 0
-    for index, char in _unquoted_characters(text):
-        if char not in "。；！？":
-            continue
-        end = index + 1
-        # A question or exclamation can carry intent; don't fold it into a statement.
-        key = text[start:index if char in "。；" else end].strip()
-        yield key, end
-        start = end
-    if start < len(text):
-        yield text[start:].strip(), len(text)
-
-
-def _remaining_goal(goal: str, scene: str) -> str:
-    """Remove only identical initial clauses; never guess semantic equivalence."""
-    if goal.strip() == scene.strip():
-        return ""
-    end = 0
-    for (goal_clause, offset), (scene_clause, _) in zip(_opening_clauses(goal), _opening_clauses(scene)):
-        if not goal_clause or goal_clause != scene_clause:
-            break
-        end = offset
-    return goal[end:].lstrip(" \t\r\n；;") if end else goal
-
-
-def _tidy_prose_boundaries(text: str) -> str:
-    """Suppress semicolons after sentence punctuation outside literal passages."""
-    if not any(ch in text for ch in "；;"):
-        return text
-    omit: set[int] = set()
-    previous_index = -1
-    after_stop = False
-    for index, char in _unquoted_characters(text):
-        if index != previous_index + 1:
-            after_stop = False  # A literal or parenthetical passage interrupted the boundary.
-        if char in "；;" and after_stop:
-            omit.add(index)
-        elif char not in " \t":
-            after_stop = char in "。！？!?"
-        previous_index = index
-    return "".join(char for index, char in enumerate(text) if index not in omit) if omit else text
 
 
 def _layout_preview(layout: dict, *, needs_position: bool) -> str:
