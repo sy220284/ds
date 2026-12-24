@@ -1401,6 +1401,9 @@ def _emit_json(result: Any, stream) -> None:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    if sys.version_info[:2] != (3, 14):
+        print("ds 需要 Python 3.14.x，请使用 python3.14 -m ds。", file=sys.stderr)
+        return 2
     args = list(sys.argv[1:] if argv is None else argv)
     # Choose the error stream even if parsing fails before there is a namespace.
     plain_compile = bool(args and args[0] == "compile" and "--json" not in args)
