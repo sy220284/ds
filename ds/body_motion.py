@@ -1,11 +1,9 @@
 """Opt-in local body choices alongside the existing pose and action fields."""
-BODY_MOTION_AXES = {
-    "body_balance": "重心与支撑",
-    "body_orientation": "躯干朝向与肩胯",
-    "head_pose": "头颈姿态",
-    "hand_gesture": "手势",
-    "footwork": "脚步与腿部",
-}
+
+from . import scene_contract as _scene_contract
+
+BODY_MOTION_AXES = _scene_contract.BODY_MOTION_AXES
+
 BODY_MOTION_ALIASES = {
     "body_balance": ("重心", "身体重心", "承重", "支撑点"),
     "body_orientation": ("身体朝向", "肩胯", "肩线", "躯干朝向"),

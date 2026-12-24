@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from copy import deepcopy
-from difflib import get_close_matches
 import json
 import math
 import os
@@ -16,17 +15,17 @@ from collections.abc import Sequence
 from typing import Any
 
 
-from .appearance_controls import (
-    appearance_lock_owner, is_appearance_axis,
-    may_clear_marks, no_added_marks,
-)
+# Compatibility aliases for earlier Python callers; the domain services own
+# the actual implementations and never import this CLI adapter.
+from .domain_errors import OperationError as _CommandError
+from .scene_validation import checked_scene as _checked_scene
+from .dimensions import resolve_method_dimension as _resolve_method_dimension
+from . import method_application as _method_application
 
-
-class _CommandError(Exception):
-    def __init__(self, code: str, message: str, *, status: int = 2, **details: Any):
-        super().__init__(message)
-        self.status = status
-        self.data = {"ok": False, "error": {"code": code, "message": message, **details}}
+_apply_method = _method_application.apply_method
+_compose_methods = _method_application.compose_methods
+_with_framing_text = _method_application.with_framing_text
+_apply_gaze_method = _method_application._apply_gaze_method
 
 
 class _Parser(argparse.ArgumentParser):
@@ -410,44 +409,6 @@ def _source_call(func, *args, **kwargs):
         raise _CommandError("source_error", str(exc), status=3) from exc
 
 
-def _checked_scene(scene: dict[str, Any], command: str, *,
-                   candidate_index: int | None = None,
-                   defer_angle_intent: bool = False) -> dict[str, Any]:
-    from .compiler import validate_scene
-
-    validation = validate_scene(scene, strict=False)
-    errors = [item for item in validation["issues"] if item["severity"] == "error"]
-    deferred = (defer_angle_intent and errors and
-                all(item["code"] == "OPTICS_ANGLE_INTENT_CONFLICT" for item in errors))
-    if not validation["ok"] and not deferred:
-        output = command if candidate_index is None else f"{command} candidate {candidate_index}"
-        error = _CommandError("invalid_scene_output", f"{output} would return an invalid scene")
-        if candidate_index is not None:
-            error.data["error"]["candidate_index"] = candidate_index
-        error.data.update(issues=validation["issues"], coverage=validation["coverage"])
-        raise error
-    return scene
-
-
-def _resolve_method_dimension(raw: str, paths: set[str]) -> str:
-    from .dimensions import (_DIMENSION_NAMES, _DIMENSION_FILTERS, _AMBIGUOUS_DIMENSIONS,
-                             _dimension_key, resolve_dimension)
-
-    key = _dimension_key(raw)
-    if resolved := resolve_dimension(raw, paths):
-        return resolved
-    alternatives = _AMBIGUOUS_DIMENSIONS.get(key)
-    if alternatives is None:
-        near = get_close_matches(key, sorted(_DIMENSION_FILTERS), n=10, cutoff=0.6)
-        alternatives = tuple(dict.fromkeys(_DIMENSION_FILTERS[name] for name in near))[:3]
-    raise _CommandError(
-        "unknown_dimension", "未识别该维度。可查看 method coverage，或用 --query 按手法名查找。",
-        dimension=raw,
-        suggestions=[{"dimension": option, "label": _DIMENSION_NAMES.get(option, option)} for option in alternatives],
-        next_command=["ds", "method", "coverage", "--json"],
-    )
-
-
 def _method_command(ns: argparse.Namespace) -> Any:
     from .methods import load_methods, method_schema, render_method
     from .actor_applicability import method_requirements
@@ -530,213 +491,6 @@ def _method_command(ns: argparse.Namespace) -> Any:
     scene, params = (_read_pair(ns.scene, ns.params) if ns.params else (_read_object(ns.scene), None))
     result = render_method(ns.id, params, bundle=ns.bundle)
     return _apply_method(scene, result, subject=ns.subject, append=ns.append, overrides=params)
-
-
-def _compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
-                     defer_angle_intent: bool = False) -> dict[str, Any]:
-    options = selection.get("selections")
-    if set(selection) != {"selections"} or type(options) is not list or not 1 <= len(options) <= 64:
-        raise _CommandError("invalid_selections", "expected selections array with 1–64 technique records")
-    touched: set[str] = set()
-    current = scene
-    for index, choice in enumerate(options, 1):
-        if (type(choice) is not dict or set(choice) - {"id", "subject", "params", "append", "bundle"}
-                or not isinstance(choice.get("id"), str)
-                or ("subject" in choice and not isinstance(choice["subject"], str))
-                or ("params" in choice and type(choice["params"]) is not dict)
-                or ("append" in choice and type(choice["append"]) is not bool)
-                or ("bundle" in choice and type(choice["bundle"]) is not bool)):
-            raise _CommandError("invalid_selection", "invalid id/subject/params/append/bundle record", selection_index=index)
-        result = (render(choice["id"], choice.get("params"), bundle=True) if choice.get("bundle", False)
-                  else render(choice["id"], choice.get("params")))
-        subject = choice.get("subject")
-        primary = result["target"].replace("{subject}", subject or "")
-        paths = {primary, *(path.replace("{subject}", subject or "") for path in result.get("writes", {}))}
-        if result.get("parameter_mode") == "sparse" and not result["parameters"]:
-            paths = set()
-        overlap = touched & paths
-        if overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set()):
-            raise _CommandError("method_compose_overlap", "more than one choice writes the same field",
-                                paths=sorted(overlap), selection_index=index)
-        current = _apply_method(current, result, subject=subject, append=choice.get("append", False),
-                                overrides=choice.get("params"), defer_angle_intent=defer_angle_intent)
-        touched |= paths
-    return current
-
-
-def _with_framing_text(current: Any, description: str) -> Any:
-    if type(current) is not dict:
-        return description
-    prose_keys = {"shot", "shot_size", "scale", "kind", "setting", "description"}
-    return {**{key: value for key, value in current.items() if key not in prose_keys},
-            "description": description}
-
-
-def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
-                       rule: dict, overrides: dict | None, append: bool) -> Any:
-    from .methods import render_method
-    from .relations import (
-        CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_object_labels, gaze_target_key, gaze_target_label,
-    )
-
-    fields = scene["fields"]
-    object_labels = gaze_object_labels(scene)
-    target = explicit_gaze_target(fields, path)
-    subjects = {key.split(".")[1] for key in fields if key.startswith("subjects.") and key.count(".") == 2}
-    directive = rule.get("gaze", {})
-    mode = directive.get("mode")
-
-    def ensure_compatible(requested: str) -> None:
-        if (target is not None and gaze_target_key(requested, subjects, object_labels)
-                != gaze_target_key(target, subjects, object_labels)):
-            raise _CommandError(
-                "method_gaze_target_conflict",
-                "technique gaze target conflicts with the declared target; revise both declarations first",
-                path=path, method_id=rule["id"], declared=target, requested=requested,
-            )
-
-    if mode == "camera":
-        ensure_compatible(CAMERA_GAZE_TARGET)
-        target = target or CAMERA_GAZE_TARGET
-    elif mode == "preserve" and target is not None:
-        param = directive["param"]
-        if overrides is not None and param in overrides:
-            ensure_compatible(overrides[param])
-        values = {**rule["parameters"], param: gaze_target_label(target, subjects, object_labels)}
-        instruction = render_method(rule["id"], values)["instruction"]
-    elif target is not None:
-        raise _CommandError(
-            "method_gaze_target_unresolved",
-            "technique has no verifiable target binding for this structured gaze",
-            path=path, method_id=rule["id"],
-        )
-
-    structured = type(current) is dict and "target" in current
-    if append and current is not None and not structured and current != CAMERA_GAZE_TARGET:
-        raise _CommandError(
-            "method_gaze_append_unverified",
-            "replace old gaze prose or first declare a structured target before appending",
-            path=path, method_id=rule["id"],
-        )
-    if target is None:
-        return instruction
-    kept = deepcopy(current) if structured else {}
-    old = kept.get("description")
-    if append and old:
-        instruction = old + ("" if old.endswith(("。", "；", "！", "？")) else "；") + instruction
-    return {**kept, "target": target, "description": instruction}
-
-
-def _apply_method(scene: dict[str, Any], result: dict[str, Any], *,
-                  subject: str | None, append: bool, overrides: dict | None = None,
-                  defer_angle_intent: bool = False) -> dict[str, Any]:
-    # A draft may be incomplete, but existing hard conflicts must not be concealed.
-    original = _checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent)
-    fields = original["fields"]
-    paths = [result["target"], *result.get("writes", {})]
-    needs_subject = any("{subject}" in path for path in paths)
-    if needs_subject and not subject:
-        raise _CommandError("method_subject_required", "pass --subject ID for this subject rule")
-    if subject is not None and not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", subject):
-        raise _CommandError("method_subject_invalid", "subject must be a lowercase identifier")
-    if subject is not None and not needs_subject:
-        raise _CommandError("method_subject_unused", "this rule does not target a subject")
-    if needs_subject and not any(path.startswith(f"subjects.{subject}.") for path in fields):
-        raise _CommandError("method_subject_not_found", "declare the subject in the scene first", subject=subject)
-    resolve = lambda path: path.replace("{subject}", subject or "")
-    primary = resolve(result["target"])
-    if result.get("parameter_mode") == "sparse" and not result["parameters"]:
-        return deepcopy(scene)
-    if append and is_appearance_axis(primary):
-        raise _CommandError("method_appearance_append", "同一外貌维度不叠加冲突选项；请改用替换或选择另一个维度。", path=primary)
-    writes = {resolve(path): value for path, value in result.get("writes", {}).items()}
-    if primary in writes:
-        raise _CommandError("method_duplicate_target", f"rule has two writes to {primary}")
-    writes[primary] = result["instruction"]
-    from .actor_applicability import check_method_actors
-    from .typed_field_policy import lost_typed_keys
-    actors = check_method_actors(original, result, subject=subject)
-    candidate = deepcopy(scene)
-    for path, value in writes.items():
-        existing = fields.get(path, {})
-        semantic_owner = appearance_lock_owner(scene, path)
-        if path == primary and no_added_marks(result) and (
-            semantic_owner or existing.get("locked") or existing.get("status") == "not_applicable"
-            or (existing.get("value") is not None and not may_clear_marks(existing))
-        ):
-            continue
-        if semantic_owner:
-            raise _CommandError("locked_field", "该外貌细节受上级字段或身份规格保护。", path=path, related_path=semantic_owner)
-        if existing.get("locked"):
-            raise _CommandError("locked_field", f"rule cannot change locked field {path}", path=path)
-        if existing.get("status") == "not_applicable":
-            raise _CommandError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
-        source = f'method:{result["id"]}'
-        current = existing.get("value")
-        if path == primary and "parameter_mode" in result:
-            from .methods import merge_sparse_appearance
-            value, source = merge_sparse_appearance(existing, result)
-        elif path == primary == "focus" and result["id"] in {
-            "ds-spatial-parallel-projection", "ds-spatial-oblique-projection", "ds-spatial-isometric-projection"
-        }:
-            from .spatial_perception import projection_value
-            value = projection_value(result, current, append=append, source=existing.get("source"))
-        elif path == primary and path in {"focus", "motion"}:
-            from .method_optics import merge_method_controls
-            value = merge_method_controls(result, current, append=append)
-            if append and existing.get("source"):
-                source = existing["source"] + " + " + source
-        elif path.startswith("subjects.") and path.endswith(".gaze"):
-            gaze_rule = result if path == primary else {"id": result["id"]}
-            value = _apply_gaze_method(
-                original, path, current, value, gaze_rule, overrides if path == primary else None,
-                append and path == primary,
-            )
-            if append and path == primary and current is not None and existing.get("source"):
-                source = existing["source"] + " + " + source
-        elif lost := lost_typed_keys(path, current, value):
-            code = {"light": "method_structured_light", "palette": "method_structured_palette"}.get(
-                path, "method_structured_controls")
-            raise _CommandError(code,
-                                "文字配方不能替换已声明的结构化控制；用 method render 查看做法，再在原字段明确调整。",
-                                path=path, protected_keys=lost)
-        elif path == primary == "interaction" and (actors or isinstance(current, dict)):
-            value_before = deepcopy(current) if isinstance(current, dict) else {}
-            declared = value_before.get("participants", [])
-            if actors and declared and set(actors) != set(declared):
-                raise _CommandError("method_actor_conflict", "selected actors disagree with existing interaction participants",
-                                    path=path, actors=actors)
-            if actors and not declared:
-                value_before["participants"] = actors
-            action_key = next((key for key in ("action", "description", "relation", "scene") if
-                               isinstance(value_before.get(key), str)), "description")
-            if append:
-                old_text = current if isinstance(current, str) else value_before.get(action_key)
-                if old_text:
-                    value = old_text + "；" + value
-                if existing.get("source"):
-                    source = existing["source"] + " + " + source
-            value_before[action_key] = value
-            value = value_before
-        elif path == primary and path in {"framing", "continuity"} and type(current) is dict:
-            # Selecting a new shot can replace its old shot wording, never its must-show/protected constraints.
-            previous_text = current.get("description")
-            if append and isinstance(previous_text, str):
-                value = previous_text + "；" + value
-            if append and existing.get("source"):
-                source = existing["source"] + " + " + source
-            value = (_with_framing_text(current, value) if path == "framing" and not append
-                     else {**current, "description": value})
-        elif append and path == primary and current is not None:
-            if not isinstance(current, str):
-                raise _CommandError("method_append_nontext", f"append requires an existing text field: {path}", path=path)
-            value = existing["value"] + "；" + value
-            if existing.get("source"):
-                source = existing["source"] + " + " + source
-        candidate["fields"][path] = {"value": value,
-                                     "status": "variable" if existing.get("status") == "variable" else "specified",
-                                     "source": source}
-    return _checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent)
 
 
 def _layout_policy(options: list[str]) -> dict[str, str] | None:

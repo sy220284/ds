@@ -216,13 +216,14 @@ def _context(scene,method,selected,subject,sparse):
 def _scope_check(scene, rendered, subject, witness, append=False):
     """Use canonical application on a copy; classify unresolved authored facts."""
     if scene is None:return 'ready',[],None
-    from .cli import _apply_method, _CommandError
+    from .method_application import apply_method
+    from .domain_errors import OperationError
     try:
-        candidate=_apply_method(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)
+        candidate=apply_method(deepcopy(scene),rendered,subject=subject,append=append,overrides=witness)
     except MethodError as exc:
         conditional=exc.code in {'APPEARANCE_TEXT_REQUIRES_STRUCTURE'}
         return ('conditional' if conditional else 'disabled'),[_method_reason(exc)],None
-    except _CommandError as exc:
+    except OperationError as exc:
         error=exc.data['error'];code=error['code']
         if code=='invalid_scene_output' and exc.data.get('issues'):
             return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in exc.data['issues'] if i['severity']=='error'],None

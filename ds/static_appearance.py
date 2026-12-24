@@ -1,16 +1,8 @@
 """Optional static morphology detail axes; never transient emotion or physiology."""
 
-STATIC_APPEARANCE_AXES = {
-    'ear_structure': '耳廓与耳垂结构',
-    'natural_asymmetry': '局部自然不对称',
-    'facial_placement': '五官相对位置',
-    'brow_detail': '眉毛局部密度与毛流',
-    'nose_detail': '鼻小柱与鼻翼基底',
-    'lip_detail': '唇珠与唇缘细节',
-    'body_proportion': '稳定身体比例',
-    'hair_topology': '多发束与编结拓扑',
-    'skin_region': '局部皮肤结构与色差',
-}
+from . import scene_contract as _scene_contract
+
+STATIC_APPEARANCE_AXES = _scene_contract.STATIC_APPEARANCE_AXES
 
 STATIC_APPEARANCE_ALIASES = {
     'ear_structure': ('耳廓耳垂', '耳廓与耳垂结构'),

@@ -39,7 +39,7 @@ def _text(value: Any) -> bool:
 
 
 def _contains_unquoted(text, fragment):
-    from .compiler import _unquoted_characters
+    from .literal_text import _unquoted_characters
     if not isinstance(text,str):
         return False
     eligible = {index for index, _ in _unquoted_characters(text)}
@@ -95,7 +95,7 @@ def _fragments(value: Any) -> list[str]:
 
 def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]]) -> tuple[str, dict]:
     """Match only the original prose. Ambiguous spans need an authored goal."""
-    from .compiler import _unquoted_characters
+    from .literal_text import _unquoted_characters
 
     eligible = {index for index, _ in _unquoted_characters(goal)}
     spans = {}

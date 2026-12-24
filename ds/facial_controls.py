@@ -3,14 +3,8 @@ from __future__ import annotations
 
 from typing import Any
 
-FACE_MOTION_AXES = {
-    "gaze_expression": "眼神表现",
-    "eyelids": "眼睑状态",
-    "brow_expression": "动态眉态",
-    "cheek_expression": "面颊反应",
-    "mouth_expression": "嘴唇与嘴角状态",
-    "jaw_expression": "下颌状态",
-}
+from .scene_contract import FACE_MOTION_AXES as FACE_MOTION_AXES
+
 FACE_MOTION_ALIASES = {
     "gaze_expression": ("眼神状态", "目光质感", "眼神力度"),
     "eyelids": ("眼睑", "眼皮", "眨眼", "眼睑开合"),

@@ -5,14 +5,6 @@
     [
       "ds.__main__",
       "ds.cli"
-    ],
-    [
-      "ds.adaptive_parameters",
-      "ds.cli"
-    ],
-    [
-      "ds.adaptive_recommendations",
-      "ds.cli"
     ]
   ],
   "known_runtime_components": [
@@ -53,11 +45,6 @@
       "ds.wardrobe_facts",
       "ds.wardrobe_items",
       "ds.workflow"
-    ],
-    [
-      "ds.adaptive_parameters",
-      "ds.adaptive_recommendations",
-      "ds.cli"
     ],
     [
       "ds.coherence",

@@ -1,0 +1,128 @@
+{
+  "schema": {
+    "exit": 0,
+    "sha256": "eef0c77e355c8a52cfa3a4b6d80af149ca1772d4b7029479171d49d0c526234a"
+  },
+  "scenes": {
+    "00-portrait-single.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "ca532dca60bc827b27a5540b2d1bec504d15bdee5083ffd0afa45a8f2f164fd3"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "4c81ee0bbcc29752c7c683bc07449c515a200fd68936dd38fd35285e6a451b30"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "598d7ac2f5b6b2f002b5eff2b1df498faf9d96d1f56dd698db0531071032e6bc"
+      }
+    },
+    "01-portrait.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "9e9eeee5ff1f036a60754ea6d7852c84d21a904da282aba783630192d68a54eb"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "11ffdfbf4c95c04b2970cccdba39acc1f8ff036f253f669f5cb7e8ee0ce833c2"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "c6c00d222aef8dd23b17f5315f429e871a5d5bb1c4181340196e160ac3cf797d"
+      }
+    },
+    "02-scene.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "6b4aa2b0ba9ffdd83a207e1a6c9553870949b83da10502283b9ab2f4593212ce"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "517ff7f5264054b7287962878bec2b93e83f86eed09b29802424a66a412124f0"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "01625b79819007114970d0ce151bfd794937b0deb0c4bacdd8bcf3ec84fc4858"
+      }
+    },
+    "03-product.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "b93af8b1b5733972818f92d8151af8bfc5743d52b0985a5e123b76d3802481c5"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "cdbe181239351853108297eb21b43451794b27b27f5399336c515bd9c3473f13"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "3362d9e9bfae885bc2e8e1d8d30bf48d9feffc07969274c5d305ab1843945e8f"
+      }
+    },
+    "07-layout.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "b6531deb870c59a794b57345bbdc9600669a98d88af36d6741b8cf79f201e341"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "2c3271e86bea870741391dafd514fe8f45bc20ca807700259f028fc7b03b5691"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "d778b1789341eef64affaeee18d48c5c0bcf65b7d4083c18589fba594391ad0f"
+      }
+    },
+    "09-camera-light.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "49ac3e31e24c2a567633d1e84bff8a7dc28606a86de0c8e9ce69c23f5fc6a1c8"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "a47de58d4760dfed73fc9b81a2ad1716e1b9c88fc697e82b614b0ca858712000"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "33fb9dfab0b1dcce809e0f50a667758261aca2a493e6af34eaa0d97060d6ca8b"
+      }
+    },
+    "16-aesthetic-epic.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "4a84232d90b374bd75ccc2caa13b741cca73a2ce9f8b0028874a232817186b92"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "4e1e03df3befdda3941c452bbac712b2bd3e5d6b43f4ba9bf850a602114558df"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "c4a65be6224d6c42f54738da0760d6e730f6033302a455a63469c467fbce08cc"
+      }
+    },
+    "16-layered-composition-scene.json": {
+      "full": {
+        "exit": 0,
+        "sha256": "798ae4a6282030e6583420256d61ac912b12a4cef0ebb524b41a7d21b75f9ae8"
+      },
+      "compact": {
+        "exit": 0,
+        "sha256": "8d0b668ddd4e06c5d16c7af052d813d8a1848225d803e078b1f39211a4d4ed9b"
+      },
+      "legacy": {
+        "exit": 0,
+        "sha256": "1d83e0d4b443b78e94c94a8dab2789a3b893764453fd670cda6514fc8fbbb467"
+      }
+    }
+  },
+  "handoff": {
+    "exit": 0,
+    "sha256": "4e6b7253a7fe82a04b8c73f84e31a17c615ed9cc6a96bca3fe1dca51bf4ce128"
+  },
+  "blocked": {
+    "exit": 2,
+    "sha256": "f7e991810207277434e6e4fa99e9364d5d359387a7c209fed1a5e55a8bf831ac"
+  }
+}

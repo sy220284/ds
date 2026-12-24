@@ -1,6 +1,7 @@
 """One dimension parser shared by method browsing, assets and discovery."""
 from __future__ import annotations
 
+from difflib import get_close_matches
 import unicodedata
 
 from .appearance_controls import APPEARANCE_ALIASES, APPEARANCE_AXES
@@ -8,7 +9,8 @@ from .facial_controls import FACE_MOTION_ALIASES
 from .body_motion import BODY_MOTION_ALIASES
 from .wardrobe_controls import WARDROBE_ALIASES
 from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
-from .compiler import _COMMON_PATHS, _SUBJECT_ATTRS
+from .scene_contract import _COMMON_PATHS, _SUBJECT_ATTRS
+from .domain_errors import OperationError
 
 _DIMENSION_NAMES = {
     **APPEARANCE_AXES,
@@ -94,6 +96,22 @@ def resolve_dimension(raw: str, paths=()) -> str | None:
     key = _dimension_key(raw)
     return _DIMENSION_FILTERS.get(key) or (key if key in paths else None) or (
         axis_for_path(key) if axis_for_path(key) in ASSET_DIMENSIONS else None)
+
+
+def resolve_method_dimension(raw: str, paths: set[str]) -> str:
+    key = _dimension_key(raw)
+    if resolved := resolve_dimension(raw, paths):
+        return resolved
+    alternatives = _AMBIGUOUS_DIMENSIONS.get(key)
+    if alternatives is None:
+        near = get_close_matches(key, sorted(_DIMENSION_FILTERS), n=10, cutoff=0.6)
+        alternatives = tuple(dict.fromkeys(_DIMENSION_FILTERS[name] for name in near))[:3]
+    raise OperationError(
+        "unknown_dimension", "未识别该维度。可查看 method coverage，或用 --query 按手法名查找。",
+        dimension=raw,
+        suggestions=[{"dimension": option, "label": _DIMENSION_NAMES.get(option, option)} for option in alternatives],
+        next_command=["ds", "method", "coverage", "--json"],
+    )
 
 
 def method_dimension_match(method: dict, dimension: str) -> tuple[bool, list[str]]:
