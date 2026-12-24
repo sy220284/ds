@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "source_commit": "89f5d8b05dbe0a722e6988507f6b7d16e3c470c7",
+  "allowed_cli_edges": [
+    [
+      "ds.__main__",
+      "ds.cli"
+    ],
+    [
+      "ds.adaptive_parameters",
+      "ds.cli"
+    ],
+    [
+      "ds.adaptive_recommendations",
+      "ds.cli"
+    ]
+  ],
+  "known_runtime_components": [
+    [
+      "ds.actor_applicability",
+      "ds.assets",
+      "ds.blocking_contract",
+      "ds.capabilities",
+      "ds.compiler",
+      "ds.composition_plan",
+      "ds.coverage_inventory",
+      "ds.dimensions",
+      "ds.directions",
+      "ds.discovery",
+      "ds.draft",
+      "ds.face_guards",
+      "ds.frame_coordination",
+      "ds.frame_visibility",
+      "ds.global_layout_controls",
+      "ds.global_scene_controls",
+      "ds.intent_planner",
+      "ds.intent_search",
+      "ds.layout",
+      "ds.look_contract",
+      "ds.method_optics",
+      "ds.methods",
+      "ds.optics",
+      "ds.person_defaults",
+      "ds.production",
+      "ds.prompt_goal",
+      "ds.red_relationship_templates",
+      "ds.reference_edit",
+      "ds.relations",
+      "ds.scene_context",
+      "ds.scene_templates",
+      "ds.shape_rhythm_patterns",
+      "ds.spatial_perception",
+      "ds.wardrobe_facts",
+      "ds.wardrobe_items",
+      "ds.workflow"
+    ],
+    [
+      "ds.adaptive_parameters",
+      "ds.adaptive_recommendations",
+      "ds.cli"
+    ],
+    [
+      "ds.coherence",
+      "ds.eastern_composition"
+    ],
+    [
+      "ds.frame_measurements",
+      "ds.frame_review"
+    ]
+  ]
+}

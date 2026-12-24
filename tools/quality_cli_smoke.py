@@ -1,0 +1,32 @@
+"""Invoke only the installed ds executable from outside the checkout.
+
+When run under coverage.py's subprocess patch, recorded ds code can only
+come from the real child processes (this parent never imports ds).
+"""
+from pathlib import Path
+import os
+import shutil
+import subprocess
+import tempfile
+
+
+def main() -> None:
+    cli = shutil.which("ds")
+    if not cli:
+        raise RuntimeError("installed ds executable not found")
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    env.pop("DS_CATALOG", None)
+    with tempfile.TemporaryDirectory() as folder:
+        for args in (["--version"], ["--help"],
+                     ["method", "schema", "ds-aesthetic-tonal-scale", "--json"],
+                     ["assets", "show", "mood-monumental", "--json"]):
+            result = subprocess.run([str(Path(cli).resolve()), *args], cwd=folder, env=env,
+                                    check=True, capture_output=True, text=True, timeout=30)
+            if not result.stdout.strip():
+                raise RuntimeError(f"installed ds returned no output for {args}")
+            print("installed ds", " ".join(args), "OK")
+
+
+if __name__ == "__main__":
+    main()
