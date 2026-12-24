@@ -1,0 +1,193 @@
+"""Catalog exemplars are suggestions, not facts about the user's scene.
+
+Only reviewed portable descriptive slots are auto-filled. Other free-text
+slots need a typed authored binding or the user's explicit text. Never parse
+arbitrary scene prose to infer actors, objects or geometry.
+"""
+from __future__ import annotations
+
+from .actor_applicability import method_requirements, scene_actor_ids
+
+# Reviewed defaults that describe geometry/readability or chosen colour, not
+# distinct actors, props, actions or places. Unreviewed free text is conditional.
+_PORTABLE={
+    'atl-01-39129af7e1ef':{'decisive_detail'},
+    'atl-02-30a5ac89867c':{'anchor'},
+    'atl-04-82cdb3b49e65':{'anchor'},
+    'atl-04-7d2bebc94d76':{'diagonal_element'},
+    'atl-06-13c4de06fe02':{'hue'},
+    'atl-06-5f3b9a77454d':{'warm_hue','cool_hue'},
+    'atl-06-8da9c16389c7':{'shared_patch','surround_a','surround_b'},
+    'atl-06-ae49eeb600de':{'base_hues','accent_hue'},
+    'atl-06-d3ccce0b5d3d':{'exception_hue'},
+    'atl-07-414ec40d6fac':{'surface_tone'},
+    'atl-07-6f80759c986f':{'fabric_color'},
+    'atl-07-9d12a5440831':{'substrate'},
+    'atl-08-accf11f5775d':{'air_tint'},
+    'atl-12-c6524110a0f6':{'accent'},
+    'ds-spatial-isometric-projection':{'center'},
+    'ds-aesthetic-black-white-points':{'black','white'},
+    'pattern-alternating':{'trait_a','trait_b'},
+    'pattern-checkerboard':{'trait_a','trait_b'},
+}
+
+# Exact catalog enum choices that require actors, even though the overall
+# method can work without them. This is advisor suitability metadata, not a
+# change to legacy render/apply recipes.
+ACTOR_CHOICES={
+    'atl-04-7d2bebc94d76':{'figure_relation':{'身体朝同一斜向伸展':1}},
+    'atl-13-bd4091831155':{'reveal':{'周边人物':1}},
+    'atl-19-48605ced8bd8':{'reset':{'用一个全景重新交代人物位置':1}},
+    'ds-singleframe-circular-horizon':{'relation':{'圆形居中但人物错位':1}},
+    'atl-13-0682a44c0bc4':{'anchor':{'人物头肩所在区域':1}},
+    'atl-13-e0ff6ac57af5':{'anchor':{'主体眼睛':1,'主体手部':1}},
+    'atl-13-f4209da30ba7':{'from':{'前景手部':1,'中景面部':1},'to':{'前景手部':1,'中景面部':1}},
+    'atl-14-f595550aeeda':{'space':{'人物视线方向':1}},
+    'atl-19-c77a69885b49':{'cut_phase':{'手与道具刚接触的一刻':1}},
+}
+
+# Choice-specific exemplars needing explicit confirmation when not selected.
+_ENUM_EXEMPLARS={
+    'atl-01-61d1e85d673f':{'overlap':{'远景贴在主体脚边的后方'}},
+    'atl-05-4d25c7c404fb':{'falloff_profile':{'脚下最亮，亮度沿主体逐步衰减'}},
+    'atl-05-6abebc6447ca':{'split_edge':{'鼻梁投影边界清楚'}},
+    'atl-05-e7e9ee49d08d':{'key_outline':{'鼻尖、下巴与肩颈'}},
+    'atl-07-6f80759c986f':{'fold_flow':{'从肩部顺重力下垂'}},
+    'atl-07-7b1087dae1ae':{'knit_direction':{'袖口针目绕手腕横向排开'}},
+    'atl-12-a13fcf090379':{'shadow':{'偏冷且保留面部起伏的暗部'}},
+    'atl-13-bd4091831155':{'reveal':{'主体脚下'}},
+    'atl-14-672c559e0646':{'element':{'小道具轮廓'}},
+    'atl-13-0682a44c0bc4':{'anchor':{'中景门洞'}},
+    'atl-13-e0ff6ac57af5':{'anchor':{'核心道具'}},
+    'atl-24-8b0a5978b656':{'spread':{'在开阔处更多，建筑阴面较少'}},
+}
+
+# Explicit slot candidate roles. Suggestions identify existing typed entities;
+# neither a label nor its presence proves that it is the correct narrative role.
+_OBJECT_SLOTS={
+    'atl-01-3ebfb6c88887':{'background_clue'},
+    'atl-01-0d5b8076f24c':{'near_element','far_element'},
+    'atl-01-f2704a9ceb23':{'near_anchor'},
+    'atl-04-75612c4f7aa2':{'vertex_subject','opposite_pair'},
+    'atl-04-82cdb3b49e65':{'anchor'},
+    'atl-04-05aa77ec19ba':{'line_feature','destination'},
+    'atl-09-6af9411c6431':{'prop','detail'},
+    'atl-10-9e6897e37d8e':{'anchor'},
+    'atl-11-6477a78b0b25':{'prop'},
+    'atl-22-d6089c1c02fe':{'object','detail'},
+    'atl-24-6198e19ed75a':{'body','glaze'},
+    'ds-spatial-parallel-projection':{'carrier'},
+    'ds-spatial-oblique-projection':{'carrier'},
+    'ds-spatial-isometric-projection':{'carrier'},
+}
+
+# The historical standard-lens recipe has unconditional human body wording.
+# It is renderable on an actorless scene but is not a scene-confirmed product
+# recommendation. Do not alter its legacy render text here.
+_FIXED_HUMAN_WORDING={'atl-01-3ebfb6c88887','atl-09-6af9411c6431','ds-singleframe-narrow-light-band'}
+
+
+def string_slots(method):
+    roles=set(method_requirements(method).get('actor_parameters',[]))
+    return {k for k,p in method['params'].items() if p['type']=='string'
+            and k not in roles and k not in _PORTABLE.get(method['id'],set())}
+
+
+def catalog_coverage(methods):
+    return {'catalog_methods':len(methods),'methods_with_unresolved_text_slots':sum(bool(string_slots(m)) for m in methods.values()),
+            'reviewed_portable_text_methods':len(_PORTABLE),'methods_with_explicit_actor_enum_requirements':len(ACTOR_CHOICES),
+            'methods_with_object_suggestions':len(_OBJECT_SLOTS),'scope':'catalog slot policies, not pixel or semantic coverage'}
+
+
+def _reason(code,key,message,**details):
+    return {'code':code,'path':'params.'+key if key else 'method','message':message,**details}
+
+
+def pending_bindings(scene,method,selected,hints):
+    if scene is None:return []
+    rows=[_reason('CATALOG_BINDING_REQUIRED',key,'该作者示例文本不代表当前场景中已经存在此实体/动作；请明确绑定。')
+          for key in sorted(string_slots(method)-selected.keys()-hints.keys())]
+    if method['id'] in _FIXED_HUMAN_WORDING and not scene_actor_ids(scene):
+        rows.append(_reason('CATALOG_TEMPLATE_REVIEW_REQUIRED',None,'旧配方固定包含人体比例措辞；无人题材需先核对或另选适合的手法。'))
+    return rows
+
+
+def enum_pending(scene,method,values,selected):
+    if scene is None:return []
+    return [_reason('CATALOG_BINDING_REQUIRED',k,'该枚举指定了具体场景示例，请明确确认。') for k,options in _ENUM_EXEMPLARS.get(method['id'],{}).items()
+            if k not in selected and values.get(k) in options
+            and not (values.get(k)=='核心道具' and scene.get('fields',{}).get('product',{}).get('status') in {'specified','inherited','variable'})]
+
+
+def _binding_inventory(scene):
+    """Exact declared entities/anchors and frame-local exclusion, not prose matching."""
+    from .frame_visibility import excluded_anchor_ids, _scopes
+    from .global_layout_controls import _bindings, _declared_entity_tokens, _structure
+    fields,layout,anchors,blocking,subjects,controls=_structure(scene)
+    excluded=excluded_anchor_ids(scene)
+    excluded_refs=_declared_entity_tokens(fields,'excluded')
+    hidden={actor for actor,scope in _scopes(scene).items() if scope.get('mode')=='offscreen'}
+    bindings=_bindings(anchors,controls);options=[]
+    for i,row in enumerate(layout.get('anchors',[])):
+        identity=row['id'];ref='anchor:'+identity;bound=bindings.get(identity)
+        # Exact direct-object and reflection bindings are different frame carriers.
+        invisible=identity in excluded or bound in excluded_refs or bound in {'subject:'+a for a in hidden}
+        options.append({'kind':'layout_anchor','id':identity,'label':row['label'],'value':row['label'],
+                        'source':f'fields.layout.value.anchors.{i}.label','layer':row.get('layer'),
+                        'subject':row.get('subject'),'binding':bound,'reference':ref,'hidden':invisible})
+    for identity,row in sorted(blocking.get('objects',{}).items()):
+        ref='object:'+identity
+        options.append({'kind':'declared_object','id':identity,'label':row['label'],'value':row['label'],
+                        'source':f'production.blocking.objects.{identity}.label','reference':ref,'hidden':ref in excluded_refs})
+    for identity in sorted(subjects):
+        ref='subject:'+identity;cast=scene.get('production',{}).get('cast',{}).get(identity,{})
+        label=cast.get('label') or ref
+        options.append({'kind':'declared_subject','id':identity,'label':label,'value':label,
+                        'source':f'production.cast.{identity}.label' if cast.get('label') else 'fields',
+                        'reference':ref,'hidden':identity in hidden or ref in excluded_refs})
+    product=fields.get('product',{})
+    if product.get('status') in {'specified','inherited','variable'} and isinstance(product.get('value'),str):
+        options.append({'kind':'authored_product','id':'product','label':product['value'],'value':product['value'],
+                        'source':'fields.product.value','reference':'product','hidden':False})
+    return options
+
+
+def binding_options(scene,method,key):
+    if scene is None or key not in _OBJECT_SLOTS.get(method['id'],set()):return []
+    return [{k:v for k,v in option.items() if k!='hidden'} for option in _binding_inventory(scene) if not option['hidden']][:24]
+
+
+def hidden_binding_conflicts(scene,method,selected):
+    """Block only an exact, uniquely resolved hidden entity in a focal slot."""
+    keys=_OBJECT_SLOTS.get(method['id'],set()) & selected.keys()
+    if not keys:return []
+    inventory=_binding_inventory(scene)
+    issues=[]
+    for key in sorted(keys):
+        value=selected[key]
+        if not isinstance(value,str):continue
+        matches=[o for o in inventory if value in (o['label'],o['id'],o['reference'],o.get('binding'))]
+        # An explicit namespaced ID resolves independently of a same-label
+        # reflection. A direct binding and its own layout anchor share identity.
+        if value.startswith(('anchor:','subject:','object:','reflection:')):
+            matches=[o for o in matches if value in (o['reference'],o.get('binding'))]
+        identities={o.get('binding') or o['reference'] for o in matches}
+        if len(identities)==1 and matches and all(o['hidden'] for o in matches):
+            issues.append(_reason('ADAPTIVE_BINDING_OUTSIDE_FRAME',key,'此焦点槽精确绑定了当前镜头明确出画的实体。',related_path='fields.framing.value',references=sorted(identities),binding_sources=sorted({o['source'] for o in matches})))
+    return issues
+
+
+def visible_choice_restrictions(scene,method):
+    """Only registered visual requirements, never all interaction roles."""
+    if scene is None or method['id']!='atl-02-1da560802298':return {}
+    from .frame_visibility import _scopes, subject_part_visible
+    scopes=_scopes(scene)
+    visible={a for a in scene_actor_ids(scene) if scopes.get(a,{}).get('mode')!='offscreen'}
+    facial=('face','eyes','left_eye','right_eye','brows','mouth')
+    face_visible=any(any(subject_part_visible(scene,a,p) for p in facial) for a in visible)
+    invalid={}
+    if len(visible)<2 or not face_visible:
+        invalid['只保留另一位主体可辨的表情']=_reason('ADAPTIVE_VISIBLE_FACE_REQUIRED','remaining_face','另一个可辨表情必须属于本镜实际可见的人物；画外角色不能满足。',related_path='fields.framing.value',visible_actors=len(visible))
+    if not visible:
+        invalid['所有脸部都不入画']=_reason('ADAPTIVE_VISIBLE_ACTOR_REQUIRED','remaining_face','匿名裁切仍需至少一个人物的局部实际入画。',related_path='fields.framing.value',visible_actors=0)
+    return {'remaining_face':invalid}
