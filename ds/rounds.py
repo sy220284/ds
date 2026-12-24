@@ -26,7 +26,7 @@ def _declared_physiology(fields: Mapping) -> set[str]:
     return result
 
 
-def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping) -> None:
+def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping, decisions: Mapping) -> None:
     """Remove only the old cast hair cue explicitly replaced in this round."""
     from .compiler import _SUBJECT_RE
     from .identity_contract import _appearance_key
@@ -39,7 +39,8 @@ def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping)
         match = _SUBJECT_RE.fullmatch(path)
         actor = "main" if path == "character.hair" else match[1] if match and match[2] == "hair" else None
         record = cast.get(actor)
-        if type(record) is not dict or "hair" not in record:
+        # A narrow hair edit may already have an explicit new-round cast decision.
+        if "hair" in decisions.get(actor, {}) or type(record) is not dict or "hair" not in record:
             continue
         old = _appearance_key(previous[path].get("value"))
         current = _appearance_key(scene["fields"][path]["value"])
@@ -49,15 +50,64 @@ def _drop_superseded_cast_hair(scene: dict, previous: Mapping, changes: Mapping)
             record.pop("hair")
 
 
+
+def _resolve_cast_appearance(scene: dict, previous: Mapping, changes: Mapping, decisions: Any) -> None:
+    """Resolve changed static authoring axes to existing cast features explicitly."""
+    from .compiler import _ALIAS_RE, _SUBJECT_RE
+    from .appearance_controls import _CAST_AXIS
+    from .identity_contract import _appearance_key, _detail
+
+    production = scene.get('production')
+    cast = production.get('cast') if type(production) is dict else None
+    required = {}
+    if type(cast) is dict:
+        for path in changes:
+            match = _SUBJECT_RE.fullmatch(path)
+            alias = _ALIAS_RE.fullmatch(path)
+            subject, axis = ('main', alias[1]) if alias else (match[1], match[2]) if match else (None, None)
+            # Broad hair already has a long-standing explicit supersession rule;
+            # its finer stable axes use the same cast ownership as lock guards.
+            if subject is None or axis == 'hair' or axis not in _CAST_AXIS:
+                continue
+            if _appearance_key(previous[path].get('value')) == _appearance_key(scene['fields'][path]['value']):
+                continue
+            record = cast.get(subject)
+            if type(record) is dict:
+                axes = set(record) & set(_CAST_AXIS[axis])
+                if axes:
+                    required.setdefault(subject, set()).update(axes)
+    choices = {} if decisions is None else decisions
+    if type(choices) is not dict or any(type(value) is not dict for value in choices.values()):
+        raise WorkflowError('round_invalid_cast_decisions', '身份决策须按主体和已有身份轴声明。', 'cast_decisions')
+    missing = sorted(f'{actor}.{axis}' for actor, axes in required.items() for axis in axes - choices.get(actor, {}).keys())
+    extra = sorted(f'{actor}.{axis}' for actor, axes in choices.items() for axis in axes.keys() - required.get(actor, set()))
+    if extra or set(choices) - required.keys():
+        raise WorkflowError('round_invalid_cast_decisions', '只能决定本轮已改写外貌涉及的已有身份轴。', 'cast_decisions', details={'extra':extra})
+    if missing:
+        raise WorkflowError('round_cast_decisions_required', '新外貌涉及既有身份档案；明确每项 keep、clear 或 {replace: 新细节}，避免同时输出新旧外貌。', 'cast_decisions', details={'missing':missing})
+    for actor, axes in choices.items():
+        for axis, decision in axes.items():
+            if decision == 'keep':
+                continue
+            if decision == 'clear':
+                cast[actor].pop(axis)
+            elif type(decision) is dict and set(decision) == {'replace'} and _detail(decision['replace']):
+                cast[actor][axis] = deepcopy(decision['replace'])
+            else:
+                raise WorkflowError('round_invalid_cast_decisions', '使用 keep、clear 或 {replace: 有效可见细节}。', f'cast_decisions.{actor}.{axis}')
+
 def start_round(
     scene: dict[str, Any], goal: str, *, changes: dict[str, Any] | None = None,
     lock: tuple[str, ...] | list[str] = (),
+    cast_decisions: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Fork a single prompt. Do not alter the original scene or global state.
 
     Visual values and current reference declarations can be reused. Field
     locks, cast policies, old series/shot directives and physiology do not propagate.
-    Physiology may be explicitly re-authored for a declared subject. An
+    Physiology may be explicitly re-authored for a declared subject. Changed
+    static identity details resolve any corresponding existing cast features
+    by explicit decisions, rather than retaining conflicting prior cues. An
     explicitly replaced broad hair field supersedes a differing cast hair cue.
     A continuing shot or series should use the original revise/series route.
     """
@@ -124,8 +174,10 @@ def start_round(
         for path in sorted(physiology_changes & allowed_physiology):
             fields[path] = {"status": "unknown", "value": None}
         result = revise_scene(result, changes)
-        _drop_superseded_cast_hair(result, original_fields, changes)
         fields = result["fields"]
+    _resolve_cast_appearance(result, original_fields, changes or {}, cast_decisions)
+    if changes is not None:
+        _drop_superseded_cast_hair(result, original_fields, changes, cast_decisions or {})
     for path in lock:
         if path not in fields:
             if path in allowed_physiology:

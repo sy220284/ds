@@ -289,8 +289,17 @@ def expected_manifest(scene: Any) -> dict[str, Any]:
     return _manifest(_checked(scene))
 
 
+
+def geometry_mismatch(spec: dict, aspect: tuple[int, int] | None, width: int, height: int) -> str | None:
+    """Shared pixel/aspect rule for supplied metadata and inspected file headers."""
+    if 'width_px' in spec:
+        return 'size' if (width, height) != (spec['width_px'], spec['height_px']) else None
+    if aspect is not None and width * aspect[1] != height * aspect[0]:
+        return 'aspect'
+    return None
+
 def _asset_issues(
-    asset: Any, path: str, spec: dict, seen: set[str]
+    asset: Any, path: str, spec: dict, seen: set[str], aspect: tuple[int, int] | None = None
 ) -> list[dict[str, str]]:
     if type(asset) is not dict:
         return [_issue("DELIVERY_INVALID_ASSET", path, "成品元数据须为对象。")]
@@ -316,9 +325,13 @@ def _asset_issues(
 
     valid_size = True
     for axis in ("width_px", "height_px"):
-        valid_size &= check(axis, _int(asset.get(axis), _MAX_DIMENSION), axis in spec)
-    if valid_size and "width_px" in spec and any(asset[axis] != spec[axis] for axis in ("width_px", "height_px")):
-        issues.append(_issue("DELIVERY_SIZE_MISMATCH", path, f"像素尺寸须为 {spec['width_px']}×{spec['height_px']}。"))
+        valid_size &= check(axis, _int(asset.get(axis), _MAX_DIMENSION), axis in spec or aspect is not None)
+    if valid_size:
+        mismatch = geometry_mismatch(spec, aspect, asset['width_px'], asset['height_px'])
+        if mismatch == 'size':
+            issues.append(_issue("DELIVERY_SIZE_MISMATCH", path, f"像素尺寸须为 {spec['width_px']}×{spec['height_px']}。"))
+        elif mismatch == 'aspect':
+            issues.append(_issue("DELIVERY_ASPECT_MISMATCH", path, f"文件画幅须为 {aspect[0]}:{aspect[1]}。"))
     format_value = asset.get("format")
     if type(format_value) is str:
         format_value = format_value.lower()
@@ -376,6 +389,6 @@ def audit_delivery(scene: Any, observed: Any) -> dict[str, Any]:
         issues.append(_issue("DELIVERY_COUNT_MISMATCH", "observed.assets", f"计划 {spec['count']} 张，提供了 {len(assets)} 条成品元数据。"))
     seen: set[str] = set()
     for index, asset in enumerate(assets):
-        issues.extend(_asset_issues(asset, f"observed.assets[{index}]", spec, seen))
+        issues.extend(_asset_issues(asset, f"observed.assets[{index}]", spec, seen, _active_aspect(scene)))
     report["ok"] = not issues
     return report

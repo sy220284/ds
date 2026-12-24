@@ -40,9 +40,13 @@ class AtlasWorkflowJourneyTests(unittest.TestCase):
         self.assertNotIn("layout.anchor:side-sign", {row["id"] for row in review["requirements"]})
         with tempfile.TemporaryDirectory() as folder:
             observed = Path(folder) / "review.json"
-            observed.write_text(json.dumps({"plan_id": review["plan_id"], "items": [
-                {"id": row["id"], "state": "pass"} for row in review["requirements"]
-            ]}), encoding="utf-8")
+            items = [{"id": row["id"], "state": "pass"} for row in review["requirements"]]
+            observed.write_text(json.dumps({"plan_id": review["plan_id"], "items": items}), encoding="utf-8")
+            self.assertEqual(self.call("frame-review", "-", "--observed", str(observed), expected=2)["status"], "incomplete")
+            for row, item in zip(review["requirements"], items, strict=True):
+                if row.get("evidence_required"):
+                    item["note"] = "合成流程测试人工观察记录"
+            observed.write_text(json.dumps({"plan_id": review["plan_id"], "items": items}), encoding="utf-8")
             self.assertEqual(self.call("frame-review", "-", "--observed", str(observed))["status"], "passed")
             next_scene = self.call("round", "-", "--goal", "新的站台瞬间，只复用画面资料")
             self.assertFalse(any(row.get("locked") for row in next_scene["fields"].values()))

@@ -61,7 +61,9 @@ class PromptRoundTests(unittest.TestCase):
             path.write_text(json.dumps({"palette":"中性灰","subjects.a.hair_style":{"length":"及腰","bangs":"薄刘海"}},ensure_ascii=False),encoding="utf-8")
             code, blocked=self.do(old,"revise","-","--changes",str(path),"--json")
             self.assertEqual(code,2,blocked)
-            code, result=self.do(old,"round","-","--goal","改做一张不同造型的提示词","--changes",str(path),"--lock","palette","--json")
+            cast_path=Path(folder)/"cast-decisions.json"
+            cast_path.write_text(json.dumps({"a":{"hair":{"replace":"及腰长发"}}},ensure_ascii=False),encoding="utf-8")
+            code, result=self.do(old,"round","-","--goal","改做一张不同造型的提示词","--changes",str(path),"--cast-decisions",str(cast_path),"--lock","palette","--json")
             self.assertEqual(code,0,result)
             self.assertEqual(result["fields"]["subjects.a.hair_style"]["value"]["length"],"及腰")
             self.assertEqual({k for k,v in result["fields"].items() if v.get("locked")},{"palette"})

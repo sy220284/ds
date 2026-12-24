@@ -746,7 +746,8 @@ def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict |
                           "missing_dimensions":[axis for axis in _AXES if axis not in present],
                           "geometry":frame["geometry"],"subjects_with_poses":sorted(frame["poses"]),
                           "lens_mm":frame["lens_mm"]})
-    result = {"ok":True,"scenes":per_scene,"pairs":pairs,"summary":summary,
+    result = {"ok":continuity["ok"], "scope":"authored_specification_comparison",
+            "scenes":per_scene,"pairs":pairs,"summary":summary,
             "continuity":continuity,"evidence_summary":{kind:assessed[kind] for kind in _ASSESSMENTS},
             "criteria":{"min_shared_axes":3,"near_center_cutoff":_MATERIAL_CENTER,
                         "material_box_size_delta":_MATERIAL_SIZE,"near_rounding_tolerance":_EXACT_DELTA,
@@ -761,4 +762,10 @@ def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict |
     from .facial_audit import audit_facial_performance
     if report := audit_facial_performance(scenes, variation):
         result["facial_performance"] = report
+    # The API and CLI share the same production/continuity success signal.
+    from .production import production_series_audit
+    production = production_series_audit(scenes, baseline)
+    if production is not None:
+        result["production"] = production
+        result["ok"] = result["ok"] and production["ok"]
     return result

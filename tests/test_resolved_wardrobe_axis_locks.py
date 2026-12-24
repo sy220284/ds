@@ -6,6 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from ds.production import apply_production_patch, production_series_audit
+from ds.series import audit_series
 from ds.workflow import WorkflowError, revise_scene
 from ds.reference_edit import validate_reference_edits
 from ds.identity_contract import audit_identity
@@ -43,6 +44,7 @@ class ResolvedNarrowWardrobeTests(unittest.TestCase):
                         apply_production_patch(base, {'look':look})
                     after=deepcopy(base); after['production']['look']=look
                     self.assertFalse(production_series_audit([after],base)['ok'])
+                    self.assertFalse(audit_series([after],base)['ok'])
                     code,result=cli_series(base,{'production':{'look':look}},
                         {'must_lock':[],'allow':['production.look.palette.shirt-blue.color']})
                     self.assertEqual(code,2,result)
@@ -54,6 +56,7 @@ class ResolvedNarrowWardrobeTests(unittest.TestCase):
         with self.assertRaises(WorkflowError):apply_production_patch(base,{'look':look})
         after=deepcopy(base);after['production']['look']=look
         self.assertFalse(production_series_audit([after],base)['ok'])
+        self.assertFalse(audit_series([after],base)['ok'])
         code,result=cli_series(base,{'production':{'look':look}})
         self.assertEqual(code,2,result)
         look=deepcopy(base['production']['look']);look['palette']['shirt-blue']['color']='鲜红色'
