@@ -48,7 +48,7 @@
       "status": "specified"
     },
     "subjects.a.appearance": {
-      "value": "虚构成年女性，眼型偏长，左脸一粒浅痣",
+      "value": "虚构成年女性，眼型偏长，肤色均匀自然",
       "status": "specified",
       "locked": true
     },
@@ -235,11 +235,9 @@
         "hair": {
           "length": "栗色长发低束"
         },
-        "marks": "左脸一颗浅痣",
         "fixed": [
           "face",
-          "hair",
-          "marks"
+          "hair"
         ]
       },
       "b": {

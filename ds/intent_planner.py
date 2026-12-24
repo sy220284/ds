@@ -823,7 +823,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         # and never creates blocking IDs or support/contact relationships.
         location = _EXACT_LOCATION.search(clause)
         if not location and len(owners) == 1:
-            location = re.search(r'(?:在|位于)(?:窗边|街角)(?=微笑|回头|回眸|$)', clause)
+            location = re.search(r'(?:在|位于)(?:(?:雨后的?|清晨的?|傍晚的?)?(?:窗边|街角))(?=微笑|浅笑|大笑|回头|回眸|$)', clause)
         if len(owners) == 1 and re.fullmatch(r'(?:雨后的?|清晨的?|傍晚的?)?(?:街角|窗边)', clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True

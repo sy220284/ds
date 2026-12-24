@@ -36,7 +36,7 @@ _CUES = {
     "gaze": r"视线|目光|眼神|看向|看着|直视|对视|注视|看镜头|看相机|闭眼|眯眼",
     "ornament": r"配饰|首饰|饰品|眼镜|墨镜|耳环|耳坠|耳钉|项链|吊坠|手表|腕表|手链|手镯|银镯|戒指|胸针|发饰|发卡|发夹|围巾|丝巾|帽子|领带|腰带|佩戴|戴着|口罩",
     "hair": r"发型|头发|刘海|短发|长发|扎发|马尾|辫子|盘发|光头|秃头|发髻|发丝",
-    "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑",
+    "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑|痣|晒斑|色斑|痘印|疤痕|旧痕",
     "text": r"文字|标题|标牌|路牌|招牌|广告|海报|书页|封面|菜单|字幕|字样|标识|印字|标注|印有|印着|写有|写着|logo|水印|书籍",
     "monochrome": r"黑白|灰阶|单色|单一色|monochrome|grayscale|black_and_white|greyscale",
     "light": r"逆光|侧光|柔光|顶光|自然光|窗光|灯光|光线|光影|夕阳|日落|黄昏|夜景|阳光|高调|低调|背光|补光|纯白背景|黑色背景|霓虹|影棚|棚拍",
@@ -59,7 +59,7 @@ _DEFAULT_VALUES = {
     "hair_style": "发尾略有动势，少量发丝贴近面颊。",
     "hand_gesture": "入画的手自然放松，不持道具。",
     "pose": "肩线放松，一侧略低，躯干微转。",
-    "skin_finish":"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。",
+    "skin_finish":"自然细腻的真实肤质，肤色均匀，细小毛孔低反差可辨，保留自然血色，不磨皮，不主动新增局部标记。",
     "texture":"保留真实材质和自然明暗过渡，避免过度锐化。",
     "style":"自然电影感写实摄影，保留生活抓拍的自然纹理，后期克制",
     "aesthetics":"真实动作与生活痕迹优先，装饰和特效不抢主体",
@@ -113,6 +113,9 @@ def owned_default_value(path,value) -> bool:
     if key == "light" and (value == _LOCAL_FACE_LIGHT or value in LIGHTS.values()):return True
     if key in _PREVIOUS and value == _PREVIOUS[key]:return True
     if key in _VARIANTS and value == _VARIANTS[key]:return True
+    if key=="skin_finish" and value=="自然真实皮肤质感，细小毛孔与真实血色，不磨皮。":return True
+    from .scene_visual_effects import effect_value
+    if effect_value(key,value):return True
     if key=="gaze":
         return value==_DEFAULT_VALUES[key] or value=={**_DEFAULT_VALUES[key],"target":"offscreen:right"}
     return key in _DEFAULT_VALUES and value==_DEFAULT_VALUES[key]
@@ -438,6 +441,13 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
     ratio=_value(fields,"aspect_ratio")
     if ratio is not None and not equivalent("aspect_ratio",ratio,"4:5"):
         result["production.delivery.size"]="author_aspect_changed"
+    # Scene-specific soft design is not portable to a different scene/crop.
+    from .scene_visual_effects import effect_value, expected_effects
+    _, expected = expected_effects(scene, _candidate_family(scene), policy)
+    for path in ("light", "depth"):
+        row = fields.get(path, {})
+        if _is_new_source(row) and effect_value(path, row.get("value")) and row.get("value") != expected.get(path):
+            result[path] = "scene_visual_effect_context_changed"
     return result
 
 
@@ -460,7 +470,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     """Pure suggestions for one selected shot, never replace input fields."""
     policy=classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
     receipt={"version":VERSION,"source":SOURCE,"role":policy["role"],"status":"skipped","applied":[],"skipped":[],"unresolved_author_text":bool(unresolved_text),"actual_image":"not_inspected"}
-    if policy["blocked"] or policy["role"]!="ordinary_portrait" or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
+    if policy["blocked"] or policy["role"] not in ("ordinary_portrait","emotion_close") or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
         receipt["skipped"].append({"path":"portrait","reason":"no_fresh_ordinary_scope_or_required_fact"})
         return {},None,receipt
     family=candidate_family or _candidate_family(scene)
@@ -475,6 +485,18 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             additions[path]={"status":"specified","value":value,"source":SOURCE};return
         receipt["skipped"].append({"path":path,"reason":reason})
     def actor(axis,value):fill(prefix+axis,value)
+    if policy["role"]=="emotion_close":
+        # Clean, neutral skin appearance is distinct from inventing facial
+        # expression or body detail. Eyes-closed close-ups may still have visible
+        # skin; author skin choices, face coverings and identity locks veto it.
+        # Unresolved text with a skin cue is conservatively excluded by
+        # _incompatible above. Do not add physical or identity details.
+        if family == "face" and not policy["facts"]["special"]:
+            actor("skin_finish", _DEFAULT_VALUES["skin_finish"])
+        receipt["applied"] = list(additions)
+        if additions:
+            receipt["status"] = "applied"
+        return additions, None, receipt
     # All face- and body-local cues need the selected crop to expose that area.
     if family in ("waist","face"):
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
@@ -508,17 +530,26 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     return additions,delivery,receipt
 
 
-def rank_candidates(pool, count, scene):
+def rank_candidates(pool, count, scene, *, contextual=False):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
-    target = gaze_column(_value(fields, prefix+"gaze"))
+    direction = _value(fields, prefix+"gaze")
+    target = gaze_column(direction)
     preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
+    if contextual:
+        from .scene_visual_effects import context_for
+        context = context_for(scene)
+        if context and not policy["blocked"]:
+            if role == "ordinary_portrait" and context["environment_preferred"] and _value(fields, "framing") is None:
+                preferred = "envfull"
+            if target == .5 and direction is None and policy["exact_scale"] is None:
+                target = context["position"]
     def features(row):
         x,_,w,h=row["box"]
         return row["id"].split("/")[-1].split("-")[0],x+w/2,h,row["camera.angle"]
     # For an open vista, reserve space for the surroundings. This preference
     # is only for our own soft plans, never for a supplied visual direction.
-    vista = (role == "ordinary_portrait" and not _value(fields, prefix+"gaze")
+    vista = (contextual and role == "ordinary_portrait" and not _value(fields, prefix+"gaze")
              and not _value(fields, "composition")
              and re.fullmatch(r"(?:在|位于)?(?:海边|海岸|山谷|山谷里)", str(_value(fields, "scene"))))
     used_lights = set()
@@ -542,15 +573,15 @@ def rank_candidates(pool, count, scene):
         geometry=position_score+scale_score
         known_light=int(_active(fields.get("light")))+int(_active(fields.get("palette")))
         lighting = (row.get("policy") or {}).get("lighting_plan")
-        # Only score a light plan actually admitted into the candidate. An
-        # author-specified or shared style is a constraint, not earned points.
+        # A scene-grounded plan takes precedence over the generic shot recipe;
+        # only actual admitted plans earn points, with a small novelty bonus.
         light = 0
-        if lighting in LIGHTS:
+        if isinstance(lighting, str) and lighting.startswith("scene:"):
+            light = 12 + 3 * (lighting not in used_lights)
+        elif lighting in LIGHTS:
             close = family in ("waist", "face")
             scale_match = (close if lighting in ("rim", "side") else
                            not close and ((lighting == "depth") == (h <= .4)))
-            # Reserve the last three points for a distinct lighting treatment
-            # in this shortlist. Reuse never changes the first recommendation.
             light = (12 if scale_match else 8) + 3 * (lighting not in used_lights)
         context=10 if policy["facts"]["action"] and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
         vista_room = bool(vista and lighting and family == "waist" and abs(x-.5) > .1)
@@ -573,7 +604,7 @@ def rank_candidates(pool, count, scene):
             # The first shot retains the original optimum. Later choices can
             # trade position score for a new column, never a worse role match.
             spread = 0
-            if chosen and target == .5:
+            if chosen and direction is None and policy["exact_scale"] is None:
                 spread = 12 / (1 + positions.count(round(x, 3)) ** 2)
             return explain(row)["score"] + novelty + spread
         best = max(fresh, key=key)

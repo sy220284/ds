@@ -522,14 +522,14 @@ def layout_for_global_prompt(scene: Any) -> dict:
     return visual
 
 
-def format_global_layout_controls(scene: Any, *, compact: bool = False) -> str:
+def format_global_layout_controls(scene: Any, *, compact: bool = False, subject_labels: dict[str, str] | None = None) -> str:
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     if "controls" not in layout:
         return ""
     bindings, clauses = _bindings(anchors, controls), []
     from .person_labels import actor_display_names
 
-    actor_names = actor_display_names(_mapping(scene))
+    actor_names = actor_display_names(_mapping(scene)) if subject_labels is None else subject_labels
     for route in _array(controls.get("gaze")):
         if type(route) is not dict or not (origin := _display_label(route.get("origin"), anchors)):
             continue

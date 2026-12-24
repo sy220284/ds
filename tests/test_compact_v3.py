@@ -39,7 +39,11 @@ class CompactV3Tests(unittest.TestCase):
                 self.assertLess(len(compact['prompt']), len(full['prompt']))
                 for path, row in scene['fields'].items():
                     if isinstance(row['value'], str):
-                        self.assertIn(row['value'], compact['prompt'], path)
+                        if path == "aesthetics" and "人物关系优先于背景装饰" in row["value"]:
+                            self.assertIn("人物与其交互物件清晰可辨", compact["prompt"])
+                            self.assertTrue(any(omission["path"] == "fields.aesthetics.value" and omission["reason"] == "visible_design_projection" for omission in compact["prompt_projection"]["omitted"]))
+                        else:
+                            self.assertIn(row['value'], compact['prompt'], path)
                 self.assertEqual(compact['scene'], full['scene'])
                 self.assertEqual(compact['sections'], full['sections'])
                 self.assertEqual(compact['prompt_blocks'], full['prompt_blocks'])
@@ -91,7 +95,8 @@ class CompactV3Tests(unittest.TestCase):
         self.assertIn('主光 左后狭缝灯', text)
         self.assertIn('主光 右前窗口', text)
         self.assertIn('较弱', text)
-        self.assertIn('25%', text)
+        self.assertNotIn('25%', text)
+        self.assertIn('光照强度比主光 左后狭缝灯明显较弱', text)
         self.assertIn('2800 K', text)
         self.assertIn('9000 K', text)
         self.assertIn('环境光参考色温 6000 K', text)

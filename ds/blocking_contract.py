@@ -364,7 +364,7 @@ def _label(token: str, objects: dict, names: dict | None = None) -> str:
     return " ".join(objects[identity]["label"].split())
 
 
-def describe_blocking(scene: Any) -> list[str]:
+def describe_blocking(scene: Any, *, names: dict[str, str] | None = None) -> list[str]:
     """Project only valid, visible statements; never infer force or render geometry."""
     present, policy = _policy(scene)
     if not present or validate_blocking(scene):
@@ -373,7 +373,8 @@ def describe_blocking(scene: Any) -> list[str]:
     descriptions = []
     from .person_labels import actor_display_names
 
-    names = actor_display_names(scene)
+    passed_names = names
+    names = actor_display_names(scene) if names is None else names
     for identity,actor in sorted(policy["actors"].items()):
         clauses = []
         phase = actor.get("phase")
@@ -401,11 +402,11 @@ def describe_blocking(scene: Any) -> list[str]:
                 clauses.append(prefix+mapping[gaze[key]])
         if clauses:
             descriptions.append(f"{names.get(identity, '主体 '+identity)}："+"；".join(clauses)+"。")
-    descriptions.extend(describe_shared_holds(scene))
+    descriptions.extend(describe_shared_holds(scene, names=passed_names))
     return descriptions
 
 
-def describe_shared_holds(scene: Any) -> list[str]:
+def describe_shared_holds(scene: Any, *, names: dict[str, str] | None = None) -> list[str]:
     """Describe only an explicit, valid shared contract once per full scene."""
     present, policy = _policy(scene)
     if not present or not isinstance(policy, dict) or not policy.get('shared_holds') or validate_blocking(scene):
@@ -413,7 +414,7 @@ def describe_shared_holds(scene: Any) -> list[str]:
     objects = policy.get('objects', {})
     from .person_labels import actor_display_names
 
-    names = actor_display_names(scene, fallback="人物")
+    names = actor_display_names(scene, fallback="人物") if names is None else names
 
     def person(identity):
         return names.get(identity, "人物 " + identity)

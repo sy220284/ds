@@ -258,7 +258,8 @@ class DeliveryRegressions(unittest.TestCase):
         self.assertNotIn("复核：",result["prompt"])
         self.assertNotIn("灯位参数：",result["prompt"])
         self.assertIn("参考色温",result["prompt"])
-        self.assertIn("相对亮度",result["prompt"])
+        self.assertIn("光照强度比",result["prompt"])
+        self.assertIn("较弱",result["prompt"])
         self.assertTrue(any(row["reason"]=="review_metadata" for row in result["prompt_projection"]["omitted"]))
 
     def test_mechanical_pass_without_visible_evidence_is_unknown(self):

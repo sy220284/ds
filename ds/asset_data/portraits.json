@@ -322,57 +322,6 @@
       }
     },
     {
-      "id": "marks-tiny-bridge-freckles",
-      "name": "明确选用：鼻梁细雀斑",
-      "target": "subjects.{subject}.skin_detail",
-      "value": "仅在鼻梁上段与两侧近颊补少量浅色细雀斑，点径不等，不扩到额头或脸颊外缘。",
-      "tags": [
-        "skin_detail",
-        "局部标记",
-        "雀斑",
-        "局部",
-        "opt-in"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "marks-actor-right-cheek-spot",
-      "name": "人物自身右颊的浅小痣",
-      "target": "subjects.{subject}.skin_detail",
-      "value": "在人物自身右边脸颊外缘留一枚浅小痣，不左右复制；若为镜像画面仍以人物解剖侧为准。",
-      "tags": [
-        "skin_detail",
-        "局部标记",
-        "小痣",
-        "人物自身右",
-        "opt-in"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "marks-actor-left-brow-trace",
-      "name": "人物自身左眉外缘浅旧痕",
-      "target": "subjects.{subject}.skin_detail",
-      "value": "人物自身左眉外三分位置留一小段很浅的旧痕，仅眉毛局部稀疏，不呈红色伤口。",
-      "tags": [
-        "skin_detail",
-        "局部标记",
-        "浅痕",
-        "人物自身左",
-        "opt-in"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
       "id": "marks-one-cheek-dimple",
       "name": "微笑时出现一侧颊窝",
       "target": "subjects.{subject}.skin_detail",

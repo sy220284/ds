@@ -76,7 +76,7 @@ class ExecutableRulesTests(unittest.TestCase):
                 with self.subTest(method=identity, parameter=key):
                     # Location/coverage/contrast only describe a mark explicitly enabled by its recipe.
                     mark_recipe = identity == "atl-24-c3831e358467"
-                    context = {"pattern": "稀疏细小雀斑"} if mark_recipe and key != "pattern" else {}
+                    context = {"pattern": "鼻翼一带的自然毛孔"} if mark_recipe and key != "pattern" else {}
                     active = render_method(identity, context)
                     for group in override_groups(identity, method, key):
                         alt = group[key]

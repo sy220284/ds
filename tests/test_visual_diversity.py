@@ -66,8 +66,10 @@ def scene():
 class VisualDiversityTests(unittest.TestCase):
     def test_original_portrait_entries_are_preserved_word_for_word(self):
         entries = json.loads((ROOT / "ds/asset_data/portraits.json").read_text())["assets"]
-        # 服装条目已按意图清理待重做；原样保留基线覆盖其余原始精编条目。
-        originals = deepcopy([e for e in entries[:114] if not e["id"].startswith("clothing-")])
+        # 服装条目已按意图清理待重做；已下架三个主动增添非必要局部标记的条目；原样保留基线覆盖其余原始精编条目。
+        retired = {"marks-tiny-bridge-freckles", "marks-actor-right-cheek-spot", "marks-actor-left-brow-trace"}
+        self.assertFalse(retired & {e["id"] for e in entries})
+        originals = deepcopy([e for e in entries[:111] if not e["id"].startswith("clothing-")])
         restored_guards = set()
         for entry in originals:
             if entry["id"] not in ORIGINAL_ACTOR_GUARDS:
@@ -82,7 +84,7 @@ class VisualDiversityTests(unittest.TestCase):
             restored_guards.add(entry["id"])
         self.assertEqual(restored_guards, set(ORIGINAL_ACTOR_GUARDS))
         digest = hashlib.sha256(json.dumps(originals, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        self.assertEqual(digest, "831dd0ae672d405e872c5a1473e7076724db37a7536fe5b4a9b93e8ce8adaf15")
+        self.assertEqual(digest, "c33e816c4a5ef3258c1486ded935ee037d57da1fdfca66791e400f202568f150")
         self.assertGreater(len(entries), 114)
 
     def test_original_photo_directions_remain_exactly_compatible(self):

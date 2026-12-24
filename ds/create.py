@@ -65,7 +65,7 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,atlas_unresolved_text=bool(plan["questions"]))
     preview = shot_options(scene, avoid=avoid, **args)
     options = []
-    for row, explanation in rank_candidates(preview["options"],count,scene):
+    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=implicit):
         selected = shot_options(scene, select=row["id"], **args)
         compiled = require_coordination(compile_scene(selected, delivery=True))
         if not compiled["ok"]:
