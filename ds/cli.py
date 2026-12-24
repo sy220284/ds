@@ -208,6 +208,7 @@ def _make_parser() -> argparse.ArgumentParser:
     validate = sub("validate", "Validate scene syntax and coverage.")
     scene_input(validate)
     validate.add_argument("--strict", action="store_true", help="require complete applicable scene fields")
+    validate.add_argument("--summary", action="store_true", help="opt-in diagnostic summary with shared issue references")
     validate.add_argument("--delivery", action="store_true", help="require delivery-ready content and coherent declared references")
     validate.add_argument("--require-coordination", action="store_true", help="fail if authored frame coordination needs review")
 
@@ -229,6 +230,8 @@ def _make_parser() -> argparse.ArgumentParser:
                           help="reject a prompt over N Unicode characters; never truncate it")
     compile_.add_argument("--handoff", action="store_true",
                           help="opt-in compact JSON receipt; retains delivery checks, refs and conditioning (requires --json)")
+
+    compile_.add_argument("--include-source", action="store_true", help="explicitly return the full normalized source on compilation failure; may be large")
 
     variants = sub("variants", "Generate deterministic alternatives for unlocked variable fields.")
     scene_input(variants)
@@ -1327,6 +1330,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command in {"validate", "compile"}:
         policy = None
         if command == "compile":
+            if ns.handoff and ns.include_source:
+                raise _CommandError("incompatible_output_options", "--handoff 与 --include-source 不能同时使用。")
             if ns.handoff and not getattr(ns, "json", False):
                 raise _CommandError("handoff_json_required", "使用 --handoff 时须加 --json，避免丢失引用与投送诊断。")
             if ns.scene == ns.backend == "-":
@@ -1346,6 +1351,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.require_coordination:
                 from .frame_coordination import require_coordination
                 result = require_coordination(result)
+            if ns.summary:
+                from .diagnostic_output import validation_summary
+                result = validation_summary(result, flags=tuple(flag for flag, active in (
+                    ("--strict", ns.strict), ("--delivery", ns.delivery),
+                    ("--require-coordination", ns.require_coordination)) if active))
             return result
         from .compiler import compile_scene
 
@@ -1371,6 +1381,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             from .handoff_receipt import handoff_receipt
             return handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
                                    require_coordination=ns.require_coordination, layout_policy=policy, error=error)
+        if not result.get("ok") and not ns.include_source:
+            from .diagnostic_output import omit_compile_source
+            result = omit_compile_source(result, scene)
         return result
 
     if command == "variants":
@@ -1481,6 +1494,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                     if related:
                         print("相关手法实际写入维度：" + "、".join(r["dimension"] for r in related)
                               + "；请明确切换筛选后查看。", file=sys.stderr)
+        if failure and not (ns.command == "compile" and ns.include_source):
+            from .diagnostic_output import bound_failure
+            result = bound_failure(result)
         _emit_json(result, sys.stderr if plain_compile else sys.stdout)
         return 2 if failure else 0
     except _CommandError as exc:
@@ -1495,5 +1511,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             if getattr(exc, attribute, None) is not None:
                 detail[attribute] = getattr(exc, attribute)
         error = {"ok": False, "error": detail}
-    _emit_json(error, sys.stderr if plain_compile else sys.stdout)
+    from .diagnostic_output import bound_failure
+    _emit_json(bound_failure(error), sys.stderr if plain_compile else sys.stdout)
     return status

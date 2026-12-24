@@ -281,6 +281,10 @@ def _manifest(spec: dict | None) -> dict[str, Any]:
         "manifest_version": 1, "status": "planned" if spec is not None else "unspecified",
         "scope": "plan_only", "delivery": deepcopy(spec),
         "slots": [f"image-{index:02d}" for index in range(1, spec["count"] + 1)] if spec else [],
+        **({"reason": {"code": "delivery_unspecified", "path": "production.delivery",
+                       "message": "未设置交付规格，无法列出成品槽位；不表示场景校验失败。",
+                       "next_commands": ["ds schema --json", "ds draft --help"]}}
+           if spec is None else {}),
     }
 
 

@@ -58,3 +58,10 @@ SceneSpec 可选 `detail_level`：
 `revise`、`merge`、`variants` 共用目标同步逻辑。批量修改先在原目标中定位全部旧值，再一起替换。新写入的词不会被下一项修改再次替换。多个字段命中重叠片段且无法合并时，保留原文并报告 `GOAL_STALE_VALUE`。可以在修订或合并时显式提供最终 `goal`。变体在校验前同步目标，若目标与候选不兼容，命令会跳过该候选并尝试补抽。
 
 这是有边界的文字同步，不是任意自然语言矛盾识别。直接编辑 JSON、由其他工具变更内容或同义改写仍需审阅。新一轮 `round` 会清除旧目标的 provenance，防止跨任务传递旧判断。
+
+### 失败回执和紧凑校验
+
+- compile 的 CLI 在失败时默认保留退出码 2、ok=false、问题、覆盖与协调状态，scene=null，并给出原始输入规范 JSON 的 SHA-256（source_trace）。失败时不回显整份 SceneSpec，也不会提供可提交给生成端的提示词。若需以旧格式检查完整归一化源，明确使用 compile --json --include-source；它不能与 --handoff 同时使用，且输出可能很大。Python compile_scene API 不变。
+- CLI 失败响应超过 64 KiB 时，超长回显与列表被压缩，diagnostic_projection 标注原始字节数、哈希及截断；没有截断成功编译出的 prompt，也不会把失败变成成功。
+- validate SCENE --summary --json 将共享诊断合并为稳定本次调用的 issue ID，capabilities 使用 issue_refs；validation_issue_refs 区分根校验问题。需要完整旧格式去掉 --summary，保留同一校验门禁参数。
+- manifest 在尚未设置 production.delivery 时返回 unspecified 和空 slots，同时提供 reason 与查看规格的命令。不会把没有交付要求误判为失败，也不会推测输出数量。

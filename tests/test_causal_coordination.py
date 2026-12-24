@@ -10,10 +10,12 @@ from ds.compiler import validate_scene, compile_scene
 from ds.frame_review import frame_review_plan
 
 
-def cli(scene, gate=True, style="compact"):
+def cli(scene, gate=True, style="compact", include_source=False):
     args = ["compile", "-", "--delivery", "--prompt-style", style, "--json"]
     if gate:
         args.append("--require-coordination")
+    if include_source:
+        args.append("--include-source")
     proc = run_cli(*args, data=json.dumps(scene, ensure_ascii=False))
     return proc.returncode, json.loads(proc.stdout)
 
@@ -73,8 +75,13 @@ class CausalCoordinationTest(unittest.TestCase):
         rc, gated = cli(original)
         self.assertEqual(rc,2,gated)
         self.assertFalse(gated["prompt"])
-        self.assertEqual(gated["scene"],permissive["scene"])
-        self.assertEqual(gated["scene"]["production"],original["production"])
+        self.assertIsNone(gated["scene"])
+        self.assertEqual(gated["source_trace"]["status"], "omitted")
+        code, explicit = cli(original, include_source=True)
+        self.assertEqual(code, 2, explicit)
+        self.assertFalse(explicit["prompt"])
+        self.assertEqual(explicit["scene"],permissive["scene"])
+        self.assertEqual(explicit["scene"]["production"],original["production"])
 
     def test_declared_single_event_and_reactions_pass_all_prompt_routes(self):
         s = wind_scene()
