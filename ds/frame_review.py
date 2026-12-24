@@ -444,7 +444,9 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
-    return {**plan, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
+    from .frame_measurements import figure_correction
+    feedback = figure_correction(results) if measurements == "figures" else {}
+    return {**plan, **feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}

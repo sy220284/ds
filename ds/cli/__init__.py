@@ -199,10 +199,19 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
 
+    shots = sub("shot-options", "为未指定构图的单人简报预览不同机位、人物占比与位置。")
+    scene_input(shots, "brief")
+    shots.add_argument("--explore", action="append", default=[], metavar="DIRECTION", help="从 directions 指定候选风格，可重复")
+    shots.add_argument("--select", metavar="ID", help="按候选 ID 输出独立 SceneSpec")
+    shots.add_argument("--avoid", action="append", default=[], metavar="SCENE", help="排除与历史场景相同或相近的候选，可重复")
+    shots.add_argument("--closed-set", action="store_true", help="限制生成时额外添加未声明物件")
+
     frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
-    frame_review.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
+    measurement = frame_review.add_mutually_exclusive_group()
+    measurement.add_argument("--measure-figures", action="store_true", help="按全身锚点检查人物高度与中心位置，使用人工观测")
+    measurement.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
 
 
     validate = sub("validate", "Validate scene syntax and coverage.")
@@ -825,12 +834,18 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return resolution_presets(ns.ratio)
 
+    if command == "shot-options":
+        from ..shot_options import shot_options
+        if len(ns.avoid) > 32 or [ns.brief, *ns.avoid].count("-") > 1:
+            raise _CommandError("shot_inputs", "最多比较 32 份历史场景，标准输入只能使用一次。")
+        return shot_options(_read_object(ns.brief), avoid=[_read_object(path) for path in ns.avoid],
+                            select=ns.select, closed=ns.closed_set, explore=ns.explore)
     if command == "frame-review":
         from ..frame_review import frame_review_plan, review_frame
 
         if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure)) > 1:
             raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
-        measurements = _read_object(ns.measure) if ns.measure else None
+        measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
         if ns.observed is None:
             return frame_review_plan(_read_object(ns.scene), measurements=measurements)
         scene, observations = _read_pair(ns.scene, ns.observed)
