@@ -283,8 +283,12 @@ def subject_part_visible(scene, actor, part):
     return spec.get('mode') != 'partial' or _covers(spec.get('parts', []), part)
 
 
-def project_frame(scene):
-    """Return a model-facing copy plus an explicit omission trace; never mutate input."""
+def project_frame(scene, *, compact_single_subject=False):
+    """Return a model-facing copy plus an explicit omission trace; never mutate input.
+
+    A compact-only display option elides an unambiguous single subject ID in
+    generated visibility labels. It never changes scope, authored prose or trace.
+    """
     scopes=_scopes(scene)
     raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
@@ -350,10 +354,18 @@ def project_frame(scene):
             framing[key]=list(dict.fromkeys([*framing.get(key,[]),*nested.pop(key)]))
     if 'controls' in framing and not nested:framing.pop('controls')
     labels=[]
+    owners = {owner[0] for path in scene['fields'] if (owner := _subject(path))}
+    single = next(iter(owners)) if compact_single_subject and len(owners) == 1 else None
+    cast_labels = _obj(_obj(scene.get('production')).get('cast'))
     for actor,spec in scopes.items():
-        if spec['mode']=='partial':labels.append(f"人物 {actor} 本镜仅显示{'、'.join(_PARTS[p] for p in spec['parts'])}，其余部位在画外")
-        elif spec['mode']=='offscreen':labels.append(f'人物 {actor} 本镜在画外，不入画')
-        else:labels.append(f'人物 {actor} 本镜入画')
+        if actor == single:
+            label = _obj(cast_labels.get(actor)).get('label')
+            name = ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物'
+        else:
+            name = f'人物 {actor} '
+        if spec['mode']=='partial':labels.append(f"{name}本镜仅显示{'、'.join(_PARTS[p] for p in spec['parts'])}，其余部位在画外")
+        elif spec['mode']=='offscreen':labels.append(f'{name}本镜在画外，不入画')
+        else:labels.append(f'{name}本镜入画')
     if labels:
         # Keep original descriptive text exactly, with a separate explicit scope clause.
         original_description = framing.get('description')

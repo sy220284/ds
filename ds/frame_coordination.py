@@ -6,6 +6,8 @@ from .body_contacts import contact_hand_targets
 from .frame_visibility import excluded_anchor_ids, subject_part_visible, _lists, _scopes
 from .global_layout_controls import _bindings, _structure, _existing_gaze, _known_target, _OFFSCREEN, _CAMERA
 from .global_scene_controls import _field_value
+from .causal_coordination import validate_causal_actions, prop_anchors as _prop_anchors, independent_prop_targets
+from .action_stages import detached_stage_parts
 
 _ROOT = "fields.scene.value.controls"
 _LEAD = re.compile(r"^(?:先看|第一眼(?:看|看到|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
@@ -59,19 +61,6 @@ def priority_anchor(value, anchors):
 
 def controls_for(scene):
     return _obj(_obj(_value(scene["fields"], "scene")).get("controls"))
-
-
-def _prop_anchors(target, anchors, bindings, objects):
-    """Prefer explicit entity binding; exact ID/label only if unambiguous."""
-    matched = {key for key, ref in bindings.items() if ref == target}
-    if matched:
-        return matched
-    identity = target.removeprefix("object:")
-    if identity in anchors and identity not in bindings:
-        return {identity}
-    label = objects[identity]["label"]
-    matches = {key for key, row in anchors.items() if key not in bindings and row["label"] == label}
-    return matches if len(matches) == 1 else set()
 
 
 def validate_frame_coordination(scene):
@@ -185,6 +174,10 @@ def validate_frame_coordination(scene):
         if unresolved:
             issue("REACTION_REVIEW",path,"反应文字与已占用手部未建立明确对应；核对动作、接触、视线是否由同一事件解释。",actor=actor,hands=unresolved)
 
+    causal_issues, covered_contacts = validate_causal_actions(scene, controls)
+    issues.extend(causal_issues)
+    detached = detached_stage_parts(scene)
+
     # Two different held props can be perfectly reasonable. Do not remove or
     # reject them; request an authored relationship for visible multiple props,
     # even without a layout or attention list. Object duties avoid extra anchors.
@@ -200,13 +193,32 @@ def validate_frame_coordination(scene):
             if target in framing_excluded or (ids and ids <= excluded):
                 continue
             visible[target] = ids - excluded
-        if len(visible) < 2:
+        if len(independent_prop_targets(visible,objects,detached)) < 2:
             continue
         missing = [objects[target[7:]]["label"] for target, ids in sorted(visible.items())
-                   if target[7:] not in object_duties and not (ids and ids <= duties.keys())]
+                   if target not in covered_contacts.get(actor,set()) and target[7:] not in object_duties and not (ids and ids <= duties.keys())]
         if missing:
             issue("PROP_DUTY_REVIEW", _ROOT+".element_duties",
                   "同一人物同时持有多个可见物件，请交代它们与画面目标的关系；可直接绑定物件职责，无需新增布局或道具。", actor=actor, props=missing)
+            continue
+        unexplained = [objects[target[7:]]["label"] for target in sorted(visible)
+                       if target not in covered_contacts.get(actor,set())]
+        if not unexplained:
+            continue
+        # Separate visual weighting from action causality. Gate only when
+        # explicit simultaneous action evidence or competing reading targets
+        # warrant resolving the unexplained held props.
+        competing = sum(bool(ids & set(attention)) for ids in visible.values()) >= 2
+        explicit_action = bool(record.get("phase") not in (None,"rest") or record.get("action_stage")
+                               or any(r["subject"] == actor for r in relations)
+                               or any(r["subject"] == actor for r in controls.get("causal_actions",[])))
+        if competing or explicit_action:
+            issue("PROP_CAUSAL_REVIEW", _ROOT+".causal_actions",
+                  "已明确多个同时持物动作/阅读点；只有视觉职责并不解释为什么此人同时操作这些物件。请为未关联持物声明当前事件反应或独立任务，核对实际手部接触；也可由作者删去无关物件。",
+                  actor=actor,props=unexplained)
+        else:
+            issue("CAUSAL_UNASSESSED",_ROOT+".element_duties",
+                  "已提供旧式职责理由，但不足以核验实际动作因果；保留作者意图，未推断其不合理。",actor=actor,props=unexplained)
     return issues
 
 
@@ -236,6 +248,6 @@ def coordination_status(issues):
     # Missing a named method category is useful advice, never a requirement to
     # add another method. The gate targets unresolved competing facts/roles.
     advisory = {"HARMONY_PATH_REVIEW","HARMONY_SPACE_REVIEW","HARMONY_WEIGHT_REVIEW","HARMONY_LOOK_REVIEW",
-                "HARMONY_OVER_ORCHESTRATION","HARMONY_ROLE_DENSITY"}
+                "HARMONY_OVER_ORCHESTRATION","HARMONY_ROLE_DENSITY","HARMONY_CAUSAL_UNASSESSED"}
     return "needs_review" if any(row["code"].startswith("HARMONY_") and row["code"] not in advisory
                                  for row in issues) else "ready"

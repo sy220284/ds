@@ -53,9 +53,14 @@ class LightPromptOwnership(unittest.TestCase):
         rc, result = compile_cli(scene(), "compact")
         self.assertEqual(rc, 0, result)
         prompt = result["prompt"]
-        self.assertIn("档位参照：主光 左后狭缝灯", prompt)
-        self.assertIn("主光 左后狭缝灯：参考色温 2800 K，相对亮度 0 EV", prompt)
-        self.assertIn("主光 右前窗口：参考色温 9000 K，相对亮度 -2 EV", prompt)
+        self.assertIn("主光 左后狭缝灯", prompt)
+        self.assertIn("参考色温 2800 K，作为相对亮度基准", prompt)
+        self.assertIn("参考色温 9000 K，比主光 左后狭缝灯较弱，相对亮度意图约为其 25%", prompt)
+        self.assertNotIn(" EV", prompt)
+        full_code, full = compile_cli(scene(), "full")
+        self.assertEqual(full_code, 0, full)
+        self.assertIn("档位参照：主光 左后狭缝灯", full["prompt"])
+        self.assertIn("相对档位 -2 EV", full["prompt"])
         omitted = {row["path"] for row in result["prompt_projection"]["omitted"]}
         self.assertNotIn("fields.light.value.lights", omitted)
         self.assertIn("fields.light.value.lights.0.size_m", omitted)
@@ -86,22 +91,32 @@ class LightPromptOwnership(unittest.TestCase):
             self.assertIn(names["l07"] + "：", result["prompt"])
             self.assertIn(names["l09"] + "：", result["prompt"])
 
-    def test_unlabeled_light_coordinates_used_in_name_are_not_reported_omitted(self):
+    def test_unlabeled_light_has_visual_compact_name_and_numeric_full_name(self):
         s = scene()
         del s["fields"]["light"]["value"]["lights"][0]["label"]
         rc, result = compile_cli(s, "compact")
         self.assertEqual(rc, 0, result)
-        self.assertIn("主光（方位 -135°，仰角 25°）", result["prompt"])
+        self.assertIn("主光 左后方高位", result["prompt"])
+        self.assertNotIn("方位 -135°", result["prompt"])
+        _, full = compile_cli(s, "full")
+        self.assertIn("主光（方位 -135°，仰角 25°）", full["prompt"])
         omitted = {row["path"] for row in result["prompt_projection"]["omitted"]}
-        self.assertNotIn("fields.light.value.lights.0.azimuth_deg", omitted)
-        self.assertNotIn("fields.light.value.lights.0.elevation_deg", omitted)
+        self.assertIn("fields.light.value.lights.0.azimuth_deg", omitted)
+        self.assertIn("fields.light.value.lights.0.elevation_deg", omitted)
         self.assertIn("fields.light.value.lights.1.azimuth_deg", omitted)
 
-    def test_locked_rig_keeps_numeric_setup_and_ambient_once(self):
+    def test_locked_rig_keeps_visible_lock_and_retains_numeric_setup_in_trace(self):
         s = scene()
         s["fields"]["light"]["locked"] = True
         rc, result = compile_cli(s, "compact")
         self.assertEqual(rc, 0, result)
-        self.assertIn("有效发光宽 1.2 m", result["prompt"])
-        self.assertIn("距受照目标 2.8 m", result["prompt"])
+        self.assertIn("保持光线：", result["prompt"])
+        self.assertNotIn("有效发光宽 1.2 m", result["prompt"])
+        self.assertNotIn("距受照目标 2.8 m", result["prompt"])
+        omitted = {row["path"]: row["value"] for row in result["prompt_projection"]["omitted"]}
+        self.assertEqual(omitted["fields.light.value.lights.0.size_m"], 1.2)
+        self.assertEqual(omitted["fields.light.value.lights.1.distance_m"], 2.8)
+        _, full = compile_cli(s, "full")
+        self.assertIn("有效发光宽 1.2 m", full["prompt"])
+        self.assertIn("距受照目标 2.8 m", full["prompt"])
         self.assertEqual(result["prompt"].count("环境光参考色温 6000 K"), 1)

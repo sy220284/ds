@@ -218,8 +218,8 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
         # the source. A frame-local subject_visibility scope may project an
         # otherwise retained reference anchor, but explicit legacy excluded
         # lists must not bypass the established handoff conflict check.
-        fields, base, by_id, _, _, controls = _structure(scene)
-        protected, excluded = _protected(fields, base, by_id, controls)
+        fields, base, by_id, blocking, _, controls = _structure(scene)
+        protected, excluded = _protected(fields, base, by_id, controls, objects=blocking.get("objects"))
         fixed = spatial_anchor_ids(base) | protected | {
             name for name, anchor in by_id.items() if anchor.get("keep", True) is True}
         if conflicts := sorted(fixed & excluded):
@@ -234,9 +234,9 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     if "geometry" in policy:
         authored["geometry"] = global_layout_report(scene).get("geometry_guides", [])
     if "regions" in policy:
-        fields, base, by_id, _, _, controls = _structure(scene)
+        fields, base, by_id, blocking, _, controls = _structure(scene)
         bindings = _bindings(by_id, controls)
-        protected, excluded = _protected(fields, base, by_id, controls)
+        protected, excluded = _protected(fields, base, by_id, controls, objects=blocking.get("objects"))
         linked = spatial_anchor_ids(base) | protected
         authored["regions"] = [
             {**deepcopy(row), "keep": row.get("keep", True) or row["id"] in linked,

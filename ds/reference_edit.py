@@ -71,8 +71,8 @@ def _required_stage_objects(value: Any) -> set[str]:
 def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple[dict, set, set, set]:
     """Use the same explicit anchor retention as cropping and prompt layout.
 
-    Only exact typed bindings are joined; labels, prose and reflected entities
-    never stand in for the physical object. Invalid shapes belong to their
+    Physical edit identities still use exact typed bindings, never prose or
+    reflected entities. The shared causal anchor-retention resolver is also used. Invalid shapes belong to their
     source validators and must not make policy validation crash.
     """
     from .action_stages import has_field_stage
@@ -82,7 +82,8 @@ def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple
     layout = _value(fields, "layout")
     controls = _map(layout.get("controls"))
     bindings = _bindings(anchors, controls)
-    protected, excluded = _protected(fields, layout, anchors, controls)
+    blocking = _map(production.get("blocking"))
+    protected, excluded = _protected(fields, layout, anchors, controls, objects=_map(blocking.get("objects")))
     protected |= {name for name, row in anchors.items() if row.get("keep", True) is True}
     protected |= spatial_anchor_ids(layout)
     necessary = set()
@@ -98,7 +99,6 @@ def _visibility_contract(fields: dict, production: dict, anchors: dict) -> tuple
             if _text(target):
                 necessary.add(target)
                 protected |= _token_anchors(target, anchors, bindings)
-    blocking = _map(production.get("blocking"))
     for actor in _map(blocking.get("actors")).values():
         actor = _map(actor)
         necessary.update(value for key, value in _map(actor.get("hands")).items()
