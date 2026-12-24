@@ -733,7 +733,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             'next_commands':['ds apply-plan PLAN --candidate ' + ('selected' if any(c['id']=='selected' for c in candidates) else 'literal') + (' --scene SOURCE.json' if base is not None else '') + ' --out scene.json',
-                             'ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact']}
+                             'ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact',
+                             'ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json']}
 
 
 def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = None) -> dict:
@@ -759,7 +760,8 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
             'details':'完整来源、差异及候选保存在 saved_plan；--verbose 输出完整计划。',
             'next_commands':[
                 f'ds apply-plan {shlex.quote(saved_path)} --candidate {selection}{source_arg} --out scene.json',
-                'ds compile scene.json --prompt-style compact'],
+                'ds compile scene.json --prompt-style compact',
+                'ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json'],
             'note':'ready 只表示提示词规则通过，不是成图验收；专业细节按需补充。'}
 
 

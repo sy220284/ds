@@ -59,7 +59,10 @@ class DiscoveryUsabilityTests(unittest.TestCase):
     def test_generic_close_shot_does_not_add_a_collar_to_product(self):
         data = discover_choices('近景', profile='product')
         self.assertNotIn('precision-frame-collar-construction', [r['id'] for r in data['results']])
-        self.assertIn('atl-02-d75a4d2a92ee', [r['id'] for r in data['results']])
+        # This recipe only describes head/face/eye crops; it does not fit an actorless product.
+        self.assertNotIn('atl-02-d75a4d2a92ee', [r['id'] for r in data['results']])
+        detail = discover_choices('微距', profile='product')
+        self.assertIn('atl-01-39129af7e1ef', [r['id'] for r in detail['results']])
         exact = discover_choices('precision-frame-collar-construction', profile='product')
         self.assertEqual(exact['results'][0]['id'], 'precision-frame-collar-construction')
 

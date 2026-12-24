@@ -146,6 +146,9 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
         linked_methods.update({_axis(path) for path in method.get('writes', {})}
                               - {_axis(method['target'])})
 
+    from .compiler import scene_schema
+    controls = scene_schema()['global_controls']
+    controlled = set(controls['look']['fields']) | set(controls['scene']['paths']) | {'layout'}
     for row in result['dimensions']:
         axis = row['dimension']
         primary = [m for m in methods.values() if _axis(m['target']) == axis]
@@ -163,6 +166,14 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
             capability_routes=[route] if route else [],
             image_verification='not_performed',
         )
+        if axis in controlled:
+            path = f'fields.{axis}.value.controls'
+            row['structured'] = True
+            if path not in row['structured_paths']:
+                row['structured_paths'].append(path)
+            if not route:
+                row['capability_routes'].append({'structured_paths':[path], 'commands':['ds schema --json'],
+                                                'contract':'在 schema.global_controls 查阅结构化字段契约；只校验已声明控制。'})
         row['structured_capability'] = row['structured'] or bool(row['structured_paths'])
         # A supplied value may still be manual even when an existing structural route exists.
         if row.get('manual_specification'):

@@ -75,9 +75,10 @@ def guide() -> dict:
             {"title": "2 明确采用", "commands": [
                 "ds apply-plan plan.json --candidate literal --out scene.json"],
              "next": "有冲突先改请求再预览。apply 不补写缺少的衣服、神态或光线，也不默认套模板。"},
-            {"title": "3 导出当前画面", "commands": [
-                "ds compile scene.json --prompt-style compact > prompt.txt"],
-             "next": "只组织已声明的视觉信息。规则通过不代表画面已经生成；成图仍需另验。需要细节时再添加。"},
+            {"title": "3 导出草稿或最终投送凭据", "commands": [
+                "ds compile scene.json --prompt-style compact > prompt.txt",
+                "ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json"],
+             "next": "先读计划中的待答项，再用最终投送命令核对交付和协调；保留源 scene.json。规则通过不代表画面已经生成；成图仍需另验。"},
         ],
         "detail_levels": {
             "core": "单幅基本信息：主体/场景、构图、景别、比例、媒介。动作神态、光色等按需求填写，不虚构默认值。",
@@ -93,7 +94,7 @@ def guide() -> dict:
         },
         "blocking_example": example("blocking"),
         "scale_note": "专业旋梯样例 actor_height=0.12 指人物全身约占画高12%；远景不宜要求眼睑等微细节同时清楚。",
-        "handoff": "此 CLI 不处理外部工具登录、凭证或请求注入；prompt.txt 可直接交给你选择的生成工具。",
+        "handoff": "此 CLI 不处理外部工具登录或凭证，也不调用生成端。最终 handoff.json 的 prompt 与明确绑定的参考图分别投送；有必需结构化布局时还须投送预检 handoff，不把审计字段当作提示词。",
     }
 
 
