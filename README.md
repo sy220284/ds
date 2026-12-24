@@ -24,6 +24,8 @@ python -m ds compile examples/00-portrait-single.json
 无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。
 整句找候选与状态精确匹配见 [用日常短语找选项](docs/search-retrieval.md)。
 在已选手法/场景和参数基础上，可使用只读 [自适应选值与组合推荐](docs/adaptive-recommendations.md) 检查可用候选、禁用理由与共同见证。
+新单人创作按镜头职责应用可撤销的低风险默认；已有场景可以用 [`ds recommend SCENE --atlas --json`](docs/atlas-recommendation.md) 检查真实严格交付共同见证、条件与禁用原因。
+服装留空时可用 [`ds wardrobe recommend SCENE --subject a --json`](docs/wardrobe-recommendations.md) 查看上下文相容的可选组合，不会自动填衣服。
 这些是主动选取的教学设定，不会成为其他任务的默认人物、风格或生理状态。
 
 ## 智能体用法

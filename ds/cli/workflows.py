@@ -28,12 +28,16 @@ def register_plan_parsers(sub, scene_input, json_flag) -> None:
 def register_wardrobe_parser(sub, scene_input, json_flag) -> None:
     wardrobe = sub("wardrobe", "逐件选择服装、鞋袜和配饰；复用色板，原子预览与应用。")
     wardrobe_actions = wardrobe.add_subparsers(dest="wardrobe_action", required=True)
-    for name in ("list", "schema", "preview", "apply"):
+    for name in ("list", "schema", "preview", "apply", "recommend"):
         action = wardrobe_actions.add_parser(name)
         json_flag(action)
         if name == "list":
             action.add_argument("--query", default="", help="例如 灯芯绒、耳夹、鞋型")
             action.add_argument("--kind", choices=("garment", "footwear", "hosiery", "accessory"))
+        if name == "recommend":
+            scene_input(action)
+            action.add_argument("--subject", metavar="ID", help="多人须明确已声明主体，单人可省略")
+            action.add_argument("--context", metavar="JSON", help="可选明确季节、场合、天气等离散上下文")
         if name in {"preview", "apply"}:
             scene_input(action)
             action.add_argument("--plan", required=True, metavar="JSON")
@@ -122,6 +126,10 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
             return wardrobe_options(ns.query, ns.kind)
         if ns.wardrobe_action == "schema":
             return wardrobe_schema()
+        if ns.wardrobe_action == "recommend":
+            from ..wardrobe_recommendations import recommend_wardrobe
+            scene, context = read_pair(ns.scene,ns.context) if ns.context else (read_object(ns.scene),None)
+            return recommend_wardrobe(scene,subject=ns.subject,context=context)
         scene, request = read_pair(ns.scene, ns.plan)
         if ns.wardrobe_action == "preview":
             return preview_wardrobe(scene, request, ns.replace)

@@ -244,15 +244,19 @@ def revise_with_production(scene: dict, changes: dict, patch: Any, *, unlock: li
     """
     from .workflow import revise_scene
 
-    result = revise_scene(scene, changes, unlock=unlock)
+    result = revise_scene(scene, changes, unlock=unlock, _defer_default_lifecycle=True)
     policy = deepcopy(result)
     for path in unlock:
         policy['fields'][path].pop('locked', None)
-    return apply_production_patch(result, patch, _lock_policy=policy)
+    final = apply_production_patch(result, patch, _lock_policy=policy, _defer_default_lifecycle=True)
+    from .default_lifecycle import reconcile_default_lifecycle
+    reconcile_default_lifecycle(scene, final, explicit_paths=changes, explicit_delivery="delivery" in patch)
+    return final
 
 
 def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False,
-                           _lock_policy: dict | None = None) -> dict:
+                           _lock_policy: dict | None = None,
+                           _defer_default_lifecycle: bool = False) -> dict:
     allowed = _BEAT_SECTIONS if beat else _REVISION_SECTIONS
     if type(patch) is not dict or not patch:
         raise WorkflowError("invalid_production_patch", "请提供非空制作模块映射。", "production")
@@ -263,6 +267,12 @@ def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False,
         raise WorkflowError("invalid_production_patch", "请先修正底稿的制作规格。", "production")
     result = deepcopy(scene)
     result["production"] = {**_production(result), **deepcopy(patch)}
+    from .default_lifecycle import SOURCE, reconcile_default_lifecycle
+    # A whole delivery replacement belongs to the caller, even if copied
+    # verbatim from the previous default delivery record.
+    if "delivery" in patch and isinstance(result["production"]["delivery"], dict):
+        if result["production"]["delivery"].get("source") == SOURCE:
+            result["production"]["delivery"].pop("source")
     if not beat:
         from .identity_contract import audit_identity
         policy = scene if _lock_policy is None else _lock_policy
@@ -276,6 +286,8 @@ def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False,
             issue = errors[0]
             raise WorkflowError("locked_production_identity", issue["message"], issue["path"],
                                 details={"issues": errors})
+    if not _defer_default_lifecycle:
+        reconcile_default_lifecycle(scene, result, explicit_delivery="delivery" in patch)
     return result
 
 

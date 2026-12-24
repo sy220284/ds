@@ -231,7 +231,8 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
         if code=='invalid_scene_output' and exc.data.get('issues'):
             return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene', **({'related_path':i['related_path']} if i['code'].startswith('METHOD_LINKED_') and 'related_path' in i else {})} for i in exc.data['issues'] if i['severity']=='error'],None
         conditional=code in {'method_subject_required','method_gaze_target_unresolved',
-                             'camera_look_grading_review_required','camera_look_binding_required'}
+                             'camera_look_grading_review_required','camera_look_binding_required',
+                             'atlas_reframe_required'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)

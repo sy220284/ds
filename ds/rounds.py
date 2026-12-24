@@ -121,6 +121,7 @@ def start_round(
     result["goal"] = goal
     result.pop("provenance", None)
     fields = result["fields"]
+    from .default_lifecycle import reconcile_default_lifecycle
     for path, record in list(fields.items()):
         if _PHYSIOLOGY.fullmatch(path):
             # A physical cue belongs to that past instant, including its prior
@@ -174,7 +175,7 @@ def start_round(
         for path in sorted(physiology_changes & allowed_physiology):
             fields[path] = {"status": "unknown", "value": None}
         # The independent-round --goal already explicitly confirms the new context.
-        result = revise_scene(result, {"goal":goal, **changes})
+        result = revise_scene(result, {"goal":goal, **changes}, _defer_default_lifecycle=True)
         fields = result["fields"]
     _resolve_cast_appearance(result, original_fields, changes or {}, cast_decisions)
     if changes is not None:
@@ -190,4 +191,5 @@ def start_round(
         if record["status"] == "variable":
             record["status"] = "specified"
         record["locked"] = True
+    reconcile_default_lifecycle(scene, result, explicit_paths=(*lock, *(changes or {})))
     return result

@@ -15,7 +15,7 @@ __all__ = [
 _PATH = "production.delivery"
 _KEYS = {
     "count", "independent", "width_px", "height_px", "format", "alpha", "text",
-    "quality", "resolution_preset",
+    "quality", "resolution_preset", "source",
 }
 _PRESETS = {"2k": 2048, "4k": 3840, "8k": 7680}
 _PRESET_PATH = f"{_PATH}.resolution_preset"
@@ -91,6 +91,7 @@ def delivery_schema() -> dict[str, Any]:
             "maximum_overshoot_percent": _MAX_PRESET_OVERSHOOT_PERCENT,
             "explicit_dimensions": "optional pair must match the calculated dimensions",
         },
+        "source": {"optional": True, "choices": ["default:atlas-quality-v1"], "scope": "generated 1024×1280 size and/or no-text policy only"},
         "aspect_rule": "declared dimensions must match active SceneSpec aspect_ratio exactly",
         "audit_scope": "provided_metadata_only",
     }
@@ -202,6 +203,14 @@ def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
     if spec is None:
         return issues
     issues.extend(_schema_keys(spec, _KEYS, _PATH, "DELIVERY_UNKNOWN_KEY"))
+    if "source" in spec:
+        size = (spec.get("width_px"), spec.get("height_px"))
+        if (spec["source"] != "default:atlas-quality-v1"
+                or (size != (None, None) and size != (1024, 1280))
+                or ("text" in spec and spec["text"] != {"mode": "none"})
+                or (size == (None, None) and "text" not in spec) or "resolution_preset" in spec):
+            issues.append(_issue("DELIVERY_SOURCE", f"{_PATH}.source",
+                                 "Atlas 缺省来源只标注未经修改的 1024×1280 和/或无字计划；作者修订须去掉来源。"))
     if not _int(spec.get("count"), _MAX_COUNT):
         issues.append(_issue("DELIVERY_COUNT", f"{_PATH}.count", f"成品数量须为 1 至 {_MAX_COUNT} 的整数。"))
     if type(spec.get("independent")) is not bool:
@@ -279,7 +288,7 @@ def describe_delivery(scene: Any) -> list[str]:
 def _manifest(spec: dict | None) -> dict[str, Any]:
     return {
         "manifest_version": 1, "status": "planned" if spec is not None else "unspecified",
-        "scope": "plan_only", "delivery": deepcopy(spec),
+        "scope": "plan_only", "delivery": {k: deepcopy(v) for k,v in spec.items() if k != "source"} if spec is not None else None,
         "slots": [f"image-{index:02d}" for index in range(1, spec["count"] + 1)] if spec else [],
         **({"reason": {"code": "delivery_unspecified", "path": "production.delivery",
                        "message": "未设置交付规格，无法列出成品槽位；不表示场景校验失败。",

@@ -1,11 +1,9 @@
 """Explicit exploration of alternative solo portrait shots from one open brief."""
 from copy import deepcopy
-import re
-
-from .goal_claims import goal_pieces
 
 from .directions import apply_direction, list_directions
 from .draft import build_draft
+from .composition_policy import classify_scene, propose_defaults, implicit_direction_defaults, unresolved_author_text, SOURCE
 from .frame_coordination import require_coordination
 from .global_scene_controls import effective_projection_model
 from .layout import _ratio
@@ -28,26 +26,32 @@ def _entry(value, source):
     return {"value": value, "status": "specified", "source": source}
 
 
-def _expanded_shots():
+def _expanded_shots(policy=None):
     """Vary scale and breathing room independently, in normalized frame space."""
     shots = dict(_SHOTS)
+    role=(policy or {}).get("role")
+    env_height=.18 if role=="environment_establishing" and (policy or {}).get("facts",{}).get("environment_first") else .38
+    env_top=.58 if env_height<.25 else .35
     for side, x in (("left", 1/3), ("center", .5), ("right", 2/3)):
         for key, height, top, framing, lens in (
             ("portrait", .84, .06, "全身", 50),
-            ("environment", .38, .35, "远景", 35),
+            ("environment", env_height, env_top, "远景", 35),
             ("waist", .80, .08, "半身", 70),
             ("face", .62, .12, "面部特写", 85),
         ):
             shots[f"{key}-{side}"] = (x, top + height/2, height, framing, "平视", lens)
+        if role in ("ordinary_portrait","environment_full_figure"):
+            shots[f"envfull-{side}"]=(x,.49,.64,"全身","平视",35)
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
     source = "shot:" + shot
     x, y, h, scale, angle, lens = params
+    optical={"status":"author_preserved","candidate_focal_mm":None,"actual_exif":"not_inspected"}
     crop = scale in ("半身", "面部特写")
     role = {"半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
     width = h * {"半身": .64, "面部特写": .72}.get(scale, .42) / ratio
@@ -62,7 +66,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params):
     if not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
     if crop:
-        writes["composition"] += "，视线附近保留干净空间"
+        prepared_policy=classify_scene(prepared) if expand else None
+        eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
+        writes["composition"] += "，人物附近保留干净空间" if eye_hidden else "，视线附近保留干净空间"
         writes["framing"] = "半身，腰部附近自然裁切，保留头顶" if scale == "半身" else "面部特写，完整保留发际与下颌"
         # A visible crop must never be used as a full-body measurement.
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
@@ -70,7 +76,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params):
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
-            writes["composition"] += "。背景亮斑避开脸部边缘"
+            writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
+            if expand and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
+                writes["composition"] += "；头顶留白目标约4–8%画高，脸部视觉份量目标约20–30%画高"
         elif h <= .4:
             writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
         else:
@@ -85,8 +93,20 @@ def _candidate(prepared, owner, shot, ratio, closed, params):
             raise WorkflowError("shot_protected", "保留焦距待定或固定状态。", "camera.lens_mm")
         if nonphotographic_medium(fields) or effective_projection_model(fields) in ("orthographic", "oblique"):
             fields["camera.lens_mm"] = {"status": "not_applicable", "value": None, "source": source}
+            optical["status"]="not_applicable"
+        elif defer_focal:
+            # Autonomous create has no evidence about equipment/focal length.
+            # Keep the candidate's optical suggestion outside SceneSpec and
+            # therefore outside prompts. Explicit shot-options selection still
+            # applies its planned lens under its original contract.
+            optical.update(status="suggested_not_applied",candidate_focal_mm=lens,reason="author_focal_unspecified")
         else:
             writes["camera.lens_mm"] = lens
+            optical.update(status="explicit_shot_selection",candidate_focal_mm=lens)
+    else:
+        row=fields["camera.lens_mm"]
+        if row.get("status") in ("unknown","not_applicable"):
+            optical["status"]="author_prepared_or_not_applicable"
     if closed:
         negative = fields.get("negative")
         if negative is not None and (negative.get("locked") or not isinstance(negative.get("value"), str)):
@@ -104,19 +124,69 @@ def _candidate(prepared, owner, shot, ratio, closed, params):
     if not checked["ok"]:
         raise WorkflowError("shot_incomplete", "候选未通过交付检查。", "fields",
                             details={"issues": [i for i in checked["issues"] if i["severity"] == "error"][:6]})
-    return scene
+    receipt=None
+    if expand:
+        # Only the implicit create route can reclassify the system's own
+        # direction rows; explicit --direction still keeps its authored fixed
+        # design. Check the candidate first so a quality suggestion cannot mask
+        # invalid original geometry or author intent.
+        if atlas_implicit_direction and classify_scene(scene)["role"]=="ordinary_portrait":
+            candidate=deepcopy(scene)
+            updates=implicit_direction_defaults(candidate,candidate_family=shot.split("-")[0])
+            if updates:
+                candidate["fields"].update(updates)
+                fixed=candidate.get("coherence",{}).get("fixed",{})
+                for path in updates:fixed.pop(path,None)
+                if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
+                    scene=candidate
+        additions,delivery,receipt=propose_defaults(scene,candidate_family=shot.split("-")[0],candidate_shot=shot,unresolved_text=atlas_unresolved_text)
+        candidate=deepcopy(scene)
+        candidate["fields"].update(additions)
+        if delivery:candidate.setdefault("production",{})["delivery"]=delivery
+        if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
+            scene=candidate
+        else:
+            # Only discard our fresh soft proposals; keep the admitted base.
+            receipt["applied"]=[]
+            for path,row in additions.items():
+                candidate=deepcopy(scene);candidate["fields"][path]=row
+                report=require_coordination(validate_scene(candidate,delivery=True))
+                if report["ok"]:
+                    scene=candidate;receipt["applied"].append(path)
+                else:
+                    receipt["skipped"].append({"path":path,"reason":"proposal_failed_joint_admission","issues":[i["code"] for i in report["issues"] if i["severity"]=="error"]})
+            if delivery:
+                candidate=deepcopy(scene);candidate.setdefault("production",{})["delivery"]=delivery
+                report=require_coordination(validate_scene(candidate,delivery=True))
+                if report["ok"]:
+                    scene=candidate;receipt["applied"].append("production.delivery")
+                else:receipt["skipped"].append({"path":"production.delivery","reason":"proposal_failed_joint_admission"})
+            receipt["status"]="applied" if receipt["applied"] else "skipped"
+        receipt["owned"]=[path for path,row in scene["fields"].items() if row.get("source")==SOURCE]
+        receipt["defaults"]={path:deepcopy(scene["fields"][path]) for path in receipt["owned"]}
+        if scene.get("production",{}).get("delivery",{}).get("source")==SOURCE:
+            receipt["owned"].append("production.delivery")
+            receipt["defaults"]["production.delivery"]=deepcopy(scene["production"]["delivery"])
+        receipt["optical_choice"]=optical
+        receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(scene["fields"]["layout"]["value"]["anchors"][0]["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+    return scene,receipt
 
 
 def _same_shot(prior, scene):
     # A missing pose prevents a series-level identity judgment. The shot
     # itself can still repeat exactly, even in a minimal core portrait.
-    axes = ("aspect_ratio", "layout", "framing", "composition", "camera.angle", "camera.lens_mm")
-    if all(prior["fields"].get(k, {}).get("value") == scene["fields"][k]["value"] for k in axes):
+    axes = ("aspect_ratio", "layout", "framing", "composition", "camera.angle")
+    # Missing optics are not evidence of a different shot. Explicit distinct
+    # focal values can still distinguish historical shot-options scenes.
+    old_lens=prior["fields"].get("camera.lens_mm",{}).get("value")
+    new_lens=scene["fields"].get("camera.lens_mm",{}).get("value")
+    if all(prior["fields"].get(k, {}).get("value") == scene["fields"].get(k,{}).get("value") for k in axes) and (
+            old_lens is None or new_lens is None or old_lens==new_lens):
         return True
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -159,14 +229,19 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     or set(explore) - {row["id"] for row in list_directions()}):
         raise WorkflowError("shot_directions", "在未指定风格的简报上选择一至八个不重复的内置方向。", "explore")
     directions = (brief.get("direction"),) if styled else (explore or _AUTO)
-    shots = _expanded_shots() if expand else _SHOTS
+    policy=classify_scene(base) if expand else None
+    if expand and atlas_unresolved_text is None:
+        atlas_unresolved_text=unresolved_author_text(base)
+    shots = _expanded_shots(policy) if expand else _SHOTS
     if expand:
-        for _, text in goal_pieces(base):
-            match = re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高([0-9]{1,3}(?:[.][0-9]+)?)%", text)
-            if match and .01 <= (h := float(match[1])/100) <= .98:
-                for side, x in (("left", 1/3), ("center", .5), ("right", 2/3)):
-                    shots["scale-"+side] = (x, min(.95-h/2, 2/3) if h < .5 else .5, h,
-                                           "远景" if h < .4 else "全身", "平视", 35 if h < .4 else 50)
+        if policy["blocked"]:
+            raise WorkflowError("shot_policy_blocked", "先解决作者事实或补充明确场景。", "fields",details={"policy":policy})
+        if policy["role"] == "detail_insert" or policy["facts"]["offscreen"]:
+            raise WorkflowError("shot_policy_scope", "现有候选不支持仅局部身体入画或主体出画；需手动声明可见性。", "framing",details={"policy":policy})
+        if (h := policy["exact_scale"]) is not None:
+            for side, x in (("left", 1/3), ("center", .5), ("right", 2/3)):
+                shots["scale-"+side] = (x, min(.95-h/2, 2/3) if h < .5 else .5, h,
+                                       "远景" if h < .4 else "全身", "平视", 35 if h < .4 else 50)
     for direction in directions:
         for shot, params in shots.items():
             name = f"{direction or 'custom'}/{shot}"
@@ -176,25 +251,39 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if ("framing" in pinned and pinned["framing"] != params[3]
                         or "composition" in pinned and params[0] != .5):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
+                if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
+                    raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
+                if expand and policy["role"]=="full_figure" and params[3] in ("半身","面部特写"):
+                    raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
+                if expand and policy["role"]=="back_view" and params[3]=="面部特写":
+                    raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
+                if expand and params[3] in ("半身","面部特写") and (policy["facts"]["hands"] or any(r["fact"]=="action" and r["state"]=="affirmed" and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙","行走","走过") for r in policy["evidence"])):
+                    raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")
+                if expand and policy["role"]=="emotion_close" and params[3]!="面部特写":
+                    raise WorkflowError("shot_policy_role", "作者明确面部特写。", "framing")
                 if direction == "isometric-diorama" and shot != "high-right":
                     raise WorkflowError("shot_projection", "等距微缩场景仅推荐高位斜俯视。", "camera.angle")
                 prepared = original if styled else apply_direction({**brief, "direction": direction})
-                scene = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params)
+                scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text))
             except ValueError as exc:
-                excluded.append({"id": name, "reason": getattr(exc, "code", "invalid_shot"),
-                                 "message": str(exc), "details": getattr(exc, "details", None)})
+                code=getattr(exc,"code","invalid_shot")
+                details=getattr(exc,"details",None)
+                conditional=code in ("shot_action","shot_incomplete") and (code=="shot_action" or any(i.get("code") in ("MISSING_REQUIRED","COORDINATION_REVIEW_REQUIRED") for i in (details or {}).get("issues",[])))
+                excluded.append({"id": name, "reason":code,"message":str(exc),"details":details,
+                                 **({"status":"conditional" if conditional else "disabled"} if expand else {})})
                 continue
             matches = [i for i, prior in enumerate(avoid)
                        if _same_shot(prior, scene)]
             if matches:
-                excluded.append({"id": name, "reason": "similar_shot", "history_indices": matches})
+                excluded.append({"id": name, "reason": "similar_shot", "history_indices": matches, **({"status":"disabled"} if expand else {})})
                 continue
             if select:
                 return scene
             values = scene["fields"]
             options.append({"id": name, "box": values["layout"]["value"]["anchors"][0]["box"],
-                            **{p: values[p]["value"] for p in ("framing", "composition", "camera.angle", "camera.lens_mm")}})
+                            **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm")},
+                            **({"policy":receipt} if expand else {})})
     if not options:
         raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查所选 ID、简报和历史。",
                             "select", details={"excluded": excluded})
-    return {"options": options, "excluded": excluded, "actual_image": "not_inspected"}
+    return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"policy":policy} if expand else {})}

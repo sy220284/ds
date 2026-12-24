@@ -373,6 +373,7 @@ def _make_parser() -> argparse.ArgumentParser:
     recommend.add_argument("--bindings","--request",dest="preset_bindings",metavar="JSON",help="风格预设的明确槽位/参数请求")
     recommend.add_argument("--subject", metavar="ID")
     recommend.add_argument("--bundle", action="store_true")
+    recommend.add_argument("--atlas", action="store_true", help="按镜头职责排序并复核完整严格交付/协调见证（只读）")
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
     render.add_argument("id")
     render.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
@@ -810,7 +811,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
             from ..style_presets import recommend_style_preset
             scene,request=_read_pair(ns.scene,ns.preset_bindings) if ns.preset_bindings else (_read_object(ns.scene),{})
-            return recommend_style_preset(scene,ns.preset,request)
+            result=recommend_style_preset(scene,ns.preset,request)
+            if ns.atlas:
+                from ..atlas_recommendation import atlas_scheme
+                return atlas_scheme(scene,result,preset=True)
+            return result
         if getattr(ns,"preset_bindings",None):
             raise _CommandError("invalid_recommend_options","--bindings 需要 --preset。")
         from ..adaptive_parameters import recommend_parameters
@@ -818,7 +823,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.dimension is not None or ns.selections is not None:
                 raise _CommandError("invalid_recommend_options","--method 不与 --dimension/--selections 同用。")
             scene, selected = _read_pair(ns.scene,ns.params) if ns.params else (_read_object(ns.scene),{})
-            return recommend_parameters(ns.method,selected,scene=scene,subject=ns.subject,bundle=ns.bundle)
+            result=recommend_parameters(ns.method,selected,scene=scene,subject=ns.subject,bundle=ns.bundle)
+            if ns.atlas:
+                from ..atlas_recommendation import atlas_method
+                return atlas_method(scene,ns.method,result,bundle=ns.bundle)
+            return result
         if ns.params is not None or ns.bundle:
             raise _CommandError("invalid_recommend_options","--params/--bundle 需要明确 --method。")
         from ..adaptive_recommendations import recommend_methods, recommend_scheme
@@ -826,8 +835,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if selections is not None and ns.query is None and ns.dimension is None:
             if ns.subject is not None:
                 raise _CommandError("invalid_recommend_options","组合主体须写在每条 selection 中。")
-            return recommend_scheme(scene,selections)
-        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=ns.limit,selections=selections)
+            result=recommend_scheme(scene,selections)
+            if ns.atlas:
+                from ..atlas_recommendation import atlas_scheme
+                return atlas_scheme(scene,result)
+            return result
+        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=ns.limit,selections=selections,atlas=ns.atlas)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"

@@ -185,7 +185,9 @@ def _assign(record: Record, value: Any, *, changed: bool) -> None:
 def revise_scene(
     scene: Mapping[str, Any],
     changes: Mapping[str, Any],
-    unlock: Iterable[str] = (),
+    unlock: Iterable[str] = (), *,
+    _defer_default_lifecycle: bool = False,
+    _defer_atlas_reframe: bool = False,
 ) -> Scene:
     """Set existing fields and/or goal atomically; unlock applies to this edit only."""
     fields = _scene_fields(scene)
@@ -224,6 +226,14 @@ def revise_scene(
     from .person_defaults import discard_default_hair
     discard_default_hair(result["fields"], result)
     revise_goal_context(dict(scene), result, dict(changes))
+    from .default_lifecycle import claim_field, reconcile_default_lifecycle, replaceable_default, require_atlas_reframe
+    if not _defer_atlas_reframe:
+        require_atlas_reframe(scene, result, changes)
+    for path in changes:
+        if replaceable_default(scene, path):
+            claim_field(result, path)
+    if not _defer_default_lifecycle:
+        reconcile_default_lifecycle(scene, result, explicit_paths=changes)
     _require_scene_goal_decision(scene, result, changes)
     return result
 
@@ -302,6 +312,10 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *,
     if replace_goal:
         revised_values["goal"] = goal
     revise_goal_context(dict(base), result, revised_values)
+    from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
+    explicit_paths = [path for path, row in overlay["fields"].items() if row.get("status") != "unknown"]
+    require_atlas_reframe(base, result, explicit_paths)
+    reconcile_default_lifecycle(base, result, explicit_paths=explicit_paths)
     if preserve_goal and result['goal'] != base['goal']:
         raise WorkflowError('goal_change_not_allowed', '字段叠加将同步修改原目标；请明确检查 goal 或移除 --preserve-goal。', 'goal')
     _require_scene_goal_decision(base, result, revised_values, merge=True)
@@ -355,9 +369,12 @@ def scene_edit_receipt(before: Mapping, after: Mapping, *, operation: str, expli
     goal = {'before':before['goal'],'after':after['goal'],'changed':changed,'authorization':authorization}
     if ignored_overlay_goal:
         goal['ignored_overlay_goal'] = True
+    from .default_lifecycle import lifecycle_receipt
+    defaults = lifecycle_receipt(before, after)
     return {'ok': True, 'scope':'authored_scene_edit', 'scene':deepcopy(after),
             'receipt':{'operation': operation,
                        'goal':goal,
+                       **({'default_lifecycle':defaults} if defaults else {}),
                        'changed_paths':[row['path'] for row in diff_scenes(before, after)],
                        'actual_image':'not_inspected'}}
 
@@ -495,6 +512,8 @@ def _variant_search(
                 changes[path] = choices[position]
                 _assign(candidate["fields"][path], choices[position], changed=True)
         revise_goal_context(dict(scene), candidate, changes)
+        from .default_lifecycle import reconcile_default_lifecycle
+        reconcile_default_lifecycle(scene, candidate, explicit_paths=options)
         _require_scene_goal_decision(scene, candidate, changes)
         return candidate
 

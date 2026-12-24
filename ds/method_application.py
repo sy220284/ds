@@ -16,14 +16,25 @@ from .validation.scene_validation import checked_scene
 
 
 def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
-                     defer_angle_intent: bool = False) -> dict[str, Any]:
-    current = _compose_method_steps(scene, selection, render, defer_angle_intent=defer_angle_intent)
+                     defer_angle_intent: bool = False,
+                     _defer_default_lifecycle: bool = False) -> dict[str, Any]:
+    current = _compose_method_steps(scene, selection, render, defer_angle_intent=defer_angle_intent,
+                                    finalize_defaults=not _defer_default_lifecycle)
+    if not _defer_default_lifecycle:
+        _require_final_atlas_reframe(scene, current)
+        # The final selection can be a sparse/no-op. Still reconcile the
+        # complete assembled candidate, never a temporary solver prefix.
+        from .default_lifecycle import reconcile_default_lifecycle
+        if reconcile_default_lifecycle(scene, current):
+            current = checked_scene(current, "method compose", defer_angle_intent=defer_angle_intent,
+                                    defer_linked_context=True)
     # Check the whole atomic preview, not a temporary incomplete prefix.
     return _check_linked_context(_check_goal_literals(scene, current))
 
 
 def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], render, *,
-                          defer_angle_intent: bool = False) -> dict[str, Any]:
+                          defer_angle_intent: bool = False,
+                          finalize_defaults: bool = False) -> dict[str, Any]:
     """Internal transaction prefix: all canonical step checks except final goal review."""
     options = selection.get("selections")
     if set(selection) != {"selections"} or type(options) is not list or not 1 <= len(options) <= 64:
@@ -50,7 +61,8 @@ def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], rend
             raise OperationError("method_compose_overlap", "more than one choice writes the same field",
                                 paths=sorted(overlap), selection_index=index)
         current = _apply_method_step(current, result, subject=subject, append=choice.get("append", False),
-                                      overrides=choice.get("params"), defer_angle_intent=defer_angle_intent)
+                                      overrides=choice.get("params"), defer_angle_intent=defer_angle_intent,
+                                      finalize_defaults=finalize_defaults and index == len(options))
         touched |= paths
     return current
 
@@ -118,6 +130,15 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     return {**kept, "target": target, "description": instruction}
 
 
+def _require_final_atlas_reframe(scene: dict, candidate: dict) -> None:
+    from .default_lifecycle import require_atlas_reframe
+    from .workflow import WorkflowError
+    try:
+        require_atlas_reframe(scene, candidate)
+    except WorkflowError as exc:
+        raise OperationError(exc.code, str(exc), path=exc.path, **(exc.details or {})) from exc
+
+
 def _check_goal_literals(scene: dict, candidate: dict) -> dict:
     from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
     if review := goal_literal_review(scene, candidate):
@@ -139,13 +160,16 @@ def apply_method(scene: dict[str, Any], result: dict[str, Any], *,
                  subject: str | None, append: bool, overrides: dict | None = None,
                  defer_angle_intent: bool = False) -> dict[str, Any]:
     candidate = _apply_method_step(scene, result, subject=subject, append=append,
-                                   overrides=overrides, defer_angle_intent=defer_angle_intent)
+                                   overrides=overrides, defer_angle_intent=defer_angle_intent,
+                                   finalize_defaults=True)
+    _require_final_atlas_reframe(scene, candidate)
     return _check_linked_context(_check_goal_literals(scene, candidate))
 
 
 def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                        subject: str | None, append: bool, overrides: dict | None = None,
-                       defer_angle_intent: bool = False) -> dict[str, Any]:
+                       defer_angle_intent: bool = False,
+                       finalize_defaults: bool = False) -> dict[str, Any]:
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
@@ -266,5 +290,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         candidate["fields"][path] = {"value": value,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
+    if finalize_defaults:
+        from .default_lifecycle import reconcile_default_lifecycle
+        reconcile_default_lifecycle(original, candidate, explicit_paths=writes)
     return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent,
                          defer_linked_context=True)

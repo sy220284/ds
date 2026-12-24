@@ -105,6 +105,49 @@ def goal_pieces(scene: dict) -> list[tuple[int, str]]:
     return result
 
 
+@dataclass(frozen=True)
+class FigureHeightEvidence:
+    """Recoverable full-figure scale clause, or its unresolved alternative."""
+    height: float | None
+    start: int
+    end: int
+    text: str
+
+
+_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高([0-9]{1,3}(?:[.][0-9]+)?)%")
+_FIGURE_ALTERNATIVE = re.compile(r"[\s，,、]*(?:或(?:者)?|还是)\s*[0-9]{1,3}(?:[.][0-9]+)?%"
+                                 r"(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
+_FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
+
+
+def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = None) -> list[FigureHeightEvidence]:
+    """Read only exact unquoted scale clauses; inspect their local source tail.
+
+    The planner splits on punctuation and can omit a question mark or put an
+    alternative in the next piece. Do not turn that first piece into a chosen
+    value. A question about an unrelated background/color is not a question of
+    the preceding figure scale. Unknown extra prose is not parsed.
+    """
+    goal=scene.get("goal")
+    if not isinstance(goal,str):return []
+    eligible={index for index,_ in _unquoted_characters(goal)}
+    masked="".join(ch if index in eligible else " " for index,ch in enumerate(goal))
+    result=[]
+    for start,piece in (goal_pieces(scene) if pieces is None else pieces):
+        match=_FIGURE_HEIGHT.match(piece)
+        if not match:continue
+        end=start+match.end()
+        # Local suffix only. Never scan another unrelated question to negate
+        # a proven numeric declaration.
+        unresolved=_FIGURE_ALTERNATIVE.match(masked[end:]) or _FIGURE_QUESTION.match(masked[end:])
+        if unresolved:
+            end+=unresolved.end()
+            result.append(FigureHeightEvidence(None,start,end,goal[start:end]))
+        elif match.end()==len(piece):
+            result.append(FigureHeightEvidence(float(match[1])/100,start,end,goal[start:end]))
+    return result
+
+
 def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> list[GoalClaim]:
     """Extract exact global controls and uniquely bound gaze/hair from goal slices."""
     from .intent_planner import (

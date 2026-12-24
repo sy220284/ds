@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from .goal_claims import control_value, equivalent, goal_claims, goal_pieces
+from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
 from .shot_semantics import TYPED_SHOTS
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
@@ -163,11 +163,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     from .figure_scale import full_figure
     from .global_layout_controls import layout_for_global_prompt
 
+    heights=figure_height_claims(scene,pieces=pieces) if len(_owners(scene))==1 else []
+    for evidence in heights:
+        if evidence.height is None:
+            add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
+                "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
+    definite_heights={row.start:row.height for row in heights if row.height is not None}
+
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
         if framing in ("半身", "面部特写"):
             for start, text in pieces:
-                if (re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高[0-9]{1,3}(?:[.][0-9]+)?%", text)
+                if (start in definite_heights
                         or (framing == "半身" and re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写)", text))
                         or (framing == "面部特写" and re.fullmatch(r"(?:只拍|仅拍|只要)?半身(?:人像)?", text))
                         or re.fullmatch(r"(?:只拍|仅拍|只要)?全身(?:人像)?", text)):
@@ -178,10 +185,10 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             x, _, width, height = anchors[0]["box"]
             center = x + width / 2
             for start, text in pieces:
-                ratio = re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占画高([0-9]{1,3}(?:[.][0-9]+)?)%", text)
+                ratio = definite_heights.get(start)
                 if (re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写|半身|半身人像)|(?:不要|禁止|不拍)全身", text)
                         or (text in ("人物居中", "主体居中", "人物位于中轴") and abs(center-.5) > .03)
-                        or (ratio and abs(float(ratio[1])/100-height) > .0050001)):
+                        or (ratio is not None and abs(ratio-height) > .0050001)):
                     add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
                         f"目标「{text}」与全身框冲突，当前中心距左边{center:.1%}，人物占画高{height:.1%}。")
 
@@ -203,6 +210,33 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     def scope_issue(text, start, end):
         add("GOAL_LITERAL_SCOPE_CONFLICT", "framing", text, start, end,
             f"goal 明确要求「{text}」，但本镜主体或部位已声明在画外；请修订目标或可见范围。")
+
+    if len(actors) == 1:
+        # A definite eye closure or held object is compatible with many other
+        # actions, but cannot coexist with visible target-directed eyes or an
+        # explicit all-hands-empty instruction. Do not resolve author locks
+        # silently. Use the same finite owner-scoped source evidence as atlas.
+        from .composition_policy import affirmative_actor_goal, explicit_all_hands_empty
+        actor=actors[0]
+        owner_prefix="character." if actor=="main" and owners[0]=="character." else f"subjects.{actor}."
+        gaze_path=owner_prefix+"gaze";gaze=control_value(gaze_path,fields.get(gaze_path,{}))
+        if isinstance(gaze,str) and gaze and any(subject_part_visible(scene,actor,part) for part in ("eyes","left_eye","right_eye")):
+            for row in affirmative_actor_goal(scene,"eyes"):
+                add("GOAL_LITERAL_CONFLICT",gaze_path,row["text"],row["start"],row["end"],
+                    "同一可见主体已明确闭眼，但仍声明看向目标；请确认眼睑或视线，保留原锁。")
+            for row in affirmative_actor_goal(scene,"gaze"):
+                target=row["target"]
+                if (_gaze_conflict(target,gaze) or (target=="camera:lens" and gaze.startswith("offscreen:"))
+                        or (gaze=="camera:lens" and target.startswith("offscreen:"))):
+                    add("GOAL_LITERAL_CONFLICT",gaze_path,row["text"],row["start"],row["end"],
+                        "同一可见主体的明确视线目标与现有字段冲突；请确认目标或视线，不自动改锁。")
+        hand_path=owner_prefix+"hand_gesture";hand=fields.get(hand_path,{})
+        if hand.get("status") in ("specified","variable","inherited") and explicit_all_hands_empty(hand.get("value")):
+            for row in affirmative_actor_goal(scene,"hands"):
+                parts=("hands","left_hand","right_hand") if row["hand"]=="hands" else (row["hand"],)
+                if any(subject_part_visible(scene,actor,part) for part in parts):
+                    add("GOAL_LITERAL_CONFLICT",hand_path,row["text"],row["start"],row["end"],
+                        "同一主体已要求可见手部持物，但手势明确所有入画手为空；请确认接触或手势，保留原锁。")
 
     if len(actors) == 1:
         actor = actors[0]

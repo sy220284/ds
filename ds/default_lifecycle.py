@@ -1,0 +1,178 @@
+"""Transaction-only ownership and retirement of atlas composition defaults.
+
+The policy identifies demonstrably incompatible values, not the renderer.
+This module never applies new defaults and never edits the source scene.
+"""
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+SOURCE = "default:atlas-quality-v1"
+_ACTIVE = {"specified", "inherited", "variable"}
+
+
+def _object(value):
+    return value if isinstance(value, Mapping) else {}
+
+
+def _delivery(scene):
+    return _object(_object(scene.get("production")).get("delivery"))
+
+
+def _record(scene, path):
+    return _object(_object(scene.get("fields")).get(path))
+
+
+def _owned(record):
+    return record.get("source") == SOURCE and record.get("status") in _ACTIVE
+
+
+def replaceable_default(scene, path):
+    """An atlas-owned active field without an explicit visual lock or fixed owner."""
+    record = _record(scene, path)
+    if not _owned(record):
+        return False
+    from .composition_policy import owned_default_value
+    if not owned_default_value(path, record.get("value")):
+        return False
+    from .visual_locks import field_lock_owner
+    return field_lock_owner(scene, path) is None
+
+
+def _same_value(left, right):
+    # SceneSpec's JSON semantic equality avoids bool/int conflation.
+    from .workflow import _value_key
+    return _value_key(left, "atlas_default") == _value_key(right, "atlas_default")
+
+
+def claim_field(scene, path):
+    """An explicit same-value choice is still an author choice."""
+    row = _record(scene, path)
+    if row.get("source") == SOURCE:
+        row.pop("source", None)
+        if row.get("status") == "inherited":
+            row["status"] = "specified"
+
+
+def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_delivery=False):
+    """Retire only unchanged, unlocked atlas defaults in the final transaction.
+
+    The after scene is a private, fully assembled copy. By comparing old and
+    new ownership we never treat a simultaneous author edit as disposable.
+    Return removed paths and the policy's concrete incompatibility reasons.
+    """
+    explicit = set(explicit_paths)
+    for path in explicit:
+        if replaceable_default(before, path):
+            claim_field(after, path)
+    delivery = _delivery(after)
+    if explicit_delivery and delivery.get("source") == SOURCE:
+        delivery.pop("source", None)
+    fields = _object(after.get("fields"))
+    old_fields = _object(before.get("fields"))
+    # Fast and byte-compatible path for every pre-atlas specification.
+    if not any(_owned(row) for row in fields.values() if isinstance(row, Mapping)) and delivery.get("source") != SOURCE:
+        return {}
+
+    from .composition_policy import inapplicable_defaults
+
+    incompatible = inapplicable_defaults(after)
+    removed = {}
+    for path, reason in incompatible.items():
+        if path.startswith("production.delivery."):
+            continue
+        old = _object(old_fields.get(path))
+        record = _record(after, path)
+        if (path not in explicit and _owned(old) and _owned(record)
+                and _same_value(old.get("value"), record.get("value"))
+                and replaceable_default(before, path) and replaceable_default(after, path)):
+            fields.pop(path)
+            removed[path] = reason
+
+    old_delivery = _delivery(before)
+    if not explicit_delivery and old_delivery.get("source") == delivery.get("source") == SOURCE:
+        for path, expected in (("production.delivery.text", {"text": {"mode": "none"}}),
+                               ("production.delivery.size", {"width_px": 1024, "height_px": 1280})):
+            keys = expected.keys()
+            if (path in incompatible and all(key in old_delivery and key in delivery
+                                             and _same_value(old_delivery[key], expected[key])
+                                             and _same_value(delivery[key], expected[key])
+                                             for key in keys)):
+                for key in keys:
+                    delivery.pop(key)
+                removed[path] = incompatible[path]
+        # The marker belongs only to our size/text decisions, never to other
+        # count/quality/format/independent values. Do not delete their module.
+        if not any(key in delivery for key in ("width_px", "height_px", "text")):
+            delivery.pop("source", None)
+    return removed
+
+
+def has_atlas_shot_geometry(scene):
+    """Only a shot generated under the atlas-default scope owns this guard."""
+    layout = _record(scene, "layout")
+    return (layout.get("status") in _ACTIVE and str(layout.get("source", "")).startswith("shot:")
+            and (_record(scene, "aspect_ratio").get("source") == SOURCE
+                 or _delivery(scene).get("source") == SOURCE))
+
+
+def require_atlas_reframe(before, after, explicit_paths=None):
+    """A ratio edit cannot silently reinterpret an existing atlas shot's boxes.
+
+    An explicit field edit supplies its authorized paths. An assembled
+    catalog transaction supplies no paths: only actually changed geometry
+    counts, not a recipe that rewrites the identical normalized box.
+    """
+    if not has_atlas_shot_geometry(before):
+        return
+    if explicit_paths is None:
+        paths = {path for path in ("aspect_ratio", "layout")
+                 if not _same_value(_record(before,path).get("value"), _record(after,path).get("value"))}
+    else:
+        paths = set(explicit_paths)
+    if "aspect_ratio" not in paths or "layout" in paths:
+        return
+    old, new = _record(before, "aspect_ratio"), _record(after, "aspect_ratio")
+    if old.get("status") not in _ACTIVE or new.get("status") not in _ACTIVE:
+        return
+    from .goal_claims import equivalent
+    if not equivalent("aspect_ratio", old.get("value"), new.get("value")):
+        from .workflow import WorkflowError
+        raise WorkflowError("atlas_reframe_required",
+                            "此画面含原画幅生成的构图框；请用 ds reframe --ratio NEW --plan 保留必保锚点，或明确同时修订 layout。",
+                            "aspect_ratio", details={"next_action":"reframe", "related_path":"layout"})
+
+
+def lifecycle_receipt(before, after):
+    """Describe source-owned retirements and author adoptions without new scene state."""
+    retired = []
+    claimed = []
+    old_fields = _object(before.get("fields"))
+    new_fields = _object(after.get("fields"))
+    for path, old in old_fields.items():
+        if not isinstance(old, Mapping) or not _owned(old):
+            continue
+        new = _object(new_fields.get(path))
+        if path not in new_fields and replaceable_default(before, path):
+            retired.append(path)
+        elif (new.get("source") != SOURCE and _same_value(old.get("value"), new.get("value"))
+              and replaceable_default(before, path)):
+            claimed.append(path)
+    old_delivery, new_delivery = _delivery(before), _delivery(after)
+    if old_delivery.get("source") == SOURCE:
+        if "text" in old_delivery and "text" not in new_delivery:
+            retired.append("production.delivery.text")
+        if "width_px" in old_delivery and "height_px" in old_delivery and not (
+                "width_px" in new_delivery or "height_px" in new_delivery):
+            retired.append("production.delivery.size")
+        if new_delivery.get("source") != SOURCE and all(
+                _same_value(old_delivery.get(key), new_delivery.get(key))
+                for key in ("width_px", "height_px", "text")):
+            claimed.append("production.delivery")
+    if not retired and not claimed:
+        return {}
+    from .composition_policy import inapplicable_defaults
+    reasons = inapplicable_defaults(after) if retired else {}
+    return {"retired": [{"path": path, "reason": reasons.get(path, "retired_source_default")}
+                        for path in sorted(retired)],
+            "claimed": sorted(claimed)}
