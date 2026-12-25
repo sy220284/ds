@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 
+from .actor_applicability import stored_actor_path
 from .wardrobe_controls import WARDROBE_AXES
 from .static_appearance import (
     STATIC_APPEARANCE_AXES, STATIC_APPEARANCE_ALIASES,
@@ -74,13 +75,13 @@ def may_clear_marks(entry: Mapping) -> bool:
 
 def appearance_lock_owner(scene: Mapping, path: str) -> str | None:
     """Return a distinct protected owner, not the path's own ordinary lock."""
-    match = _SUBJECT_PATH.fullmatch(path)
-    if not match:
-        return None
-    head, subject, axis = match.groups()
     fields = scene.get("fields", {})
     if not isinstance(fields, Mapping):
         return None
+    match = _SUBJECT_PATH.fullmatch(stored_actor_path(fields, path))
+    if not match:
+        return None
+    head, subject, axis = match.groups()
     coherence = scene.get("coherence", {})
     fixed_fields = coherence.get("fixed", {}) if isinstance(coherence, Mapping) else {}
     def fixed_detail_owner(owner: str, knob: str) -> bool:

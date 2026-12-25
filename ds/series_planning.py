@@ -9,6 +9,7 @@ from copy import deepcopy
 import re
 from typing import Any
 
+from .actor_applicability import resolve_method_path
 from .core.domain_errors import OperationError
 from .method_application import compose_methods
 from .render.render_service import prepare_render_prompt
@@ -94,7 +95,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                     if rule.get("parameter_mode") == "sparse" and not rule["parameters"]:
                         return rule
                     for template in (rule["target"], *rule.get("writes", {})):
-                        path = template.replace("{subject}", subject)
+                        path = resolve_method_path(source["fields"], template, subject)
                         method_paths.add(path)
                         if path in changes:
                             raise OperationError(

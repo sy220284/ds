@@ -12,7 +12,7 @@ import math
 import re
 from typing import Any
 
-from .actor_applicability import actor_count_matches, method_requirements, scene_actor_ids
+from .actor_applicability import actor_count_matches, method_requirements, resolve_method_path, scene_actor_ids
 from .methods import MethodError, _get, _validate_value, render_method
 
 MAX_NODES = 512
@@ -172,7 +172,7 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     if subject is not None and not needs_subject:
         return None,[_reason('method_subject_unused','此方法无需主体绑定。','subject')],True
     if scene is None:
-        if needs_subject or actor_params or method_requirements(method)['min_actors']:
+        if needs_subject or actor_params or method_requirements(method, selected)['min_actors']:
             reasons.append(_reason('SCENE_CONTEXT_REQUIRED','尚无场景角色与绑定证据。','scene.fields'))
         return None,reasons,False
     checked=validate_scene(scene,strict=False)
@@ -197,7 +197,7 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     if (not sparse or selected) and (not needs_subject or subject is not None) and method['id']!='atl-24-c3831e358467':
         from .appearance_controls import appearance_lock_owner
         for template in (method['target'],*method.get('writes',{})):
-            path=template.replace('{subject}',subject or '')
+            path=resolve_method_path(scene['fields'],template,subject)
             existing=scene['fields'].get(path,{})
             owner=appearance_lock_owner(scene,path)
             if owner or existing.get('locked') is True:
@@ -270,11 +270,7 @@ def _domains(method,selected,roster,subject,sparse,scene=None):
     if len(roles)!=len(set(roles)):
         issues.append(_reason('method_duplicate_actor','各角色须不同。','params'))
     if roster is not None:
-        from .adaptive_bindings import ACTOR_CHOICES
-        all_counts=deepcopy(req.get('min_actors_by_choice',{}))
-        for key,counts in ACTOR_CHOICES.get(method['id'],{}).items():
-            all_counts.setdefault(key,{}).update(counts)
-        for key,counts in all_counts.items():
+        for key,counts in req.get('min_actors_by_choice',{}).items():
             for option,n in counts.items():
                 if n>len(roster):
                     reason=_reason('method_actor_count','该枚举值需要更多已声明人物。',f'params.{key}',min_actors=n,actual_actors=len(roster))

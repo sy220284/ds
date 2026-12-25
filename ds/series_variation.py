@@ -4,6 +4,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any
 
+from .actor_applicability import canonical_actor_path, stored_actor_path
 from .appearance_controls import appearance_lock_owner
 from .core.scene_contract import _known_path
 from .validation.scene_validation import validate_scene
@@ -15,7 +16,7 @@ _PRODUCTION_PREFIXES = ('production.blocking.', 'production.look.', 'production.
 
 
 def _stable(path: str) -> str:
-    return 'subjects.main.' + path[10:] if path.startswith('character.') else path
+    return canonical_actor_path(path)
 
 
 def _leaves(value: Any, prefix: str) -> dict[str, Any]:
@@ -72,7 +73,8 @@ def prepare_variation(baseline: dict | None, policy: Any, count: int) -> dict:
         raise WorkflowError('invalid_variation_policy', '额度须为 0 到 allow 长度之间的整数', 'variation.max_changed_axes')
     prepared = deepcopy(baseline)
     fields = prepared['fields']
-    for path in locks:
+    for requested_path in locks:
+        path = stored_actor_path(fields, requested_path)
         record = fields.get(path)
         if (not _known_path(path) or type(record) is not dict
                 or record.get('status') not in _ACTIVE or 'value' not in record):
@@ -84,8 +86,9 @@ def prepare_variation(baseline: dict | None, policy: Any, count: int) -> dict:
     prod = _leaves(prepared.get('production', {}), 'production')
     for path in allowed:
         if _known_path(path):
-            if (fields.get(path, {}).get('locked') or _stable(path) in fixed
-                    or appearance_lock_owner(prepared, path)):
+            stored_path = stored_actor_path(fields, path)
+            if (fields.get(stored_path, {}).get('locked') or _stable(path) in fixed
+                    or appearance_lock_owner(prepared, stored_path)):
                 raise WorkflowError('variation_lock_conflict', '此维度已有固定归属，不能同时开放变化', path)
         elif not path.startswith(_PRODUCTION_PREFIXES) or path not in prod:
             raise WorkflowError('invalid_variation_axis', '使用完整 SceneSpec 字段或基准已有的制作层叶路径；不接受通配符或模块授权', path)
@@ -122,7 +125,9 @@ def _colors_only(path: str, before: dict, after: dict) -> bool:
     if path.endswith(('.iris_color', '.hair_color', '.skin_tone')):
         return True
     # Only explicit typed color properties qualify; prose isn't color-parsed.
-    a, b = before['fields'].get(path, {}), after['fields'].get(path, {})
+    left, right = before['fields'], after['fields']
+    a = left.get(stored_actor_path(left, path), {})
+    b = right.get(stored_actor_path(right, path), {})
     if a.get('status') not in _ACTIVE or b.get('status') not in _ACTIVE:
         return False
     av, bv = a.get('value'), b.get('value')
@@ -134,9 +139,10 @@ def _colors_only(path: str, before: dict, after: dict) -> bool:
 
 
 def _text_only(paths: list[str], before: dict, after: dict) -> bool:
+    left, right = before['fields'], after['fields']
     return bool(paths) and all(
-        type(before['fields'].get(path, {}).get('value')) is str
-        and type(after['fields'].get(path, {}).get('value')) is str
+        type(left.get(stored_actor_path(left, path), {}).get('value')) is str
+        and type(right.get(stored_actor_path(right, path), {}).get('value')) is str
         for path in paths
     )
 

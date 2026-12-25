@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from .actor_applicability import scene_actor_ids
+from .actor_applicability import resolve_method_path, scene_actor_ids, stored_actor_path
 from .adaptive_context import context_summary, preview_changes
 from .core.domain_errors import OperationError
 from .frame_coordination import require_coordination, coordination_status
@@ -177,7 +177,7 @@ def _angle_evidence(scene,actors,inventory,mid,params,policy):
     if mid==_FRONT and params.get('look')=='与镜头对视':
         from .relations import explicit_gaze_target, gaze_target_key, gaze_object_labels, CAMERA_GAZE_TARGET
         actor=next(iter(owners))
-        path='character.gaze' if actor=='main' and 'character.gaze' in scene['fields'] else f'subjects.{actor}.gaze'
+        path=stored_actor_path(scene['fields'],f'subjects.{actor}.gaze')
         target=explicit_gaze_target(scene['fields'],path)
         if target is not None and gaze_target_key(target,actors,gaze_object_labels(scene))!=('camera',CAMERA_GAZE_TARGET):
             return [],[_why('ATLAS_ANGLE_GAZE_REVIEW','fields.'+path,
@@ -252,7 +252,7 @@ def _author_guard(before,after,selection,*,preset=False):
     from .composition_policy import SOURCE, owned_default_value
     from .default_lifecycle import replaceable_shot_composition
     from .visual_locks import field_lock_owner
-    append_paths={_get(step['id'])['target'].replace('{subject}',step.get('subject',''))
+    append_paths={resolve_method_path(before['fields'],_get(step['id'])['target'],step.get('subject'))
                   for step in selection['selections'] if step.get('append')}
     reasons=[];owned=[]
     for change in preview['changes']:
