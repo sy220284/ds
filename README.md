@@ -19,7 +19,7 @@ python -m ds compile examples/00-portrait-single.json
 
 意图驱动的候选按景别、主体阅读职责、场景及方向先验共同排序，而不是给每套风格相同框位。详见[自适应构图决策链](docs/intent-driven-composition.md)。单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
 
-建议日常单人创作使用保存候选报告的快速链：`python -m ds create "雨后的街角，一个女生回头微笑" --count 5 --out candidates.json` → `python -m ds choose candidates.json --number 2 --out scene.json` → `python -m ds recommend scene.json --atlas --summary --json` → 严格编译、外部生图与复核。未确认原文随场景保存为待确认状态；请先修订请求或明确 `confirm-intent --accept-prose` 后再交付。
+建议日常单人创作使用保存候选报告的快速链：`python -m ds create "雨后的街角，一个女生回头微笑" --count 5 --out candidates.json` → `python -m ds choose candidates.json --number 2 --out scene.json` → `python -m ds recommend scene.json --atlas --out recommendations.json` → ready 方案用 `python -m ds choose recommendations.json --id ID --scene scene.json --out revised.json`；conditional 按报告中的 next_command / binding_parameters 确认真实载体或参数并重新推荐，再选择新报告。单手法 `recommend SCENE --method ID --params bindings.json --atlas --out bound.json` 同样可供 choose。未确认原文随场景保存为待确认状态；仅有待确认时修订请求或明确 `confirm-intent --accept-prose`。最终以当前选定规格（scene / revised / confirmed）执行 `compile SCENE --delivery --require-coordination --prompt-style compact --handoff --json`，外部成图后仍使用同一规格 `frame-review SCENE --json` 与实际观察复核。
 
 运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，

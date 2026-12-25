@@ -69,7 +69,11 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertNotEqual(single['status'], 'ready')
         self.assertIsNone(single['recommended'])
         self.assertIn('goal_context_review_required', {r['code'] for r in single['reasons']})
-        self.assertEqual(with_file(('recommend', '-', '--method', THIRDS), source, '--params', replace['params']), (0, single))
+        rc, cli_single = with_file(('recommend', '-', '--method', THIRDS), source, '--params', replace['params'])
+        self.assertEqual(rc, 0, cli_single)
+        self.assertEqual({k: cli_single[k] for k in single}, single)
+        self.assertNotIn('flow_replay', cli_single['results'][0])
+        self.assertEqual(cli_single['recommendation_report_version'], 1)
         with self.assertRaises(OperationError) as ctx:
             apply_method(source, render_method(THIRDS, replace['params']), subject=None, append=False,
                          overrides=replace['params'])
@@ -87,7 +91,16 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertIsNone(extension.get('preferred'))
         self.assertTrue(all(r['status'] != 'ready' and 'whole_scheme' not in r for r in extension['results']))
         self.assertTrue(any(r['id'] == FRONT and r['status'] == 'conditional' for r in extension['results']), extension)
-        self.assertEqual(with_file(('recommend', '-', '--query', FRONT), source, '--selections', choices), (0, extension))
+        rc, cli_extension = with_file(('recommend', '-', '--query', FRONT), source, '--selections', choices)
+        self.assertEqual(rc, 0, cli_extension)
+        self.assertEqual({k: cli_extension[k] for k in extension if k != 'results'},
+                         {k: extension[k] for k in extension if k != 'results'})
+        for before_row, after_row in zip(extension['results'], cli_extension['results'], strict=True):
+            self.assertEqual({k: after_row[k] for k in before_row if k != 'next_command'},
+                             {k: before_row[k] for k in before_row if k != 'next_command'})
+            self.assertNotIn('flow_replay', after_row)
+            self.assertIn('--selections', after_row['next_command'])
+            self.assertNotIn('--method', after_row['next_command'])
         self.assertEqual(source, before)
 
     def test_pending_binding_lock_and_overlap_are_not_deferred(self):
