@@ -33,6 +33,11 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
     SceneSpec or a call to a model. Audit fields are not additional prompt text.
     """
     admitted = bool(compiled.get('ok')) and error is None
+    from ..flow_contract import intent_delivery_issue
+
+    # "admitted" is retained as success under the requested compilation
+    # policy. It is not by itself permission to use a draft for delivery.
+    pending = admitted and bool(intent_delivery_issue(source))
     normalized = _obj(compiled.get('scene'))
     fields = _obj(normalized.get('fields'))
     production = _obj(normalized.get('production'))
@@ -55,6 +60,8 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
         'handoff_version': 1,
         'ok': admitted,
         'status': 'admitted' if admitted else 'blocked',
+        'prompt_scope': ('blocked' if not admitted else 'draft_preview' if pending
+                         else 'delivery_admitted' if delivery else 'specification_preview'),
         'coordination_status': compiled.get('coordination_status'),
         'prompt': compiled.get('prompt') if admitted else None,
         'prompt_style': compiled.get('prompt_style', prompt_style),

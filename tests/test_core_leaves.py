@@ -208,8 +208,10 @@ class CoreLeafGoldenTests(unittest.TestCase):
                     actual = run(("compile", path, "--delivery", "--prompt-style", style, "--json"), expected)
                     api = project[style](compile_scene(scene, delivery=True))
                     self.assertEqual(actual, api)
-        run(("compile", "examples/00-portrait-single.json", "--delivery", "--require-coordination",
-             "--prompt-style", "compact", "--handoff", "--json"), golden["handoff"])
+        handoff = run(("compile", "examples/00-portrait-single.json", "--delivery", "--require-coordination",
+                       "--prompt-style", "compact", "--handoff", "--json"), golden["handoff"])
+        self.assertEqual(handoff["prompt_scope"], "delivery_admitted")
+        self.assertFalse(handoff["backend_called"])
         run(("compile", "-", "--delivery", "--require-coordination", "--prompt-style", "compact", "--json"),
             golden["blocked"], '{"schema_version":1,"goal":"不完整的示例","profile":"portrait","fields":{}}'.encode())
 

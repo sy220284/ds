@@ -168,6 +168,7 @@ class HandoffReceipt(TypedDict):
     handoff_version: Literal[1]
     ok: bool
     status: Literal["admitted", "blocked"]
+    prompt_scope: Literal["draft_preview", "specification_preview", "delivery_admitted", "blocked"]
     coordination_status: object
     prompt: object
     prompt_style: object
