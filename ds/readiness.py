@@ -161,11 +161,11 @@ def validate_readiness(scene: Any) -> list[dict[str, str]]:
     for path in fields:
         if type(path) is not str or not _is_core_prose(path) or (path == "product" and missing_identity):
             continue
-        if _only_booleans(_active_value(fields, path)):
+        if type(_active_value(fields, path)) in (int, float) or _only_booleans(_active_value(fields, path)):
             issues.append(_issue(
                 "DELIVERY_NONVISUAL_VALUE",
                 path,
-                "这项只包含是/否值；交付时请写出能看见的画面细节。",
+                "这项只有布尔值或独立数字；交付时请写出能看见的画面细节。",
             ))
 
     if type(scene.get("refs")) is list:

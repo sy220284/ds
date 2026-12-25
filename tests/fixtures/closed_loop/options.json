@@ -1,0 +1,21 @@
+{
+  "layout": [
+    {
+      "anchors": [
+        {
+          "id": "figure",
+          "subject": "a",
+          "label": "人物全身",
+          "role": "人物全身",
+          "box": [
+            0.35,
+            0.25,
+            0.3,
+            0.5
+          ],
+          "keep": true
+        }
+      ]
+    }
+  ]
+}

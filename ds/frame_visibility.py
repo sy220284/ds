@@ -317,7 +317,7 @@ def project_frame(scene, *, compact_single_subject=False):
     scopes=_scopes(scene)
     raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
-    if not scopes and not nested_lists:
+    if not scopes and not nested_lists and not _lists(raw_framing, "excluded"):
         return scene, None
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
@@ -328,7 +328,7 @@ def project_frame(scene, *, compact_single_subject=False):
                 framing[key] = list(dict.fromkeys([*framing.get(key, []), *nested.pop(key)]))
         if not nested:
             framing.pop('controls', None)
-        if not scopes:
+        if not scopes and not _lists(framing, "excluded"):
             return projected, {'version':1,'subject_scopes':{},'omitted':[],
                                'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
@@ -345,9 +345,7 @@ def project_frame(scene, *, compact_single_subject=False):
             fields[path]={'status':'not_applicable','value':None}
     for path in list(fields):
         owner=_subject(path)
-        if not owner or owner[0] not in restricted:continue
-        spec=restricted[owner[0]]
-        if spec['mode']=='offscreen' or owner[1] not in _allowed(spec):
+        if owner and not field_frame_visible(scene, path):
             deactivate(path)
     if restricted and 'interaction' in fields:
         # Never rewrite a cross-person relation as if it belonged to the surviving actor.

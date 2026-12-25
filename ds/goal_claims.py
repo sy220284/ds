@@ -114,10 +114,17 @@ class FigureHeightEvidence:
     text: str
 
 
-_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)([0-9]{1,3}(?:[.][0-9]+)?)[%％]")
+_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*([0-9]{1,3}(?:[.][0-9]+)?)\s*[%％]")
 _FIGURE_ALTERNATIVE = re.compile(r"[\s，,、]*(?:或(?:者)?|还是)\s*[0-9]{1,3}(?:[.][0-9]+)?%"
                                  r"(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
 _FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
+
+
+def local_question(goal: str, start: int, piece: str) -> bool:
+    """A question belongs to its own bounded clause, not the entire goal."""
+    return bool(re.search(r"是否|要不要|能否|可否|或者|还是|吗$", piece)
+                or re.match(r"\s*(?:[？?]|吗(?:[？?]|$)|[，,、]\s*(?:或(?:者)?|还是))",
+                            goal[start + len(piece):]))
 
 
 def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = None) -> list[FigureHeightEvidence]:
@@ -163,6 +170,8 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
     unique = len(owners) == 1 and not mixed
     claims: list[GoalClaim] = []
     for origin, piece in (goal_pieces(scene) if pieces is None else pieces):
+        if local_question(scene["goal"], origin, piece):
+            continue
         label = _label(piece)
         if label:
             axis, text = label

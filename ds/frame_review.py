@@ -358,8 +358,10 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         identity = sha256(_compact_json([_VERSION, substantive, rows])).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
+    strict = validate_scene(source_scene, delivery=True)
     return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
-            "requirements": rows, "coverage": coverage}
+            "requirements": rows, "coverage": coverage, "spec_ready": strict["ok"],
+            "spec_issues": [row for row in strict["issues"] if row["severity"] == "error"]}
 
 
 def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
@@ -403,7 +405,7 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
     plan = frame_review_plan(scene, measurements=measurements)
     records, frame_id = _observation(observations, plan)
     from .frame_measurements import impossible_figures
-    invalid_figures = impossible_figures(plan["requirements"], records) if measurements == "figures" else {}
+    invalid_figures = impossible_figures(plan["requirements"], records)
     counts = {state: 0 for state in (*_STATES, "missing")}
     results = []
     issues = []
@@ -454,10 +456,11 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
-    from .frame_measurements import figure_correction
+    from .frame_measurements import figure_correction, custom_correction
     feedback = ({"measurement_review": invalid_figures} if invalid_figures else
-                figure_correction(results) if measurements == "figures" else {})
+                figure_correction(results) if measurements == "figures" else custom_correction(results) if measurements else {})
     return {**plan, **feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
+            "production_ready": plan["spec_ready"] and status == "passed",
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}

@@ -367,7 +367,7 @@ def _make_parser() -> argparse.ArgumentParser:
     modes.add_argument("--preset", metavar="ID", help="使用已登记风格预设的同一只读引擎")
     modes.add_argument("--query", metavar="TEXT", help="检索当前场景可行的手法")
     recommend.add_argument("--dimension", metavar="AXIS", help="限定候选手法写入维度")
-    recommend.add_argument("--limit", type=int, default=6, help="候选展示数量，最多 12")
+    recommend.add_argument("--limit", type=int, default=None, help="候选展示数量，最多 12")
     recommend.add_argument("--selections", metavar="JSON", help="明确选择的手法组合；可与 --query/--dimension 一起预览下一个手法")
     recommend.add_argument("--params", metavar="JSON")
     recommend.add_argument("--bindings","--request",dest="preset_bindings",metavar="JSON",help="风格预设的明确槽位/参数请求")
@@ -807,7 +807,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return _method_command(ns)
     if command == "recommend":
         if getattr(ns,"preset",None):
-            if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit!=6:
+            if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
             from ..style_presets import recommend_style_preset
             scene,request=_read_pair(ns.scene,ns.preset_bindings) if ns.preset_bindings else (_read_object(ns.scene),{})
@@ -820,8 +820,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("invalid_recommend_options","--bindings 需要 --preset。")
         from ..adaptive_parameters import recommend_parameters
         if ns.method:
-            if ns.dimension is not None or ns.selections is not None:
-                raise _CommandError("invalid_recommend_options","--method 不与 --dimension/--selections 同用。")
+            if ns.dimension is not None or ns.selections is not None or ns.limit is not None:
+                raise _CommandError("invalid_recommend_options","--method 不与 --dimension/--selections/--limit 同用。")
             scene, selected = _read_pair(ns.scene,ns.params) if ns.params else (_read_object(ns.scene),{})
             result=recommend_parameters(ns.method,selected,scene=scene,subject=ns.subject,bundle=ns.bundle)
             if ns.atlas:
@@ -840,7 +840,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 from ..atlas_recommendation import atlas_scheme
                 return atlas_scheme(scene,result)
             return result
-        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=ns.limit,selections=selections,atlas=ns.atlas)
+        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"
@@ -931,8 +931,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "frame-review":
         from ..frame_review import frame_review_plan, review_frame
 
-        if ns.previous is not None and (not ns.measure_figures or ns.observed is None):
-            raise _CommandError("review_previous", "--previous 需配合 --measure-figures 和 --observed。")
+        if ns.previous is not None and (not (ns.measure_figures or ns.measure) or ns.observed is None):
+            raise _CommandError("review_previous", "--previous 需配合 --measure-figures 或 --measure，以及 --observed。")
         if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous)) > 1:
             raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
@@ -1057,8 +1057,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         from ..compiler import validate_scene
         from ..workflow import variants
 
-        return variants(scene, options, count=ns.count, seed=ns.seed, report=ns.report,
-                        validator=lambda candidate: validate_scene(candidate, strict=False))
+        base_delivery = validate_scene(scene, delivery=True)["ok"]
+        base_strict = base_delivery or validate_scene(scene, strict=True)["ok"]
+        result = variants(scene, options, count=ns.count, seed=ns.seed, report=ns.report,
+                          validator=lambda candidate: validate_scene(candidate, strict=base_strict, delivery=base_delivery))
+        if ns.report:
+            result["validation_mode"] = "delivery" if base_delivery else "strict" if base_strict else "draft_only"
+            result["delivery_ready"] = bool(base_delivery and result["ok"])
+        return result
 
     if command == "revise":
         from ..production import apply_production_patch, revise_with_production

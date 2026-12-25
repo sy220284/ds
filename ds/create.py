@@ -74,4 +74,5 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         rendered = prepare_render_prompt(compiled, "compact", None)
         options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"], "policy":row["policy"], "ranking":explanation})
     return {"options": options, "defaults": defaults, "questions": plan["questions"],
+            "status": "complete" if len(options) == count else "partial", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}

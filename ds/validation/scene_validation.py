@@ -477,6 +477,14 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
     if shape_ok and not any(row["severity"] == "error" for row in issues):
         from ..wardrobe_facts import wardrobe_coverage
         derived = wardrobe_coverage(scene)
+        from ..identity_contract import _cast, _detail
+        for actor, cast in _cast(scene).items():
+            prefix = "character." if aliases and actor == "main" else f"subjects.{actor}."
+            if isinstance(cast, dict):
+                if any(_detail(cast.get(axis)) for axis in ("face", "body")):
+                    derived[prefix+"appearance"] = [f"production.cast.{actor}"]
+                if _detail(cast.get("hair")):
+                    derived[prefix+"hair"] = [f"production.cast.{actor}.hair"]
         assert type(scene) is dict  # shape_ok only follows a dictionary input.
         if scene.get("profile") == "product":
             # A person's garment is not evidence about the product's substance.
@@ -552,5 +560,5 @@ def validate_scene(scene: object, strict: bool = False, *, delivery: bool = Fals
     from ..capabilities import capability_readiness
 
     result, normalized = _assess(scene, strict or delivery, delivery)
-    baseline = _assess(scene, False)[0] if delivery else result
+    baseline = _assess(scene, False)[0] if strict or delivery else result
     return {**result, 'capabilities': capability_readiness(normalized or scene, result, baseline)}

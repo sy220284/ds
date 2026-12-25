@@ -463,6 +463,17 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     issues = [issue for path in _SHAPES
               if type(value := _field_value(fields,path)) is dict and "controls" in value
               for issue in _control_issues(path,value["controls"],ids)]
+    motion = _field_value(fields, "motion")
+    motion_controls = motion.get("controls") if type(motion) is dict else None
+    if type(motion_controls) is dict:
+        capture = motion_controls.get("capture")
+        if type(capture) is dict and capture.get("motion_intent") == "still":
+            camera = motion_controls.get("camera_motion")
+            subjects_motion = motion_controls.get("subject_motion")
+            rows = ([camera] if type(camera) is dict else []) + (subjects_motion if type(subjects_motion) is list else [])
+            if any(type(row) is dict and row.get("effect") not in (None, "still", "locked", "freeze", "frozen") for row in rows):
+                issues.append(_issue("SCENE_CONTROL_MOTION_CONFLICT","fields.motion.value.controls.capture.motion_intent",
+                                     "静态成像与同帧明确要求的运动痕迹冲突；请选择定格主体或有意拖影。"))
     scene = _field_value(fields,"scene")
     controls = scene.get("controls") if type(scene) is dict else None
     rows = controls.get("light_interactions") if type(controls) is dict else None

@@ -7,21 +7,23 @@ import re
 
 from .goal_claims import goal_pieces
 
-BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退一步|倒退一步)"
+BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|走路|行走|迈步|跨步|上楼梯|下楼梯|踢球)"
-JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起|落地)"
+JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
+JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
+LAND = r"(?:落地|刚落地|着地|着地瞬间|落地后)"
 LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|双手触地)"
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
 UPPER = r"(?:双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上)"
-FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
+FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
-         ("stride", STRIDE), ("jump", JUMP), ("foot", FOOT), ("upper", UPPER), ("face", FACE))
-LABELS = {"lying":"卧姿全身", "low":"低姿全身", "seated":"坐姿全身", "jump":"腾跃全身"}
+         ("stride", STRIDE), ("jump_prepare", JUMP_PREP), ("landing", LAND), ("jump", JUMP), ("foot", FOOT), ("upper", UPPER), ("face", FACE))
+LABELS = {"lying":"卧姿全身", "low":"低姿全身", "seated":"坐姿全身", "jump":"腾跃全身", "jump_prepare":"起跳准备全身", "landing":"落地全身"}
 FACE_SIZE = re.compile(r"(?:脸部?|面部|头部)(?:仅|只)?占(?:画高|画面高度)\s*(\d{1,3}(?:\.\d+)?)"
                        r"(?:[%％]?\s*[-–—至~～]\s*(\d{1,3}(?:\.\d+)?))?\s*[%％]")
-HEADS = re.compile(r"([四五六七八九十]|[4-9](?:\.\d+)?|10)头身")
+HEADS = re.compile(r"(?:([四五六七八九十]|[4-9](?:\.\d+)?|10)头身|头身比[:：]?\s*([4-9](?:\.\d+)?|10)\s*[:：]\s*1)")
 
 
 def kind(text):
@@ -32,6 +34,15 @@ def kind(text):
 
 def actor_facts(fields):
     """Only inspect the unique actor's current fields, not the surrounding scene."""
+    # Exact source-owned pose options encode a category even when the
+    # observable description spans several anatomical clauses.
+    fact_by_asset = {
+        "bms-pose-both-knees-heel-seat":"low", "bms-pose-deep-squat-heels":"low",
+        "bms-pose-floor-cross-legged":"seated", "bms-pose-seat-planted-feet":"seated",
+        "bms-pose-side-seat-one-palm":"seated", "bms-pose-single-knee":"low",
+        "bms-pose-prone-forearm":"lying", "bms-pose-side-lie-stacked":"lying",
+        "bms-pose-supine-bent-knees":"lying",
+    }
     facts = set()
     for path, row in fields.items():
         if not path.startswith(("subjects.", "character.")) or not path.endswith(
@@ -40,6 +51,9 @@ def actor_facts(fields):
         if row.get("status") not in ("specified", "inherited", "variable") or str(row.get("source","")).startswith("default:"):
             continue
         value = row.get("value")
+        source = str(row.get("source", ""))
+        if source.startswith("asset:") and source.removeprefix("asset:") in fact_by_asset:
+            facts.add(fact_by_asset[source.removeprefix("asset:")])
         if isinstance(value, str):
             for part in re.split("[，,；;。]", value):
                 if k := kind(part.strip()):
@@ -58,7 +72,7 @@ def crop_compatible(value, scale):
         return False
     allowed = {"face"}
     if scale == "半身":
-        allowed.add("upper")
+        allowed.update(("upper", "seated"))
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     return bool(parts) and all(kind(part) in allowed for part in parts)
 
@@ -76,7 +90,7 @@ def head_count(scene):
         if re.match(r"\s*[？?]",scene["goal"][start+len(piece):]):
             continue
         if m := HEADS.fullmatch(piece):
-            return "四五六七八九十".index(m[1])+4 if not m[1].isascii() else float(m[1])
+            return float(m[2]) if m[2] else ("四五六七八九十".index(m[1])+4 if not m[1].isascii() else float(m[1]))
     return None
 
 
@@ -92,11 +106,11 @@ def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
         span = min(.88, 2 * min(x, 1-x) - .06)
         width = (height * 2.4 / ratio if exact else min(span, height / .84 * .9, 1.65 / ratio))
         return (.5 if height > .4 else y), width, (height if exact else width * ratio / 2.4)
-    breadth = {"seated":.68, "low":.82, "jump":.62, "stride":.56, "backstep":.54}.get(pose, .42)
+    breadth = {"seated":.68, "low":.82, "jump":.62, "jump_prepare":.62, "landing":.62, "stride":.56, "backstep":.54}.get(pose, .42)
     if not exact and family in ("portrait", "envfull"):
         # Fit against canvas width, not output pixels. Don't shrink a side
         # candidate just to keep it on a third: reject it and try the centre.
-        height = min(height, {"seated":.74, "low":.66, "jump":.72}.get(pose, .88), .9*ratio/breadth)
+        height = min(height, {"seated":.74, "low":.66, "jump":.72, "jump_prepare":.74, "landing":.80}.get(pose, .88), .9*ratio/breadth)
         y = .5 if pose in LABELS else y
     return y, height*breadth/ratio, height
 
@@ -109,7 +123,10 @@ def shot_cue(path, value, scene):
             or scene.get("refs") or scene.get("production", {}).get("cast")
             or not path.endswith((".action", ".pose", ".expression", ".hand_gesture"))):
         return None
-    if re.search("不要|避免|禁止|并非|不许|？|[?]",scene.get("goal","")):
+    # Only a constraint on the same action suppresses its cue.
+    if any(re.search("不要|避免|禁止|并非|不许", piece) and
+           any(re.search(pattern, piece) for _, pattern in KINDS)
+           for _, piece in goal_pieces(scene)):
         return None
     if re.search("脚跟先|重心前|停步",scene.get("goal","")):
         return None
@@ -117,9 +134,11 @@ def shot_cue(path, value, scene):
     first = next((s for s in parts if kind(s)), "")
     k = kind(first)
     if "哈欠打到一半" in parts:
-        if re.search("闭眼|睁眼|紧闭|闭目|合眼|眼睑|口罩|捂嘴|闭嘴", scene.get("goal","")):
+        if re.search("口罩|捂嘴|闭嘴", scene.get("goal","")):
             return None
-        return "下颌刚松开，双唇分开但未张到最大" + ("。" if "眼" in value else "，上眼睑自然下落至半闭。")
+        authored_lids = any(re.search("闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", piece)
+                            for _, piece in goal_pieces(scene))
+        return "下颌刚松开，双唇分开但未张到最大" + ("。" if authored_lids or "眼" in value else "，上眼睑自然下落至半闭。")
     if k == "backstep" and all(part == first or kind(part) == "foot" for part in parts):
         return "后撤脚向身后探出，前脚掌先触地、脚跟仍抬起，重心向后转移。"
     if k == "lying" and not re.search("纵向|竖向|斜向|蜷缩", value):
@@ -134,6 +153,10 @@ def shot_cue(path, value, scene):
         return "上身俯向鞋面，手指捏住鞋带两端，鞋面与双手同时入画。"
     if first == "抬手遮阳":
         return "手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周。"
+    if k == "jump_prepare":
+        return "双脚仍接地，屈髋屈膝蓄力，重心压低，尚未离地。"
+    if k == "landing":
+        return "脚掌已经接触地面，屈膝吸收落地冲击，重心回到支撑脚上。"
     if first in ("跳起","腾空","跃起"):
         return "双脚离地，脚下与地面投影留出间隔。"
     if first in ("双手插兜","双手插袋"):
@@ -149,14 +172,14 @@ def check_geometry(scene, framing, anchors, pieces, add):
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     if framing in ("半身","面部特写"):
-        if actor_facts(fields) & {"backstep","stride","jump","foot","low"}:
+        if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
                 "下肢动作需要保留脚部，不能使用当前裁切。")
         for start, text in pieces:
             if re.match(r"\s*[?？]",scene["goal"][start+len(text):]):
                 continue
             token = re.sub(r"^(?:动作|姿势|手势)[:：]", "", text)
-            if kind(token) in {"backstep","stride","jump","foot","low"}:
+            if kind(token) in {"backstep","stride","jump","jump_prepare","landing","foot","low"}:
                 add("PORTRAIT_CROP", "framing", text, start, start+len(text),
                     "该动作需要保留脚部或下肢，当前裁切无法交付。")
     pose = pose_kind(fields)
@@ -202,7 +225,74 @@ def review_notes(scene, height, crop):
     angle = str(fields.get("camera.angle", {}).get("value"))
     if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and re.search("仰|俯|低机位|高机位", angle):
         notes.append("广角配合大占幅与倾斜机位，近摄时易夸大近端肢体。检查机距和头脚透视。")
-    if not crop and pose_kind(fields) != "lying" and height <= .15 and any(k.endswith((".expression",".gaze",".eyelids")) and row.get("value")
-                                           for k,row in fields.items()):
+    if not crop and pose_kind(fields) != "lying" and height <= .15 and (
+            any(k.endswith((".expression",".gaze",".eyelids")) and row.get("value") for k,row in fields.items())
+            or any(re.fullmatch(r"(?:面部|脸部|双眼|双目)(?:清晰|清楚|完整)可见", piece)
+                   for _, piece in goal_pieces(scene))):
         notes.append("人物占幅很小，细微神情可能不可辨。保留原景别，必要时另拍近景。")
     return notes
+
+
+def reflow_generated_pose(before, after, explicit_paths=()):
+    """Adapt an unprotected generated full-body frame after a known pose edit.
+
+    Keep the anchor identity and horizontal reading point. Do not reinterpret
+    authored, locked, multi-anchor, reference, or explicitly replaced layout.
+    The caller validates the resulting transaction; a frame that cannot fit
+    remains unchanged so the strict guard reports the mismatch.
+    """
+    from .figure_scale import full_figure
+    from .goal_claims import figure_height_claims
+    from .visual_locks import field_lock_owner
+    from math import isfinite
+    if "layout" in explicit_paths or "aspect_ratio" in explicit_paths:
+        return False
+    fields = after.get("fields", {})
+    old = before.get("fields", {})
+    if pose_kind(old) == pose_kind(fields):
+        return False
+    row = fields.get("layout", {})
+    previous = old.get("layout", {})
+    value = row.get("value")
+    if (not isinstance(value, dict) or row.get("value") != previous.get("value")
+            or not str(row.get("source","")).startswith("shot:") or field_lock_owner(after,"layout")
+            or after.get("refs") or value.get("controls") or value.get("relations") or value.get("reserved")
+            or len(value.get("anchors",[])) != 1):
+        return False
+    anchor = value["anchors"][0]
+    if not isinstance(anchor, dict) or not full_figure(anchor):
+        return False
+    if len({path.rsplit(".",1)[0] for path in fields if path.startswith(("subjects.","character."))}) != 1:
+        return False
+    ratio = fields.get("aspect_ratio",{}).get("value")
+    if not isinstance(ratio,str) or not re.fullmatch(r"[1-9]\d*:[1-9]\d*",ratio):
+        return False
+    a,b = map(int,ratio.split(":"))
+    if not (a and b):
+        return False
+    ratio = a / b
+    x0,y0,w,h = anchor["box"]
+    x,y = x0+w/2, y0+h/2
+    sizes = [r.height for r in figure_height_claims(after)]
+    if any(v is None for v in sizes) or len(set(sizes)) > 1:
+        return False
+    exact = bool(sizes)
+    target_h = sizes[0] if exact else h
+    if not exact and str(row["source"]).split(":",1)[1].startswith("portrait"):
+        target_h = .84
+    pose = pose_kind(fields)
+    shot = row["source"].removeprefix("shot:")
+    y,width,height = geometry(pose,shot,ratio,x,y,target_h,"全身",exact)
+    max_width = 2*min(x,1-x) - .02
+    if not exact and width > max_width > 0:
+        # Fit inside the existing composition column. Do not stretch bodies.
+        factor = max_width/width
+        width *= factor
+        height *= factor
+    if not (all(isfinite(v) for v in (width,height,y)) and 0 < width <= 2*min(x,1-x)
+            and 0 < height <= 1):
+        return False
+    y = max(height/2, min(1-height/2, y))
+    anchor["box"] = [x-width/2, y-height/2, width, height]
+    anchor["label"] = LABELS.get(pose, "人物全身")
+    return True

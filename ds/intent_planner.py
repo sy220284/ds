@@ -620,8 +620,8 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         offset = text.find(original, cursor)
         if offset >= 0:
             cursor = offset + len(original)
-            if (re.match(r"\s*[?？]", text[cursor:]) and
-                    (kind(original) or HEADS.fullmatch(original) or re.fullmatch(_ANGLE_CLAUSE,original))):
+            from .goal_claims import local_question
+            if local_question(text, offset, original):
                 unresolved.append({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
                 continue
         clause=original
@@ -767,6 +767,16 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 continue
             if location and (_IDENTITY.fullmatch(clause[:location.start()]) or location.start() == 0):
                 token = clause[location.end():]
+            elif identity_match := _IDENTITY.match(clause):
+                tail = clause[identity_match.end():]
+                scoped = re.sub(r"^(?:正在|在)", "", tail)
+                known_motion = kind(scoped)
+                if tail != scoped and known_motion and known_motion not in ("face", "foot"):
+                    identify_physical_person(clause)
+                    axis = {"upper":"hand_gesture","lying":"pose","seated":"pose","low":"pose"}.get(known_motion,"action")
+                    if axis not in labelled:
+                        person(axis, scoped, clause, append=True)
+                        continue
             # Existing location grammar separates the support from gaze,
             # head movement and expression in a single phrase.
             motion = None if token.startswith(("坐在", "蹲在")) else kind(token)
@@ -817,6 +827,8 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('framing',clause,clause); known=True
         if re.fullmatch(_STYLE_CLAUSE,clause):
             put('style',clause,clause); known=True
+        if re.fullmatch(r'清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|夜景|正午|黎明', clause):
+            put('time_of_day',clause,clause); known=True
         if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):

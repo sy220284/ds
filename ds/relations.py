@@ -106,6 +106,10 @@ def _target(value: Any, subject_ids: set[str],
         return ("subject", value), None
     if value in (CAMERA_GAZE_TARGET, _CAMERA_LABEL):
         return ("camera", CAMERA_GAZE_TARGET), None
+    if object_labels is not None:
+        matches = [identity for identity, label in object_labels.items() if label == value]
+        if len(matches) == 1:
+            return ("object", matches[0]), None
     return ("literal", value), None
 
 

@@ -238,7 +238,39 @@ def validate_identity(scene: Any) -> list[dict[str, str]]:
     owners = _subject_keys(scene)
     issues = []
     if "cast" in production:
-        issues.extend(_validate_cast(production["cast"], owners))
+        cast_errors = _validate_cast(production["cast"], owners)
+        issues.extend(cast_errors)
+        if not cast_errors:
+            # Compare only explicit, unambiguous identity facts in the same
+            # frame; do not infer identity from references or arbitrary prose.
+            from .person_defaults import _positive_cues
+            fields = _obj(scene.get("fields"))
+            for subject, actor in production["cast"].items():
+                head = owners[subject]
+                prefix = head if head == "character" else f"subjects.{subject}"
+                current = _obj(fields.get(prefix+".appearance"))
+                age_pattern = r"(?<!\d)([0-9]{1,3})岁"
+                if current.get("status") in _ACTIVE and isinstance(current.get("value"), str):
+                    age = set(re.findall(age_pattern, _positive_cues(current["value"])))
+                    cast_age = set(re.findall(age_pattern, _positive_cues("；".join(_render_detail(actor[axis]) for axis in ("face","body") if axis in actor))))
+                    if len(age) == len(cast_age) == 1 and age != cast_age:
+                        issues.append(_issue("IDENTITY_FRAME_AGE_CONFLICT", prefix+".appearance",
+                                             "本镜明确年龄与当前人物档案冲突；请统一年龄，不自动替换作者设定。",
+                                             f"production.cast.{subject}"))
+                hair = _obj(fields.get(prefix+".hair"))
+                if hair.get("status") in _ACTIVE and isinstance(hair.get("value"), str) and "hair" in actor:
+                    def hair_group(text):
+                        # Loose/fully tied and shaved/cropped are exclusive;
+                        # length or color alone does not decide hairstyle.
+                        groups = {group for group, pattern in
+                                  (("loose",r"披肩散发|披肩长发|完全散开"),("tied",r"高马尾|低马尾|马尾|发髻|盘发"),
+                                   ("cropped",r"寸头|光头|秃头")) if re.search(pattern,_positive_cues(text))}
+                        return groups
+                    a, b = hair_group(hair["value"]), hair_group(_render_detail(actor["hair"]))
+                    if len(a) == len(b) == 1 and a != b:
+                        issues.append(_issue("IDENTITY_FRAME_HAIR_CONFLICT", prefix+".hair",
+                                             "本镜明确发型与人物档案冲突；请统一发型，不自动替换固定档案。",
+                                             f"production.cast.{subject}.hair"))
     if "reference_bindings" in production:
         issues.extend(_validate_bindings(production["reference_bindings"], scene, owners))
     return sorted(issues, key=lambda item: (item["path"], item["code"], item.get("related_path", "")))

@@ -242,7 +242,10 @@ def _validate_gaze(controls: dict, anchors: dict, bindings: dict, fields: dict, 
             issues.append(_issue("GAZE_DUPLICATE", f"{path}.actor", "同一主体的同一帧只需一条布局视线。"))
         else:
             actors.add(actor)
-        if not origin or bindings.get(origin) not in {f"subject:{actor}", f"reflection:subject:{actor}"}:
+        from .figure_scale import full_figure
+        origin_box = anchors.get(origin, {})
+        if (not origin or bindings.get(origin) not in {f"subject:{actor}", f"reflection:subject:{actor}"}
+                or (origin_box.get("subject") and full_figure(origin_box))):
             issues.append(_issue("GAZE_ORIGIN", f"{path}.origin", "起点须引用绑定该人物的眼部布局锚点。"))
         target_ok = target == _CAMERA or target in _OFFSCREEN or _known_target(target, subjects, objects, bindings)
         if not target_ok:
@@ -510,12 +513,21 @@ def layout_for_global_prompt(scene: Any) -> dict:
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     objects = _mapping(blocking.get("objects"))
     opt_in, excluded = _protected(fields, layout, anchors, controls, anchor_only="controls" not in layout, objects=objects)
+    edits = _array(_mapping(_mapping(scene).get("production")).get("reference_edits"))
+    bindings = _bindings(anchors, controls)
+    for row in edits:
+        if type(row) is dict and row.get("policy") == "remove" and type(row.get("target")) is str:
+            excluded |= _token_anchors(row["target"], anchors, bindings)
     if "controls" not in layout and not opt_in and not excluded:
         return layout
     visual = deepcopy(layout)
     visual.pop("controls", None)
     visual["anchors"] = [item for item in _array(visual.get("anchors"))
                          if _text(_mapping(item).get("id")) not in excluded]
+    for key in ("attention", "relations"):
+        if key in visual:
+            visual[key] = [row for row in visual[key] if (row not in excluded if isinstance(row, str) else
+                           not any(row.get(ref) in excluded for ref in ("a","b","anchor","target")))]
     for item in visual["anchors"]:
         if type(item) is dict and _text(item.get("id")) in opt_in:
             item["keep"] = True

@@ -130,6 +130,8 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
             from ..wardrobe_recommendations import recommend_wardrobe
             scene, context = read_pair(ns.scene,ns.context) if ns.context else (read_object(ns.scene),None)
             return recommend_wardrobe(scene,subject=ns.subject,context=context)
+        if sum(path == "-" for path in (ns.scene, ns.plan, getattr(ns, "confirm", None))) > 1:
+            raise command_error("stdin_conflict", "场景、造型计划、确认文件至多一项使用标准输入。")
         scene, request = read_pair(ns.scene, ns.plan)
         if ns.wardrobe_action == "preview":
             return preview_wardrobe(scene, request, ns.replace)

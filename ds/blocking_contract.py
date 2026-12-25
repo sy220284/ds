@@ -337,6 +337,8 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
             issues.append(_issue("BLOCKING_INVALID_AIRBORNE",f"{path}.airborne","腾空声明须为 true 或 false。"))
         if phase == "airborne" and airborne is False:
             issues.append(_issue("BLOCKING_PHASE_AIRBORNE_CONFLICT",f"{path}.airborne","动作阶段已声明腾空，airborne 不能为 false。"))
+        if phase == "land" and airborne is True:
+            issues.append(_issue("BLOCKING_PHASE_AIRBORNE_CONFLICT",f"{path}.airborne","已经着地的瞬间不能同时声明身体腾空。"))
         if "support" in actor:
             if airborne is True or phase == "airborne":
                 issues.append(_issue("BLOCKING_AIRBORNE_SUPPORT",f"{path}.support","腾空瞬间不能同时声明受外物或他人承托重量。"))

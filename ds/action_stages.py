@@ -17,7 +17,13 @@ _ACTION_FIELD = re.compile(rf'(?:subjects\.({_ID})|character)\.(?:action|pose)')
 _TARGET = re.compile(rf'object:({_ID})')
 _HAND_TARGET = re.compile(rf'(object|subject):({_ID})')
 _HANDS_REQUIRED = {'jar_open': 2, 'prop_lift': 2, 'luggage_lift': 1}
-_PHASE_HANDS_REQUIRED = {('hand_transfer', 'shared'): 2}
+_PHASE_HANDS_REQUIRED = {('hand_transfer', 'shared'): 2,
+                         ('hand_transfer', 'offering'): 1, ('hand_transfer', 'received'): 1,
+                         ('button_knob', 'pressing'): 1, ('button_knob', 'turning'): 1,
+                         ('insert_remove', 'aligning'): 1, ('insert_remove', 'inserting'): 1,
+                         ('insert_remove', 'removing'): 1,
+                         ('tool_action', 'approach'): 1, ('tool_action', 'working'): 1,
+                         ('tool_action', 'withdraw'): 1}
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
 _DESTINATION_ACTIONS = {'insert_remove', 'tool_action', 'small_addition'}
@@ -61,7 +67,8 @@ def action_stage_schema() -> dict:
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
         'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
         'hand_contacts': {'minimum': dict(_HANDS_REQUIRED),
-                          'phase_minimum': {'hand_transfer': {'shared': 2}},
+                          'phase_minimum': {family: {phase: n for (a, phase), n in _PHASE_HANDS_REQUIRED.items() if a == family}
+                                            for family in sorted({a for a, _ in _PHASE_HANDS_REQUIRED})},
                           'scope': '只按已声明的接触判冲突；未填的一侧保持未知；明确空手不能承担持物动作，不自动添手。'},
         'optional_part': '仅 jar_open/separated 可写 part: object:<盖ID>，目标必须为不同且已声明的道具；若 part_of 已声明，须属于罐身；由同一静帧的声明共享，分离部件不再计入原物持握。',
     }

@@ -426,6 +426,10 @@ def recommend_style_preset(scene,identity,request=None):
                                  context_guard=lambda s,b,c:_context_guard(row,s,b,c),
                                  binding_guard=_binding_guard,expose_domains=True)
     result.pop("route",None)
+    if "overhead-grid" in branch.get("guards", []) and any(
+            r.get("code") == "OPTICS_ANGLE_INTENT_CONFLICT" for r in result.get("reasons", [])):
+        result["reasons"].append({"code":"STYLE_TOP_VIEW_CONFLICT","path":"fields.camera.angle",
+                                  "message":"当前明确机位与俯仰冲突；垂直顶拍预设不能覆盖该设定。"})
     result.update(preset=identity,name=row["name"],direction_refs=deepcopy(row["direction_refs"]),direction_applied=False,
                   source_sha256=_digest(scene),catalog_sha256=_digest({"preset":row,"branch":branch,"methods":contracts,
                     "directions":[d for d in list_directions() if d["id"] in row["direction_refs"]]}),

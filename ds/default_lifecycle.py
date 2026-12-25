@@ -62,6 +62,8 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     Return removed paths and the policy's concrete incompatibility reasons.
     """
     explicit = set(explicit_paths)
+    from .portrait_motion import reflow_generated_pose
+    reflow_generated_pose(before, after, explicit)
     for path in explicit:
         if replaceable_default(before, path):
             claim_field(after, path)
@@ -109,11 +111,9 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
 
 
 def has_atlas_shot_geometry(scene):
-    """Only a shot generated under the atlas-default scope owns this guard."""
+    """Any shot-generated frame is owned by its original canvas geometry."""
     layout = _record(scene, "layout")
-    return (layout.get("status") in _ACTIVE and str(layout.get("source", "")).startswith("shot:")
-            and (_record(scene, "aspect_ratio").get("source") == SOURCE
-                 or _delivery(scene).get("source") == SOURCE))
+    return layout.get("status") in _ACTIVE and str(layout.get("source", "")).startswith("shot:")
 
 
 def require_atlas_reframe(before, after, explicit_paths=None):

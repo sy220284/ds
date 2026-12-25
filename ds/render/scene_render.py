@@ -246,7 +246,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             projected = layout_for_global_prompt(scene)
             if has_reading_order(scene):
                 projected = {**projected, "attention": []}
-            text = format_layout(projected)
+            text = format_layout(projected) if projected.get("anchors") else ""
         elif path == "framing":
             projected_framing = project_global_framing(scene)
             text = _format_global_visual_modes(path, projected_framing)
@@ -383,7 +383,7 @@ def _prompt_blocks(
         owned_scene = scene_spec if scene_spec is not None else {"fields": fields}
         projected = layout_for_global_prompt(owned_scene)
         from ..composition_plan import has_reading_order
-        if not has_reading_order(owned_scene):
+        if projected.get("anchors") and not has_reading_order(owned_scene):
             parts.append(_layout_preview(projected, needs_position="composition" not in by_path))
         controls_text = format_global_layout_controls(owned_scene)
         if controls_text:
@@ -425,10 +425,8 @@ def _prompt_blocks(
     paths, parts = labeled(_VISUAL_DETAIL_PATHS)
     block("visual_details", paths, parts)
     paths, parts = labeled(_CAMERA_PATHS)
-    if "layout" in by_path:
+    if "layout" in by_path and (detail := model_text.get("layout")):
         paths.append("layout")
-        detail = model_text["layout"]
-        assert detail is not None  # An active layout trace always has its exact text.
         parts = [f"{_join_clauses(parts)}\n位置参数：{detail}"] if parts else [detail]
     light_value = fields.get("light", {}).get("value")
     if "light" in by_path and type(light_value) is dict and "lights" in light_value:

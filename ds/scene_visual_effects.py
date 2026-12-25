@@ -90,6 +90,9 @@ def context_for(scene):
         return None
     # No quoted carrier can establish an actual location.
     cleaned = _visible(text)
+    time = _value(scene, "time_of_day")
+    if isinstance(time, str) and re.fullmatch(r"夜晚|夜间|深夜|夜景", time):
+        cleaned += "，夜景"
     if re.search(_EFFECTS["night"][0], cleaned) and re.search(r"城市|山城|江边|街|天台|观景台|楼宇", cleaned):
         matches = [("night", _EFFECTS["night"], re.search(_EFFECTS["night"][0], cleaned))]
     elif re.search(r"雨后", cleaned) and re.search(_EFFECTS["street"][0], cleaned):
@@ -99,7 +102,7 @@ def context_for(scene):
                    if key not in ("night", "rainstreet") and re.search(row[0], cleaned)]
         # Unresolved night context must not accidentally receive daylight.
         if re.search(_EFFECTS["night"][0], cleaned):
-            return None
+            return {"kind": "night_unspecified", "cue": "夜间", "position": .5, "environment_preferred": False}
     if len(matches) != 1:
         return None
     key, row, match = matches[0]
@@ -110,9 +113,9 @@ def effect_value(path, value):
     """Narrow domain for source-owned lifecycle retirement."""
     if path not in ("light", "depth"):
         return False
-    return isinstance(value, str) and any(
+    return isinstance(value, str) and (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(
         value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
-    )
+    ))
 
 
 def expected_effects(scene, family, policy):
@@ -120,6 +123,8 @@ def expected_effects(scene, family, policy):
     if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
             or scene.get("production", {}).get("reference_edits") or scene.get("production", {}).get("cast")):
         return context, {}
+    if context["kind"] == "night_unspecified":
+        return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
     row = _EFFECTS[context["kind"]]
     values = {}
     from .shot_language import METHODS

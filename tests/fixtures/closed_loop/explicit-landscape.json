@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "goal": "女生在天台，侧卧，16:9",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "status": "specified",
+      "value": "在天台",
+      "source": "intent:literal"
+    },
+    "subjects.a.pose": {
+      "status": "specified",
+      "value": "侧卧",
+      "source": "intent:literal"
+    },
+    "aspect_ratio": {
+      "status": "specified",
+      "value": "16:9",
+      "source": "intent:literal"
+    },
+    "subjects.a.appearance": {
+      "status": "specified",
+      "value": "女生，20岁",
+      "source": "intent:literal + default:person"
+    },
+    "subjects.a.hair": {
+      "status": "specified",
+      "value": "披肩散发",
+      "source": "default:person"
+    },
+    "style": {
+      "value": "真实生活摄影，保留日常抓拍的自然纹理，后期克制",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "aesthetics": {
+      "value": "真实动作与生活痕迹优先，装饰和特效不抢主体",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "light": {
+      "status": "specified",
+      "value": "斜向开阔天光分出近处场地和远处环境的明暗层次，人物与背景轮廓分离。",
+      "source": "default:atlas-quality-v1"
+    },
+    "palette": {
+      "value": "物体本色为主，主色低到中饱和，少量局部色作强调",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "layout": {
+      "value": {
+        "anchors": [
+          {
+            "id": "figure",
+            "subject": "a",
+            "label": "卧姿全身",
+            "role": "人物全身",
+            "box": [
+              0.06,
+              0.1740740740740741,
+              0.88,
+              0.6518518518518518
+            ],
+            "keep": true
+          }
+        ]
+      },
+      "status": "specified",
+      "source": "shot:portrait-center"
+    },
+    "composition": {
+      "value": "人物位于画面中轴，轮廓与背景分离。按姿态轮廓留边，避免切断关节",
+      "status": "specified",
+      "source": "shot:portrait-center"
+    },
+    "framing": {
+      "value": "全身，保留完整姿态及支撑关系",
+      "status": "specified",
+      "source": "shot:portrait-center"
+    },
+    "camera.angle": {
+      "value": "平视",
+      "status": "specified",
+      "source": "shot:portrait-center"
+    },
+    "depth": {
+      "status": "specified",
+      "value": "以场地边缘和远处开阔环境建立近远层次，人物旁保留向外延展的空间，边缘线避开头部。",
+      "source": "default:atlas-quality-v1"
+    }
+  },
+  "detail_level": "core",
+  "coherence": {
+    "fixed": {
+      "style": "真实生活摄影，保留日常抓拍的自然纹理，后期克制",
+      "aesthetics": "真实动作与生活痕迹优先，装饰和特效不抢主体"
+    }
+  }
+}

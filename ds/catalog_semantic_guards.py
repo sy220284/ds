@@ -125,7 +125,7 @@ def validate_catalog_semantics(scene: dict) -> list[dict]:
     actor = next(iter(visible))
     entry = _current(fields, "framing")
     shots, affirmative, registered = _shot_facts(entry)
-    if len(shots) > 1 and registered:
+    if len(shots) > 1:
         labels = "、".join(_SHOT_LABELS[key] for key in sorted(shots))
         issues.append(_issue("FRAME_SHOT_SCALE_CONFLICT", "framing",
             f"同一在画人物同时被指定为不同景别（{labels}）；请选择一种裁切，替换旧景别而非 append 叠加。",

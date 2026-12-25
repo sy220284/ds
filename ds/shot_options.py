@@ -304,7 +304,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if (h := policy["exact_scale"]) is not None:
             for side, x in (("left", 1/3), ("center", .5), ("right", 2/3)):
                 shots["scale-"+side] = (x, min(.95-h/2, 2/3) if h < .5 else .5, h,
-                                       "远景" if h < .4 else "全身", "平视", 35 if h < .4 else 50)
+                                       pinned.get("framing", "远景" if h < .4 else "全身"), "平视", 35 if h < .4 else 50)
     for direction in directions:
         for shot, params in shots.items():
             name = f"{direction or 'custom'}/{shot}"
@@ -319,6 +319,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
+                if expand and policy["exact_scale"] is not None and not shot.startswith("scale-"):
+                    raise WorkflowError("shot_exact_scale", "保留作者指定的完整人物画高。", "layout")
                 if expand and policy["role"]=="full_figure" and params[3] in ("半身","面部特写"):
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":

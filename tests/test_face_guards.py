@@ -203,7 +203,7 @@ class FaceGuards(unittest.TestCase):
         self.assertEqual(self.check(scene),[])
         scene["fields"]["subjects.a.eyelids"]=field("闭眼微笑")
         scene["production"]=production(a={"gaze":{"lids":"open"}})
-        self.assertEqual(self.check(scene),[])  # Only typed state conflicts are escalated here.
+        self.assertEqual([i["code"] for i in self.check(scene)], ["FACE_EYELIDS_STATE_CONFLICT"])  # Exact prose and typed states share the same frame.
 
     def test_explicit_typed_closed_or_pressed_mouth_and_parted_conflict(self):
         scene=portrait(two=True)

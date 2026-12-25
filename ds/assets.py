@@ -789,6 +789,11 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
     for entry, env, at in gates:
         _requires(entry, env, result, subjects, at, final_visibility=True)
     _checked_scene(result, "asset_invalid_output")
+    from .goal_semantics import goal_literal_issues
+    before_pose = {i["code"] for i in goal_literal_issues(scene) if i["code"] in ("PORTRAIT_POSE", "PORTRAIT_CROP")}
+    new_pose = [i for i in goal_literal_issues(result) if i["code"] in ("PORTRAIT_POSE", "PORTRAIT_CROP") and i["code"] not in before_pose]
+    if new_pose:
+        raise AssetError("asset_pose_reframe_required", "所选姿态与现有构图框不相容；先依据新姿态重新规划取景，再应用。", "layout", issues=new_pose)
     from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
     if review := goal_literal_review(scene, result):
         raise AssetError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE, "goal", **review)

@@ -57,3 +57,9 @@ ds frame-review scene.json --measure measure.json --observed observed.json --jso
 没有测量时填 `state:"unknown"`，可不填 measured；不会通过。量化项的 `pass/fail` 要提供 measured；人工明确 `fail` 不会被合格数值反转成 pass。即使 unknown 附了数字，仍保留待确认。选入的量化项均是必须项，不接受 not_applicable。
 
 未指定 `--measure` 时，旧计划指纹、旧观察记录、旧提示词保持原样。量化参数不写回场景，也不改变人物构图。`media_read=false` 始终保留；结果来源明确标记 `manual_numeric_observation`。
+
+## 统一复核与修正
+
+自定义 `--measure` 和 `--measure-figures` 使用相同的实测合法性检查：不论容差多宽，可见锚点宽高或面积不能为零；已提供的宽/高与中心不能让框越界，面积须与宽高一致（考虑手工取整）。不可成立的观察返回 `measurement_review`，不生成误导的修正提示。姿态全身框也检查宽度。自定义配置可直接使用 `--previous BEFORE --observed AFTER` 复查误差；已达标的指标保留，不把脸部近景或一般锚点当作站姿人物修正。
+
+复核输出 `spec_ready` 区分规格严格交付检查；`ready` 仍仅表示配置的手工检查，`production_ready` 表示两者皆满足，不代表已经生成、读取或分析图像文件。

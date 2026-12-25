@@ -238,7 +238,7 @@ def validate_global_look(fields: Any) -> list[dict[str, str]]:
                         errors.append(_issue(p, "同一亮暗分区对同一光源不能同时明确指定为直照和暗区。", "GLOBAL_LOOK_CONFLICT"))
                     seen.setdefault(pair, set()).add(role)
                 if path == "post":
-                    adjustments = set()
+                    adjustments = seen.setdefault(row["region"].strip(), set())
                     for j, item in enumerate(row["adjustments"]):
                         if item["kind"] in adjustments:
                             errors.append(_issue(f"{p}.adjustments.{j}.kind", "同一局部的同一后期操作只写一次。", "GLOBAL_LOOK_CONFLICT"))

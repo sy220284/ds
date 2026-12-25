@@ -16,7 +16,7 @@ from .workflow import WorkflowError
 __all__ = ["list_scene_templates", "get_scene_template", "plan_scene_template", "register_scene_templates"]
 
 _ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
-_REPLACE = ("composition.description", "framing.description", "layout.attention")
+_REPLACE = ("composition.description", "framing.description", "layout.attention", "layout.anchors")
 _WRITES = ("composition", "framing", "layout")
 _PREFIX = {"spiral-stair-scale": "tpl-stair-", "remote-anchor-negative-space": "tpl-remote-",
            "split-waterline-continuity": "tpl-water"}
@@ -461,6 +461,15 @@ def _merge(old: Any, new: Any, path: str, replace: set[str], used: set[str]) -> 
         for row in new:
             identity = row["id"]
             if identity not in by_id:
+                if path == "layout.anchors":
+                    from .figure_scale import full_figure
+                    conflicting = [existing for existing in result if full_figure(row) and full_figure(existing)
+                                   and existing.get("subject") == row.get("subject")]
+                    if conflicting:
+                        if path not in replace:
+                            raise WorkflowError("template_figure_conflict", "同一人物已有完整人物框；预览后使用 --replace layout.anchors 明确替换该人物框。", path)
+                        used.add(path)
+                        result = [existing for existing in result if existing not in conflicting]
                 result.append(deepcopy(row))
             elif by_id[identity] != row:
                 raise WorkflowError("template_conflict", "已有同名布局锚点且框位不同；请先复核原锚点或在新一轮另行编排。",

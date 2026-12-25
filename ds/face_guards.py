@@ -166,11 +166,11 @@ def validate_face_guards(fields: Any, production: Any = None) -> list[dict]:
         if facts["closed_eyes"] and (targets := _direct_targets(fields, prefix, actor, gaze, blocking_path, subjects, objects, labels)):
             issues.append(_issue("FACE_GAZE_EYELIDS_CONFLICT", actor, facts["closed_eyes"], targets,
                                  "同一画面声明双眼闭合，又明确注视外部目标；请统一眼睑与视线。"))
-        if facts["typed_closed_eyes"] and facts["typed_open_eyes"]:
-            issues.append(_issue("FACE_EYELIDS_STATE_CONFLICT", actor, facts["typed_closed_eyes"], facts["typed_open_eyes"],
+        if facts["closed_eyes"] and facts["typed_open_eyes"]:
+            issues.append(_issue("FACE_EYELIDS_STATE_CONFLICT", actor, facts["closed_eyes"], facts["typed_open_eyes"],
                                  "同一画面把眼睑同时设为闭合和打开或半开；请统一眼睑状态。"))
-        if facts["typed_closed_lips"] and facts["typed_parted_lips"]:
-            issues.append(_issue("FACE_MOUTH_STATE_CONFLICT", actor, facts["typed_closed_lips"], facts["typed_parted_lips"],
+        if facts["closed_lips"] and facts["typed_parted_lips"]:
+            issues.append(_issue("FACE_MOUTH_STATE_CONFLICT", actor, facts["closed_lips"], facts["typed_parted_lips"],
                                  "同一画面把嘴唇同时设为闭合或轻抿和微张；请统一嘴唇状态。"))
         if facts["hidden_teeth"] and facts["visible_teeth"]:
             issues.append(_issue("FACE_TEETH_VISIBILITY_CONFLICT", actor, facts["hidden_teeth"], facts["visible_teeth"],
