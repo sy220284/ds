@@ -464,6 +464,12 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
     from .frame_measurements import figure_correction, custom_correction
     feedback = ({"measurement_review": invalid_figures} if invalid_figures else
                 figure_correction(results) if measurements == "figures" else custom_correction(results) if measurements else {})
+    if feedback.get("measurement_review"):
+        # Individual axis suggestions are not actionable when their joint
+        # constraints cannot be satisfied. Retain measurements and errors.
+        for row in results:
+            for key in ("correction", "target_to_observed_ratio", "correction_scale", "correction_target"):
+                row.get("measurement", {}).pop(key, None)
     from .portrait_review import correction_for
     portrait_feedback = correction_for(results)
     if portrait_feedback and "correction_prompt" in feedback:
