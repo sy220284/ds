@@ -214,6 +214,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         receipt["portrait_warnings"] = motion.review_notes(scene, h, crop)
         if not crop and (anatomy := motion.anatomy_plan(scene, h)):
             receipt["anatomy_plan"] = anatomy
+        if witnesses := motion.motion_witnesses(scene):
+            receipt["motion_plan"] = witnesses
         receipt["lighting_plan"] = lighting_evidence(scene["fields"], SOURCE)
         if receipt.get("scene_effects") and "light" in receipt["scene_effects"]["applied"]:
             context = receipt["scene_effects"]["context"]["kind"]

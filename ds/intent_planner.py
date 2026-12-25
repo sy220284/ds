@@ -69,9 +69,12 @@ _LABELS = {
     '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
     '手势':'hand_gesture', '手部动作':'hand_gesture',
+    '重心':'body_balance', '身体重心':'body_balance', '重心与支撑':'body_balance',
+    '身体朝向':'body_orientation', '躯干朝向':'body_orientation', '头颈':'head_pose',
+    '脚步':'footwork', '步态':'footwork', '腿部动作':'footwork',
     '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth',
 }
-_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture'}
+_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture','body_balance','body_orientation','head_pose','footwork'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
@@ -390,9 +393,37 @@ def _split_inline_controls(piece: str) -> list[str]:
     return [piece]
 
 
+# A finite set of standalone actor controls shared by the comma boundary,
+# literal parser and receipt. Full matches avoid splitting in-frame text
+# ("回头微笑的雕像") and keep the author's comma-list scene description.
+_HEAD_TURN = r"(?:回头|回眸|回望|转头)"
+_EMPTY_HANDS_CONTROL = re.compile(r"(?:双手|两手|入画的手)(?:自然放松|自然|放松)?(?:空着|空手|空置)")
+_SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤细腻|自然肤质|皮肤质感自然)")
+_PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免|禁止|不佩戴)(?:额外)?(?:背包|挎包|手提包|手持道具|道具|配饰|首饰|雀斑|痣|色斑|晒斑|痘印|局部标记)")
+
+
+def _standalone_actor_domains(text: str) -> set[str]:
+    if re.fullmatch(_HEAD_TURN + "(?:" + _EXPRESSION_CLAUSE + ")", text):
+        return {"head_pose", "expression"}
+    if re.fullmatch(_HEAD_TURN, text):
+        return {"head_pose"}
+    if _EMPTY_HANDS_CONTROL.fullmatch(text):
+        return {"hand_gesture"}
+    if _SKIN_FINISH_CONTROL.fullmatch(text):
+        return {"skin_finish"}
+    if _PERSON_EXCLUSION.fullmatch(text):
+        return {"negative"}
+    from .portrait_motion import kind
+    if kind(text) == "landing":
+        return {"action"}
+    return set()
+
+
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
+    if domains := _standalone_actor_domains(text):
+        return domains
     from .portrait_motion import FACE_SIZE, HEADS, kind
     if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
         return {"layout"}
@@ -723,7 +754,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             negative.append('不出现人物')
             clause=re.sub(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)(?:的)?','',clause).strip()
             if not clause: continue
-        elif _NEGATED.match(clause):
+        elif _PERSON_EXCLUSION.fullmatch(clause) or _NEGATED.match(clause):
             negative.append(clause); continue
         if embedded:
             # Keep the full scene description, but only the unmasked physical
@@ -761,6 +792,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             # The exact height belongs to the layout policy, not clothing or identity.
             continue
         if len(owners) == 1:
+            if _EMPTY_HANDS_CONTROL.fullmatch(clause) and "hand_gesture" not in labelled:
+                person("hand_gesture", clause, clause)
+                continue
+            if _SKIN_FINISH_CONTROL.fullmatch(clause):
+                person("skin_finish", clause, clause)
+                continue
             location = _EXACT_LOCATION.search(clause)
             token = clause
             if re.fullmatch(r"(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
@@ -966,6 +1003,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 fields[path].update(value=completed, source='intent:literal + default:person')
     if negative:
         put('negative','；'.join(dict.fromkeys(negative)),'；'.join(negative))
+        # The original comma-separated exclusions each retain their own
+        # evidence even though the final structured value uses semicolons.
+        for phrase in dict.fromkeys(negative):
+            if phrase in text:
+                evidence.append({'path':'negative','phrase':phrase,'kind':'literal','owner':'frame'})
     if len(owners)==1:
         # Only an already resolved unique subject can share scope with an
         # unqualified exact negative instruction. Do not compare across actors.
@@ -1085,6 +1127,21 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
             for hit in re.finditer(re.escape(row["text"]), text):
                 for i in range(hit.start(), hit.end()):
                     ambiguous[i] = True
+    # Literal presence alone is insufficient for a recognisable standalone
+    # actor control. Recheck its semantic owner independently of _clauses:
+    # an incorrectly absorbed scene clause must never receive a success receipt.
+    view = _recognition_view(text)
+    for token in re.finditer(r"[^，,；;。!?！？\n]+", view):
+        piece = token.group().strip()
+        expected = _standalone_actor_domains(piece)
+        if not expected:
+            continue
+        owned = set().union(*paths[token.start():token.end()])
+        actual = {path.rsplit(".", 1)[-1] for path in owned
+                  if path == "negative" or path.startswith(("subjects.", "character."))}
+        if not expected <= actual or "scene" in owned:
+            for i in range(token.start(), token.end()):
+                ambiguous[i] = True
     spans = []
     def state(i):
         if ambiguous[i]:

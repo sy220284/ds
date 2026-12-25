@@ -34,7 +34,7 @@ _CUES = {
     "eyes": _EYE_CLOSED + r"|蒙眼|眼罩|墨镜",
     "mask": r"(?:戴|戴着|佩戴|戴上)(?:[^，,。；;]{0,6})?口罩|口罩遮|口罩盖|面罩|氧气罩|口鼻被遮|遮住口鼻|遮住下半张脸",
     "gaze": r"哈欠|眨眼|半闭|视线|目光|眼神|看向|看着|直视|对视|注视|看镜头|看相机|闭眼|眯眼",
-    "ornament": r"配饰|首饰|饰品|眼镜|墨镜|耳环|耳坠|耳钉|项链|吊坠|手表|腕表|手链|手镯|银镯|戒指|胸针|发饰|发卡|发夹|围巾|丝巾|帽子|领带|腰带|佩戴|戴着|口罩",
+    "ornament": r"背包|挎包|手提包|肩包|书包|手袋|腰包|包袋|(?:拿着|拿起|持|拎着|提着|背着)包|配饰|首饰|饰品|眼镜|墨镜|耳环|耳坠|耳钉|项链|吊坠|手表|腕表|手链|手镯|银镯|戒指|胸针|发饰|发卡|发夹|围巾|丝巾|帽子|领带|腰带|佩戴|戴着|口罩",
     "hair": r"发型|头发|刘海|短发|长发|扎发|马尾|辫子|盘发|光头|秃头|发髻|发丝",
     "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑|痣|晒斑|色斑|痘印|疤痕|旧痕",
     "text": r"文字|标题|标牌|路牌|招牌|广告|海报|书页|封面|菜单|字幕|字样|标识|印字|标注|印有|印着|写有|写着|logo|水印|书籍",
@@ -54,7 +54,7 @@ _SOFT_ACTOR = ("expression", "physiology", "gaze", "pose", "hand_gesture", "orna
 _DEFAULT_VALUES = {
     "aspect_ratio":"4:5",
     "gaze":{"target":"offscreen:left","description":"视线自然落在画外明确方向，不直视镜头。"},
-    "ornament":"不佩戴额外装饰性配饰。",
+    "ornament":"不额外添加随身包或装饰性配饰，保留明确指定的随身物。",
     "expression": "眉眼舒展，唇部放松微张，抓住神情刚起的一刻。",
     "hair_style": "发尾略有动势，少量发丝贴近面颊。",
     "hand_gesture": "入画的手自然放松，不持道具。",
@@ -67,6 +67,11 @@ _DEFAULT_VALUES = {
     "palette":"物体本色为主，主色低到中饱和，少量局部色作强调",
 }
 
+
+_WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
+_VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
+_NEAR_FAMILIES = {"waist", "face", "threequarter"}
+_BODY_FAMILIES = {"portrait", "envfull"}
 
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
 
@@ -97,6 +102,7 @@ def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=
 
 # Preserve retirement of earlier v1 records after tightening automatic prose.
 _PREVIOUS = {
+    "ornament":"不佩戴额外装饰性配饰。",
     "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
     "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
     "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
@@ -113,7 +119,7 @@ def owned_default_value(path,value) -> bool:
     if key == "light" and (value == _LOCAL_FACE_LIGHT or value in LIGHTS.values()):return True
     if key in _PREVIOUS and value == _PREVIOUS[key]:return True
     if key in _VARIANTS and value == _VARIANTS[key]:return True
-    if key=="skin_finish" and value=="自然真实皮肤质感，细小毛孔与真实血色，不磨皮。":return True
+    if key=="skin_finish" and value in (_WIDE_SKIN,"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。"):return True
     from .scene_visual_effects import effect_value
     if effect_value(key,value):return True
     if key=="gaze":
@@ -355,6 +361,19 @@ def _candidate_family(scene):
     return None
 
 
+def _visible_body(scene, family):
+    if family in _BODY_FAMILIES:
+        return True
+    if family != "scale":
+        return False
+    # Exact large-scale controls are not scenery just because the family is
+    # called scale. The source-owned box remains the only numeric authority.
+    anchors = _map(_value(scene["fields"], "layout")).get("anchors", [])
+    return (len(anchors) == 1 and _map(anchors[0]).get("subject") and
+            isinstance(_map(anchors[0]).get("box"), list) and len(anchors[0]["box"]) == 4
+            and anchors[0]["box"][3] >= .45)
+
+
 def _incompatible(scene, policy, family):
     """Dependencies invalidate soft defaults only, not explicit author values."""
     f=policy["facts"];prefix=policy["prefix"];fields=_map(scene.get("fields"));production=_map(scene.get("production"))
@@ -362,9 +381,16 @@ def _incompatible(scene, policy, family):
     def paths(axes,why):
         if prefix:
             result.update({prefix+axis:why for axis in axes})
-    if policy["role"] not in ("ordinary_portrait","emotion_close") or family not in (None,"waist","face","threequarter"):
-        paths(_SOFT_ACTOR,"role_or_crop_not_ordinary_visible_portrait")
-        result.update({p:"role_or_crop_not_ordinary_visible_portrait" for p in ("texture",)})
+    near = family in _NEAR_FAMILIES or family is None
+    body = _visible_body(scene, family)
+    if policy["role"] not in _VISIBLE_ROLES or not (near or body):
+        paths(_SOFT_ACTOR,"role_or_crop_not_visible_portrait")
+        result["texture"]="role_or_crop_not_visible_portrait"
+    elif policy["role"] not in ("ordinary_portrait","emotion_close") or not near:
+        # Authored movement/frame scale suppresses invented momentary acting,
+        # not identity-neutral appearance or a bag restriction on visible body.
+        paths(("expression","physiology","gaze","pose","hair_style"),"action_or_wide_crop")
+        result["texture"]="action_or_wide_crop"
     if not prefix:return result
     authored=lambda axis: prefix+axis in fields and not _is_new_source(fields[prefix+axis])
     if _withheld(policy,"eyes") or authored("eyelids"):
@@ -418,6 +444,10 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
             result.update({path:"author_role_or_visibility_changed" for path in ("light","palette","texture")})
     if role=="emotion_close" or _candidate_family(scene)=="face":
         paths(("pose","hand_gesture","ornament"),"author_face_crop")
+    if prefix and _visible_body(scene, _candidate_family(scene)):
+        row = fields.get(prefix+"skin_finish", {})
+        if _is_new_source(row) and row.get("value") == _DEFAULT_VALUES["skin_finish"]:
+            paths(("skin_finish",), "close_detail_not_visible")
     if f["eyes"]:
         paths(("gaze","expression","physiology"),"author_eye_state")
     if f["mask"]:
@@ -472,8 +502,8 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     """Pure suggestions for one selected shot, never replace input fields."""
     policy=classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
     receipt={"version":VERSION,"source":SOURCE,"role":policy["role"],"status":"skipped","applied":[],"skipped":[],"unresolved_author_text":bool(unresolved_text),"actual_image":"not_inspected"}
-    if policy["blocked"] or policy["role"] not in ("ordinary_portrait","emotion_close") or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
-        receipt["skipped"].append({"path":"portrait","reason":"no_fresh_ordinary_scope_or_required_fact"})
+    if policy["blocked"] or policy["role"] not in _VISIBLE_ROLES or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
+        receipt["skipped"].append({"path":"portrait","reason":"no_fresh_visible_scope_or_required_fact"})
         return {},None,receipt
     family=candidate_family or _candidate_family(scene)
     unsuitable=_incompatible(scene,policy,family)
@@ -499,8 +529,25 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         if additions:
             receipt["status"] = "applied"
         return additions, None, receipt
+    # Independent appearance constraints survive ordinary visible body and
+    # action crops. They may not construct a new pose or perform an action.
+    near = family in _NEAR_FAMILIES
+    body = _visible_body(scene, family)
+    ordinary_near = near and policy["role"] == "ordinary_portrait"
+    if not ordinary_near and (near or body):
+        for axis in ("skin_finish","ornament","hand_gesture"):
+            if unresolved_text:
+                receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
+            elif axis == "hand_gesture" and not body:
+                receipt["skipped"].append({"path":prefix+axis,"reason":"not_known_visible_hands"})
+            else:
+                value = _WIDE_SKIN if axis == "skin_finish" and body else deepcopy(_DEFAULT_VALUES[axis])
+                actor(axis,value)
+        receipt["applied"] = list(additions)
+        if additions: receipt["status"] = "applied"
+        return additions,None,receipt
     # All face- and body-local cues need the selected crop to expose that area.
-    if family in ("waist","face","threequarter"):
+    if ordinary_near:
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
             if axis == "physiology":
                 receipt["skipped"].append({"path": prefix+axis, "reason":"explicit_physiology_only"})
