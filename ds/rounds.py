@@ -113,6 +113,8 @@ def start_round(
     """
     original_fields = _scene_fields(scene)
     _check_goal(goal)
+    if isinstance(changes, Mapping) and "goal" in changes and changes["goal"] != goal:
+        raise WorkflowError("round_goal_conflict", "新一轮目标与 changes.goal 不一致；只指定一个目标。", "goal")
     if type(lock) not in (tuple, list) or any(type(path) is not str or not path for path in lock):
         raise WorkflowError("round_invalid_locks", "本轮锁定需要明确的字段路径列表。", "lock")
     if len(set(lock)) != len(lock):

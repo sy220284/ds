@@ -28,6 +28,10 @@ def requirements(policy,anchors):
         targets = {key: {"height_fraction": min(.02, row["box"][3] * .15),
                          "center_x": .03, "center_y": .03}
                    for key, row in anchors.items() if full_figure(row)}
+        from .portrait_motion import LABELS
+        for key in targets:
+            if anchors[key].get("label") in LABELS.values():
+                targets[key]["width_fraction"] = min(.02, anchors[key]["box"][2] * .15)
         if not targets:
             raise _error("需要可见且必保的全身锚点，明确填写 subject 和 role=人物全身。", "measurements")
         policy = {"anchors": targets}
@@ -102,12 +106,18 @@ def impossible_figures(requirements, records):
         anchors.setdefault(expected["anchor"], {})[expected["metric"]] = item["measured"]
     invalid = {}
     for anchor, metrics in anchors.items():
-        height, center = metrics.get("height_fraction"), metrics.get("center_y")
-        if height is not None and height == 0:
-            invalid[anchor] = "全身高度为零，无法确认可见人物或计算比例修正。"
-        elif height is not None and center is not None and (
-                center - height/2 < -1e-12 or center + height/2 > 1 + 1e-12):
-            invalid[anchor] = "高度和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
+        for size_key, center_key in (("height_fraction", "center_y"), ("width_fraction", "center_x")):
+            size, position = metrics.get(size_key), metrics.get(center_key)
+            if size is not None and size == 0:
+                invalid[anchor] = "可见外接框尺寸为零，无法确认完整锚点或计算比例修正。"
+            elif size is not None and position is not None and (
+                    position - size/2 < -1e-12 or position + size/2 > 1 + 1e-12):
+                invalid[anchor] = "尺寸和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
+        if metrics.get("area_fraction") == 0:
+            invalid[anchor] = "可见外接框面积为零，请复核实测数值。"
+        if {"height_fraction", "width_fraction", "area_fraction"} <= metrics.keys() and abs(
+                metrics["height_fraction"] * metrics["width_fraction"] - metrics["area_fraction"]) > .01:
+            invalid[anchor] = "外接框的宽、高与面积不一致，请复核实测数值。"
     return invalid
 
 
@@ -174,6 +184,36 @@ def figure_correction(results):
     parts.append("按完整姿态外接框测量，不含道具。" if posed else "人物高度按头顶至脚底计算，不含道具。")
     parts.append("补齐移位后露出的背景，不增加人物。")
     return {"correction_prompt": "".join(parts)}
+
+
+def custom_correction(results):
+    """Give scoped corrections without assuming every anchor is a standing person."""
+    by_anchor, protected, geometry = {}, {}, {}
+    for row in results:
+        if row["kind"] != "anchor_measurement":
+            continue
+        measurement = row.get("measurement", {})
+        expected = row["expected"]
+        anchor, metric = expected["anchor"], expected["metric"]
+        if "correction" in measurement:
+            by_anchor.setdefault(anchor, []).append(measurement["correction"])
+            geometry.setdefault(anchor, {})[metric] = expected["target"]
+        elif row.get("state") == "pass" and measurement.get("within_tolerance"):
+            protected.setdefault(anchor, []).append(f"{METRICS[metric][0]}保持在{measurement['measured']:.2%}")
+            geometry.setdefault(anchor, {})[metric] = measurement["measured"]
+    if not by_anchor:
+        return {}
+    for anchor in by_anchor:
+        for size_key, center_key in (("height_fraction","center_y"),("width_fraction","center_x")):
+            size, center = geometry[anchor].get(size_key), geometry[anchor].get(center_key)
+            if size is not None and center is not None and (center-size/2 < -1e-12 or center+size/2 > 1+1e-12):
+                return {"measurement_review":{anchor:"目标与已达标的中心或尺寸无法同时完整入画，请复核。"}}
+    lines = ["以本次观测原图为底稿，保持画幅与其余内容。仅调整以下外接框。"]
+    for anchor, corrections in by_anchor.items():
+        lines.extend(corrections)
+        if anchor in protected:
+            lines.append("已达标，保持不变：" + "，".join(protected[anchor]) + "。")
+    return {"correction_prompt": " ".join(lines)}
 
 
 def compare_figures(previous, current):

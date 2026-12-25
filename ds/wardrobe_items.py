@@ -159,8 +159,6 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
         relocating = existing is not None and any(key in selection for key in ('location','region'))
         if not choices and not selection.get('values') and not relocating:
             _fail('新项目至少选择一个 option 或填写 values；已有项目可只修改 location/region。',at)
-        if kind=='accessory' and existing and 'location' in selection and not choices and not selection.get('values',{}).get('label'):
-            _check_relocation(existing, location, catalog, root)
         for option_id in choices:
             option = catalog.get(option_id)
             if option is None: _fail('未知选值；用 wardrobe list 检索。',at,option=option_id)
@@ -176,6 +174,8 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
         target = existing if existing is not None else {'id':identity}
         start = len(changes)
         _merge(target,patch,root,set(replace),changes,conflicts=conflicts)
+        if kind == 'accessory':
+            _check_relocation(target, location, catalog, root)
         if existing is None: owner.setdefault(bucket,[]).append(target)
         applicable_paths.update(x['path'] for x in changes[start:])
     summary_resolution=[]

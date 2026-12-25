@@ -10,7 +10,7 @@ from copy import deepcopy
 import re
 
 from .core.scene_contract import _ACTIVE, _SUBJECT_RE, _ALIAS_RE
-from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_claims
+from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_claims, local_question
 from .literal_text import _unquoted_characters
 from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
@@ -25,7 +25,7 @@ _CUES = {
     "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
     "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
     "face_crop": r"面部特写|脸部特写|头像特写|大头照",
-    "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物很小|环境大远景|大远景",
+    "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
     "full": r"从头到脚|全身(?:人像|肖像)?|全景",
     "action": r"走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步",
@@ -43,7 +43,7 @@ _CUES = {
     "palette": r"低饱和|高饱和|冷色调|暖色调|配色|色温|冷暖|同色系|邻近色",
     "rain": r"(?:正在|仍在)?下(?:着)?雨|雨天|大雨|暴雨|持续降雨",
     "clear_sun": r"(?:晴空|晴天|晴朗无云|无云晴日).{0,5}(?:烈日|硬日光|硬阳光|直射日光)|晴朗无云",
-    "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|\d+\s*[:：/]\s*\d+",
+    "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|(?<!头身比)(?<!\d)\d+\s*[:：/]\s*\d+",
     "size": r"分辨率|像素(?!插画|画|簇|风|艺术)|\d+\s*[x×]\s*\d+|多格|拼图|多图|\b[248]k\b",
 }
 _NEG = re.compile(r"(?:不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
@@ -223,9 +223,9 @@ def classify_scene(scene: dict) -> dict:
     evidence = []
     # A quoted goal clause is not author shot evidence. Still retain a writing
     # verb outside quotes as a conservative no-text veto.
-    for _, piece in goal_pieces(scene):
+    for start, piece in goal_pieces(scene):
         rows=list(_cue_rows(piece,"goal"))
-        if isinstance(scene.get("goal"),str) and _QUESTION.search(scene["goal"]):
+        if local_question(scene["goal"], start, piece):
             for row in rows:row["state"]="uncertain"
         evidence.extend(rows)
     goal = scene.get("goal", "")
@@ -249,13 +249,10 @@ def classify_scene(scene: dict) -> dict:
             for found in _cue_rows(value,path):
                 if found["fact"] in ("full","face_crop","detail","offscreen","environment_first","environment") and path not in ("framing","scene","composition"):
                     continue
-                if str(row.get("source","")).startswith("intent:literal") and isinstance(goal,str) and _QUESTION.search(goal):
-                    found["state"]="uncertain"
                 evidence.append(found)
     # Exact typed evidence, not aliases inferred from field names alone.
     def typed(fact,path,token):
-        uncertain=isinstance(goal,str) and _QUESTION.search(goal) and str(_map(fields.get(path)).get("source","")).startswith("intent:literal")
-        evidence.append({"fact":fact,"path":path,"state":"uncertain" if uncertain else "affirmed","token":token})
+        evidence.append({"fact":fact,"path":path,"state":"affirmed","token":token})
     def yes(key): return any(r["fact"]==key and r["state"]=="affirmed" for r in evidence)
     if prefix:
         eyelids = _value(fields,prefix+"eyelids")
@@ -329,6 +326,10 @@ def classify_scene(scene: dict) -> dict:
     blocked=[]
     if scale_uncertain:
         blocked.append({"reason":"scale_choice_required","paths":["goal"],"status":"conditional"})
+    if any(row.height is not None and not .01 <= row.height <= .98 for row in heights):
+        blocked.append({"reason":"scale_out_of_range","paths":["goal","layout"],"status":"blocked"})
+    if len({row.height for row in heights if row.height is not None}) > 1:
+        blocked.append({"reason":"scale_conflict","paths":["goal","layout"],"status":"blocked"})
     if yes("rain") and yes("clear_sun"):
         blocked.append({"reason":"authored_weather_light_conflict","paths":["weather","light"]})
     if not _active(fields.get("scene")):

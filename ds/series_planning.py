@@ -180,8 +180,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             shot["asset_changes"] = actual_asset_writes
         if "render_preflight" in compiled:
             shot["render_preflight"] = compiled["render_preflight"]
-        if "prompt_style" in compiled:
-            shot["prompt_style"] = compiled["prompt_style"]
+        shot["prompt_style"] = compiled.get("prompt_style", prompt_style)
         captions.append(shot)
     audit = audit_series(scenes, baseline=base, variation=variation)
     if variation is not None and audit.get("variation", {}).get("violations"):

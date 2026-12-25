@@ -119,6 +119,13 @@ def _check_study_scene(scene: Any, mode: str) -> tuple[str, dict[str, Any]]:
     from .frame_visibility import subject_part_visible
     if mode == "light" and not subject_part_visible(scene, next(iter(subjects)), "face"):
         raise LightStudyError("LIGHT_STUDY_FACE_OUTSIDE_FRAME", "面部明确不在本镜范围，不能进行面部布光对照。", "fields.framing")
+    from .figure_scale import full_figure
+    layout = fields.get("layout", {}).get("value")
+    if mode == "light" and isinstance(layout, dict) and any(
+            full_figure(row) and row["box"][3] <= .15 for row in layout.get("anchors", [])):
+        raise LightStudyError("LIGHT_STUDY_FACE_TOO_SMALL", "人物在画面中很小；面部局部布光对照需更近的取景。", "fields.layout")
+    if mode == "light" and fields.get("light", {}).get("status") == "not_applicable":
+        raise LightStudyError("LIGHT_STUDY_NOT_APPLICABLE", "底稿明确布光不适用，不能自动改成布光对照。", "fields.light")
     if mode == "light" and (fields.get("light", {}).get("locked")
                             or "light" in scene.get("coherence", {}).get("fixed", {})):
         raise LightStudyError("LIGHT_STUDY_LOCKED_LIGHT", "底稿已固定布光；请另做可变布光底稿。", "fields.light")
@@ -158,6 +165,8 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
     subject_id, delivery = _check_study_scene(scene, mode)
     if mode == "tonality":
         fields = scene["fields"]
+        if fields.get("grading", {}).get("status") == "not_applicable":
+            raise LightStudyError("LIGHT_STUDY_NOT_APPLICABLE", "底稿明确影调不适用，不能自动改成影调对照。", "fields.grading")
         if fields.get("grading", {}).get("locked") or "grading" in scene.get("coherence", {}).get("fixed", {}):
             raise LightStudyError("LIGHT_STUDY_LOCKED_GRADING", "底稿已固定影调；请另做可变影调底稿。", "fields.grading")
         tonal_variants = (

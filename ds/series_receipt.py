@@ -72,6 +72,15 @@ def series_review_plan(series: Any) -> dict[str, Any]:
         if type(scene) is not dict or scene.get("goal") != shot["purpose"]:
             raise SeriesReceiptError("SERIES_REVIEW_SHOT_SCENE_MISMATCH",
                                      "当前镜头与场景的画面目标不一致。", scene_path + ".goal")
+        # Generated plans record their renderer style. Manual legacy plans are
+        # explicitly unverified; do not reinterpret external prose.
+        if shot.get("prompt_style") in ("compact", "full", "legacy"):
+            from .compiler import compile_scene
+            from .render.render_service import prepare_render_prompt
+            compiled = compile_scene(scene)
+            if not compiled["ok"] or prepare_render_prompt(compiled, shot["prompt_style"], None)["prompt"] != shot["prompt"]:
+                raise SeriesReceiptError("SERIES_REVIEW_PROMPT_MISMATCH",
+                                         "镜头提示词与当前规格编译结果不一致；重新运行 series-plan。", shot_path + ".prompt")
         try:
             checks = frame_review_plan(scene)
         except FrameReviewError as error:
@@ -85,7 +94,7 @@ def series_review_plan(series: Any) -> dict[str, Any]:
                   if ratio.get("status") in {"specified", "inherited", "variable"} else None)
         bindings.append([identity, shot["prompt"], checks["plan_id"]])
         shot_rows.append({"shot_id": identity, "aspect_ratio": aspect, "delivery": delivery,
-                          "frame_review": checks})
+                          "frame_review": checks, "prompt_binding": "recompiled" if shot.get("prompt_style") in ("compact","full","legacy") else "unverified_manual_or_legacy"})
 
     series_id = _digest(["series", _VERSION, bindings])
     for row in shot_rows:

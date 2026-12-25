@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "goal": "女生在廊道内",
+  "profile": "portrait",
+  "fields": {
+    "subjects.a.head_pose": {
+      "status": "specified",
+      "value": "回头；具体转向未指定",
+      "source": "intent:literal"
+    },
+    "subjects.a.expression": {
+      "status": "specified",
+      "value": "微笑",
+      "source": "intent:literal"
+    },
+    "scene": {
+      "status": "specified",
+      "value": "建筑廊道内"
+    },
+    "subjects.a.appearance": {
+      "status": "specified",
+      "value": "女生，20岁",
+      "source": "intent:literal + default:person"
+    },
+    "subjects.a.hair": {
+      "status": "specified",
+      "value": "披肩散发",
+      "source": "default:person"
+    },
+    "aspect_ratio": {
+      "status": "specified",
+      "value": "4:5",
+      "source": "create:geometry"
+    },
+    "style": {
+      "value": "真实生活摄影，保留日常抓拍的自然纹理，后期克制",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "aesthetics": {
+      "value": "真实动作与生活痕迹优先，装饰和特效不抢主体",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "light": {
+      "status": "specified",
+      "value": "开敞天光与地面环境反射形成上下层次，人物轮廓避开地面亮形。",
+      "source": "default:atlas-quality-v1"
+    },
+    "palette": {
+      "value": "物体本色为主，主色低到中饱和，少量局部色作强调",
+      "status": "specified",
+      "source": "direction:natural-snapshot"
+    },
+    "layout": {
+      "value": {
+        "anchors": [
+          {
+            "id": "figure",
+            "subject": "a",
+            "label": "人物全身",
+            "role": "人物全身",
+            "box": [
+              0.11283333333333337,
+              0.06,
+              0.4409999999999999,
+              0.84
+            ],
+            "keep": true
+          },
+          {
+            "id": "tpl-corridor-person",
+            "label": "偏侧完整单人轮廓",
+            "box": [
+              0.142,
+              0.4,
+              0.216,
+              0.48
+            ],
+            "role": "第一视觉焦点",
+            "layer": "foreground",
+            "keep": true,
+            "subject": "a"
+          },
+          {
+            "id": "tpl-corridor-route",
+            "label": "廊道地面的未被人物挡住的连续通道",
+            "box": [
+              0.5,
+              0.4,
+              0.44,
+              0.5
+            ],
+            "role": "可见通道与两侧收束边",
+            "layer": "midground",
+            "keep": true
+          },
+          {
+            "id": "tpl-corridor-vanishing",
+            "label": "廊道地面的可见远端收束处",
+            "box": [
+              0.705,
+              0.405,
+              0.05,
+              0.05
+            ],
+            "role": "偏轴透视终点",
+            "layer": "background",
+            "keep": true
+          }
+        ],
+        "attention": [
+          "tpl-corridor-person",
+          "tpl-corridor-route",
+          "tpl-corridor-vanishing"
+        ],
+        "controls": {
+          "bindings": {
+            "tpl-corridor-person": "subject:a",
+            "tpl-corridor-route": "object:corridor",
+            "tpl-corridor-vanishing": "object:corridor"
+          },
+          "geometry": [
+            {
+              "id": "tpl-corridor-inner",
+              "kind": "finite_diagonal",
+              "box": [
+                0.51,
+                0.43,
+                0.21999999999999997,
+                0.47000000000000003
+              ],
+              "diagonal": "up"
+            },
+            {
+              "id": "tpl-corridor-outer",
+              "kind": "finite_diagonal",
+              "box": [
+                0.73,
+                0.43,
+                0.20999999999999996,
+                0.47000000000000003
+              ],
+              "diagonal": "down"
+            }
+          ]
+        },
+        "relations": [
+          {
+            "kind": "no_overlap",
+            "a": "tpl-corridor-person",
+            "b": "tpl-corridor-route"
+          },
+          {
+            "kind": "no_overlap",
+            "a": "tpl-corridor-person",
+            "b": "tpl-corridor-vanishing"
+          },
+          {
+            "kind": "in_front_of",
+            "a": "tpl-corridor-route",
+            "b": "tpl-corridor-vanishing"
+          }
+        ]
+      },
+      "status": "specified",
+      "source": "shot:portrait-left"
+    },
+    "composition": {
+      "value": {
+        "description": "「廊道地面」中采用偏轴的完整单人环境构图：人物在画面左侧，全身约占画高 48%，脚底与当前通道地面接触；对侧通道两条透视边收束到可见远端。人物与远端收束处错开，身体不堵住连续的地面通路；不是人物与建筑中轴重合的对称摆拍。"
+      },
+      "status": "specified",
+      "source": "shot:portrait-left"
+    },
+    "framing": {
+      "value": {
+        "description": "保留完整人物、脚下地面、通道近端和远端收束位置；地面动线连续可读。",
+        "visible": [
+          "anchor:tpl-corridor-person",
+          "anchor:tpl-corridor-route",
+          "anchor:tpl-corridor-vanishing",
+          "双脚"
+        ]
+      },
+      "status": "specified",
+      "source": "shot:portrait-left"
+    },
+    "camera.angle": {
+      "value": "平视",
+      "status": "specified",
+      "source": "shot:portrait-left"
+    },
+    "depth": {
+      "status": "specified",
+      "value": "利用雨后街景中可见的地面反射与通道方向组织纵深，人物与反光亮区错位。",
+      "source": "default:atlas-quality-v1"
+    }
+  },
+  "detail_level": "core",
+  "coherence": {
+    "fixed": {
+      "style": "真实生活摄影，保留日常抓拍的自然纹理，后期克制",
+      "aesthetics": "真实动作与生活痕迹优先，装饰和特效不抢主体"
+    }
+  },
+  "production": {
+    "blocking": {
+      "objects": {
+        "corridor": {
+          "kind": "support",
+          "label": "廊道地面"
+        }
+      },
+      "actors": {
+        "a": {
+          "support": {
+            "target": "object:corridor",
+            "weight": "both"
+          }
+        }
+      }
+    }
+  }
+}

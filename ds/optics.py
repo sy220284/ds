@@ -259,7 +259,11 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
     orientation = _value(fields, "camera.orientation")
     if orientation is not _UNSET:
         orientation_issues = _orientation_issues(orientation)
-        issues.extend(orientation_issues or _angle_intent_issues(fields, orientation))
+        angle_issues = _angle_intent_issues(fields, orientation) if not orientation_issues else []
+        if not orientation_issues and not angle_issues and "pitch_deg" in orientation and explicit_pitch_conflict(fields, orientation["pitch_deg"]):
+            angle_issues = [_issue("OPTICS_ANGLE_INTENT_CONFLICT", "camera.orientation.pitch_deg",
+                                   "明确机位与俯仰方向冲突；请统一机位文字和俯仰角。")]
+        issues.extend(orientation_issues or angle_issues)
 
     focal = _positive_float(_value(fields, "camera.lens_mm"))
     distance = _positive_float(_value(fields, "camera.focus_distance_m"))

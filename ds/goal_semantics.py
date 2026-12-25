@@ -173,6 +173,9 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         if evidence.height is None:
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
+        elif not .01 <= evidence.height <= .98:
+            add("GOAL_LITERAL_SCALE_RANGE","layout",evidence.text,evidence.start,evidence.end,
+                "完整人物画高需在1%至98%之间，保留安全入画边距。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
 
     if len(_owners(scene)) == 1 and "layout" in fields:
@@ -212,6 +215,9 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     def visible_parts(actor, parts):
         expanded = {item for part in parts for item in
                     (("face", "torso", "feet") if part == "all" else (part,))}
+        framing = _framing_value(fields.get("framing", {}))
+        if framing in ("半身", "面部特写", "大特写") and expanded & {"feet", "left_foot", "right_foot"}:
+            return False
         return all(subject_part_visible(scene, actor, part) for part in expanded)
 
     def scope_issue(text, start, end):

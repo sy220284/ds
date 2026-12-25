@@ -6,8 +6,8 @@ from .core.literal_text import _unquoted_characters
 # Never infer body size from a face, a prop or a partial crop.
 def full_figure(anchor):
     return bool(anchor.get("subject") and anchor.get("keep", True) and (
-        anchor["role"] in ("全身", "人物全身", "人物尺度标尺", "全身人物", "完整人物", "全身人像")
-        or anchor["label"] in ("前部完整单人", "梯面上完整的单人轮廓", "完整单人", "人物全身")
+        anchor.get("role") in ("全身", "人物全身", "人物尺度标尺", "全身人物", "完整人物", "全身人像")
+        or anchor.get("label") in ("前部完整单人", "梯面上完整的单人轮廓", "完整单人", "人物全身", "偏侧完整单人轮廓", "近处较大完整人物")
     ))
 
 
@@ -118,6 +118,9 @@ def figure_scope_conflicts(scene):
     partial_owner = (next(iter(visible_owners)) if len(visible_owners) == 1
                      and (typed_partial_shot(value) or explicit_partial_shot(prose)) else None)
     issues = []
+    full_actors = set()
+    controls = layout["value"].get("controls", {})
+    bindings = controls.get("bindings", {}) if isinstance(controls, dict) else {}
     for index, anchor in enumerate(layout["value"].get("anchors", [])):
         if not full_figure(anchor):
             continue
@@ -128,6 +131,13 @@ def figure_scope_conflicts(scene):
         # without deleting author layout, references or locks.
         if mode == "offscreen":
             continue
+        binding = bindings.get(anchor["id"], "") if isinstance(bindings, dict) else ""
+        if not isinstance(binding, str) or not binding.startswith("reflection:"):
+            if actor in full_actors:
+                issues.append({"code":"FIGURE_DUPLICATE_ANCHOR", "severity":"error",
+                               "path":f"fields.layout.value.anchors.{index}",
+                               "message":"同一实体只能有一个完整人物框；独立倒影必须明确绑定。"})
+            full_actors.add(actor)
         if mode == "partial" or actor in excluded or actor == partial_owner:
             issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
                            "path": f"fields.layout.value.anchors.{index}",

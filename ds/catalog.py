@@ -540,6 +540,10 @@ def _load(path: Path, *, verify: bool) -> dict:
         if (not isinstance(cid, str) or cid not in categories or
             not isinstance(links, list) or any(not isinstance(n, str) or n not in assets for n in links)):
             raise CatalogError(f"手法有无效类别或样图引用：{entry['id']}")
+        if any(not isinstance(entry.get(key), str) for key in ("applies_to", "method", "checks")):
+            raise CatalogError(f"手法缺少适用条件、方法或检查说明：{entry['id']}")
+        if not isinstance(entry["source"].get("row"), int):
+            raise CatalogError(f"手法缺少有效来源行：{entry['id']}")
         by_cat[cid].append(entry["id"])
     if any(categories[cid].get("entry_ids") != ids for cid, ids in by_cat.items()):
         raise CatalogError("类别索引与手法条目不一致")

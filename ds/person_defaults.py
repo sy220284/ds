@@ -28,14 +28,37 @@ def identity(text: str) -> str:
 
 def _positive_cues(text: str) -> str:
     """Do not project exclusions or embedded imagery onto the portrait."""
-    return "，".join(part for part in re.split(r"[，,。；;\n]", text)
-                    if not re.search(r"不|没有|禁止|避免|排除|屏幕|海报|画像|照片|倒影|文字|[“「]", part))
+    from .goal_claims import local_question
+    return "，".join(match.group() for match in re.finditer(r"[^，,。；;\n！？!?]+", text)
+                    if not local_question(text, match.start(), match.group())
+                    and not re.search(r"不|没有|禁止|避免|排除|屏幕|海报|画像|照片|倒影|文字|[“「]", match.group()))
 
 
 def discard_default_hair[T](fields: dict[str, T], scene: Mapping[str, object]) -> None:
     """A specific hairstyle supersedes only our own, editable fallback."""
     coherence = scene.get("coherence")
     fixed = coherence.get("fixed") if isinstance(coherence, dict) else None
+    production = scene.get("production")
+    cast = production.get("cast", {}) if isinstance(production, dict) else {}
+    for path in list(fields):
+        if not isinstance(path, str) or not path.endswith((".appearance", ".hair")):
+            continue
+        prefix, axis = path.rsplit(".", 1)
+        owner = prefix.split(".")[1] if prefix.startswith("subjects.") else "main"
+        actor = cast.get(owner, {}) if isinstance(cast, dict) else {}
+        record = fields[path]
+        if not isinstance(actor, dict) or not isinstance(record, dict) or record.get("locked") or (isinstance(fixed, dict) and path in fixed):
+            continue
+        if axis == "hair" and "hair" in actor and record.get("source") == SOURCE:
+            fields.pop(path)
+        if axis == "appearance" and ("face" in actor or "body" in actor):
+            if record.get("source") == SOURCE:
+                fields.pop(path)
+            elif record.get("source") == "intent:literal + default:person" and isinstance(record.get("value"), str):
+                goal = scene.get("goal")
+                if isinstance(goal, str) and not _AGE.search(_positive_cues(goal)):
+                    # Only remove the known appended default age, retaining explicit gender/description.
+                    record["value"] = re.sub(r"，20岁$", "", record["value"])
     for path in list(fields):
         if not isinstance(path, str) or not path.endswith((".hair_style", ".hair_topology")):
             continue

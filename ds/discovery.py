@@ -142,6 +142,11 @@ def discover_methods(rows: list[dict], query: str) -> list[dict]:
             rank, kind, term, reason = (0, 0), "id", identity, "编号完全命中。"
         elif key == _phrase(title):
             rank, kind, term, reason = (1, 0), "exact_name", title, "完整名称命中。"
+        elif intent and key in intents:
+            if identity not in candidates:
+                continue
+            index, reason = candidates[identity]
+            rank, kind, term = (2, index), "intent", intent[0]
         elif _negative(raw) or category_only(raw):
             continue
         elif alias and alias[0] == identity:
