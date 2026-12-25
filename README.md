@@ -172,9 +172,9 @@ python -m ds compile examples/16-aesthetic-epic.json
 ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json
 ```
 
-`--handoff` 需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
+`--handoff` 需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`prompt_scope`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
 
-仅当 `ok=true` 时使用 `prompt`，明确选择并独立传递参考图；有结构化布局要求时还要传递 `render_preflight.layout_preflight.handoff`。`author_constraints`、`coverage`、各 projection 和诊断是作者与适配器的备查信息，不要再拼入提示词（其中可能有原规格中被明确省略的画外信息）。声明的参考路径不表示 CLI 已读取或传输图片。门禁、长度限制或后端预检失败时仍 exit 2，不提供可投送的 prompt。完整编译 JSON 默认保持原样。
+`status=admitted` 和 `ok=true` 仅表示通过本次请求的编译策略。正式投送只使用 `ok=true` 且 `prompt_scope=delivery_admitted` 的提示词（需 `--delivery`）。`draft_preview` 表示作者原文仍待确认，`specification_preview` 表示尚未请求严格交付门禁，两者都只供查看；`blocked` 不返回提示词。旧凭据没有该新增字段，应从原场景重新编译确认，不从旧 status 推断投送权限。严格通过仍不证明成图或模型效果。投送时明确选择并独立传递参考图；有结构化布局要求时还要传递 `render_preflight.layout_preflight.handoff`。`author_constraints`、`coverage`、各 projection 和诊断是作者与适配器的备查信息，不要再拼入提示词（其中可能有原规格中被明确省略的画外信息）。声明的参考路径不表示 CLI 已读取或传输图片。门禁、长度限制或后端预检失败时仍 exit 2，不提供可投送的 prompt。完整编译 JSON 默认保持原样。
 
 ### 明确要求结构化构图
 

@@ -96,6 +96,20 @@ def _fragments(value: Any) -> list[str]:
     return []
 
 
+def _goal_fragments(path: str, value: Any) -> list[str]:
+    """Path-owned literal visual text; do not scan arbitrary nested keys or IDs."""
+    fragments = _fragments(value)
+    if path == "light" and isinstance(value, dict):
+        # The legacy structured light contract admits these top-level visual
+        # descriptors explicitly. Their authored phrases have the same
+        # ownership as light.description, unlike numeric rig coordinates or
+        # unknown metadata. Do not reinterpret opaque IDs or other leaves.
+        for key in ("quality", "direction"):
+            if isinstance(value.get(key), str):
+                fragments.extend(_fragments(value[key]))
+    return list(dict.fromkeys(fragments))
+
+
 GOAL_LITERAL_REVIEW_MESSAGE = (
     "本次选择会移除 goal 明确引用的已有描述，但不会擅自改写目标。"
     "请先用 ds revise 明确修订 goal（必要时同时修订字段；换景可用 relocate），再应用素材或手法。"
@@ -141,15 +155,15 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
             # never treat a known shot token inside an unrelated garment as
             # a claim about the camera.
             if isinstance(old_value, dict):
-                removed.extend(part for part in _fragments(old_value)
+                removed.extend(part for part in _goal_fragments(path, old_value)
                                if _contains_unquoted(goal, part) and _contains_unquoted(current_goal, part)
-                               and not any(_contains_unquoted(value, part) for value in _fragments(new_value)))
+                               and not any(_contains_unquoted(value, part) for value in _goal_fragments(path, new_value)))
             if removed:
                 conflicts.append({"path": path, "previous_fragments": list(dict.fromkeys(removed))})
             continue
-        retained = _fragments(new_value)
+        retained = _goal_fragments(path, new_value)
         removed = list(dict.fromkeys(
-            fragment for fragment in _fragments(old_value)
+            fragment for fragment in _goal_fragments(path, old_value)
             if _contains_unquoted(goal, fragment)
             and (current_goal == goal or _contains_unquoted(current_goal, fragment))
             and not any(_contains_unquoted(value, fragment) for value in retained)

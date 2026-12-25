@@ -4,12 +4,14 @@ from __future__ import annotations
 import argparse
 from copy import deepcopy
 import json
-from pathlib import Path
 import re
-import sys
 from typing import Any
 
 from .compiler import compile_scene
+from .core.json_input import read_json_input, strict_json_loads
+from .frame_coordination import require_coordination as _require_coordination
+from .render.handoff_receipt import handoff_receipt
+from .render.render_service import prepare_render_prompt
 
 # Subject identity, clothing and location are deliberately not experiment axes.
 _FIELDS = {"composition", "framing", "camera.angle", "camera.lens_mm", "camera.aperture",
@@ -64,12 +66,20 @@ def _replace(value: Any, pointer: str, after: Any) -> Any:
     return result
 
 
-def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "") -> dict:
+_PROMPT_STYLES = ("legacy", "full", "compact")
+
+
+def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
+                     prompt_style: str = "legacy", require_coordination: bool = False) -> dict:
     """Change one authored scalar only; keep brief, identity and all other data.
 
+    Both variants must pass delivery admission before either prompt is returned.
     This verifies a structural single-variable experiment, not the semantic
     simplicity of a prose sentence or the causal response of an image model.
+    The default legacy rendering preserves the historical comparison prompt.
     """
+    if prompt_style not in _PROMPT_STYLES or type(require_coordination) is not bool:
+        raise ValueError("比较策略须使用 legacy/full/compact 提示词样式和布尔协调门禁。")
     if type(scene) is not dict or type(path) is not str or not (path in _FIELDS or _SUBJECT.fullmatch(path)):
         raise ValueError("请选择构图、镜头、光色或动作表情字段；人物身份、服装与场景保持不变。")
     try:
@@ -90,13 +100,34 @@ def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "") -
     candidate["fields"][path]["value"] = _replace(entry["value"], pointer, value)
     variants = {}
     for name, spec in (("a", scene), ("b", candidate)):
-        compiled = compile_scene(spec)
-        if not compiled["ok"]:
-            codes = ", ".join(row["code"] for row in compiled["issues"] if row["severity"] == "error")
-            raise ValueError(f"{name.upper()} 规格未通过 CLI 校验：{codes}")
-        variants[name] = {"scene": deepcopy(spec), "prompt": compiled["prompt"], "issues": compiled["issues"]}
+        compiled = compile_scene(spec, delivery=True)
+        if require_coordination:
+            compiled = _require_coordination(compiled)
+        prepared = prepare_render_prompt(compiled, prompt_style, None)
+        receipt = handoff_receipt(prepared, spec, prompt_style=prompt_style,
+                                  delivery=True, require_coordination=require_coordination)
+        if not receipt["ok"]:
+            details = "；".join(f'{row["code"]}: {row["message"]}' for row in receipt["issues"]
+                               if row["severity"] == "error")
+            raise ValueError(f"{name.upper()} 规格未通过 CLI 交付校验：{details}。"
+                             "请先修正对应场景或比较值，重新 create；可用 ds compile SCENE --delivery --handoff --json 检查。")
+        variants[name] = {"scene": deepcopy(spec), **{key: receipt[key] for key in (
+            "prompt", "issues", "prompt_style", "source_scene_sha256", "source_hash_basis", "coordination_status")}}
+    # Both scenes are valid in isolation, but a free-prose goal can still
+    # explicitly assert the old value. Use the shared exact, unquoted goal
+    # mutation guard only after both source shapes were admitted. Never rewrite
+    # the brief or return either compiled prompt from a conflicting experiment.
+    from .scene_context import goal_literal_review
+    if review := goal_literal_review(scene, candidate):
+        details = "；".join(f'{row["path"]}: {"、".join(row["previous_fragments"])}'
+                           for row in review["conflicts"])
+        raise ValueError(f"COMPARISON_GOAL_CONFLICT：比较会移除共同 goal 明确保留的旧描述（{details}）。"
+                         "请先由作者用 ds revise 明确修订并保存共同的中性 goal（不指定被比较变量的取值），"
+                         "核对新场景后重新 create；不会自动改写 A/B 任一侧的 goal。")
     return {
-        "schema_version": 1, "kind": "ds-offline-one-factor",
+        "schema_version": 2, "kind": "ds-offline-one-factor",
+        "policy": {"delivery": True, "prompt_style": prompt_style,
+                   "require_coordination": require_coordination},
         "factor": {"field": path, "pointer": pointer, "before": deepcopy(before), "after": deepcopy(value)},
         "variants": variants,
         "budget": {"planned_images": 2, "actual_generated_images": 0, "actual_model_calls": 0,
@@ -122,13 +153,35 @@ def verify_comparison(bundle: Any) -> dict:
     Self-consistency only: there is no identity attestation or image inspection.
     """
     try:
-        if type(bundle) is not dict or bundle.get("kind") != "ds-offline-one-factor" or bundle.get("schema_version") != 1:
-            raise ValueError("需要 v1 离线单变量比较包。")
+        if (type(bundle) is not dict or bundle.get("kind") != "ds-offline-one-factor"
+                or type(bundle.get("schema_version")) is not int or bundle["schema_version"] not in (1, 2)):
+            raise ValueError("需要 v1 或 v2 离线单变量比较包；可从原场景重新 create。")
+        version = bundle["schema_version"]
+        # Historical v1 packets are exact legacy prompts with no saved policy.
+        # Re-admit both scenes under today's delivery rules; never upgrade a
+        # draft by silently replacing the saved prompts or granting acceptance.
+        policy = ({"delivery": True, "prompt_style": "legacy", "require_coordination": False}
+                  if version == 1 else bundle["policy"])
+        if (type(policy) is not dict or set(policy) != {"delivery", "prompt_style", "require_coordination"}
+                or policy["delivery"] is not True or type(policy["require_coordination"]) is not bool
+                or policy["prompt_style"] not in _PROMPT_STYLES):
+            raise ValueError("比较包交付策略无效；请由原场景重新 create，不接受草稿作为交付。")
         factor = bundle["factor"]
-        expected = build_comparison(bundle["variants"]["a"]["scene"], factor["field"], factor["after"], pointer=factor["pointer"])
+        expected = build_comparison(bundle["variants"]["a"]["scene"], factor["field"], factor["after"],
+                                    pointer=factor["pointer"], prompt_style=policy["prompt_style"],
+                                    require_coordination=policy["require_coordination"])
+        if version == 1:
+            expected["schema_version"] = 1
+            expected.pop("policy")
+            expected["variants"] = {name: {key: row[key] for key in ("scene", "prompt", "issues")}
+                                    for name, row in expected["variants"].items()}
         if _json(bundle) != _json(expected):
-            raise ValueError("比较包与重新编译结果不一致：规格、提示词、变量记录或未执行状态发生变化。")
-        return {"ok": True, "checks": ["single_authored_leaf", "same_brief_identity_scene", "recompiled_prompts", "unexecuted_budget"],
+            raise ValueError("比较包与当前重新编译结果不一致：规格、提示词、变量记录或未执行状态发生变化。请核对记录后从原场景重新 create。")
+        checks = ["single_authored_leaf", "same_brief_identity_scene", "recompiled_prompts", "unexecuted_budget",
+                  "delivery_admission"]
+        if version == 2:
+            checks.extend(["source_scene_digests", "prompt_style"])
+        return {"ok": True, "schema_version": version, "policy": policy, "checks": checks,
                 "generator_compliance": "not_tested", "actual_image_quality": "not_inspected"}
     except (KeyError, TypeError, ValueError, OverflowError, RecursionError) as exc:
         return {"ok": False, "issues": [{"code": "COMPARISON_INVALID", "message": str(exc)}],
@@ -143,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
     create.add_argument("--field", required=True)
     create.add_argument("--pointer", default="")
     create.add_argument("--value", required=True, help="JSON 编码的单个值，例如 '\"轻微俯拍\"'")
+    create.add_argument("--prompt-style", choices=_PROMPT_STYLES, default="legacy",
+                        help="与 compile 相同的样式；legacy 保留原比较提示词")
+    create.add_argument("--require-coordination", action="store_true",
+                        help="与 compile 同样要求协调复核通过")
     create.add_argument("--json", action="store_true", help="结果总是 JSON；保留此选项便于统一调用")
     verify = sub.add_parser("verify", help="重新编译比较包，检查是否只有记录中的一个变化")
     verify.add_argument("bundle")
@@ -150,8 +207,18 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         filename = args.scene if args.command == "create" else args.bundle
-        data = json.loads(sys.stdin.read() if filename == "-" else Path(filename).read_text(encoding="utf-8"))
-        result = (build_comparison(data, args.field, json.loads(args.value), pointer=args.pointer)
+        source = "stdin" if filename == "-" else filename
+        try:
+            data = read_json_input(filename)
+            if args.command == "create":
+                source = "--value"
+                value = strict_json_loads(args.value)
+        except (ValueError, RecursionError) as exc:
+            print(json.dumps({"ok": False, "issues": [{"code": "invalid_json",
+                  "message": f"{source}: {exc}", "source": source}]}, ensure_ascii=False))
+            return 2
+        result = (build_comparison(data, args.field, value, pointer=args.pointer,
+                                   prompt_style=args.prompt_style, require_coordination=args.require_coordination)
                   if args.command == "create" else verify_comparison(data))
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
         return 0 if result.get("ok", True) else 2
