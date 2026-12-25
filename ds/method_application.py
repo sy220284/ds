@@ -18,7 +18,7 @@ from .validation.scene_validation import checked_scene
 
 def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
                      defer_angle_intent: bool = False,
-                     _defer_default_lifecycle: bool = False) -> dict[str, Any]:
+                     _defer_default_lifecycle: bool = False, _goal_decision: str | None = None) -> dict[str, Any]:
     current = _compose_method_steps(scene, selection, render, defer_angle_intent=defer_angle_intent,
                                     finalize_defaults=not _defer_default_lifecycle)
     if not _defer_default_lifecycle:
@@ -30,7 +30,7 @@ def compose_methods(scene: dict[str, Any], selection: dict[str, Any], render, *,
             current = checked_scene(current, "method compose", defer_angle_intent=defer_angle_intent,
                                     defer_linked_context=True)
     # Check the whole atomic preview, not a temporary incomplete prefix.
-    return _check_linked_context(_check_goal_literals(scene, current))
+    return _check_linked_context(_check_goal_literals(scene, current, goal_decision=_goal_decision))
 
 
 def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], render, *,
@@ -143,10 +143,14 @@ def _require_final_atlas_reframe(scene: dict, candidate: dict) -> None:
         raise OperationError(exc.code, str(exc), path=exc.path, **(exc.details or {})) from exc
 
 
-def _check_goal_literals(scene: dict, candidate: dict) -> dict:
-    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
+def _check_goal_literals(scene: dict, candidate: dict, *, goal_decision: str | None = None) -> dict:
+    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review, scene_replacement_review
     if review := goal_literal_review(scene, candidate):
         raise OperationError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE,
+                             path="goal", **review)
+    if review := scene_replacement_review(scene,candidate,goal_decision=goal_decision,catalog=True):
+        raise OperationError("goal_context_review_required",
+                             "场景更换需要明确目标决策；请用 ds revise 同时修订 goal 与场景，或用 relocate。",
                              path="goal", **review)
     return candidate
 

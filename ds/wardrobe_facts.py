@@ -147,3 +147,54 @@ def wardrobe_coverage(scene):
                 material=item.get('material')
                 if isinstance(material,str) and _TEXTURE_SIGNAL.search(material):add('texture',root+'.material')
     return {path:list(dict.fromkeys(sources)) for path,sources in coverage.items()}
+
+def wardrobe_goal_review(before, after, *, subject=None):
+    """Keep confirmed scene prose bound to actual visible same-owner clothing.
+
+    Cover the first summary-to-item transfer and subsequent structured item
+    edits, including whole-look revisions. Unknown or hidden item text cannot
+    substitute for an explicit visible author description.
+    """
+    from .actor_applicability import stored_actor_path
+    from .scene_context import _contains_unquoted, goal_literal_review
+    from .author_facts import field_text
+    old,_=visible_wardrobe(before)
+    new,_=visible_wardrobe(after)
+    old_subjects=old.get("subjects",{})
+    new_subjects=new.get("subjects",{})
+    # A summary may be the only prior clothing source.
+    from .look_contract import _declared_subjects
+    owners=({subject} if subject is not None else _declared_subjects(before))
+    goals=(before["goal"],after["goal"])
+    def leaves(look,actor,axis):
+        bucket="garments" if axis=="clothing" else "accessories"
+        keys=("cut","material","pattern","fiber","weave","finish") if axis=="clothing" else ("label","shape","material","finish","attachment")
+        return [(f"production.look.subjects.{actor}.{bucket}.{item['id']}.{key}",item[key])
+                for item in look.get(actor,{}).get(bucket,[])
+                if item.get("state")!="absent" and (axis!="clothing" or item.get("kind","garment")=="garment")
+                for key in keys if isinstance(item.get(key),str) and len(item[key].strip())>=2]
+    summary=goal_literal_review(before,after)
+    summary_rows={row["path"]:row["previous_fragments"] for row in summary["conflicts"]} if summary else {}
+    unresolved={}
+    for actor in sorted(owners):
+        for axis in ("clothing","ornament"):
+            path=stored_actor_path(before["fields"],f"subjects.{actor}.{axis}")
+            new_path=stored_actor_path(after["fields"],f"subjects.{actor}.{axis}")
+            old_leaves=leaves(old_subjects,actor,axis)
+            new_leaves=leaves(new_subjects,actor,axis)
+            visible=[value for _,value in new_leaves]
+            for fragment in summary_rows.get(path,()):
+                if not any(_contains_unquoted(value,fragment) for value in visible):
+                    unresolved.setdefault(path,[]).append(fragment)
+            summary_text=field_text(after["fields"],new_path)
+            for old_path,fragment in old_leaves:
+                if (all(_contains_unquoted(goal,fragment) for goal in goals)
+                        and not any(_contains_unquoted(value,fragment)
+                                    for value in [*visible,summary_text])):
+                    unresolved.setdefault(old_path,[]).append(fragment)
+    if not unresolved:
+        return None
+    conflicts=[{"path":path,"previous_fragments":list(dict.fromkeys(fragments))}
+               for path,fragments in sorted(unresolved.items())]
+    return {"related_path":conflicts[0]["path"],"conflicts":conflicts,
+            "next_action":"revise_goal_or_field_explicitly"}

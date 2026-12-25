@@ -50,7 +50,10 @@ class AssetCommandTests(unittest.TestCase):
             result["fields"][path]={"status":"specified","value":value, "source":f"asset:{asset_id}"}
             return result
 
-        def apply_assets(scene,selections,catalog=None,*,forbidden_paths=()):
+        def apply_assets(scene,selections,catalog=None,*,forbidden_paths=(),_goal_decision=None):
+            if _goal_decision is not None:
+                self.assertEqual(_goal_decision, scene["goal"])
+                self.calls.append(("goal_decision",_goal_decision))
             result=deepcopy(scene)
             for entry in selections:
                 path=target(entry["id"],entry.get("subject"))
@@ -140,6 +143,7 @@ class AssetCommandTests(unittest.TestCase):
         self.assertEqual(code,0,out)
         path="subjects.a.expression"
         self.assertEqual(out["scenes"][0]["fields"][path]["source"],"asset:fixture.expression")
+        self.assertIn(("goal_decision","手松开后的表情"),self.calls)
         self.assertEqual(out["scenes"][1]["fields"][path],base["fields"][path])
         self.assertIn("嘴角刚放松",out["shots"][0]["prompt"])
         self.assertNotIn("嘴角刚放松",out["shots"][1]["prompt"])

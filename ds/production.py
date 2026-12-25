@@ -290,6 +290,15 @@ def apply_production_patch(scene: dict, patch: Any, *, beat: bool = False,
             issue = errors[0]
             raise WorkflowError("locked_production_identity", issue["message"], issue["path"],
                                 details={"issues": errors})
+    if "look" in patch:
+        from .look_contract import validate_look
+        from .wardrobe_facts import wardrobe_goal_review
+        # Preserve existing validation diagnostics for malformed look input.
+        if not validate_look(scene) and not validate_look(result):
+            if review:=wardrobe_goal_review(scene,result):
+                raise WorkflowError("goal_context_review_required",
+                                    "制作造型会移除 goal 明确描述；请用 ds revise 同时确认目标和造型。",
+                                    "goal",details=review)
     if not _defer_default_lifecycle:
         reconcile_default_lifecycle(scene, result, explicit_delivery="delivery" in patch)
     return result
