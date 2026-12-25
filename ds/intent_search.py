@@ -467,7 +467,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -503,11 +503,11 @@ def discover_choices(query: str, *, kind: str | None = None,
         raise ValueError("limit 须为正整数。")
     if type(details) is not bool or profile not in (None, 'portrait', 'product', 'scene'):
         raise ValueError("details 须为布尔值；profile 须为 portrait、product 或 scene。")
-    from .assets import _dimension, list_assets, load_asset_catalog
+    from .assets import _dimension, _asset_write_paths, list_assets, load_asset_catalog
     from .discovery import discover_methods
     from .methods import load_methods
     from .actor_applicability import method_requirements
-    from .dimensions import axis_for_path, method_dimension_match
+    from .dimensions import axis_for_path, matching_write_paths, method_dimension_match
 
     axis = _dimension(dimension) if dimension is not None else None
     q=normalize(query)
@@ -517,10 +517,26 @@ def discover_choices(query: str, *, kind: str | None = None,
     def selected_catalog(name):
         return kind in (None,name) and (exact_kinds is None or name in exact_kinds)
     results = []
+    atom_by_id = {}
+    method_records = {}
     if selected_catalog('asset'):
         catalog = load_asset_catalog()
         atom_by_id = {row['id']: row for row in catalog['assets']}
-        for row in list_assets(catalog, dimension=dimension, query=query):
+        # Legacy assets list remains a primary-target browse. Discovery, like
+        # method discovery, also exposes genuine secondary/preset writes.
+        # Preserve the existing hair/hair_style browse alias and the preset
+        # management category without describing either as a new write path.
+        asset_axes = {"hair", "hair_style"} if axis == "hair" else {axis}
+        for row in list_assets(catalog, query=query):
+            if axis is not None and row['dimension'] not in asset_axes:
+                actual_paths = _asset_write_paths(row, atom_by_id)
+                writes = matching_write_paths(actual_paths, axis)
+                if axis == 'hair':
+                    writes = list(dict.fromkeys([*writes, *matching_write_paths(actual_paths, 'hair_style')]))
+                if not writes:
+                    continue
+                row.update(matched_by='write' if row['kind']=='preset' else 'linked',
+                           matched_write_paths=writes)
             if row['kind'] == 'preset':
                 # Presets inherit the actor requirements of their actual atoms;
                 # keep the original record and expose the minimum for discovery.
@@ -533,7 +549,8 @@ def discover_choices(query: str, *, kind: str | None = None,
                             'next_command': ['ds', 'assets', 'show', row['id'], '--json']})
     if selected_catalog('method'):
         rows = []
-        for item in load_methods().values():
+        method_records = load_methods()
+        for item in method_records.values():
             primary = axis_for_path(item['target'])
             primary_match, linked = method_dimension_match(item, axis) if axis is not None else (True, [])
             if primary_match or linked:
@@ -545,13 +562,19 @@ def discover_choices(query: str, *, kind: str | None = None,
         for row in discover_methods(rows, query):
             results.append({**row, 'catalog_kind': 'method',
                             'next_command': ['ds', 'method', 'schema', row['id'], '--json']})
-    if selected_catalog('template') and axis is None:
+    if selected_catalog('template'):
+        from .scene_templates import get_scene_template
         for row in search_templates(query):
             if (normalize(query) in _GENERIC_TEMPLATE_WORDS
                     and row['match']['kind'] not in ('id', 'exact_name', 'alias', 'intent')):
                 continue  # A framing word does not imply a corridor or other new scene.
+            write_fields = get_scene_template(row['id'])['write_fields']
+            matched = matching_write_paths(write_fields, axis) if axis is not None else []
+            if axis is not None and not matched:
+                continue
             results.append({**row, 'catalog_kind': 'template',
-                            'write_fields': ['composition', 'framing', 'layout'],
+                            'write_fields': write_fields,
+                            **({'matched_by':'write','matched_write_paths':matched} if axis is not None else {}),
                             'next_command': ['ds', 'template', 'show', row['id'], '--json']})
     if selected_catalog('wardrobe'):
         for row in search_wardrobe(query):
@@ -569,9 +592,19 @@ def discover_choices(query: str, *, kind: str | None = None,
         # (e.g. a collar recipe which happens to mention a close shot).
         results = [r for r in results if r['match']['kind'] not in ('text', 'value')]
     if profile in ('product', 'scene'):
+        from .actor_applicability import method_actorless_parameter_status
         filtered = []
         for row in results:
-            if not _person_specific(row):
+            person_specific = _person_specific(row)
+            if (not person_specific and row['catalog_kind']=='method'
+                    and row.get('requirements',{}).get('min_actors_by_choice')):
+                evidence = method_actorless_parameter_status(method_records[row['id']])
+                row['actorless_parameter_status'] = evidence
+                if evidence == 'impossible':
+                    person_specific = True
+                elif evidence == 'conditional':
+                    row['context_note'] = '有限参数检索尚未证实无人物组合；请确认实际登记参数与场景条件，不代表直接可用。'
+            if not person_specific:
                 filtered.append(row)
             elif row['match']['kind'] == 'id':
                 row['context_note'] = '这是需要人物的明确编号；无人检索范围不代表可直接用于当前画面。'
@@ -601,15 +634,34 @@ def discover_choices(query: str, *, kind: str | None = None,
         suggestions.append('只识别到维度，未替你选择状态；请按 dimension_suggestions 查看或补充具体状态。')
     related = []
     if not results and axis is not None and not _negative(normalize(query)):
-        wider = discover_choices(query, kind=kind, limit=6, details=False, profile=profile)
+        # Recover only real output axes from a bounded sample of wider
+        # lexical matches. Template inputs and preset management are not
+        # visual writes; preserve all original replay filters.
+        wider = discover_choices(query, kind=kind, limit=6, details=True, profile=profile)
         seen_axes = set()
         for row in wider['results']:
-            other_axis = row.get('dimension')
-            if other_axis and other_axis != axis and other_axis not in seen_axes:
+            catalog_kind = row['catalog_kind']
+            if catalog_kind == 'template':
+                paths = row['write_fields']
+            elif catalog_kind == 'method':
+                method = method_records[row['id']]
+                paths = [method['target'], *method.get('writes', {})]
+            elif catalog_kind == 'asset':
+                paths = _asset_write_paths(row, atom_by_id)
+            else:  # existing wardrobe item axis + typed production target
+                paths = [row['target']]
+            by_axis = {}
+            for path in dict.fromkeys(paths):
+                other_axis = row['dimension'] if catalog_kind == 'wardrobe' else axis_for_path(path)
+                by_axis.setdefault(other_axis, []).append(path)
+            for other_axis, write_paths in by_axis.items():
+                if other_axis == axis or other_axis in seen_axes:
+                    continue
                 seen_axes.add(other_axis)
                 related.append({'dimension': other_axis, 'example_id': row['id'],
+                    'catalog_kind': catalog_kind, 'write_paths': write_paths,
                     'reason': '相关选项实际写入此维度；当前筛选保持不变。',
-                    'next_command': ['ds', 'discover', query, '--dimension', other_axis,
+                    'next_command': ['ds', 'discover', *(["--query="+query] if query.startswith("-") else [query]), '--dimension', other_axis,
                                      *(['--kind', kind] if kind else []),
                                      *(['--profile', profile] if profile else []),
                                      '--limit', str(limit), *(['--details'] if details else []), '--json']})
