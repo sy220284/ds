@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 from copy import deepcopy
 import json
-import math
 import os
 from pathlib import Path
 import sys
@@ -415,43 +414,14 @@ def _make_parser() -> argparse.ArgumentParser:
     return root
 
 
-def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate key: {key!r}")
-        result[key] = value
-    return result
-
-
-def _reject_nonfinite(value: str) -> float:
-    raise ValueError(f"not a finite JSON number: {value}")
-
-
-def _finite_float(value: str) -> float:
-    number = float(value)
-    if not math.isfinite(number):
-        return _reject_nonfinite(value)
-    return number
-
-
 def _read_json(path: str) -> Any:
+    from ..core.json_input import read_json_input
+
     label = "stdin" if path == "-" else path
     try:
-        if path == "-":
-            if hasattr(sys.stdin, "buffer"):
-                content = sys.stdin.buffer.read().decode("utf-8-sig")
-            else:
-                content = sys.stdin.read().removeprefix("\ufeff")
-        else:
-            content = Path(path).read_text(encoding="utf-8-sig")
-        result = json.loads(content, object_pairs_hook=_unique_keys,
-                            parse_constant=_reject_nonfinite, parse_float=_finite_float)
-        # Reject escaped lone surrogates before a scene can produce an invalid UTF-8 prompt.
-        json.dumps(result, ensure_ascii=False).encode("utf-8")
+        return read_json_input(path)
     except (ValueError, RecursionError) as exc:
         raise _CommandError("invalid_json", f"{label}: {exc}", source=label) from exc
-    return result
 
 
 def _read_object(path: str) -> dict[str, Any]:
