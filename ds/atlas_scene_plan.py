@@ -19,7 +19,7 @@ _FULL = {"全身", "全景", "远景", "环境大远景"}
 _CONTEXT_ROLES = {"ordinary_portrait", "full_figure", "environment_full_figure", "environment_establishing", "action"}
 
 
-def scene_carriers(fields):
+def scene_carriers(fields, *, goal=None):
     """Only affirmative, unquoted named place/structure from active scene."""
     item = fields.get("scene", {})
     if item.get("status") not in ("specified", "inherited", "variable"):
@@ -32,11 +32,12 @@ def scene_carriers(fields):
         return ""
     visible_chars = dict(_unquoted_characters(value))
     visible = "".join(visible_chars.get(i, " ") for i in range(len(value)))
-    return "" if _UNCERTAIN.search(visible) else visible
+    from .author_facts import remove_excluded_carriers
+    return "" if _UNCERTAIN.search(visible) else remove_excluded_carriers(visible, fields, goal)
 
 
-def landmark_for(fields):
-    matches = set(_LANDMARK.findall(scene_carriers(fields)))
+def landmark_for(fields, *, goal=None):
+    matches = set(_LANDMARK.findall(scene_carriers(fields,goal=goal)))
     return next(iter(matches)) if len(matches) == 1 else None
 
 
@@ -46,7 +47,7 @@ def eligible_landmark(scene, policy):
             scene.get("production", {}).get("reference_edits") or
             scene.get("fields", {}).get("visual_priority", {}).get("status") in ("specified","inherited","variable")):
         return None
-    return landmark_for(scene.get("fields", {}))
+    return landmark_for(scene.get("fields", {}),goal=scene.get("goal"))
 
 
 def geometry_parameters(params, family, ratio, landmark, exact):
@@ -108,22 +109,23 @@ def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False,
 
 def validate_atlas_scene_plan(scene):
     """Catch stale generated scene carriers at the strict delivery boundary."""
+    from .scene_visual_effects import stale_author_fact_effects
+    issues = stale_author_fact_effects(scene)
     fields = scene.get("fields", {})
     layout = fields.get("layout", {})
     if not str(layout.get("source","")).startswith("shot:"):
-        return []
+        return issues
     value = layout.get("value")
     if not isinstance(value, dict):
-        return []
-    issues = []
+        return issues
     from .shot_language import requires_carrier, structural_carrier, method_for_frame
     composition = fields.get("composition", {})
     name = composition.get("value") if composition.get("status") in ("specified", "inherited", "variable") else None
-    if requires_carrier(name) and (not structural_carrier(fields,name) or method_for_frame(fields) is None):
+    if requires_carrier(name) and (not structural_carrier(fields,name,goal=scene.get("goal")) or method_for_frame(fields,goal=scene.get("goal")) is None):
         issues.append({"severity":"error","code":"SHOT_STRUCTURE_REQUIRED","path":"fields.composition",
                        "message":"当前镜头的实际场景载体或位置不再满足所选构图。请明确可见结构并重新取景。"})
     for anchor in value.get("anchors",[]):
-        if anchor.get("id") == "landmark" and anchor.get("role") == "地标完整可辨" and anchor.get("label") != landmark_for(fields):
+        if anchor.get("id") == "landmark" and anchor.get("role") == "地标完整可辨" and anchor.get("label") != landmark_for(fields,goal=scene.get("goal")):
             issues.append({"severity":"error","code":"SHOT_LANDMARK_CARRIER_CHANGED","path":"fields.layout.value.anchors",
                            "message":"自动规划的必保地标已不在唯一明确的场景载体中，请重新规划或明确更改布局。"})
     return issues

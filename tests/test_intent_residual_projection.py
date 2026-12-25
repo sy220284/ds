@@ -122,7 +122,8 @@ class IntentResidualProjectionTests(unittest.TestCase):
         parsed = _parse_text('女生在便利店门口不撑透明伞回头', ['a'])
         self.assertNotIn('subjects.a.action', parsed['fields'])
         self.assertEqual(parsed['fields']['negative']['value'], '不撑透明伞')
-        self.assertEqual(parsed['fields']['scene']['value'], '女生在便利店门口回头')
+        self.assertEqual(parsed['fields']['scene']['value'], '在便利店门口')
+        self.assertIn('回头', parsed['fields']['subjects.a.head_pose']['value'])
         self.assertEqual(parsed['unresolved'], [])
 
     def test_sequence_and_phase_are_not_dropped_as_grammar(self):

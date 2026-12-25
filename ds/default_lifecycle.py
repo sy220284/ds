@@ -75,7 +75,7 @@ def replaceable_shot_composition(scene):
     if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
         return False
     if (layout.get("source") == source + ":auto"
-            and value == automatic_method(scene["fields"], shot.split("-")[0], cx)):
+            and value == automatic_method(scene["fields"], shot.split("-")[0], cx,goal=scene.get("goal"))):
         return True
     where = "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
     prefix = "人物位于" + where + "，轮廓与背景分离"
@@ -117,7 +117,7 @@ def _retire_unbound_auto_method(before, after, explicit):
             layout.get("source") != source+":auto" or old != new or not requires_carrier(name) or
             field_lock_owner(before,"composition") or field_lock_owner(after,"composition") or
             field_lock_owner(before,"layout") or field_lock_owner(after,"layout") or
-            method_for_frame(after.get("fields",{})) is not None):
+            method_for_frame(after.get("fields",{}),goal=after.get("goal")) is not None):
         return False
     figure = next((a for a in _object(layout.get("value")).get("anchors",[]) if a.get("id")=="figure"),None)
     if not figure:
@@ -125,7 +125,7 @@ def _retire_unbound_auto_method(before, after, explicit):
     x,_,w,_ = figure["box"]
     cx = x+w/2
     family = source.split(":")[1].split("-")[0]
-    if automatic_method(before["fields"],family,cx) != name:
+    if automatic_method(before["fields"],family,cx,goal=before.get("goal")) != name:
         return False
     # Keep the same visual region; retire only the stale structural claim.
     position = "画面中轴" if abs(cx-.5)<.001 else "左侧" if cx<.5 else "右侧"

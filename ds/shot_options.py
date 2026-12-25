@@ -118,7 +118,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
     if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
-        if picked := automatic_method(fields, family, x):
+        if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
             writes["composition"] = picked
     for path in ("framing", "composition"):
         if path in fields:
@@ -157,7 +157,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         else:
             fields[path] = _entry(value, source + ":auto" if path == "layout" and defer_focal else source)
     scene = build_draft(brief)["scene"]
-    if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"]) is None:
+    if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"],goal=scene.get("goal")) is None:
         raise WorkflowError("shot_structure_required", "当前候选的实际结构与构图位置不能共同成立。", "composition")
     checked = require_coordination(validate_scene(scene, delivery=True))
     if not checked["ok"]:
@@ -238,7 +238,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             context = receipt["scene_effects"]["context"]["kind"]
             crop = "near" if shot.split("-")[0] in ("face", "waist", "threequarter") else "wide"
             receipt["lighting_plan"] = f"scene:{context}:" + receipt["scene_effects"]["context"].get("lighting_variant", crop)
-        receipt["composition_method"] = method_for_frame(scene["fields"])
+        receipt["composition_method"] = method_for_frame(scene["fields"],goal=scene.get("goal"))
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
         if any(a["id"] == "landmark" for a in scene["fields"]["layout"]["value"]["anchors"]):
@@ -328,7 +328,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 pinned["open_space"] = value
                 continue
             raise WorkflowError("shot_protected", "请使用未指定布局、构图和景别的简报。", path)
-    if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"]):
+    if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"],goal=base.get("goal")):
         raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线），请补充场景载体或改选手法。", "composition",
                             details={"status":"conditional", "method":pinned["composition"]})
     if not fields.get("aspect_ratio", {}).get("value"):

@@ -144,7 +144,7 @@ def add_portrait_checks(scene, anchors, add, identify):
     value=comp.get("value")
     if comp.get("status") in _ACTIVE and value:
         from .shot_language import method_for_frame
-        method = method_for_frame(fields)
+        method = method_for_frame(fields,goal=scene.get("goal"))
         if method:
             for index,check in enumerate(method["checks"]):
                 add(identify("shot.method",method["id"],str(index)), "shot_method_evidence",check,

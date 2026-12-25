@@ -8,7 +8,7 @@ from .core.literal_text import _unquoted_characters
 # No weather, new objects, technical lighting ratios or time are inferred.
 _EFFECTS = {
     "night": (
-        r"夜景|夜间|夜晚",
+        r"深夜|凌晨|半夜|午夜|雨夜|夜里|夜间|夜晚|夜景|夜色|入夜",
         "以近处人物与远处灯光的大小和亮暗差建立夜景纵深，远层亮点避开人物头部轮廓。",
         "利用夜间环境亮区形成侧前方光线，面颊受光侧可辨，背光面保留深色层次，远处灯光不与脸部重合。",
         "以夜间环境亮区映出人物轮廓，近远亮点有层次，远处灯光不淹没主体。",
@@ -123,7 +123,7 @@ def specific_light(scene):
             key = "balanced"
         return "landmark:"+key, _LANDMARK_LIGHTS[key]
     from .shot_language import method_for_frame
-    method = method_for_frame(fields)
+    method = method_for_frame(fields,goal=scene.get("goal"))
     if method and method.get("carrier"):
         name = {"atl-04-f67358ac8452":"框中框", "atl-04-82cdb3b49e65":"中心对称",
                 "atl-04-05aa77ec19ba":"引导线"}.get(method["id"])
@@ -170,14 +170,22 @@ def _visible(text):
 
 
 def context_for(scene):
+    from .author_facts import night_evidence
     text = _value(scene, "scene")
+    night = night_evidence(scene)
     if not isinstance(text, str) or _COMPLEX.search(text):
+        if night:
+            return {"kind": "night_unspecified", "cue": "夜间", "position": .5, "environment_preferred": False}
         return None
-    # No quoted carrier can establish an actual location.
+    # No quoted carrier can establish an actual location. Recognize explicit
+    # night cues from the whole authored goal, scene and time fields.
     cleaned = _visible(text)
-    time = _value(scene, "time_of_day")
-    if isinstance(time, str) and re.fullmatch(r"夜晚|夜间|深夜|夜景", time):
+    if night == "affirmed":
         cleaned += "，夜景"
+    elif night == "uncertain":
+        return {"kind": "night_unspecified", "cue": "夜间待明确", "position": .5, "environment_preferred": False}
+    else:
+        cleaned = re.sub(_EFFECTS["night"][0], "", cleaned)
     if re.search(_EFFECTS["night"][0], cleaned) and re.search(r"城市|山城|江边|街|天台|观景台|楼宇", cleaned):
         matches = [("night", _EFFECTS["night"], re.search(_EFFECTS["night"][0], cleaned))]
     elif re.search(r"雨后", cleaned) and re.search(_EFFECTS["street"][0], cleaned):
@@ -190,7 +198,7 @@ def context_for(scene):
             return {"kind": "night_unspecified", "cue": "夜间", "position": .5, "environment_preferred": False}
     if not matches:
         from .atlas_scene_plan import landmark_for
-        if landmark := landmark_for(scene.get("fields", {})):
+        if landmark := landmark_for(scene.get("fields", {}),goal=scene.get("goal")):
             return {"kind":"named_landmark", "cue":landmark, "position":2/3, "environment_preferred":True}
     if len(matches) != 1:
         return None
@@ -213,6 +221,48 @@ def effect_value(path, value):
     ))
 
 
+def _excluded_effect_context(scene, context):
+    if not context:
+        return False
+    from .author_facts import excluded_carriers
+    forbidden = excluded_carriers(scene.get("fields",{}),scene.get("goal"))
+    incompatible = {
+        "rainstreet":{"地面反光"}, "garden":{"树木"}, "window":{"窗框"},
+        "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
+        "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
+    }
+    return bool(forbidden & incompatible.get(context["kind"],set()))
+
+
+def stale_author_fact_effects(scene):
+    """Admission catches exact persisted auto effects after raw author edits.
+
+    Normal revise retires owned defaults transactionally; direct edits may not.
+    Never rewrite an authored light/geometry or infer its physical source.
+    """
+    owned=[]
+    for path in ("light","depth"):
+        row=scene.get("fields",{}).get(path,{})
+        value=row.get("value")
+        if row.get("source")==_SOURCE and effect_value(path,value):
+            owned.append((path,value))
+    if not owned:
+        return []
+    from .author_facts import night_evidence
+    context = context_for(scene)
+    excluded = _excluded_effect_context(scene,context)
+    dark = night_evidence(scene)
+    issues=[]
+    for path,value in owned:
+        wrong_day = (path=="light" and dark and value not in (
+            *_EFFECTS["night"][2:4],
+            "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"))
+        if excluded or wrong_day:
+            issues.append({"severity":"error","code":"SHOT_AUTO_EFFECT_FACT_CONFLICT","path":"fields."+path,
+                           "message":"已有自动光影/空间建议与最新明确排除或夜间事实不相容；使用 revise 或重新规划，不直接投送。"})
+    return issues
+
+
 def expected_effects(scene, family, policy):
     context = context_for(scene)
     if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
@@ -220,6 +270,8 @@ def expected_effects(scene, family, policy):
         return context, {}
     if context["kind"] == "night_unspecified":
         return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
+    if _excluded_effect_context(scene,context):
+        return context, {}
     row = _EFFECTS.get(context["kind"])
     values = {}
     from .shot_language import METHODS
