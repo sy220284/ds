@@ -107,14 +107,23 @@ class SeriesVariationTests(unittest.TestCase):
         self.assertEqual(code, 0, actual)
         self.assertEqual(actual, expected)
         code, actual = run('audit-series', '-', '--json', data=json.dumps(out))
+        self.assertEqual(code, 0, actual)
+        self.assertEqual(actual, expected)
+        # Historical v1 packets did not store their baseline.
+        old = {key: out[key] for key in ('scenes', 'shots', 'audit', 'variation')}
+        code, actual = run('audit-series', '-', '--json', data=json.dumps(old))
         self.assertEqual(code, 2, actual)
         self.assertEqual(actual['error']['code'], 'variation_baseline_required')
 
-    def test_old_no_policy_shape_and_no_new_locks(self):
+    def test_versioned_no_variation_shape_and_no_new_locks(self):
         base = load_base()
         code, out = plan(base, [beat()], None)
         self.assertEqual(code, 0, out)
-        self.assertEqual(set(out), {'scenes', 'shots', 'audit'})
+        self.assertEqual(out['series_plan_version'], 2)
+        self.assertEqual(out['baseline'], base)
+        self.assertEqual(set(out), {'series_plan_version', 'policy', 'baseline', 'baseline_sha256',
+                                    'scenes', 'shots', 'audit', 'coordination_status', 'delivery_status', 'prompt_scope'})
+        self.assertNotIn('variation', out)
         self.assertNotIn('variation', out['audit'])
         self.assertEqual(out['scenes'][0]['fields'], base['fields'])
 
