@@ -25,10 +25,10 @@ _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
           "anchor", "visible", "excluded", "subject_visibility", "must_show",
           "reserved", "safe_margin", "spatial_relation", "outline_clearance",
           "accepted_goal_visual", "blocking_support", "blocking_contact", "blocking_action_stage",
-          "blocking_phase", "blocking_shared_hold", "contact", "reference_edit"}
+          "blocking_phase", "blocking_shared_hold", "blocking_gaze", "contact", "reference_edit"}
 
 
-def add_portrait_checks(scene, anchors, add, identify):
+def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
     """Extend generated solo photo checklists with observable current facts."""
     fields = scene["fields"]
     if not str(fields.get("layout",{}).get("source","")).startswith("shot:") or nonphotographic_medium(fields):
@@ -73,7 +73,7 @@ def add_portrait_checks(scene, anchors, add, identify):
     for axis,label in _MOTION_LABELS.items():
         path=prefix+axis
         row=fields.get(path,{})
-        if (path in seen_sources or row.get("status") not in _ACTIVE or
+        if (path in seen_sources or axis == "gaze" and "fields." + path in gaze_field_sources or row.get("status") not in _ACTIVE or
                 str(row.get("source","")).startswith("default:") or not visible_axis(axis)):
             continue
         val=row.get("value")

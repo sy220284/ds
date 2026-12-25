@@ -206,3 +206,108 @@ class AuditFrameEvidenceTests(unittest.TestCase):
             report=json.loads(result.stdout)
             self.assertFalse(report["production_ready"])
             self.assertEqual(result.returncode,2)
+
+
+class AuditFrameEvidenceFollowup(unittest.TestCase):
+    def gaze_scene(self):
+        s = create()
+        s["production"]["blocking"] = {"objects":{"box":{"kind":"prop","label":"画中物件甲"}},
+            "actors":{"a":{"gaze":{"target":"object:box","eye_direction":"left","lids":"open","mouth":"closed"}}}}
+        return s
+
+    def test_gaze_all_visible_keys_require_own_note(self):
+        s = self.gaze_scene()
+        self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        plan,rows = plan_rows(s)
+        for key in ("target","eye_direction","lids","mouth"):
+            ident = f"blocking.gaze:a:{key}"
+            self.assertIn(ident,rows)
+            self.assertTrue(rows[ident]["evidence_required"])
+            self.assertFalse(review_frame(s,observations(plan,no_note=[ident]))["production_ready"])
+        self.assertTrue(review_frame(s,observations(plan))["production_ready"])
+
+    def test_cli_gaze_observation_missing_note_is_incomplete(self):
+        s = self.gaze_scene()
+        with tempfile.TemporaryDirectory() as folder:
+            scene_path=Path(folder)/"scene.json"
+            scene_path.write_text(json.dumps(s,ensure_ascii=False))
+            run=run_cli("frame-review",str(scene_path),"--json")
+            self.assertEqual(run.returncode,0,run.stdout)
+            plan=json.loads(run.stdout)
+            receipt=Path(folder)/"obs.json"
+            receipt.write_text(json.dumps(observations(plan,no_note=["blocking.gaze:a:mouth"]),ensure_ascii=False))
+            run=run_cli("frame-review",str(scene_path),"--observed",str(receipt),"--json")
+            self.assertEqual(run.returncode,2,run.stdout)
+            result=json.loads(run.stdout)
+            self.assertFalse(result["production_ready"])
+            self.assertFalse(result["media_read"])
+            self.assertEqual(result["assessment"]["actual_image_quality"],"not_inspected")
+
+    def test_exact_typed_duplicate_gaze_target_is_one_observation(self):
+        s = self.gaze_scene()
+        s["fields"]["subjects.a.gaze"] = {"status":"specified","value":{"target":"object:box"}}
+        p,rows = plan_rows(s)
+        self.assertIn("blocking.gaze:a:target",rows)
+        self.assertIn("fields.subjects.a.gaze",rows["blocking.gaze:a:target"]["expected"]["authored_sources"])
+        self.assertFalse(any(row["source"]=="fields.subjects.a.gaze" for row in rows.values()))
+        self.assertTrue(review_frame(s,observations(p))["production_ready"])
+
+    def test_hidden_eyes_leave_only_mouth_criterion(self):
+        s = self.gaze_scene()
+        s["fields"]["framing"] = {"status":"specified","value":{"description":"全身","excluded":["subject:a.eyes"]}}
+        p,rows = plan_rows(s)
+        self.assertIn("blocking.gaze:a:mouth",rows)
+        self.assertNotIn("blocking.gaze:a:target",rows)
+        self.assertNotIn("blocking.gaze:a:eye_direction",rows)
+        self.assertNotIn("blocking.gaze:a:lids",rows)
+
+    def test_offscreen_gaze_target_cannot_be_certified_by_eye_direction(self):
+        s = self.gaze_scene()
+        s["fields"]["framing"] = {"status":"specified","value":{"description":"全身","excluded":["object:box"]}}
+        p,rows = plan_rows(s)
+        self.assertNotIn("blocking.gaze:a:target",rows)
+        self.assertIn("production.blocking.actors.a.gaze.target",p["coverage"]["uncovered_authored_paths"])
+        self.assertFalse(review_frame(s,observations(p))["production_ready"])
+
+    def test_identity_reference_uses_exact_hidden_parts_and_keeps_visible_sibling(self):
+        s = json.loads((ROOT/"examples/00-portrait-single.json").read_text())
+        s["refs"] = [{"id":"id-ref","role":"identity","subject":"a","path":"no-read.png"}]
+        s["production"] = {"cast":{"a":{"id":"cast-a","revision":1,"face":{"eyes":"眼睛甲","nose":"鼻部甲"},
+            "hair":"长发甲","fixed":["face","hair"]}},
+            "reference_bindings":[{"ref_id":"id-ref","subject":"a","parts":["eyes","nose","hair"]}]}
+        s["fields"]["framing"]={"status":"specified","value":{"description":"半身","excluded":["subject:a.eyes","subject:a.hair"]}}
+        self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        p,rows=plan_rows(s)
+        self.assertNotIn("locked.reference:a:id-ref:eyes",rows)
+        self.assertNotIn("locked.reference:a:id-ref:hair",rows)
+        self.assertIn("locked.reference:a:id-ref:nose",rows)
+        s["fields"]["framing"]["value"]["excluded"]=["subject:a.left_eye"]
+        p,rows=plan_rows(s)
+        self.assertIn("locked.reference:a:id-ref:eyes",rows)
+        self.assertIn("locked.reference:a:id-ref:hair",rows)
+
+    def support_scene(self):
+        s=create("女生在海边，半身，4:5")
+        s["fields"]["framing"]={"status":"specified","value":{"description":"半身","excluded":["subject:a.feet"]}}
+        s["production"]["blocking"]={"objects":{"ground":{"kind":"support","label":"砂地"}},
+            "actors":{"a":{"support":{"target":"object:ground","weight":"left"}}}}
+        return s
+
+    def test_cropped_support_unknown_endpoint_not_false_visible_check(self):
+        s=self.support_scene()
+        self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        p,rows=plan_rows(s)
+        self.assertNotIn("blocking.support:a",rows)
+        self.assertIn("production.blocking.actors.a.support",p["coverage"]["uncovered_authored_paths"])
+        self.assertFalse(review_frame(s,observations(p))["production_ready"])
+
+    def test_cropped_explicit_foot_support_removed_but_visible_hand_support_retained(self):
+        s=self.support_scene()
+        actor=s["production"]["blocking"]["actors"]["a"]
+        actor["contacts"]=[{"part":"left_foot","target":"object:ground","mode":"bear"}]
+        self.assertNotIn("支撑来自砂地",compile_scene(s,delivery=True)["prompt"])
+        self.assertNotIn("blocking.support:a",plan_rows(s)[1])
+        s["production"]["blocking"]["objects"]["ground"]["label"]="扶手"
+        actor["contacts"]=[{"part":"left_hand","target":"object:ground","mode":"bear"}]
+        self.assertIn("支撑来自扶手",compile_scene(s,delivery=True)["prompt"])
+        self.assertIn("blocking.support:a",plan_rows(s)[1])

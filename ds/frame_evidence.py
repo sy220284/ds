@@ -4,11 +4,11 @@ from __future__ import annotations
 from collections import Counter
 
 from .action_stages import _stage_claims, stage_text
-from .blocking_contract import _label, _PHASES, _WEIGHTS
+from .blocking_contract import _label, _PHASES, _WEIGHTS, _DIRECTIONS, _LIDS, _MOUTH, _canonical_existing_target
 from .body_contacts import describe_contacts
 from .frame_visibility import (
     _contact_part_visible, _contact_target_visible, _excluded_objects,
-    _stage_visible, field_frame_visible, subject_part_visible, excluded_anchor_ids,
+    _stage_visible, field_frame_visible, subject_part_visible, excluded_anchor_ids, support_visibility,
 )
 from .person_labels import actor_display_names
 from .flow_contract import intent_review
@@ -42,12 +42,42 @@ def blocking_checks(source, projected, add, identity, uncovered):
                 {"subject": actor, **row, "declared": declared,
                  **({"hand": part.split("_")[0]} if is_hand else {})}, prefix + ".contacts", evidence_required=True)
         if support := value.get("support"):
-            if _contact_target_visible(source, support["target"], excluded):
+            original = source.get("production", {}).get("blocking", {}).get("actors", {}).get(actor, {})
+            visibility = support_visibility(source, actor, original)
+            if visibility == "uncertain":
+                uncovered.append({"path": prefix + ".support",
+                                  "reason": "裁切后缺少明确可见承重接触部位；不能从支撑物名称推定负重端点"})
+            elif visibility == "visible":
                 declared = f"{_WEIGHTS[support['weight']]}，支撑来自{_label(support['target'], objects, names)}"
                 # A still can show a plausible supporting posture/contact, not measure physical forces.
                 add(identity("blocking.support", actor), "blocking_support",
                     f"{name}：{declared}；核对可见身体姿势和支撑接触，不测量受力",
                     {"subject": actor, **support, "declared": declared}, prefix + ".support", evidence_required=True)
+        gaze = value.get("gaze", {})
+        mappings = {"head_direction": ("头部转向", _DIRECTIONS), "eye_direction": ("眼睛朝", _DIRECTIONS),
+                    "lids": ("眼睑", _LIDS), "mouth": ("嘴唇", _MOUTH)}
+        for key, actual in sorted(gaze.items()):
+            path = prefix + ".gaze." + key
+            if (key in ("target", "eye_direction") and gaze.get("lids") == "closed"
+                    or key == "target" and not _contact_target_visible(source, actual, excluded)):
+                uncovered.append({"path": path, "reason": "目标或眼部方向不可可靠观察；保留原文但不能视为成图已验证"})
+                continue
+            declared = ("视线落在" + _label(actual, objects, names) if key == "target"
+                        else mappings[key][0] + mappings[key][1][actual])
+            authored_sources = []
+            if key == "target":
+                paths = [f"subjects.{actor}.gaze"] + (["character.gaze"] if actor == "main" else [])
+                for field in paths:
+                    entry = projected["fields"].get(field, {})
+                    raw = entry.get("value")
+                    target = raw.get("target") if isinstance(raw, dict) and set(raw) == {"target"} else raw if raw == "camera:lens" else None
+                    if (entry.get("status") in {"specified", "inherited", "variable"} and isinstance(target, str)
+                            and _canonical_existing_target(target, objects, set(names)) == actual):
+                        authored_sources.append("fields." + field)
+            add(identity("blocking.gaze", actor, key), "blocking_gaze",
+                f"{name}：{declared}；核对可见眼、头或唇部线索，无法辨别填待确认",
+                {"subject": actor, key: actual, "declared": declared,
+                 **({"authored_sources": authored_sources} if authored_sources else {})}, path, evidence_required=True)
         phase = value.get("phase")
         if phase in _PHASES:
             add(identity("blocking.phase", actor), "blocking_phase", f"{name}：{_PHASES[phase]}；核对可见姿势",

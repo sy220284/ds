@@ -179,6 +179,9 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                 "完整人物画高需在1%至98%之间，保留安全入画边距。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
 
+    from .portrait_motion import check_chin_rest_contact
+    check_chin_rest_contact(scene, add)
+
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
         from .portrait_motion import check_geometry

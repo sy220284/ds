@@ -25,6 +25,7 @@ _PARTS = {
     'clothing':'服装', 'accessories':'配饰',
 }
 _GROUPS = {
+    'head': {'face','hair'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
     'arms': {'left_arm','right_arm'}, 'feet': {'left_foot','right_foot'},
@@ -160,7 +161,8 @@ def _covers(parts, required):
 
 def _overlaps(parts, excluded):
     """Excluding a group also excludes any of its explicitly visible children."""
-    return bool(_expand(parts) & _expand([excluded]))
+    return any(part == excluded or (part != "head" and bool(_expand([part]) & _expand([excluded])))
+               for part in parts)
 
 
 def _lists(framing, key):
@@ -336,6 +338,29 @@ def subject_part_visible(scene, actor, part):
     return spec.get('mode') != 'partial' or _covers(spec.get('parts', []), part)
 
 
+
+def reference_part_visible(scene, actor, part):
+    """A reference match may check any visible child of a bound region.
+
+    Broad reference groups use the same exact actor/part exclusions; hiding
+    one eye does not exclude the visible other eye. Never infer unseen areas.
+    """
+    scope = _scopes(scene).get(actor, {})
+    if scope.get('mode') == 'offscreen':
+        return False
+    candidates = {
+        'eyes': ('left_eye', 'right_eye'),
+        'hands': ('left_hand', 'right_hand'),
+        'skin': tuple(sorted(_SKIN)),
+        'face': ('brows', 'nose', 'mouth', 'left_eye', 'right_eye'),
+        'clothing': ('clothing', 'left_cuff', 'right_cuff'),
+    }.get(part, (part,))
+    if part in {'body', 'marks'} and scope.get('mode') == 'partial':
+        return False
+    if part == 'face' and scope.get('mode') == 'partial' and not _covers(scope.get('parts', []), 'face'):
+        return False
+    return any(subject_part_visible(scene, actor, candidate) for candidate in candidates)
+
 _CONTACT_ALIASES = {
     'left_forearm':'left_arm','right_forearm':'right_arm',
     'left_elbow':'left_arm','right_elbow':'right_arm',
@@ -375,6 +400,41 @@ def _contact_target_visible(scene, target, excluded_objects):
         return _scopes(scene).get(target[8:],{}).get('mode')!='offscreen'
     return True
 
+
+
+def support_visibility(scene, actor, owner):
+    """Visible, hidden or uncertain support from exact contact endpoints.
+
+    The legacy target/weight declaration alone conveys no contact part. Do
+    not infer standing, sitting or hand support from an object label.
+    """
+    from .body_contacts import object_contact_matches
+    from .action_stages import detached_stage_parts
+    row = _obj(owner.get('support'))
+    target = row.get('target')
+    scope = _scopes(scene).get(actor, {})
+    if scope.get('mode') == 'offscreen' or not _contact_target_visible(scene, target, _excluded_objects(scene)):
+        return 'hidden'
+    blocking = _obj(_obj(scene.get('production')).get('blocking'))
+    objects = _obj(blocking.get('objects'))
+    detached = detached_stage_parts(scene)
+    contacts = [contact for contact in owner.get('contacts', [])
+                if contact.get('mode') in ('bear', 'lean')
+                and object_contact_matches(contact.get('target'), target, objects, detached=detached)]
+    if contacts:
+        visible = [_contact_part_visible(scene, actor, contact['part'])
+                   and _contact_target_visible(scene, contact['target'], _excluded_objects(scene))
+                   for contact in contacts]
+        if not any(visible):
+            return 'hidden'
+        return 'visible' if all(visible) else 'uncertain'
+    # In an unrestricted view the observer may look for the actual support.
+    # When feet or whole-body scope explicitly crop support endpoints, no
+    # reliable body contact can be inferred from the target and weight alone.
+    if scope.get('mode') == 'partial' or not all(subject_part_visible(scene, actor, part)
+                                               for part in ('left_foot', 'right_foot')):
+        return 'uncertain'
+    return 'visible'
 
 def _stage_visible(scene, actor, raw):
     """Only project a whole authored stage when its visible endpoints survive.
@@ -542,19 +602,30 @@ def project_frame(scene, *, compact_single_subject=False):
             framing['description'] = '；'.join([*([original_description] if original_description else []), *labels])
     p=_obj(projected.get('production'))
     cast=_obj(p.get('cast'))
-    for actor,spec in restricted.items():
-        if actor not in cast:continue
-        if spec['mode']=='offscreen':discard(cast,actor,'production.cast.'+actor);continue
-        record=cast[actor]; parts=_expand(spec['parts'])
-        for key in ('body','marks','face','hair'):
-            if key=='hair' and 'hair' in parts:continue
-            if key=='face' and 'face' in parts:continue
-            if key=='face' and isinstance(record.get(key),dict):
-                kept={k:v for k,v in record[key].items() if k in parts}
-                omit(f'production.cast.{actor}.face',record[key])
-                if kept:record[key]=kept
-                else:record.pop(key)
-            else:discard(record,key,f'production.cast.{actor}.{key}')
+    for actor,record in list(cast.items()):
+        spec=scopes.get(actor,{})
+        path=f'production.cast.{actor}'
+        if spec.get('mode')=='offscreen':
+            discard(cast,actor,path);continue
+        partial=spec.get('mode')=='partial'
+        parts=_expand(spec.get('parts',[]))
+        excluded=_expand([decoded[1] for raw in _lists(raw_framing,'excluded')
+                          if (decoded:=_token(raw,owners)) and decoded[0]==actor and decoded[1]])
+        if partial:
+            for key in ('body','marks'):
+                discard(record,key,path+'.'+key)
+        if (partial and 'hair' not in parts) or 'hair' in excluded:
+            discard(record,'hair',path+'.hair')
+        if 'face' in excluded:
+            discard(record,'face',path+'.face')
+        elif isinstance(record.get('face'),dict):
+            face=record['face']
+            for key in list(face):
+                if key in excluded or (partial and 'face' not in parts and key not in parts):
+                    discard(face,key,path+'.face.'+key)
+            if not face:record.pop('face')
+        elif partial and 'face' not in parts:
+            discard(record,'face',path+'.face')
     blocking=_obj(p.get('blocking')); actors=_obj(blocking.get('actors'))
     excluded_objects=_excluded_objects(scene)
     for actor, old in list(actors.items()):
@@ -599,8 +670,12 @@ def project_frame(scene, *, compact_single_subject=False):
             kept['gaze']=gaze
         else:
             kept.pop('gaze',None)
-        if 'support' in kept and not _contact_target_visible(scene,kept['support'].get('target'),excluded_objects):
-            kept.pop('support')
+        if 'support' in old:
+            visibility = support_visibility(scene, actor, old)
+            if visibility == 'hidden' or partial and visibility == 'uncertain':
+                kept.pop('support', None)
+            else:
+                kept['support'] = deepcopy(old['support'])
         if old!=kept:
             omit('production.blocking.actors.'+actor,old)
             if kept:actors[actor]=kept
@@ -691,8 +766,6 @@ def _field_axis_visible(scene, path):
         return False
     if scope.get('mode')=='partial' and axis not in _allowed(scope):
         return False
-    if axis in scope.get('include_fields',[]):
-        return True
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))
     excluded=[part for raw in _lists(framing,'excluded') if (owner:=_token(raw, _owners(scene))) and owner[0]==actor and (part:=owner[1])]
     parts={part for part,axes in _AXES.items() if axis in axes}

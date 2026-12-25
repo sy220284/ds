@@ -102,7 +102,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     # frame projection used for prompt and structured conditioning.
     source_scene = scene
     from .frame_visibility import project_frame
-    scene, projection = project_frame(scene)
+    scene, _ = project_frame(scene)
     fields = scene["fields"]
     requirements = {}
 
@@ -271,7 +271,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     from .appearance_controls import APPEARANCE_AXES
     from .wardrobe_controls import WARDROBE_AXES
     from .visual_locks import direct_lock_owner, field_lock_owner, protected_reference_bindings
-    from .frame_visibility import _expand
+    from .frame_visibility import reference_part_visible
 
     for path, entry in fields.items():
         if not (path.startswith('subjects.') or path.startswith('character.')):
@@ -307,22 +307,10 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                 {'subject':subject, 'feature':axis, 'declared':record[axis]},
                 f'production.cast.{subject}.{axis}', evidence_required=True)
 
-    scopes = _obj(_obj(projection).get('subject_scopes'))
-    def part_visible(subject, part):
-        scope = _obj(scopes.get(subject))
-        if scope.get('mode') == 'offscreen':
-            return False
-        if scope.get('mode') != 'partial':
-            return True
-        visible = _expand(scope.get('parts', []))
-        return (part in visible or part == 'skin' and bool(visible & {'face','eyes','nose','mouth','hands','arms'})
-                or part == 'eyes' and bool(visible & {'left_eye','right_eye'})
-                or part == 'hands' and bool(visible & {'left_hand','right_hand'}))
-
     for subject, refs in protected_reference_bindings(source_scene, source_scene).items():
         for ref_id, binding in refs.items():
             for part in binding['parts']:
-                if part_visible(subject, part):
+                if reference_part_visible(source_scene, subject, part):
                     add(_id('locked.reference', subject, ref_id, part), 'reference_fidelity',
                         f'{subject} 的 {part} 可见部分与明确绑定参考一致，由观察者比对',
                         {'subject':subject, 'reference_id':ref_id, 'part':part,
@@ -330,7 +318,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                         'production.reference_bindings', evidence_required=True)
 
     from .portrait_review import add_portrait_checks, add_shot_visual_facts
-    add_portrait_checks(scene, visual_anchors, add, _id)
+    gaze_field_sources = {path for row in requirements.values() if row["kind"] == "blocking_gaze"
+                          for path in row["expected"].get("authored_sources", [])}
+    add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources)
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
     from .frame_measurements import requirements as numeric_requirements
@@ -339,7 +329,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     rows = [requirements[k] for k in sorted(requirements)]
     sources = {row['source'] for row in rows}
     for row in rows:
-        if row["kind"] == "blocking_action_stage":
+        if row["kind"] in {"blocking_action_stage", "blocking_gaze"}:
             sources.update(row["expected"].get("authored_sources", []))
     authored_paths = {f'fields.{path}' for path, record in fields.items() if record.get('status') in _ACTIVE}
     uncovered = sorted(path for path in authored_paths
