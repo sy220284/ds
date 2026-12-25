@@ -84,7 +84,7 @@ _CHIN_REST = re.compile(r"(左手|右手|一手|单手|双手)托腮")
 _CONTACT_CROP_LABELS = {"左手":{"left_hand"},"右手":{"right_hand"},
     "双手":{"left_hand","right_hand"},"手部":{"left_hand","right_hand"},
     "手":{"left_hand","right_hand"},"脸":{"face"},"面部":{"face"},
-    "脸部":{"face"},"面颊":{"face"},"脸颊":{"face"},"腮部":{"face"}}
+    "头部":{"face"},"头":{"face"},"脸部":{"face"},"面颊":{"face"},"脸颊":{"face"},"腮部":{"face"}}
 _CONTACT_TARGET = "|".join(sorted(_CONTACT_CROP_LABELS,key=len,reverse=True))
 _CONTACT_LIST = r"(?:" + _CONTACT_TARGET + r")(?:(?:、|和|与|及|以及)(?:" + _CONTACT_TARGET + r"))*"
 _CONTACT_EXCLUSION = re.compile(
@@ -349,6 +349,31 @@ def shot_cue(path, value, scene):
     return witness["prompt"] if witness else None
 
 
+def check_chin_rest_contact(scene, add):
+    fields=scene["fields"]
+    # A generated contact requirement survives a subsequent scope-only
+    # framing edit; do not skip it merely because a named shot is absent
+    # or the original anchor is now projected away.
+    from .frame_visibility import _owners, _scopes
+    owners=_owners(scene)
+    composition=fields.get("composition",{})
+    value=composition.get("value")
+    if len(owners)==1:
+        owner=next(iter(owners))
+        gesture=chin_rest_gesture(scene,owner)
+        conflict=bool(gesture and _scopes(scene).get(owner,{}).get("mode")!="offscreen"
+                      and chin_rest_crop_conflict(scene,owner,gesture))
+        if (composition.get("status") in ("specified","inherited","variable")
+                and str(composition.get("source","")).startswith("shot:") and isinstance(value,str)):
+            from .author_facts import visible_text
+            cue=re.search(r"保留((?:左手|右手|一手|单手|双手)托腮)时手与面颊的接触处入画",visible_text(value))
+            if cue and (gesture!=cue[1] or chin_rest_crop_conflict(scene,owner,cue[1])):
+                conflict=True
+        if conflict:
+            add("PORTRAIT_CROP_CONTACT","framing",scene["goal"],0,len(scene["goal"]),
+                "当前托腮接触目标与作者动作或出画要求冲突；请明确改写动作、裁切或重新选择构图。")
+
+
 def check_geometry(scene, framing, anchors, pieces, add):
     """Cross-check literal requirements against the final frame, including replays."""
     from .figure_scale import full_figure
@@ -356,22 +381,6 @@ def check_geometry(scene, framing, anchors, pieces, add):
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
-    # A generated contact requirement survives a subsequent scope-only
-    # framing edit; do not skip it merely because a named shot is absent
-    # or the original anchor is now projected away.
-    composition=fields.get("composition",{})
-    value=composition.get("value")
-    if (composition.get("status") in ("specified","inherited","variable")
-            and str(composition.get("source","")).startswith("shot:") and isinstance(value,str)):
-        from .author_facts import visible_text
-        from .frame_visibility import _owners
-        cue=re.search(r"保留((?:左手|右手|一手|单手|双手)托腮)时手与面颊的接触处入画",visible_text(value))
-        owners=_owners(scene)
-        if cue and len(owners)==1:
-            owner=next(iter(owners))
-            if (chin_rest_gesture(scene,owner)!=cue[1] or chin_rest_crop_conflict(scene,owner,cue[1])):
-                add("PORTRAIT_CROP_CONTACT","framing",scene["goal"],0,len(scene["goal"]),
-                    "当前托腮接触保留目标与作者动作或出画要求冲突；请明确改写动作、裁切或重新选择构图。")
     if framing in ("七分身","半身","面部特写"):
         if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),

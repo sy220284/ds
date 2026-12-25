@@ -62,6 +62,87 @@ class AuditVisibilityMotion(unittest.TestCase):
         code,err=invoke("create","女生在木椅上坐着，双手触地，半身4:5","--count","1")
         self.assertNotEqual(code,0,err)  # a wholly local upper-body gesture is not blanket permission
 
+    def test_authored_chin_rest_requires_contact_even_after_composition_revise(self):
+        from ds.workflow import revise_scene
+        code,out=invoke("create","女生在木椅上坐着，右手托腮，半身4:5","--count","1")
+        self.assertEqual(code,0,out)
+        s=revise_scene(out["options"][0]["scene"],{"composition":"居中构图"})
+        for value in ({"excluded":["body:a:right_hand"]},
+                      {"excluded":["body:a:head"]}):
+            revised=deepcopy(s);revised["fields"]["framing"]=record(value)
+            code,err=compile_scene(revised)
+            self.assertEqual(code,2,err)
+            self.assertIn("PORTRAIT_CROP_CONTACT",{i["code"] for i in err["issues"]})
+        revised=deepcopy(s);revised["fields"]["negative"]=record("不要头部入画")
+        code,err=compile_scene(revised)
+        self.assertEqual(code,2,err)
+        self.assertIn("PORTRAIT_CROP_CONTACT",{i["code"] for i in err["issues"]})
+        for part in ("left_hand","eyes"):
+            revised=deepcopy(s);revised["fields"]["framing"]=record({"excluded":["subject:a."+part]})
+            code,out=compile_scene(revised);self.assertEqual(code,0,out)
+
+    def test_chin_rest_without_layout_still_requires_visible_contact(self):
+        s=scene()
+        self.assertNotIn("layout",s["fields"])
+        s["fields"]["subjects.a.hand_gesture"]=record("右手托腮")
+        s["fields"]["framing"]=record({"excluded":["subject:a.right_hand"]})
+        code,out=compile_scene(s);self.assertEqual(code,2,out)
+        self.assertIn("PORTRAIT_CROP_CONTACT",{i["code"] for i in out["issues"]})
+        s["fields"]["framing"]=record({"excluded":["subject:a.left_hand"]})
+        code,out=compile_scene(s);self.assertEqual(code,0,out)
+
+    def test_cast_part_exclusions_and_include_fields_precedence(self):
+        s=scene()
+        s["production"]={"cast":{"a":{"id":"portrait-a","revision":1,
+            "face":{"eyes":"档案眼型甲","mouth":"档案嘴型甲","shape":"档案脸型甲"},
+            "hair":"档案发型甲","fixed":["face","hair"]}}}
+        s["fields"]["framing"]=record({"excluded":["subject:a.eyes","subject:a.hair"]})
+        for style in ("full","compact","legacy"):
+            code,out=compile_scene(s,style)
+            self.assertEqual(code,0,out)
+            self.assertNotIn("档案眼型甲",out["prompt"])
+            self.assertNotIn("档案发型甲",out["prompt"])
+            self.assertIn("档案嘴型甲",out["prompt"])
+            self.assertEqual(out["scene"],s)
+            omitted=out["frame_projection"]["omitted"]
+            self.assertTrue(any(i["path"]=="production.cast.a.face.eyes" for i in omitted),omitted)
+            self.assertTrue(any(i["path"]=="production.cast.a.hair" for i in omitted),omitted)
+    def test_include_fields_cannot_override_explicit_exclusion(self):
+        s=scene()
+        s["fields"]["subjects.a.gaze"]=record("视线细节甲")
+        s["fields"]["subjects.a.hand_gesture"]=record("手势细节甲")
+        s["fields"]["framing"]=record({"excluded":["subject:a.eyes"],"subject_visibility":{
+            "a":{"mode":"partial","parts":["hands"],"include_fields":["gaze","hand_gesture"]}}})
+        code,out=compile_scene(s);self.assertEqual(code,0,out)
+        self.assertNotIn("视线细节甲",out["prompt"])
+        self.assertIn("手势细节甲",out["prompt"])
+
+    def test_wardrobe_aliases(self):
+        s=scene()
+        s["production"]={"look":{"subjects":{"a":{"accessories":[
+            {"id":"left","location":"left_wrist","state":"present","label":"左腕装饰甲"},
+            {"id":"right","location":"right_wrist","state":"present","label":"右腕装饰甲"}]}}}}
+        for alias in ("body:a:left_hand","subject:a.left_hand","a.left_hand"):
+            with self.subTest(alias=alias):
+                s["fields"]["framing"]=record({"excluded":[alias]})
+                code,out=compile_scene(s);self.assertEqual(code,0,out)
+                self.assertNotIn("左腕装饰甲",out["prompt"])
+                self.assertIn("右腕装饰甲",out["prompt"])
+        s["fields"]={p.replace("subjects.a.","character."):row for p,row in s["fields"].items()}
+        s["production"]["look"]["subjects"]["main"]=s["production"]["look"]["subjects"].pop("a")
+        for alias in ("character.left_hand","body:main:left_hand"):
+            s["fields"]["framing"]=record({"excluded":[alias]})
+            code,out=compile_scene(s);self.assertEqual(code,0,out)
+            self.assertNotIn("左腕装饰甲",out["prompt"])
+            self.assertIn("右腕装饰甲",out["prompt"])
+    def test_head_parent_direction(self):
+        s=scene()
+        s["fields"]["framing"]=record({"visible":["subject:a.eyes"],"excluded":["body:a:head"]})
+        code,out=compile_scene(s);self.assertEqual(code,2,out)
+        self.assertIn("FRAME_VISIBILITY_CONFLICT",{i["code"] for i in out["issues"]})
+        s["fields"]["framing"]=record({"visible":["body:a:head"],"excluded":["subject:a.eyes"]})
+        code,out=compile_scene(s);self.assertEqual(code,0,out)
+
     def test_parent_child_scope_conflicts_across_alias_and_nested_lists(self):
         for v,e in (("subject:a.left_eye","subject:a.eyes"),
                     ("subject:a.left_hand","subjects.a.hands"),

@@ -25,6 +25,7 @@ _PARTS = {
     'clothing':'服装', 'accessories':'配饰',
 }
 _GROUPS = {
+    'head': {'face','hair'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
     'arms': {'left_arm','right_arm'}, 'feet': {'left_foot','right_foot'},
@@ -160,7 +161,8 @@ def _covers(parts, required):
 
 def _overlaps(parts, excluded):
     """Excluding a group also excludes any of its explicitly visible children."""
-    return bool(_expand(parts) & _expand([excluded]))
+    return any(part == excluded or (part != "head" and bool(_expand([part]) & _expand([excluded])))
+               for part in parts)
 
 
 def _lists(framing, key):
@@ -542,19 +544,30 @@ def project_frame(scene, *, compact_single_subject=False):
             framing['description'] = '；'.join([*([original_description] if original_description else []), *labels])
     p=_obj(projected.get('production'))
     cast=_obj(p.get('cast'))
-    for actor,spec in restricted.items():
-        if actor not in cast:continue
-        if spec['mode']=='offscreen':discard(cast,actor,'production.cast.'+actor);continue
-        record=cast[actor]; parts=_expand(spec['parts'])
-        for key in ('body','marks','face','hair'):
-            if key=='hair' and 'hair' in parts:continue
-            if key=='face' and 'face' in parts:continue
-            if key=='face' and isinstance(record.get(key),dict):
-                kept={k:v for k,v in record[key].items() if k in parts}
-                omit(f'production.cast.{actor}.face',record[key])
-                if kept:record[key]=kept
-                else:record.pop(key)
-            else:discard(record,key,f'production.cast.{actor}.{key}')
+    for actor,record in list(cast.items()):
+        spec=scopes.get(actor,{})
+        path=f'production.cast.{actor}'
+        if spec.get('mode')=='offscreen':
+            discard(cast,actor,path);continue
+        partial=spec.get('mode')=='partial'
+        parts=_expand(spec.get('parts',[]))
+        excluded=_expand([decoded[1] for raw in _lists(raw_framing,'excluded')
+                          if (decoded:=_token(raw,owners)) and decoded[0]==actor and decoded[1]])
+        if partial:
+            for key in ('body','marks'):
+                discard(record,key,path+'.'+key)
+        if (partial and 'hair' not in parts) or 'hair' in excluded:
+            discard(record,'hair',path+'.hair')
+        if 'face' in excluded:
+            discard(record,'face',path+'.face')
+        elif isinstance(record.get('face'),dict):
+            face=record['face']
+            for key in list(face):
+                if key in excluded or (partial and 'face' not in parts and key not in parts):
+                    discard(face,key,path+'.face.'+key)
+            if not face:record.pop('face')
+        elif partial and 'face' not in parts:
+            discard(record,'face',path+'.face')
     blocking=_obj(p.get('blocking')); actors=_obj(blocking.get('actors'))
     excluded_objects=_excluded_objects(scene)
     for actor, old in list(actors.items()):
@@ -691,8 +704,6 @@ def _field_axis_visible(scene, path):
         return False
     if scope.get('mode')=='partial' and axis not in _allowed(scope):
         return False
-    if axis in scope.get('include_fields',[]):
-        return True
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))
     excluded=[part for raw in _lists(framing,'excluded') if (owner:=_token(raw, _owners(scene))) and owner[0]==actor and (part:=owner[1])]
     parts={part for part,axes in _AXES.items() if axis in axes}
