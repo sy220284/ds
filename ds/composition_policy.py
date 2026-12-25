@@ -71,7 +71,7 @@ _DEFAULT_VALUES = {
 _WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
 _VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
 _NEAR_FAMILIES = {"waist", "face", "threequarter"}
-_BODY_FAMILIES = {"portrait", "envfull"}
+_BODY_FAMILIES = {"portrait", "envfull", "landmark"}
 
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
 
@@ -586,6 +586,10 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     target = gaze_column(direction)
     preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     if contextual:
+        from .atlas_scene_plan import eligible_landmark
+        landmark = eligible_landmark(scene, policy)
+        if landmark and role in ("ordinary_portrait", "full_figure", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
+            preferred = "envfull"
         from .scene_visual_effects import context_for
         context = context_for(scene)
         if context and not policy["blocked"]:
@@ -634,11 +638,13 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     used_lights = set()
     def explain(row):
         family,x,h,_=features(row)
+        landmark_plan = (row.get("policy") or {}).get("landmark_plan")
+        scene_read = ("environment" if landmark_plan["primary"] == "landmark" else "subject") if landmark_plan else None
         intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
         hierarchy=25 if preferred and (family==preferred or family=="scale") else 10 if preferred else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))
         interval=policy.get("recommended_height")
-        if family in ("portrait","environment","envfull","scale","wide","center","high") and interval and role!="ordinary_portrait":
+        if family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and interval and role!="ordinary_portrait":
             distance=max(interval[0]-h, h-interval[1], 0)
             if policy.get("exact_scale") is not None:distance=abs(h-policy["exact_scale"])
             scale_score=10*(1-min(1,distance/.35))
@@ -674,7 +680,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
               "light_color":{"score":light,"max":15,"reason":("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored")},
               "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
         return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
-                "decision":{"primary_read":"face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject",
+                "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject"),
                             "preferred_family":preferred,"direction_prior":prior,
                             "author_frame_preserved":authored_frame}}
     remaining=list(pool);chosen=[];out=[]

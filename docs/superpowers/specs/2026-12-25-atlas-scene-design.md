@@ -1,0 +1,12 @@
+# Atlas-driven single-frame planning
+
+Approved 2026-12-25: improve the four highest-priority recommendations from the 161-file visual review plus specific visible evidence review. The library is qualitative reference evidence, not pixel measurements or a statistical training set. Reuse the existing offline CLI, canonical method catalogue and normalized layout/relations; do not add people, props, weather, sources, or measured optical claims. Preserve existing explicit controls, locks, unresolved intent, direction, exact figure height and existing advanced workflows.
+
+## Design
+- Finite affirmative location carriers: recognize newly observed place nouns; distinguish a named landmark from generic natural surroundings. For supported landmark scenes with suitable framing and unpinned height, allocate subject and landmark planning regions jointly; choose full figure, environmental full figure and distant-landmark full-figure alternatives according to canvas and role. Exact scales stay exact; where no safe simultaneous design fits, exclude rather than distort. A proposed box is a compositional target, not image evidence.
+- Ground structural method suggestions in an explicit carrier. Frame-in-frame needs a real named arch/window/opening; diagonal/leading lines require an actual line-bearing structure. Existing method IDs and rendering vocabulary are reused; missing support is conditional, no fabricated coverage, props or exact visual success. Direct named center-symmetry/centripetal requests use bounded eligible carrier geometry; unsupported requirements preserve intent and prompt for evidence.
+- Generate candidate-level scene light design with named visible receiver, available light direction, foreground/background light/dark distribution, preserving explicit illumination and existing ownership lifecycle.
+- Prefer genuine scale/role/light differences over positional clones, while holding explicit framing, angle and position requests. No numerical aesthetic probability.
+- Add required manually observed criteria for specific method/light outcome, named landmark visibility and planned geometry. Repair only failed visually observed criteria; preserve previous passes. No automatic pixel claim.
+
+Compared adding more catalogue entries, wholesale optimizer rewrite, and an additive candidate planner. The last is chosen: fixed constraints already have canonical validation; the gap is contextual proposal/selection and proof. Keep medium/optics, advanced compositions and multi-actor workflows independent.

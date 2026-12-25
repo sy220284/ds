@@ -9,6 +9,11 @@ METHODS = {
     "对角线构图": "atl-04-7d2bebc94d76",
     "框中框": "atl-04-f67358ac8452",
     "框中框构图": "atl-04-f67358ac8452",
+    "中心对称": "atl-04-82cdb3b49e65",
+    "对称构图": "atl-04-82cdb3b49e65",
+    "向心构图": "pattern-radial",
+    "引导线": "atl-04-05aa77ec19ba",
+    "引导线构图": "atl-04-05aa77ec19ba",
 }
 CENTER = ("人物居中", "主体居中", "中心构图")
 
@@ -25,7 +30,7 @@ def gaze_column(gaze):
 
 
 def allows_position(value, x, gaze):
-    if value in CENTER:
+    if value in CENTER or value in ("中心对称", "对称构图"):
         return x == .5
     if value in ("三分构图", "三分法"):
         target = gaze_column(gaze)
@@ -33,45 +38,114 @@ def allows_position(value, x, gaze):
     return True
 
 
+_CARRIER_PATTERNS = {
+    "atl-04-f67358ac8452": r"拱廊|拱门|门洞|窗框|窗边|窗前|窗畔|落地窗|柱廊|鸟居|洞口|洞穴入口",
+    "atl-04-7d2bebc94d76": r"楼梯|旋梯|斜坡|坡道|石桥|古桥|拱桥|木桥|廊桥|栏杆|斜边",
+    "atl-04-82cdb3b49e65": r"拱廊|柱廊|长廊|建筑走廊|对称建筑|鸟居|对称拱门",
+    "pattern-radial": r"拱廊|柱廊|长廊|建筑走廊|放射状地砖|放射线|同心圆",
+    "atl-04-05aa77ec19ba": r"拱廊|柱廊|长廊|建筑走廊|石桥|古桥|拱桥|木桥|廊桥|楼梯|旋梯|站台|街巷|花径|步行街|轨道|道路|栏杆",
+}
+
+
+def structural_carrier(fields, name):
+    """A carrier is a literal scene entity, not the method's example default."""
+    pattern = _CARRIER_PATTERNS.get(METHODS.get(name))
+    if pattern is None:
+        return None
+    from .atlas_scene_plan import scene_carriers
+    match = re.search(pattern, scene_carriers(fields))
+    return match.group() if match else None
+
+
+def requires_carrier(name):
+    return isinstance(name, str) and METHODS.get(name) in _CARRIER_PATTERNS
+
+
+def automatic_method(fields, family, x):
+    """Select a distinct, evidenced spatial design, not mere x-position."""
+    if family in ("face", "scale", "high", "wide"):
+        return None
+    from .atlas_scene_plan import landmark_for
+    if x == .5 and not landmark_for(fields) and structural_carrier(fields, "中心对称"):
+        return "中心对称"
+    if family in ("waist", "threequarter", "envfull") and structural_carrier(fields, "框中框"):
+        return "框中框"
+    if family in ("portrait", "envfull", "landmark", "environment", "center") and structural_carrier(fields, "引导线"):
+        return "引导线"
+    return None
+
+
 def method_for_frame(fields):
-    """Resolve a named method without overwriting its author or binding new props."""
-    name = fields.get("composition", {}).get("value")
+    """Project the canonical method qualitatively and retain its visible proof.
+
+    Catalogue defaults remain available to explicit method users. Automatic
+    shot generation never claims an arbitrary coverage percentage or count
+    for an unmeasured scene.
+    """
+    entry = fields.get("composition", {})
+    name = entry.get("value") if entry.get("status") in ("specified", "inherited", "variable") else None
     layout = fields.get("layout", {})
     if not isinstance(name, str) or name not in METHODS or not str(layout.get("source", "")).startswith("shot:"):
         return None
     anchors = (layout.get("value") or {}).get("anchors", [])
-    if len(anchors) != 1 or anchors[0].get("id") != "figure":
+    figure = next((a for a in anchors if a.get("id") == "figure"), None)
+    if figure is None:
         return None
-    from .methods import render_method
-    box = anchors[0].get("box")
+    box = figure.get("box")
     if not isinstance(box, (list, tuple)) or len(box) != 4 or not all(isinstance(n, (float, int)) for n in box):
         return None
-    x, y, w, _ = box
+    x, y, w, h = box
     cx = x+w/2
+    carrier = structural_carrier(fields, name)
+    mid = METHODS[name]
+    targets = None
+    if requires_carrier(name) and carrier is None:
+        return None
     if name in ("三分构图", "三分法"):
         if min(abs(cx - 1/3), abs(cx - 2/3)) > .001:
             return None
         line = "左侧纵向三分线" if cx < .5 else "右侧纵向三分线"
         params = {"subject_line": line, "minor_clue": "已有的背景明暗层次"}
-    elif name == "对角线构图":
+        instruction = f"人物沿{line}排列，较宽一侧保留干净的阅读空间。"
+        checks = ["人物位于约定三分侧，另一侧保有连续、低干扰的空间。"]
+    elif mid == "atl-04-7d2bebc94d76":
         params = {"diagonal_direction": "右下到左上" if cx < .5 else "左下到右上",
-                  "diagonal_element": "场景已有的斜边或明暗交界线"}
+                  "diagonal_element": carrier, "figure_relation": "停在斜线的远端"}
+        instruction = f"利用{carrier}已有的边缘形成从{params['diagonal_direction']}的连续斜线，让斜线引向人物，避开面部。"
+        checks = [f"{carrier}的斜走向清楚，并把视线带向人物而非冲出画框；边缘不切脸。"]
+    elif mid == "atl-04-f67358ac8452":
+        params = {"frame_element": carrier, "separation": "内框较暗，内景较亮"}
+        instruction = f"利用{carrier}可见的开口边缘围出内部画窗，主体与框顶及两侧保留空隙，内框较暗而内景较亮。"
+        checks = [f"{carrier}开口边缘实际形成可辨框景；主体不贴边且未被遮住关键部位。",
+                  "内外亮暗有层次，框边不抢主体。"]
+        targets = [f"利用{carrier}可见的开口边缘围出内部画窗，主体与框顶及两侧保留空隙、关键部位完整。",
+                   "内框较暗、内景较亮，框边的对比不超过主体。"]
+    elif mid == "atl-04-82cdb3b49e65":
+        if abs(cx-.5) > .001:
+            return None
+        params = {"axis":"垂直中轴", "anchor":"人物", "balance":"结构相当、材质细节允许有变化"}
+        instruction = f"沿{carrier}的中央通道正面取景，让人物与纵向中轴重合，两侧已有结构在视觉重量上相互呼应。"
+        checks = [f"{carrier}中央轴线清楚，人物位于轴线上，两侧结构平衡且非硬拼复制。"]
+    elif mid == "pattern-radial":
+        params = {"elements":carrier, "center_x":cx, "center_y":y+h/2, "direction":"inward"}
+        instruction = f"利用{carrier}已有的连续轮廓从画面周边向人物所在区域汇合，不增加新的放射装饰，人物轮廓不被线条切断。"
+        checks = [f"{carrier}实际形成多条趋向同一阅读点的线或边缘，汇合点与人物有关。"]
     else:
-        params = {"frame_element": "场景两侧已有的前景边缘或暗部",
-                  "head_gap_pct": max(3, min(9, round(y * 60))),
-                  "separation": "内框虚化，内景清晰"}
-    method = render_method(METHODS[name], params)
-    instruction = method["instruction"]
-    parameters = method["parameters"]
-    # The catalogue assumes gaze and motion. Do not prescribe either for a
-    # static portrait, closed eyes or an explicitly directed action.
-    if name in ("三分构图", "三分法"):
-        instruction = f"人物沿{line}排列，较宽一侧留出约画宽 {method['parameters']['gaze_room_pct']}% 的干净空间。"
-    elif name == "对角线构图":
-        parameters = params  # omit the catalogue’s automatic walking action
-        instruction = (f"用{params['diagonal_element']}形成从{params['diagonal_direction']}的斜线，"
-                       "让斜线引向人物，避开面部。")
-    return {"id": method["id"], "parameters": parameters, "instruction": instruction}
+        attention = (layout.get("value") or {}).get("attention", [])
+        destination = "人物"
+        if attention and attention[0] == "landmark":
+            destination = next((a["label"] for a in anchors if a.get("id")=="landmark"), "地标")
+        edge = "右下边缘" if cx < .5 else "左下边缘" if cx > .5 else "左右两侧边缘"
+        params = {"line_feature":carrier, "edge_start":edge, "destination":destination,
+                  "intensity":"边缘清楚但不比主体亮"}
+        instruction = f"让{carrier}的连续边缘从{edge}伸入并引向{destination}，线条不穿过人物面部，不在无关处形成更抢眼的分岔。"
+        checks = [f"可沿{carrier}实际连续的线条读到{destination}；不是只有摆放位置或随机线条。"]
+    from .methods import render_method
+    # Validate known catalogue inputs, but don't expose defaults that aren't
+    # supported by a particular planned region.
+    render_method(mid, params)
+    return {"id":mid, "parameters":params, "instruction":instruction, "checks":checks,
+            "carrier":carrier, "targets":targets or [instruction]*len(checks), "scope":"qualitative_design_not_pixels"}
 
 
 # Each plan names where available light comes from, what it touches, and how

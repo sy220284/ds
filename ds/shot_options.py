@@ -14,7 +14,7 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame
+from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
 _SHOTS = {
@@ -30,7 +30,7 @@ def _entry(value, source):
     return {"value": value, "status": "specified", "source": source}
 
 
-def _expanded_shots(policy=None):
+def _expanded_shots(policy=None, *, landmark=None, context=None):
     """Vary scale and breathing room independently, in normalized frame space."""
     shots = dict(_SHOTS)
     role=(policy or {}).get("role")
@@ -45,8 +45,10 @@ def _expanded_shots(policy=None):
             ("face", .62, .12, "面部特写", 85),
         ):
             shots[f"{key}-{side}"] = (x, top + height/2, height, framing, "平视", lens)
-        if role in ("ordinary_portrait","environment_full_figure"):
+        if role in ("ordinary_portrait","environment_full_figure") or ((landmark or context) and role=="full_figure"):
             shots[f"envfull-{side}"]=(x,.49,.64,"全身","平视",35)
+        if landmark and role in ("ordinary_portrait","full_figure","environment_full_figure"):
+            shots[f"landmark-{side}"]=(x,.65,.36,"全身","平视",35)
     return shots
 
 
@@ -55,6 +57,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
     source = "shot:" + shot
+    from .atlas_scene_plan import eligible_landmark, geometry_parameters, landmark_layout
+    policy = classify_scene(brief) if expand else None
+    landmark = eligible_landmark(brief, policy) if expand and defer_focal else None
+    family = shot.split("-")[0]
+    if landmark:
+        params = geometry_parameters(params, family, ratio, landmark, policy["exact_scale"])
     x, y, h, scale, angle, lens = params
     optical={"status":"author_preserved","candidate_focal_mm":None,"actual_exif":"not_inspected"}
     crop = scale in ("七分身", "半身", "面部特写")
@@ -76,7 +84,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
               "box": [x-width/2, y-h/2, width, h], "keep": True}
     where = ("左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
              else "左侧三分线" if x < .5 else "右侧三分线")
-    writes = {"layout": {"anchors": [anchor]}, "composition": f"人物位于{where}，轮廓与背景分离",
+    layout = {"anchors": [anchor]}
+    if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
+        layout = landmark_layout(anchor, landmark, ratio, family, environment_first=policy["role"]=="environment_establishing",
+                                 open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
+    writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
@@ -105,6 +117,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
+    if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
+        if picked := automatic_method(fields, family, x):
+            writes["composition"] = picked
     for path in ("framing", "composition"):
         if path in fields:
             writes.pop(path)
@@ -142,6 +157,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         else:
             fields[path] = _entry(value, source + ":auto" if path == "layout" and defer_focal else source)
     scene = build_draft(brief)["scene"]
+    if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"]) is None:
+        raise WorkflowError("shot_structure_required", "当前候选的实际结构与构图位置不能共同成立。", "composition")
     checked = require_coordination(validate_scene(scene, delivery=True))
     if not checked["ok"]:
         raise WorkflowError("shot_incomplete", "候选未通过交付检查。", "fields",
@@ -220,10 +237,15 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if receipt.get("scene_effects") and "light" in receipt["scene_effects"]["applied"]:
             context = receipt["scene_effects"]["context"]["kind"]
             crop = "near" if shot.split("-")[0] in ("face", "waist", "threequarter") else "wide"
-            receipt["lighting_plan"] = f"scene:{context}:{crop}"
+            receipt["lighting_plan"] = f"scene:{context}:" + receipt["scene_effects"]["context"].get("lighting_variant", crop)
         receipt["composition_method"] = method_for_frame(scene["fields"])
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        if any(a["id"] == "landmark" for a in scene["fields"]["layout"]["value"]["anchors"]):
+            current_layout = scene["fields"]["layout"]["value"]
+            receipt["landmark_plan"] = {"primary":current_layout["attention"][0],
+                "anchors":deepcopy(current_layout["anchors"]), "relations":deepcopy(current_layout["relations"]),
+                "scope":"planned_regions_not_measured_pixels"}
         # The existing frame-review --measure contract can consume this
         # configuration. Never infer or fill measured image values.
         if full_figure(anchor) or (anchor["role"] == "面部" and anchor.get("keep", True)
@@ -233,6 +255,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 "height_fraction": tolerance, "center_x": .03, "center_y": .03}}}
             if pose == "lying" and full_figure(anchor):
                 receipt["review_measurements"]["anchors"][anchor["id"]]["width_fraction"] = .03
+            if "landmark_plan" in receipt:
+                receipt["review_measurements"]["anchors"]["landmark"] = {
+                    "height_fraction":.04,"center_x":.04,"center_y":.04}
     return scene,receipt
 
 
@@ -292,6 +317,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     or (path == "composition" and (value in CENTER or value in METHODS))):
                 pinned[path] = "七分身" if path == "framing" and value == "膝上景" else value
                 continue
+            if expand and path == "composition" and value == "环境人像":
+                pinned["environment_portrait"] = value
+                continue
             # A finite, non-positional background-space request does not
             # claim a particular subject position or anchor. Keep the exact
             # author prose; admit only small full-figure geometry below.
@@ -300,6 +328,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 pinned["open_space"] = value
                 continue
             raise WorkflowError("shot_protected", "请使用未指定布局、构图和景别的简报。", path)
+    if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"]):
+        raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线），请补充场景载体或改选手法。", "composition",
+                            details={"status":"conditional", "method":pinned["composition"]})
     if not fields.get("aspect_ratio", {}).get("value"):
         raise WorkflowError("shot_ratio", "明确画幅后再计算人物框。", "fields.aspect_ratio")
     ratio = float(_ratio(fields.get("aspect_ratio", {}).get("value"), "fields.aspect_ratio"))
@@ -315,7 +346,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     policy=classify_scene(base) if expand else None
     if expand and atlas_unresolved_text is None:
         atlas_unresolved_text=unresolved_author_text(base)
-    shots = _expanded_shots(policy) if expand else _SHOTS
+    from .atlas_scene_plan import eligible_landmark
+    landmark = eligible_landmark(base, policy) if expand and defer_focal else None
+    from .scene_visual_effects import context_for
+    context = context_for(base) if expand and defer_focal and atlas_implicit_direction else None
+    shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"
@@ -340,6 +375,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                         or "composition" in pinned and not allows_position(
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
+                if "environment_portrait" in pinned and params[3] == "面部特写":
+                    raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
                 if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:

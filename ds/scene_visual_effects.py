@@ -32,7 +32,7 @@ _EFFECTS = {
         "斜向开阔天光分出近处场地和远处环境的明暗层次，人物与背景轮廓分离。",
         1 / 3, False),
     "garden": (
-        r"公园|森林|竹林|林间|花园|园林",
+        r"公园|森林|竹林|林间|花园|园林|花径",
         "用近远植被的层次围出主读区域，人物与背景枝叶错位，保留可辨认的环境纵深。",
         "从植被间可利用的侧向环境光塑形，人物受光侧清楚，背景植被形成较暗的深浅色层。",
         "选择有方向的环境天光，近远植被的受光面与暗面交替，人物所在层次清楚。",
@@ -61,6 +61,24 @@ _EFFECTS = {
         "利用桥边可解释的环境光塑造面颊，桥身的明暗与人物轮廓错开。",
         "有方向的环境光沿桥身形成连续明暗，人物落在轮廓可辨的空间节点。",
         2 / 3, True),
+    "stairs": (
+        r"楼梯|旋梯|台阶|坡道",
+        "把已可见的连续阶面或通路从近处延伸到中景，人物与边缘错位，脚下留出可辨的支撑空间。",
+        "选现有侧向环境光塑造人物与近处阶面，阴影不淹没轮廓。",
+        "让连续阶面在已有环境光下形成有方向的明暗节奏，人物站位与阶面边线分离。",
+        .5, True),
+    "snow": (
+        r"雪地",
+        "保留雪地近处纹理与远处连续亮面，用明暗差显出距离和接地关系。",
+        "使用现有环境光及雪面的自然反射，面部和衣物亮部有层次，暗侧仍可辨。",
+        "雪地的亮面不吞没人物轮廓，脚下接触影与远处雪面明度有差别。",
+        1 / 3, False),
+    "mountain": (
+        r"山野|雪山|山峰",
+        "保留已命名地形的前后起伏与远近尺度，人物与地形边缘错开。",
+        "选择开敞方向的侧光，人物受光侧与地形暗部错开。",
+        "让地形受光面与背光面形成大块明暗，人物保留清楚的轮廓和脚下支撑空间。",
+        2 / 3, True),
     "canyon": (
         r"峡谷|山谷|狭缝岩壁|砂岩峡谷",
         "利用已有地形的曲线与高低变化呈现纵深和尺度，人物落在开阔空间，不与地形边缘相切。",
@@ -68,6 +86,67 @@ _EFFECTS = {
         "选择有方向的环境天光，地形受光面与阴影面形成大块明暗，人物轮廓与岩壁错开。",
         2 / 3, True),
 }
+
+# The named-anchor target comes from the actual proposed layout, not focal
+# length or an assumed photograph.  Light variants are qualitative and
+# contain a direction, receiver, shadow region and visible separation goal.
+_LANDMARK_LIGHTS = {
+    "environment": "选现场已有的斜侧环境光，让地标受光面和阴面保有大块层次；人物所在位置与背后的明暗区域错开，地标轮廓不被亮面吞没。",
+    "balanced": "选现场已有的侧向环境光，让人物肩线和衣料受光面清楚，暗侧保留层次；地标与人物各自衬在可辨的背景明暗区域。",
+    "portrait": "选现场已有的侧后环境光勾出人物发梢和肩线，暗侧用环境反光保留细节；地标轮廓与人物亮边互不重叠。",
+}
+_STRUCTURAL_LIGHTS = {
+    "框中框": "选择现场已有的斜侧环境光，让近框保持较暗层次、内部空间较亮；人物落在内框开口的明暗交界，脸和轮廓不被框边吞没。",
+    "中心对称": "选择沿现有中轴方向进入的环境光，两侧结构的明暗分布相互呼应；中央人物受光面清晰且阴影有细节。",
+    "引导线": "选择从开敞侧进入的环境光，连续结构的亮面与阴影沿既有线条形成节奏；终点的主读轮廓清楚，近处亮块不抢主读。",
+    "窗框": "窗光从侧前方照入，让近窗框暗于室内受光区域；人物肤色与室内暗面保有自然过渡，边框不压住面部。",
+}
+_LANDMARK_DEPTH = "地标轮廓在后景完整可辨，与人物的可见轮廓错开，两者之间保留清楚的空间关系。"
+
+
+def specific_light(scene):
+    """Candidate-specific light plan keyed to persisted geometry or method."""
+    fields = scene.get("fields", {})
+    layout = _value(scene, "layout")
+    if not isinstance(layout, dict):
+        return None
+    anchors = layout.get("anchors", [])
+    figure = next((a for a in anchors if a.get("id") == "figure"), None)
+    if figure is None:
+        return None
+    if any(a.get("id") == "landmark" for a in anchors):
+        if layout.get("attention", [])[:1] == ["landmark"]:
+            key = "environment"
+        elif figure["box"][3] >= .64:
+            key = "portrait"
+        else:
+            key = "balanced"
+        return "landmark:"+key, _LANDMARK_LIGHTS[key]
+    from .shot_language import method_for_frame
+    method = method_for_frame(fields)
+    if method and method.get("carrier"):
+        name = {"atl-04-f67358ac8452":"框中框", "atl-04-82cdb3b49e65":"中心对称",
+                "atl-04-05aa77ec19ba":"引导线"}.get(method["id"])
+        if name == "框中框" and "窗" in method["carrier"]:
+            name = "窗框"
+        if name in _STRUCTURAL_LIGHTS:
+            return "structure:"+name, _STRUCTURAL_LIGHTS[name]
+    return None
+
+
+def light_observations(scene):
+    """Return separately reviewable effects; no image interpretation."""
+    current = _value(scene, "light")
+    if isinstance(current, str) and current in (*_LANDMARK_LIGHTS.values(), *_STRUCTURAL_LIGHTS.values()):
+        direction, separation = current.rstrip("。").split("；",1)
+        return [
+            ("direction", "受光与阴影确实沿计划的光向形成；指出人物或结构的受光面、阴影区。", direction),
+            ("separation", "人物及地标/构图结构之间实际有明暗分离；指出轮廓边缘及其邻接背景，亮区不抢主体。", separation),
+        ]
+    from .shot_language import light_detail
+    if detail := light_detail(scene.get("fields", {})):
+        return [("rim", "实际能辨出受光侧轮廓窄亮边和较暗的邻接背景，暗面仍有相应细节。", detail)]
+    return []
 
 _SOURCE = "default:atlas-quality-v1"
 _GENERIC_LIGHT = "沿用场景中可解释的自然光和环境反射，亮暗自然过渡"
@@ -109,6 +188,10 @@ def context_for(scene):
         # Unresolved night context must not accidentally receive daylight.
         if re.search(_EFFECTS["night"][0], cleaned):
             return {"kind": "night_unspecified", "cue": "夜间", "position": .5, "environment_preferred": False}
+    if not matches:
+        from .atlas_scene_plan import landmark_for
+        if landmark := landmark_for(scene.get("fields", {})):
+            return {"kind":"named_landmark", "cue":landmark, "position":2/3, "environment_preferred":True}
     if len(matches) != 1:
         return None
     key, row, match = matches[0]
@@ -119,7 +202,13 @@ def effect_value(path, value):
     """Narrow domain for source-owned lifecycle retirement."""
     if path not in ("light", "depth"):
         return False
-    return isinstance(value, str) and (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(
+    if not isinstance(value, str):
+        return False
+    if path == "light" and value in (*_LANDMARK_LIGHTS.values(), *_STRUCTURAL_LIGHTS.values()):
+        return True
+    if path == "depth" and value == _LANDMARK_DEPTH:
+        return True
+    return (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(
         value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
     ))
 
@@ -131,19 +220,28 @@ def expected_effects(scene, family, policy):
         return context, {}
     if context["kind"] == "night_unspecified":
         return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
-    row = _EFFECTS[context["kind"]]
+    row = _EFFECTS.get(context["kind"])
     values = {}
     from .shot_language import METHODS
     composition = _value(scene, "composition")
-    if family != "face" and not (isinstance(composition, str) and composition in METHODS):
-        values["depth"] = row[1]
+    auto_method = str(scene.get("fields",{}).get("composition",{}).get("source","")).startswith("shot:")
+    if family != "face" and (auto_method or not (isinstance(composition, str) and composition in METHODS)):
+        if row:
+            values["depth"] = row[1]
+        elif context["kind"] == "named_landmark" and isinstance(_value(scene,"layout"),dict) and any(
+                a.get("id")=="landmark" for a in _value(scene,"layout").get("anchors",[])):
+            values["depth"] = _LANDMARK_DEPTH
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add
     # another source. In those cases preserve the existing light.
     if (not _EXPLICIT_LIGHT.search(authored_goal + scene_text)
             and not policy["facts"]["eyes"] and not policy["facts"]["mask"] and not policy["facts"]["back"]):
-        values["light"] = row[2] if family in _CLOSE else row[3]
+        variant = specific_light(scene)
+        if variant and context["kind"] != "night":
+            values["light"] = variant[1]
+        elif row:
+            values["light"] = row[2] if family in _CLOSE else row[3]
     return context, values
 
 
@@ -172,6 +270,9 @@ def propose_scene_effects(scene, family, policy):
             skipped.append(path)
             continue
         updates[path] = {"status": "specified", "value": value, "source": _SOURCE}
+    if variant := specific_light(scene):
+        if updates.get("light", {}).get("value") == variant[1]:
+            context = {**context, "lighting_variant": variant[0]}
     receipt = {"context": context, "applied": list(updates), "skipped": skipped,
                "actual_image": "not_inspected", "scope": "creative_design_not_scene_fact_or_measurement"}
     return updates, receipt

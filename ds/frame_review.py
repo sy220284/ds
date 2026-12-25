@@ -167,7 +167,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         for n, check in enumerate(checks):
             add(_id("composition.check", layer["id"], str(n)), "composition_check", check,
                 {k: layer[k] for k in ("method", "scope", "params", "bindings")},
-                f"fields.composition.value.plan.layers.{index}", required=False)
+                f"fields.composition.value.plan.layers.{index}", required=True, evidence_required=True)
 
     for route in _arr(layout_report.get("gaze")):
         actor, origin = route["actor"], route["origin"]
@@ -455,8 +455,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
             })
     status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
               else "passed" if counts["pass"] else "not_reviewable")
-    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition"}]
-    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition"}]
+    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition", "shot_method_evidence", "shot_light_evidence"}]
+    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition", "shot_method_evidence", "shot_light_evidence"}]
     def group_status(rows):
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states

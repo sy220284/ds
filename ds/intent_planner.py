@@ -56,7 +56,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -66,7 +66,7 @@ _LABELS = {
     '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
     '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
-    '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '姿势':'pose', '动作':'action',
+    '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '人物':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
     '手势':'hand_gesture', '手部动作':'hand_gesture',
     '重心':'body_balance', '身体重心':'body_balance', '重心与支撑':'body_balance',
@@ -78,7 +78,7 @@ _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
-_EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:上|里|内|旁|边|附近)?')
+_EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:附近|上|里|内|旁|边|前|后|中)?')
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
 _SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)'
 _ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
@@ -923,7 +923,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('atmosphere',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
-        if clause in ("三分法", "框中框", "框中框构图") or re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
+        if clause in ("三分法", "框中框", "框中框构图", "中心对称", "向心构图", "引导线", "引导线构图", "环境人像") or re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
             put('composition',clause,clause,append=True); known=True
         if re.match(r'^(?:前景|中景|后景|背景|远景)(?:为|是|有|少量|一|些|：|:)',clause):
             put('depth',clause,clause,append=True); known=True

@@ -44,8 +44,8 @@ class ShotLanguageTests(unittest.TestCase):
             self.assertAlmostEqual(x + w/2, .5)
 
     def test_named_methods_compile_and_preserve_author_light(self):
-        for name, cue in (("三分法", "纵向三分线"), ("对角线构图", "斜线引向人物"), ("框中框构图", "内部画窗")):
-            row = create_portraits("女生在天台，强烈的侧逆光，"+name)["options"][0]
+        for name, cue, place in (("三分法", "纵向三分线", "天台"), ("对角线构图", "斜线引向人物", "楼梯"), ("框中框构图", "内部画窗", "拱廊")):
+            row = create_portraits("女生在"+place+"，强烈的侧逆光，"+name)["options"][0]
             self.assertEqual(row["scene"]["fields"]["light"]["value"], "强烈的侧逆光")
             self.assertIsNone(row["policy"]["lighting_plan"])
             self.assertEqual(row["ranking"]["axes"]["light_color"]["score"], 0)
