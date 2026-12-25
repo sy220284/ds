@@ -50,7 +50,7 @@ def _limited(value, *, text_limit, nodes, depth=0):
                 break
             result.append(_limited(item, text_limit=text_limit, nodes=nodes, depth=depth + 1))
         return result
-    preferred = ('ok', 'status', 'coordination_status', 'handoff_version', 'prompt', 'error', 'issues',
+    preferred = ('ok', 'status', 'prompt_scope', 'coordination_status', 'handoff_version', 'prompt', 'error', 'issues',
                  'code', 'path', 'severity', 'message', 'source_trace', 'source_scene_sha256')
     keys = [key for key in preferred if key in value]
     keys.extend(key for key in value if key not in preferred)
@@ -78,7 +78,7 @@ def bound_failure(result):
             'hint': '诊断已缩减；部分长字符串、键、列表和深入细节未显示。原输入未修改。'}
     # Reserve a separate budget for each top-level result member so even a
     # very large issues array cannot consume the source/status/view envelope.
-    essential = {'ok', 'status', 'coordination_status', 'handoff_version', 'prompt',
+    essential = {'ok', 'status', 'prompt_scope', 'coordination_status', 'handoff_version', 'prompt',
                  'scene', 'source_trace', 'source_scene_sha256', 'source_hash_basis',
                  'backend_called', 'actual_image', 'view', 'full_command'}
     for limit, count in ((1024, 64), (512, 48), (256, 32), (128, 16), (64, 8)):

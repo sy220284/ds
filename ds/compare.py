@@ -113,6 +113,17 @@ def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
                              "请先修正对应场景或比较值，重新 create；可用 ds compile SCENE --delivery --handoff --json 检查。")
         variants[name] = {"scene": deepcopy(spec), **{key: receipt[key] for key in (
             "prompt", "issues", "prompt_style", "source_scene_sha256", "source_hash_basis", "coordination_status")}}
+    # Both scenes are valid in isolation, but a free-prose goal can still
+    # explicitly assert the old value. Use the shared exact, unquoted goal
+    # mutation guard only after both source shapes were admitted. Never rewrite
+    # the brief or return either compiled prompt from a conflicting experiment.
+    from .scene_context import goal_literal_review
+    if review := goal_literal_review(scene, candidate):
+        details = "；".join(f'{row["path"]}: {"、".join(row["previous_fragments"])}'
+                           for row in review["conflicts"])
+        raise ValueError(f"COMPARISON_GOAL_CONFLICT：比较会移除共同 goal 明确保留的旧描述（{details}）。"
+                         "请先由作者用 ds revise 明确修订并保存共同的中性 goal（不指定被比较变量的取值），"
+                         "核对新场景后重新 create；不会自动改写 A/B 任一侧的 goal。")
     return {
         "schema_version": 2, "kind": "ds-offline-one-factor",
         "policy": {"delivery": True, "prompt_style": prompt_style,

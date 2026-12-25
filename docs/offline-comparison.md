@@ -98,7 +98,7 @@ python -m ds.compare verify /tmp/ds-light-ab.json --json
 
 默认 `--prompt-style legacy` 保持旧比较入口提示词，不自动切换到主 CLI 的 full；亦可明确使用 `--prompt-style full` 或 `compact`，与单镜 compile/handoff 对应样式相同。可增加 `--require-coordination`，使双方通过与单镜相同的可选协调复核门禁。比较不调用模型或后端预检。
 
-字段对象或数组需要 JSON Pointer 选择已有标量，例如 `/quality` 或 `/0`；单次不替换整个对象。自然语言的语义可能仍含多个变化，作者需确保文字只表达一个变量。系统验证的是「一个已记录的标量改动」，不是语义因果证明。
+字段对象或数组需要 JSON Pointer 选择已有标量，例如 `/quality` 或 `/0`；单次不替换整个对象。自然语言的语义可能仍含多个变化，作者需确保文字只表达一个变量。 若 A 的共同创作目标 goal 明确写了某项旧取值，且 B 的改动将其删除（不是引用文字或已登记的等价表达），比较包会整体拒绝，A/B 两侧都不导出提示词。请先用 ds revise 明确保存不指定实验变量取值的共同中性目标，核对后重新 create；不会替作者改写任一侧 goal。旧 v1 和 v2 包 verify 同样复核此条件。系统验证的是「一个已记录的标量改动」，不是语义因果证明。
 
 导出 JSON 包含：
 
