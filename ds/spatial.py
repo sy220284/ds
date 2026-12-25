@@ -136,6 +136,20 @@ def _union_covers(target: dict, occluders: list[dict]) -> bool:
     return True
 
 
+def _reachable(edges: dict[str, set[str]], start: str, target: str) -> bool:
+    """Reachability in one declared direction axis; bounded by relation count."""
+    pending = [start]
+    visited = set()
+    while pending:
+        node = pending.pop()
+        if node == target:
+            return True
+        if node not in visited:
+            visited.add(node)
+            pending.extend(edges.get(node, ()))
+    return False
+
+
 def validate_spatial_relations(
     layout: Any, subject_ids: Collection[str] | None = None
 ) -> list[dict[str, str]]:
@@ -164,6 +178,10 @@ def validate_spatial_relations(
     if not isinstance(rules, list) or len(rules) > 64:
         return issues + [_issue("SPATIAL_INVALID_RELATIONS", rule_path, "空间关系须为不超过 64 项的数组。")]
     seen: set[tuple[str, str, str]] = set()
+    # Direction order and depth order are different axes. A reversal across
+    # these axes is legal; a cycle on either axis is not, however wide a
+    # geometric tolerance the author has allowed.
+    orders: dict[str, dict[str, set[str]]] = {"horizontal": {}, "depth": {}}
     occlusions: dict[str, list[tuple[str, dict]]] = {}
     for index, rule in enumerate(rules):
         path = f"{rule_path}.{index}"
@@ -197,6 +215,16 @@ def validate_spatial_relations(
         if key in seen:
             issues.append(_issue("SPATIAL_DUPLICATE_RELATION", path, "同一对锚点的同类关系只需声明一次。"))
             continue
+        axis = "horizontal" if kind == "left_of" else "depth" if kind in ("in_front_of", "occludes") else None
+        if axis is not None:
+            edges = orders[axis]
+            if _reachable(edges, b, a):
+                issues.append(_issue("SPATIAL_RELATION_CYCLE", path, "同一方向轴上的空间关系形成循环；容差不能让相反顺序同时成立。"))
+            edges.setdefault(a, set()).add(b)
+        pair = tuple(sorted((a, b)))
+        if ((kind == "occludes" and ("no_overlap", *pair) in seen)
+                or (kind == "no_overlap" and (("occludes", a, b) in seen or ("occludes", b, a) in seen))):
+            issues.append(_issue("SPATIAL_RELATION_CONFLICT", path, "同一对锚点不能同时要求不重叠和遮挡；请选择符合构图意图的关系。"))
         seen.add(key)
         failure = _geometry(kind, anchors[a], anchors[b], tolerance, path)
         if failure:

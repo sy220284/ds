@@ -90,7 +90,7 @@ def typed_partial_shot(value):
 
 def figure_scope_conflicts(scene):
     """Whole-figure targets cannot coexist with an affirmative partial crop."""
-    from .frame_visibility import _scopes, _lists, _token
+    from .frame_visibility import _scopes, _lists, _token, _owners
 
     fields = scene["fields"]
     layout = fields.get("layout", {})
@@ -107,7 +107,7 @@ def figure_scope_conflicts(scene):
     # view, covered hands, or hidden facial features are not body crops.
     essential = {"feet", "left_foot", "right_foot", "torso"}
     excluded = {owner[0] for token in _lists(value if isinstance(value, dict) else {}, "excluded")
-                if (owner := _token(token)) and owner[1] in essential}
+                if (owner := _token(token, _owners(scene))) and owner[1] in essential}
     owners = {path.split(".")[1] if path.startswith("subjects.") else "main"
               for path in fields if path.startswith(("subjects.", "character."))}
     prose = value.get("description") if isinstance(value, dict) else value

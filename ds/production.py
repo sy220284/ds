@@ -212,6 +212,9 @@ def validate_production(scene: dict) -> list[dict]:
         for key in capture_conflicts(control, _map(p.get("capture"))):
             errors.append(_issue("CAPTURE_METHOD_CONFLICT", f"production.capture.{key}",
                                  "成像参考与 motion.controls.capture 冲突；请统一两处声明。"))
+        if _map(p.get("capture")).get("motion_intent") == "still":
+            from .global_scene_controls import still_motion_conflicts
+            errors.extend(still_motion_conflicts(scene.get("fields", {}), production_still=True))
     if not errors:
         errors.extend(_cross_contracts(p, scene=scene))
     return errors

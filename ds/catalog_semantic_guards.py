@@ -12,7 +12,7 @@ from typing import Any
 
 from .actor_applicability import scene_actor_ids
 from .coherence import _active, _clauses, _descriptions
-from .frame_visibility import _scopes, _token, field_frame_visible
+from .frame_visibility import _scopes, _token, _owners, field_frame_visible
 from .shot_semantics import TYPED_SHOTS as _TYPED_SHOTS
 
 _FULL = "atl-02-3daa593fc128"
@@ -153,7 +153,7 @@ def validate_catalog_semantics(scene: dict) -> list[dict]:
         prefix = "framing.value" + (".controls" if index else "")
         if isinstance(mapping.get("visible"), list):
             for token in mapping["visible"]:
-                if (owner := _token(token)) and owner[0] == actor:
+                if (owner := _token(token, _owners(scene))) and owner[0] == actor:
                     affirmative.add(prefix+".visible")
     if affirmative:
         issues.append(_issue("FRAME_EMPTY_SHOT_ACTOR_CONFLICT", "composition",
