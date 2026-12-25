@@ -11,7 +11,7 @@ from typing import Any
 
 from .actor_applicability import resolve_method_path
 from .core.domain_errors import OperationError
-from .method_application import compose_methods
+from .method_application import _compose_method_steps, _check_goal_literals, _check_linked_context
 from .render.render_service import prepare_render_prompt
 from .validation.scene_validation import checked_scene
 
@@ -49,7 +49,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
     indexes: set[str] = set()
     scenes, captions = [], []
     for index, beat in enumerate(beats, 1):
-        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production", "assets"}
+        if (type(beat) is not dict or set(beat) - {"id", "purpose", "selections", "changes", "production", "assets", "accept_prose"}
                 or type(beat.get("id")) is not str or not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}", beat["id"])
                 or beat["id"] in indexes or type(beat.get("purpose")) is not str
                 or not beat["purpose"].strip() or len(beat["purpose"]) > 300
@@ -63,6 +63,11 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         # Each shot starts from the same locked source, never from the previous shot.
         work = deepcopy(base)
         work["goal"] = beat["purpose"]
+        from .flow_contract import refresh_intent_review, intent_review, confirm_intent, intent_delivery_issue, _require_intent_resolution
+        refresh_intent_review(base, work, explicit_purpose=True)
+        if "accept_prose" in beat and (type(beat["accept_prose"]) is not str or beat["accept_prose"] != beat["purpose"]):
+            raise OperationError("beat_intent_acknowledgement", "accept_prose 必须逐字等于本镜当前 purpose；请重新核对镜头。", beat_index=index)
+        authored_beat = deepcopy(work)
         changes, selections = beat.get("changes", {}), beat.get("selections", [])
         if "goal" in changes:
             if changes["goal"] != beat["purpose"]:
@@ -105,9 +110,8 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                             )
                     return rule
 
-                return compose_methods(source, {"selections": selections}, checked_render,
-                                        defer_angle_intent="camera.orientation" in changes,
-                                        _defer_default_lifecycle=True, _goal_decision=beat["purpose"])
+                return _compose_method_steps(source, {"selections": selections}, checked_render,
+                                             defer_angle_intent="camera.orientation" in changes)
 
             try:
                 if "camera.orientation" in changes:
@@ -145,8 +149,17 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             try:
                 if chosen_catalog is None:
                     chosen_catalog = load_asset_catalog(asset_catalog_path)
-                applied = apply_assets(work, asset_selections, catalog=chosen_catalog,
-                                       forbidden_paths=sorted(forbidden), _goal_decision=beat["purpose"])
+                from .linked_method_contract import linked_method_issues
+                if linked_method_issues(work["fields"]):
+                    # Only an actual temporary linked conflict needs the private
+                    # asset-prefix boundary. Ordinary beats retain the public API.
+                    from .assets import _apply_asset_steps
+                    applied = _apply_asset_steps(work, asset_selections, catalog=chosen_catalog,
+                                                 forbidden_paths=sorted(forbidden), _goal_decision=beat["purpose"],
+                                                 defer_linked_context=True)
+                else:
+                    applied = apply_assets(work, asset_selections, catalog=chosen_catalog,
+                                           forbidden_paths=sorted(forbidden), _goal_decision=beat["purpose"])
             except ValueError as exc:
                 code = getattr(exc, "code", "invalid_asset_selection")
                 path = getattr(exc, "path", None)
@@ -169,11 +182,39 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         except WorkflowError as exc:
             raise OperationError(exc.code, str(exc), beat_index=index, path=exc.path,
                                  **(exc.details or {})) from exc
+        try:
+            _check_linked_context(work)
+        except OperationError as exc:
+            exc.data["error"]["beat_index"] = index
+            raise
+        if "accept_prose" in beat:
+            try:
+                if intent_review(work):
+                    work = confirm_intent(work)
+                else:
+                    _require_intent_resolution(work)
+            except OperationError as exc:
+                exc.data["error"]["beat_index"] = index
+                raise
         compiled = compile_scene(work, delivery=delivery)
         if not compiled["ok"]:
             error = OperationError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
             error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
+            if any(row["code"] == "INTENT_HARD_CONFLICT" for row in compiled["issues"]):
+                error.data["intent_review"] = intent_review(work)
+                error.data["next_action"] = {"beat_id": beat["id"],
+                                             "hint": "先明确选定互斥事实并修订该镜 purpose 与相关字段，再重新 series-plan；不能仅确认原文。"}
+            elif any(row["code"] == "INTENT_CONFIRMATION_REQUIRED" for row in compiled["issues"]):
+                error.data["intent_review"] = intent_review(work)
+                error.data["next_action"] = {"preview": "ds series-plan SCENE --beats BEATS --json（暂不加 --delivery）",
+                                             "beat_id": beat["id"], "accept_prose": beat["purpose"],
+                                             "hint": "核对该镜草稿和待确认原文后，在该镜 beat 对象中填写 accept_prose，再用 --delivery。"}
             raise error
+        try:
+            _check_goal_literals(authored_beat, work, goal_decision=beat["purpose"])
+        except OperationError as exc:
+            exc.data["error"]["beat_index"] = index
+            raise
         compiled = prepare_render_prompt(compiled, prompt_style, backend, beat_index=index)
         scenes.append(work)
         shot = {"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]}
@@ -182,6 +223,10 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         if "render_preflight" in compiled:
             shot["render_preflight"] = compiled["render_preflight"]
         shot["prompt_style"] = compiled.get("prompt_style", prompt_style)
+        if intent_delivery_issue(work):
+            shot["prompt_scope"] = "draft_preview"
+            shot["intent_review"] = intent_review(work)
+            shot["next_action"] = {"beat_id": beat["id"], "accept_prose": beat["purpose"]}
         captions.append(shot)
     audit = audit_series(scenes, baseline=base, variation=variation)
     if variation is not None and audit.get("variation", {}).get("violations"):
@@ -200,4 +245,8 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             failure = OperationError("series_production_conflict", "制作规格的跨镜检查失败，未输出任何镜头。")
             failure.data["production"] = production_audit
             raise failure
-    return {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}
+    result = {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}
+    if any(shot.get("prompt_scope") == "draft_preview" for shot in captions):
+        result["delivery_status"] = "needs_confirmation"
+        result["prompt_scope"] = "draft_preview"
+    return result

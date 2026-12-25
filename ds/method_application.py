@@ -61,12 +61,24 @@ def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], rend
         if result.get("parameter_mode") == "sparse" and not result["parameters"]:
             paths = set()
         overlap = touched & paths
-        if overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set()):
+        needs_replay = overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set())
+        if needs_replay:
+            repeated = False
+            if choice.get("append", False) and isinstance(fields, dict):
+                from .method_replay import replay_registered_append
+                actual_writes = {resolve_method_path(fields, path, subject): value for path, value in result.get("writes", {}).items()}
+                actual_writes[primary] = result["instruction"]
+                repeated = replay_registered_append(fields, primary, actual_writes, result)
+            if not repeated:
+                raise OperationError("method_compose_overlap", "more than one choice writes the same field",
+                                     paths=sorted(overlap), selection_index=index)
+        step = _apply_method_step(current, result, subject=subject, append=choice.get("append", False),
+                                  overrides=choice.get("params"), defer_angle_intent=defer_angle_intent,
+                                  finalize_defaults=finalize_defaults and index == len(options))
+        if needs_replay and step != current:
             raise OperationError("method_compose_overlap", "more than one choice writes the same field",
-                                paths=sorted(overlap), selection_index=index)
-        current = _apply_method_step(current, result, subject=subject, append=choice.get("append", False),
-                                      overrides=choice.get("params"), defer_angle_intent=defer_angle_intent,
-                                      finalize_defaults=finalize_defaults and index == len(options))
+                                 paths=sorted(overlap), selection_index=index)
+        current = step
         touched |= paths
     return current
 
@@ -298,6 +310,15 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         candidate["fields"][path] = {"value": value,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
+    # A replay is considered only after normal actor, lock, structured gaze,
+    # interaction and typed-control checks have executed. No-op must not hide
+    # a repaired or changed typed value, even if prose is byte-identical.
+    if append:
+        from .method_replay import replay_registered_append, unchanged_nonprose
+        if (unchanged_nonprose(fields.get(primary, {}).get("value"),
+                               candidate["fields"].get(primary, {}).get("value"))
+                and replay_registered_append(fields, primary, writes, result)):
+            return deepcopy(scene)
     if finalize_defaults:
         from .default_lifecycle import reconcile_default_lifecycle
         reconcile_default_lifecycle(original, candidate, explicit_paths=writes)

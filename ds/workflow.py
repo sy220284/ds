@@ -570,6 +570,8 @@ def _variant_search(
         suggestions.append('use_series_plan_with_explicit_goal')
     if any(row['code']=='atlas_reframe_required' for row in summary):
         suggestions.append('reframe')
+    if any(row['code']=='INTENT_CONFIRMATION_REQUIRED' for row in summary):
+        suggestions.append('revise_and_confirm_intent')
     if report:
         return envelope([],examined=examined,rejected=examined-len(accepted),exhausted=exhausted,search_limit=budget,
                         error={'code':'insufficient_valid_variants' if exhausted else 'variant_search_limit',

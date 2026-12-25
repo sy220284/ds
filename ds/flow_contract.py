@@ -26,6 +26,97 @@ def attach_intent_review(scene, questions):
     return result
 
 
+def _unresolved_identity_alternatives(scene, goal, actors):
+    """A single physical actor's mutually exclusive identity alternatives
+    require a choice, even if the planner retains the second as soft prose.
+    Reuse scoped, unquoted identity evidence, not a general 'or' heuristic.
+    """
+    if len(actors) != 1:
+        return []
+    import re
+    from .actor_applicability import stored_actor_path
+    from .author_facts import scoped_matches
+    from .person_defaults import _IDENTITY_PHRASE, identity_conflicts
+    atom = _IDENTITY_PHRASE.pattern
+    alternatives = re.compile(r"(?P<left>" + atom + r")\s*(?:或者|还是|或)\s*(?:一位|一个|一名)?(?P<right>" + atom + r")")
+    issues = []
+    for span in scoped_matches(goal, alternatives, physical_owner=True):
+        if span.state == "negated":
+            continue
+        match = alternatives.fullmatch(span.text)
+        if match and identity_conflicts(match["left"], match["right"]):
+            issues.append({"code": "request_conflict",
+                           "path": stored_actor_path(scene["fields"], f"subjects.{actors[0]}.appearance"),
+                           "message": "同一主体的年龄或性别备选尚未选定；请明确一个身份并同步修订 goal。",
+                           "values": [match["left"], match["right"]]})
+    return issues
+
+
+def _intent_assessment(scene, goal):
+    """Parse a brief against the known roster, not against proposed field values.
+
+    Intrinsic alternative/identity/count conflicts are still hard conflicts.
+    A hand-authored scene's more detailed values are not a second competing
+    natural-language brief.
+    """
+    from .actor_applicability import scene_actor_ids
+    from .intent_planner import plan_intent
+    try:
+        actors = sorted(scene_actor_ids(scene))
+        plan = plan_intent({"text": goal, "profile": scene["profile"],
+                            "subjects": actors}, _include_choices=False)
+        questions = list(dict.fromkeys(q["message"] for q in plan["questions"]))
+        receipt = plan.get("fact_receipt")
+        residual = tuple((row["state"], row["text"]) for row in receipt["spans"]
+                         if row["state"] != "structured") if receipt else None
+        eligible = (residual is not None and not receipt["discarded"]
+                    and not plan["conflicts"] and not any(q.get("blocking") for q in plan["questions"]))
+        hard = [row for row in plan["conflicts"]
+                if row["code"] in {"request_conflict", "subject_count_conflict"}]
+        hard.extend(row for row in _unresolved_identity_alternatives(scene, goal, actors)
+                    if not any(old["path"] == row["path"] for old in hard))
+        eligible = eligible and not hard
+        has_fact = bool(receipt and any(row["state"] == "structured" for row in receipt["spans"]))
+        return questions, residual, eligible, hard, has_fact
+    except (ValueError, OperationError):
+        return [], None, False, [], False
+
+
+def refresh_intent_review(before, after, *, synchronized=False, explicit_purpose=False):
+    """Rebind accepted residual evidence, or start review for a new literal brief.
+
+    Do not force the natural-language planner onto unchanged handwritten scene
+    summaries. A changed intent-owned goal or a purpose with actual parsed
+    facts and unanswered literal content needs a fresh receipt.
+    """
+    review = intent_review(before)
+    had_review = valid_intent_review(review)
+    changed = before["goal"] != after["goal"]
+    if not changed and (not had_review or review["goal"] == after["goal"]):
+        return
+    if not had_review:
+        owned = any("intent:literal" in str(row.get("source", "")).split(" + ")
+                    for row in before["fields"].values() if isinstance(row, dict))
+        if not owned and not explicit_purpose:
+            return
+    questions, residual, eligible, hard, has_fact = _intent_assessment(after, after["goal"])
+    if not had_review and (not (questions or hard) or (not owned and not has_fact and not hard)):
+        return
+    exact = False
+    if (had_review and synchronized and eligible and review["state"] == "accepted"
+            and review["goal"] == before["goal"] and questions == review["questions"]):
+        old_questions, old_residual, old_eligible, _, _ = _intent_assessment(before, before["goal"])
+        exact = old_eligible and old_questions == questions and old_residual == residual
+    if hard:
+        questions = list(dict.fromkeys([*questions, *(row["message"] for row in hard)]))
+    provenance = after.setdefault("provenance", {"original_goal": before["goal"]})
+    provenance["intent_review"] = {
+        "goal": after["goal"],
+        "questions": questions or ["创作目标已变化；请核对当前目标与镜头规格后明确确认。"],
+        "state": "accepted" if exact else "pending",
+    }
+
+
 def preview_scene(scene):
     """Private preview only; return the detached review so callers restore it."""
     draft = deepcopy(scene)
@@ -38,6 +129,13 @@ def preview_scene(scene):
     return draft, review
 
 
+def _require_intent_resolution(scene):
+    _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    if hard:
+        raise OperationError("intent_delivery_blocked", "原文存在明确的语义冲突；请先修订 goal 和相关字段，不能仅确认保留原文。",
+                             details={"conflicts": hard})
+
+
 def confirm_intent(scene):
     from .validation.scene_validation import validate_scene
     from .compiler import compile_scene
@@ -46,6 +144,7 @@ def confirm_intent(scene):
     review = intent_review(scene)
     if not review:
         raise OperationError("intent_no_pending", "该规格没有待确认的意图。")
+    _require_intent_resolution(scene)
     result = deepcopy(scene)
     result["provenance"]["intent_review"] = {**review, "goal": result["goal"], "state": "accepted"}
     # Explicit prose acceptance is not a waiver of semantic contradictions.
@@ -70,6 +169,18 @@ def intent_delivery_issue(scene, *, delivery=False):
     if not review or not valid_intent_review(review):
         return []
     if review["state"] == "accepted" and review["goal"] == scene.get("goal"):
+        if delivery:
+            # A previously validly shaped receipt may predate a known hard
+            # conflict guard. Reassess only the exact current literal brief
+            # against its known roster; _intent_assessment builds a fresh
+            # candidate without accepted provenance or recommendation choices,
+            # so this check cannot recursively re-admit this same receipt.
+            _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+            if hard:
+                return [{"severity": "error", "code": "INTENT_HARD_CONFLICT",
+                         "path": "provenance.intent_review", "related_path": hard[0]["path"],
+                         "conflicts": hard,
+                         "message": "已确认的原文仍有明确互斥事实；请修订 goal 与相关字段，不能仅确认保留原文。"}]
         return []
     return [{"severity": "error" if delivery else "warning", "code": "INTENT_CONFIRMATION_REQUIRED",
              "path": "provenance.intent_review",

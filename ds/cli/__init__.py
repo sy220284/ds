@@ -348,7 +348,7 @@ def _make_parser() -> argparse.ArgumentParser:
     audit_series_.add_argument("--baseline", metavar="SCENE", help="also audit locks and style against the specified scene")
     series_plan = sub("series-plan", "Build independent scenes from a base and authored shot beats.")
     scene_input(series_plan)
-    series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array")
+    series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array; after reviewing a pending beat draft, copy its exact purpose into that beat's accept_prose")
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
     series_plan.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
                              help="layered full, layered compact, or legacy for every shot")
