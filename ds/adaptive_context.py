@@ -5,6 +5,7 @@ import math
 
 from .global_scene_controls import effective_projection_model
 from .spatial_perception import PROJECTIONS
+from .actor_applicability import actor_path_parts, resolve_method_path
 from .frame_visibility import field_frame_visible, project_frame
 from .method_optics import _CAPTURES, _FOCAL_PLANES
 from .production import capture_conflicts
@@ -57,7 +58,7 @@ def parameter_hints(scene,method,subject):
         if isinstance(value,str) and value.strip():hints['decisive_detail']=value
     for path,write in method.get('writes',{}).items():
         if not isinstance(write,dict) or 'param' not in write:continue
-        key=write['param'];value=_value(scene['fields'],path.replace('{subject}',subject or ''))
+        key=write['param'];value=_value(scene['fields'],resolve_method_path(scene['fields'],path,subject))
         try:_validate_value(key,value,method['params'][key],method['id'])
         except MethodError:continue
         hints.setdefault(key,value)
@@ -103,7 +104,7 @@ def context_conflicts(scene,method,selected,subject):
     """
     fields=scene['fields']; identity=method['id']
     model=effective_projection_model(fields)
-    paths=[p.replace('{subject}',subject or '') for p in (method['target'],*method.get('writes',{}))]
+    paths=[resolve_method_path(fields,p,subject) for p in (method['target'],*method.get('writes',{}))]
     if identity in PROJECTIONS:
         if model is not None and model != PROJECTIONS[identity]:
             return [_issue('SPATIAL_PROJECTION_CONFLICT','fields.focus.value.controls.projection.model','所选投影与已声明全幅投影冲突。')]
@@ -123,7 +124,7 @@ def context_conflicts(scene,method,selected,subject):
     if proven := camera_look_context_conflicts(scene,method,selected):
         return proven
     grading_merge = primary == 'grading' and ('camera_look' in method or independent_grain_method(identity))
-    if primary not in {'focus','motion','framing','continuity','interaction'} and not primary.startswith('subjects.') and not grading_merge:
+    if primary not in {'focus','motion','framing','continuity','interaction'} and actor_path_parts(primary) is None and not grading_merge:
         if lost:=lost_typed_keys(primary,_value(fields,primary),''):
             code={'light':'method_structured_light','palette':'method_structured_palette'}.get(primary,'method_structured_controls')
             return [_issue(code,primary,'文字配方不能替换已声明的结构化控制。',protected_keys=lost)]

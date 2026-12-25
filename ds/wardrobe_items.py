@@ -4,6 +4,8 @@ import hashlib
 import json
 import re
 
+from .actor_applicability import stored_actor_path
+
 KINDS = ('garment', 'footwear', 'hosiery', 'accessory')
 LOCATIONS = {
     'left_ear':'左耳', 'right_ear':'右耳', 'both_ears':'双耳',
@@ -94,11 +96,11 @@ def _protect(scene, subject, kind, patch):
 
     axes = dict.fromkeys(axis for key in patch for axis in wardrobe_property_axes(kind, key))
     for axis in axes:
-        for path in (f'subjects.{subject}.{axis}', f'character.{axis}' if subject=='main' else ''):
-            entry = scene['fields'].get(path, {})
-            owner = direct_lock_owner(scene, path)
-            if owner or entry.get('status')=='not_applicable':
-                _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',owner or path,code='wardrobe_locked')
+        path = stored_actor_path(scene['fields'], f'subjects.{subject}.{axis}')
+        entry = scene['fields'].get(path, {})
+        owner = direct_lock_owner(scene, path)
+        if owner or entry.get('status')=='not_applicable':
+            _fail('对应造型字段已锁定或不适用；不通过子项目绕过。',owner or path,code='wardrobe_locked')
 
 
 def plan_wardrobe(scene, request, replace=(), *, preview=False):
@@ -183,9 +185,7 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
     covered=wardrobe_coverage(result)
     for axis,mode in policy.items():
         if mode!='items':continue
-        field_path=f'subjects.{subject}.{axis}'
-        if subject=='main' and field_path not in result['fields'] and f'character.{axis}' in result['fields']:
-            field_path=f'character.{axis}'
+        field_path=stored_actor_path(result['fields'],f'subjects.{subject}.{axis}')
         entry=result['fields'].get(field_path)
         if entry is None or entry.get('status')=='unknown':continue
         if entry.get('locked') or entry.get('status')=='not_applicable':
@@ -214,7 +214,7 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
     overwrite_paths=sorted(x['path'] for x in changes if x['before'] is not None)
     warnings=[]
     for axis in ('clothing','ornament'):
-        path=f'subjects.{subject}.{axis}'
+        path=stored_actor_path(scene['fields'],f'subjects.{subject}.{axis}')
         entry=scene['fields'].get(path,{})
         if policy.get(axis)!='items' and entry.get('status') in ('specified','inherited','variable') and entry.get('value'):
             warnings.append({'severity':'warning','code':'WARDROBE_SUMMARY_REVIEW','path':path,

@@ -5,6 +5,8 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
+from .actor_applicability import canonical_actor_prefix, stored_actor_path
+
 _ACTIVE = ("specified", "inherited", "variable")
 _WIDE = {"全景", "远景", "大远景", "极远景", "环境远景", "wide", "long", "wide_shot", "long_shot", "full_shot", "extreme_long_shot"}
 _IRIS = re.compile(r"(?:subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.iris_color")
@@ -92,7 +94,7 @@ def _primary_iris(fields: dict) -> list[tuple[str, str]]:
     matches = []
     focus = _value(fields, "focus")
     if type(focus) is dict:
-        primary = _token(focus.get("primary"))
+        primary = stored_actor_path(fields, _token(focus.get("primary")))
         if _IRIS.fullmatch(primary) and _value(fields, primary) is not None:
             matches.append((primary, "focus.primary"))
     layout = _value(fields, "layout")
@@ -104,7 +106,7 @@ def _primary_iris(fields: dict) -> list[tuple[str, str]]:
                     continue
                 owner = _token(anchor.get("subject"))
                 identity = anchor.get("id")
-                path = f"subjects.{owner}.iris_color"
+                path = stored_actor_path(fields, f"subjects.{owner}.iris_color")
                 if (owner and identity == attention[0] and identity in ("iris", f"{owner}-iris")
                         and _IRIS.fullmatch(path) and _value(fields, path) is not None):
                     matches.append((path, "layout.attention[0]"))
@@ -117,7 +119,7 @@ def _hands(value: Any, owner: str = "*") -> set[tuple[str, str]]:
     if match:
         owner = match["owner"]
         token = match["part"]
-    return {(owner, side) for side in _HANDS.get(token, set())}
+    return {(canonical_actor_prefix(owner), side) for side in _HANDS.get(token, set())}
 
 
 
@@ -138,7 +140,7 @@ def _details(raw: Any, owner: str = "*", *, known_only: bool = False) -> set[tup
         owner, token = match["owner"], match["detail"]
         known_only = True
     if parts := _DETAIL_ALIASES.get(token):
-        return {(owner, part) for part in parts}
+        return {(canonical_actor_prefix(owner), part) for part in parts}
     # Generic object/anchor IDs use exact names and are never tied to crop geometry.
     return {("*", token)} if not known_only and token not in _HANDS and _ELEMENT_ID.fullmatch(token) else set()
 

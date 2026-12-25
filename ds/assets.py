@@ -441,10 +441,8 @@ def _context(record: dict, selection: dict, scene: dict, subjects: set[str], pat
 
 
 def _concrete(template: str, env: dict, fields: dict, at: str) -> str:
-    field = _subst(template, env, at)
-    if field.startswith("subjects.main.") and any(key.startswith("character.") for key in fields):
-        return field.replace("subjects.main.", "character.", 1)
-    return field
+    from .actor_applicability import stored_actor_path
+    return stored_actor_path(fields, _subst(template, env, at))
 
 
 def _same(a: Any, b: Any) -> bool:

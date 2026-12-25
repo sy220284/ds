@@ -6,7 +6,7 @@ arbitrary scene prose to infer actors, objects or geometry.
 """
 from __future__ import annotations
 
-from .actor_applicability import method_requirements, scene_actor_ids
+from .actor_applicability import ACTOR_CHOICES as ACTOR_CHOICES, method_requirements, scene_actor_ids
 
 # Reviewed defaults that describe geometry/readability or chosen colour, not
 # distinct actors, props, actions or places. Unreviewed free text is conditional.
@@ -29,21 +29,6 @@ _PORTABLE={
     'ds-aesthetic-black-white-points':{'black','white'},
     'pattern-alternating':{'trait_a','trait_b'},
     'pattern-checkerboard':{'trait_a','trait_b'},
-}
-
-# Exact catalog enum choices that require actors, even though the overall
-# method can work without them. This is advisor suitability metadata, not a
-# change to legacy render/apply recipes.
-ACTOR_CHOICES={
-    'atl-04-7d2bebc94d76':{'figure_relation':{'身体朝同一斜向伸展':1}},
-    'atl-13-bd4091831155':{'reveal':{'周边人物':1}},
-    'atl-19-48605ced8bd8':{'reset':{'用一个全景重新交代人物位置':1}},
-    'ds-singleframe-circular-horizon':{'relation':{'圆形居中但人物错位':1}},
-    'atl-13-0682a44c0bc4':{'anchor':{'人物头肩所在区域':1}},
-    'atl-13-e0ff6ac57af5':{'anchor':{'主体眼睛':1,'主体手部':1}},
-    'atl-13-f4209da30ba7':{'from':{'前景手部':1,'中景面部':1},'to':{'前景手部':1,'中景面部':1}},
-    'atl-14-f595550aeeda':{'space':{'人物视线方向':1}},
-    'atl-19-c77a69885b49':{'cut_phase':{'手与道具刚接触的一刻':1}},
 }
 
 # Choice-specific exemplars needing explicit confirmation when not selected.

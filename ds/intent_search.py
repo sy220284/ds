@@ -452,7 +452,10 @@ def _asset_minimum_actors(row: dict) -> int:
 def _person_specific(row: dict) -> bool:
     if row['catalog_kind'] == 'wardrobe' or row.get('target', '').startswith(('subjects.', 'character.')):
         return True
-    if row.get('requirements', {}).get('min_actors', 0) > 0:
+    # A method with a human-only default can still have a valid actor-free
+    # parameter choice; discovery filters unconditional need, not defaults.
+    requirements=row.get('requirements', {})
+    if requirements.get('base_min_actors', requirements.get('min_actors', 0)) > 0:
         return True
     if row['catalog_kind'] == 'asset' and _asset_minimum_actors(row) > 0:
         return True

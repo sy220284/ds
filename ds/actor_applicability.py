@@ -5,16 +5,94 @@ No actor IDs or counts are inferred from authored drawing instructions.
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
-_SUBJECT = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[^.]+\Z")
+from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
+
+
+# Exact, reviewed choice-specific actor requirements. Keep them in the same
+# canonical contract as the registry's explicit min_actors_by_choice, so a
+# parameter advisor and the actual renderer/application cannot disagree.
+ACTOR_CHOICES = {
+    'atl-04-7d2bebc94d76': {'figure_relation': {'身体朝同一斜向伸展': 1}},
+    'atl-13-bd4091831155': {'reveal': {'周边人物': 1}},
+    'atl-19-48605ced8bd8': {'reset': {'用一个全景重新交代人物位置': 1}},
+    'ds-singleframe-circular-horizon': {'relation': {'圆形居中但人物错位': 1}},
+    'atl-13-0682a44c0bc4': {'anchor': {'人物头肩所在区域': 1}},
+    'atl-13-e0ff6ac57af5': {'anchor': {'主体眼睛': 1, '主体手部': 1}},
+    'atl-13-f4209da30ba7': {'from': {'前景手部': 1, '中景面部': 1},
+                            'to': {'前景手部': 1, '中景面部': 1}},
+    'atl-14-f595550aeeda': {'space': {'人物视线方向': 1}},
+    'atl-19-c77a69885b49': {'cut_phase': {'手与道具刚接触的一刻': 1}},
+}
+
+
+def actor_path_parts(path: str) -> tuple[str, str] | None:
+    """The declared field grammar, not arbitrary subjects-prefixed text."""
+    if not isinstance(path, str):
+        return None
+    if member := _SUBJECT_RE.fullmatch(path):
+        return member[1], member[2]
+    if legacy := _ALIAS_RE.fullmatch(path):
+        return "main", legacy[1]
+    return None
+
+
+def actor_owners(fields: object) -> dict[str, str]:
+    """Map real declared actors to their actual storage prefixes.
+
+    The legacy single-character representation is a different spelling of
+    actor main, not an additional actor. Mixed representations are invalid
+    SceneSpecs and never provide a resolvable owner for a mutation.
+    """
+    if not isinstance(fields, Mapping):
+        return {}
+    named = {}
+    legacy = False
+    for path in fields:
+        if not isinstance(path, str):
+            continue
+        if member := _SUBJECT_RE.fullmatch(path):
+            named[member[1]] = f"subjects.{member[1]}"
+        elif _ALIAS_RE.fullmatch(path):
+            legacy = True
+    if legacy:
+        return {} if named else {"main": "character"}
+    return named
 
 
 def scene_actor_ids(scene: dict) -> set[str]:
-    fields = scene['fields']
-    result = {m[1] for path in fields if (m := _SUBJECT.fullmatch(path))}
-    if any(path.startswith('character.') for path in fields):
-        result.add('main')
-    return result
+    return set(actor_owners(scene['fields']))
+
+
+def canonical_actor_prefix(prefix: str) -> str:
+    """Comparable owner prefix for typed visibility parts as well as fields."""
+    return "subjects.main" if prefix == "character" else prefix
+
+
+def canonical_actor_path(path: str) -> str:
+    """Compare aliases without changing the stored SceneSpec representation."""
+    if parts := actor_path_parts(path):
+        actor, axis = parts
+        return f"subjects.{actor}.{axis}"
+    return path
+
+
+def stored_actor_path(fields: object, path: str) -> str:
+    """Resolve the actual path for a declared actor (including omitted axes).
+
+    Unknown/unbound paths are left unchanged for the caller's own validation;
+    never fabricate an owner or migrate a legacy scene by writing a new key.
+    """
+    if parts := actor_path_parts(path):
+        actor, axis = parts
+        if prefix := actor_owners(fields).get(actor):
+            return f"{prefix}.{axis}"
+    return path
+
+
+def resolve_method_path(fields: object, template: str, subject: str | None) -> str:
+    return stored_actor_path(fields, template.replace("{subject}", subject or ""))
 
 
 def actor_count_matches(actors: set[str], requirements: dict) -> bool:
@@ -27,22 +105,47 @@ def method_requirements(record: dict, values: dict | None = None) -> dict:
     actor_parameters = requirements.get("actor_parameters", [name for name in sorted(record["params"])
                                                                if re.fullmatch(r"actor_[a-z]", name)])
     subject_required = any("{subject}" in path for path in (record["target"], *record.get("writes", {})))
-    base_minimum = max(requirements.get("min_actors", 0), len(actor_parameters) + int(subject_required))
+    # method_schema exposes both the default selection minimum and the
+    # unconditional minimum; re-evaluating its record must not freeze the
+    # former as the latter.
+    base_minimum = max(requirements.get("base_min_actors", requirements.get("min_actors", 0)),
+                       len(actor_parameters) + int(subject_required))
     minimum = base_minimum
-    by_choice = requirements.get("min_actors_by_choice", {})
+    # Keep the strongest declared minimum if a choice occurs in both tables.
+    by_choice = {key: dict(counts) for key, counts in requirements.get("min_actors_by_choice", {}).items()}
+    for name, counts in ACTOR_CHOICES.get(record["id"], {}).items():
+        merged = by_choice.setdefault(name, {})
+        for choice, count in counts.items():
+            merged[choice] = max(merged.get(choice, 0), count)
     for name, counts in by_choice.items():
         choice = (values or {}).get(name, record["params"][name]["default"])
         minimum = max(minimum, counts.get(choice, 0))
     return {**requirements, "min_actors": minimum,
-            **({"base_min_actors": base_minimum} if by_choice else {}),
+            **({"base_min_actors": base_minimum, "min_actors_by_choice": by_choice} if by_choice else {}),
             **({"actor_parameters": list(actor_parameters)} if actor_parameters else {})}
 
 
 def check_method_actors(scene: dict, result: dict, *, subject: str | None = None) -> list[str]:
     """Validate the same declared scene roster for apply and layered plans."""
-    from .methods import MethodError
+    from .methods import MethodError, _method_index, _validate_value, _check_constraints
 
+    identity = result.get("id")
+    record = _method_index().get(identity) if isinstance(identity, str) else None
     requirements = result.get("requirements", {})
+    if record is not None:
+        # A rendered report is mutable caller data. For registered recipes,
+        # derive the actual actor gate from the same validated parameter
+        # contract used by rendering instead of trusting report metadata.
+        params = result.get("parameters")
+        schema = record["params"]
+        sparse = record.get("parameter_policy") == "explicit" and result.get("parameter_mode") != "bundle"
+        if (type(params) is not dict or params.keys() - schema.keys()
+                or (not sparse and params.keys() != schema.keys())):
+            raise MethodError("INVALID_PARAMETERS", "已登记手法须保持完整有效的渲染参数。", method_id=identity)
+        for name, value in params.items():
+            _validate_value(name, value, schema[name], identity)
+        _check_constraints(record.get("constraints", []), params, identity)
+        requirements = method_requirements(record, params)
     roster = scene_actor_ids(scene)
     actor_parameters = requirements.get("actor_parameters", [])
     actors = [result["parameters"][key] for key in actor_parameters]

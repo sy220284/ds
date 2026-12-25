@@ -8,6 +8,7 @@ from copy import deepcopy
 import re
 from typing import Any
 
+from .actor_applicability import actor_path_parts, resolve_method_path, scene_actor_ids
 from .appearance_controls import (
     appearance_lock_owner, is_appearance_axis, may_clear_marks, no_added_marks,
 )
@@ -52,8 +53,11 @@ def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], rend
         result = (render(choice["id"], choice.get("params"), bundle=True) if choice.get("bundle", False)
                   else render(choice["id"], choice.get("params")))
         subject = choice.get("subject")
-        primary = result["target"].replace("{subject}", subject or "")
-        paths = {primary, *(path.replace("{subject}", subject or "") for path in result.get("writes", {}))}
+        # Keep malformed inputs on the same structured validation path as
+        # apply; resolving a prospective write must not index a bad source.
+        fields = current.get("fields") if isinstance(current, dict) else None
+        primary = resolve_method_path(fields, result["target"], subject)
+        paths = {primary, *(resolve_method_path(fields, path, subject) for path in result.get("writes", {}))}
         if result.get("parameter_mode") == "sparse" and not result["parameters"]:
             paths = set()
         overlap = touched & paths
@@ -85,7 +89,7 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     fields = scene["fields"]
     object_labels = gaze_object_labels(scene)
     target = explicit_gaze_target(fields, path)
-    subjects = {key.split(".")[1] for key in fields if key.startswith("subjects.") and key.count(".") == 2}
+    subjects = scene_actor_ids(scene)
     directive = rule.get("gaze", {})
     mode = directive.get("mode")
 
@@ -182,9 +186,9 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         raise OperationError("method_subject_invalid", "subject must be a lowercase identifier")
     if subject is not None and not needs_subject:
         raise OperationError("method_subject_unused", "this rule does not target a subject")
-    if needs_subject and not any(path.startswith(f"subjects.{subject}.") for path in fields):
+    if needs_subject and subject not in scene_actor_ids(original):
         raise OperationError("method_subject_not_found", "declare the subject in the scene first", subject=subject)
-    resolve = lambda path: path.replace("{subject}", subject or "")
+    resolve = lambda path: resolve_method_path(fields, path, subject)
     primary = resolve(result["target"])
     if result.get("parameter_mode") == "sparse" and not result["parameters"]:
         return deepcopy(scene)
@@ -240,7 +244,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             value = merge_method_controls(result, current, append=append)
             if append and existing.get("source"):
                 source = existing["source"] + " + " + source
-        elif path.startswith("subjects.") and path.endswith(".gaze"):
+        elif actor_path_parts(path) is not None and path.endswith(".gaze"):
             gaze_rule = result if path == primary else {"id": result["id"]}
             value = _apply_gaze_method(
                 original, path, current, value, gaze_rule, overrides if path == primary else None,
