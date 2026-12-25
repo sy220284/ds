@@ -93,8 +93,37 @@ def evaluate(item,requirement):
     return result
 
 
+_EPS = 1e-12
+
+
+def _physical_problem(metrics):
+    """Feasibility of an in-frame, nonempty box given any subset of metrics.
+
+    Unmeasured dimensions are existential bounds, not estimated observations.
+    Numerical round-off is independent of the configured aesthetic tolerance.
+    """
+    bounds = {}
+    for size_key, center_key in (("height_fraction", "center_y"), ("width_fraction", "center_x")):
+        size, center = metrics.get(size_key), metrics.get(center_key)
+        maximum = 1 if center is None else 2*min(center, 1-center)
+        if (size is not None and size <= 0) or maximum <= 0:
+            return "可见外接框尺寸为零或中心在画框边缘，无法完整入画。"
+        if size is not None and size > maximum+_EPS:
+            return "尺寸和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
+        bounds[size_key] = maximum if size is None else size
+    area = metrics.get("area_fraction")
+    if area is not None:
+        if area <= 0:
+            return "可见外接框面积为零，请复核实测数值。"
+        product = bounds["height_fraction"]*bounds["width_fraction"]
+        if area > product+_EPS or (
+                {"height_fraction","width_fraction"} <= metrics.keys() and abs(area-product)>_EPS):
+            return "外接框面积与已测尺寸或中心位置不相容，请复核实测数值。"
+    return None
+
+
 def impossible_figures(requirements, records):
-    """Find impossible supplied full-figure geometry, never infer from images."""
+    """Find impossible supplied geometry, never infer from images."""
     anchors = {}
     for requirement in requirements:
         if requirement["kind"] != "anchor_measurement":
@@ -104,21 +133,125 @@ def impossible_figures(requirements, records):
             continue
         expected = requirement["expected"]
         anchors.setdefault(expected["anchor"], {})[expected["metric"]] = item["measured"]
-    invalid = {}
-    for anchor, metrics in anchors.items():
-        for size_key, center_key in (("height_fraction", "center_y"), ("width_fraction", "center_x")):
-            size, position = metrics.get(size_key), metrics.get(center_key)
-            if size is not None and size == 0:
-                invalid[anchor] = "可见外接框尺寸为零，无法确认完整锚点或计算比例修正。"
-            elif size is not None and position is not None and (
-                    position - size/2 < -1e-12 or position + size/2 > 1 + 1e-12):
-                invalid[anchor] = "尺寸和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
-        if metrics.get("area_fraction") == 0:
-            invalid[anchor] = "可见外接框面积为零，请复核实测数值。"
-        if {"height_fraction", "width_fraction", "area_fraction"} <= metrics.keys() and abs(
-                metrics["height_fraction"] * metrics["width_fraction"] - metrics["area_fraction"]) > .01:
-            invalid[anchor] = "外接框的宽、高与面积不一致，请复核实测数值。"
-    return invalid
+    return {anchor: reason for anchor, metrics in anchors.items()
+            if (reason := _physical_problem(metrics))}
+
+
+def _correction_geometry(results):
+    """Proposed exact correction, preserving passed values, without guessing missing metrics."""
+    geometry, corrected = {}, set()
+    for row in results:
+        if row["kind"] != "anchor_measurement":
+            continue
+        expected, measured = row["expected"], row.get("measurement", {})
+        anchor, metric = expected["anchor"], expected["metric"]
+        if row.get("state") in ("pass","fail") and measured.get("within_tolerance"):
+            # Manual failure within numerical tolerance still supplies a
+            # measured geometric constraint; it is never promoted to pass.
+            geometry.setdefault(anchor,{})[metric] = measured["measured"]
+        elif "correction" in measured:
+            geometry.setdefault(anchor,{})[metric] = expected["target"]
+            corrected.add(anchor)
+    return geometry, corrected
+
+
+def _review_problem(anchor):
+    return {"measurement_review": {anchor: "目标与须保持的实测外接框约束不能同时满足或完整入画；请复核尺寸、姿态和中心位置后再调整。"}}
+
+
+def visible_full_figure_ids(scene):
+    """Classify the same projected anchors used by the review plan, not IDs or labels alone."""
+    from .frame_visibility import project_frame
+    from .global_layout_controls import layout_for_global_prompt
+    from .figure_scale import full_figure
+    projected, _ = project_frame(scene)
+    return {anchor["id"] for anchor in layout_for_global_prompt(projected).get("anchors", [])
+            if full_figure(anchor)}
+
+
+_SCALE_POWERS = {"height_fraction": 1, "width_fraction": 1, "area_fraction": 2}
+
+
+def _figure_scale(results, geometry, corrected, figure_anchors=None):
+    """Coordinate equal scale across the full-figure anchors' measured geometry.
+
+    Passing dimensions/area require factor=1. Size is linear in the common
+    scale; area is quadratic. Known bounds limit that scale, without adding
+    an inferred measurement to the receipt. Generic boxes do not need equal
+    width and height factors.
+    """
+    by_anchor = {}
+    for row in results:
+        if row["kind"] != "anchor_measurement":
+            continue
+        expected, measurement = row["expected"], row.get("measurement", {})
+        anchor = expected["anchor"]
+        if figure_anchors is not None and anchor not in figure_anchors:
+            continue
+        if expected["metric"] in _SCALE_POWERS and (
+                "correction" in measurement or row.get("state") in ("pass","fail") and measurement.get("within_tolerance")):
+            by_anchor.setdefault(anchor,{})[expected["metric"]] = row
+    changes = []
+    for anchor in sorted(corrected):
+        axes = by_anchor.get(anchor,{})
+        if not axes or not any("correction" in row["measurement"] for row in axes.values()):
+            continue
+        # Preserve exact single-dimension and center-only correction behavior.
+        # A single area measurement gives a scale factor but not a width/height.
+        if len(axes)==1 and "area_fraction" not in axes:
+            continue
+        low, high = 0., float("inf")
+        ideal = None
+        maximums = {}
+        for metric, center_key in (("height_fraction","center_y"),("width_fraction","center_x")):
+            center = geometry[anchor].get(center_key)
+            maximums[metric] = 1 if center is None else 2*min(center,1-center)
+        maximums["area_fraction"] = maximums["height_fraction"]*maximums["width_fraction"]
+        observed = {metric: row["measurement"]["measured"] for metric,row in axes.items()}
+        for metric, row in axes.items():
+            expected, measurement = row["expected"], row["measurement"]
+            actual, power = observed[metric], _SCALE_POWERS[metric]
+            if row.get("state")=="pass" and measurement.get("within_tolerance"):
+                low, high = max(low,1.), min(high,1.)
+            else:
+                target, tolerance = expected["target"], expected["tolerance"]
+                lower = max(0., target-tolerance)
+                upper = target+tolerance
+                low = max(low, (lower/actual)**(1/power))
+                high = min(high, (upper/actual)**(1/power))
+                if "correction" in measurement and (ideal is None or metric=="height_fraction" or (
+                        metric=="width_fraction" and "height_fraction" not in axes)):
+                    ideal = (target/actual)**(1/power)
+            high = min(high,(maximums[metric]/actual)**(1/power))
+        # Area with one observed dimension proves an internal bound on the
+        # other dimension. Do not publish it as a measured or target value.
+        if "area_fraction" in observed:
+            for known, other in (("height_fraction","width_fraction"),("width_fraction","height_fraction")):
+                if known in observed and other not in observed:
+                    high = min(high, maximums[other]/(observed["area_fraction"]/observed[known]))
+        if high<=0 or low>high+_EPS:
+            return _review_problem(anchor)
+        scale = min(high,max(low,ideal))
+        for metric, row in axes.items():
+            measurement = row["measurement"]
+            size = measurement["measured"]*scale**_SCALE_POWERS[metric]
+            geometry[anchor][metric] = size
+            if "correction" in measurement:
+                changes.append((row, size, scale))
+    # Reject before publishing any joint instruction if another constraint
+    # cannot be satisfied. Preserve old individual target/error diagnostics.
+    for anchor in sorted(corrected):
+        if _physical_problem(geometry[anchor]):
+            return _review_problem(anchor)
+    for row, size, scale in changes:
+        measurement = row["measurement"]
+        verb = "缩小" if scale<1 else "增大"
+        measurement["correction_scale"] = scale
+        measurement["correction_target"] = size
+        scale_text = (f"长宽按实测的{scale:.1%}等比调整" if row["expected"]["metric"]=="area_fraction"
+                      else f"按实测的{scale:.1%}调整")
+        measurement["correction"] = f"{row['label']}：{verb}至{size:.2%}（{scale_text}）。"
+    return None
 
 
 def figure_correction(results):
@@ -128,32 +261,9 @@ def figure_correction(results):
              and r["label"].split("·")[0] in LABELS.values()}
     groups = {}
     protected = {}
-    geometry = {}
-    corrected = set()
-    for row in results:
-        if row["kind"] != "anchor_measurement":
-            continue
-        expected = row["expected"]
-        measurement = row.get("measurement", {})
-        anchor, metric = expected["anchor"], expected["metric"]
-        if metric not in ("height_fraction", "center_y"):
-            continue
-        # Passing measurements are protected at their observed value, not
-        # forcibly snapped to the ideal target when correcting another axis.
-        if row.get("state") == "pass" and measurement.get("within_tolerance"):
-            geometry.setdefault(anchor,{})[metric] = measurement["measured"]
-        elif "correction" in measurement:
-            geometry.setdefault(anchor,{})[metric] = expected["target"]
-            corrected.add(anchor)
-    for anchor in sorted(corrected):
-        height = geometry[anchor].get("height_fraction")
-        center = geometry[anchor].get("center_y")
-        # A legal target box can still be incompatible with one passing
-        # measurement within tolerance. Do not generate a clipping correction
-        # while also claiming the passing geometry will be preserved.
-        if height is not None and center is not None and (
-                center-height/2 < -1e-12 or center+height/2 > 1+1e-12):
-            return {"measurement_review": {anchor: "目标与须保持的实测中心或高度不能同时完整入画，请复核中心和高度后再调整。"}}
+    geometry, corrected = _correction_geometry(results)
+    if problem := _figure_scale(results, geometry, corrected):
+        return problem
     for row in results:
         measurement = row.get("measurement", {})
         if row.get("state") == "pass" and measurement.get("within_tolerance"):
@@ -182,13 +292,17 @@ def figure_correction(results):
         if anchor in protected:
             parts.append("已达标，请保持不变。" + "，".join(protected[anchor]) + "。")
     parts.append("按完整姿态外接框测量，不含道具。" if posed else "人物高度按头顶至脚底计算，不含道具。")
+    parts.append("未测的尺度或中心位置须复测，确认人物完整入画后再执行调整。")
     parts.append("补齐移位后露出的背景，不增加人物。")
     return {"correction_prompt": "".join(parts)}
 
 
-def custom_correction(results):
-    """Give scoped corrections without assuming every anchor is a standing person."""
-    by_anchor, protected, geometry = {}, {}, {}
+def custom_correction(results, *, figure_anchors=()):
+    """Give scoped corrections; only proven full-figure anchors use equal scale."""
+    geometry, corrected = _correction_geometry(results)
+    if problem := _figure_scale(results, geometry, corrected, figure_anchors):
+        return problem
+    by_anchor, protected = {}, {}
     for row in results:
         if row["kind"] != "anchor_measurement":
             continue
@@ -197,22 +311,19 @@ def custom_correction(results):
         anchor, metric = expected["anchor"], expected["metric"]
         if "correction" in measurement:
             by_anchor.setdefault(anchor, []).append(measurement["correction"])
-            geometry.setdefault(anchor, {})[metric] = expected["target"]
         elif row.get("state") == "pass" and measurement.get("within_tolerance"):
             protected.setdefault(anchor, []).append(f"{METRICS[metric][0]}保持在{measurement['measured']:.2%}")
-            geometry.setdefault(anchor, {})[metric] = measurement["measured"]
     if not by_anchor:
         return {}
-    for anchor in by_anchor:
-        for size_key, center_key in (("height_fraction","center_y"),("width_fraction","center_x")):
-            size, center = geometry[anchor].get(size_key), geometry[anchor].get(center_key)
-            if size is not None and center is not None and (center-size/2 < -1e-12 or center+size/2 > 1+1e-12):
-                return {"measurement_review":{anchor:"目标与已达标的中心或尺寸无法同时完整入画，请复核。"}}
     lines = ["以本次观测原图为底稿，保持画幅与其余内容。仅调整以下外接框。"]
     for anchor, corrections in by_anchor.items():
+        if anchor in figure_anchors:
+            lines.append(f"只调整「{anchor}」对应完整人物及随身物件，等比调整，保持原姿态。")
         lines.extend(corrections)
         if anchor in protected:
             lines.append("已达标，保持不变：" + "，".join(protected[anchor]) + "。")
+        if anchor in figure_anchors:
+            lines.append("未测的尺度或中心位置须复测，确认人物完整入画后再执行调整。")
     return {"correction_prompt": " ".join(lines)}
 
 

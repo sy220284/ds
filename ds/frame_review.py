@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from .body_contacts import contact_hand_targets
-
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -24,7 +22,6 @@ _RELATION_LABELS = {
     "no_overlap": "不重叠", "touch": "边缘相接",
 }
 _EDGE_LABELS = {"left": "左", "right": "右", "top": "上", "bottom": "下"}
-_HAND_LABELS = {"left": "左手", "right": "右手"}
 _EXPECTATION_NOTE_LIMIT = 2048
 
 
@@ -53,7 +50,7 @@ def frame_review_schema() -> dict[str, Any]:
             "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，不把主观词自动当成成图事实。",
             "事件/主次/元素职责使用观察者的可见依据验收；evidence_required 项仅填 pass 而无 note 按 unknown；无事件的静态画面不强制剧情。",
             "只有可选项允许 not_applicable，并须说明原因。",
-            "显式可见的已锁定身份与参考区域须提供人工比对依据；未覆盖的作者字段另列。",
+            "显式可见的已锁定身份、参考编辑、身体接触、支撑和动作阶段须提供人工依据；未覆盖的作者字段及已确认原文另列。",
             "状态只反映配置的检查项及提交的观察，不代替完整交付、文件规格验收或自动识图。",
         ],
     }
@@ -105,7 +102,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     # frame projection used for prompt and structured conditioning.
     source_scene = scene
     from .frame_visibility import project_frame
-    scene, projection = project_frame(scene)
+    scene, _ = project_frame(scene)
     fields = scene["fields"]
     requirements = {}
 
@@ -247,17 +244,13 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         label = "画面无文字" if text["mode"] == "none" else "画面文字内容、字序和换行符合原文"
         add("delivery.text", "visible_text", label, text, "production.delivery.text")
 
-    blocking = _obj(production.get("blocking"))
-    objects = _obj(blocking.get("objects"))
-    for subject, actor in _obj(blocking.get("actors")).items():
-        prefix = f"production.blocking.actors.{subject}"
-        for hand, target in contact_hand_targets(_obj(actor)).items():
-            if type(target) is not str:
-                continue
-            raw_object = target.removeprefix("object:")
-            pretty = objects.get(raw_object, {}).get("label", target) if target.startswith("object:") else target
-            add(_id("blocking.hand", subject, hand), "contact", f"{subject}的{_HAND_LABELS[hand]}与{pretty}接触",
-                {"subject": subject, "hand": hand, "target": target}, (prefix + f".hands.{hand}" if hand in _obj(actor.get("hands")) else prefix + ".contacts"), required=False)
+    from .frame_evidence import blocking_checks, accepted_goal_checks, reference_checks
+    from .compiler import compile_scene
+    strict = compile_scene(source_scene, delivery=True)
+    uncovered_evidence = []
+    blocking_checks(source_scene, scene, add, _id, uncovered_evidence)
+    accepted_goal_checks(source_scene, strict, visual_anchors, add, _id, uncovered_evidence)
+    reference_checks(source_scene, scene, visual_anchors, add, _id, uncovered_evidence)
 
     look = _obj(production.get("look"))
     palette = _obj(look.get("palette"))
@@ -278,7 +271,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     from .appearance_controls import APPEARANCE_AXES
     from .wardrobe_controls import WARDROBE_AXES
     from .visual_locks import direct_lock_owner, field_lock_owner, protected_reference_bindings
-    from .frame_visibility import _expand
+    from .frame_visibility import reference_part_visible
 
     for path, entry in fields.items():
         if not (path.startswith('subjects.') or path.startswith('character.')):
@@ -314,22 +307,10 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                 {'subject':subject, 'feature':axis, 'declared':record[axis]},
                 f'production.cast.{subject}.{axis}', evidence_required=True)
 
-    scopes = _obj(_obj(projection).get('subject_scopes'))
-    def part_visible(subject, part):
-        scope = _obj(scopes.get(subject))
-        if scope.get('mode') == 'offscreen':
-            return False
-        if scope.get('mode') != 'partial':
-            return True
-        visible = _expand(scope.get('parts', []))
-        return (part in visible or part == 'skin' and bool(visible & {'face','eyes','nose','mouth','hands','arms'})
-                or part == 'eyes' and bool(visible & {'left_eye','right_eye'})
-                or part == 'hands' and bool(visible & {'left_hand','right_hand'}))
-
     for subject, refs in protected_reference_bindings(source_scene, source_scene).items():
         for ref_id, binding in refs.items():
             for part in binding['parts']:
-                if part_visible(subject, part):
+                if reference_part_visible(source_scene, subject, part):
                     add(_id('locked.reference', subject, ref_id, part), 'reference_fidelity',
                         f'{subject} 的 {part} 可见部分与明确绑定参考一致，由观察者比对',
                         {'subject':subject, 'reference_id':ref_id, 'part':part,
@@ -337,7 +318,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                         'production.reference_bindings', evidence_required=True)
 
     from .portrait_review import add_portrait_checks, add_shot_visual_facts
-    add_portrait_checks(scene, visual_anchors, add, _id)
+    gaze_field_sources = {path for row in requirements.values() if row["kind"] == "blocking_gaze"
+                          for path in row["expected"].get("authored_sources", [])}
+    add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources)
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
     from .frame_measurements import requirements as numeric_requirements
@@ -345,13 +328,18 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         requirements[row["id"]] = row
     rows = [requirements[k] for k in sorted(requirements)]
     sources = {row['source'] for row in rows}
+    for row in rows:
+        if row["kind"] in {"blocking_action_stage", "blocking_gaze"}:
+            sources.update(row["expected"].get("authored_sources", []))
     authored_paths = {f'fields.{path}' for path, record in fields.items() if record.get('status') in _ACTIVE}
     uncovered = sorted(path for path in authored_paths
                        if not any(source == path or source.startswith(path + '.') for source in sources))
+    uncovered = sorted(set(uncovered) | {item["path"] for item in uncovered_evidence})
     coverage = {'scope': 'configured_criteria_not_full_image_verification',
                 'configured_criteria': len(rows), 'uncovered_authored_paths': uncovered,
                 'coverage_complete': not uncovered,
-                'actual_image_quality': 'not_inspected'}
+                'actual_image_quality': 'not_inspected',
+                'uncovered_evidence': uncovered_evidence}
     # Match the submitted checklist to the current authored scene. The digest
     # is an opaque identity, never a claim that a particular image was read.
     substantive = {key: source_scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence", "provenance")
@@ -363,7 +351,6 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         identity = sha256(_compact_json([_VERSION, substantive, rows])).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
-    strict = validate_scene(source_scene, delivery=True)
     return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
             "requirements": rows, "coverage": coverage, "spec_ready": strict["ok"],
             "spec_issues": [row for row in strict["issues"] if row["severity"] == "error"]}
@@ -461,9 +448,16 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
-    from .frame_measurements import figure_correction, custom_correction
+    from .frame_measurements import figure_correction, custom_correction, visible_full_figure_ids
     feedback = ({"measurement_review": invalid_figures} if invalid_figures else
-                figure_correction(results) if measurements == "figures" else custom_correction(results) if measurements else {})
+                figure_correction(results) if measurements == "figures" else
+                custom_correction(results, figure_anchors=visible_full_figure_ids(scene)) if measurements else {})
+    if feedback.get("measurement_review"):
+        # Individual axis suggestions are not actionable when their joint
+        # constraints cannot be satisfied. Retain measurements and errors.
+        for row in results:
+            for key in ("correction", "target_to_observed_ratio", "correction_scale", "correction_target"):
+                row.get("measurement", {}).pop(key, None)
     from .portrait_review import correction_for
     portrait_feedback = correction_for(results)
     if portrait_feedback and "correction_prompt" in feedback:
