@@ -92,6 +92,47 @@ class PhysicalAuditTests(unittest.TestCase):
         self.assertFalse(report["ok"], report["issues"])
         self.assertIn("GOAL_LITERAL_CONFLICT", codes(report))
 
+    def test_typed_vertical_goal_conflict_without_pitch_matches_plain_angle(self):
+        for angle in ("俯拍15度", {"vertical":"俯拍15度","horizontal":"侧面"},
+                      {"vertical":"仰拍45度","horizontal":"侧面"}):
+            with self.subTest(angle=angle):
+                source=scene()
+                source["goal"]="女生在窗边，仰拍15度"
+                source["fields"]["camera.angle"]=field(angle)
+                rc,report=run("compile","-","--delivery","--json",data=json.dumps(source))
+                self.assertEqual(rc,2,report)
+                self.assertIn("GOAL_LITERAL_CONFLICT",codes(report))
+
+    def test_general_direction_and_precise_pitch_are_compatible_with_goal(self):
+        for angle in ("仰拍", {"vertical":"仰拍","horizontal":"侧面"},
+                      {"vertical":"低机位","horizontal":"侧面"}, "低机位"):
+            with self.subTest(angle=angle):
+                source=angle_scene(angle,15)
+                source["goal"]="女生在窗边，仰拍15度"
+                rc,report=run("compile","-","--delivery","--json",data=json.dumps(source))
+                self.assertEqual(rc,0,report)
+                self.assertTrue(compile_scene(source,delivery=True)["ok"])
+                self.assertIn("15",report["prompt"])
+
+    def test_angle_compatibility_uses_only_declared_direction_and_numeric_evidence(self):
+        for goal, angle, ok in (
+            ("仰拍15度","仰拍",True),
+            ("仰拍","仰拍15度",True),
+            ("仰拍15度",{"vertical":"仰拍15°","horizontal":"侧面"},True),
+            ("低机位",{"vertical":"俯拍15度","horizontal":"侧面"},True),
+            ("俯拍15度",{"vertical":"低机位","horizontal":"侧面"},True),
+            ("仰拍15度",{"vertical":"俯拍","horizontal":"侧面"},False),
+            ("仰拍15度",{"vertical":"高机位仰拍25度","horizontal":"侧面"},False),
+            ("俯拍15度",{"vertical":"顶视","horizontal":"侧面"},False),
+            ("俯拍15度",{"vertical":"不是仰拍15度","horizontal":"侧面"},True),
+        ):
+            with self.subTest(goal=goal,angle=angle):
+                source=scene()
+                source["goal"]="女生在窗边，"+goal
+                source["fields"]["camera.angle"]=field(angle)
+                result=compile_scene(source,delivery=True)
+                self.assertEqual(result["ok"],ok,result["issues"])
+
     def test_left_relation_cycles_are_not_made_feasible_by_tolerance(self):
         for relations in (
             [left("a","b"),left("b","a")],
