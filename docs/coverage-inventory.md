@@ -13,7 +13,7 @@
 - `primary_methods_by_scope`：按指令正文复核的单帧、跨镜头参考、运动设计静帧、多图框和多次采集合成分别统计。`unreviewed` 不会被默认为单帧。
 - `template_output_ids`：模板直接写入此维度；`template_input_ids`：模板要求先提供的维度。
 - `related_template_ids`：经过核对、通过其他结构表达本维度的模板，例如用 layout 表达遮挡。
-- `direction_ids`：实际写入此维度的艺术方向，不是名称猜测。
+- `direction_ids`：按方向登记的实际可能写入字段统计，包括条件写入，不是名称猜测或已修改当前场景的声明；`direction_write_modes` 区分普通缺省、宽画幅缺省（epic-widescreen）与合并投影（isometric-diorama）。`ds directions --writes --json` 的 `writes` 提供同一写入契约。
 - `structured_paths`／`capability_routes`：已有结构、命令和示例。`image_verification=not_performed` 表示未检查真实图片。
 
 不同层可能作用于同一字段，不能相加成“总能力数”。`count_sources` 区分用户选定的素材目录和内置手法、模板、方向。

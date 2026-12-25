@@ -103,7 +103,8 @@ def _make_parser() -> argparse.ArgumentParser:
     show.add_argument("id")
     catalog(show)
 
-    sub("directions", "List opt-in art-direction sets and their fixed visual language.")
+    directions = sub("directions", "List opt-in art-direction sets and their fixed visual language.")
+    directions.add_argument("--writes", action="store_true", help="显示方向可能写入的字段、条件与退役策略")
     switch_direction = sub("switch-direction", "Explicitly switch direction-owned visual fields while preserving scene and locks.")
     scene_input(switch_direction)
     switch_direction.add_argument("--direction",required=True)
@@ -1062,7 +1063,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "directions":
         from ..directions import list_directions
 
-        return list_directions()
+        return list_directions(include_writes=ns.writes)
 
     if command == "draft":
         from ..compiler import validate_scene as validate_delivery_scene
