@@ -566,9 +566,12 @@ def _is_conflict(left: dict, right: dict) -> bool:
     return False
 
 
-def _checked_scene(scene: Any, code: str) -> None:
+def _checked_scene(scene: Any, code: str, *, defer_linked_context: bool = False) -> None:
     checked = validate_scene(scene, strict=False)
-    if not checked["ok"]:
+    from .linked_method_contract import LINKED_REVIEW_CODES
+    remaining = [i for i in checked["issues"] if i["severity"] == "error"
+                 and not (defer_linked_context and i["code"] in LINKED_REVIEW_CODES)]
+    if not checked["ok"] and remaining:
         raise AssetError(code, "场景包含明确矛盾或无效规格，未应用任何资产。",
                          "scene", issues=checked["issues"])
 
@@ -685,9 +688,16 @@ def _merge_phys_assets(path: str, chosen: Any, current: Any, written: set[str]) 
 def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
                  forbidden_paths: Collection[str] = (), _goal_decision: str | None = None) -> dict:
     """Apply one explicit batch or preset to a copy; errors never commit partial writes."""
+    return _apply_asset_steps(scene, selections, catalog, forbidden_paths=forbidden_paths, _goal_decision=_goal_decision)
+
+
+def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None, *,
+                       forbidden_paths: Collection[str] = (), _goal_decision: str | None = None,
+                       defer_linked_context: bool = False) -> dict:
+    """Internal beat prefix; only linked-context validation may be deferred."""
     catalog = load_asset_catalog() if catalog is None else catalog
     indexed = _by_id(catalog)
-    _checked_scene(scene, "asset_invalid_input")
+    _checked_scene(scene, "asset_invalid_input", defer_linked_context=defer_linked_context)
     if type(selections) is not list or not 1 <= len(selections) <= _MAX_SELECTIONS:
         raise AssetError("asset_invalid_selection", "请提供 1–64 项明确的资产选择。", "selections")
     subjects = _subjects(scene)

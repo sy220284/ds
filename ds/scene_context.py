@@ -375,3 +375,5 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
         else:
             provenance.pop('goal_review', None)
         after['provenance'] = provenance
+    from .flow_contract import refresh_intent_review
+    refresh_intent_review(before, after, synchronized='goal' not in changes and not pending and not reviews)

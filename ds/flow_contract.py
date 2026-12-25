@@ -26,6 +26,49 @@ def attach_intent_review(scene, questions):
     return result
 
 
+def refresh_intent_review(before, after, *, synchronized=False):
+    """Rebind a prior review only for a proven field-driven literal synchronization.
+
+    Caller must derive synchronized from the canonical goal editor, never a
+    user flag. Even then the parser must identify exactly the same residual
+    questions. A new purpose needs a fresh, exact acknowledgement.
+    """
+    review = intent_review(before)
+    if not valid_intent_review(review):
+        return
+    if before["goal"] == after["goal"] and review["goal"] == after["goal"]:
+        return
+    from .intent_planner import plan_intent
+
+    def assess(goal):
+        try:
+            plan = plan_intent({"text": goal})
+            questions = list(dict.fromkeys(q["message"] for q in plan["questions"]))
+            receipt = plan.get("fact_receipt")
+            # Compare every unresolved/prose occurrence, in source order.
+            # Deduplicated question messages alone cannot detect a second
+            # occurrence of the same unresolved phrase.
+            residual = tuple((row["state"], row["text"]) for row in receipt["spans"]
+                             if row["state"] != "structured") if receipt else None
+            eligible = (residual is not None and not receipt["discarded"]
+                        and not plan["conflicts"] and not any(q.get("blocking") for q in plan["questions"]))
+            return questions, residual, eligible
+        except (ValueError, OperationError):
+            return [], None, False
+
+    questions, residual, eligible = assess(after["goal"])
+    exact = False
+    if (synchronized and eligible and review["state"] == "accepted"
+            and review["goal"] == before["goal"] and questions == review["questions"]):
+        old_questions, old_residual, old_eligible = assess(before["goal"])
+        exact = old_eligible and old_questions == questions and old_residual == residual
+    provenance = after.setdefault("provenance", {"original_goal": before["goal"]})
+    provenance["intent_review"] = {
+        "goal": after["goal"],
+        "questions": questions or ["创作目标已变化；请核对当前目标与镜头规格后明确确认。"],
+        "state": "accepted" if exact else "pending",
+    }
+
 def preview_scene(scene):
     """Private preview only; return the detached review so callers restore it."""
     draft = deepcopy(scene)
