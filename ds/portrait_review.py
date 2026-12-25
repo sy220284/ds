@@ -19,7 +19,7 @@ _MOTION_LABELS = {
 _FACE_AXES = {"expression","gaze","head_pose",*FACE_MOTION_AXES}
 _BODY_AXES = {"pose","body_balance","body_orientation"}
 _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
-          "portrait_lighting","portrait_composition","portrait_visual_fact",
+          "portrait_lighting","portrait_composition","portrait_visual_fact", "shot_method_evidence", "shot_light_evidence", "shot_landmark_evidence",
           # Manually observed layout/crop failures also need actionable
           # qualitative repair, even when no numeric bounds were measured.
           "anchor", "visible", "excluded", "subject_visibility", "must_show",
@@ -117,18 +117,43 @@ def add_portrait_checks(scene, anchors, add, identify):
             {"actor":actor,"axis":axis,"declared":row["value"]}, "fields."+prefix+axis,
             evidence_required=True)
 
+    landmark = next((a for a in anchors.values() if a.get("id")=="landmark" and a.get("role")=="地标完整可辨"),None)
+    if full and landmark:
+        from .atlas_scene_plan import visual_height_cue
+        from .goal_claims import figure_height_claims
+        figure_cue = (f"占画高{h*100:.4g}%" if any(c.height is not None for c in figure_height_claims(scene)) else visual_height_cue(h))
+        declared = f"完整人物{figure_cue}；{landmark['label']}完整轮廓{visual_height_cue(landmark['box'][3])}，地标不缩成远处小点。"
+        add(identify("shot.landmark",landmark["id"]),"shot_landmark_evidence",
+            "人物与地标的相对画面高度符合规划，各自可辨且完整；指出实测或可见尺度依据。",
+            {"landmark":landmark["label"],"figure_box":anchor["box"],"landmark_box":landmark["box"],"declared":declared},
+            "fields.layout.value.anchors",evidence_required=True)
     light=fields.get("light",{})
     value=light.get("value")
     if light.get("status") in _ACTIVE and value:
-        add("portrait.lighting","portrait_lighting",
-            "受光与阴影方向、主体轮廓和背景层次符合光线设计，指出实际亮暗区域",
-            {"declared":value},"fields.light",evidence_required=True)
+        from .scene_visual_effects import light_observations
+        reviews = light_observations(scene)
+        if reviews:
+            for key,label,target in reviews:
+                add(identify("shot.light",key), "shot_light_evidence",label,
+                    {"declared":target}, "fields.light", evidence_required=True)
+        else:
+            add("portrait.lighting","portrait_lighting",
+                "受光与阴影方向、主体轮廓和背景层次符合光线设计，指出实际亮暗区域",
+                {"declared":value},"fields.light",evidence_required=True)
     comp=fields.get("composition",{})
     value=comp.get("value")
     if comp.get("status") in _ACTIVE and value:
-        add("portrait.composition","portrait_composition",
-            "指定构图手法可辨，主体位置、留白、轮廓与环境结构相互协调",
-            {"declared":value},"fields.composition",evidence_required=True)
+        from .shot_language import method_for_frame
+        method = method_for_frame(fields)
+        if method:
+            for index,check in enumerate(method["checks"]):
+                add(identify("shot.method",method["id"],str(index)), "shot_method_evidence",check,
+                    {"method":method["id"],"carrier":method["carrier"],"declared":method["targets"][index]},
+                    "fields.composition", evidence_required=True)
+        else:
+            add("portrait.composition","portrait_composition",
+                "指定构图手法可辨，主体位置、留白、轮廓与环境结构相互协调",
+                {"declared":value},"fields.composition",evidence_required=True)
 
 
 def add_shot_visual_facts(scene, add, identify, already_covered):

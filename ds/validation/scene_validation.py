@@ -450,6 +450,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             if not any(row["severity"] == "error" for row in issues):
                 from ..figure_scale import figure_scope_conflicts
                 issues.extend(figure_scope_conflicts(checked_scene))
+                from ..atlas_scene_plan import validate_atlas_scene_plan
+                issues.extend(validate_atlas_scene_plan(checked_scene))
             if not visibility_issues:
                 from ..catalog_semantic_guards import validate_catalog_semantics
 

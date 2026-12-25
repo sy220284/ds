@@ -79,6 +79,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
     source = layout if source is None else source
     frame_layout = layout if frame_layout is None else frame_layout
     anchors = layout["anchors"]
+    atlas_landmark = auto_layout and any(a["id"]=="landmark" and a["role"]=="地标完整可辨" for a in anchors)
     linked = spatial_anchor_ids(layout)
     name_counts = Counter(item["label"] for item in anchors)
     names = {
@@ -103,6 +104,9 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
             if auto_layout:
                 if explicit_figure:
                     size = f"人物{'仅' if h <= .2 else ''}占画高{h*100:.4g}%"
+                elif atlas_landmark:
+                    from ..atlas_scene_plan import visual_height_cue
+                    size = "人物从头到脚"+visual_height_cue(h)+"，完整且保留周围环境"
                 elif h <= .12:
                     size = "人物是大面积环境中的极小身影，保持远景"
                 elif h < .25:
@@ -118,6 +122,9 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
                 flags = [_place(item["box"]), f"人物轮廓占画宽{w:.1%}、画高{h:.1%}"]
             else:
                 flags = [figure_placement(item["box"])]
+        elif atlas_landmark and item["id"]=="landmark" and item["role"]=="地标完整可辨":
+            from ..atlas_scene_plan import visual_height_cue
+            flags = [_place(item["box"]), "地标完整轮廓"+visual_height_cue(h)+"，不缩为远处小点"]
         elif auto_layout and item["role"] == "人物大腿以上":
             flags = [_place(item["box"]), "取景至大腿中下部，裁边避开膝关节，不显示脚部"]
         elif shot_face and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
@@ -537,9 +544,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         emit(caption(key, label), model.get(key))
     if compact:
         emit(caption("layout", "布局与保护"), *spatial)
-        if auto_layout and len(layout.get("anchors", [])) == 1 and full_figure(layout["anchors"][0]):
+        figures = [a for a in layout.get("anchors", []) if full_figure(a)] if layout else []
+        if auto_layout and len(figures) == 1:
             from ..portrait_motion import anatomy_plan
-            if anatomy := anatomy_plan(scene, layout["anchors"][0]["box"][3]):
+            if anatomy := anatomy_plan(scene, figures[0]["box"][3]):
                 emit("人体比例", anatomy["prose"])
     if layout is not None and "controls" in layout:
         emit(caption("layout", "构图与视线控制"), format_global_layout_controls(scene, compact=compact, subject_labels=names if compact else None))
@@ -726,13 +734,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
-        if auto_layout and reduced and len(layout.get("anchors", [])) == 1:
+        solo_anchors = [a for a in layout.get("anchors", []) if a.get("subject")] if layout else []
+        if auto_layout and reduced and len(solo_anchors) == 1:
             # An exact, affirmative standalone source claim can be represented
             # once by the admitted layout. Never omit a range, connected clause,
             # question or unrelated numeric text.
             from ..prompt_goal import _goal_clauses
             from ..core.literal_text import _connected_clause_indices
-            a = layout["anchors"][0]
+            a = solo_anchors[0]
             height = a["box"][3]
             geometry_scene = {"goal": reduced}
             proven = set()

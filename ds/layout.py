@@ -571,6 +571,18 @@ def reframe_plan(scene: dict, ratio: str) -> dict[str, Any]:
     from .global_layout_controls import reframe_global_layout
 
     plan = reframe_global_layout(scene, ratio, _reframe_geometry_plan)
+    original = scene.get("fields",{}).get("layout",{})
+    source = original.get("source","")
+    from .shot_language import requires_carrier
+    composition = scene.get("fields",{}).get("composition",{}).get("value")
+    if (plan["kind"] == "crop" and isinstance(source,str) and source.startswith("shot:") and
+            (requires_carrier(composition) or any(a.get("id")=="landmark" for a in original.get("value",{}).get("anchors",[])))):
+        # These are still the same prospective visual regions, explicitly
+        # reframed rather than measured. Retain the specialized review path.
+        plan["scene"]["fields"]["layout"]["source"] = source if ":reframed" in source else source.removesuffix(":auto") + ":reframed" + (":auto" if source.endswith(":auto") else "")
+        from .atlas_scene_plan import validate_atlas_scene_plan
+        if issues := validate_atlas_scene_plan(plan["scene"]):
+            raise LayoutError("REFRAME_ATLAS_REDESIGN_REQUIRED", "目标画幅无法保留原构图的实际结构或地标，请重新规划取景。", _BASE, {"issues":issues})
     from .default_lifecycle import reconcile_default_lifecycle
     removed = reconcile_default_lifecycle(scene, plan["scene"], explicit_paths=("aspect_ratio", "layout"))
     if removed:

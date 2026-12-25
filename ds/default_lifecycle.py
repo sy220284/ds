@@ -54,6 +54,42 @@ def claim_field(scene, path):
             row["status"] = "specified"
 
 
+def _retire_unbound_auto_method(before, after, explicit):
+    """An automatically chosen method is disposable only with exact ownership.
+
+    Author-selected names (even identical text) and locked layouts/methods
+    stay authoritative; an unresolved conflict must be reported by validation.
+    """
+    if "composition" in explicit or "layout" in explicit:
+        return False
+    from .shot_language import automatic_method, requires_carrier, method_for_frame
+    from .visual_locks import field_lock_owner
+    old = _record(before,"composition")
+    new = _record(after,"composition")
+    layout = _record(before,"layout")
+    source = old.get("source","")
+    name = old.get("value")
+    if (not isinstance(source,str) or not source.startswith("shot:") or
+            layout.get("source") != source+":auto" or old != new or not requires_carrier(name) or
+            field_lock_owner(before,"composition") or field_lock_owner(after,"composition") or
+            field_lock_owner(before,"layout") or field_lock_owner(after,"layout") or
+            method_for_frame(after.get("fields",{})) is not None):
+        return False
+    figure = next((a for a in _object(layout.get("value")).get("anchors",[]) if a.get("id")=="figure"),None)
+    if not figure:
+        return False
+    x,_,w,_ = figure["box"]
+    cx = x+w/2
+    family = source.split(":")[1].split("-")[0]
+    if automatic_method(before["fields"],family,cx) != name:
+        return False
+    # Keep the same visual region; retire only the stale structural claim.
+    position = "画面中轴" if abs(cx-.5)<.001 else "左侧" if cx<.5 else "右侧"
+    after["fields"]["composition"] = {"status":"specified","value":f"人物位于{position}，轮廓与背景分离",
+                                       "source":source+":retired-structure"}
+    return True
+
+
 def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_delivery=False):
     """Retire only unchanged, unlocked atlas defaults in the final transaction.
 
@@ -64,6 +100,7 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     explicit = set(explicit_paths)
     from .portrait_motion import reflow_generated_pose
     reflow_generated_pose(before, after, explicit)
+    retired_structure = _retire_unbound_auto_method(before,after,explicit)
     for path in explicit:
         if replaceable_default(before, path):
             claim_field(after, path)
@@ -74,12 +111,12 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     old_fields = _object(before.get("fields"))
     # Fast and byte-compatible path for every pre-atlas specification.
     if not any(_owned(row) for row in fields.values() if isinstance(row, Mapping)) and delivery.get("source") != SOURCE:
-        return {}
+        return {"composition":"scene_structure_retired"} if retired_structure else {}
 
     from .composition_policy import inapplicable_defaults
 
     incompatible = inapplicable_defaults(after)
-    removed = {}
+    removed = {"composition":"scene_structure_retired"} if retired_structure else {}
     for path, reason in incompatible.items():
         if path.startswith("production.delivery."):
             continue
