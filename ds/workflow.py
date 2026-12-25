@@ -345,21 +345,16 @@ def _require_scene_goal_decision(before: Mapping, after: Mapping, changes: Mappi
     silently reuse a possibly stale brief. Even keeping the same goal is a
     valid explicit decision. Filling an unknown scene is not a relocation.
     """
-    if 'goal' in changes or 'scene' not in changes:
+    if 'scene' not in changes:
         return
-    old = before['fields'].get('scene', {})
-    if old.get('status') not in ACTIVE or old.get('value') == changes['scene']:
-        return
-    from .scene_context import _text_changes, _contains_unquoted
-    pairs = _text_changes(old.get('value'), changes['scene'])
-    if after['goal'] != before['goal'] and any(
-            _contains_unquoted(before['goal'], previous) and _contains_unquoted(after['goal'], current)
-            for previous, current in pairs if current.strip()):
+    from .scene_context import scene_replacement_review
+    review=scene_replacement_review(dict(before),dict(after),goal_decision=changes.get('goal'))
+    if not review:
         return
     message = ('场景已变，但无法证明原目标的场景描述已同步。请确认 overlay.goal 后使用 --replace-goal，或用 ds revise 明确修订 goal 与字段。'
                if merge else '场景已变，但无法证明原目标的场景描述已同步。请在同一次修订中明确填写 goal（也可确认保留原文）。')
     raise WorkflowError('goal_context_review_required', message,
-                        'goal', details={'related_path':'scene','next_action':'confirm_or_replace_goal'})
+                        'goal', details=review)
 
 
 def scene_edit_receipt(before: Mapping, after: Mapping, *, operation: str, explicit_goal: bool,
@@ -514,7 +509,8 @@ def _variant_search(
                 changes[path] = choices[position]
                 _assign(candidate["fields"][path], choices[position], changed=True)
         revise_goal_context(dict(scene), candidate, changes)
-        from .default_lifecycle import reconcile_default_lifecycle
+        from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
+        require_atlas_reframe(scene, candidate, changes)
         reconcile_default_lifecycle(scene, candidate, explicit_paths=options)
         _require_scene_goal_decision(scene, candidate, changes)
         return candidate
@@ -533,7 +529,7 @@ def _variant_search(
         try:
             candidate = make_candidate(rank)
         except WorkflowError as exc:
-            if exc.code != 'goal_context_review_required':
+            if exc.code not in ('goal_context_review_required', 'atlas_reframe_required'):
                 raise
             validation = {'ok': False, 'issues':[{'severity':'error','code':exc.code,
                            'path':exc.path or 'goal','message':str(exc)}]}
@@ -572,6 +568,8 @@ def _variant_search(
     suggestions = ['adjust_options' if exhausted else 'narrow_options','reduce_count']
     if any(row['code']=='goal_context_review_required' for row in summary):
         suggestions.append('use_series_plan_with_explicit_goal')
+    if any(row['code']=='atlas_reframe_required' for row in summary):
+        suggestions.append('reframe')
     if report:
         return envelope([],examined=examined,rejected=examined-len(accepted),exhausted=exhausted,search_limit=budget,
                         error={'code':'insufficient_valid_variants' if exhausted else 'variant_search_limit',

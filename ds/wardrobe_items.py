@@ -207,6 +207,10 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
     checked = validate_scene(result,strict=False)
     if not checked['ok']:
         _fail('组合存在无效或冲突的规格，未返回部分结果。',code='wardrobe_invalid_result',issues=checked['issues'])
+    from .wardrobe_facts import wardrobe_goal_review
+    if review:=wardrobe_goal_review(scene,result,subject=subject):
+        _fail("逐件造型会移除 goal 的明确衣装或配饰描述；先用 ds revise 同时确认目标和造型，再重新预览。",
+              "goal",code="goal_context_review_required",**review)
     if conflicts and not preview:
         _fail('发现多处已有值变化；先 wardrobe preview 一次查看，再用 apply --confirm 审阅文件确认全部明确变化。',
               conflicts[0]['path'],code='wardrobe_conflict',conflicts=conflicts,

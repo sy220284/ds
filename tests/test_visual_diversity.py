@@ -146,8 +146,19 @@ class VisualDiversityTests(unittest.TestCase):
                     selection["subject"] = "a"
                 if "prop" in record.get("bindings", {}):
                     selection["bindings"] = {"prop": "item"}
-                after = apply_assets(before, [selection], catalog)
                 target = record["target"].replace("{subject}", "a")
+                if target == "scene":
+                    # The registry smoke must not silently relocate a scene
+                    # whose authored goal is 窗边观察. The independent choice
+                    # remains usable when that setting is genuinely unknown.
+                    original = deepcopy(before)
+                    with self.assertRaises(AssetError) as caught:
+                        apply_assets(before, [selection], catalog)
+                    self.assertEqual(caught.exception.code, "goal_context_review_required")
+                    self.assertEqual(before, original)
+                    before["goal"] = "人物观察，具体地点待选择"
+                    before["fields"]["scene"] = field(None, "unknown")
+                after = apply_assets(before, [selection], catalog)
                 touched = {p for p in set(before["fields"]) | set(after["fields"])
                            if before["fields"].get(p) != after["fields"].get(p)}
                 self.assertEqual(touched, {target})

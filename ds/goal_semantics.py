@@ -234,6 +234,13 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         from .composition_policy import affirmative_actor_goal, explicit_all_hands_empty
         actor=actors[0]
         owner_prefix="character." if actor=="main" and owners[0]=="character." else f"subjects.{actor}."
+        from .author_facts import field_text
+        from .person_defaults import identity_conflicts
+        appearance_path=owner_prefix+"appearance"
+        for axis, span in identity_conflicts(scene.get("goal",""),field_text(fields,appearance_path)):
+            label="年龄" if axis=="age" else "性别"
+            add("GOAL_LITERAL_CONFLICT",appearance_path,span.text,span.start,span.end,
+                f"目标中的明确{label}与现有主体外貌字段冲突；请同时修订 goal 和 {appearance_path}，保留原锁。")
         gaze_path=owner_prefix+"gaze";gaze=control_value(gaze_path,fields.get(gaze_path,{}))
         if isinstance(gaze,str) and gaze and any(subject_part_visible(scene,actor,part) for part in ("eyes","left_eye","right_eye")):
             for row in affirmative_actor_goal(scene,"eyes"):
