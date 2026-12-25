@@ -5,14 +5,11 @@ requirements. The caller owns the review fingerprint and observation state.
 """
 from __future__ import annotations
 
-import re
-
 from .composition_policy import classify_scene
 from .core.scene_contract import BODY_MOTION_AXES, FACE_MOTION_AXES
 from .figure_scale import full_figure
 from .portrait_motion import anatomy_plan, motion_witnesses
 from .scene_context import nonphotographic_medium
-from .scene_visual_effects import effect_value
 
 _ACTIVE = {"specified", "inherited", "variable"}
 _MOTION_LABELS = {
@@ -22,7 +19,11 @@ _MOTION_LABELS = {
 _FACE_AXES = {"expression","gaze","head_pose",*FACE_MOTION_AXES}
 _BODY_AXES = {"pose","body_balance","body_orientation"}
 _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
-          "portrait_lighting","portrait_composition"}
+          "portrait_lighting","portrait_composition","portrait_visual_fact",
+          # Manually observed layout/crop failures also need actionable
+          # qualitative repair, even when no numeric bounds were measured.
+          "anchor", "visible", "excluded", "subject_visibility", "must_show",
+          "reserved", "safe_margin", "spatial_relation", "outline_clearance"}
 
 
 def add_portrait_checks(scene, anchors, add, identify):
@@ -100,20 +101,65 @@ def add_portrait_checks(scene, anchors, add, identify):
             {"actor":actor,"axis":axis,"declared":row["value"]},"fields."+path,
             required=required,evidence_required=True)
 
+
+    # Plain, unlocked declarations also describe visible parts of the image.
+    # Appearance is an observed resemblance to the requested look, never a
+    # deduction of an exact person's age or a biometric identity check.
+    for axis,label in (("appearance","人物可见外貌与声明相符（不从图像推断精确年龄或身高）"),
+                       ("hair","发型与可见头发相符"),("clothing","入画服装与声明相符")):
+        row=fields.get(prefix+axis,{})
+        if row.get("status") not in _ACTIVE or not row.get("value") or far or (axis=="clothing" and face):
+            continue
+        if axis=="appearance" and face_hidden:
+            continue
+        add(identify("portrait.appearance",actor,axis),"portrait_appearance",
+            label+"；指出实际可见依据，不清楚填待确认",
+            {"actor":actor,"axis":axis,"declared":row["value"]}, "fields."+prefix+axis,
+            evidence_required=True)
+
     light=fields.get("light",{})
     value=light.get("value")
-    if (light.get("status") in _ACTIVE and isinstance(value,str) and
-            (effect_value("light",value) or re.search("侧光|逆光|背光|顶光|窗光|受光|阴影|亮暗|明暗",value))):
+    if light.get("status") in _ACTIVE and value:
         add("portrait.lighting","portrait_lighting",
             "受光与阴影方向、主体轮廓和背景层次符合光线设计，指出实际亮暗区域",
             {"declared":value},"fields.light",evidence_required=True)
     comp=fields.get("composition",{})
     value=comp.get("value")
-    if (comp.get("status") in _ACTIVE and isinstance(value,str) and
-            re.search("三分|对称|中轴|引导|轮廓|留白|框景|透视|空间|居中|边缘",value)):
+    if comp.get("status") in _ACTIVE and value:
         add("portrait.composition","portrait_composition",
             "指定构图手法可辨，主体位置、留白、轮廓与环境结构相互协调",
             {"declared":value},"fields.composition",evidence_required=True)
+
+
+def add_shot_visual_facts(scene, add, identify, already_covered):
+    """Observable global declarations for automatic/manual shot candidates."""
+    fields=scene["fields"]
+    if not str(fields.get("layout",{}).get("source","")).startswith("shot:"):
+        return
+    labels={
+        "scene":"背景场所及明确环境元素与声明一致",
+        "aspect_ratio":"根据实际文件宽高核对画幅比例",
+        "framing":"景别及可见裁切范围与声明一致",
+        "style":"媒介和可见风格表现与声明一致",
+        "palette":"主色、辅色及冷暖关系相符",
+        "depth":"前后景与空间遮挡关系相符",
+        "camera.angle":"可观察视角与俯仰关系相符；不从图像认定精确机位参数",
+        "aesthetics":"按实际画面证据评价指定审美读感，而非客观模型评分",
+        "material":"入画材料可见表现相符",
+        "texture":"可辨纹理表现相符",
+        "light":"可见受光与明暗设计相符",
+        "composition":"构图关系和阅读顺序相符",
+        "negative":"逐项核查可观察的排除要求",
+    }
+    for path,label in labels.items():
+        source="fields."+path
+        row=fields.get(path,{})
+        if row.get("status") not in _ACTIVE or not row.get("value"):
+            continue
+        if any(p==source or p.startswith(source+".") for p in already_covered):
+            continue
+        add(identify("portrait.visual",path),"portrait_visual_fact",
+            label+"；无实际依据时填待确认",{"declared":row["value"]},source,evidence_required=True)
 
 
 def correction_for(results):
@@ -129,12 +175,18 @@ def correction_for(results):
     from .render.scene_render import _format_visual_value
     def target(row):
         expected = row["expected"]
-        value = expected.get("declared", expected.get("reference", {}).get("prose", row["label"]))
-        return _format_visual_value(value, path=row["source"].removeprefix("fields."))
-    lines.extend(f"{r['label']}；实际偏差：{r['note']}；目标：{target(r)}。" for r in failed)
+        value = expected.get("declared", expected.get("reference", {}).get("prose"))
+        if value is None:
+            # Structured geometric or reference labels describe the visible
+            # relation. Avoid injecting reviewer instructions or raw IDs.
+            value = row["label"].split("；", 1)[0]
+            if row["kind"] == "wardrobe_color" and expected.get("color"):
+                value += "：" + expected["color"]
+        return _format_visual_value(value, path=row["source"].removeprefix("fields.")).rstrip("；。 ，")
+    lines.extend(f"实际偏差：{r['note'].rstrip('；。 ，')}；修正目标：{target(r)}。" for r in failed)
     if preserve:
-        lines.append("保持以下已通过的检查项，不为修正其他维度而改变：")
-        lines.extend(r["label"] for r in preserve)
+        lines.append("保持以下已经符合画面的设定，不为修正其他维度而改变：")
+        lines.extend(dict.fromkeys(target(r) for r in preserve))
     return {"portrait_correction":{"failed":[brief(r) for r in failed],
             "preserve":[brief(r) for r in preserve],
             "unknown":[brief(r) for r in relevant if r["state"]=="unknown" or r["state"]=="fail" and not r.get("note")],

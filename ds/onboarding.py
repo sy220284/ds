@@ -85,6 +85,13 @@ def guide() -> dict:
             "professional": "需要完整交付规范时，plan --detail-level professional；保留每项专业控制与校验。",
             "specialist": "精确光学、人体细节、物理接触等继续用原专业命令；不自动加入每次工作流。",
         },
+        "quick_portrait": {
+            "compare": "ds create '雨后的街角，一个女生回头微笑' --count 5 --out candidates.json",
+            "choose": "ds choose candidates.json --number 1 --out scene.json",
+            "refine": "ds recommend scene.json --atlas --out recommendations.json；ready 方案用 ds choose recommendations.json --id ID --scene scene.json --out revised.json",
+            "confirm": "待确认原文：阅读完整报告、修订原请求或 ds confirm-intent scene.json --accept-prose --out confirmed.json",
+            "review": "ds frame-review scene.json --json",
+        },
         "expert_workflow": {
             "structured_brief": "ds start --example brief > brief.json；编辑后 ds draft brief.json --scene-only > scene.json",
             "find_options": "ds discover 回眸；选定后用 assets/method/wardrobe 对应 preview/apply。",
@@ -101,6 +108,7 @@ def guide() -> dict:
 
 def plain_guide(data: dict) -> str:
     lines = [data["title"], data["note"], ""]
+    lines.extend(["单人快速创作（推荐）：", *data["quick_portrait"].values(), "", "结构化专业入口："])
     for step in data["steps"]:
         lines.extend([step["title"], *("  " + cmd for cmd in step["commands"]), step["next"], ""])
     lines.extend(["需要时再打开专业能力：", *data["expert_workflow"].values(), ""])

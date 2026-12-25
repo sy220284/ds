@@ -259,7 +259,19 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     if not isinstance(brief.get("fields", {}), dict):
         raise WorkflowError("shot_fields", "fields 必须为路径到记录的对象。", "fields")
     # Explicit unknowns remain reserved. Only planner-scaffolded slots are open.
-    brief = deepcopy(brief)
+    from .flow_contract import intent_review, preview_scene, valid_intent_review
+    from .scene_context import provenance_issues
+    if issues := provenance_issues(brief):
+        raise WorkflowError("shot_intent_review", "场景来源回执无效或目标尚待修订。", "provenance",
+                            details={"issues":issues})
+    source_provenance = deepcopy(brief.get("provenance"))
+    review = intent_review(brief)
+    if review is not None and not valid_intent_review(review):
+        raise WorkflowError("shot_intent_review", "意图确认回执格式无效；请修订场景。", "provenance")
+    pending_intent = bool(review and (review["state"] != "accepted" or review["goal"] != brief["goal"]))
+    brief, _review = preview_scene(brief)
+    if pending_intent and atlas_unresolved_text is None:
+        atlas_unresolved_text = True
     for path in ("composition", "framing", "style"):
         if brief.get("fields", {}).get(path) == {"status": "unknown", "value": None, "source": "plan:open"}:
             del brief["fields"][path]
@@ -363,6 +375,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 excluded.append({"id": name, "reason": "similar_shot", "history_indices": matches, **({"status":"disabled"} if expand else {})})
                 continue
             if select:
+                if review:
+                    scene["provenance"] = deepcopy(source_provenance)
                 return scene
             values = scene["fields"]
             options.append({"id": name, "box": values["layout"]["value"]["anchors"][0]["box"],
@@ -377,4 +391,4 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError(issue["code"], issue["message"], "layout", details={"excluded":excluded})
         raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查所选 ID、简报和历史。",
                             "select", details={"excluded": excluded})
-    return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"policy":policy} if expand else {})}
+    return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"delivery_status":"needs_confirmation"} if pending_intent else {}), **({"policy":policy} if expand else {})}
