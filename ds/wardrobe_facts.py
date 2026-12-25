@@ -28,9 +28,6 @@ _LOCATION_PARTS={
     'neck':{'neck'},'chest':{'torso'},'waist':{'torso'},
     'hair_left':{'hair'},'hair_right':{'hair'},'hair_front':{'hair'},'hair_back':{'hair'},
 }
-_GROUPS={'face':{'eyes','nose','mouth','brows'},'hands':{'left_hand','right_hand'},
-         'arms':{'left_arm','right_arm'},'feet':{'left_foot','right_foot'},
-         'cuffs':{'left_cuff','right_cuff'}}
 _TEXTURE_SIGNAL=re.compile(r'纹[路理样]|织纹|斜纹|平纹|绒条|凹槽|颗粒|粗糙|磨损|折痕|折脊|缎面|哑光|拉丝|针脚|线圈|褶皱|绒毛')
 
 
@@ -41,12 +38,6 @@ def _value(fields,path):
     return entry.get('value') if entry.get('status') in _ACTIVE else None
 
 
-def _expand(parts):
-    result=set(parts)
-    for p in parts: result.update(_GROUPS.get(p,()))
-    return result
-
-
 def _tokens(framing,key):
     result=[]
     for mapping in (framing,_obj(framing.get('controls'))):
@@ -54,13 +45,10 @@ def _tokens(framing,key):
     return result
 
 
-def _owner_parts(raw,owner):
-    if not isinstance(raw,str):return None
-    prefixes=(owner+'.','subject:'+owner+'.','subjects.'+owner+'.')
-    for prefix in prefixes:
-        if raw.startswith(prefix):return raw[len(prefix):]
-    if raw in ('subject:'+owner,'subjects.'+owner):return '*'
-    return None
+def _owner_parts(raw,owner,owners):
+    from .frame_visibility import _token
+    decoded=_token(raw,owners)
+    return (decoded[1] or '*') if decoded and decoded[0]==owner else None
 
 
 def visible_wardrobe(scene):
@@ -69,7 +57,7 @@ def visible_wardrobe(scene):
     A visible item/body tag overrides a shot-size hint. Explicit subject exclusion
     or partial scope is authoritative. Unrecognized prose/regions are retained.
     """
-    from .frame_visibility import _PARTS
+    from .frame_visibility import _PARTS, _expand, _owners
     look=deepcopy(_obj(_obj(scene.get('production')).get('look')))
     fields=_obj(scene.get('fields')); raw=_value(fields,'framing')
     framing=_obj(raw); controls=_obj(framing.get('controls'))
@@ -85,11 +73,11 @@ def visible_wardrobe(scene):
             if declared:
                 shot=declared[1]
     level=_SHOTS.get(shot)
-    scopes=_obj(framing.get('subject_visibility')); omitted=[]
+    scopes=_obj(framing.get('subject_visibility')); omitted=[]; owners=_owners(scene)
     for owner,wardrobe in list(_obj(look.get('subjects')).items()):
         scope=_obj(scopes.get(owner)); mode=scope.get('mode'); parts=_expand(scope.get('parts',[]))
-        visible={p for token in _tokens(framing,'visible') if (p:=_owner_parts(token,owner)) is not None}
-        excluded={p for token in _tokens(framing,'excluded') if (p:=_owner_parts(token,owner)) is not None}
+        visible={p for token in _tokens(framing,'visible') if (p:=_owner_parts(token,owner,owners)) is not None}
+        excluded={p for token in _tokens(framing,'excluded') if (p:=_owner_parts(token,owner,owners)) is not None}
         required=_expand(visible); hidden=_expand(excluded)
         for bucket in ('garments','accessories'):
             kept=[]
