@@ -24,7 +24,7 @@
 
 ## 灯塔主题：逐镜设计
 
-[合成底稿](lighthouse-series-base.json)锁定人物、发型、服装、构图、取景、画幅和机位。[六镜计划](lighthouse-series-beats.json)允许显式改变场景、时段、姿态、视线与布光。这是主题习作，不是单变量实验；镜头次序用于查找，不要求按同一故事时间线排列。
+[合成底稿](lighthouse-series-base.json)锁定人物、发型、服装、构图、取景、画幅和机位。[六镜计划](lighthouse-series-beats.json)允许显式改变场景、时段、姿态、视线与布光。这是主题习作，不是单变量实验；镜头次序用于查找，不要求按同一故事时间线排列。示例中六镜的作者目的已逐字审阅，故每镜附有与 `purpose` 完全相同的 `accept_prose`。自定义镜头时，先不加 `--delivery` 预览当前待确认原文，核对语义及规格后再为该镜填写对应的 `accept_prose`；不能借用示例确认，也不能用确认代替解决明确冲突。
 
 ```sh
 python -m ds series-plan docs/lighthouse-series-base.json \

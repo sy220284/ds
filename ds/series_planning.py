@@ -200,7 +200,11 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         if not compiled["ok"]:
             error = OperationError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
             error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
-            if intent_delivery_issue(work, delivery=True):
+            if any(row["code"] == "INTENT_HARD_CONFLICT" for row in compiled["issues"]):
+                error.data["intent_review"] = intent_review(work)
+                error.data["next_action"] = {"beat_id": beat["id"],
+                                             "hint": "先明确选定互斥事实并修订该镜 purpose 与相关字段，再重新 series-plan；不能仅确认原文。"}
+            elif any(row["code"] == "INTENT_CONFIRMATION_REQUIRED" for row in compiled["issues"]):
                 error.data["intent_review"] = intent_review(work)
                 error.data["next_action"] = {"preview": "ds series-plan SCENE --beats BEATS --json（暂不加 --delivery）",
                                              "beat_id": beat["id"], "accept_prose": beat["purpose"],

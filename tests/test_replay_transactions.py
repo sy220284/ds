@@ -379,3 +379,34 @@ class ReviewReopenRegressionTests(unittest.TestCase):
         self.assertEqual((code,series['error']['code']),(2,'intent_delivery_blocked'))
         self.assertEqual(series['error']['beat_index'],1)
         self.assertNotIn('shots',series)
+
+
+class LegacyIntentAdmissionTests(unittest.TestCase):
+    def test_old_accepted_hard_conflict_is_blocked_by_shared_strict_gate(self):
+        # Actual old 768b85b output: confirm(create(...)), revise goal,
+        # confirm again using the pre-review acceptance implementation.
+        source = json.loads((ROOT/'tests/fixtures/intent/legacy-accepted-hard-conflict.json').read_text())
+        self.assertEqual(source['provenance']['intent_review']['goal'],source['goal'])
+        self.assertEqual(source['provenance']['intent_review']['state'],'accepted')
+        self.assertTrue(compile_scene(source)['ok'])
+        strict = compile_scene(source,delivery=True)
+        self.assertFalse(strict['ok'])
+        self.assertIn('INTENT_HARD_CONFLICT',[i['code'] for i in strict['issues']])
+        from test_method_cli import run
+        code, receipt = run('compile','-','--delivery','--handoff','--json',
+                            data=json.dumps(source,ensure_ascii=False))
+        self.assertEqual(code,2,receipt)
+        self.assertIsNone(receipt['prompt'])
+        self.assertIn('INTENT_HARD_CONFLICT',[i['code'] for i in receipt['issues']])
+        spec = {'beats':[{'id':'a','purpose':source['goal'],'changes':{}}]}
+        with self.assertRaises(OperationError) as exc:
+            plan_series(source,spec,delivery=True)
+        self.assertIn('INTENT_HARD_CONFLICT',str(exc.exception.data))
+        self.assertNotIn('shots',exc.exception.data)
+        self.assertNotIn('accept_prose',exc.exception.data.get('next_action',{}))
+
+    def test_strict_gate_retains_ordinary_accepted_prose(self):
+        source = IntentReplayTests().source()
+        self.assertTrue(compile_scene(source,delivery=True)['ok'])
+        spec = {'beats':[{'id':'a','purpose':source['goal'],'changes':{}}]}
+        self.assertTrue(plan_series(source,spec,delivery=True)['shots'])

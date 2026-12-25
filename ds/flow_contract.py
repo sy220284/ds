@@ -169,6 +169,18 @@ def intent_delivery_issue(scene, *, delivery=False):
     if not review or not valid_intent_review(review):
         return []
     if review["state"] == "accepted" and review["goal"] == scene.get("goal"):
+        if delivery:
+            # A previously validly shaped receipt may predate a known hard
+            # conflict guard. Reassess only the exact current literal brief
+            # against its known roster; _intent_assessment builds a fresh
+            # candidate without accepted provenance or recommendation choices,
+            # so this check cannot recursively re-admit this same receipt.
+            _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+            if hard:
+                return [{"severity": "error", "code": "INTENT_HARD_CONFLICT",
+                         "path": "provenance.intent_review", "related_path": hard[0]["path"],
+                         "conflicts": hard,
+                         "message": "已确认的原文仍有明确互斥事实；请修订 goal 与相关字段，不能仅确认保留原文。"}]
         return []
     return [{"severity": "error" if delivery else "warning", "code": "INTENT_CONFIRMATION_REQUIRED",
              "path": "provenance.intent_review",
