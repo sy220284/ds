@@ -99,6 +99,13 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
                              "面部特写":"面部特写，完整保留发际与下颌"}[scale]
+        # A chin-rest is an explicitly local hand/face contact; preserve
+        # both endpoints in a compatible half-body crop, not an invented
+        # elbow prop, visible chair seat, or feet.
+        if scale == "半身" and (gesture:=motion.chin_rest_gesture(prepared,owner)):
+            if motion.chin_rest_crop_conflict(prepared,owner,gesture):
+                raise WorkflowError("shot_action","明确托腮接触点与作者出画要求冲突，请先修订取景或手势。","framing")
+            writes["composition"] += f"，保留{gesture}时手与面颊的接触处入画"
         # A visible crop must never be used as a full-body measurement.
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale))

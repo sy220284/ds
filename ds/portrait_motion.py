@@ -16,7 +16,7 @@ LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|�
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
 STRETCH = r"(?:伸懒腰|伸展身体|伸个懒腰)"
-UPPER = r"(?:双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上)"
+UPPER = r"(?:双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
 FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
@@ -78,6 +78,75 @@ def crop_compatible(value, scale):
         allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     return bool(parts) and all(kind(part) in allowed for part in parts)
+
+
+_CHIN_REST = re.compile(r"(左手|右手|一手|单手|双手)托腮")
+_CONTACT_CROP_LABELS = {"左手":{"left_hand"},"右手":{"right_hand"},
+    "双手":{"left_hand","right_hand"},"手部":{"left_hand","right_hand"},
+    "手":{"left_hand","right_hand"},"脸":{"face"},"面部":{"face"},
+    "脸部":{"face"},"面颊":{"face"},"脸颊":{"face"},"腮部":{"face"}}
+_CONTACT_TARGET = "|".join(sorted(_CONTACT_CROP_LABELS,key=len,reverse=True))
+_CONTACT_LIST = r"(?:" + _CONTACT_TARGET + r")(?:(?:、|和|与|及|以及)(?:" + _CONTACT_TARGET + r"))*"
+_CONTACT_EXCLUSION = re.compile(
+    r"(?:(?:不要|禁止|避免|排除|不许|不得|别|勿|无)(?:再|出现|拍到|拍摄|拍|显示|让)?\s*"
+    r"(?P<a>"+_CONTACT_LIST+r")(?:入画|进入画面|出现在画面(?:中|里)?|出现|可见)?|"
+    r"(?P<b>"+_CONTACT_LIST+r")(?:(?:不要|禁止|不得|不许|不)(?:入画|出现|显示|可见|拍到)|出画|在画外))"
+)
+
+
+def chin_rest_gesture(scene, owner):
+    fields=scene.get("fields",{})
+    path=("character.hand_gesture" if owner=="main" and "character.hand_gesture" in fields
+          else f"subjects.{owner}.hand_gesture")
+    row=fields.get(path,{})
+    value=row.get("value")
+    return value if row.get("status") in ("specified","inherited","variable") and isinstance(value,str) and _CHIN_REST.fullmatch(value) else None
+
+
+def chin_rest_crop_conflict(scene, owner, gesture):
+    """Only explicit exclusion of the stated cheek/hand endpoints blocks this crop."""
+    match=_CHIN_REST.fullmatch(gesture)
+    if not match:
+        return False
+    from .frame_visibility import _owners, _lists, _token, _scopes, _covers, _expand
+    fields=scene.get("fields",{})
+    scope=_scopes(scene).get(owner,{})
+    if scope.get("mode")=="offscreen":
+        return True
+    hidden=set()
+    raw=fields.get("framing",{})
+    value=raw.get("value")
+    framing=value if raw.get("status") in ("specified","inherited","variable") and isinstance(value,dict) else {}
+    for token in _lists(framing,"excluded"):
+        decoded=_token(token,_owners(scene))
+        if decoded and decoded[0]==owner and decoded[1]:
+            hidden.update(_expand([decoded[1]]))
+    if scope.get("mode")=="partial":
+        for part in ("left_hand","right_hand","face"):
+            if not _covers(scope.get("parts",[]),part):
+                hidden.add(part)
+    # Raw negative phrases are scoped only for a unique physical actor.
+    # Never use a quotation, an unresolved question, or an unrelated detail
+    # such as "不要右手太亮" as a declaration that the hand is outside frame.
+    if _owners(scene)=={owner}:
+        from .author_facts import field_text, scoped_clauses
+        for text,negative_field in ((field_text(fields,"negative"),True),(scene.get("goal"),False)):
+            for _,clause,question in scoped_clauses(text):
+                if question:continue
+                clause=clause.strip()
+                labelled=bool(re.match(r"^(?:排除项|排除|负面提示)[:：]",clause))
+                clause=re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*","",clause)
+                exclusion=_CONTACT_EXCLUSION.fullmatch(clause)
+                token=(exclusion["a"] or exclusion["b"]) if exclusion else None
+                if token is None and (negative_field or labelled) and re.fullmatch(_CONTACT_LIST,clause):
+                    token=clause
+                if token:
+                    for label in re.split(r"以及|、|和|与|及",token):
+                        hidden.update(_CONTACT_CROP_LABELS[label])
+    left,right="left_hand" in hidden,"right_hand" in hidden
+    side=match[1]
+    return ("face" in hidden or
+            (left if side=="左手" else right if side=="右手" else left or right if side=="双手" else left and right))
 
 
 def face_claims(scene):
@@ -287,6 +356,19 @@ def check_geometry(scene, framing, anchors, pieces, add):
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
+    if framing == "半身":
+        composition=fields.get("composition",{})
+        value=composition.get("value")
+        if (composition.get("status") in ("specified","inherited","variable")
+                and str(composition.get("source","")).startswith("shot:") and isinstance(value,str)):
+            from .author_facts import visible_text
+            cue=re.search(r"保留((?:左手|右手|一手|单手|双手)托腮)时手与面颊的接触处入画",visible_text(value))
+            owners={a.get("subject") for a in anchors if a.get("subject")}
+            if cue and len(owners)==1:
+                owner=next(iter(owners))
+                if (chin_rest_gesture(scene,owner)!=cue[1] or chin_rest_crop_conflict(scene,owner,cue[1])):
+                    add("PORTRAIT_CROP_CONTACT","framing",scene["goal"],0,len(scene["goal"]),
+                        "当前托腮接触保留目标与作者动作或出画要求冲突；请明确改写动作、裁切或重新选择构图。")
     if framing in ("七分身","半身","面部特写"):
         if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
