@@ -202,6 +202,29 @@ def plan_wardrobe(scene, request, replace=(), *, preview=False):
         applicable_paths.add(path)
         result['fields'][field_path]=replacement
         summary_resolution.append({'path':field_path,'before':deepcopy(entry),'source':f'production.look.subjects.{subject}','mode':'items'})
+    if summary_resolution:
+        from .scene_context import goal_literal_review, _contains_unquoted
+        from .wardrobe_facts import visible_wardrobe
+        if review:=goal_literal_review(scene,result):
+            visible,_=visible_wardrobe(result)
+            wearable=visible.get("subjects",{}).get(subject,{})
+            # A summary can give way to exact visible item text for the same
+            # owner, not to unrelated or hidden clothing or accessory text.
+            def retained(path,fragment):
+                axis=path.rsplit(".",1)[-1]
+                bucket="garments" if axis=="clothing" else "accessories"
+                keys=("cut","material","pattern","fiber","weave","finish") if axis=="clothing" else ("label","shape","material","finish","attachment")
+                return any(_contains_unquoted(item.get(key),fragment)
+                           for item in wearable.get(bucket,[])
+                           if item.get("state")!="absent" and (axis!="clothing" or item.get("kind","garment")=="garment")
+                           for key in keys)
+            unresolved=[dict(row,previous_fragments=[f for f in row["previous_fragments"] if not retained(row["path"],f)])
+                        for row in review["conflicts"]]
+            unresolved=[row for row in unresolved if row["previous_fragments"]]
+            if unresolved:
+                _fail("逐件造型会移除 goal 的明确衣装或配饰描述；先用 ds revise 同时确认目标和造型，再重新预览。",
+                      "goal",code="goal_context_review_required",related_path=unresolved[0]["path"],
+                      conflicts=unresolved,next_action="revise_goal_or_field_explicitly")
     if unused := set(replace)-applicable_paths:
         _fail('替换路径未实际修改；检查项目 ID 与属性路径。',code='wardrobe_unused_replace',paths=sorted(unused))
     checked = validate_scene(result,strict=False)

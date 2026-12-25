@@ -162,6 +162,78 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
             "next_action": "revise_goal_or_field_explicitly"}
 
 
+def _location_evidence(text: object) -> set[str]:
+    """Bounded, physical setting cues; do not infer a new location from prose."""
+    from .author_facts import scoped_matches
+    from .intent_planner import _ENVIRONMENT
+    # Finite equivalent setting names used by the existing planner/catalog.
+    aliases = {
+        "海边": r"海边|海岸|临海|海滨|海滩|沙滩",
+        "窗边": r"窗边|窗畔|窗前|窗旁",
+        "街道": r"街道|街角|步行街",
+        "屋顶": r"屋顶|天台|楼顶",
+        "咖啡馆": r"咖啡馆|咖啡厅",
+    }
+    lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
+    pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
+    return {lookup.get(span.text, span.text) for span in scoped_matches(text,pattern,physical_owner=True)
+            if span.state=="affirmed"}
+
+
+def scene_replacement_review(before: dict, after: dict, *, goal_decision: str | None = None,
+                             catalog=False) -> dict | None:
+    """One final-scene decision contract shared by edits and catalog applies.
+
+    Unknown-to-known fill and literal additive elaboration are not relocation.
+    An explicit simultaneous goal decision, proven textual synchronization, or
+    a catalog application matching an already revised goal can authorize a
+    replacement. An old scene mentioned solely in quoted text is not a goal
+    claim. No free-prose goal is silently rewritten by catalog application.
+    """
+    old=before["fields"].get("scene",{})
+    current=after["fields"].get("scene",{})
+    if (old.get("status") not in _ACTIVE or old.get("value")==current.get("value")
+            or (goal_decision and goal_decision==after["goal"])):
+        return None
+    old_value=old.get("value")
+    new_value=current.get("value") if current.get("status") in _ACTIVE else None
+    goal=before["goal"]; new_goal=after["goal"]
+    if isinstance(old_value,str) and isinstance(new_value,str) and _contains_unquoted(new_value,old_value):
+        # The registered place-use method declares what the space actually
+        # is ("这是{area}"), rather than weather or material elaboration.
+        # Retaining an old sentence does not authorize an unbound new place.
+        method="method:atl-24-890dc49af7a2"
+        old_sources=str(old.get("source","")).split(" + ")
+        new_sources=str(current.get("source","")).split(" + ")
+        if new_sources.count(method)>old_sources.count(method):
+            tail=new_value[new_value.index(old_value)+len(old_value):]
+            areas=re.findall(r"(?:^|；)这是([^。]+)。(?:把)",tail)
+            if not areas or any(not (_contains_unquoted(old_value,area) or _contains_unquoted(goal,area))
+                                for area in areas):
+                return {"related_path":"scene","next_action":"bind_scene_use_or_confirm_goal"}
+        return None
+    pairs=_text_changes(old_value,new_value)
+    if new_goal!=goal and any(_contains_unquoted(goal,a) and _contains_unquoted(new_goal,b)
+                             for a,b in pairs if b.strip()):
+        return None
+    if catalog:
+        desired=_location_evidence(goal)
+        old_locations=_location_evidence(old_value)
+        proposed=_location_evidence(new_value)
+        # A separate, previously authored goal revision need not be repeated,
+        # but it does not authorize a different, unrelated location.
+        prior=before.get("provenance",{}).get("original_goal")
+        if (isinstance(prior,str) and prior!=goal and
+                (any(_contains_unquoted(prior,f) and not _contains_unquoted(goal,f) for f in _fragments(old_value))
+                 or bool(_location_evidence(prior)&old_locations) and not desired&old_locations)
+                and desired and desired <= proposed):
+            return None
+        if (any(f in goal and not _contains_unquoted(goal,f) for f in _fragments(old_value))
+                and not desired&old_locations):
+            return None
+    return {"related_path":"scene","next_action":"confirm_or_replace_goal"}
+
+
 def _synchronize_goal(goal: str, replacements: list[tuple[str, str, str]], *,
                       qualified: list[tuple[str, int, int, str]] = ()) -> tuple[str, dict]:
     """Match only the original prose. Ambiguous spans need an authored goal."""
