@@ -162,7 +162,7 @@ def _update_refs(result: dict, baseline: dict, value: Any) -> None:
             raise WorkflowError("relocation_invalid_decision", "参考记录须包含 id 和 role。", "refs")
         if record["id"] in protected or record["role"] in _PROTECTED_REF_ROLES:
             raise WorkflowError("relocation_protected", "换景不能替换或新增身份、发型或服装参考。", "refs")
-    result["refs"] = fixed + deepcopy(value)
+    result["refs"] = deepcopy(fixed) + deepcopy(value)
     old_context = {record["id"]: record for record in previous}
     retained = {record["id"] for record in value if old_context.get(record["id"]) == record}
     # Drop old bindings for removed/replaced settings; never drop protected

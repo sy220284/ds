@@ -107,7 +107,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
 
                 return compose_methods(source, {"selections": selections}, checked_render,
                                         defer_angle_intent="camera.orientation" in changes,
-                                        _defer_default_lifecycle=True)
+                                        _defer_default_lifecycle=True, _goal_decision=beat["purpose"])
 
             try:
                 if "camera.orientation" in changes:
@@ -146,7 +146,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                 if chosen_catalog is None:
                     chosen_catalog = load_asset_catalog(asset_catalog_path)
                 applied = apply_assets(work, asset_selections, catalog=chosen_catalog,
-                                       forbidden_paths=sorted(forbidden))
+                                       forbidden_paths=sorted(forbidden), _goal_decision=beat["purpose"])
             except ValueError as exc:
                 code = getattr(exc, "code", "invalid_asset_selection")
                 path = getattr(exc, "path", None)

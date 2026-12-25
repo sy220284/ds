@@ -6,6 +6,7 @@ This module never applies new defaults and never edits the source scene.
 from __future__ import annotations
 
 from collections.abc import Mapping
+import math
 
 SOURCE = "default:atlas-quality-v1"
 _ACTIVE = {"specified", "inherited", "variable"}
@@ -48,7 +49,6 @@ def replaceable_shot_composition(scene):
     without claiming the generated composition; explicit composition
     revisions (even the same value) drop ownership.
     """
-    import math
     import re
     from .visual_locks import field_lock_owner
     from .shot_language import automatic_method
@@ -200,9 +200,9 @@ def has_atlas_shot_geometry(scene):
 def require_atlas_reframe(before, after, explicit_paths=None):
     """A ratio edit cannot silently reinterpret an existing atlas shot's boxes.
 
-    An explicit field edit supplies its authorized paths. An assembled
-    catalog transaction supplies no paths: only actually changed geometry
-    counts, not a recipe that rewrites the identical normalized box.
+    An explicit field edit supplies its authorized paths. In every entry
+    point, only actually changed geometry counts, not a repeated declaration
+    or a recipe that rewrites the identical normalized box.
     """
     if not has_atlas_shot_geometry(before):
         return
@@ -211,8 +211,19 @@ def require_atlas_reframe(before, after, explicit_paths=None):
                  if not _same_value(_record(before,path).get("value"), _record(after,path).get("value"))}
     else:
         paths = set(explicit_paths)
-    if "aspect_ratio" not in paths or "layout" in paths:
+    if "aspect_ratio" not in paths:
         return
+    if "layout" in paths:
+        def boxes(scene):
+            anchors=_object(_record(scene,"layout").get("value")).get("anchors",[])
+            if not isinstance(anchors,list):
+                return []
+            return sorted(tuple(box) for row in anchors if isinstance(row,Mapping)
+                          and isinstance(box:=row.get("box"),list) and len(box)==4
+                          and all(type(n) in (int,float) and math.isfinite(n) for n in box))
+        new_boxes=boxes(after)
+        if new_boxes and new_boxes!=boxes(before):
+            return
     old, new = _record(before, "aspect_ratio"), _record(after, "aspect_ratio")
     if old.get("status") not in _ACTIVE or new.get("status") not in _ACTIVE:
         return

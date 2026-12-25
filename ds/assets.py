@@ -683,7 +683,7 @@ def _merge_phys_assets(path: str, chosen: Any, current: Any, written: set[str]) 
 
 
 def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
-                 forbidden_paths: Collection[str] = ()) -> dict:
+                 forbidden_paths: Collection[str] = (), _goal_decision: str | None = None) -> dict:
     """Apply one explicit batch or preset to a copy; errors never commit partial writes."""
     catalog = load_asset_catalog() if catalog is None else catalog
     indexed = _by_id(catalog)
@@ -792,9 +792,13 @@ def apply_assets(scene: Any, selections: Any, catalog: dict | None = None, *,
     new_pose = [i for i in goal_literal_issues(result) if i["code"] in ("PORTRAIT_POSE", "PORTRAIT_CROP") and i["code"] not in before_pose]
     if new_pose:
         raise AssetError("asset_pose_reframe_required", "所选姿态与现有构图框不相容；先依据新姿态重新规划取景，再应用。", "layout", issues=new_pose)
-    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review
+    from .scene_context import GOAL_LITERAL_REVIEW_MESSAGE, goal_literal_review, scene_replacement_review
     if review := goal_literal_review(scene, result):
         raise AssetError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE, "goal", **review)
+    if review := scene_replacement_review(scene,result,goal_decision=_goal_decision,catalog=True):
+        raise AssetError("goal_context_review_required",
+                         "场景更换需要明确目标决策；请用 ds revise 同时修订 goal 与场景，或用 relocate。",
+                         "goal", **review)
     return result
 
 

@@ -36,6 +36,41 @@ def _identity_evidence(text: str, *, physical_owner: bool = True) -> list[tuple[
     return result
 
 
+def identity_conflicts(goal: str, appearance: str) -> list[tuple[str, "AuthorSpan"]]:
+    """Compare definite, unique physical identity facts of a known single actor.
+
+    Only exact ages and explicit gender classes can prove incompatibility.
+    A complex, quoted, represented, negated or ambiguous phrase does not
+    authorize creating or relabelling an actor.
+    """
+    from .intent_planner import _number_value
+
+    def canonical(axis: str, value: str) -> str | int | None:
+        if axis == "gender":
+            return "male" if value.startswith("男") else "female" if value.startswith("女") else value
+        if axis == "age" and value.endswith("岁"):
+            return _number_value(value[:-1])
+        return None
+
+    expected = _identity_evidence(goal)
+    actual = _identity_evidence(appearance)
+    conflicts = []
+    for axis in ("age", "gender"):
+        # Multiple alternatives, coarse age bands or negated identities are
+        # not a reliable single-value contradiction.
+        wanted = [(canonical(axis, span.text),span) for key,span in expected
+                  if key==axis and span.state=="affirmed"]
+        found = [(canonical(axis, span.text),span) for key,span in actual
+                 if key==axis and span.state=="affirmed"]
+        wanted_values = {value for value,_ in wanted}
+        found_values = {value for value,_ in found}
+        if (len(wanted_values)==1 and len(found_values)==1
+                and None not in wanted_values and None not in found_values
+                and wanted_values != found_values):
+            conflicts.append((axis,wanted[0][1]))
+    return conflicts
+
+
 def _axis_fallback(axis: str, goal: str, fallback: str) -> str:
     rows = [span for key,span in _identity_evidence(goal) if key==axis]
     affirmative = {span.text for span in rows if span.state=="affirmed"}
