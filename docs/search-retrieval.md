@@ -41,13 +41,15 @@ CLI 默认只展示前 6 个候选的名称、实际 `target`、匹配理由和�
 python -m ds discover '捧杯' --json
 python -m ds discover '耳环' --kind wardrobe --json
 python -m ds discover '前景' --kind method --dimension 构图 --json
+python -m ds discover '螺旋楼梯' --kind template --dimension 构图 --json
 python -m ds discover '柔光' --profile product --json
 ```
 
 - 「捧杯」「双手持物」找到现有双手分工模板，而不是推定吞咽、看杯子或微笑。模板适用于双手；单手捧物应另写真实接触关系。只搜「杯子」时不推断动作。
 - 「耳环」返回当前耳夹与耳针垂饰两个不同候选，进入 `wardrobe list --query ID` 查看后，再在同一穿搭请求中显式选择佩戴位置。直接 `wardrobe list --query 耳环` 复用同一套匹配规则，`--kind` 仍保持筛选。`discover` 增加 `wardrobe` 目录但不代替原有 `wardrobe` 命令。
-- 前景遮挡实际属于 `occlusion`，前景对焦属于 `focus`。误加 `--dimension 构图` 不会偷偷放宽筛选；`related_searches` 单独给出实际维度和切换命令。原有 list 命令 JSON 仍返回数组，终端非 JSON 输出另附提示。
-- 可选 `--profile product/scene` 是**无人物检索范围**：不推荐依赖人物的素材、配饰和模板。混合场景有人物时省略此筛选；完整 ID 仍可定位并提示语境要求。此处是目录条件筛选，不声称判断任意文字是否存在人体隐喻。
+- 前景遮挡实际属于 `occlusion`，前景对焦属于 `focus`。误加 `--dimension 构图` 不会偷偷放宽筛选；`related_searches` 单独给出实际维度、代表候选的 `write_paths` 和保留原检索约束的切换命令。指路来自有限的宽范围候选，不代表穷尽。原有 list 命令 JSON 仍返回数组，终端非 JSON 输出另附提示。
+- `discover --dimension` 按登记的实际输出筛选：模板采用 `template show` 的 `write_fields`，不把所需输入（例如画幅）当作输出，不给多轴模板虚构主维度。原子素材的补充写入和组合预设展开的登记写入也可按实际维度检索，`matched_write_paths` 记录命中的路径（未绑定的主体占位符保留）。`assets list --dimension` 和覆盖报告的主素材数仍保持原主目标／预设目录口径，链接写入分别统计。
+- 可选 `--profile product/scene` 是**无人物检索范围**：不推荐依赖人物的素材、配饰和模板。混合场景有人物时省略此筛选；完整 ID 仍可定位并提示语境要求。有按枚举选择变化的人数要求时，复用已登记人数下限、枚举域和原约束有限验证：`actorless_parameter_status=witness` 表示存在通过原渲染器的无人参数组合（不代表当前场景适用），`conditional` 表示非枚举或预算限制下尚未证实，`impossible` 仅在有限域证实无解时出现（完整 ID 仍可定位）。此处是目录条件筛选，不声称判断任意文字是否存在人体隐喻。
 - 只搜「全身」不推定走廊场景，只搜「近景」不因素材正文提到近景就加入衣领。明确的完整模板名/ID 和原目录文字检索不受此推荐收敛影响。
 
 检索规则依次保留精确编号、完整名称、登记别名/意图片段和完整原文检索。整句切分只使用登记短语，不把任意两字片段或通用标签拆开扩召回。完整登记的 ID 是精确定位，先于词法匹配；即使其中含有 bokeh 或其他手法编号前缀，也不会召回无关项。维度、目录和实际场景门禁仍生效。同一处长短短语重叠时取最长的，例如「停步回身」不会同时召回仅沿原方向减速的「停步」。

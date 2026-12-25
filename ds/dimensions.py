@@ -1,6 +1,7 @@
 """One dimension parser shared by method browsing, assets and discovery."""
 from __future__ import annotations
 
+from collections.abc import Iterable
 from difflib import get_close_matches
 import unicodedata
 
@@ -114,6 +115,11 @@ def resolve_method_dimension(raw: str, paths: set[str]) -> str:
     )
 
 
+def matching_write_paths(paths: Iterable[str], dimension: str) -> list[str]:
+    """Filter declared write paths without inventing a primary target."""
+    return [path for path in dict.fromkeys(paths) if dimension in {path, axis_for_path(path)}]
+
+
 def method_dimension_match(method: dict, dimension: str) -> tuple[bool, list[str]]:
     return (dimension in {axis_for_path(method["target"]), method["target"]},
-            [p for p in method.get("writes", {}) if dimension in {p, axis_for_path(p)}])
+            matching_write_paths(method.get("writes", {}), dimension))
