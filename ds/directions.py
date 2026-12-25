@@ -167,8 +167,38 @@ def direction_shot_prior(identity: str | None) -> dict[str, str] | None:
 _FIXED = ("style", "aesthetics")
 
 
-def list_directions() -> list[dict[str, Any]]:
-    return [{"id": key, **deepcopy(item), "fixed_paths": list(item.get("fixed_paths", _FIXED))}
+def _direction_writes(identity: str) -> dict[str, dict]:
+    """One registry for the possible writes, their conditions and retirement.
+
+    Values are potential defaults for an applicable brief, not a promise to
+    edit an already authored field. Whole-row defaults can be retired only
+    when their exact generated records remain. A frame ratio, once selected,
+    is geometry and must survive a style-only switch.
+    """
+    preset = _DIRECTIONS[identity]
+    fixed_paths = preset.get("fixed_paths", _FIXED)
+    writes = {
+        path: {"value": value, "mode": "default_if_missing", "fixed": path in fixed_paths,
+               "retire_on_switch": True}
+        for path, value in preset["fields"].items()
+    }
+    if ratio := direction_default_ratio(identity):
+        writes["aspect_ratio"] = {"value": ratio, "mode": "wide_ratio_default",
+                                  "fixed": False, "retire_on_switch": False}
+    if model := preset.get("projection"):
+        writes["focus"] = {"value": {"controls": {"projection": {"model": model}}},
+                           "mode": "merge_projection", "fixed": False, "retire_on_switch": True}
+    return writes
+
+
+def list_directions(*, include_writes: bool = False) -> list[dict[str, Any]]:
+    """Keep the original directory stable; expose conditional writes on demand."""
+    return [{"id": key, **deepcopy(item), "fixed_paths": list(item.get("fixed_paths", _FIXED)),
+             # Ordinary default values already appear in fields. Keep the
+             # write index concise; only special defaults need another value.
+             **({"writes": {path: deepcopy({k: v for k, v in write.items()
+                                            if k != "value" or write["mode"] != "default_if_missing"})
+                            for path, write in _direction_writes(key).items()}} if include_writes else {})}
             for key, item in _DIRECTIONS.items()]
 
 
@@ -181,11 +211,24 @@ def _wide_ratio(value):
     return bool(match and int(match[1]) / int(match[2]) >= 1.5)
 
 
+def _selected_direction(fields: dict) -> str | None:
+    """A free source label or a stale value is not direction ownership."""
+    style = fields.get("style", {})
+    source = style.get("source")
+    if not isinstance(source, str) or not source.startswith("direction:"):
+        return None
+    identity = source.removeprefix("direction:")
+    if (identity in _DIRECTIONS and style.get("status") in ("specified", "inherited", "variable")
+            and style.get("value") == _DIRECTIONS[identity]["fields"]["style"]):
+        return identity
+    return None
+
+
 def direction_format_issues(scene):
     """Strict format requirements only for a direction with explicit provenance."""
     fields = scene.get("fields", {})
-    identity = str(fields.get("style",{}).get("source","")).removeprefix("direction:")
-    form = _DIRECTIONS.get(identity,{}).get("format",{})
+    identity = _selected_direction(fields)
+    form = _DIRECTIONS.get(identity, {}).get("format", {})
     issues = []
     def add(code, path, message):
         issues.append({"severity":"error","code":code,"path":path,"message":message})
@@ -223,16 +266,21 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
     fixed = policy.setdefault("fixed", {})
     if not isinstance(fixed, dict):
         raise WorkflowError("invalid_direction_input", "风格基准 fixed 应为字段映射。", "coherence.fixed")
-    if default_ratio := direction_default_ratio(identity):
+    writes = _direction_writes(identity)
+    ratio_write = writes.get("aspect_ratio")
+    if ratio_write and ratio_write["mode"] == "wide_ratio_default":
+        default_ratio = ratio_write["value"]
         ratio = fields.get("aspect_ratio")
         if ratio is None and "aspect_ratio" not in result.get("prepare", []):
             fields["aspect_ratio"] = {"status":"specified","value":default_ratio,"source":f"direction:{identity}"}
         elif not isinstance(ratio,dict) or not _wide_ratio(ratio.get("value")):
             raise WorkflowError("direction_format_conflict","史诗宽银幕需要横向宽画幅；保留明确竖幅请改选电影色调方向。","aspect_ratio")
-    fixed_paths = _DIRECTIONS[identity].get("fixed_paths", _FIXED)
-    for path, value in _DIRECTIONS[identity]["fields"].items():
+    for path, write in writes.items():
+        if write["mode"] != "default_if_missing":
+            continue
+        value = write["value"]
         existing = fields.get(path)
-        if path in fixed_paths:
+        if write["fixed"]:
             if path in fields and (not isinstance(existing, dict) or existing.get("value") != value):
                 raise WorkflowError("direction_field_conflict",
                                     "已指定的表现方向与预设不同；选择匹配预设或保留自定义方向，不自动混合。", path)
@@ -242,12 +290,14 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
             fixed[path] = deepcopy(value)
         if path not in fields:
             fields[path] = {"value": deepcopy(value), "status": "specified", "source": f"direction:{identity}"}
-    if model := _DIRECTIONS[identity].get("projection"):
+    projection_write = writes.get("focus")
+    if projection_write and projection_write["mode"] == "merge_projection":
+        model = projection_write["value"]["controls"]["projection"]["model"]
         # Orthographic projection is a property of the chosen direction, not
         # a camera angle, framing, focal length or subject preset.
         entry = fields.get("focus")
         if entry is None:
-            fields["focus"] = {"value": {"controls": {"projection": {"model": model}}},
+            fields["focus"] = {"value": deepcopy(projection_write["value"]),
                                "status": "specified", "source": f"direction:{identity}"}
         else:
             current = entry.get("value") if isinstance(entry, dict) else None
@@ -272,29 +322,61 @@ def switch_direction(scene: dict[str, Any], identity: str) -> dict:
     report = validate_scene(scene)
     if any(i["severity"] == "error" and not i["code"].startswith("DIRECTION_") for i in report["issues"]):
         raise WorkflowError("direction_switch_source", "先修正来源规格。", "scene")
-    source = scene["fields"].get("style",{}).get("source","")
-    previous = source.removeprefix("direction:") if isinstance(source,str) else ""
-    if previous not in _DIRECTIONS:
-        raise WorkflowError("direction_switch_source","仅能显式切换有来源的已选方向；自定义风格请明确修订。","style")
+    previous = _selected_direction(scene["fields"])
+    if previous is None:
+        raise WorkflowError("direction_switch_source","仅能显式切换有来源且样式仍匹配的已选方向；自定义风格请明确修订。","style")
     if previous == identity:
-        return {"status":"unchanged","scene":deepcopy(scene),"from":previous,"to":identity,"retired":[]}
+        return {"status":"unchanged","scene":deepcopy(scene),"from":previous,"to":identity,
+                "retired":[],"review_required":[]}
+    source = f"direction:{previous}"
     candidate = deepcopy(scene)
     fields = candidate["fields"]
     fixed = candidate.get("coherence",{}).get("fixed",{})
+    from .visual_locks import direct_lock_owner
     retired = []
-    for path, old in _DIRECTIONS[previous]["fields"].items():
+    review_required = []
+    for path, write in _direction_writes(previous).items():
+        if not write["retire_on_switch"]:
+            continue  # A style change is not permission to undo current geometry.
         row = fields.get(path,{})
-        if row.get("source") != source or row.get("value") != old:
+        old = write["value"]
+        exact = (row.get("source") == source and row.get("status") == "specified"
+                 and row.get("value") == old)
+        if write["mode"] == "merge_projection":
+            # A projection may have been added into an author-owned focus.
+            # Legacy records lack leaf-level ownership: only retire an exact,
+            # standalone generated row, never an authored/mixed/locked one.
+            if exact and direct_lock_owner(scene, path) is None:
+                del fields[path]
+                retired.append(path)
+                continue
+            value = row.get("value")
+            controls = value.get("controls", {}) if isinstance(value, dict) else {}
+            projection = controls.get("projection", {}) if isinstance(controls, dict) else {}
+            if (isinstance(projection, dict)
+                    and projection.get("model") == old["controls"]["projection"]["model"]):
+                review_required.append({
+                    "code": "DIRECTION_PROJECTION_REVIEW_REQUIRED", "path": path,
+                    "message": "保留作者已有、改写或受保护的投影。旧方向的投影仍在焦点中；"
+                               "请明确核对是否继续使用，需修改时通过 revise 修订焦点，不自动解除锁定。",
+                })
+            continue
+        if not exact:
             continue
         if row.get("locked"):
             raise WorkflowError("direction_switch_locked","所选风格字段另有作者锁，请通过明确的编辑解锁。",path)
-        if path in fixed and fixed[path] != old:
-            raise WorkflowError("direction_switch_locked","保留作者的不同固定值。",path)
         if path in fixed:
+            # Only fields that the preset itself fixes carry the intrinsic
+            # direction lock; any other fixed value is an author constraint,
+            # even when it happens to equal the previous preset default.
+            if not write["fixed"]:
+                continue
+            if fixed[path] != old:
+                raise WorkflowError("direction_switch_locked","保留作者的不同固定值。",path)
             del fixed[path]
         del fields[path]
         retired.append(path)
-    # Existing projection, geometry, authored light and explicit delivery
+    # Explicit projection, geometry, authored light and explicit delivery
     # remain untouched. Incompatible new directions fail instead of reframe.
     candidate = apply_direction({**candidate,"direction":identity})
     checked = require_coordination(compile_scene(candidate, delivery=True))
@@ -302,4 +384,4 @@ def switch_direction(scene: dict[str, Any], identity: str) -> dict:
         raise WorkflowError("direction_switch_conflict","新方向与当前完整规格不相容；请先明确修订相关字段。","style",
                             details={"issues":checked["issues"]})
     return {"status":"applied_spec","scene":candidate,"from":previous,"to":identity,
-            "retired":retired,"actual_image":"not_inspected"}
+            "retired":retired,"review_required":review_required,"actual_image":"not_inspected"}

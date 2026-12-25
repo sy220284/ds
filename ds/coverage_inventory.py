@@ -153,7 +153,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
     if mismatches or unknown_overrides or set(by_category) - {row['category'] for row in review_data['batches']}:
         raise RuntimeError(f'method scope review is stale: counts={mismatches}, unknown={unknown_overrides}')
     scope_counts = _scope_counts(methods.values())
-    directions = list_directions()
+    directions = list_directions(include_writes=True)
     templates = [get_scene_template(row['id']) for row in list_scene_templates()]
     by_id = {row['id']: row for row in catalog['assets']}
     linked_assets, preset_writes, linked_methods = Counter(), Counter(), Counter()
@@ -182,7 +182,8 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
             preset_count=len(catalog['presets']) if axis == 'preset' else 0,
             linked_assets=linked_assets[axis], preset_writes=preset_writes[axis],
             linked_methods=linked_methods[axis], primary_methods_by_scope=_scope_counts(primary),
-            direction_ids=sorted(d['id'] for d in directions if axis in d['fields']),
+            direction_ids=sorted(d['id'] for d in directions if axis in d['writes']),
+            direction_write_modes={d['id']: d['writes'][axis]['mode'] for d in directions if axis in d['writes']},
             template_output_ids=sorted(t['id'] for t in templates if axis in t['write_fields']),
             template_input_ids=sorted(t['id'] for t in templates if 'fields.' + axis in t['requires']),
             related_template_ids=route.get('related_template_ids', []),
@@ -212,7 +213,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
                   'linked_assets': 'unique_assets_per_other_written_dimension',
                   'methods': 'primary_target_only', 'linked_methods': 'unique_methods_per_other_written_dimension',
                   'templates': 'separate_input_output_and_reviewed_relation',
-                  'directions': 'actual_written_fields',
+                  'directions': 'registered_possible_writes_including_conditional',
                   'legacy_assets_preset_row': 'assets equals preset_count only for dimension=preset'},
         count_sources={'assets': 'selected_catalog', 'presets': 'selected_catalog',
                        'methods': 'bundled', 'templates': 'bundled', 'directions': 'bundled'},
