@@ -17,7 +17,7 @@ python -m ds compile examples/00-portrait-single.json
 
 ## 第一次使用：从一张图开始
 
-单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
+意图驱动的候选按景别、主体阅读职责、场景及方向先验共同排序，而不是给每套风格相同框位。详见[自适应构图决策链](docs/intent-driven-composition.md)。单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
 
 运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
@@ -103,7 +103,7 @@ python -m ds show '实际条目ID' --catalog out/demo-catalog --json
 
 ## 情绪、影调与审美达成度
 
-`mood` 与 `grading` 是显式可选维度，分别描述情绪读感和整体影调／调色；不替换人物表情、灯组或画面色板。可查询 16 项情绪素材、20 项审美目标，按读感和视觉强度检索手法，或用 `light-study --mode tonality` 编译高长调／中长调／低短调三张独立规格。`directions` 现含 23 套显式方向，新增胶片、电影、插画、梦境和史诗路线。详见[情绪、影调与审美达成度](docs/审美维度与验收.md)。
+`mood` 与 `grading` 是显式可选维度，分别描述情绪读感和整体影调／调色；不替换人物表情、灯组或画面色板。可查询 16 项情绪素材、20 项审美目标，按读感和视觉强度检索手法，或用 `light-study --mode tonality` 编译高长调／中长调／低短调三张独立规格。`directions` 现含 24 套显式方向，新增胶片、电影、插画、梦境和史诗路线。详见[情绪、影调与审美达成度](docs/审美维度与验收.md)。
 
 ```sh
 python -m ds assets list --dimension 情绪 --json
@@ -136,7 +136,7 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 用 [可复用艺术路线](docs/art-routes.md) 显式选择产品接触、无人空间首读或单人眼手动作构图。路线只读返回共同方法见证，不自动补地点、人物或物件；现有 `art-plan` 样案与默认人物常规不变。
 
-[构图与视觉风格预设](docs/style-presets.md) 提供 12 项真实规格组合，以 `ds style-preset list --json` / `show ID` 浏览，有场景后使用 `ds style-preset recommend SCENE --preset ID --bindings REQUEST.json --json`。复用自适应参数与原子方法共同见证，保留原目标、锁和实际对象；成图仍需另验。
+[构图与视觉风格预设](docs/style-presets.md) 提供 19 项真实规格组合，以 `ds style-preset list --json` / `show ID` 浏览，有场景后使用 `ds style-preset recommend SCENE --preset ID --bindings REQUEST.json --json`。复用自适应参数与原子方法共同见证，保留原目标、锁和实际对象；显式 `ds style-preset apply SCENE --preset ID --bindings REQUEST.json --json` 直接应用就绪见证并编译，成图仍需另验。
 
 ## 人物选值素材
 

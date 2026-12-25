@@ -85,7 +85,7 @@ LIGHTS = {
 
 
 def light_choice(family, side):
-    if family in ("waist", "face"):
+    if family in ("waist", "face", "threequarter"):
         return "side" if side == "center" else "rim"
     if family in ("environment", "scale", "wide", "high"):
         return "depth"

@@ -15,11 +15,12 @@ LAND = r"(?:落地|刚落地|着地|着地瞬间|落地后)"
 LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|双手触地)"
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
+STRETCH = r"(?:伸懒腰|伸展身体|伸个懒腰)"
 UPPER = r"(?:双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上)"
 FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
-         ("stride", STRIDE), ("jump_prepare", JUMP_PREP), ("landing", LAND), ("jump", JUMP), ("foot", FOOT), ("upper", UPPER), ("face", FACE))
+         ("stride", STRIDE), ("jump_prepare", JUMP_PREP), ("landing", LAND), ("jump", JUMP), ("foot", FOOT), ("stretch", STRETCH), ("upper", UPPER), ("face", FACE))
 LABELS = {"lying":"卧姿全身", "low":"低姿全身", "seated":"坐姿全身", "jump":"腾跃全身", "jump_prepare":"起跳准备全身", "landing":"落地全身"}
 FACE_SIZE = re.compile(r"(?:脸部?|面部|头部)(?:仅|只)?占(?:画高|画面高度)\s*(\d{1,3}(?:\.\d+)?)"
                        r"(?:[%％]?\s*[-–—至~～]\s*(\d{1,3}(?:\.\d+)?))?\s*[%％]")
@@ -73,6 +74,8 @@ def crop_compatible(value, scale):
     allowed = {"face"}
     if scale == "半身":
         allowed.update(("upper", "seated"))
+    elif scale == "七分身":
+        allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     return bool(parts) and all(kind(part) in allowed for part in parts)
 
@@ -85,39 +88,59 @@ def face_claims(scene):
             yield start, piece, float(match[1])/100, float(match[2] or match[1])/100
 
 
-def head_count(scene):
+def _head_counts(scene):
+    """Collect affirmative standalone counts from the goal and sole actor appearance."""
+    text = scene.get("goal", "")
+    values = set()
+    def add(piece):
+        if m := HEADS.fullmatch(piece.strip()):
+            values.add(float(m[2]) if m[2] else
+                       ("四五六七八九十".index(m[1])+4 if not m[1].isascii() else float(m[1])))
     for start, piece in goal_pieces(scene):
-        if re.match(r"\s*[？?]",scene["goal"][start+len(piece):]):
-            continue
-        if m := HEADS.fullmatch(piece):
-            return float(m[2]) if m[2] else ("四五六七八九十".index(m[1])+4 if not m[1].isascii() else float(m[1]))
-    return None
+        if not re.match(r"\s*[？?]",text[start+len(piece):]):
+            add(piece)
+    fields = scene.get("fields", {})
+    appearances = [row.get("value") for path,row in fields.items()
+                   if path.endswith(".appearance") and row.get("status") in ("specified","inherited","variable")]
+    if len(appearances) == 1 and isinstance(appearances[0],str):
+        for piece in re.split(r"[，,；;。]",appearances[0]):
+            add(piece)
+    return values
+
+
+def head_count(scene):
+    counts = _head_counts(scene)
+    return next(iter(counts)) if len(counts) == 1 else None
 
 
 def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     """Fit a pose-specific envelope, keeping authored heights immutable."""
     family = shot.split("-")[0]
-    if scale in ("面部特写","半身"):
+    if scale in ("七分身","面部特写","半身"):
         if scale == "面部特写" and face_height is not None:
             height, y = face_height, .5
-        return y, height * (.72 if scale == "面部特写" else .64) / ratio, height
+        return y, height * {"七分身":.52,"面部特写":.72,"半身":.64}[scale] / ratio, height
     if pose == "lying":
         # A horizontal body fits the width, even on a narrow portrait canvas.
         span = min(.88, 2 * min(x, 1-x) - .06)
         width = (height * 2.4 / ratio if exact else min(span, height / .84 * .9, 1.65 / ratio))
         return (.5 if height > .4 else y), width, (height if exact else width * ratio / 2.4)
-    breadth = {"seated":.68, "low":.82, "jump":.62, "jump_prepare":.62, "landing":.62, "stride":.56, "backstep":.54}.get(pose, .42)
+    breadth = {"seated":.68, "low":.82, "jump":.62, "jump_prepare":.62, "landing":.62, "stride":.56, "backstep":.54, "stretch": .62}.get(pose, .42)
     if not exact and family in ("portrait", "envfull"):
         # Fit against canvas width, not output pixels. Don't shrink a side
         # candidate just to keep it on a third: reject it and try the centre.
-        height = min(height, {"seated":.74, "low":.66, "jump":.72, "jump_prepare":.74, "landing":.80}.get(pose, .88), .9*ratio/breadth)
+        height = min(height, {"seated":.74, "low":.66, "jump":.72, "jump_prepare":.74, "landing":.80,"stretch":.78}.get(pose, .88), .9*ratio/breadth)
         y = .5 if pose in LABELS else y
     return y, height*breadth/ratio, height
 
 
 def shot_cue(path, value, scene):
     fields = scene["fields"]
-    if not isinstance(value, str) or not str(fields.get("layout", {}).get("source","")).startswith("shot:"):
+    if not isinstance(value, str):
+        return None
+    from .intent_planner import _owners
+    if len(_owners(scene)) != 1 or (not str(fields.get("layout", {}).get("source","")).startswith("shot:")
+                                   and fields[path].get("source") != "intent:literal"):
         return None
     if (fields[path].get("locked") or path in scene.get("coherence", {}).get("fixed", {})
             or scene.get("refs") or scene.get("production", {}).get("cast")
@@ -139,6 +162,10 @@ def shot_cue(path, value, scene):
         authored_lids = any(re.search("闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", piece)
                             for _, piece in goal_pieces(scene))
         return "下颌刚松开，双唇分开但未张到最大" + ("。" if authored_lids or "眼" in value else "，上眼睑自然下落至半闭。")
+    if k == "stretch" and value == first:
+        if re.search("对称|同步|双臂平行|双手交握", scene.get("goal", "")):
+            return None
+        return "双臂伸展的高度略错开，肩线不完全对称，胸廓轻抬，重心仍落在支撑处。"
     if k == "backstep" and all(part == first or kind(part) == "foot" for part in parts):
         return "后撤脚向身后探出，前脚掌先触地、脚跟仍抬起，重心向后转移。"
     if k == "lying" and not re.search("纵向|竖向|斜向|蜷缩", value):
@@ -171,15 +198,15 @@ def check_geometry(scene, framing, anchors, pieces, add):
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
-    if framing in ("半身","面部特写"):
-        if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low"}:
+    if framing in ("七分身","半身","面部特写"):
+        if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
                 "下肢动作需要保留脚部，不能使用当前裁切。")
         for start, text in pieces:
             if re.match(r"\s*[?？]",scene["goal"][start+len(text):]):
                 continue
             token = re.sub(r"^(?:动作|姿势|手势)[:：]", "", text)
-            if kind(token) in {"backstep","stride","jump","jump_prepare","landing","foot","low"}:
+            if kind(token) in {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
                 add("PORTRAIT_CROP", "framing", text, start, start+len(text),
                     "该动作需要保留脚部或下肢，当前裁切无法交付。")
     pose = pose_kind(fields)
@@ -198,6 +225,9 @@ def check_geometry(scene, framing, anchors, pieces, add):
                 if w*a/b < h and str(fields["layout"].get("source","")).startswith("shot:"):
                     add("PORTRAIT_POSE", "layout", scene["goal"], 0, len(scene["goal"]),
                         "横卧人物无法使用直立框，请调整画幅或取消固定画高。")
+    if len(_head_counts(scene)) > 1:
+        add("PORTRAIT_PROPORTION", "appearance", scene["goal"], 0, len(scene["goal"]),
+            "明确的目标与人物外貌含多个不同头身比，请统一人物比例。")
     for start, text, lo, hi in face_claims(scene):
         reason = None
         if not 0 < lo <= hi <= 1:
@@ -217,6 +247,30 @@ def check_geometry(scene, framing, anchors, pieces, add):
             add("PORTRAIT_PROPORTION", "layout", text, start, start+len(text), reason)
 
 
+def anatomy_plan(scene, height):
+    """Standing-adult reference only, never measured joints or an identity change."""
+    fields = scene["fields"]
+    from .scene_context import nonphotographic_medium
+    if (nonphotographic_medium(fields) or scene.get("refs") or scene.get("production", {}).get("cast")
+            or pose_kind(fields) is not None or height < .45
+            or re.search("仰|俯|低机位|高机位", str(fields.get("camera.angle",{}).get("value")))):
+        return None
+    appearance = [v.get("value") for p, v in fields.items() if p.endswith(".appearance")]
+    if len(appearance) != 1 or not isinstance(appearance[0], str):
+        return None
+    identity = appearance[0]
+    age = re.search(r"(?<!\d)(\d{1,3})岁", identity)
+    if (not (age and int(age[1]) >= 18 or "成年" in identity)
+            or re.search("儿童|小孩|婴儿|幼儿|巨头|大头|小头|头大|长腿|腿短|短腿|夸张|软骨发育|侏儒", identity)):
+        return None
+    exact = head_count(scene)
+    if exact is not None and not 7 <= exact <= 8:
+        return None  # Preserve unusual deliberate proportions, do not normalize.
+    return {"head_count_range":[exact,exact] if exact else [7,8],
+            "scope":"standing_adult_reference_not_rendered_measurement",
+            "actual_image":"not_inspected",
+            "prose":"头部大小与肩宽、躯干和腿长协调，双腿从髋部自然延伸，膝关节保持自然位置。"}
+
 def review_notes(scene, height, crop):
     """Report possible optical/detail limits without changing authored controls."""
     fields = scene["fields"]
@@ -230,6 +284,8 @@ def review_notes(scene, height, crop):
             or any(re.fullmatch(r"(?:面部|脸部|双眼|双目)(?:清晰|清楚|完整)可见", piece)
                    for _, piece in goal_pieces(scene))):
         notes.append("人物占幅很小，细微神情可能不可辨。保留原景别，必要时另拍近景。")
+    if any(re.fullmatch(r"侧(?:躺|卧)一手撑头(?:听人说话)?", piece) for _, piece in goal_pieces(scene)):
+        notes.append("撑头侧卧易显摆拍；如追求生活抓拍，可改为前臂自然承托、头部轻转。")
     return notes
 
 

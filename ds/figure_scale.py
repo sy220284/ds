@@ -54,7 +54,7 @@ _PARTIAL_SHOT = re.compile(
     r"(?:只拍|只取|仅拍|仅取)?(?:横幅|竖幅)?"
     r"(?:(?:一位|一个|一名)(?:\d{1,2}岁)?(?:女生|男生|女性|男性|女子|男子|人物)(?:的|拍摄)?"
     r"|单人|双人|人物|拍摄)?"
-    r"(?:上半身|半身|面部特写|脸部特写|手部特写|双手特写|大特写|头肩特写|头肩近景|"
+    r"(?:七分身|上半身|半身|面部特写|脸部特写|手部特写|双手特写|大特写|头肩特写|头肩近景|"
     r"中近景|近景|膝盖以上|膝上景)(?:人像|肖像)?(?=\s*[，,。；;！!]|\s*$)"
 )
 
@@ -69,7 +69,7 @@ def _partial_alias(value):
     text = value.strip().casefold()
     shot = TYPED_SHOTS.get(text)
     if shot is not None:
-        return shot in ("head", "half")
+        return shot in ("head", "half", "three_quarter")
     return (text in _SHOTS or
             re.sub(r"[-_\s]+", " ", text) in _FULL_FIGURE_INCOMPATIBLE)
 

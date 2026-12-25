@@ -52,7 +52,7 @@ jobs:
       - name: Ensure the suite is not empty
         run: python -c 'import sys, unittest; n = unittest.defaultTestLoader.discover("tests").countTestCases(); print(f"{n} tests discovered"); sys.exit(not n)'
       - name: Full tests and example workflows (branch and line coverage)
-        run: python -m coverage run -m unittest discover -s tests
+        run: python tools/quality_test_shards.py --workers 2 --coverage
       - name: Combine and report coverage
         if: always() && steps.coverage_paths.outcome == 'success'
         run: |

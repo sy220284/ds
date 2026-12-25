@@ -436,7 +436,7 @@ def _compare_orientation(a: dict | None, b: dict | None) -> dict | None:
 _ENUMS = {
     ("shot","scale"):(
         ("大远景","极远景","extreme long shot"),("远景","long shot","wide shot"),
-        ("全景","全身","全身镜头","full shot"),("中全景","膝上景","medium full shot"),
+        ("全景","全身","全身镜头","full shot"),("中全景","膝上景","七分身","three_quarter","three-quarter","medium full shot"),
         ("中景","medium shot"),("中近景","medium close-up"),("近景","close shot"),
         ("特写","close-up"),("大特写","extreme close-up"),
     ),

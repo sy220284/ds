@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
+import re
 
 from .workflow import WorkflowError
 
@@ -82,7 +83,8 @@ _DIRECTIONS = {
 }
 _EXPANDED_DIRECTIONS = {
     "film-35mm": ("35mm 胶片现场", "胶片式自然摄影，保留细颗粒、柔和高光与真实镜头边缘", "让日常行动带有时间感和现场温度，成像痕迹服务材质而不掩盖表情", "保留自然物色，高光略暖、阴影轻微偏青，黑位不完全封死", "怀旧、亲近", "细颗粒、轻高光晕染与连续中间调；保护肤色和关键物件本色", "现场可解释光源，亮暗过渡连续，允许真实眩光但不遮挡主体"),
-    "polaroid-memento": ("宝丽来纪念照", "即时成像纪念照，略低反差、柔边与不完美显影", "像被保存下来的生活片段，主体动作和关系比技术洁净更重要", "偏暖奶白、低饱和物色与轻微不均显影，不添加日期文字和相框", "怀旧、亲近", "轻微柔化、低黑位与局部显影色差；颗粒不覆盖关键表情", "柔和现场光，少量过曝只落在非关键亮部"),
+    "polaroid-memento": ("即时成像质感（无相纸边框）", "即时成像纪念照，略低反差、柔边与不完美显影", "像被保存下来的生活片段，主体动作和关系比技术洁净更重要", "偏暖奶白、低饱和物色与轻微不均显影，不添加日期文字和相框", "怀旧、亲近", "轻微柔化、低黑位与局部显影色差；颗粒不覆盖关键表情", "柔和现场光，少量过曝只落在非关键亮部"),
+    "polaroid-framed": ("宝丽来相纸成品（带白边）", "即时成像相纸成品，画面四周保留白色相纸边，下方白边较宽；影像内自然显影", "保留私人纪念照片的亲近感，白色外边与影像明确分开", "偏暖奶白、低饱和物色与轻微不均显影，白色相纸边清楚，不添加日期或文字", "怀旧、亲近", "柔和高光与轻微显影色差，不遮挡人物神情", "柔和现场光，保留关键神情和自然亮暗"),
     "summer-faded-film": ("褪色夏日胶片", "夏日胶片摄影，暖白高光、柔和暗部与轻褪色物色", "明亮但不艳俗，保留空气、汗水、布料和地面温度等夏日证据", "褪绿、浅青与奶黄为主，少量旧红作焦点，肤色自然", "怀旧、轻盈", "低反差中长调、细颗粒与轻暖高光，暗部仍有颜色", "高角度日光经环境反射柔化，高光保留层次"),
     "cinematic-teal-orange": ("青橙电影叙事", "现代电影摄影，以空间分区和光比组织青橙色彩，而非全幅双色滤镜", "冷环境与暖主体形成清楚关系，动作和物证先于调色被读到", "冷青蓝环境、暖橙肤色或实景光，保留混合区与中性物色", "戏剧性、紧张", "中低长调、受控黑位与柔和高光滚降，色彩倾向中等强度", "暖光有明确来源，冷区保留出入口和前后层次"),
     "noir-neon": ("霓虹黑色电影", "黑色电影与夜间霓虹摄影，硬边阴影、湿地反光和有限色光", "悬念来自被照亮的线索和看不清的关系，不用无信息纯黑堆气氛", "大面积深靛与炭黑，品红或青绿霓虹只占局部，物色在受光处仍可辨", "神秘、不安", "低长调、深黑位与受控高光，少量光晕只围绕真实高亮光源", "方向明确的实景光与招牌光，暗部保留通道和地面反射"),
@@ -120,6 +122,47 @@ for _identity in ("graphic-high-chroma", "eastern-ink-space", "flat-memphis",
         "description": _style,
     }
 _DIRECTIONS["isometric-diorama"]["projection"] = "orthographic"
+_DIRECTIONS["epic-widescreen"]["format"] = {"default_ratio":"16:9","minimum_width_height":1.5}
+_DIRECTIONS["symmetrical-pastel"]["format"] = {"solo_axis":"center"}
+_DIRECTIONS["polaroid-framed"]["format"] = {"presentation":"white_print_border"}
+_DIRECTIONS["polaroid-memento"]["format"] = {"presentation":"image_only"}
+
+
+# Composition priors are soft editorial preferences, not source facts.
+# Each is grounded in the direction's existing visual-language contract.
+_SHOT_PRIORS = {
+    "natural-snapshot": ("waist", "side", "日常神情与环境留白"),
+    "natural-raw": ("waist", "side", "真实表面与主体背景分离"),
+    "controlled-editorial": ("portrait", "center", "完整人物与稳定视觉轴"),
+    "hard-light-low-key": ("face", "side", "有限亮区与面部明暗切面"),
+    "graphic-high-chroma": ("portrait", "side", "轮廓、负形和完整色块"),
+    "documentary-monochrome": ("envfull", "side", "人物与现场关系"),
+    "eastern-ink-space": ("environment", "side", "实虚空间和大片纸白"),
+    "film-35mm": ("envfull", "side", "现场感与可读行动"),
+    "polaroid-memento": ("waist", "center", "亲近的纪念肖像"),
+    "polaroid-framed": ("waist", "center", "相纸框内的亲近纪念肖像"),
+    "summer-faded-film": ("envfull", "side", "夏日环境与自然行动"),
+    "cinematic-teal-orange": ("envfull", "side", "多层空间与色温分离"),
+    "noir-neon": ("portrait", "side", "有限亮区与暗部留白"),
+    "symmetrical-pastel": ("waist", "center", "中轴秩序与柔色重复"),
+    "saturated-green-red": ("waist", "side", "色块对照与单一强调"),
+    "flat-memphis": ("portrait", "center", "明确轮廓和几何色块"),
+    "retro-screenprint-poster": ("portrait", "center", "版画大形与稳定图形主体"),
+    "pixel-narrative": ("environment", "side", "空间叙事与清楚像素形状"),
+    "low-poly-cinematic": ("environment", "side", "低面数空间与体积层次"),
+    "isometric-diorama": ("high", "side", "等距展开地面和空间"),
+    "dream-overexposed": ("face", "side", "柔亮高光和局部情绪"),
+    "dream-mist-layers": ("environment", "side", "层叠空间和空气透视"),
+    "vaporwave-dream": ("environment", "center", "几何网格与纵深"),
+    "epic-widescreen": ("environment", "side", "宏大环境和人物尺度"),
+}
+
+
+def direction_shot_prior(identity: str | None) -> dict[str, str] | None:
+    if identity is None or identity not in _SHOT_PRIORS:
+        return None
+    family, placement, reason = _SHOT_PRIORS[identity]
+    return {"family": family, "placement": placement, "reason": reason}
 
 _FIXED = ("style", "aesthetics")
 
@@ -127,6 +170,42 @@ _FIXED = ("style", "aesthetics")
 def list_directions() -> list[dict[str, Any]]:
     return [{"id": key, **deepcopy(item), "fixed_paths": list(item.get("fixed_paths", _FIXED))}
             for key, item in _DIRECTIONS.items()]
+
+
+def direction_default_ratio(identity: str | None) -> str | None:
+    return _DIRECTIONS.get(identity, {}).get("format", {}).get("default_ratio") if isinstance(identity,str) else None
+
+
+def _wide_ratio(value):
+    match = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", value) if isinstance(value,str) else None
+    return bool(match and int(match[1]) / int(match[2]) >= 1.5)
+
+
+def direction_format_issues(scene):
+    """Strict format requirements only for a direction with explicit provenance."""
+    fields = scene.get("fields", {})
+    identity = str(fields.get("style",{}).get("source","")).removeprefix("direction:")
+    form = _DIRECTIONS.get(identity,{}).get("format",{})
+    issues = []
+    def add(code, path, message):
+        issues.append({"severity":"error","code":code,"path":path,"message":message})
+    ratio = fields.get("aspect_ratio",{}).get("value")
+    if form.get("minimum_width_height") and ratio is not None and not _wide_ratio(ratio):
+        add("DIRECTION_FORMAT_CONFLICT","aspect_ratio","史诗宽银幕版式须横向宽画幅（如16:9、2.39:1的整数比例表示）；如需竖幅，可选电影色调方向，不会覆盖明确画幅。")
+    if form.get("solo_axis") == "center":
+        layout = fields.get("layout",{}).get("value")
+        anchors = [a for a in layout.get("anchors",[]) if a.get("subject")] if isinstance(layout,dict) else []
+        if len(anchors) == 1:
+            x, _, w, _ = anchors[0]["box"]
+            if abs(x+w/2-.5) > .03:
+                add("DIRECTION_SYMMETRY_CONFLICT","layout","柔色对称方向要求单人落在中轴；若需要偏轴，可改用其它柔色方向。")
+        if fields.get("composition",{}).get("value") in ("三分构图","三分法"):
+            add("DIRECTION_SYMMETRY_CONFLICT","composition","明确三分偏轴与单人中轴对称版式冲突。")
+    if form.get("presentation") == "white_print_border":
+        neg = fields.get("negative",{}).get("value")
+        if isinstance(neg,str) and re.search(r"无边框|不要边框|不要白边|不添加(?:相框|边框|白边)",neg):
+            add("DIRECTION_BORDER_CONFLICT","negative","带白边相纸版式与明确禁止边框冲突；请选择无边框即时成像质感。")
+    return issues
 
 
 def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
@@ -144,6 +223,12 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
     fixed = policy.setdefault("fixed", {})
     if not isinstance(fixed, dict):
         raise WorkflowError("invalid_direction_input", "风格基准 fixed 应为字段映射。", "coherence.fixed")
+    if default_ratio := direction_default_ratio(identity):
+        ratio = fields.get("aspect_ratio")
+        if ratio is None and "aspect_ratio" not in result.get("prepare", []):
+            fields["aspect_ratio"] = {"status":"specified","value":default_ratio,"source":f"direction:{identity}"}
+        elif not isinstance(ratio,dict) or not _wide_ratio(ratio.get("value")):
+            raise WorkflowError("direction_format_conflict","史诗宽银幕需要横向宽画幅；保留明确竖幅请改选电影色调方向。","aspect_ratio")
     fixed_paths = _DIRECTIONS[identity].get("fixed_paths", _FIXED)
     for path, value in _DIRECTIONS[identity]["fields"].items():
         existing = fields.get(path)
@@ -178,3 +263,43 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
             value["controls"] = controls
             fields["focus"] = {**entry, "value": value}
     return result
+
+def switch_direction(scene: dict[str, Any], identity: str) -> dict:
+    """Explicitly retire only a previous direction's unchanged, unlocked rows."""
+    from .validation.scene_validation import validate_scene
+    from .compiler import compile_scene
+    from .frame_coordination import require_coordination
+    report = validate_scene(scene)
+    if any(i["severity"] == "error" and not i["code"].startswith("DIRECTION_") for i in report["issues"]):
+        raise WorkflowError("direction_switch_source", "先修正来源规格。", "scene")
+    source = scene["fields"].get("style",{}).get("source","")
+    previous = source.removeprefix("direction:") if isinstance(source,str) else ""
+    if previous not in _DIRECTIONS:
+        raise WorkflowError("direction_switch_source","仅能显式切换有来源的已选方向；自定义风格请明确修订。","style")
+    if previous == identity:
+        return {"status":"unchanged","scene":deepcopy(scene),"from":previous,"to":identity,"retired":[]}
+    candidate = deepcopy(scene)
+    fields = candidate["fields"]
+    fixed = candidate.get("coherence",{}).get("fixed",{})
+    retired = []
+    for path, old in _DIRECTIONS[previous]["fields"].items():
+        row = fields.get(path,{})
+        if row.get("source") != source or row.get("value") != old:
+            continue
+        if row.get("locked"):
+            raise WorkflowError("direction_switch_locked","所选风格字段另有作者锁，请通过明确的编辑解锁。",path)
+        if path in fixed and fixed[path] != old:
+            raise WorkflowError("direction_switch_locked","保留作者的不同固定值。",path)
+        if path in fixed:
+            del fixed[path]
+        del fields[path]
+        retired.append(path)
+    # Existing projection, geometry, authored light and explicit delivery
+    # remain untouched. Incompatible new directions fail instead of reframe.
+    candidate = apply_direction({**candidate,"direction":identity})
+    checked = require_coordination(compile_scene(candidate, delivery=True))
+    if not checked["ok"]:
+        raise WorkflowError("direction_switch_conflict","新方向与当前完整规格不相容；请先明确修订相关字段。","style",
+                            details={"issues":checked["issues"]})
+    return {"status":"applied_spec","scene":candidate,"from":previous,"to":identity,
+            "retired":retired,"actual_image":"not_inspected"}

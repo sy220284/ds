@@ -41,6 +41,7 @@ def _expanded_shots(policy=None):
             ("portrait", .84, .06, "全身", 50),
             ("environment", env_height, env_top, "远景", 35),
             ("waist", .80, .08, "半身", 70),
+            ("threequarter", .84, .06, "七分身", 60),
             ("face", .62, .12, "面部特写", 85),
         ):
             shots[f"{key}-{side}"] = (x, top + height/2, height, framing, "平视", lens)
@@ -56,9 +57,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     source = "shot:" + shot
     x, y, h, scale, angle, lens = params
     optical={"status":"author_preserved","candidate_focal_mm":None,"actual_exif":"not_inspected"}
-    crop = scale in ("半身", "面部特写")
-    role = {"半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
-    width = h * {"半身": .64, "面部特写": .72}.get(scale, .42) / ratio
+    crop = scale in ("七分身", "半身", "面部特写")
+    role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
+    width = h * {"七分身": .52, "半身": .64, "面部特写": .72}.get(scale, .42) / ratio
     pose = motion.pose_kind(fields) if expand else None
     if expand:
         faces = [item for item in motion.face_claims(brief) if not item[1].startswith("头部")]
@@ -83,7 +84,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         prepared_policy=classify_scene(prepared) if expand else None
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
         writes["composition"] += "，人物附近保留干净空间" if eye_hidden else "，视线附近保留干净空间"
-        writes["framing"] = "半身，腰部附近自然裁切，保留头顶" if scale == "半身" else "面部特写，完整保留发际与下颌"
+        writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
+                             "半身":"半身，腰部附近自然裁切，保留头顶",
+                             "面部特写":"面部特写，完整保留发际与下颌"}[scale]
         # A visible crop must never be used as a full-body measurement.
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale))
@@ -93,7 +96,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if crop:
             writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
             if expand and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
-                writes["composition"] += "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化"
+                writes["composition"] += ("；头顶留少量空间，面部大小随半身取景自然变化" if defer_focal else "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化")
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
         elif h <= .4:
@@ -137,7 +140,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if path == "negative" and path in fields:
             fields[path] = {**fields[path], "value": value, "source": fields[path].get("source", "brief") + " + closed-set"}
         else:
-            fields[path] = _entry(value, source)
+            fields[path] = _entry(value, source + ":auto" if path == "layout" and defer_focal else source)
     scene = build_draft(brief)["scene"]
     checked = require_coordination(validate_scene(scene, delivery=True))
     if not checked["ok"]:
@@ -160,9 +163,15 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
                     scene=candidate
         effect_receipt = None
-        if atlas_implicit_direction:
+        if atlas_implicit_direction or (defer_focal and not nonphotographic_medium(scene["fields"])):
             from .scene_visual_effects import propose_scene_effects
             effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], classify_scene(scene))
+            # A selected visual direction already owns its light. Scene-grounded
+            # depth may supplement compatible photography, never replace it.
+            if not atlas_implicit_direction and "light" in effects:
+                del effects["light"]
+                effect_receipt["applied"].remove("light")
+                effect_receipt["skipped"].append("light")
             if effects:
                 candidate = deepcopy(scene)
                 candidate["fields"].update(effects)
@@ -203,10 +212,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             receipt["defaults"]["production.delivery"]=deepcopy(scene["production"]["delivery"])
         receipt["optical_choice"]=optical
         receipt["portrait_warnings"] = motion.review_notes(scene, h, crop)
+        if not crop and (anatomy := motion.anatomy_plan(scene, h)):
+            receipt["anatomy_plan"] = anatomy
         receipt["lighting_plan"] = lighting_evidence(scene["fields"], SOURCE)
         if receipt.get("scene_effects") and "light" in receipt["scene_effects"]["applied"]:
             context = receipt["scene_effects"]["context"]["kind"]
-            crop = "near" if shot.split("-")[0] in ("face", "waist") else "wide"
+            crop = "near" if shot.split("-")[0] in ("face", "waist", "threequarter") else "wide"
             receipt["lighting_plan"] = f"scene:{context}:{crop}"
         receipt["composition_method"] = method_for_frame(scene["fields"])
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
@@ -263,9 +274,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if path in fields:
             value = fields[path].get("value")
             if expand and isinstance(value, str) and (
-                    (path == "framing" and value in ("半身", "全身", "全景", "面部特写", "远景"))
+                    (path == "framing" and value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景"))
                     or (path == "composition" and (value in CENTER or value in METHODS))):
-                pinned[path] = value
+                pinned[path] = "七分身" if path == "framing" and value == "膝上景" else value
                 continue
             # A finite, non-positional background-space request does not
             # claim a particular subject position or anchor. Keep the exact
@@ -315,21 +326,24 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                         or "composition" in pinned and not allows_position(
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
-                if "open_space" in pinned and (params[3] in ("半身", "面部特写") or params[2] > .25):
+                if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
                 if expand and policy["exact_scale"] is not None and not shot.startswith("scale-"):
                     raise WorkflowError("shot_exact_scale", "保留作者指定的完整人物画高。", "layout")
-                if expand and policy["role"]=="full_figure" and params[3] in ("半身","面部特写"):
+                if expand and policy["role"]=="full_figure" and params[3] in ("七分身","半身","面部特写"):
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
-                if expand and params[3] in ("半身","面部特写") and (
-                        leg_action or policy["facts"]["hands"] and not (params[3] == "半身" and "upper" in facts)):
+                if expand and params[3] in ("七分身","半身","面部特写") and (
+                        leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and "upper" in facts)):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")
                 if expand and policy["role"]=="emotion_close" and params[3]!="面部特写":
                     raise WorkflowError("shot_policy_role", "作者明确面部特写。", "framing")
+                effective_direction = direction or str(original.get("fields",{}).get("style",{}).get("source","")).removeprefix("direction:")
+                if effective_direction == "symmetrical-pastel" and abs(params[0]-.5) > .001:
+                    raise WorkflowError("shot_symmetry", "此单人对称方向要求主体位于中轴。", "composition")
                 if direction == "isometric-diorama" and shot != "high-right":
                     raise WorkflowError("shot_projection", "等距微缩场景仅推荐高位斜俯视。", "camera.angle")
                 prepared = original if styled else apply_direction({**brief, "direction": direction})

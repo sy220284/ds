@@ -11,7 +11,7 @@ _ACTIVE={'specified','inherited','variable'}
 _SHOTS={
     'half_body':'upper','half-body':'upper','waist_up':'upper','medium':'upper',
     '半身':'upper','上半身':'upper','半身人像':'upper','上半身人像':'upper',
-    'knee_up':'knee','knee-up':'knee','膝上':'knee','膝上景':'knee',
+    'knee_up':'knee','knee-up':'knee','膝上':'knee','膝上景':'knee','七分身':'knee','three_quarter':'knee','three-quarter':'knee',
     'close_up':'face','close-up':'face','face_close_up':'face','headshot':'face',
     '面部特写':'face','脸部特写':'face','头像':'face',
 }
@@ -74,7 +74,16 @@ def visible_wardrobe(scene):
     fields=_obj(scene.get('fields')); raw=_value(fields,'framing')
     framing=_obj(raw); controls=_obj(framing.get('controls'))
     shot=next((value for key in ('shot','shot_size','scale') for value in (framing.get(key),controls.get(key)) if isinstance(value,str) and value in _SHOTS),None)
-    if isinstance(raw,str) and raw.strip() in _SHOTS:shot=raw.strip()
+    if isinstance(raw,str):
+        if raw.strip() in _SHOTS:
+            shot=raw.strip()
+        else:
+            # Only a declared opening shot label, not garment descriptions
+            # such as 半身裙 or arbitrary later mentions.
+            aliases = "|".join(re.escape(name) for name in sorted(_SHOTS,key=len,reverse=True))
+            declared = re.match(r"(?:横幅|竖幅)?(?:单人|双人|人物|拍摄)?("+aliases+r")(?=$|[，,；;。])",raw.strip())
+            if declared:
+                shot=declared[1]
     level=_SHOTS.get(shot)
     scopes=_obj(framing.get('subject_visibility')); omitted=[]
     for owner,wardrobe in list(_obj(look.get('subjects')).items()):

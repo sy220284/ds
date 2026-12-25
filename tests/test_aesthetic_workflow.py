@@ -52,7 +52,7 @@ class AestheticWorkflowTests(unittest.TestCase):
     def test_expanded_directions_seed_mood_and_grading_without_replacing_authored_light(self):
         directions = {row["id"]: row for row in list_directions()}
         self.assertTrue(AESTHETIC_DIRECTIONS <= directions.keys())
-        self.assertEqual(len(directions), 23)
+        self.assertEqual(len(directions), 24)
         for identity in sorted(AESTHETIC_DIRECTIONS):
             with self.subTest(direction=identity):
                 brief = {"direction": identity, "fields": {"light": field("保留作者指定的窗光")}}

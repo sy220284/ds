@@ -33,6 +33,7 @@ _AGE_PHRASE = _NUMBER + '岁'
 # Internal namespace sentinel cannot collide with a valid subject ID.
 _ALIAS_OWNER = 'character.'
 _HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
+_HAIR_DESCRIPTION = r'(?:纯黑|乌黑|黑色|深棕色|浅棕色|棕色|金色|银色)?(?:超长发|及腰长发|齐肩长发|披肩散发|长发|短发|高马尾|低马尾|马尾)(?:空气刘海|齐刘海|八字刘海|斜刘海|无刘海)?'
 _IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?'
 _IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
 _PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人)'
@@ -60,11 +61,11 @@ _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:�
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
 _NON_NEGATIVE_TERMS = re.compile(r'未来|不对称|不规则|不锈钢|不透明')
-_NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无(?:人物|人群|文字|水印|标志|多余|边框)|避免|排除|禁止|别|勿)')
+_NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无(?:人物|人群|文字|水印|标志|多余|边框|手持道具|手持物|标识)|避免|排除|禁止|别|勿)')
 _LABELS = {
     '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
-    '纹理':'texture', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
+    '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
     '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
     '手势':'hand_gesture', '手部动作':'hand_gesture',
@@ -76,7 +77,7 @@ _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
 _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:' + _ENVIRONMENT.pattern + r')(?:上|里|内|旁|边|附近)?')
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
-_SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|半身|中景|近景|远景|面部特写|大特写|全景)'
+_SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)'
 _ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
@@ -89,7 +90,8 @@ _FRAME_PAIRS = (
 )
 _LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
 _GAZE_CLAUSE = r'(?:(?:看向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
-_EXPRESSION_CLAUSE = r'微笑|大笑|浅笑|平静|惊喜|好奇|专注'
+_EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
+_GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
 _WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
 _GARMENT_TERM = r'(?:[衫裙衣裤鞋帽袍]|裙子|裤子|衣服|帽子|鞋子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
 _GARMENT_END = re.compile(_GARMENT_TERM + '$')
@@ -391,15 +393,23 @@ def _split_inline_controls(piece: str) -> list[str]:
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
-    from .portrait_motion import FACE_SIZE, HEADS
+    from .portrait_motion import FACE_SIZE, HEADS, kind
     if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
         return {"layout"}
     if HEADS.fullmatch(text):
         return {"appearance"}
+    if re.fullmatch(r"无人物|无人|无文字载体|无手持(?:道具|物)|不出现人物|不添加(?:额外道具|文字载体)",text):
+        return {"negative"}
+    motion = kind(text)
+    if motion:
+        return {{"face":"expression","upper":"hand_gesture","lying":"pose","seated":"pose","low":"pose"}.get(motion,"action")}
     run = _token_run(text)
     if run:
         tokens, _ = run
         return set().union(*(axes for _, _, axes in tokens))
+    if (_GAZE_STANDALONE.fullmatch(text) and not _LITERAL_CONTEXT.search(text)
+            and not re.search(_PERSON, text) and not re.search(_EXPRESSION_CLAUSE, text)):
+        return {'gaze'}
     if _EXACT_LOCATION.match(text):
         return {'scene'}
     if _palette_clause(text):
@@ -608,7 +618,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             identity_fragments.append(age[0])
             cover(age[0])
             known = True
-        if hair := re.search(_HAIR_PHRASE, view):
+        if hair := re.search(_HAIR_DESCRIPTION + '|' + _HAIR_PHRASE, view):
             if 'hair' not in labelled:
                 person('hair', hair[0], hair[0])
             known = True
@@ -883,7 +893,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                     gaze_phrase=re.search(r'看向镜头|看镜头|对视镜头|看相机',clause)[0]
                     person('gaze',{'target':'camera:lens'},gaze_phrase); known=True
                 elif gaze:=re.search(r'(?:看着|看向|注视)(.+)',clause) or re.fullmatch(_GAZE_CLAUSE,clause):
-                    if 'gaze' not in labelled: person('gaze',gaze[0],gaze[0])
+                    if 'gaze' not in labelled:
+                        phrase = clause if re.fullmatch(r'(?:视线|目光)' + re.escape(gaze[0]), clause) else gaze[0]
+                        person('gaze',gaze[0],phrase)
                     known=True
                 if expression:=re.search(_EXPRESSION_CLAUSE,clause):
                     if gaze and gaze.start() <= expression.start() < gaze.end():
@@ -1047,6 +1059,54 @@ def _choices(positive: list[str], scene: dict, count: int) -> list[dict]:
         targets.add(key); distinct.append(item)
         if len(distinct)==6: break
     return distinct
+
+
+def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
+    """Conservative literal-span receipt. Ambiguous repeated matches remain prose.
+
+    This is source preservation, not proof of a model's image compliance.
+    """
+    paths = [set() for _ in text]
+    ambiguous = [False for _ in text]
+    fields = candidate.get("fields", {}) if candidate else {}
+    goal = candidate.get("goal", "") if candidate else ""
+    for row in parsed["evidence"]:
+        phrase, path = row["phrase"], row["path"]
+        value = fields.get(path, {}).get("value")
+        expected = parsed["fields"].get(path, {}).get("value")
+        if not phrase or value is None or value != expected:
+            continue
+        hits = list(re.finditer(re.escape(phrase), text))
+        if len(hits) == 1:
+            for i in range(hits[0].start(), hits[0].end()):
+                paths[i].add(path)
+    for row in parsed["unresolved"]:
+        if row.get("text"):
+            for hit in re.finditer(re.escape(row["text"]), text):
+                for i in range(hit.start(), hit.end()):
+                    ambiguous[i] = True
+    spans = []
+    def state(i):
+        if ambiguous[i]:
+            return ("needs_review", ())
+        if paths[i]:
+            return ("structured", tuple(sorted(paths[i])))
+        return ("retained_prose", ())
+    start = 0
+    for i in range(1, len(text) + 1):
+        if i < len(text) and state(i) == state(start):
+            continue
+        kind, owners = state(start)
+        piece = text[start:i]
+        if piece.strip(" ，,；;。！？!?\n"):
+            retained = piece in goal
+            if kind != "structured" and not retained:
+                kind = "not_preserved"
+            spans.append({"span": [start, i], "text": piece, "state": kind,
+                          "paths": list(owners), "retained_in_goal": retained})
+        start = i
+    return {"text": text, "spans": spans, "discarded": [r for r in spans if r["state"] == "not_preserved"],
+            "scope": "source_preservation_not_image_verification"}
 
 
 def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
@@ -1237,6 +1297,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。','recommend 仅预览已登记的手法候选，不会填入缺失字段。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             }
+    if natural:
+        result['fact_receipt'] = _fact_receipt(text, parsed, candidate)
     result['next_commands'] = _plan_next_commands(result)
     return result
 
@@ -1287,6 +1349,7 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
                            **({'goal_change':deepcopy(candidate['goal_change']), 'change_status':candidate['change_status']} if 'goal_change' in candidate else {})})
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
+            **({'fact_receipt':deepcopy(plan['fact_receipt'])} if 'fact_receipt' in plan else {}),
             'conflicts':deepcopy(plan['conflicts']),'questions':deepcopy(plan['questions']),
             'choices':[{'id':c['id'],'kind':c['kind'],'target':c['target']}
                        for c in plan['choices'][:5]],
