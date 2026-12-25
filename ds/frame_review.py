@@ -336,6 +336,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                          **({'region':binding['regions'][part]} if part in binding['regions'] else {})},
                         'production.reference_bindings', evidence_required=True)
 
+    from .portrait_review import add_portrait_checks
+    add_portrait_checks(scene, visual_anchors, add, _id)
+
     from .frame_measurements import requirements as numeric_requirements
     for row in numeric_requirements(measurements, visual_anchors):
         requirements[row["id"]] = row
@@ -450,8 +453,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
             })
     status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
               else "passed" if counts["pass"] else "not_reviewable")
-    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence"}]
-    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence"}]
+    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition"}]
+    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition"}]
     def group_status(rows):
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
@@ -459,7 +462,17 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
     from .frame_measurements import figure_correction, custom_correction
     feedback = ({"measurement_review": invalid_figures} if invalid_figures else
                 figure_correction(results) if measurements == "figures" else custom_correction(results) if measurements else {})
-    return {**plan, **feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
+    from .portrait_review import correction_for
+    portrait_feedback = correction_for(results)
+    if portrait_feedback and "correction_prompt" in feedback:
+        # Existing geometric repair protects original pose/appearance. If a
+        # portrait criterion failed, that blanket instruction can preserve an
+        # error. Re-measure after the scoped qualitative repair instead.
+        feedback.pop("correction_prompt")
+        feedback.pop("correction_actions", None)
+        portrait_feedback["portrait_correction"]["geometry_recheck_required"] = True
+        portrait_feedback["portrait_correction"]["prompt"] += "\n完成上述局部修正后重新测量框位；本轮暂不执行可能与动作修正冲突的尺度编辑。"
+    return {**plan, **feedback, **portrait_feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "production_ready": plan["spec_ready"] and status == "passed",
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},

@@ -11,7 +11,7 @@ BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步
 STRIDE = r"(?:奔跑|跑步|跑动|走路|行走|迈步|跨步|上楼梯|下楼梯|踢球)"
 JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
 JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
-LAND = r"(?:落地|刚落地|着地|着地瞬间|落地后)"
+LAND = r"(?:落地|刚落地|着地|着地瞬间|落地瞬间|落地后)"
 LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|双手触地)"
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
@@ -134,7 +134,12 @@ def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     return y, height*breadth/ratio, height
 
 
-def shot_cue(path, value, scene):
+def motion_witness(path, value, scene):
+    """Shared, scoped current-phase interpretation, never inferred pixels.
+
+    Axis clauses describe compatible observable geometry. Authored typed axes
+    remain authoritative: the derived phase can supplement a free axis only.
+    """
     fields = scene["fields"]
     if not isinstance(value, str):
         return None
@@ -144,51 +149,135 @@ def shot_cue(path, value, scene):
         return None
     if (fields[path].get("locked") or path in scene.get("coherence", {}).get("fixed", {})
             or scene.get("refs") or scene.get("production", {}).get("cast")
+            or scene.get("production", {}).get("blocking")
             or not path.endswith((".action", ".pose", ".expression", ".hand_gesture"))):
         return None
-    # Only a constraint on the same action suppresses its cue.
     if any(re.search("不要|避免|禁止|并非|不许", piece) and
            any(re.search(pattern, piece) for _, pattern in KINDS)
            for _, piece in goal_pieces(scene)):
         return None
-    if re.search("脚跟先|重心前|停步",scene.get("goal","")):
-        return None
-    parts = re.split("[，,；;。]", value)
-    first = next((s for s in parts if kind(s)), "")
+    parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
+    first = next((part for part in parts if kind(part)), "")
     k = kind(first)
+    prefix = path.rsplit(".",1)[0]
+    owner = prefix.split(".",1)[1] if prefix.startswith("subjects.") else "main"
+    axes = {}
+    phase = None
+    def add(axis, text):
+        # Explicit blank/not-applicable is also an author control; never
+        # replace it. The source action's own local field may be elaborated.
+        other = prefix+"."+axis
+        if other == path or other not in fields or str(fields[other].get("source","")).startswith("default:"):
+            axes[axis] = text
+
     if "哈欠打到一半" in parts:
         if re.search("口罩|捂嘴|闭嘴", scene.get("goal","")):
             return None
+        phase = "yawn_mid"
+        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大")
         authored_lids = any(re.search("闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", piece)
                             for _, piece in goal_pieces(scene))
-        return "下颌刚松开，双唇分开但未张到最大" + ("。" if authored_lids or "眼" in value else "，上眼睑自然下落至半闭。")
-    if k == "stretch" and value == first:
+        if not authored_lids and "眼" not in value:
+            add("eyelids","上眼睑自然下落至半闭，仍可见部分虹膜")
+    elif k == "backstep" and all(part == first or kind(part) == "foot" for part in parts):
+        if re.search("脚跟先|重心前|停步",scene.get("goal","")):
+            return None
+        phase = "backstep_contact"
+        # The rear and front feet have different duties. Do not overwrite
+        # the author's double-toe-contact phase with a flat support foot.
+        double = "一脚刚落地另一脚脚尖还没离地" in parts
+        additional_feet = len(parts) > 1
+        support = ("前方支撑脚的脚尖仍贴地" if double else
+                   "前方支撑脚全掌贴地并承担支撑" if not additional_feet else
+                   "前方支撑脚与后撤脚前后分开")
+        add("footwork", support+"，后撤脚向身后探出、前脚掌先触地，脚跟仍抬起")
+        if "重心后移" not in parts:
+            add("body_balance","重心向后转移，由前方支撑脚过渡至后撤脚，身体未腾空")
+        add("body_orientation","躯干朝向与后撤方向相反，身体后撤而非向前迈步")
+    elif k == "stretch" and value == first:
         if re.search("对称|同步|双臂平行|双手交握", scene.get("goal", "")):
             return None
-        return "双臂伸展的高度略错开，肩线不完全对称，胸廓轻抬，重心仍落在支撑处。"
-    if k == "backstep" and all(part == first or kind(part) == "foot" for part in parts):
-        return "后撤脚向身后探出，前脚掌先触地、脚跟仍抬起，重心向后转移。"
-    if k == "lying" and not re.search("纵向|竖向|斜向|蜷缩", value):
-        return "身体沿画面横向舒展，肩胯贴合承托面，接触处有压痕和阴影。"
-    if k == "seated":
-        return "坐骨落在支撑面，髋膝自然弯曲，保留腿部前后遮挡。"
-    if first in ("蹲下","半蹲","蹲姿","蹲着"):
-        return "屈髋屈膝，重心落在双脚之间，膝盖与脚尖同向。"
-    if first in ("奔跑","跑步","跑动") and not any(k.endswith(".hand_gesture") and v.get("value") for k,v in fields.items()):
-        return "前后腿错开，手臂与对侧腿同步前摆。"
-    if first == "系鞋带":
-        return "上身俯向鞋面，手指捏住鞋带两端，鞋面与双手同时入画。"
-    if first == "抬手遮阳":
-        return "手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周。"
-    if k == "jump_prepare":
-        return "双脚仍接地，屈髋屈膝蓄力，重心压低，尚未离地。"
-    if k == "landing":
-        return "脚掌已经接触地面，屈膝吸收落地冲击，重心回到支撑脚上。"
-    if first in ("跳起","腾空","跃起"):
-        return "双脚离地，脚下与地面投影留出间隔。"
-    if first in ("双手插兜","双手插袋"):
-        return "取景保留袋口与两侧手腕，手指藏在袋内。"
-    return None
+        phase = "stretch"
+        add("hand_gesture","双臂伸展的高度略错开")
+        add("body_orientation","肩线不完全对称，胸廓轻抬")
+        add("body_balance","重心仍落在支撑处")
+    elif k == "lying" and not re.search("纵向|竖向|斜向|蜷缩", value):
+        phase = "lying_supported"
+        add("body_orientation","身体沿画面横向舒展")
+        add("body_balance","肩胯贴合承托面，接触处有压痕和阴影")
+    elif k == "seated":
+        phase = "seated_supported"
+        add("body_balance","坐骨落在支撑面")
+        add("footwork","髋膝自然弯曲，保留腿部前后遮挡")
+    elif first in ("蹲下","半蹲","蹲姿","蹲着"):
+        phase = "squat_supported"
+        add("body_balance","屈髋屈膝，重心落在双脚之间")
+        add("footwork","膝盖与脚尖同向")
+    elif first in ("奔跑","跑步","跑动"):
+        phase = "running_stride"
+        add("footwork","前后腿错开")
+        add("hand_gesture","手臂与对侧腿同步前摆")
+    elif first == "系鞋带":
+        phase = "tie_shoelace"
+        add("body_orientation","上身俯向鞋面")
+        add("hand_gesture","手指捏住鞋带两端，鞋面与双手同时入画")
+    elif first == "抬手遮阳":
+        phase = "shade_eyes"
+        add("hand_gesture","手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周")
+    elif k == "jump_prepare":
+        phase = "jump_prepare"
+        add("footwork","双脚仍接地，尚未离地")
+        add("body_balance","屈髋屈膝蓄力，重心压低")
+    elif k == "landing":
+        phase = "landing"
+        add("footwork","脚掌已经接触地面")
+        add("body_balance","屈膝吸收落地冲击，重心回到支撑脚上")
+    elif first == "起跳":
+        phase = "takeoff"
+        add("footwork","脚掌蹬地，脚跟离地，身体刚开始脱离支撑面")
+        add("body_balance","髋膝踝向上伸展，尚非完全腾空阶段")
+    elif first in ("跳起","腾空","跃起","跳跃"):
+        phase = "airborne"
+        add("footwork","双脚离地，脚下与地面投影留出间隔")
+    elif first in ("双手插兜","双手插袋"):
+        phase = "hands_in_pockets"
+        add("hand_gesture","取景保留袋口与两侧手腕，手指藏在袋内")
+    # A local hint must survive the same crop as the actor. A seated half
+    # portrait does not need a visible knee or a seat-contact point below frame.
+    from .figure_scale import full_figure
+    anchors = fields.get("layout",{}).get("value",{})
+    anchors = anchors.get("anchors",[]) if isinstance(anchors,dict) else []
+    own = [a for a in anchors if a.get("subject")==owner]
+    if len(own)==1 and not full_figure(own[0]):
+        axes.pop("footwork",None)
+        if phase=="seated_supported" or own[0].get("role")=="面部":
+            axes.pop("body_balance",None)
+        if own[0].get("role")=="面部":
+            axes.pop("body_orientation",None)
+            axes.pop("hand_gesture",None)
+    if not phase or not axes:
+        return None
+    return {"actor":owner,"source":path,"phase":phase,"axes":axes,
+            "prompt":"，".join(axes.values())+"。",
+            "scope":"visible_phase_reference_not_image_measurement","actual_image":"not_inspected"}
+
+
+def motion_witnesses(scene):
+    """Stable per-current-field evidence; renderer and review use this source."""
+    out = []
+    for path,row in scene.get("fields",{}).items():
+        if (path.startswith(("subjects.","character.")) and
+                path.endswith((".action",".pose",".expression",".hand_gesture")) and
+                row.get("status") in ("specified","inherited","variable") and
+                not str(row.get("source","")).startswith("default:")):
+            if witness := motion_witness(path,row.get("value"),scene):
+                out.append(witness)
+    return out
+
+
+def shot_cue(path, value, scene):
+    witness = motion_witness(path,value,scene)
+    return witness["prompt"] if witness else None
 
 
 def check_geometry(scene, framing, anchors, pieces, add):
@@ -248,12 +337,14 @@ def check_geometry(scene, framing, anchors, pieces, add):
 
 
 def anatomy_plan(scene, height):
-    """Standing-adult reference only, never measured joints or an identity change."""
+    """Compatible adult reference; moving/foreshortened boxes are not stature."""
     fields = scene["fields"]
     from .scene_context import nonphotographic_medium
+    pose = pose_kind(fields)
     if (nonphotographic_medium(fields) or scene.get("refs") or scene.get("production", {}).get("cast")
-            or pose_kind(fields) is not None or height < .45
-            or re.search("仰|俯|低机位|高机位", str(fields.get("camera.angle",{}).get("value")))):
+            or height < .45 and pose != "lying"):
+        return None
+    if pose == "lying" and height < .15:
         return None
     appearance = [v.get("value") for p, v in fields.items() if p.endswith(".appearance")]
     if len(appearance) != 1 or not isinstance(appearance[0], str):
@@ -265,11 +356,20 @@ def anatomy_plan(scene, height):
         return None
     exact = head_count(scene)
     if exact is not None and not 7 <= exact <= 8:
-        return None  # Preserve unusual deliberate proportions, do not normalize.
-    return {"head_count_range":[exact,exact] if exact else [7,8],
-            "scope":"standing_adult_reference_not_rendered_measurement",
-            "actual_image":"not_inspected",
-            "prose":"头部大小与肩宽、躯干和腿长协调，双腿从髋部自然延伸，膝关节保持自然位置。"}
+        return None
+    perspective = bool(re.search("仰|俯|低机位|高机位", str(fields.get("camera.angle",{}).get("value"))))
+    static = pose in (None,"face")
+    if static and not perspective:
+        return {"head_count_range":[exact,exact] if exact else [7,8],
+                "scope":"standing_adult_reference_not_rendered_measurement","actual_image":"not_inspected",
+                "prose":"头部大小与肩宽、躯干和腿长协调，双腿从髋部自然延伸，膝关节保持自然位置。"}
+    result = {"scope":"perspective_adult_reference_not_rendered_measurement" if perspective else
+              "dynamic_adult_reference_not_rendered_measurement","actual_image":"not_inspected",
+              "prose":"头部、肩宽、躯干与四肢比例自然，髋膝踝和肩肘腕随动作自然弯曲，前后肢体的遮挡与透视一致。"}
+    if exact is not None:
+        result["head_count_range"] = [exact,exact]
+    return result
+
 
 def review_notes(scene, height, crop):
     """Report possible optical/detail limits without changing authored controls."""
