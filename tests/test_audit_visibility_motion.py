@@ -53,7 +53,8 @@ class AuditVisibilityMotion(unittest.TestCase):
         code,other=invoke("create","女生在木椅上坐着，右手托腮，半身4:5，不要左手入画","--count","1")
         self.assertEqual(code,0,other)
         for key,value in (("negative","不要右手入画"),
-                          ("framing",{"description":"半身","excluded":["subject:a.right_hand"]})):
+                          ("framing",{"description":"半身","excluded":["subject:a.right_hand"]}),
+                          ("framing",{"subject_visibility":{"a":{"mode":"partial","parts":["right_hand"]}}})):
             revised=deepcopy(s);revised["fields"][key]=record(value)
             code,err=compile_scene(revised)
             self.assertEqual(code,2,err)

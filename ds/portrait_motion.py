@@ -356,19 +356,22 @@ def check_geometry(scene, framing, anchors, pieces, add):
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
-    if framing == "半身":
-        composition=fields.get("composition",{})
-        value=composition.get("value")
-        if (composition.get("status") in ("specified","inherited","variable")
-                and str(composition.get("source","")).startswith("shot:") and isinstance(value,str)):
-            from .author_facts import visible_text
-            cue=re.search(r"保留((?:左手|右手|一手|单手|双手)托腮)时手与面颊的接触处入画",visible_text(value))
-            owners={a.get("subject") for a in anchors if a.get("subject")}
-            if cue and len(owners)==1:
-                owner=next(iter(owners))
-                if (chin_rest_gesture(scene,owner)!=cue[1] or chin_rest_crop_conflict(scene,owner,cue[1])):
-                    add("PORTRAIT_CROP_CONTACT","framing",scene["goal"],0,len(scene["goal"]),
-                        "当前托腮接触保留目标与作者动作或出画要求冲突；请明确改写动作、裁切或重新选择构图。")
+    # A generated contact requirement survives a subsequent scope-only
+    # framing edit; do not skip it merely because a named shot is absent
+    # or the original anchor is now projected away.
+    composition=fields.get("composition",{})
+    value=composition.get("value")
+    if (composition.get("status") in ("specified","inherited","variable")
+            and str(composition.get("source","")).startswith("shot:") and isinstance(value,str)):
+        from .author_facts import visible_text
+        from .frame_visibility import _owners
+        cue=re.search(r"保留((?:左手|右手|一手|单手|双手)托腮)时手与面颊的接触处入画",visible_text(value))
+        owners=_owners(scene)
+        if cue and len(owners)==1:
+            owner=next(iter(owners))
+            if (chin_rest_gesture(scene,owner)!=cue[1] or chin_rest_crop_conflict(scene,owner,cue[1])):
+                add("PORTRAIT_CROP_CONTACT","framing",scene["goal"],0,len(scene["goal"]),
+                    "当前托腮接触保留目标与作者动作或出画要求冲突；请明确改写动作、裁切或重新选择构图。")
     if framing in ("七分身","半身","面部特写"):
         if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
