@@ -461,9 +461,10 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
                 else "incomplete" if "unknown" in states else "passed" if "pass" in states else "not_reviewable")
-    from .frame_measurements import figure_correction, custom_correction
+    from .frame_measurements import figure_correction, custom_correction, visible_full_figure_ids
     feedback = ({"measurement_review": invalid_figures} if invalid_figures else
-                figure_correction(results) if measurements == "figures" else custom_correction(results) if measurements else {})
+                figure_correction(results) if measurements == "figures" else
+                custom_correction(results, figure_anchors=visible_full_figure_ids(scene)) if measurements else {})
     if feedback.get("measurement_review"):
         # Individual axis suggestions are not actionable when their joint
         # constraints cannot be satisfied. Retain measurements and errors.

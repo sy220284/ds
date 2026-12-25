@@ -104,6 +104,113 @@ class MeasurementContractTests(unittest.TestCase):
         self.assertIn("figure",result["measurement_review"])
         self.assertNotIn("correction_prompt",result)
 
+    def test_custom_full_figure_protected_dimension_cannot_be_stretched(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"height_fraction":.02,"width_fraction":.02}}}
+        plan=frame_review_plan(s,measurements=cfg)
+        targets={r["expected"]["metric"]:r["expected"]["target"] for r in plan["requirements"] if r["kind"]=="anchor_measurement"}
+        values={"width_fraction":targets["width_fraction"]*.65}
+        result=review_frame(s,receipt(plan,values),measurements=cfg)
+        self.assertEqual(result["status"],"failed")
+        self.assertIn("figure",result["measurement_review"])
+        self.assertNotIn("correction_prompt",result)
+        self.assertTrue(all("correction" not in r.get("measurement",{}) for r in result["results"]))
+        with tempfile.TemporaryDirectory() as tmp:
+            paths=[Path(tmp)/f"{key}.json" for key in ("scene","config","receipt")]
+            paths[0].write_text(json.dumps(s));paths[1].write_text(json.dumps(cfg))
+            cmd=[sys.executable,"-m","ds","frame-review",str(paths[0]),"--measure",str(paths[1]),"--json"]
+            plan=subprocess.run(cmd,capture_output=True,text=True,check=True)
+            paths[2].write_text(json.dumps(receipt(json.loads(plan.stdout),values)))
+            response=subprocess.run(cmd+["--observed",str(paths[2])],capture_output=True,text=True)
+            self.assertEqual(response.returncode,2,response.stdout)
+            output=json.loads(response.stdout)
+            self.assertIn("figure",output["measurement_review"])
+            self.assertNotIn("correction_prompt",output)
+
+    def test_custom_full_figure_uses_common_scale_and_only_observed_metrics(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"height_fraction":.02,"width_fraction":.02,"center_x":.03}}}
+        p=frame_review_plan(s,measurements=cfg)
+        targets={r["expected"]["metric"]:r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement"}
+        values={"height_fraction":targets["height_fraction"]*.8,"width_fraction":targets["width_fraction"]*.81}
+        result=review_frame(s,receipt(p,values),measurements=cfg)
+        self.assertNotIn("measurement_review",result)
+        self.assertIn("等比调整",result["correction_prompt"])
+        self.assertEqual(result["correction_prompt"].count("按实测的125.0%"),2)
+        width=next(r["measurement"] for r in result["results"] if r["kind"]=="anchor_measurement" and r["expected"]["metric"]=="width_fraction")
+        self.assertAlmostEqual(width["correction_scale"],1.25)
+        # The old plan and observation schema do not grow fabricated dimensions.
+        cfg={"anchors":{"figure":{"width_fraction":.02}}}
+        p=frame_review_plan(s,measurements=cfg)
+        result=review_frame(s,receipt(p,{"width_fraction":values["width_fraction"]}),measurements=cfg)
+        self.assertIn("等比调整",result["correction_prompt"])
+        self.assertIn("复测",result["correction_prompt"])
+        self.assertEqual([r["expected"]["metric"] for r in result["results"] if r["kind"]=="anchor_measurement"],["width_fraction"])
+        self.assertNotIn("measurement_review",result)
+
+    def test_custom_measured_manual_fail_still_limits_physical_scale(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"height_fraction":.02,"width_fraction":.02}}}
+        p=frame_review_plan(s,measurements=cfg)
+        targets={r["expected"]["metric"]:r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement"}
+        r=receipt(p,{"width_fraction":targets["width_fraction"]*.65})
+        next(item for item in r["items"] if item["id"].endswith(":height_fraction"))["state"]="fail"
+        result=review_frame(s,r,measurements=cfg)
+        self.assertIn("figure",result["measurement_review"])
+        self.assertNotIn("correction_prompt",result)
+        height=next(row for row in result["results"] if row["kind"]=="anchor_measurement" and row["expected"]["metric"]=="height_fraction")
+        self.assertEqual(height["state"],"fail")
+        self.assertTrue(height["measurement"]["within_tolerance"])
+
+    def test_custom_area_scale_cannot_preserve_a_passing_full_figure_dimension(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"area_fraction":.02,"height_fraction":.02}}}
+        p=frame_review_plan(s,measurements=cfg)
+        area=next(r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement" and r["expected"]["metric"]=="area_fraction")
+        result=review_frame(s,receipt(p,{"area_fraction":area*.8}),measurements=cfg)
+        self.assertIn("figure",result["measurement_review"])
+        self.assertNotIn("correction_prompt",result)
+
+    def test_custom_area_and_height_share_scale_without_inventing_width(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"area_fraction":.02,"height_fraction":.02}}}
+        p=frame_review_plan(s,measurements=cfg)
+        targets={r["expected"]["metric"]:r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement"}
+        result=review_frame(s,receipt(p,{"area_fraction":targets["area_fraction"]*.64,
+                                       "height_fraction":targets["height_fraction"]*.8}),measurements=cfg)
+        self.assertNotIn("measurement_review",result)
+        rows={r["expected"]["metric"]:r["measurement"] for r in result["results"] if r["kind"]=="anchor_measurement"}
+        self.assertEqual(set(rows),{"height_fraction","area_fraction"})
+        self.assertIn("长宽按实测的125.0%等比调整",result["correction_prompt"])
+        for row in rows.values():
+            self.assertAlmostEqual(row["correction_scale"],1.25)
+            self.assertAlmostEqual(row["correction_target"],row["target"])
+
+    def test_custom_full_figure_scale_must_respect_protected_center(self):
+        s=scene("女生在海边，侧躺，全身，16:9")
+        cfg={"anchors":{"figure":{"width_fraction":.02,"height_fraction":.02,"center_x":.2}}}
+        p=frame_review_plan(s,measurements=cfg)
+        targets={r["expected"]["metric"]:r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement"}
+        result=review_frame(s,receipt(p,{"width_fraction":targets["width_fraction"]*.6,
+                                       "height_fraction":targets["height_fraction"]*.6,
+                                       "center_x":.3}),measurements=cfg)
+        self.assertIn("figure",result["measurement_review"])
+        self.assertNotIn("correction_prompt",result)
+
+    def test_custom_nonfigure_or_partial_anchor_does_not_force_equal_scale(self):
+        cfg={"anchors":{"figure":{"height_fraction":.02,"width_fraction":.02}}}
+        partial=scene("女生在海边，面部特写，4:5")
+        prop=json.loads((Path(__file__).resolve().parents[1]/"examples/00-portrait-single.json").read_text())
+        prop["fields"]["layout"]={"status":"specified","value":{"anchors":[{"id":"figure","label":"桌上花瓶","role":"道具","box":[.2,.2,.3,.4]}]}}
+        for source in (partial,prop):
+            p=frame_review_plan(source,measurements=cfg)
+            width=next(r["expected"]["target"] for r in p["requirements"] if r["kind"]=="anchor_measurement" and r["expected"]["metric"]=="width_fraction")
+            result=review_frame(source,receipt(p,{"width_fraction":width*.65}),measurements=cfg)
+            self.assertIn("correction_prompt",result)
+            self.assertNotIn("measurement_review",result)
+            self.assertNotIn("等比调整",result["correction_prompt"])
+            self.assertIn("保持不变",result["correction_prompt"])
+
     def test_custom_protected_area_and_dimension_conflict_pauses(self):
         s=scene("女生在海边，人物占高98%，全身，4:5")
         policy={"anchors":{"figure":{"width_fraction":0.02,"area_fraction":.3}}}
