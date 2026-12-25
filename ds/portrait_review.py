@@ -23,7 +23,9 @@ _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
           # Manually observed layout/crop failures also need actionable
           # qualitative repair, even when no numeric bounds were measured.
           "anchor", "visible", "excluded", "subject_visibility", "must_show",
-          "reserved", "safe_margin", "spatial_relation", "outline_clearance"}
+          "reserved", "safe_margin", "spatial_relation", "outline_clearance",
+          "accepted_goal_visual", "blocking_support", "blocking_contact", "blocking_action_stage",
+          "blocking_phase", "blocking_shared_hold", "contact", "reference_edit"}
 
 
 def add_portrait_checks(scene, anchors, add, identify):
