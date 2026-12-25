@@ -28,7 +28,7 @@ _CUES = {
     "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
     "full": r"从头到脚|全身(?:人像|肖像)?|全景",
-    "action": r"走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步",
+    "action": r"伸懒腰|伸展身体|伸个懒腰|走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步",
     "hands": r"手持|持伞|撑伞|拿着|拿起|握住|捧着|怀抱|抱着|托着|托住|举着|递出|接过|提着|提起|手提包|提裙|双手|左手|右手|手中",
     "expression": r"哈欠|眨眼|微笑|浅笑|大笑|笑开|哭泣|泪|严肃|悲伤|愤怒|生气|专注|惊喜|恐惧|平静|神情|神态|表情|抿嘴|抿唇|紧抿|闭嘴|唇[部]?紧闭|双唇闭合|双唇紧闭|嘴巴闭合|咬唇|嘟嘴|皱眉|嘴唇|双唇|屏息|憋气|喘息|呼吸",
     "eyes": _EYE_CLOSED + r"|蒙眼|眼罩|墨镜",
@@ -348,6 +348,7 @@ def _candidate_family(scene):
     fields=_map(scene.get("fields")); frame=_value(fields,"framing")
     if isinstance(frame,str):
         if "面部特写" in frame:return "face"
+        if "七分身" in frame or "膝上景" in frame:return "threequarter"
         if "半身" in frame:return "waist"
         if "远景" in frame:return "environment"
         if "全身" in frame or "全景" in frame:return "portrait"
@@ -361,7 +362,7 @@ def _incompatible(scene, policy, family):
     def paths(axes,why):
         if prefix:
             result.update({prefix+axis:why for axis in axes})
-    if policy["role"] not in ("ordinary_portrait","emotion_close") or family not in (None,"waist","face"):
+    if policy["role"] not in ("ordinary_portrait","emotion_close") or family not in (None,"waist","face","threequarter"):
         paths(_SOFT_ACTOR,"role_or_crop_not_ordinary_visible_portrait")
         result.update({p:"role_or_crop_not_ordinary_visible_portrait" for p in ("texture",)})
     if not prefix:return result
@@ -499,7 +500,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             receipt["status"] = "applied"
         return additions, None, receipt
     # All face- and body-local cues need the selected crop to expose that area.
-    if family in ("waist","face"):
+    if family in ("waist","face","threequarter"):
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
             if axis == "physiology":
                 receipt["skipped"].append({"path": prefix+axis, "reason":"explicit_physiology_only"})
@@ -531,7 +532,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     return additions,delivery,receipt
 
 
-def rank_candidates(pool, count, scene, *, contextual=False):
+def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
     direction = _value(fields, prefix+"gaze")
@@ -546,6 +547,33 @@ def rank_candidates(pool, count, scene, *, contextual=False):
             if target == .5 and direction is None and policy["exact_scale"] is None:
                 target = context["position"]
     from .portrait_motion import pose_kind
+    from .directions import direction_shot_prior
+    prior = direction_shot_prior(direction_id)
+    # A head turn alone is not a full-body movement. Prefer facial reading
+    # only if no authored action/contact or explicit full-frame intent exists.
+    body_action = any(_value(fields,prefix+axis) is not None for axis in
+                      ("pose","action","hand_gesture","interaction","body_balance","body_orientation","footwork"))
+    body_cues = any(row["fact"] == "action" and row["state"] == "affirmed"
+                    and row["token"] not in ("回头","回眸","转头","回望","head_pose")
+                    for row in policy["evidence"])
+    face_read = (role in ("ordinary_portrait","action","emotion_close")
+                 and (policy["facts"]["expression"] or policy["facts"]["gaze"]
+                      or _value(fields,prefix+"expression") is not None)
+                 and not body_action and not body_cues and not policy["facts"]["hands"]
+                 and not policy["facts"]["back"])
+    authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None
+    if face_read and not authored_frame:
+        preferred = "waist" if _value(fields,prefix+"head_pose") or policy["facts"]["gaze"] else "face"
+    elif prior and role == "ordinary_portrait" and not authored_frame and not face_read:
+        preferred = prior["family"]
+    placement_preference = (prior["placement"] if prior and direction is None
+                            and not _value(fields,"composition") and policy["exact_scale"] is None else None)
+    if placement_preference == "center":
+        target = .5
+    elif placement_preference == "side" and target == .5:
+        from .scene_visual_effects import context_for
+        context = context_for(scene)
+        target = context["position"] if context and context["position"] != .5 else 1/3
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
     def features(row):
@@ -568,7 +596,7 @@ def rank_candidates(pool, count, scene, *, contextual=False):
             if policy.get("exact_scale") is not None:distance=abs(h-policy["exact_scale"])
             scale_score=10*(1-min(1,distance/.35))
             geometry_reason="planned_box_position_and_role_height"
-        elif family in ("waist","face") and role in ("ordinary_portrait","emotion_close"):
+        elif family in ("waist","face","threequarter") and role in ("ordinary_portrait","emotion_close"):
             scale_score=10 if family==preferred else 6
             geometry_reason="planned_visible_crop_box_not_full_body_height"
         else:
@@ -583,11 +611,13 @@ def rank_candidates(pool, count, scene, *, contextual=False):
         if isinstance(lighting, str) and lighting.startswith("scene:"):
             light = 12 + 3 * (lighting not in used_lights)
         elif lighting in LIGHTS:
-            close = family in ("waist", "face")
+            close = family in ("waist", "face", "threequarter")
             scale_match = (close if lighting in ("rim", "side") else
                            not close and ((lighting == "depth") == (h <= .4)))
             light = (12 if scale_match else 8) + 3 * (lighting not in used_lights)
-        context=10 if policy["facts"]["action"] and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
+        context=10 if policy["facts"]["action"] and not face_read and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
+        if prior and not authored_frame:
+            context = max(context, 10 if family == prior["family"] else 0)
         vista_room = bool(vista and lighting and family == "waist" and abs(x-.5) > .1)
         if vista_room:
             context = 9
@@ -596,7 +626,10 @@ def rank_candidates(pool, count, scene, *, contextual=False):
               "geometry":{"score":round(geometry,4),"max":20,"reason":geometry_reason,"gaze_side_known":target!=.5},
               "light_color":{"score":light,"max":15,"reason":("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored")},
               "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
-        return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability"}
+        return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
+                "decision":{"primary_read":"face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject",
+                            "preferred_family":preferred,"direction_prior":prior,
+                            "author_frame_preserved":authored_frame}}
     remaining=list(pool);chosen=[];out=[]
     while remaining and len(out)<count:
         used={features(r)[0] for r in chosen}

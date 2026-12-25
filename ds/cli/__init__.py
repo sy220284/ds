@@ -104,6 +104,9 @@ def _make_parser() -> argparse.ArgumentParser:
     catalog(show)
 
     sub("directions", "List opt-in art-direction sets and their fixed visual language.")
+    switch_direction = sub("switch-direction", "Explicitly switch direction-owned visual fields while preserving scene and locks.")
+    scene_input(switch_direction)
+    switch_direction.add_argument("--direction",required=True)
     assets = sub("assets", "人物与摄影选值素材库：查找、查看和显式应用，离线运行。")
 
     def asset_catalog_arg(parser: argparse.ArgumentParser) -> None:
@@ -954,6 +957,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             scene, observed = _read_pair(ns.scene, ns.observed)
             return audit_delivery(_checked_scene(scene, "manifest"), observed)
         return expected_manifest(_checked_scene(_read_object(ns.scene), "manifest"))
+
+    if command == "switch-direction":
+        from ..directions import switch_direction
+        return switch_direction(_read_object(ns.scene),ns.direction)
 
     if command == "directions":
         from ..directions import list_directions

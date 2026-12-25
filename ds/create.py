@@ -1,7 +1,7 @@
 """Offline single-portrait proposals using the same planner and delivery validators as the CLI."""
 from copy import deepcopy
 from .compiler import compile_scene
-from .directions import list_directions
+from .directions import list_directions, direction_default_ratio, _wide_ratio
 from .frame_coordination import require_coordination
 from .intent_planner import plan_intent, apply_plan
 from .render.render_service import prepare_render_prompt
@@ -10,7 +10,7 @@ from .workflow import WorkflowError
 from .composition_policy import SOURCE, classify_scene, rank_candidates
 
 
-def _defaults(scene, policy):
+def _defaults(scene, policy, direction=None):
     fields=scene["fields"]
     defaults={}
     if not fields.get("scene",{}).get("value"):
@@ -24,9 +24,30 @@ def _defaults(scene, policy):
     if ratio is None or ratio=={"status":"unknown","value":None}:
         if any(row["fact"] in ("ratio","size") for row in policy["evidence"]):
             raise WorkflowError("create_ratio", "请明确画幅，例如 4:5。", "aspect_ratio",details={"policy":policy})
-        fields["aspect_ratio"]={"status":"specified","value":"4:5","source":SOURCE if policy["role"]=="ordinary_portrait" else "create:geometry"}
-        defaults["aspect_ratio"]="4:5"
+        value = direction_default_ratio(direction) or "4:5"
+        fields["aspect_ratio"]={"status":"specified","value":value,"source":f"direction:{direction}" if direction_default_ratio(direction) else SOURCE if policy["role"]=="ordinary_portrait" else "create:geometry"}
+        defaults["aspect_ratio"]=value
+    elif direction_default_ratio(direction) and not _wide_ratio(ratio.get("value")):
+        raise WorkflowError("direction_format_conflict","史诗宽银幕需要横向宽画幅；请选择匹配方向，不自动改作者画幅。","aspect_ratio")
     return defaults
+
+
+def _prompt_fact_projection(receipt, rendered):
+    """Report exact emitted text or proven omission, not guessed semantic compliance."""
+    prompt = rendered["prompt"]
+    omissions = rendered.get("prompt_projection", {}).get("omitted", [])
+    spans = []
+    for row in receipt["spans"]:
+        phrase = row["text"].strip(" ，,；;。！？!?\n")
+        evidence = next((o for o in omissions if o.get("path") == "goal"
+                         and o.get("reason") == "exact_literal_already_rendered"
+                         and o.get("value") == phrase), None)
+        state = ("literal_present" if phrase and phrase in prompt else
+                 "represented_by_projection" if evidence else "not_literal_verified")
+        spans.append({"span":row["span"],"text":row["text"],"source_state":row["state"],
+                      "state":state,"paths":evidence.get("represented_by",[]) if evidence else row["paths"]})
+    return {"scope":"prompt_text_not_image_verification","spans":spans,
+            "unverified_count":sum(row["state"] == "not_literal_verified" for row in spans)}
 
 
 def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
@@ -45,7 +66,7 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             policy_input=deepcopy(scene)
             policy_input["fields"]["style"]={"status":"specified","value":registered["fields"]["style"],"source":"direction:"+direction}
     policy=classify_scene(policy_input)
-    defaults=_defaults(scene,policy)
+    defaults=_defaults(scene,policy,direction)
     if styled and direction is not None:
         raise WorkflowError("create_style", "已指定风格，请勿另选方向。", "direction")
     if styled:
@@ -65,14 +86,15 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,atlas_unresolved_text=bool(plan["questions"]))
     preview = shot_options(scene, avoid=avoid, **args)
     options = []
-    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=implicit):
+    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=implicit,direction_id=None if implicit else (explore[0] if explore else None)):
         selected = shot_options(scene, select=row["id"], **args)
         compiled = require_coordination(compile_scene(selected, delivery=True))
         if not compiled["ok"]:
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
                                 details={"issues": compiled["issues"][:6]})
         rendered = prepare_render_prompt(compiled, "compact", None)
-        options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"], "policy":row["policy"], "ranking":explanation})
-    return {"options": options, "defaults": defaults, "questions": plan["questions"],
+        options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"], "policy":row["policy"], "ranking":explanation,
+                        "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered)})
+    return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
             "status": "complete" if len(options) == count else "partial", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}

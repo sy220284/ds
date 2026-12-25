@@ -16,7 +16,7 @@ NEW_DIRECTIONS = {
     "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"
 }
 AESTHETIC_DIRECTIONS = {
-    "film-35mm", "polaroid-memento", "summer-faded-film", "cinematic-teal-orange",
+    "film-35mm", "polaroid-memento", "polaroid-framed", "summer-faded-film", "cinematic-teal-orange",
     "noir-neon", "symmetrical-pastel", "saturated-green-red", "flat-memphis",
     "retro-screenprint-poster", "pixel-narrative", "low-poly-cinematic", "isometric-diorama",
     "dream-overexposed", "dream-mist-layers", "vaporwave-dream", "epic-widescreen",

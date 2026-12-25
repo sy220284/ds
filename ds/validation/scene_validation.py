@@ -454,6 +454,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 from ..catalog_semantic_guards import validate_catalog_semantics
 
                 issues.extend(validate_catalog_semantics(checked_scene))
+                from ..directions import direction_format_issues
+                issues.extend(direction_format_issues(checked_scene))
             if (strict or delivery) and not any(row["severity"] == "error" for row in issues):
                 from ..goal_semantics import goal_literal_issues
                 issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))

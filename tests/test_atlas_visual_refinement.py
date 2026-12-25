@@ -17,7 +17,7 @@ class VisualRefinement(unittest.TestCase):
         self.assertEqual(fields["scene"]["value"], "在雨后街角")
         self.assertIn("回头", fields["subjects.a.head_pose"]["value"])
         self.assertIn("微笑", fields["subjects.a.expression"]["value"])
-        self.assertIn("/portrait-", row["id"])
+        self.assertIn("/waist-", row["id"])
 
     def test_exact_height_and_nonpositional_environment_whitespace(self):
         row = self.create("女生在海边，人物只占画高5%，大面积海天留白")
@@ -29,7 +29,9 @@ class VisualRefinement(unittest.TestCase):
 
     def test_face_crop_prompt_uses_face_not_body_scale(self):
         row = self.create("女生在窗边，面部特写，合上双眼")
-        self.assertIn("面部占画高62%", row["prompt"])
+        self.assertIn("脸部占画面大半高度", row["prompt"])
+        self.assertNotIn("62%", row["prompt"])
+        self.assertAlmostEqual(row["policy"]["planned_geometry"]["box"][3], .62)
         self.assertIn("从发际线到下颌", row["prompt"])
         self.assertIn("胸部不入画", row["prompt"])
         self.assertNotIn("人物占画高62%", row["prompt"])

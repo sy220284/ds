@@ -72,7 +72,8 @@ def _authored_rows(view: Any, authored: Any, *, by_id: bool = False):
 
 
 def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dict | None = None,
-                  single_subject: str | None = None, shot_face: bool = False, actor_names: dict | None = None) -> tuple[list[str], list[str], list[dict]]:
+                  single_subject: str | None = None, shot_face: bool = False, actor_names: dict | None = None,
+                  auto_layout: bool = False, explicit_figure: bool = False, explicit_face: bool = False) -> tuple[list[str], list[str], list[dict]]:
     """Separate visual instructions from exact anchor arithmetic and margins."""
     root = "fields.layout.value"
     source = layout if source is None else source
@@ -95,18 +96,42 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
         w, h = item["box"][2:]
         def size_band(n):
             return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
-        flags = [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"]
+        flags = ([_place(item["box"])] if auto_layout else
+                 [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"])
         if full_figure(item):
             from ..portrait_motion import LABELS
-            if item.get("label") in LABELS.values():
+            if auto_layout:
+                if explicit_figure:
+                    size = f"人物{'仅' if h <= .2 else ''}占画高{h*100:.4g}%"
+                elif h <= .12:
+                    size = "人物是大面积环境中的极小身影，保持远景"
+                elif h < .25:
+                    size = "环境占画面绝大部分，完整人物为小尺度落点"
+                elif h < .45:
+                    size = "完整人物偏小，保留开阔的环境空间"
+                elif h < .7:
+                    size = "完整姿态与周围环境同时清楚可见"
+                else:
+                    size = "完整姿态占据画面大部分高度，上下保留自然边距"
+                flags = [_place(item["box"]), size]
+            elif item.get("label") in LABELS.values():
                 flags = [_place(item["box"]), f"人物轮廓占画宽{w:.1%}、画高{h:.1%}"]
             else:
                 flags = [figure_placement(item["box"])]
+        elif auto_layout and item["role"] == "人物大腿以上":
+            flags = [_place(item["box"]), "取景至大腿中下部，裁边避开膝关节，不显示脚部"]
         elif shot_face and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
             x, y, w, h = item["box"]
-            flags = [f"面部占画高{h*100:.4g}%（从发际线到下颌，不含外侧发丝），"
-                     f"面部中线距左边{(x+w/2)*100:.4g}%，发际线与下颌距上边{y*100:.4g}%、{(y+h)*100:.4g}%",
-                     "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
+            if auto_layout:
+                size = (f"面部占画高{h*100:.4g}%" if explicit_face else
+                        "脸部占画面大部分高度" if h >= .70 else "脸部占画面大半高度" if h >= .55 else
+                        "脸部约占画面一半高度" if h >= .45 else "脸部入画，周围留有空间")
+                flags = [_place(item["box"]), size+"（从发际线到下颌，不含外侧发丝）",
+                         "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
+            else:
+                flags = [f"面部占画高{h*100:.4g}%（从发际线到下颌，不含外侧发丝），"
+                         f"面部中线距左边{(x+w/2)*100:.4g}%，发际线与下颌距上边{y*100:.4g}%、{(y+h)*100:.4g}%",
+                         "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
         if layer := _LAYERS.get(item.get("layer")):
             flags.append(layer)
         if "subject" in item and item["subject"] != single_subject:
@@ -398,9 +423,19 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     layout = fields["layout"]["value"] if "layout" in model else None
     projected = layout_for_global_prompt(scene) if layout is not None else None
     authored_layout = authored_fields.get("layout", {}).get("value")
+    from ..goal_claims import figure_height_claims
+    from ..portrait_motion import face_claims
+    layout_source = authored_fields.get("layout", {})
+    auto_layout = (compact and str(layout_source.get("source", "")).startswith("shot:")
+                   and str(layout_source.get("source", "")).endswith(":auto")
+                   and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
+    explicit_figure = any(c.height is not None for c in figure_height_claims(compiled["scene"])) if auto_layout else False
+    explicit_face = any(lo == hi for _, _, lo, hi in face_claims(compiled["scene"])) if auto_layout else False
     priority, spatial, omissions = (_layout_prose(projected, source=authored_layout, frame_layout=layout,
                                                   single_subject=single_subject,
                                                   actor_names=names if compact else None,
+                                                  auto_layout=auto_layout, explicit_figure=explicit_figure,
+                                                  explicit_face=explicit_face,
                                                   shot_face=(
                                                       str(authored_fields.get("layout", {}).get("source", "")).startswith("shot:face-")
                                                       and authored_fields.get("framing", {}).get("value") in
@@ -488,11 +523,24 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                     value = projected if fields[path].get("locked") else _deduplicate_adjacent(projected)
                     omissions.extend(_trace("fields.composition.value", "registered_scaffold_metadata", row)
                                      for row in metadata)
+            if auto_layout and path == "depth" and single_subject and path not in locks and value:
+                from ..scene_visual_effects import effect_value
+                depth = fields.get("depth",{})
+                if depth.get("source") == "default:atlas-quality-v1" and effect_value("depth",depth.get("value")):
+                    import re
+                    source_text = "；".join(str(compiled["scene"].get("goal","")) if path == "goal" else
+                                           str(authored_fields.get(path,{}).get("value","")) for path in ("goal","scene","negative","composition"))
+                    if not re.search(r"行人|人群|路人|游客|人来人往|群众|背景人物|其他人",source_text):
+                        value = _join_clauses([value,"不额外添加背景行人，留白不堆无关装饰"])
             emit(caption(path, label), value)
     for key, label in SCENE_PRECISION_AXES.items():
         emit(caption(key, label), model.get(key))
     if compact:
         emit(caption("layout", "布局与保护"), *spatial)
+        if auto_layout and len(layout.get("anchors", [])) == 1 and full_figure(layout["anchors"][0]):
+            from ..portrait_motion import anatomy_plan
+            if anatomy := anatomy_plan(scene, layout["anchors"][0]["box"][3]):
+                emit("人体比例", anatomy["prose"])
     if layout is not None and "controls" in layout:
         emit(caption("layout", "构图与视线控制"), format_global_layout_controls(scene, compact=compact, subject_labels=names if compact else None))
     emit("镜头状态", *production.get("镜头状态", []))
@@ -538,7 +586,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                 model[path] = content  # Goal de-duplication checks the visible rendering.
             emit(caption(path, actor_caption(label, identity)), content)
         gaze = parts.get("gaze")
-        if gaze and person_path(identity, "gaze") in locks:
+        gaze_path = person_path(identity, "gaze")
+        if (compact and gaze and gaze_path not in locks
+                and fields.get(gaze_path, {}).get("source") == "default:atlas-quality-v1"
+                and "视线自然落在画外明确方向，不直视镜头" in gaze
+                and gaze.startswith("看向画外")):
+            gaze = gaze.replace("视线自然落在画外明确方向，不直视镜头", "不直视镜头")
+            omissions.append(_trace(f"fields.{gaze_path}.value.description", "redundant_generated_gaze", "视线自然落在画外明确方向"))
+        if gaze and gaze_path in locks:
             gaze = "保持指定视线：" + gaze
         emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=names if compact and single_subject is None else None))
         for axis, label in FACE_MOTION_AXES.items():
@@ -671,6 +726,35 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
+        if auto_layout and reduced and len(layout.get("anchors", [])) == 1:
+            # An exact, affirmative standalone source claim can be represented
+            # once by the admitted layout. Never omit a range, connected clause,
+            # question or unrelated numeric text.
+            from ..prompt_goal import _goal_clauses
+            from ..core.literal_text import _connected_clause_indices
+            a = layout["anchors"][0]
+            height = a["box"][3]
+            geometry_scene = {"goal": reduced}
+            proven = set()
+            rendered_rest = "\n".join(rest)
+            if full_figure(a) and f"占画高{height*100:.4g}%" in rendered_rest:
+                proven.update(c.text for c in figure_height_claims(geometry_scene)
+                              if c.height is not None and abs(c.height-height) < 1e-8)
+            elif a["role"] == "面部" and f"面部占画高{height*100:.4g}%" in rendered_rest:
+                proven.update(text for _, text, lo, hi in face_claims(geometry_scene)
+                              if lo == hi and abs(lo-height) < 1e-8)
+            if proven:
+                clauses = _goal_clauses(reduced)
+                connected = _connected_clause_indices([clause for clause, _ in clauses])
+                retained = []
+                for i, (clause, original) in enumerate(clauses):
+                    if (clause in proven and i not in connected
+                            and not original.rstrip().endswith(("?", "？", "!", "！"))):
+                        goal_omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                                               "value":clause,"represented_by":["layout"]})
+                    else:
+                        retained.append(original)
+                reduced = "".join(retained).strip(" ，,；;。")
         if compact and reduced:
             reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names)
             goal_omissions.extend(extra_omissions)

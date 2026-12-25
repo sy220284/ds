@@ -1,4 +1,4 @@
-# 构图和视觉风格预设（只读自适应规格）
+# 构图和视觉风格预设（自适应规格与显式应用）
 
 风格预设不等于素材目录、人物默认预设、固定方向或已有艺术路线。它们是一组独立登记的画面策略，复用已有可执行手法、艺术路线的绑定及守卫、同一参数求解器和原子 compose。不会修改原始 SceneSpec、自动添加人物/物件/场景/灯光、设定新的宽高比或执行图像生成。关联的既有 direction ID 只是参考，**不在共同见证中偷偷应用方向**。
 
@@ -7,11 +7,15 @@ python -m ds style-preset list --profile portrait --json
 python -m ds style-preset list --family composition --query 留白 --json
 python -m ds style-preset show context-candid --json
 python -m ds style-preset recommend scene.json --preset context-candid --bindings request.json --json > review.json
+# 只有共同规格见证 ready 后，明确应用原子组合并编译
+python -m ds style-preset apply scene.json --preset context-candid --bindings request.json --json > applied.json
+# 或从简报探索合格单人候选，明确绑定仍然必需
+python -m ds style-preset apply --brief '一位女生在窗边阅读' --preset window-intimate --bindings request.json --json
 # 同一引擎的简写
 python -m ds recommend scene.json --preset context-candid --bindings request.json --json
 ```
 
-`show` 提供实际方法编号、绑定和登记域。12 项经真实规格共同见证验证的可用预设（首批六项及六项扩展）：
+`show` 提供实际方法编号、绑定和登记域。以下是首批及后续扩展预设示例（完整目录通过 list 获取）：
 
 | ID | 适用的已有明确事实 | 方法协同及参数参考 |
 |---|---|---|

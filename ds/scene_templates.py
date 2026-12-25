@@ -26,7 +26,7 @@ _LIMBS = {"left_forearm": "左前臂", "right_forearm": "右前臂"}
 # are classified, never arbitrary prose.
 _FRAME_SCALE_KEYS = ("shot", "scale", "shot_size", "shot_scale", "distance_class", "size", "景别")
 _FULL_FIGURE_INCOMPATIBLE = {
-    "中全景", "膝上景", "中景", "medium full shot", "medium shot", "close shot",
+    "中全景", "七分身", "膝上景", "three quarter", "中景", "medium full shot", "medium shot", "close shot",
     "极特写", "大特写", "超近景", "特写", "脸部特写", "面部特写", "头肩", "头肩近景", "头像",
     "近景", "中近景", "半身", "上半身", "胸部以上", "close up", "closeup", "extreme close up",
     "headshot", "head and shoulders", "medium close up", "upper body", "chest up",

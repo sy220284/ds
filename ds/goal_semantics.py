@@ -11,6 +11,7 @@ from .shot_semantics import TYPED_SHOTS
 # view may contain a whole subject; their wording alone cannot prove otherwise.
 _SHOT_CONFLICTS = {frozenset(pair) for pair in (
     ("全身", "半身"), ("全身", "面部特写"), ("全身", "大特写"),
+    ("七分身","全身"), ("七分身","半身"), ("七分身","面部特写"), ("七分身","大特写"),
     ("半身", "面部特写"), ("半身", "大特写"),
     ("全景", "面部特写"), ("全景", "大特写"),
     ("远景", "面部特写"), ("远景", "大特写"),
@@ -27,7 +28,7 @@ _DIRECTIONS = {
     "offscreen:left": (-1, 0), "offscreen:right": (1, 0),
     "offscreen:up": (0, 1), "offscreen:down": (0, -1),
 }
-_SHOT_CLASS_WORD = {"full": "全身", "half": "半身", "head": "面部特写"}
+_SHOT_CLASS_WORD = {"full": "全身", "half": "半身", "three_quarter": "七分身", "head": "面部特写"}
 _FACE_PARTS = ("face", "eyes", "left_eye", "right_eye", "brows", "nose", "mouth")
 _PARTS = {"正脸": "face", "面部": "face", "脸部": "face",
           "双眼": "eyes", "双目": "eyes", "双手": "hands", "双脚": "feet",
@@ -182,12 +183,13 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         framing = _framing_value(fields.get("framing", {}))
         from .portrait_motion import check_geometry
         check_geometry(scene, framing, layout_for_global_prompt(scene).get("anchors", []), pieces, add)
-        if framing in ("半身", "面部特写"):
+        if framing in ("七分身", "半身", "面部特写"):
             for start, text in pieces:
                 if (start in definite_heights
                         or (framing == "半身" and re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写)", text))
                         or (framing == "面部特写" and re.fullmatch(r"(?:只拍|仅拍|只要)?半身(?:人像)?", text))
-                        or re.fullmatch(r"(?:只拍|仅拍|只要)?全身(?:人像)?", text)):
+                        or re.fullmatch(r"(?:只拍|仅拍|只要)?全身(?:人像)?", text)
+                        or re.fullmatch(r"(?:人物|主体)?(?:从头到脚|头脚)(?:完整)?(?:入画|可见|出现)",text)):
                     add("GOAL_LITERAL_CONFLICT", "framing", text, start, start+len(text),
                         f"目标「{text}」与当前裁切「{framing}」冲突。")
         anchors = [a for a in layout_for_global_prompt(scene).get("anchors", []) if full_figure(a)]
@@ -196,7 +198,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             center = x + width / 2
             for start, text in pieces:
                 ratio = definite_heights.get(start)
-                if (re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写|半身|半身人像)|(?:不要|禁止|不拍)全身", text)
+                if (re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写|半身|半身人像|七分身|膝上景)|(?:不要|禁止|不拍)全身", text)
                         or (text in ("人物居中", "主体居中", "人物位于中轴") and abs(center-.5) > .03)
                         or (ratio is not None and abs(ratio-height) > .0050001)):
                     add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
@@ -216,7 +218,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         expanded = {item for part in parts for item in
                     (("face", "torso", "feet") if part == "all" else (part,))}
         framing = _framing_value(fields.get("framing", {}))
-        if framing in ("半身", "面部特写", "大特写") and expanded & {"feet", "left_foot", "right_foot"}:
+        if framing in ("七分身", "半身", "面部特写", "大特写") and expanded & {"feet", "left_foot", "right_foot"}:
             return False
         return all(subject_part_visible(scene, actor, part) for part in expanded)
 

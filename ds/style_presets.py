@@ -435,3 +435,25 @@ def recommend_style_preset(scene,identity,request=None):
                     "directions":[d for d in list_directions() if d["id"] in row["direction_refs"]]}),
                   interpretation="共同规格见证，不是成图或生成器参数控制；现有方向只作参考。")
     return result
+
+def apply_style_preset(scene, identity, request=None):
+    """Apply only the ready common witness; never guess missing bindings."""
+    from .workflow import WorkflowError
+    from .method_application import compose_methods
+    from .methods import render_method
+    from .compiler import compile_scene
+    from .frame_coordination import require_coordination
+    from .render.render_service import prepare_render_prompt
+    report = recommend_style_preset(scene,identity,request)
+    if report["status"] != "ready":
+        raise WorkflowError("style_preset_not_ready","预设没有可交付的共同见证；请补齐明确槽位。","preset",
+                            details={"status":report["status"],"reasons":report.get("reasons",[])})
+    after = compose_methods(scene,report["recommended"]["selection"],render_method)
+    check = require_coordination(compile_scene(after,delivery=True))
+    if not check["ok"]:
+        raise WorkflowError("style_preset_not_ready","应用结果未通过交付校验。","preset",
+                            details={"issues":check["issues"]})
+    rendered = prepare_render_prompt(check,"compact",None)
+    return {"status":"applied_spec","preset":identity,"scene":after,"prompt":rendered["prompt"],
+            "witness":report["recommended"]["selection"],"source_sha256":report["source_sha256"],
+            "actual_image":"not_inspected"}

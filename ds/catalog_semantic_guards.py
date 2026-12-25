@@ -28,10 +28,10 @@ _NEVER_TIED = frozenset(("全头长发未扎起", "所有头发均未扎起", "�
 # These are affirmative current-shot declarations, not words inside an
 # action, sign, reflection, future sequence or arbitrary description.
 _AUTHORED_SHOT = re.compile(
-    r"(?:竖幅|横幅)?(?:单人|人物)?(?P<shot>全身|全身人像|半身|半身人像|头肩近景|面部特写|脸部特写)"
+    r"(?:竖幅|横幅)?(?:单人|人物)?(?P<shot>全身|全身人像|七分身|膝上景|半身|半身人像|头肩近景|面部特写|脸部特写)"
     r"(?:[，,]保留.+)?"
 )
-_SHOT_LABELS = {"full":"全身", "half":"半身", "head":"头肩／面部"}
+_SHOT_LABELS = {"full":"全身", "half":"半身", "three_quarter":"七分身", "head":"头肩／面部"}
 _HEAD_CLAUSE = re.compile(r"画框收紧为(?:头肩近景|脸部特写|脸和一侧肩部)")
 _FULL_CONTINUATION = re.compile(
     r"头顶余量约占画高 [0-9]+%，鞋底以下约占 [0-9]+%，横向(?:朝行进方向多留一些|两侧均衡，保留完整站姿|朝正在交流的对象多留一些)"
