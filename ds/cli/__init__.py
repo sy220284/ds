@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 from copy import deepcopy
 import json
-import math
 import os
 from pathlib import Path
 import sys
@@ -351,6 +350,8 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(series_plan)
     series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array; after reviewing a pending beat draft, copy its exact purpose into that beat's accept_prose")
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
+    series_plan.add_argument("--require-coordination", action="store_true",
+                             help="withhold the entire series if any shot needs coordination review")
     series_plan.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
                              help="layered full, layered compact, or legacy for every shot")
     series_plan.add_argument("--backend", metavar="JSON",
@@ -416,43 +417,14 @@ def _make_parser() -> argparse.ArgumentParser:
     return root
 
 
-def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate key: {key!r}")
-        result[key] = value
-    return result
-
-
-def _reject_nonfinite(value: str) -> float:
-    raise ValueError(f"not a finite JSON number: {value}")
-
-
-def _finite_float(value: str) -> float:
-    number = float(value)
-    if not math.isfinite(number):
-        return _reject_nonfinite(value)
-    return number
-
-
 def _read_json(path: str) -> Any:
+    from ..core.json_input import read_json_input
+
     label = "stdin" if path == "-" else path
     try:
-        if path == "-":
-            if hasattr(sys.stdin, "buffer"):
-                content = sys.stdin.buffer.read().decode("utf-8-sig")
-            else:
-                content = sys.stdin.read().removeprefix("\ufeff")
-        else:
-            content = Path(path).read_text(encoding="utf-8-sig")
-        result = json.loads(content, object_pairs_hook=_unique_keys,
-                            parse_constant=_reject_nonfinite, parse_float=_finite_float)
-        # Reject escaped lone surrogates before a scene can produce an invalid UTF-8 prompt.
-        json.dumps(result, ensure_ascii=False).encode("utf-8")
+        return read_json_input(path)
     except (ValueError, RecursionError) as exc:
         raise _CommandError("invalid_json", f"{label}: {exc}", source=label) from exc
-    return result
 
 
 def _read_object(path: str) -> dict[str, Any]:
@@ -778,7 +750,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             raise _CommandError("ambiguous_stdin", "场景、镜头计划和生成端规格至多一项可从 stdin 读取。")
         return _series_plan(*_read_pair(ns.scene, ns.beats), delivery=ns.delivery, prompt_style=ns.prompt_style,
                             backend=_read_object(ns.backend) if ns.backend else None,
-                            asset_catalog_path=ns.asset_catalog)
+                            asset_catalog_path=ns.asset_catalog, require_coordination=ns.require_coordination)
     if command == "layout-map":
         scene = _checked_scene(_read_object(ns.scene), "layout-map")
         _require_report_capability(scene, "layout-map")
@@ -813,19 +785,27 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.baseline is not None and ns.series == ns.baseline == "-":
             raise _CommandError("ambiguous_stdin", "series and baseline cannot both read stdin")
         series = _read_json(ns.series)
-        variation = None
+        variation = baseline = None
         if isinstance(series, dict):
-            is_plan = (set(series) in ({"scenes", "shots", "audit"}, {"scenes", "shots", "audit", "variation"})
-                       and isinstance(series["shots"], list) and isinstance(series["audit"], dict))
+            from ..series_plan_contract import is_series_plan, stored_contract
+            is_plan = is_series_plan(series)
             if set(series) != {"scenes"} and not is_plan:
                 raise _CommandError("series_invalid", "expected a scene array, scenes object, or series-plan output")
             # Recompute from scenes and explicit policy; never trust saved reports/captions.
+            if is_plan:
+                try:
+                    baseline, _ = stored_contract(series)
+                except (ValueError, TypeError, RecursionError) as exc:
+                    raise _CommandError("series_invalid", str(exc)) from exc
             if "variation" in series:
                 if type(series["variation"]) is not dict:
                     raise _CommandError("invalid_variation_policy", "variation 须为显式配置对象")
                 variation = series["variation"]
             series = series["scenes"]
-        baseline = _checked_scene(_read_object(ns.baseline), "audit baseline") if ns.baseline else None
+        if ns.baseline:
+            baseline = _checked_scene(_read_object(ns.baseline), "audit baseline")
+        elif baseline is not None:
+            baseline = _checked_scene(baseline, "audit stored baseline")
         return audit_series(series, baseline=baseline, variation=variation)
     if command == "method":
         return _method_command(ns)

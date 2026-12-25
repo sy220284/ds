@@ -180,7 +180,11 @@ class CrossBoundaryReplayTests(unittest.TestCase):
         scene = IntentReplayTests().source()
         result = plan_series(scene,{'beats':[{'id':'a','purpose':scene['goal'],'changes':{}}]},delivery=True)
         self.assertEqual(result['scenes'][0]['provenance']['intent_review'],scene['provenance']['intent_review'])
-        self.assertNotIn('prompt_scope',result['shots'][0])
+        self.assertEqual(result['shots'][0]['prompt_scope'],'delivery_admitted')
+        self.assertEqual(result['prompt_scope'],'delivery_admitted')
+        self.assertEqual(result['delivery_status'],'ready')
+        self.assertNotIn('intent_review',result['shots'][0])
+        self.assertNotIn('next_action',result['shots'][0])
 
     def test_current_purpose_acknowledgement_does_not_waive_other_gates(self):
         scene = IntentReplayTests().source()

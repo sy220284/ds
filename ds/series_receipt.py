@@ -47,15 +47,95 @@ def _rebase(error: FrameReviewError, path: str) -> SeriesReceiptError:
                               details=error.details or None)
 
 
+def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str) -> dict:
+    from .compiler import compile_scene
+    from .core.domain_errors import OperationError
+    from .flow_contract import intent_delivery_issue, intent_review
+    from .frame_coordination import require_coordination
+    from .render.render_service import prepare_render_prompt
+    from .render.handoff_receipt import handoff_receipt
+    from .series_plan_contract import PROMPT_STYLES, prompt_scope
+
+    if policy is None:
+        # No policy or baseline was saved by v1. A styled legacy prompt may
+        # have come from either historical delivery mode. Verify its text
+        # without guessing which policy was authorized.
+        if "prompt_style" not in shot:
+            return {"prompt_binding": "unverified_manual_or_legacy", "admission_status": "legacy_unverified"}
+        # The full renderer has historically returned the name "layered".
+        # Both old spelling "full" and actual spelling "layered" refer to it.
+        style = "full" if shot["prompt_style"] == "layered" else shot["prompt_style"]
+        if style not in PROMPT_STYLES:
+            raise SeriesReceiptError("SERIES_REVIEW_INVALID_STYLE", "未知镜头提示词样式。", shot_path + ".prompt_style")
+        for delivery in (False, True):
+            compiled = compile_scene(scene, delivery=delivery)
+            if (compiled["ok"] and prepare_render_prompt(compiled, style, None)["prompt"] == shot["prompt"]):
+                return {"prompt_binding": "recompiled", "admission_status": "legacy_unverified"}
+        raise SeriesReceiptError("SERIES_REVIEW_PROMPT_MISMATCH",
+                                 "镜头提示词与当前规格编译结果不一致；重新运行 series-plan。", shot_path + ".prompt")
+
+    compiled = compile_scene(scene, delivery=policy["delivery"])
+    if policy["require_coordination"]:
+        compiled = require_coordination(compiled)
+    if not compiled["ok"]:
+        raise SeriesReceiptError("SERIES_REVIEW_ADMISSION_BLOCKED",
+                                 "镜头未通过保存的交付策略；请修正规格后重新运行 series-plan。", shot_path,
+                                 details={"issues": compiled["issues"]})
+    try:
+        prepared = prepare_render_prompt(compiled, policy["prompt_style"], policy["backend"])
+    except OperationError as error:
+        raise SeriesReceiptError("SERIES_REVIEW_ADMISSION_BLOCKED",
+                                 "镜头生成端预检未通过；重新运行 series-plan。", shot_path,
+                                 details=dict(error.data)) from error
+    receipt = handoff_receipt(prepared, scene, prompt_style=policy["prompt_style"],
+                              delivery=policy["delivery"], require_coordination=policy["require_coordination"])
+    for key in ("prompt", "source_scene_sha256", "source_hash_basis", "prompt_style",
+                "coordination_status", "issues"):
+        if key not in shot or _digest(shot[key]) != _digest(receipt[key]):
+            code = "SERIES_REVIEW_PROMPT_MISMATCH" if key == "prompt" else "SERIES_REVIEW_REPLAY_MISMATCH"
+            raise SeriesReceiptError(code, "镜头记录与保存策略的重编译结果不一致；重新运行 series-plan。",
+                                     shot_path + "." + key)
+    if ("render_preflight" in shot) != ("render_preflight" in receipt) or (
+            "render_preflight" in shot and _digest(shot["render_preflight"]) != _digest(receipt["render_preflight"])):
+        raise SeriesReceiptError("SERIES_REVIEW_REPLAY_MISMATCH", "镜头预检记录与当前策略不一致。",
+                                 shot_path + ".render_preflight")
+    pending = bool(intent_delivery_issue(scene))
+    scope = prompt_scope(policy["delivery"], pending)
+    if (shot.get("prompt_scope") != scope or
+            (pending and (shot.get("intent_review") != intent_review(scene)
+                          or shot.get("next_action") != {"beat_id": shot["id"], "accept_prose": shot["purpose"]}))
+            or (not pending and ("intent_review" in shot or "next_action" in shot))):
+        raise SeriesReceiptError("SERIES_REVIEW_REPLAY_MISMATCH", "镜头的草稿或交付状态与原规格不一致。",
+                                 shot_path + ".prompt_scope")
+    return {"prompt_binding": "recompiled", "admission_status": scope,
+            "source_scene_sha256": receipt["source_scene_sha256"], "prompt_style": receipt["prompt_style"],
+            "coordination_status": receipt["coordination_status"]}
+
+
 def series_review_plan(series: Any) -> dict[str, Any]:
-    """Export per-shot plan IDs and authored manual checks from a series-plan output."""
-    if (type(series) is not dict or set(series) not in (
-            {"scenes", "shots", "audit"}, {"scenes", "shots", "audit", "variation"})
-            or type(series["scenes"]) is not list or type(series["shots"]) is not list
-            or type(series["audit"]) is not dict
-            or not 1 <= len(series["shots"]) == len(series["scenes"]) <= 32):
+    """Export manual checks after independently replaying available series evidence."""
+    from .series_plan_contract import (is_series_plan, stored_contract, SERIES_PLAN_VERSION,
+                                       series_status, coordination_status)
+    from .series import audit_series
+    from .validation.scene_validation import validate_scene
+
+    if (not is_series_plan(series) or not 1 <= len(series["shots"]) == len(series["scenes"]) <= 32):
         raise SeriesReceiptError("SERIES_REVIEW_INVALID_PLAN",
                                  "需要 series-plan 输出，包含一一对应的 scenes 和 shots。", "series")
+    try:
+        baseline, policy = stored_contract(series)
+    except (TypeError, ValueError, RecursionError, OverflowError) as error:
+        raise SeriesReceiptError("SERIES_REVIEW_INVALID_PLAN", str(error), "series") from error
+    version = SERIES_PLAN_VERSION if policy is not None else _VERSION
+    if baseline is not None:
+        validation = validate_scene(baseline)
+        if not validation["ok"]:
+            raise SeriesReceiptError("SERIES_REVIEW_INVALID_PLAN", "系列基准规格无效；重新运行 series-plan。",
+                                     "series.baseline", details={"issues": validation["issues"]})
+        expected_count = (expected_manifest(baseline)["delivery"] or {}).get("count")
+        if expected_count is not None and expected_count != len(series["shots"]):
+            raise SeriesReceiptError("SERIES_REVIEW_COUNT_MISMATCH", "基准声明的交付图数与镜头数不符。",
+                                     "series.baseline.production.delivery.count")
 
     shot_rows, bindings, shot_ids = [], [], set()
     for index, (scene, shot) in enumerate(zip(series["scenes"], series["shots"], strict=True)):
@@ -72,19 +152,11 @@ def series_review_plan(series: Any) -> dict[str, Any]:
         if type(scene) is not dict or scene.get("goal") != shot["purpose"]:
             raise SeriesReceiptError("SERIES_REVIEW_SHOT_SCENE_MISMATCH",
                                      "当前镜头与场景的画面目标不一致。", scene_path + ".goal")
-        # Generated plans record their renderer style. Manual legacy plans are
-        # explicitly unverified; do not reinterpret external prose.
-        if shot.get("prompt_style") in ("compact", "full", "legacy"):
-            from .compiler import compile_scene
-            from .render.render_service import prepare_render_prompt
-            compiled = compile_scene(scene)
-            if not compiled["ok"] or prepare_render_prompt(compiled, shot["prompt_style"], None)["prompt"] != shot["prompt"]:
-                raise SeriesReceiptError("SERIES_REVIEW_PROMPT_MISMATCH",
-                                         "镜头提示词与当前规格编译结果不一致；重新运行 series-plan。", shot_path + ".prompt")
         try:
             checks = frame_review_plan(scene)
         except FrameReviewError as error:
             raise _rebase(error, scene_path) from error
+        replay = _replay_shot(scene, shot, policy, shot_path)
         delivery = expected_manifest(scene)["delivery"]
         if delivery is not None and delivery["count"] != len(series["shots"]):
             raise SeriesReceiptError("SERIES_REVIEW_COUNT_MISMATCH", "声明的交付图数与镜头数不符。",
@@ -92,16 +164,46 @@ def series_review_plan(series: Any) -> dict[str, Any]:
         ratio = scene["fields"].get("aspect_ratio", {})
         aspect = (ratio.get("value")
                   if ratio.get("status") in {"specified", "inherited", "variable"} else None)
-        bindings.append([identity, shot["prompt"], checks["plan_id"]])
+        binding = [identity, shot["prompt"], checks["plan_id"]]
+        if policy is not None:
+            binding.extend([replay["source_scene_sha256"], replay["prompt_style"]])
+        bindings.append(binding)
         shot_rows.append({"shot_id": identity, "aspect_ratio": aspect, "delivery": delivery,
-                          "frame_review": checks, "prompt_binding": "recompiled" if shot.get("prompt_style") in ("compact","full","legacy") else "unverified_manual_or_legacy"})
+                          "frame_review": checks, **replay})
 
-    series_id = _digest(["series", _VERSION, bindings])
+    # Never adopt the saved audit. On old packets the baseline and variation
+    # owner are missing; audit the available shots/timeline without fabricating
+    # a baseline from the first shot. Keep the narrow legacy review usable.
+    variation = series.get("variation") if baseline is not None else None
+    audit = audit_series(series["scenes"], baseline=baseline, variation=variation)
+    replay_evidence = {"complete": baseline is not None,
+                       "baseline": "stored_digest_checked" if baseline is not None else "missing_legacy",
+                       "variation": ("recomputed" if variation is not None else "not_declared"
+                                     if "variation" not in series else "not_replayed_missing_baseline"),
+                       "scope": "authored_specifications_only"}
+    if policy is not None:
+        delivery_status, admission = series_status([row["admission_status"] for row in shot_rows])
+        coordination = coordination_status([row["coordination_status"] for row in shot_rows])
+        if (series["delivery_status"] != delivery_status or series["prompt_scope"] != admission
+                or series["coordination_status"] != coordination):
+            raise SeriesReceiptError("SERIES_REVIEW_REPLAY_MISMATCH", "系列汇总的交付或协调状态不一致。",
+                                     "series.delivery_status")
+        if not audit.get("ok"):
+            raise SeriesReceiptError("SERIES_REVIEW_AUDIT_CONFLICT",
+                                     "系列当前规格的连续性、变化预算或制作检查失败；请重新规划。",
+                                     "series.scenes", details={"audit": audit})
+        series_id = _digest(["series", version, series["baseline_sha256"], policy, variation, bindings])
+    else:
+        admission = "legacy_unverified"
+        coordination = "not_replayed"
+        # Preserve v1 identifiers for the old manual receipts, while explicitly
+        # declining to extrapolate from their narrower evidence.
+        series_id = _digest(["series", version, bindings])
     for row in shot_rows:
-        # Equal checklists in two shots are deliberately not interchangeable.
-        row["plan_id"] = _digest(["shot", _VERSION, series_id, row["shot_id"], row["frame_review"]["plan_id"]])
-    return {"version": _VERSION, "scope": "plan_only", "series_plan_id": series_id, "media_read": False,
-            "shots": shot_rows}
+        row["plan_id"] = _digest(["shot", version, series_id, row["shot_id"], row["frame_review"]["plan_id"]])
+    return {"version": version, "scope": "plan_only", "series_plan_id": series_id, "media_read": False,
+            "admission_status": admission, "coordination_status": coordination, "policy": policy,
+            "audit_replay": replay_evidence, "recomputed_audit": audit, "shots": shot_rows}
 
 
 def _relative_path(value: Any, path: str) -> list[str]:
@@ -324,11 +426,31 @@ def review_series(series: Any, receipt: Any, *, artifact_root: str | os.PathLike
                 issues.append(_issue("SERIES_REVIEW_DUPLICATE_ARTIFACT", path,
                                      f"这些镜头文件的字节完全相同：{identities}。"))
 
-    for row in rows:
+    missing = []
+    if plan["admission_status"] != "delivery_admitted":
+        missing.append("series_delivery_not_admitted")
+    if not plan["audit_replay"]["complete"]:
+        missing.append("baseline_audit_not_replayed")
+    if not plan["recomputed_audit"].get("ok"):
+        missing.append("series_spec_audit_not_passed")
+    for row, shot in zip(rows, plan["shots"], strict=True):
         row["ready"] = (row["observation_binding"] == "local_digest_match"
                         and row["review"]["ready"] and not row["issues"])
+        row["admission_status"] = shot["admission_status"]
+        row["production_ready"] = bool(row["ready"] and row["review"]["production_ready"]
+                                       and shot["admission_status"] == "delivery_admitted"
+                                       and not missing)
     ready = all(row["ready"] for row in rows)
-    return {"version": _VERSION, "ok": ready, "ready": ready, "series_plan_id": plan["series_plan_id"],
+    if not ready:
+        missing.append("local_metadata_or_manual_checks_not_ready")
+    if any(not row["review"] or not row["review"]["production_ready"] for row in rows):
+        missing.append("frame_review_production_not_ready")
+    production_ready = not missing and all(row["production_ready"] for row in rows)
+    return {"version": plan["version"], "ok": ready, "ready": ready, "series_plan_id": plan["series_plan_id"],
+            "admission_status": plan["admission_status"], "coordination_status": plan["coordination_status"],
+            "policy": plan["policy"], "audit_replay": plan["audit_replay"], "recomputed_audit": plan["recomputed_audit"],
+            "production_ready": production_ready, "production_missing_evidence": missing,
+            "production_ready_scope": "admitted_series_specifications_and_local_metadata_and_configured_manual_checks_only",
             "scope": "local_metadata_and_manual_observations" if root is not None else "receipt_only",
             "ready_scope": "local_container_metadata_and_configured_manual_checks_only",
             "media_read": media_read, "pixel_analysis": False, "shots": rows,
