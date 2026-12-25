@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping
+from itertools import product
 
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
 
@@ -123,6 +124,64 @@ def method_requirements(record: dict, values: dict | None = None) -> dict:
     return {**requirements, "min_actors": minimum,
             **({"base_min_actors": base_minimum, "min_actors_by_choice": by_choice} if by_choice else {}),
             **({"actor_parameters": list(actor_parameters)} if actor_parameters else {})}
+
+
+def method_actorless_parameter_status(record: dict, *, max_examined: int = 256) -> str:
+    """Bounded catalog proof for zero-actor choice-dependent methods.
+
+    A rendered full assignment witnesses the parameter contract only, not
+    scene applicability. Impossibility needs exhaustive finite evidence:
+    no actor-free enum domain, or every finite combination conflicts with
+    canonical constraints involving only those finite parameters. If nonenum
+    defaults fail or the enumeration budget is exhausted, leave conditional.
+    """
+    from .methods import MethodError, _check_constraints, render_method
+
+    if type(max_examined) is not int or max_examined < 1:
+        raise ValueError("max_examined 须为正整数。")
+    requirements = method_requirements(record)
+    if requirements.get("base_min_actors", requirements["min_actors"]) > 0:
+        return "impossible"
+    by_choice = requirements.get("min_actors_by_choice", {})
+    names = []
+    domains = []
+    for name, spec in record["params"].items():
+        if spec["type"] not in ("enum", "boolean"):
+            continue
+        candidates = spec["choices"] if spec["type"] == "enum" else (False, True)
+        allowed = [value for value in candidates if by_choice.get(name, {}).get(value, 0) == 0]
+        if not allowed:
+            return "impossible"
+        # Deterministic, prefer the registered default where it is permitted.
+        default = spec["default"]
+        names.append(name)
+        domains.append(([default] if default in allowed else []) + [value for value in allowed if value != default])
+    finite = set(names)
+    finite_constraints = [rule for rule in record.get("constraints", [])
+                          if rule["left"] in finite and rule["right"] in finite]
+    finite_feasible = False
+    for index, combination in enumerate(product(*domains)):
+        if index >= max_examined:
+            return "conditional"
+        selected = dict(zip(names, combination, strict=True))
+        if method_requirements(record, selected)["min_actors"] != 0:
+            continue
+        try:
+            _check_constraints(finite_constraints, selected, record["id"])
+        except MethodError:
+            continue
+        finite_feasible = True
+        try:
+            # Canonical renderer validates all parameters and constraints,
+            # using registered nonenum defaults for this particular witness.
+            witness = render_method(record["id"], selected,
+                                    bundle=record.get("parameter_policy") == "explicit")
+        except MethodError:
+            # Another numeric/text value may succeed. No false impossibility.
+            continue
+        if witness["requirements"]["min_actors"] == 0:
+            return "witness"
+    return "conditional" if finite_feasible else "impossible"
 
 
 def check_method_actors(scene: dict, result: dict, *, subject: str | None = None) -> list[str]:

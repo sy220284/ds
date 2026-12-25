@@ -467,7 +467,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths', 'write_fields'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -592,9 +592,19 @@ def discover_choices(query: str, *, kind: str | None = None,
         # (e.g. a collar recipe which happens to mention a close shot).
         results = [r for r in results if r['match']['kind'] not in ('text', 'value')]
     if profile in ('product', 'scene'):
+        from .actor_applicability import method_actorless_parameter_status
         filtered = []
         for row in results:
-            if not _person_specific(row):
+            person_specific = _person_specific(row)
+            if (not person_specific and row['catalog_kind']=='method'
+                    and row.get('requirements',{}).get('min_actors_by_choice')):
+                evidence = method_actorless_parameter_status(method_records[row['id']])
+                row['actorless_parameter_status'] = evidence
+                if evidence == 'impossible':
+                    person_specific = True
+                elif evidence == 'conditional':
+                    row['context_note'] = '有限参数检索尚未证实无人物组合；请确认实际登记参数与场景条件，不代表直接可用。'
+            if not person_specific:
                 filtered.append(row)
             elif row['match']['kind'] == 'id':
                 row['context_note'] = '这是需要人物的明确编号；无人检索范围不代表可直接用于当前画面。'
@@ -651,7 +661,7 @@ def discover_choices(query: str, *, kind: str | None = None,
                 related.append({'dimension': other_axis, 'example_id': row['id'],
                     'catalog_kind': catalog_kind, 'write_paths': write_paths,
                     'reason': '相关选项实际写入此维度；当前筛选保持不变。',
-                    'next_command': ['ds', 'discover', query, '--dimension', other_axis,
+                    'next_command': ['ds', 'discover', *(["--query="+query] if query.startswith("-") else [query]), '--dimension', other_axis,
                                      *(['--kind', kind] if kind else []),
                                      *(['--profile', profile] if profile else []),
                                      '--limit', str(limit), *(['--details'] if details else []), '--json']})
