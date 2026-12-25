@@ -18,13 +18,23 @@ from .validation.scene_validation import checked_scene
 
 def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,
                  prompt_style: str = "full", backend: dict[str, Any] | None = None,
-                 asset_catalog_path: str | None = None) -> dict[str, Any]:
+                 asset_catalog_path: str | None = None, require_coordination: bool = False) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
     from .series import audit_series
     from .workflow import WorkflowError, diff_scenes, revise_scene
     from .production import apply_production_patch
     from .default_lifecycle import reconcile_default_lifecycle, require_atlas_reframe
+    from .flow_contract import scene_digest
+    from .frame_coordination import require_coordination as gate_coordination
+    from .render.handoff_receipt import handoff_receipt
+    from .series_plan_contract import (SERIES_PLAN_VERSION, replay_policy, prompt_scope,
+                                       series_status, coordination_status)
+
+    try:
+        policy = replay_policy(delivery, require_coordination, prompt_style, deepcopy(backend))
+    except ValueError as exc:
+        raise OperationError("invalid_series_policy", str(exc)) from exc
 
     beats = spec.get("beats")
     if not {"beats"} <= set(spec) or set(spec) - {"beats", "variation"} or type(beats) is not list or not 1 <= len(beats) <= 32:
@@ -33,6 +43,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         raise OperationError("asset_selection_required", "--asset-catalog 需搭配至少一镜明确的 assets。")
     chosen_catalog = None
     base = checked_scene(base, "series-plan base")
+    authored_baseline = deepcopy(base)
     variation = spec.get("variation")
     if "variation" in spec:
         from .series_variation import prepare_variation
@@ -194,9 +205,12 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
                 exc.data["error"]["beat_index"] = index
                 raise
         compiled = compile_scene(work, delivery=delivery)
+        if require_coordination:
+            compiled = gate_coordination(compiled)
         if not compiled["ok"]:
-            error = OperationError("invalid_beat_output", "shot does not compile in strict mode", beat_index=index)
-            error.data.update(issues=compiled["issues"], coverage=compiled["coverage"])
+            error = OperationError("invalid_beat_output", "shot does not compile in strict mode; resolve the shot issues and retry", beat_index=index)
+            error.data.update(issues=compiled["issues"], coverage=compiled["coverage"],
+                              coordination_status=compiled["coordination_status"])
             if intent_delivery_issue(work, delivery=True):
                 error.data["intent_review"] = intent_review(work)
                 error.data["next_action"] = {"preview": "ds series-plan SCENE --beats BEATS --json（暂不加 --delivery）",
@@ -209,15 +223,18 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             exc.data["error"]["beat_index"] = index
             raise
         compiled = prepare_render_prompt(compiled, prompt_style, backend, beat_index=index)
+        receipt = handoff_receipt(compiled, work, prompt_style=prompt_style,
+                                  delivery=delivery, require_coordination=require_coordination)
         scenes.append(work)
-        shot = {"id": beat["id"], "purpose": beat["purpose"], "prompt": compiled["prompt"]}
+        shot = {"id": beat["id"], "purpose": beat["purpose"], **{key: receipt[key] for key in (
+            "prompt", "prompt_style", "source_scene_sha256", "source_hash_basis", "coordination_status", "issues")}}
         if asset_selections:
             shot["asset_changes"] = actual_asset_writes
         if "render_preflight" in compiled:
             shot["render_preflight"] = compiled["render_preflight"]
-        shot["prompt_style"] = compiled.get("prompt_style", prompt_style)
-        if intent_delivery_issue(work):
-            shot["prompt_scope"] = "draft_preview"
+        pending = bool(intent_delivery_issue(work))
+        shot["prompt_scope"] = prompt_scope(delivery, pending)
+        if pending:
             shot["intent_review"] = intent_review(work)
             shot["next_action"] = {"beat_id": beat["id"], "accept_prose": beat["purpose"]}
         captions.append(shot)
@@ -238,8 +255,10 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
             failure = OperationError("series_production_conflict", "制作规格的跨镜检查失败，未输出任何镜头。")
             failure.data["production"] = production_audit
             raise failure
-    result = {"scenes": scenes, "shots": captions, "audit": audit, **({"variation": variation} if variation is not None else {})}
-    if any(shot.get("prompt_scope") == "draft_preview" for shot in captions):
-        result["delivery_status"] = "needs_confirmation"
-        result["prompt_scope"] = "draft_preview"
-    return result
+    delivery_status, scope = series_status([shot["prompt_scope"] for shot in captions])
+    return {"series_plan_version": SERIES_PLAN_VERSION, "policy": policy,
+            "baseline": authored_baseline, "baseline_sha256": scene_digest(authored_baseline),
+            "scenes": scenes, "shots": captions, "audit": audit,
+            "coordination_status": coordination_status([shot["coordination_status"] for shot in captions]),
+            "delivery_status": delivery_status, "prompt_scope": scope,
+            **({"variation": variation} if variation is not None else {})}

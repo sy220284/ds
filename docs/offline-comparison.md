@@ -81,7 +81,7 @@
 仓库自带无真实身份、无外部素材的合成案例。全部操作离线：
 
 ```sh
-python -m ds validate examples/one-factor/synthetic-studio.json --strict --json
+python -m ds validate examples/one-factor/synthetic-studio.json --delivery --json
 
 # 只改镜头机位
 python -m ds.compare create examples/one-factor/synthetic-studio.json \
@@ -94,18 +94,23 @@ python -m ds.compare create examples/one-factor/synthetic-studio.json \
 python -m ds.compare verify /tmp/ds-light-ab.json --json
 ```
 
-可选择构图、景别、镜头、光色、风格、后期，或已存在的主体动作/姿态/神态/视线字段。人物身份、头发、服装、场景、目标描述及其余所有数据保持原样。已锁定字段不可修改，未填写字段不能新增，A/B 值相同不能导出，双方均须通过严格 CLI 规格校验。
+可选择构图、景别、镜头、光色、风格、后期，或已存在的主体动作/姿态/神态/视线字段。人物身份、头发、服装、场景、目标描述及其余所有数据保持原样。已锁定字段不可修改，未填写字段不能新增，A/B 值相同不能导出，双方均须通过与 `ds compile --delivery` 相同的交付校验；这不是草稿预览入口。待确认作者原文须先核实，按提示修订或显式 `ds confirm-intent SCENE --accept-prose`（重新保存场景），然后重新 create。任何一侧被阻断都不导出 A/B 提示词。
+
+默认 `--prompt-style legacy` 保持旧比较入口提示词，不自动切换到主 CLI 的 full；亦可明确使用 `--prompt-style full` 或 `compact`，与单镜 compile/handoff 对应样式相同。可增加 `--require-coordination`，使双方通过与单镜相同的可选协调复核门禁。比较不调用模型或后端预检。
 
 字段对象或数组需要 JSON Pointer 选择已有标量，例如 `/quality` 或 `/0`；单次不替换整个对象。自然语言的语义可能仍含多个变化，作者需确保文字只表达一个变量。系统验证的是「一个已记录的标量改动」，不是语义因果证明。
 
 导出 JSON 包含：
 
-- A/B 完整 SceneSpec 和完整正向提示词、对应 CLI issues。
+- 新版 v2 A/B 完整 SceneSpec 和指定样式的正向提示词、对应 CLI issues；每侧保留与单镜 handoff 相同的原始场景 SHA-256、哈希口径和协调状态。
+- 明确的交付、提示词样式和协调门禁策略；verify 按记录重放。
 - 唯一变更的字段、叶节点、前值和后值。
 - 首轮计划 2 张；实际生成 0 张、调用 0 次、实际费用未知。
 - `generator_compliance: not_tested`、`actual_image_quality: not_inspected`。
 
-`verify` 用 A 的规格及变更记录重建 B，重新编译两条提示词，拒绝未记录字段变化、提示词被修改、声称已经生成或已经通过实图验收的比较包。它是当前编译器下的内部一致性验证，不鉴定材料来源，也不接受把人工图片评审结论直接填进去冒充代码结果。升级编译器后可重新导出。
+`verify` 用 A 的规格及变更记录重建 B，重新编译两条提示词，拒绝未记录字段变化、提示词被修改、声称已经生成或已经通过实图验收的比较包。它是当前编译器下的内部一致性验证，不鉴定材料来源，也不接受把人工图片评审结论直接填进去冒充代码结果。升级编译器后可重新导出。旧 v1 包仍按 legacy 样式逐字重新编译并执行当前交付门禁；如果有待确认原文、规格冲突或提示词已经因编译器变化而不一致，verify 会拒绝，请核实原场景后重新 create。不会自动升级、修改已保存提示词或把历史草稿标为可交付。
+
+文件、stdin（`-`）和 `--value` 使用与主 CLI 相同的严格 UTF-8 JSON 解码，拒绝重复键、非有限数字、无效 UTF-8 字符；允许 UTF-8 BOM。
 
 ### 后续真的生图时
 
