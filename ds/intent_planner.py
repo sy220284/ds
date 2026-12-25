@@ -16,6 +16,7 @@ import tempfile
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
+from .author_facts import SHORT_HANDHELD
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -402,7 +403,7 @@ _SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|�
 # Finite standalone phrases; do not consume depicted garments or props as actor facts.
 _SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
 _SHORT_WAVE = re.compile(r"(?:举起|抬起)(?:左手|右手|一只手)(?:向(?:朋友|远处|对方))?挥手")
-_SHORT_HELD = re.compile(r"(?:手里|手中)(?:拿着|拿|握着|握|端着|端)(?:咖啡|咖啡杯|水杯|手机|书本|花束|雨伞)")
+_SHORT_HELD = SHORT_HANDHELD
 _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身|七分身|全身|远景|近景)")
 # Existing closed-eye policy recognises these exact surface forms. Structure
 # them rather than marking a fact the geometry/compiler already understands
@@ -863,7 +864,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 axis = None
                 if re.fullmatch(r"(?:玩|看)(?:手机|书)|阅读(?:书本|书籍)", token):
                     axis = "action"
-                elif re.fullmatch(r"(?:握着|握住|拿着|手里有|手中有|捧着)[^，,。；;！？?]{1,12}", token) and not re.search(r"看向|望向|注视|回头|微笑|回眸|图案|照片|画作", token):
+                elif (_SHORT_HELD.fullmatch(token) or
+                      (re.fullmatch(r"(?:握着|握住|拿着|手里有|手中有|捧着)[^，,。；;！？?]{1,12}", token)
+                       and not re.search(r"看向|望向|注视|回头|微笑|回眸|图案|照片|画作", token))):
                     axis = "hand_gesture"
                 elif re.fullmatch(r"望向(?:海面|海水|远处|窗外|天空)", token):
                     axis = "gaze"

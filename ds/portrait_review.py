@@ -5,7 +5,7 @@ requirements. The caller owns the review fingerprint and observation state.
 """
 from __future__ import annotations
 
-from .composition_policy import classify_scene
+from .composition_policy import classify_scene, SOURCE, owned_default_value
 from .core.scene_contract import BODY_MOTION_AXES, FACE_MOTION_AXES
 from .figure_scale import full_figure
 from .portrait_motion import anatomy_plan, motion_witnesses
@@ -73,14 +73,14 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
     for axis,label in _MOTION_LABELS.items():
         path=prefix+axis
         row=fields.get(path,{})
-        if (path in seen_sources or axis == "gaze" and "fields." + path in gaze_field_sources or row.get("status") not in _ACTIVE or
-                str(row.get("source","")).startswith("default:") or not visible_axis(axis)):
-            continue
         val=row.get("value")
-        if val in (None,"",{},[]):
+        default = str(row.get("source","")).startswith("default:")
+        visible_default = row.get("source")==SOURCE and axis in ("gaze","expression","pose") and owned_default_value(path,val)
+        if (path in seen_sources or axis == "gaze" and "fields." + path in gaze_field_sources or row.get("status") not in _ACTIVE or
+                default and not visible_default or not visible_axis(axis) or val in (None,"",{},[])):
             continue
-        add(identify("portrait.motion",actor,"author",axis),"portrait_motion",
-            f"可见{label}符合明确事实；不能辨别时填待确认",
+        add(identify("portrait.motion",actor,"default" if default else "author",axis),"portrait_motion",
+            f"可见{label}符合当前选定的默认设定；指出可见依据，不能辨别时填待确认" if default else f"可见{label}符合明确事实；不能辨别时填待确认",
             {"actor":actor,"axis":axis,"declared":val},"fields."+path,evidence_required=True)
     if full and (reference:=anatomy_plan(scene,h)):
         add(identify("portrait.anatomy",actor),"portrait_anatomy",
@@ -102,6 +102,18 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
             f"{label}与声明一致；无清晰依据时填待确认",
             {"actor":actor,"axis":axis,"declared":row["value"]},"fields."+path,
             required=required,evidence_required=True)
+
+
+    # A near portrait's applied hair movement is a visible delivery proposal,
+    # not an inferred measurement. Do not demand unseen tips in a face crop.
+    path=prefix+"hair_style"
+    hairstyle=fields.get(path,{})
+    if (not far and not face and not face_hidden and hairstyle.get("status") in _ACTIVE
+            and hairstyle.get("value") and (not str(hairstyle.get("source", "")).startswith("default:")
+                 or hairstyle.get("source")==SOURCE and owned_default_value(path,hairstyle["value"]))):
+        add(identify("portrait.appearance",actor,"hair_style"),"portrait_appearance",
+            "可见发丝及发型动态符合当前设定；指出实际可见依据，不清楚填待确认",
+            {"actor":actor,"axis":"hair_style","declared":hairstyle["value"]},"fields."+path,evidence_required=True)
 
 
     # Plain, unlocked declarations also describe visible parts of the image.

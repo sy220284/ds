@@ -14,6 +14,17 @@ _NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|别|勿|不要
 _BOUNDARY = re.compile(r"[^，,。；;！？!?\n]+")
 _EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|文字|印花|图案")
 
+# Bounded visible held-object vocabulary shared by the free-text parser and
+# framing planner. Large props (e.g. umbrellas) are parseable but do not prove
+# that a torso crop will contain them. Quantifiers are paired with their noun.
+_SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
+_HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着)"
+_HAND_WORD = r"(?:手里|手中)"
+_HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
+SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
+LOCAL_SMALL_OBJECT = re.compile(r"(?:(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"+_SMALL_HELD_OBJECT+r"|(?:玩|看)手机)")
+
+
 @dataclass(frozen=True)
 class AuthorSpan:
     text: str
