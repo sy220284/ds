@@ -6,6 +6,7 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
+from .author_facts import LOCAL_SMALL_OBJECT
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|走路|行走|迈步|跨步|上楼梯|下楼梯|踢球)"
@@ -67,7 +68,7 @@ def pose_kind(fields):
     return next((name for name, _ in KINDS if name in facts), None)
 
 
-def crop_compatible(value, scale):
+def crop_compatible(value, scale, *, local_object=False):
     """Exempt only wholly understood local actions from the full-body guard."""
     if not isinstance(value, str):
         return False
@@ -77,7 +78,9 @@ def crop_compatible(value, scale):
     elif scale == "七分身":
         allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
-    return bool(parts) and all(kind(part) in allowed for part in parts)
+    return bool(parts) and all(kind(part) in allowed or
+                               (local_object and scale in ("半身", "七分身") and LOCAL_SMALL_OBJECT.fullmatch(part))
+                               for part in parts)
 
 
 _CHIN_REST = re.compile(r"(左手|右手|一手|单手|双手)托腮")
@@ -103,16 +106,13 @@ def chin_rest_gesture(scene, owner):
     return value if row.get("status") in ("specified","inherited","variable") and isinstance(value,str) and _CHIN_REST.fullmatch(value) else None
 
 
-def chin_rest_crop_conflict(scene, owner, gesture):
-    """Only explicit exclusion of the stated cheek/hand endpoints blocks this crop."""
-    match=_CHIN_REST.fullmatch(gesture)
-    if not match:
-        return False
+def _contact_hidden_parts(scene, owner):
+    """Reuse explicit endpoint evidence for both cheek and held-object crops."""
     from .frame_visibility import _owners, _lists, _token, _scopes, _covers, _expand
     fields=scene.get("fields",{})
     scope=_scopes(scene).get(owner,{})
     if scope.get("mode")=="offscreen":
-        return True
+        return {"left_hand","right_hand","face"}
     hidden=set()
     raw=fields.get("framing",{})
     value=raw.get("value")
@@ -143,10 +143,49 @@ def chin_rest_crop_conflict(scene, owner, gesture):
                 if token:
                     for label in re.split(r"以及|、|和|与|及",token):
                         hidden.update(_CONTACT_CROP_LABELS[label])
+    return hidden
+
+
+def chin_rest_crop_conflict(scene, owner, gesture):
+    """Only explicit exclusion of the stated cheek/hand endpoints blocks this crop."""
+    match=_CHIN_REST.fullmatch(gesture)
+    if not match:
+        return False
+    hidden=_contact_hidden_parts(scene,owner)
     left,right="left_hand" in hidden,"right_hand" in hidden
     side=match[1]
     return ("face" in hidden or
             (left if side=="左手" else right if side=="右手" else left or right if side=="双手" else left and right))
+
+
+def local_object_capture(scene, owner):
+    """Exact small handheld activity, not a guess from an arbitrary noun.
+
+    A full-body action, unknown gesture, structured blocking/reference, or
+    explicitly hidden hand cannot prove local capture. This is a proposal of
+    a crop that preserves the hands and object, not an inferred hand position.
+    """
+    fields=scene.get("fields",{})
+    production=scene.get("production",{})
+    if any(production.get(key) for key in ("blocking","timeline","cast","reference_edits")) or scene.get("refs"):
+        return None
+    prefix="character." if owner=="main" and any(p.startswith("character.") for p in fields) else f"subjects.{owner}."
+    if any(fields.get(prefix+a,{}).get("status") in ("specified","inherited","variable")
+           and not str(fields[prefix+a].get("source","")).startswith("default:")
+           for a in ("pose","footwork","body_balance","body_orientation","interaction")):
+        return None
+    actions=[]
+    for axis in ("action","hand_gesture"):
+        row=fields.get(prefix+axis,{})
+        if row.get("status") not in ("specified","inherited","variable") or str(row.get("source","")).startswith("default:"):
+            continue
+        value=row.get("value")
+        if not isinstance(value,str) or not LOCAL_SMALL_OBJECT.fullmatch(value):
+            return None
+        actions.append(value)
+    if not actions or _contact_hidden_parts(scene,owner) & {"left_hand","right_hand"}:
+        return None
+    return "，".join(actions)
 
 
 def face_claims(scene):

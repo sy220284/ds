@@ -95,7 +95,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
-        writes["composition"] += "，人物附近保留干净空间" if eye_hidden else "，视线附近保留干净空间"
+        capture=motion.local_object_capture(prepared,owner) if expand and not atlas_unresolved_text and scale in ("半身","七分身") else None
+        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
                              "面部特写":"面部特写，完整保留发际与下颌"}[scale]
@@ -107,8 +108,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 raise WorkflowError("shot_action","明确托腮接触点与作者出画要求冲突，请先修订取景或手势。","framing")
             writes["composition"] += f"，保留{gesture}时手与面颊的接触处入画"
         # A visible crop must never be used as a full-body measurement.
+        if capture:
+            writes["composition"] += "，持物手与物件完整入画，裁边留出余量"
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
-               and not (expand and motion.crop_compatible(r["value"], scale))
+               and not (expand and motion.crop_compatible(r["value"], scale, local_object=bool(capture)))
                for p, r in fields.items()):
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
@@ -395,7 +398,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
                 if expand and params[3] in ("七分身","半身","面部特写") and (
-                        leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and "upper" in facts)):
+                        leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and
+                        ("upper" in facts or (not atlas_unresolved_text and motion.local_object_capture(base,next(iter(owners))))))):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")
                 if expand and policy["role"]=="emotion_close" and params[3]!="面部特写":
                     raise WorkflowError("shot_policy_role", "作者明确面部特写。", "framing")
