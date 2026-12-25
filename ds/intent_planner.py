@@ -56,7 +56,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶')
+_ENVIRONMENT = re.compile(r'山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -91,7 +91,7 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<shot>{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
 )
-_LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
+_LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
 _GAZE_CLAUSE = r'(?:(?:看向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
@@ -398,7 +398,17 @@ def _split_inline_controls(piece: str) -> list[str]:
 # ("回头微笑的雕像") and keep the author's comma-list scene description.
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 _EMPTY_HANDS_CONTROL = re.compile(r"(?:双手|两手|入画的手)(?:自然放松|自然|放松)?(?:空着|空手|空置)")
-_SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤细腻|自然肤质|皮肤质感自然)")
+_SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|皮肤细腻|自然肤质|皮肤质感自然)")
+# Finite standalone phrases; do not consume depicted garments or props as actor facts.
+_SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
+_SHORT_WAVE = re.compile(r"(?:举起|抬起)(?:左手|右手|一只手)(?:向(?:朋友|远处|对方))?挥手")
+_SHORT_HELD = re.compile(r"(?:手里|手中)(?:拿着|拿|握着|握|端着|端)(?:咖啡|咖啡杯|水杯|手机|书本|花束|雨伞)")
+_ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身|七分身|全身|远景|近景)")
+# Existing closed-eye policy recognises these exact surface forms. Structure
+# them rather than marking a fact the geometry/compiler already understands
+# as uncertain when entering the final-delivery gate.
+_CLOSED_EYELIDS = re.compile(r"(?:闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着)")
+_SHORT_STYLE = re.compile(r"(?:摄影风格(?:要|为|是)|画风(?:要|为|是))?(?:复古|胶片感)(?:摄影)?")
 _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免|禁止|不佩戴)(?:额外)?(?:背包|挎包|手提包|手持道具|道具|配饰|首饰|雀斑|痣|色斑|晒斑|痘印|局部标记)")
 
 
@@ -411,6 +421,14 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"hand_gesture"}
     if _SKIN_FINISH_CONTROL.fullmatch(text):
         return {"skin_finish"}
+    if _CLOSED_EYELIDS.fullmatch(text):
+        return {"eyelids"}
+    if _SHORT_GARMENT.fullmatch(text):
+        return {"clothing"}
+    if _SHORT_WAVE.fullmatch(text):
+        return {"action"}
+    if _SHORT_HELD.fullmatch(text):
+        return {"hand_gesture"}
     if _PERSON_EXCLUSION.fullmatch(text):
         return {"negative"}
     from .portrait_motion import kind
@@ -424,6 +442,10 @@ def _standalone_control_axes(text: str) -> set[str]:
     text = text.strip()
     if domains := _standalone_actor_domains(text):
         return domains
+    if _SHORT_STYLE.fullmatch(text):
+        return {"style"}
+    if _ONLY_FRAMING.fullmatch(text):
+        return {"framing"}
     from .portrait_motion import FACE_SIZE, HEADS, kind
     if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
         return {"layout"}
@@ -791,7 +813,24 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if len(owners) == 1 and clause in scales:
             # The exact height belongs to the layout policy, not clothing or identity.
             continue
+        if (only := _ONLY_FRAMING.fullmatch(clause)) and "framing" not in labelled:
+            put("framing", only[1], clause)
+            continue
+        if len(owners) == 1 and _CLOSED_EYELIDS.fullmatch(clause):
+            person("eyelids", {"state":"closed","description":clause}, clause)
+            continue
+        if _SHORT_STYLE.fullmatch(clause) and "style" not in labelled:
+            put("style", "复古摄影" if "复古" in clause else "胶片感摄影", clause)
+            continue
         if len(owners) == 1:
+            for pattern, axis in ((_SHORT_GARMENT, "clothing"), (_SHORT_WAVE, "action"), (_SHORT_HELD, "hand_gesture")):
+                if pattern.fullmatch(clause) and axis not in labelled:
+                    person(axis, clause, clause, append=axis in ("action", "hand_gesture"))
+                    break
+            else:
+                axis = None
+            if axis is not None:
+                continue
             if _EMPTY_HANDS_CONTROL.fullmatch(clause) and "hand_gesture" not in labelled:
                 person("hand_gesture", clause, clause)
                 continue
@@ -1134,11 +1173,15 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
     for token in re.finditer(r"[^，,；;。!?！？\n]+", view):
         piece = token.group().strip()
         expected = _standalone_actor_domains(piece)
+        if re.fullmatch(_LIGHT_CLAUSE, piece):
+            expected = {"light"}
+        elif _SHORT_STYLE.fullmatch(piece):
+            expected = {"style"}
         if not expected:
             continue
         owned = set().union(*paths[token.start():token.end()])
         actual = {path.rsplit(".", 1)[-1] for path in owned
-                  if path == "negative" or path.startswith(("subjects.", "character."))}
+                  if path in ("negative", "light", "style") or path.startswith(("subjects.", "character."))}
         if not expected <= actual or "scene" in owned:
             for i in range(token.start(), token.end()):
                 ambiguous[i] = True
@@ -1331,13 +1374,35 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
         _asked.add(key)
         questions.append({'path':item.get('path','request'),'message':f"待明确「{item['text']}」：{item['reason']}",
                           'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}})
+    # A semantic ownership receipt is an independent check, not merely
+    # presentation. A misplaced/dropped recognizable author span must also
+    # enter the confirmation path even if the parser reported no question.
+    fact_receipt = _fact_receipt(text, parsed, candidate) if natural else None
+    if fact_receipt:
+        for span in fact_receipt["spans"]:
+            if span["state"] not in ("needs_review", "not_preserved"):
+                continue
+            phrase = span["text"].strip(" ，,；;。！？!?\n")
+            if not phrase or any(q.get("text") and (q["text"] in phrase or phrase in q["text"]) for q in questions):
+                continue
+            questions.append({"path":"request", "text":phrase,
+                              "message":f"待明确「{phrase}」：事实归属或保留范围尚未核实。",
+                              "blocking":span["state"] == "not_preserved"})
     for question in questions:
         # A new literal brief keeps unresolved prose verbatim for a draft; an
         # unresolved roster or a dropped source-context request is not usable.
         question.setdefault('blocking', question['path'] != 'request' or (
             base is not None and (goal_mode != 'replace' and question.get('text','') not in base['goal'])))
     for c in candidates:
-        c['ready'] = c['ready'] and not questions and not conflicts
+        if questions and not any(q['blocking'] for q in questions):
+            from .flow_contract import attach_intent_review
+            c['scene'] = attach_intent_review(c['scene'], questions)
+        from .flow_contract import intent_delivery_issue
+        pending = intent_delivery_issue(c['scene'], delivery=True)
+        if pending:
+            c['next'] += pending
+            c['validation'] = validate_scene(c['scene'], strict=True)
+        c['ready'] = c['ready'] and not questions and not conflicts and not pending
         c['can_apply'] = not conflicts and not any(q['blocking'] for q in questions)
         if base is not None:
             c['goal_change'] = {'before':base['goal'],'after':c['scene']['goal'],
@@ -1354,8 +1419,8 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。','recommend 仅预览已登记的手法候选，不会填入缺失字段。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             }
-    if natural:
-        result['fact_receipt'] = _fact_receipt(text, parsed, candidate)
+    if fact_receipt is not None:
+        result['fact_receipt'] = fact_receipt
     result['next_commands'] = _plan_next_commands(result)
     return result
 
@@ -1367,6 +1432,9 @@ def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: st
     selection = next((row for row in choices if row['id'] == 'selected'), choices[0])
     source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
     commands = [f"ds apply-plan {shlex.quote(saved_path)} --candidate {selection['id']}{source_arg} --out scene.json"]
+    from .flow_contract import intent_delivery_issue
+    if intent_delivery_issue(selection["scene"], delivery=True):
+        commands.append("ds confirm-intent scene.json --accept-prose --out confirmed.json")
     if selection['ready']:
         commands.extend(['ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact'])
         if selection['validation'].get('coordination_status') == 'ready':

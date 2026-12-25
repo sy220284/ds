@@ -92,6 +92,11 @@ assert "ds.cli" not in sys.modules
             wind_scene(),
         ]
         for source in sources:
+            from ds.flow_contract import intent_review, confirm_intent
+            if intent_review(source):
+                blocked = compile_scene(source, delivery=True)
+                self.assertIn("INTENT_CONFIRMATION_REQUIRED", [i["code"] for i in blocked["issues"]])
+                source = confirm_intent(source)
             compiled = compile_scene(source, delivery=True)
             self.assertTrue(compiled["ok"], compiled["issues"])
             proc = isolated("""

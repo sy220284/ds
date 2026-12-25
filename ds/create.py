@@ -56,7 +56,8 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     plan = plan_intent({"text": text})
     if plan["constraints"]["profile"] != "portrait" or plan["constraints"]["subject_count"] != 1:
         raise WorkflowError("create_subject", "请明确一位人物和场景，多人或无人场景请使用 plan。", "text")
-    scene = apply_plan(plan, "literal")
+    from .flow_contract import attach_intent_review, preview_scene
+    scene, _review = preview_scene(apply_plan(plan, "literal"))
     fields = scene["fields"]
     styled = bool(fields.get("style", {}).get("value"))
     policy_input=scene
@@ -93,8 +94,10 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
                                 details={"issues": compiled["issues"][:6]})
         rendered = prepare_render_prompt(compiled, "compact", None)
-        options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"], "policy":row["policy"], "ranking":explanation,
+        selected = attach_intent_review(selected, plan["questions"])
+        options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"],
+                        "prompt_scope": "draft_preview" if plan["questions"] else "specification_ready", "policy":row["policy"], "ranking":explanation,
                         "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered)})
     return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
-            "status": "complete" if len(options) == count else "partial", "requested_count": count,
+            "status": "complete" if len(options) == count else "partial", "delivery_status": "needs_confirmation" if plan["questions"] else "ready", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}

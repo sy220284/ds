@@ -336,8 +336,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                          **({'region':binding['regions'][part]} if part in binding['regions'] else {})},
                         'production.reference_bindings', evidence_required=True)
 
-    from .portrait_review import add_portrait_checks
+    from .portrait_review import add_portrait_checks, add_shot_visual_facts
     add_portrait_checks(scene, visual_anchors, add, _id)
+    add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
     from .frame_measurements import requirements as numeric_requirements
     for row in numeric_requirements(measurements, visual_anchors):
@@ -349,10 +350,11 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
                        if not any(source == path or source.startswith(path + '.') for source in sources))
     coverage = {'scope': 'configured_criteria_not_full_image_verification',
                 'configured_criteria': len(rows), 'uncovered_authored_paths': uncovered,
+                'coverage_complete': not uncovered,
                 'actual_image_quality': 'not_inspected'}
     # Match the submitted checklist to the current authored scene. The digest
     # is an opaque identity, never a claim that a particular image was read.
-    substantive = {key: source_scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence")
+    substantive = {key: source_scene[key] for key in ("schema_version", "goal", "profile", "fields", "production", "coherence", "provenance")
                    if key in source_scene}
     if "refs" in scene:
         substantive["refs"] = [{k: v for k, v in row.items() if k != "note"}
@@ -473,7 +475,23 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         portrait_feedback["portrait_correction"]["geometry_recheck_required"] = True
         portrait_feedback["portrait_correction"]["prompt"] += "\n完成上述局部修正后重新测量框位；本轮暂不执行可能与动作修正冲突的尺度编辑。"
     return {**plan, **feedback, **portrait_feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
-            "production_ready": plan["spec_ready"] and status == "passed",
+            "production_ready": plan["spec_ready"] and status == "passed" and plan["coverage"]["coverage_complete"],
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}
+
+
+def compare_observations(previous: dict, current: dict) -> dict:
+    """Compare actual submitted states, not inferred changes in image pixels."""
+    if previous["plan_id"] != current["plan_id"]:
+        raise FrameReviewError("FRAME_REVIEW_STALE_PLAN", "两轮须对应同一验收计划。", "observations.plan_id")
+    before = {r["id"]: r["state"] for r in previous["results"]}
+    after = {r["id"]: r["state"] for r in current["results"]}
+    changed = [{"id":key,"before":before[key],"after":after[key]}
+               for key in sorted(before) if before[key] != after[key]]
+    return {"scope":"manual_observation_state_comparison",
+            "previous_frame_id":previous.get("frame_id"),"current_frame_id":current.get("frame_id"),
+            "changed":changed,
+            "improved":[r["id"] for r in changed if r["before"]=="fail" and r["after"]=="pass"],
+            "regressed":[r["id"] for r in changed if r["before"]=="pass" and r["after"]=="fail"],
+            "lost_evidence":[r["id"] for r in changed if r["before"]=="pass" and r["after"] not in ("pass","fail")]}

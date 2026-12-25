@@ -19,6 +19,8 @@ python -m ds compile examples/00-portrait-single.json
 
 意图驱动的候选按景别、主体阅读职责、场景及方向先验共同排序，而不是给每套风格相同框位。详见[自适应构图决策链](docs/intent-driven-composition.md)。单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
 
+建议日常单人创作使用保存候选报告的快速链：`python -m ds create "雨后的街角，一个女生回头微笑" --count 5 --out candidates.json` → `python -m ds choose candidates.json --number 2 --out scene.json` → `python -m ds recommend scene.json --atlas --summary --json` → 严格编译、外部生图与复核。未确认原文随场景保存为待确认状态；请先修订请求或明确 `confirm-intent --accept-prose` 后再交付。
+
 运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
 无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。

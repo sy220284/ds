@@ -228,6 +228,24 @@ def _make_parser() -> argparse.ArgumentParser:
     create.add_argument("--remember", action="store_true", help="显式保存一个方案到项目目录，永不覆盖旧记录")
     create.add_argument("--closed-set", action="store_true")
     create.add_argument("--scene-only", action="store_true", help="输出唯一候选的 SceneSpec")
+    create.add_argument("--accept-prose", action="store_true", help="明确接受尚未结构化的原文；仍检查全部交付冲突")
+    create.add_argument("--out", help="保存完整候选报告并返回精简对比，不覆盖旧文件")
+    create.add_argument("--verbose", action="store_true", help="配合 --out 输出完整报告")
+    choose = sub("choose", "从已保存的创作或推荐报告选择，按原见证复现。")
+    choose.add_argument("report", help="create/recommend --out 保存的完整报告")
+    choose.add_argument("--scene", help="应用推荐时须提供未变动的原场景；创建候选不需要")
+    choice = choose.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--id", help="完整候选 ID")
+    choice.add_argument("--number", type=_positive_int, help="候选对比序号，从 1 开始")
+    target = choose.add_mutually_exclusive_group()
+    target.add_argument("--out", help="另存所选场景（可保存待确认草稿）")
+    target.add_argument("--project", type=Path, help="保存已确认的镜头至项目历史")
+    choose.add_argument("--accept-prose", action="store_true", help="明确接受该候选的待确认原文")
+
+    confirm_intent = sub("confirm-intent", "明确确认本场景保留原文；仍须通过所有交付门禁。")
+    scene_input(confirm_intent)
+    confirm_intent.add_argument("--accept-prose", action="store_true", required=True)
+    confirm_intent.add_argument("--out", help="另存确认后的场景，不覆盖原文件")
     shots = sub("shot-options", "为未指定构图的单人简报预览不同机位、人物占比与位置。")
     scene_input(shots, "brief")
     shots.add_argument("--expand", action="store_true", help="探索更多景别和位置，保留适用的已指定景别")
@@ -239,7 +257,7 @@ def _make_parser() -> argparse.ArgumentParser:
     frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
-    frame_review.add_argument("--previous", metavar="JSON", help="上一轮同一计划的观测记录，比较人物误差变化")
+    frame_review.add_argument("--previous", metavar="JSON", help="上一轮同一计划的观测记录，比较定性状态及可选量化误差")
     measurement = frame_review.add_mutually_exclusive_group()
     measurement.add_argument("--measure-figures", action="store_true", help="按全身锚点检查人物高度与中心位置，使用人工观测")
     measurement.add_argument("--measure", metavar="JSON", help="optional anchor metrics/tolerances, e.g. {anchors:{id:{height_fraction:0.02}}}; manually observed fractions, no image reading")
@@ -377,6 +395,8 @@ def _make_parser() -> argparse.ArgumentParser:
     recommend.add_argument("--subject", metavar="ID")
     recommend.add_argument("--bundle", action="store_true")
     recommend.add_argument("--atlas", action="store_true", help="按镜头职责排序并复核完整严格交付/协调见证（只读）")
+    recommend.add_argument("--summary", action="store_true", help="简明列出推荐状态、ID、条件与排除原因")
+    recommend.add_argument("--out", help="保存候选及可重放见证，简洁对比后使用 choose")
     render = method_sub("render", "Convert a rule and its parameters to picture instructions.")
     render.add_argument("id")
     render.add_argument("--params", metavar="JSON", help="path to an override JSON object; - reads stdin")
@@ -809,6 +829,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
+        if (ns.summary or ns.out) and (ns.method or ns.preset or (ns.selections is not None and ns.query is None and ns.dimension is None)):
+            raise _CommandError("recommend_summary_scope", "--summary 用于候选列表；指定单项手法、预设或已选组合时请保留完整参数与绑定报告。")
         if getattr(ns,"preset",None):
             if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
@@ -843,7 +865,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 from ..atlas_recommendation import atlas_scheme
                 return atlas_scheme(scene,result)
             return result
-        return recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
+        result = recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
+        if ns.out:
+            from ..flow_contract import seal_recommendations, recommendation_report_summary
+            from ..intent_planner import write_new_json
+            sealed = seal_recommendations(scene,result)
+            write_new_json(ns.out,sealed)
+            return recommendation_report_summary(sealed,ns.out,ns.scene)
+        return result
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"
@@ -899,8 +928,44 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         return resolution_presets(ns.ratio)
 
+    if command == "confirm-intent":
+        from ..flow_contract import confirm_intent
+        from ..intent_planner import write_new_json
+        scene = confirm_intent(_read_object(ns.scene))
+        if ns.out:
+            write_new_json(ns.out, scene)
+        return scene
+    if command == "choose":
+        from ..flow_contract import choose_candidate, choose_recommendation, intent_delivery_issue
+        from ..intent_planner import write_new_json
+        if ns.report == ns.scene == "-":
+            raise _CommandError("stdin_conflict", "报告与来源场景至多一项从 stdin 读取。")
+        report = _read_object(ns.report)
+        if report.get("recommendation_report_version") == 1:
+            if not ns.scene or ns.project or ns.accept_prose:
+                raise _CommandError("recommendation_choose_source", "推荐选择需要 --scene 原规格；另存 --out，不确认原文或写历史。")
+            scene = choose_recommendation(report, _read_object(ns.scene), identity=ns.id, number=ns.number)
+        else:
+            if ns.scene:
+                raise _CommandError("choose_unused_scene", "创建候选已包含完整场景，不需要 --scene。")
+            scene = choose_candidate(report, identity=ns.id, number=ns.number, accept_prose=ns.accept_prose)
+        if ns.out:
+            write_new_json(ns.out, scene)
+        if ns.project:
+            if intent_delivery_issue(scene, delivery=True):
+                raise _CommandError("intent_confirmation_required", "待确认草稿不能存为已选历史；先确认原文。")
+            import time
+            ns.project.mkdir(parents=True, exist_ok=True)
+            target = ns.project / f"ds-shot-{time.time_ns()}.json"
+            write_new_json(str(target), scene)
+            print(f"已选镜头保存至 {target}", file=sys.stderr)
+        return scene
     if command == "create":
         from ..create import create_portraits
+        if ns.out and (ns.scene_only or ns.remember):
+            raise _CommandError("create_output_conflict", "--out 保存候选报告；再用 choose 选择场景，不同时保存历史或 scene-only。")
+        if ns.verbose and not ns.out:
+            raise _CommandError("create_verbose", "--verbose 需配合 --out。")
         if len(ns.avoid) > 32 or ns.avoid.count("-") > 1 or (ns.scene_only and ns.count != 1):
             raise _CommandError("create_inputs", "最多 32 份历史场景，stdin 仅一次，--scene-only 仅限一个候选。")
         if ns.project is None and (ns.remember or ns.avoid_recent is not None):
@@ -917,6 +982,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             history.extend(_read_object(str(p)) for p in recent)
         result = create_portraits(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
                                   avoid=history)
+        if ns.accept_prose and result["delivery_status"] == "needs_confirmation":
+            from ..flow_contract import confirm_intent
+            for option in result["options"]:
+                option["scene"] = confirm_intent(option["scene"])
+                option["prompt_scope"] = "specification_ready"
+            result["delivery_status"] = "ready"
+        if ns.remember and result["delivery_status"] != "ready":
+            raise _CommandError("intent_confirmation_required", "先明确确认待答项，再保存已选镜头。")
         if ns.remember:
             import time
             from ..intent_planner import write_new_json
@@ -924,6 +997,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             target = ns.project / f"ds-shot-{time.time_ns()}.json"
             write_new_json(str(target), result["options"][0]["scene"])
             result["saved"] = str(target)
+        if ns.out:
+            from ..flow_contract import seal_report, candidate_summary
+            from ..intent_planner import write_new_json
+            seal_report(result)
+            write_new_json(ns.out, result)
+            return result if ns.verbose else candidate_summary(result, ns.out)
         return result["options"][0]["scene"] if ns.scene_only else result
     if command == "shot-options":
         from ..shot_options import shot_options
@@ -934,8 +1013,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "frame-review":
         from ..frame_review import frame_review_plan, review_frame
 
-        if ns.previous is not None and (not (ns.measure_figures or ns.measure) or ns.observed is None):
-            raise _CommandError("review_previous", "--previous 需配合 --measure-figures 或 --measure，以及 --observed。")
+        if ns.previous is not None and ns.observed is None:
+            raise _CommandError("review_previous", "--previous 需配合 --observed；量化对照另外指定 --measure-figures 或 --measure。")
         if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous)) > 1:
             raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
@@ -944,11 +1023,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene, observations = _read_pair(ns.scene, ns.observed)
         result = review_frame(scene, observations, measurements=measurements)
         if ns.previous is not None:
-            from ..frame_measurements import compare_figures
+            from ..frame_review import compare_observations
             previous = review_frame(scene, _read_object(ns.previous), measurements=measurements)
-            result["comparison"] = compare_figures(previous, result)
-            if result["comparison"]["pause_correction"]:
-                result.pop("correction_prompt", None)
+            result["qualitative_comparison"] = compare_observations(previous, result)
+            if measurements:
+                from ..frame_measurements import compare_figures
+                result["comparison"] = compare_figures(previous, result)
+                if result["comparison"]["pause_correction"]:
+                    result.pop("correction_prompt", None)
         return result
     if command == "manifest":
         from ..delivery_contract import audit_delivery, expected_manifest
@@ -1166,7 +1248,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             failure = failure or not result["production"].get("ok")
         if ns.command == "audit-series" and ns.baseline is not None:
             failure = failure or not result.get("continuity", {}).get("ok")
-        if ns.command == "create" and not ns.scene_only and not getattr(ns, "json", False):
+        if ns.command == "recommend" and ns.summary and not ns.out:
+            from ..flow_contract import recommendation_summary
+            result = recommendation_summary(result)
+        if ns.command == "create" and not ns.scene_only and not ns.out and not getattr(ns, "json", False):
             for question in result["questions"]:
                 print(question["message"], file=sys.stderr)
             for warning in dict.fromkeys(note for item in result["options"]
@@ -1174,6 +1259,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(warning, file=sys.stderr)
             if result["shortfall"]:
                 print(f"符合条件的方案仅 {len(result['options'])} 个。", file=sys.stderr)
+            if result["delivery_status"] != "ready":
+                print("待确认；使用 --json 查看草稿候选，或明确 --accept-prose。未输出投送提示词。", file=sys.stderr)
+                return 2
             print("\n\n".join(item["prompt"] for item in result["options"]))
             return 0
         if plain_compile and not failure:

@@ -14,7 +14,7 @@ from .person_defaults import preset_fields
 
 __all__ = ["DraftError", "build_draft"]
 
-_BRIEF_KEYS = {"schema_version", "profile", "detail_level", "goal", "subjects", "fields", "prepare", "refs", "coherence", "production"}
+_BRIEF_KEYS = {"schema_version", "profile", "detail_level", "goal", "subjects", "fields", "prepare", "refs", "coherence", "production", "provenance"}
 _PRIORITY = {
     key: index for index, key in enumerate((
         "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
@@ -111,6 +111,8 @@ def build_draft(
         "schema_version": schema["schema_version"], "goal": goal, "profile": profile,
         "fields": deepcopy(fields),
     }
+    if "provenance" in brief:
+        scene["provenance"] = deepcopy(brief["provenance"])
     if "detail_level" in brief:
         scene["detail_level"] = brief["detail_level"]
     if "refs" in brief:

@@ -55,7 +55,7 @@ def provenance_issues(scene: dict) -> list[dict]:
     raw = scene.get('provenance')
     if raw is None and 'provenance' not in scene:
         return []
-    invalid = not isinstance(raw, dict) or set(raw) - {'original_goal', 'goal_review'}
+    invalid = not isinstance(raw, dict) or set(raw) - {'original_goal', 'goal_review', 'intent_review'}
     if not invalid:
         invalid = not _text(raw.get('original_goal'))
     if not invalid and 'goal_review' in raw:
@@ -67,9 +67,12 @@ def provenance_issues(scene: dict) -> list[dict]:
             or not all(_text(item) for item in row['previous_fragments'])
             for row in rows
         )
+    if not invalid and 'intent_review' in raw:
+        from .flow_contract import valid_intent_review
+        invalid = not valid_intent_review(raw['intent_review'])
     if invalid:
         return [{'severity':'error','code':'INVALID_PROVENANCE','path':'provenance',
-                 'message':'provenance 仅保存 original_goal 和 goal_review；来源记录不进入提示词。'}]
+                 'message':'provenance 仅保存 original_goal、goal_review 和 intent_review；来源记录不进入提示词。'}]
     issues = []
     goal = scene.get('goal', '')
     for row in raw.get('goal_review', []):

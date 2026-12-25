@@ -88,3 +88,40 @@ ds frame-review full.json --measure-figures --observed after.json --previous bef
 ## 自适应与状态
 完整人物的明确画高（如「人物占画面高度5%」）优先于景别推荐和默认占比；无法同时满足明确裁切/可见部位或多个比例时应修订目标，不静默改值。画幅和人物姿态共同决定人物外接框，画面较窄时优先保证自然人体比例及完整姿态；不是把站姿框直接拉伸。已生成的单一、未保护人物框在姿态素材变更时可自动调整；存在作者保护或复杂布局则须重新规划。夜晚的场景推荐使用夜间可用光源，而非沿用白天天光。
 JSON 同时给出 `status: complete|partial`、`requested_count` 与 `shortfall`；较少候选不意味着推荐算法偷偷放松约束。
+
+## 候选选择与意图确认闭环
+
+无需从长 JSON 自行提取场景，也不重新计算候选：
+```sh
+ds create '雨后的街角，一个女生回头微笑' --count 5 --out candidates.json
+ds choose candidates.json --number 2 --out scene.json
+ds recommend scene.json --atlas --summary --json
+ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json
+ds frame-review scene.json --json
+```
+`create --out` 原子保存完整候选报告，stdout 返回简明对比、待确认项及下一步；
+`--verbose` 保留完整输出。choose 可改用 `--id`，保存精确候选，检查规格摘要指纹，拒绝覆盖输出。
+`choose --project DIR` 将所选且已确认的镜头写入历史，**不是已生成或验收的图片**。
+推荐摘要不放宽任何约束；没有 ready 首选时保留原构图，补真实绑定或显式选择其他手法。
+单手法/组合/预设仍使用完整参数报告。
+
+候选 `delivery_status=needs_confirmation` 时，完整 JSON 中的提示词仅供草稿预览；
+不带 JSON 的 create 不直接输出投送提示词。待确认原文持久保存于
+`provenance.intent_review`，普通校验仍可编辑，`compile --delivery` 拦截。
+修正原请求重新生成，或读完问题与原始文字后显式
+`ds confirm-intent scene.json --accept-prose --out confirmed.json`（亦可在 create 或 choose 使用
+`--accept-prose`）。确认表示愿意让模型理解尚未结构化的确切原文，不代表解析正确、也不解除其他冲突。
+确认绑定当前 goal；更改目标需重新确认。草稿不能记录为已选历史。
+生成型镜头复核包含可观察人物、发型、衣服、环境、画幅、景别、色彩、风格等；
+`coverage_complete` 区分配置检查项与未检查字段。焦距等不能从静帧直接证实，
+缺证据按 unknown / 未覆盖处理，不宣称整图已自动验收。
+
+需要直接应用精修推荐时，可保存明确的再现凭据（仅候选列表）：
+```sh
+ds recommend scene.json --atlas --out recommendations.json
+# 用实际 ready 候选的序号或 ID，不强行应用 conditional 项。
+ds choose recommendations.json --id 实际ID --scene scene.json --out revised.json
+ds diff scene.json revised.json --json
+```
+choose 核对源规格指纹、重新走 canonical method compose，并核对预览的输出指纹；源规格或规则变化时重新推荐。
+定性复核也可在同一验收计划下使用 `--previous BEFORE.json --observed AFTER.json`；报告改善/退步/失去证据的观察项，不将文字记录当成像素证据。

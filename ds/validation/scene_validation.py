@@ -494,6 +494,9 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             derived.pop("texture", None)
         derived = {path: sources for path, sources in derived.items()
                    if path in requirements and (path not in fields or fields[path]["status"] == "unknown")}
+    if shape_ok and type(scene) is dict:
+        from ..flow_contract import intent_delivery_issue
+        issues.extend(intent_delivery_issue(scene, delivery=delivery))
     missing: list[str] = []
     invalid_paths = {issue["path"] for issue in issues}
     for path, allow_na in sorted(requirements.items()):
