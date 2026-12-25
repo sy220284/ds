@@ -63,8 +63,8 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         # Each shot starts from the same locked source, never from the previous shot.
         work = deepcopy(base)
         work["goal"] = beat["purpose"]
-        from .flow_contract import refresh_intent_review, intent_review, confirm_intent, intent_delivery_issue
-        refresh_intent_review(base, work)
+        from .flow_contract import refresh_intent_review, intent_review, confirm_intent, intent_delivery_issue, _require_intent_resolution
+        refresh_intent_review(base, work, explicit_purpose=True)
         if "accept_prose" in beat and (type(beat["accept_prose"]) is not str or beat["accept_prose"] != beat["purpose"]):
             raise OperationError("beat_intent_acknowledgement", "accept_prose 必须逐字等于本镜当前 purpose；请重新核对镜头。", beat_index=index)
         authored_beat = deepcopy(work)
@@ -187,9 +187,12 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
         except OperationError as exc:
             exc.data["error"]["beat_index"] = index
             raise
-        if "accept_prose" in beat and intent_review(work) and intent_delivery_issue(work, delivery=True):
+        if "accept_prose" in beat:
             try:
-                work = confirm_intent(work)
+                if intent_review(work):
+                    work = confirm_intent(work)
+                else:
+                    _require_intent_resolution(work)
             except OperationError as exc:
                 exc.data["error"]["beat_index"] = index
                 raise

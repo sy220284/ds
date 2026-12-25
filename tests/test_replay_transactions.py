@@ -254,3 +254,128 @@ class CrossBoundaryReplayTests(unittest.TestCase):
         self.assertEqual(updated['goal'].count('嘴角凝住'),2)
         self.assertEqual(updated['provenance']['intent_review']['state'],'pending')
         self.assertFalse(compile_scene(updated,delivery=True)['ok'])
+
+
+class ReviewReopenRegressionTests(unittest.TestCase):
+    def ready(self):
+        from ds.create import create_portraits
+        source = create_portraits('女生在海边，侧逆光')['options'][0]['scene']
+        self.assertNotIn('intent_review',source.get('provenance',{}))
+        self.assertTrue(compile_scene(source,delivery=True)['ok'])
+        return source
+
+    def test_new_unresolved_goal_on_prior_ready_create_requires_intent_review(self):
+        source = self.ready()
+        goal = '女生在海边，嘴角凝住，侧逆光'
+        updated = revise_scene(source,{'goal':goal})
+        self.assertEqual(updated['provenance']['intent_review']['goal'],goal)
+        self.assertEqual(updated['provenance']['intent_review']['state'],'pending')
+        self.assertFalse(compile_scene(updated,delivery=True)['ok'])
+
+    def test_new_unresolved_series_purpose_on_no_review_has_draft_then_ack(self):
+        goal = '女生在海边，嘴角凝住，侧逆光'
+        for source in (self.ready(),portrait()):
+            with self.subTest(source=source['goal']):
+                beat = {'id':'a','purpose':goal,'changes':{'scene':'在海边','light':'侧逆光'}}
+                draft = plan_series(source,{'beats':[beat]})
+                self.assertEqual(draft['shots'][0]['prompt_scope'],'draft_preview')
+                self.assertFalse(compile_scene(draft['scenes'][0],delivery=True)['ok'])
+                with self.assertRaises(OperationError):
+                    plan_series(source,{'beats':[beat]},delivery=True)
+                final = plan_series(source,{'beats':[{**beat,'accept_prose':goal}]},delivery=True)
+                self.assertTrue(compile_scene(final['scenes'][0],delivery=True)['ok'])
+
+    def test_confirmation_cannot_waive_intrinsic_request_conflict(self):
+        from ds.flow_contract import confirm_intent
+        source = IntentReplayTests().source()
+        goal = '女生在海边，35岁男士或20岁女生'
+        pending = revise_scene(source,{'goal':goal})
+        with self.assertRaises(OperationError):
+            confirm_intent(pending)
+        beat = {'id':'a','purpose':goal,'changes':{}}
+        with self.assertRaises(OperationError):
+            plan_series(source,{'beats':[{**beat,'accept_prose':goal}]},delivery=True)
+
+    def test_explicit_corrected_goal_and_appearance_can_be_confirmed(self):
+        from ds.flow_contract import confirm_intent
+        source = IntentReplayTests().source()
+        goal = '一位35岁男士，在海边，嘴角凝住，侧逆光'
+        revised = revise_scene(source,{'goal':goal,'subjects.a.appearance':'35岁男士'})
+        self.assertTrue(compile_scene(confirm_intent(revised),delivery=True)['ok'])
+
+    def test_same_registered_adjacent_parameter_recipe_before_later_layer_replays(self):
+        recipe = 'east-lean-and-upright'
+        first = apply(portrait(),recipe,append=True)
+        second = apply(first,'atl-23-725c9f8d4f6d',append=True)
+        self.assertEqual(second,apply(second,recipe,append=True))
+
+    def test_quoted_opposite_thirds_recipe_is_not_registered_conflict_evidence(self):
+        source = portrait()
+        quoted = render_method(THIRDS,{'subject_line':'右侧纵向三分线'})['instruction']
+        source['fields']['composition']['value'] = '作者引用：“原文；'+quoted+'；结束”'
+        first = apply(source,THIRDS,{'subject_line':'左侧纵向三分线'},append=True)
+        after = apply(first,THIRDS,{'subject_line':'左侧纵向三分线','minor_clue':'远处树影'},append=True)
+        self.assertIn(quoted,after['fields']['composition']['value'])
+        self.assertIn('远处树影',after['fields']['composition']['value'])
+
+    def test_new_hard_purpose_even_without_parsed_scene_does_not_deliver(self):
+        source = portrait()
+        goal = '35岁男士，20岁女生'
+        beat = {'id':'a','purpose':goal,'changes':{}}
+        # A contradictory complete request cannot be accepted as mere prose
+        # just because there is no prior review or no location in the text.
+        with self.assertRaises(OperationError):
+            plan_series(source,{'beats':[{**beat,'accept_prose':goal}]},delivery=True)
+
+    def test_explicit_per_beat_ack_rechecks_even_legacy_accepted_conflict(self):
+        source = IntentReplayTests().source()
+        goal = '女生在海边，35岁男士或20岁女生'
+        source['goal'] = goal
+        source['provenance']['intent_review']['goal'] = goal
+        source['provenance']['intent_review']['state'] = 'accepted'
+        beat = {'id':'a','purpose':goal,'changes':{},'accept_prose':goal}
+        with self.assertRaises(OperationError):
+            plan_series(source,{'beats':[beat]},delivery=True)
+
+    def test_single_actor_identity_alternative_must_be_resolved_not_acknowledged(self):
+        from ds.flow_contract import confirm_intent
+        source = IntentReplayTests().source()
+        goal = '35岁男士或20岁女生'
+        pending = revise_scene(source,{'goal':goal})
+        with self.assertRaises(OperationError):
+            confirm_intent(pending)
+        beat = {'id':'a','purpose':goal,'changes':{},'accept_prose':goal}
+        with self.assertRaises(OperationError):
+            plan_series(source,{'beats':[beat]},delivery=True)
+
+    def test_nonidentity_alternative_and_quoted_identity_are_not_hard_conflicts(self):
+        from ds.flow_contract import confirm_intent
+        source = IntentReplayTests().source()
+        for goal in ('女生在海边，嘴角凝住，手里的书或杯子',
+                     '女生在海边，牌子写着“35岁男士或20岁女生”'):
+            with self.subTest(goal=goal):
+                pending = revise_scene(source,{'goal':goal})
+                self.assertTrue(compile_scene(confirm_intent(pending),delivery=True)['ok'])
+
+    def test_exact_reviewer_phrase_refuses_both_cli_confirmation_paths(self):
+        from tempfile import TemporaryDirectory
+        from test_method_cli import run
+        from test_goal_literal_admission import series_cli
+        source = IntentReplayTests().source()
+        goal = '女生在海边，35岁男士或20岁女生'
+        with TemporaryDirectory() as directory:
+            changes = Path(directory)/'changes.json'
+            changes.write_text(json.dumps({'goal':goal},ensure_ascii=False))
+            code, revised = run('revise','-','--changes',str(changes),'--json',
+                                data=json.dumps(source,ensure_ascii=False))
+        self.assertEqual(code,0,revised)
+        self.assertEqual(revised['provenance']['intent_review']['state'],'pending')
+        code, confirmed = run('confirm-intent','-','--accept-prose','--json',
+                              data=json.dumps(revised,ensure_ascii=False))
+        self.assertEqual((code,confirmed['error']['code']),(2,'intent_delivery_blocked'))
+        self.assertTrue(any(x['code']=='request_conflict' and x['path']=='subjects.a.appearance'
+                            for x in confirmed['error']['details']['conflicts']))
+        code, series = series_cli(source,[{'id':'a','purpose':goal,'changes':{},'accept_prose':goal}],'--delivery')
+        self.assertEqual((code,series['error']['code']),(2,'intent_delivery_blocked'))
+        self.assertEqual(series['error']['beat_index'],1)
+        self.assertNotIn('shots',series)

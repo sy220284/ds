@@ -128,7 +128,7 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 每个系列镜头可以一次调整同一基底的机位、动作和锚点，而不用逐张手工复制规格。用 `series-plan BASE --beats FILE --json` 输出提示词与查重，或直接将结果交给 `audit-series - --json` 重算。
 
-若基底已有待确认/已接受的未解析原文，而某镜换了新 purpose，先不加 `--delivery` 查看该镜的 `draft_preview` 和当前 `intent_review`。核对后在该镜 beat JSON 中填写 `"accept_prose": "<逐字复制本镜 purpose>"`，再执行 `ds series-plan BASE --beats FILE --delivery --json`；不借用旧目的的确认，也不跳过任何规格冲突。原目的已确认且保持不变时无需重复确认。若 variants 因新增未确认原文而报告 `revise_and_confirm_intent`，先用 `ds revise BASE --changes CHANGES.json --json > edited.json` 得到待确认规格，再用 `ds confirm-intent edited.json --accept-prose --out confirmed.json` 逐字审阅确认后重试。
+若某镜换了带未解析事实的新 purpose，或基底已有待确认/已接受的未解析原文而改变了目的，先不加 `--delivery` 查看该镜的 `draft_preview` 和当前 `intent_review`。核对后在该镜 beat JSON 中填写 `"accept_prose": "<逐字复制本镜 purpose>"`，再执行 `ds series-plan BASE --beats FILE --delivery --json`；不借用旧目的的确认，也不跳过任何规格冲突；同一人物年龄/性别等明确互斥备选必须先选定并同步修改目标，不能只确认保留原文。原目的已确认且保持不变时无需重复确认。若 variants 因新增未确认原文而报告 `revise_and_confirm_intent`，先用 `ds revise BASE --changes CHANGES.json --json > edited.json` 得到待确认规格，再用 `ds confirm-intent edited.json --accept-prose --out confirmed.json` 逐字审阅确认后重试。
 
 [人物工作流快速索引](docs/人物工作流快速索引.md) 汇总如何分开选画风、镜头与人物细节，以及怎样做系列和单变量复核。 借用旧规格时用 `round` 另起一条提示词，默认不沿用原锁；详见 [提示词单轮锁定](docs/提示词单轮锁定.md)。
 

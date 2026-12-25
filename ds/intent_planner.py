@@ -1227,7 +1227,7 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
             "scope": "source_preservation_not_image_verification"}
 
 
-def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
+def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bool = True) -> dict:
     """Return a reproducible read-only plan; authored values are never replaced."""
     request=_normalize_request(request)
     base=_json_copy(scene) if scene is not None else None
@@ -1433,7 +1433,7 @@ def plan_intent(request: Any, *, scene: dict | None = None) -> dict:
             'applied':False,'constraints':{'subject_count':len(owners),'profile':profile,'detail_level':detail_level,'preserve_authored':True,
                                         'templates_auto_apply':False,'max_clauses':MAX_CLAUSES},
             'candidates':candidates,'conflicts':conflicts,'questions':questions,
-            'choices':_choices(parsed['positive'],candidate,len(owners)) if candidate is not None else [],
+            'choices':_choices(parsed['positive'],candidate,len(owners)) if candidate is not None and _include_choices else [],
             'limits':['有限短语/标签解析，不是任意自然语言理解。','unknown 不自动补成审美默认值。','recommend 仅预览已登记的手法候选，不会填入缺失字段。',
                       '只编译单幅提示词，不生成图片、不承诺成图命中。'],
             }

@@ -30,6 +30,51 @@ def unchanged_nonprose(before, after):
     return before == after
 
 
+def _ordered_suffix_replay(text, tokens, token, canonical, primary, fields):
+    """Peel only registered trailing layers in reverse source order.
+
+    The candidate's full rendered instruction is known even if its template
+    contains adjacent parameters. Other layers must be individually decoded
+    with a unique suffix boundary. If a trailing layer cannot be
+    reconstructed, replay remains unproven.
+    No arbitrary interior substring is accepted as a method witness.
+    """
+    from .actor_applicability import actor_path_parts, resolve_method_path
+    from .core.literal_text import _unquoted_characters
+    if len(tokens) > 64 or len(text) > 20000:
+        return False
+    outside = {i for i, _ in _unquoted_characters(text)}
+    end = len(text)
+    for source in reversed(tokens):
+        if not source.startswith("method:"):
+            return False
+        identity = source.removeprefix("method:")
+        method = _method_index().get(identity)
+        if method is None:
+            return False
+        parts = actor_path_parts(primary)
+        subject = parts[0] if parts else None
+        if resolve_method_path(fields, method["target"], subject) != primary:
+            return False
+
+        def exact_start(instruction):
+            start = end - len(instruction)
+            return start if (start >= 0 and start in outside and text[start:end] == instruction
+                             and (start == 0 or (text[start-1] == "；" and start-1 in outside))) else None
+
+        if source == token and exact_start(canonical["instruction"]) is not None:
+            return True
+        matches, complete = _matches(identity, text[:end], parameters=True)
+        starts = {start for start, stop, _ in matches if stop == end}
+        if len(starts) != 1 or not complete:
+            return False
+        start = starts.pop()
+        if start == 0:
+            return False
+        end = start - 1
+    return False
+
+
 def replay_registered_append(fields, primary, writes, result):
     """Return True only for an already materialized, exact registered write."""
     identity = result["id"]
@@ -62,7 +107,12 @@ def replay_registered_append(fields, primary, writes, result):
         a[1] <= b[0] or b[1] <= a[0]
         for i, a in enumerate(matches) for b in matches[i + 1:])
     instruction = canonical["instruction"]
-    latest = tokens[-1] == token and (text == instruction or text.endswith("；" + instruction))
+    from .core.literal_text import _unquoted_characters
+    outside = {i for i, _ in _unquoted_characters(text)}
+    start = len(text) - len(instruction)
+    latest = (tokens[-1] == token and start >= 0 and start in outside
+              and text[start:] == instruction
+              and (start == 0 or (text[start-1] == "；" and start-1 in outside)))
     if identity == "atl-04-cf9e3946d821" and (unambiguous or not latest or count > 1):
         # This recipe sets one principal subject's eye on a vertical thirds
         # line. The two lines are exclusive in that same composition owner.
@@ -82,12 +132,9 @@ def replay_registered_append(fields, primary, writes, result):
                                  path=primary, method_id=identity, parameter="subject_line",
                                  requested=chosen, verification="unresolved")
 
-    # For ordinary recipe templates require an exact parameter roundtrip.
-    # If template rendering incorporates a scaffold or typed projection, a
-    # latest exact full suffix is still strong evidence, provided no extra
-    # unproven earlier occurrences can be mistaken for that write.
-    exact = unambiguous and any(params == canonical["parameters"] for _, _, params in matches)
-    if not exact and not latest:
+    # A matching interior clause is not enough; prove its source-ordered
+    # position by peeling each later registered layer at an exact boundary.
+    if not latest and not _ordered_suffix_replay(text, tokens, token, canonical, primary, fields):
         return False
     for path, value in writes.items():
         if path == primary:

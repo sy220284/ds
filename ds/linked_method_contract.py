@@ -79,6 +79,8 @@ def _matches(identity, text, *, parameters=False):
     if (not isinstance(text,str) or len(text)>_MAX_TEXT or not parts or parts[0][0]!="literal"
             or parts[-1][0]!="literal" or any(parts[i-1][0]==part[0]=="param" for i,part in enumerate(parts) if i)):
         return [],False
+    from .core.literal_text import _unquoted_characters
+    outside = {offset for offset, _ in _unquoted_characters(text)}
     matches=[];states=0;complete=True
 
     def visit(index,pos,values,start):
@@ -88,7 +90,7 @@ def _matches(identity, text, *, parameters=False):
             complete=False
             return
         if index==len(parts):
-            if pos<len(text) and text[pos]!="；":
+            if pos<len(text) and (text[pos]!="；" or pos not in outside):
                 return
             try:
                 rendered=render_method(identity,values)
@@ -120,7 +122,7 @@ def _matches(identity, text, *, parameters=False):
     first=parts[0][1]
     start=text.find(first)
     while start>=0 and complete:
-        if start==0 or text[start-1]=="；":
+        if start in outside and (start==0 or (text[start-1]=="；" and start-1 in outside)):
             visit(0,start,{},start)
         start=text.find(first,start+1)
     return matches,complete
