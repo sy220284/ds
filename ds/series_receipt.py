@@ -318,7 +318,16 @@ def _inspect_file(root: Path, parts: list[str], image: Any) -> dict[str, Any]:
                     with warnings.catch_warnings():
                         warnings.simplefilter("error", image.DecompressionBombWarning)
                         with image.open(stream, formats=_FORMATS) as picture:
-                            width, height = picture.size
+                            raw_width, raw_height = picture.size
+                            # EXIF orientations 5–8 swap display axes. Read
+                            # metadata only: no pixel transformation/analysis.
+                            exif = image.Exif()
+                            raw_exif = picture.info.get("exif")
+                            if isinstance(raw_exif, bytes):
+                                exif.load(raw_exif)
+                            orientation = exif.get(274, 1)
+                            width, height = ((raw_height, raw_width) if orientation in (5,6,7,8)
+                                             else (raw_width, raw_height))
                             format_ = picture.format.lower()
                             frame_count = getattr(picture, "n_frames", 1)
                             alpha = ("A" in picture.getbands() or "transparency" in picture.info)
@@ -338,7 +347,8 @@ def _inspect_file(root: Path, parts: list[str], image: Any) -> dict[str, Any]:
                            "未找到可读的本地普通文件，或路径包含符号链接。", media_read=media_read) from error
 
     return {"status": "inspected", "sha256": digest.hexdigest(), "size_bytes": size,
-            "width_px": width, "height_px": height, "format": format_, "frame_count": frame_count,
+            "width_px": width, "height_px": height, "raw_width_px": raw_width, "raw_height_px": raw_height,
+            "format": format_, "frame_count": frame_count,
             "alpha": alpha}
 
 
