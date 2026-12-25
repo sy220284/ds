@@ -6,7 +6,7 @@ exclusion or subject_visibility opts into projection. Prose is never parsed.
 from __future__ import annotations
 
 from copy import deepcopy
-from .body_contacts import contact_hand_targets
+from .body_contacts import contact_hand_targets, PARTS as _CONTACT_PARTS
 from .static_appearance import STATIC_APPEARANCE_VISIBLE_PARTS
 import re
 
@@ -25,11 +25,18 @@ _PARTS = {
     'clothing':'服装', 'accessories':'配饰',
 }
 _GROUPS = {
+    'head': {'face','hair'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
     'arms': {'left_arm','right_arm'}, 'feet': {'left_foot','right_foot'},
     'cuffs': {'left_cuff','right_cuff'},
     'clothing': {'cuffs','left_cuff','right_cuff'},
+    # Exact contact-endpoint aliases. Whole arm/shoulder/torso groups cover
+    # their named regions, but a forearm alone does not imply the whole arm.
+    'left_arm': {'left_forearm','left_elbow'},
+    'right_arm': {'right_forearm','right_elbow'},
+    'shoulders': {'left_shoulder','right_shoulder'},
+    'torso': {'hips','back'},
 }
 _AXES = {
     'face': {'face_shape','eye_shape','brow_shape','nose_shape','lip_shape',
@@ -85,9 +92,23 @@ def _subject(path):
     return ((match[2] or 'main'),match[3]) if match else None
 
 
-def _token(raw):
+def _owners(scene):
+    return {subject[0] for path in _obj(scene.get('fields')) if (subject := _subject(path))}
+
+
+def _token(raw, owners=()):
     match = _TOKEN.fullmatch(raw) if isinstance(raw,str) else None
-    return ((match[1] or match[2] or 'main'),match[3]) if match else None
+    if match:
+        return (match[1] or match[2] or 'main'), match[3]
+    # Short body labels are recognized only for declared owners and known
+    # parts: never reinterpret arbitrary dotted object IDs or labels.
+    if isinstance(raw,str):
+        alias = re.fullmatch(rf"({_ACTOR})\.([a-z_]+)|body:({_ACTOR}):([a-z_]+)", raw)
+        if alias:
+            actor,part = alias[1] or alias[3], alias[2] or alias[4]
+            if (actor in owners or alias[3]) and (part in _PARTS or part in _CONTACT_PARTS):
+                return actor,part
+    return None
 
 
 def project_part_labels(value, scene):
@@ -100,18 +121,12 @@ def project_part_labels(value, scene):
     names = actor_display_names(scene, fallback="人物")
 
     def label(raw):
-        owner = _token(raw)
-        # Asset vocabulary uses a.left_hand; contacts use body:a:left_hand.
-        # Only translate a declared owner and a known part inside typed lists.
-        if owner is None and isinstance(raw, str):
-            match = re.fullmatch(rf"({_ACTOR})\.([a-z_]+)|body:({_ACTOR}):([a-z_]+)", raw)
-            if match:
-                owner = (match[1] or match[3], match[2] or match[4])
-        if not owner or owner[0] not in owners or owner[1] not in _PARTS:
+        owner = _token(raw, owners)
+        if not owner or owner[0] not in owners or owner[1] not in (_PARTS.keys() | _CONTACT_PARTS.keys()):
             return raw
         actor, part = owner
         name = names.get(actor, '人物 ' + actor)
-        return name + '的' + _PARTS[part]
+        return name + '的' + _PARTS.get(part,_CONTACT_PARTS.get(part,part))
 
     projected = deepcopy(value)
     for container in (projected, _obj(projected.get('controls'))):
@@ -123,8 +138,11 @@ def project_part_labels(value, scene):
 
 def _expand(parts):
     out=set(parts)
-    for part in parts:
-        out.update(_GROUPS.get(part,()))
+    pending=list(out)
+    while pending:
+        added=_GROUPS.get(pending.pop(),set())-out
+        out.update(added)
+        pending.extend(added)
     return out
 
 
@@ -143,7 +161,8 @@ def _covers(parts, required):
 
 def _overlaps(parts, excluded):
     """Excluding a group also excludes any of its explicitly visible children."""
-    return bool(_expand(parts) & _expand([excluded]))
+    return any(part == excluded or (part != "head" and bool(_expand([part]) & _expand([excluded])))
+               for part in parts)
 
 
 def _lists(framing, key):
@@ -154,8 +173,9 @@ def _lists(framing, key):
 def _scopes(scene):
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))
     scopes=deepcopy(_obj(framing.get('subject_visibility')))
+    owners = _owners(scene)
     for token in _lists(framing,'excluded'):
-        owner=_token(token)
+        owner=_token(token, owners)
         if owner and owner[1] is None:
             scopes[owner[0]]={'mode':'offscreen'}
     return scopes
@@ -222,14 +242,24 @@ def validate_frame_visibility(scene):
         if key in nested and (not isinstance(nested[key],list) or any(not isinstance(x,str) or not x.strip() for x in nested[key])):
             error('fields.framing.value.controls.'+key,'使用非空标识字符串组成的列表。')
         for token in _lists(framing,key):
-            owner=_token(token)
+            owner=_token(token, owners)
             if owner and owner[0] not in owners:
                 error('fields.framing.value.'+key,'人物可见性标识指向了未声明人物。')
     if issues:
         return issues
     scopes=_scopes(scene)
+    def declared_parts(key):
+        return {decoded for token in _lists(framing,key)
+                if (decoded := _token(token, owners)) and
+                (decoded[1] in _PARTS or decoded[1] in _CONTACT_PARTS)}
+    visible_parts, excluded_parts = declared_parts('visible'),declared_parts('excluded')
+    for actor,part in sorted(visible_parts):
+        if any(owner == actor and _overlaps([part], other) for owner,other in excluded_parts):
+            label=_PARTS.get(part,_CONTACT_PARTS.get(part,part))
+            error('fields.framing.value.visible',
+                  f'人物 {actor} 的必入画部位 {label} 与出画部位重叠。')
     for token in _lists(framing,'excluded'):
-        owner=_token(token)
+        owner=_token(token, owners)
         if not owner:continue
         actor,part=owner
         declared=raw.get(actor,{})
@@ -238,12 +268,12 @@ def validate_frame_visibility(scene):
         if part and declared.get('mode')=='partial' and _overlaps(declared['parts'], part):
             error(path+'.'+actor,'同一部位不能同时列为唯一可见范围与出画。')
     for token in _lists(framing,'visible'):
-        owner=_token(token)
+        owner=_token(token, owners)
         if not owner:continue
         actor,part=owner; spec=scopes.get(actor,{})
         if spec.get('mode')=='offscreen':
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
-        elif part and spec.get('mode')=='partial' and part in _PARTS and not _covers(spec['parts'], part):
+        elif part and spec.get('mode')=='partial' and (part in _PARTS or part in _CONTACT_PARTS) and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
     # Historical unextended layout anchors are normally projected away with
     # their hidden actor. An explicit stable visible anchor request is
@@ -255,7 +285,7 @@ def validate_frame_visibility(scene):
         visible_anchors = {token.removeprefix('anchor:') for token in _lists(framing, 'visible')
                            if isinstance(token, str) and token.startswith('anchor:')}
         explicit_hidden = {owner[0] for token in _lists(framing, 'excluded')
-                           if (owner := _token(token)) and owner[1] is None}
+                           if (owner := _token(token, owners)) and owner[1] is None}
         conflicts = sorted(visible_anchors & _hidden_anchor_ids(layout, explicit_hidden))
         if conflicts:
             # Legacy author include/exclude contradictions historically
@@ -303,9 +333,106 @@ def subject_part_visible(scene, actor, part):
         return False
     framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     if any(owner and owner[0] == actor and owner[1] and _overlaps([part], owner[1])
-           for token in _lists(framing, 'excluded') if (owner := _token(token))):
+           for token in _lists(framing, 'excluded') if (owner := _token(token, _owners(scene)))):
         return False
     return spec.get('mode') != 'partial' or _covers(spec.get('parts', []), part)
+
+
+_CONTACT_ALIASES = {
+    'left_forearm':'left_arm','right_forearm':'right_arm',
+    'left_elbow':'left_arm','right_elbow':'right_arm',
+    'left_shoulder':'shoulders','right_shoulder':'shoulders',
+    'hips':'torso','back':'torso','head':'face',
+}
+
+
+def _contact_part_visible(scene, actor, part):
+    """Use the same scoped exclusions for typed body-contact endpoints."""
+    scope=_scopes(scene).get(actor,{})
+    # A head contact can still be visible on the back of the head even if
+    # facial features are excluded; don't equate the whole head to two eyes.
+    if part=='head' and scope.get('mode')!='partial':
+        return subject_part_visible(scene,actor,part)
+    if part in _CONTACT_PARTS and part!='head':
+        return subject_part_visible(scene,actor,part)
+    return subject_part_visible(scene,actor,_CONTACT_ALIASES.get(part,part))
+
+
+def _excluded_objects(scene):
+    framing=_obj(_value(_obj(scene.get('fields')), 'framing'))
+    # Exact object tokens, not name matching or inferred layout labels.
+    return {token[7:] for token in _lists(framing,'excluded')
+            if isinstance(token,str) and token.startswith('object:')}
+
+
+def _contact_target_visible(scene, target, excluded_objects):
+    if not isinstance(target,str):
+        return True
+    if target.startswith('object:'):
+        return target[7:] not in excluded_objects
+    if target.startswith('body:'):
+        parts=target.split(':')
+        return len(parts)!=3 or _contact_part_visible(scene,parts[1],parts[2])
+    if target.startswith('subject:'):
+        return _scopes(scene).get(target[8:],{}).get('mode')!='offscreen'
+    return True
+
+
+def _stage_visible(scene, actor, raw):
+    """Only project a whole authored stage when its visible endpoints survive.
+
+    Hand-local stages may be retained in a hands-only crop. Stages that
+    explicitly describe support/forearm/body geometry need those regions too.
+    A one-hand crop never silently reassigns an unspecified active hand.
+    """
+    if not isinstance(raw,dict) or _scopes(scene).get(actor,{}).get('mode')=='offscreen':
+        return False
+    excluded=_excluded_objects(scene)
+    if any(not _contact_target_visible(scene,raw.get(key),excluded) for key in ('target','part','destination')):
+        return False
+    # A timeline-only state tied to a fully hidden holder must not be
+    # reintroduced through a stage's visible instruction.
+    production=_obj(scene.get('production'))
+    props=_obj(_obj(production.get('timeline')).get('props'))
+    objects=_obj(_obj(production.get('blocking')).get('objects'))
+    target=raw.get('target')
+    if isinstance(target,str) and target.startswith('object:') and target[7:] not in objects:
+        holder=_obj(props.get(target[7:])).get('holder')
+        if _scopes(scene).get(holder,{}).get('mode')=='offscreen':
+            return False
+    from .action_stages import _PHASE_TEXT, _HANDS_REQUIRED, _PHASE_HANDS_REQUIRED
+    action, phase=raw.get('action'),raw.get('phase')
+    if not isinstance(action,str) or not isinstance(phase,str) or phase not in _PHASE_TEXT.get(action,{}):
+        return False
+    visible_hands=[side for side in ('left','right') if subject_part_visible(scene,actor,side+'_hand')]
+    if not visible_hands:
+        return False
+    if len(visible_hands)<2:
+        # Stage language for these two-handed families mentions both hands,
+        # regardless of how many are in contact at the instant.
+        if action in ('jar_open','prop_lift','hand_transfer'):
+            return False
+        needed=_PHASE_HANDS_REQUIRED.get((action,phase),_HANDS_REQUIRED.get(action))
+        if needed!=1:
+            return False
+        from .body_contacts import object_contact_matches
+        blocking=_obj(production.get('blocking'))
+        spec=_obj(_obj(blocking.get('actors')).get(actor))
+        hands=contact_hand_targets(spec)
+        if not object_contact_matches(hands.get(visible_hands[0]),target,objects):
+            return False
+    scope=_scopes(scene).get(actor,{})
+    if action=='prop_lift' and phase in ('clearance','held'):
+        if not all(subject_part_visible(scene,actor,part) for part in ('left_arm','right_arm','torso')):
+            return False
+    if action=='luggage_lift':
+        # All three luggage phrases specify the ground relation; clearance
+        # also adds whole-body counterbalance. A hands-only crop cannot prove it.
+        if scope.get('mode')=='partial' and not subject_part_visible(scene,actor,'feet'):
+            return False
+        if phase=='clearance' and not subject_part_visible(scene,actor,'torso'):
+            return False
+    return True
 
 
 def project_frame(scene, *, compact_single_subject=False):
@@ -345,7 +472,26 @@ def project_frame(scene, *, compact_single_subject=False):
             fields[path]={'status':'not_applicable','value':None}
     for path in list(fields):
         owner=_subject(path)
-        if owner and not field_frame_visible(scene, path):
+        if not owner:
+            continue
+        row=fields[path]
+        from .action_stages import has_field_stage
+        value=row.get('value')
+        if row.get('status') in _ACTIVE and has_field_stage(path,value):
+            ordinary = _field_axis_visible(scene,path)
+            stage = _stage_visible(scene,owner[0],value['action_stage'])
+            if ordinary and stage:
+                continue
+            kept={key:item for key,item in value.items() if key!='action_stage'} if ordinary else {}
+            if stage:
+                kept['action_stage']=value['action_stage']
+            if kept:
+                for key in value.keys()-kept.keys():
+                    omit('fields.'+path+'.value.'+key,value[key])
+                fields[path]={**row,'value':kept}
+            else:
+                deactivate(path)
+        elif not field_frame_visible(scene, path):
             deactivate(path)
     if restricted and 'interaction' in fields:
         # Never rewrite a cross-person relation as if it belonged to the surviving actor.
@@ -398,57 +544,80 @@ def project_frame(scene, *, compact_single_subject=False):
             framing['description'] = '；'.join([*([original_description] if original_description else []), *labels])
     p=_obj(projected.get('production'))
     cast=_obj(p.get('cast'))
-    for actor,spec in restricted.items():
-        if actor not in cast:continue
-        if spec['mode']=='offscreen':discard(cast,actor,'production.cast.'+actor);continue
-        record=cast[actor]; parts=_expand(spec['parts'])
-        for key in ('body','marks','face','hair'):
-            if key=='hair' and 'hair' in parts:continue
-            if key=='face' and 'face' in parts:continue
-            if key=='face' and isinstance(record.get(key),dict):
-                kept={k:v for k,v in record[key].items() if k in parts}
-                omit(f'production.cast.{actor}.face',record[key])
-                if kept:record[key]=kept
-                else:record.pop(key)
-            else:discard(record,key,f'production.cast.{actor}.{key}')
+    for actor,record in list(cast.items()):
+        spec=scopes.get(actor,{})
+        path=f'production.cast.{actor}'
+        if spec.get('mode')=='offscreen':
+            discard(cast,actor,path);continue
+        partial=spec.get('mode')=='partial'
+        parts=_expand(spec.get('parts',[]))
+        excluded=_expand([decoded[1] for raw in _lists(raw_framing,'excluded')
+                          if (decoded:=_token(raw,owners)) and decoded[0]==actor and decoded[1]])
+        if partial:
+            for key in ('body','marks'):
+                discard(record,key,path+'.'+key)
+        if (partial and 'hair' not in parts) or 'hair' in excluded:
+            discard(record,'hair',path+'.hair')
+        if 'face' in excluded:
+            discard(record,'face',path+'.face')
+        elif isinstance(record.get('face'),dict):
+            face=record['face']
+            for key in list(face):
+                if key in excluded or (partial and 'face' not in parts and key not in parts):
+                    discard(face,key,path+'.face.'+key)
+            if not face:record.pop('face')
+        elif partial and 'face' not in parts:
+            discard(record,'face',path+'.face')
     blocking=_obj(p.get('blocking')); actors=_obj(blocking.get('actors'))
-    for actor,spec in restricted.items():
-        if actor not in actors:continue
-        old=actors[actor]
-        if spec['mode']=='offscreen':discard(actors,actor,'production.blocking.actors.'+actor);continue
-        parts=_expand(spec['parts']); kept={}
-        hands={side:value for side,value in _obj(old.get('hands')).items() if side+'_hand' in parts}
-        if hands:kept['hands']=hands
-        # New contacts are frame-local too. Keep only visible endpoints;
-        # never reintroduce a cropped knee/hip via a hand relation.
-        aliases={'left_forearm':'left_arm','right_forearm':'right_arm',
-                 'left_elbow':'left_arm','right_elbow':'right_arm',
-                 'left_shoulder':'shoulders','right_shoulder':'shoulders',
-                 'hips':'torso','back':'torso','head':'face'}
-        def contact_part_visible(owner, part):
-            scope=scopes.get(owner, {})
-            if scope.get('mode')=='offscreen':return False
-            if scope.get('mode')!='partial':return True
-            visible_parts=_expand(scope.get('parts',[]))
-            return part in visible_parts or aliases.get(part) in visible_parts
-        contacts=[]
-        for contact in old.get('contacts',[]):
-            if not contact_part_visible(actor,contact['part']):continue
-            target=contact['target']
-            if target.startswith('body:'):
-                _,owner,part=target.split(':')
-                if not contact_part_visible(owner,part):continue
-            contacts.append(contact)
-        if contacts:kept['contacts']=contacts
+    excluded_objects=_excluded_objects(scene)
+    for actor, old in list(actors.items()):
+        spec=scopes.get(actor,{})
+        if spec.get('mode')=='offscreen':
+            discard(actors,actor,'production.blocking.actors.'+actor)
+            continue
+        partial=spec.get('mode')=='partial'
+        kept={} if partial else deepcopy(old)
+        hands={side:value for side,value in _obj(old.get('hands')).items()
+               if _contact_part_visible(scene,actor,side+'_hand')
+               and _contact_target_visible(scene,value,excluded_objects)}
+        if hands or not partial and old.get('hands')=={}:
+            kept['hands']=hands
+        else:
+            kept.pop('hands',None)
+        contacts=[contact for contact in old.get('contacts',[])
+                  if _contact_part_visible(scene,actor,contact['part'])
+                  and _contact_target_visible(scene,contact['target'],excluded_objects)]
+        if contacts or not partial and old.get('contacts')==[]:
+            kept['contacts']=contacts
+        else:
+            kept.pop('contacts',None)
+        # Preserve a visible hand-stage even if general whole-body phase is
+        # outside a local crop; do not keep the stage across a hidden endpoint.
+        if _stage_visible(scene,actor,old.get('action_stage')):
+            kept['action_stage']=old['action_stage']
+        else:
+            kept.pop('action_stage',None)
         gaze_keys=set()
-        if parts & {'eyes','left_eye','right_eye'}:gaze_keys|={'target','eye_direction','lids'}
-        if 'mouth' in parts:gaze_keys.add('mouth')
-        if 'face' in parts:gaze_keys.add('head_direction')
+        if any(subject_part_visible(scene,actor,part) for part in ('left_eye','right_eye')):
+            gaze_keys|={'target','eye_direction','lids'}
+        if subject_part_visible(scene,actor,'mouth'):
+            gaze_keys.add('mouth')
+        # Explicit partial eyes only do not prove a visible head turn;
+        # one excluded eye in a full crop does not erase the entire head.
+        if (not partial and any(subject_part_visible(scene,actor,part) for part in ('eyes','brows','nose','mouth'))
+                or partial and subject_part_visible(scene,actor,'face')):
+            gaze_keys.add('head_direction')
         gaze={key:value for key,value in _obj(old.get('gaze')).items() if key in gaze_keys}
-        if gaze:kept['gaze']=gaze
-        if old!=kept:omit('production.blocking.actors.'+actor,old)
-        if kept:actors[actor]=kept
-        else:actors.pop(actor)
+        if gaze:
+            kept['gaze']=gaze
+        else:
+            kept.pop('gaze',None)
+        if 'support' in kept and not _contact_target_visible(scene,kept['support'].get('target'),excluded_objects):
+            kept.pop('support')
+        if old!=kept:
+            omit('production.blocking.actors.'+actor,old)
+            if kept:actors[actor]=kept
+            else:actors.pop(actor)
     # A shared relation is visible only when both participating hand contacts
     # survived this frame's projection. Keep each surviving person's own hand.
     if isinstance(blocking.get('shared_holds'), list):
@@ -461,7 +630,8 @@ def project_frame(scene, *, compact_single_subject=False):
             omit('production.blocking.shared_holds', old_shared)
             if kept_shared:blocking['shared_holds'] = kept_shared
             else:blocking.pop('shared_holds')
-    if _obj(blocking.get('frame_action')).get('subject') in restricted:
+    frame_action=_obj(blocking.get('frame_action'))
+    if frame_action and not _stage_visible(scene,frame_action.get('subject'),frame_action):
         discard(blocking,'frame_action','production.blocking.frame_action')
     from .wardrobe_facts import visible_wardrobe
     visible_look,_=visible_wardrobe(scene)
@@ -481,6 +651,19 @@ def project_frame(scene, *, compact_single_subject=False):
     if 'look' in p and not look:p.pop('look')
     timeline=_obj(p.get('timeline'))
     for actor in restricted:discard(_obj(timeline.get('actors')),actor,'production.timeline.actors.'+actor)
+    props=_obj(timeline.get('props'))
+    removed_props=set()
+    for prop,row in list(props.items()):
+        if prop in excluded_objects or _obj(row).get('holder') in hidden:
+            removed_props.add(prop)
+            discard(props,prop,'production.timeline.props.'+prop)
+    if isinstance(timeline.get('transitions'),list):
+        original=timeline['transitions']
+        kept=[event for event in original if event.get('prop') not in removed_props
+              and not ({event.get('from'),event.get('to')} & hidden)]
+        if kept!=original:
+            omit('production.timeline.transitions',original)
+            timeline['transitions']=kept
     # Reference edit instructions are model-facing; bindings/refs themselves remain untouched.
     if isinstance(p.get('reference_edits'),list):
         kept=[]
@@ -506,7 +689,7 @@ def project_frame(scene, *, compact_single_subject=False):
                        'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
 
 
-def field_frame_visible(scene, path):
+def _field_axis_visible(scene, path):
     """False for explicitly hidden fine-grained subject fields only.
 
     Share the projection's axis mapping. A unilateral exclusion does not
@@ -521,10 +704,23 @@ def field_frame_visible(scene, path):
         return False
     if scope.get('mode')=='partial' and axis not in _allowed(scope):
         return False
-    if axis in scope.get('include_fields',[]):
-        return True
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))
-    excluded=[part for raw in _lists(framing,'excluded') if (owner:=_token(raw)) and owner[0]==actor and (part:=owner[1])]
+    excluded=[part for raw in _lists(framing,'excluded') if (owner:=_token(raw, _owners(scene))) and owner[0]==actor and (part:=owner[1])]
     parts={part for part,axes in _AXES.items() if axis in axes}
     leaves={p for p in parts if not (_GROUPS.get(p,set()) & parts)}
     return not leaves or not leaves <= _expand(excluded)
+
+
+def field_frame_visible(scene, path):
+    """Share visible stage projection with validation/recommendation callers."""
+    ordinary = _field_axis_visible(scene,path)
+    owner=_subject(path)
+    if owner is None:
+        return ordinary
+    row=_obj(_obj(scene.get('fields')).get(path))
+    value=row.get('value')
+    from .action_stages import has_field_stage
+    if row.get('status') in _ACTIVE and has_field_stage(path,value):
+        return _stage_visible(scene,owner[0],value['action_stage']) or (
+            ordinary and any(key!='action_stage' for key in value))
+    return ordinary

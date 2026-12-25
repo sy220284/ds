@@ -16,8 +16,6 @@ _SHOT_CONFLICTS = {frozenset(pair) for pair in (
     ("全景", "面部特写"), ("全景", "大特写"),
     ("远景", "面部特写"), ("远景", "大特写"),
 )}
-_ANGLE_GROUPS = {"平视": "level", "仰拍": "up", "轻微仰拍": "up",
-                 "俯拍": "down", "轻微俯拍": "down", "顶视": "down"}
 _DIRECTIONS = {
     "左侧": (-1, 0), "左方": (-1, 0), "左边": (-1, 0),
     "右侧": (1, 0), "右方": (1, 0), "右边": (1, 0),
@@ -106,11 +104,17 @@ def _gaze_conflict(a: str, b: str) -> bool:
 
 def _conflicts(claim, entry: dict) -> bool:
     path, wanted = claim.path, claim.value
+    if path == "camera.angle":
+        from .optics import declared_pitch
+        expected = declared_pitch({"status": "specified", "value": wanted})
+        actual_pitch = declared_pitch(entry)
+        if expected is None or actual_pitch is None:
+            return False
+        direction, degrees, _ = expected
+        actual_direction, actual_degrees, _ = actual_pitch
+        return (direction != actual_direction or
+                (degrees is not None and actual_degrees is not None and degrees != actual_degrees))
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)
-    if path == "camera.angle" and actual is None and isinstance(entry.get("value"), str):
-        actual = {"从远处略高的位置俯看": "俯拍", "低机位略向上仰拍": "仰拍",
-                  "高机位斜俯视，展开地面层次": "俯拍", "低机位仰拍": "仰拍",
-                  "高机位俯拍": "俯拍"}.get(entry["value"])
     if actual is None:
         return False
     if path == "aspect_ratio":
@@ -124,14 +128,6 @@ def _conflicts(claim, entry: dict) -> bool:
         return wanted != actual
     if path == "framing":
         return frozenset((_shot(wanted), _shot(actual))) in _SHOT_CONFLICTS
-    if path == "camera.angle":
-        def angle(text):
-            degrees = re.search(r"(\d+(?:\.\d+)?)\s*(?:度|°)", text)
-            direction = "up" if "仰拍" in text else "down" if "俯拍" in text else _ANGLE_GROUPS.get(text)
-            return direction, float(degrees[1]) if degrees else None
-        a, ad = angle(wanted)
-        b, bd = angle(actual)
-        return bool(a and b and (a != b or (ad is not None and bd != ad)))
     if path.endswith(".hair"):
         return _hair_conflict(wanted, actual)
     if path.endswith(".gaze"):
@@ -179,6 +175,9 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                 "完整人物画高需在1%至98%之间，保留安全入画边距。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
 
+    from .portrait_motion import check_chin_rest_contact
+    check_chin_rest_contact(scene, add)
+
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
         from .portrait_motion import check_geometry
@@ -209,6 +208,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         if _conflicts(claim, entry):
             add("GOAL_LITERAL_CONFLICT", claim.path, claim.token, claim.start, claim.end,
                 f"goal 中的明确控制「{claim.phrase}」与 {claim.path} 当前值冲突；请一次明确修订目标或字段，不会自动改锁。")
+        if claim.path == "camera.angle":
+            # An explicitly authored angle cannot be bypassed by storing a
+            # vague camera.angle description alongside a contradictory pitch.
+            orientation = fields.get("camera.orientation", {})
+            if (orientation.get("status") in ("specified", "inherited", "variable")
+                    and isinstance(orientation.get("value"), dict)
+                    and type(pitch := orientation["value"].get("pitch_deg")) in (int, float)):
+                from .optics import explicit_pitch_conflict
+                literal_angle = {"camera.angle": {"status": "specified", "value": claim.value}}
+                if explicit_pitch_conflict(literal_angle, pitch):
+                    add("GOAL_LITERAL_CONFLICT", "camera.orientation.pitch_deg", claim.token, claim.start, claim.end,
+                        f"goal 中的明确机位「{claim.phrase}」与当前俯仰冲突；请明确修订目标或俯仰，不会自动改锁。")
 
     scopes = _scopes(scene)
     owners = _owners(scene)

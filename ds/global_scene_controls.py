@@ -455,6 +455,29 @@ def story_cue_anchor_ids(fields: Any, *, objects: Any = None) -> set[str]:
     return protected
 
 
+def still_motion_conflicts(fields: dict, *, production_still: bool = False) -> list[dict]:
+    """One explicit still/trace contract across both capture entry points."""
+    motion = _field_value(fields, "motion")
+    controls = motion.get("controls") if type(motion) is dict else None
+    if type(controls) is not dict:
+        return []
+    capture = controls.get("capture")
+    local_still = type(capture) is dict and capture.get("motion_intent") == "still"
+    # The local validator owns this diagnosis when both scopes say still.
+    if production_still and local_still or not production_still and not local_still:
+        return []
+    rows = []
+    for key in ("camera_motion", "subject_motion", "environment_motion"):
+        value = controls.get(key)
+        rows.extend([value] if type(value) is dict else value if type(value) is list else [])
+    trace_effects = (set(_CAMERA_EFFECTS) - {"locked"}) | (set(_LOCAL_EFFECTS) - {"still", "freeze"})
+    if any(type(row) is dict and isinstance(row.get("effect"), str) and row["effect"] in trace_effects for row in rows):
+        path = "production.capture.motion_intent" if production_still else "fields.motion.value.controls.capture.motion_intent"
+        return [_issue("SCENE_CONTROL_MOTION_CONFLICT", path,
+                       "静态成像与同帧明确要求的运动痕迹冲突；请选择定格主体或有意拖影。")]
+    return []
+
+
 def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> list[dict]:
     """Validate active opt-in envelopes only; honor the compiler's declared subject set."""
     if type(fields) is not dict:
@@ -463,17 +486,7 @@ def validate_global_scene(fields: dict, subject_ids: set[str] | None = None) -> 
     issues = [issue for path in _SHAPES
               if type(value := _field_value(fields,path)) is dict and "controls" in value
               for issue in _control_issues(path,value["controls"],ids)]
-    motion = _field_value(fields, "motion")
-    motion_controls = motion.get("controls") if type(motion) is dict else None
-    if type(motion_controls) is dict:
-        capture = motion_controls.get("capture")
-        if type(capture) is dict and capture.get("motion_intent") == "still":
-            camera = motion_controls.get("camera_motion")
-            subjects_motion = motion_controls.get("subject_motion")
-            rows = ([camera] if type(camera) is dict else []) + (subjects_motion if type(subjects_motion) is list else [])
-            if any(type(row) is dict and row.get("effect") not in (None, "still", "locked", "freeze", "frozen") for row in rows):
-                issues.append(_issue("SCENE_CONTROL_MOTION_CONFLICT","fields.motion.value.controls.capture.motion_intent",
-                                     "静态成像与同帧明确要求的运动痕迹冲突；请选择定格主体或有意拖影。"))
+    issues.extend(still_motion_conflicts(fields))
     scene = _field_value(fields,"scene")
     controls = scene.get("controls") if type(scene) is dict else None
     rows = controls.get("light_interactions") if type(controls) is dict else None

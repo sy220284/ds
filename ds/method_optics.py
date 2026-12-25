@@ -4,6 +4,7 @@ Only catalog techniques with unambiguous declared models are registered.
 The scene owns the resulting typed facts; the source string is provenance.
 """
 from copy import deepcopy
+import re
 
 from .methods import MethodError
 
@@ -30,8 +31,11 @@ def technique_controls(identity: str, parameters: dict) -> dict:
     """Resolve known catalog effects from their already validated parameters."""
     if identity in _FOCAL_PLANES:
         plane = {"mode": _FOCAL_PLANES[identity]}
-        if plane["mode"] == "split" and parameters["near_subject"].strip() != parameters["far_subject"].strip():
-            plane["zones"] = [parameters["near_subject"], parameters["far_subject"]]
+        if plane["mode"] == "split":
+            near, far = parameters["near_subject"], parameters["far_subject"]
+            if near.strip() == far.strip():
+                raise MethodError("CONSTRAINT_FAILED", "近区与远区须分别声明可区分的焦点；同类物件也请明确不同区域。", "far_subject", identity)
+            plane["zones"] = [near, far]
         if plane["mode"] == "tilted":
             plane["orientation"] = f"{parameters['direction']}，约 {parameters['tilt']}°"
         return {"focal_plane": plane}
@@ -54,9 +58,25 @@ def merge_method_controls(result: dict, current, *, append: bool = False):
         if old is not None:
             # Do not silently change an existing explicit optical model or append
             # incompatible exposures. Editing those facts is a separate operation.
-            if key == "focal_plane" and old.get("mode") != row["mode"]:
-                raise MethodError("METHOD_FOCAL_PLANE_CONFLICT",
-                                  "所选焦面与已有焦面不同，请先明确修改焦面。", "focus.controls.focal_plane", result["id"])
+            if key == "focal_plane":
+                def comparable(value, name):
+                    if isinstance(value, str):
+                        text = value.strip()
+                        # The registered tilt result spells an exact numerical
+                        # parameter in prose. 3 and 3.0 are the same value;
+                        # only recognize this maintained expression.
+                        if name == "orientation" and (tilt := re.fullmatch(
+                                r"(向下俯倾|侧向倾斜|向上仰倾)，约\s*(\d+(?:\.\d+)?)°", text)):
+                            return tilt[1], float(tilt[2])
+                        return text
+                    if isinstance(value, list):
+                        return [comparable(item, name) for item in value]
+                    return value
+                if any(comparable(old[name], name) != comparable(row[name], name) for name in old.keys() & row.keys()):
+                    raise MethodError("METHOD_FOCAL_PLANE_CONFLICT",
+                                      "所选焦面模式或区域与已有明确设置不同，请先明确修改焦面。", "focus.controls.focal_plane", result["id"])
+                controls[key] = {**row, **old}  # Preserve unrelated and matching authored leaves.
+                continue
             if key == "capture":
                 from .production import capture_conflicts
                 if capture_conflicts(old, row):
