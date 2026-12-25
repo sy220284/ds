@@ -47,13 +47,13 @@ _CARRIER_PATTERNS = {
 }
 
 
-def structural_carrier(fields, name):
+def structural_carrier(fields, name, *, goal=None):
     """A carrier is a literal scene entity, not the method's example default."""
     pattern = _CARRIER_PATTERNS.get(METHODS.get(name))
     if pattern is None:
         return None
     from .atlas_scene_plan import scene_carriers
-    match = re.search(pattern, scene_carriers(fields))
+    match = re.search(pattern, scene_carriers(fields,goal=goal))
     return match.group() if match else None
 
 
@@ -61,21 +61,21 @@ def requires_carrier(name):
     return isinstance(name, str) and METHODS.get(name) in _CARRIER_PATTERNS
 
 
-def automatic_method(fields, family, x):
+def automatic_method(fields, family, x, *, goal=None):
     """Select a distinct, evidenced spatial design, not mere x-position."""
     if family in ("face", "scale", "high", "wide"):
         return None
     from .atlas_scene_plan import landmark_for
-    if x == .5 and not landmark_for(fields) and structural_carrier(fields, "中心对称"):
+    if x == .5 and not landmark_for(fields,goal=goal) and structural_carrier(fields, "中心对称",goal=goal):
         return "中心对称"
-    if family in ("waist", "threequarter", "envfull") and structural_carrier(fields, "框中框"):
+    if family in ("waist", "threequarter", "envfull") and structural_carrier(fields, "框中框",goal=goal):
         return "框中框"
-    if family in ("portrait", "envfull", "landmark", "environment", "center") and structural_carrier(fields, "引导线"):
+    if family in ("portrait", "envfull", "landmark", "environment", "center") and structural_carrier(fields, "引导线",goal=goal):
         return "引导线"
     return None
 
 
-def method_for_frame(fields):
+def method_for_frame(fields, *, goal=None):
     """Project the canonical method qualitatively and retain its visible proof.
 
     Catalogue defaults remain available to explicit method users. Automatic
@@ -96,7 +96,7 @@ def method_for_frame(fields):
         return None
     x, y, w, h = box
     cx = x+w/2
-    carrier = structural_carrier(fields, name)
+    carrier = structural_carrier(fields, name,goal=goal)
     mid = METHODS[name]
     targets = None
     if requires_carrier(name) and carrier is None:

@@ -28,12 +28,12 @@ _CUES = {
     "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
     "full": r"从头到脚|全身(?:人像|肖像)?|全景",
-    "action": r"伸懒腰|伸展身体|伸个懒腰|走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步",
-    "hands": r"手持|持伞|撑伞|拿着|拿起|握住|捧着|怀抱|抱着|托着|托住|举着|递出|接过|提着|提起|手提包|提裙|双手|左手|右手|手中",
+    "action": r"伸懒腰|伸展身体|伸个懒腰|走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步|玩手机|看手机|看书|阅读",
+    "hands": r"手持|持伞|撑伞|拿着|拿起|握住|握着|手里有|玩手机|看手机|看书|阅读|捧着|怀抱|抱着|托着|托住|举着|递出|接过|提着|提起|手提包|提裙|双手|左手|右手|手中",
     "expression": r"哈欠|眨眼|微笑|浅笑|大笑|笑开|哭泣|泪|严肃|悲伤|愤怒|生气|专注|惊喜|恐惧|平静|神情|神态|表情|抿嘴|抿唇|紧抿|闭嘴|唇[部]?紧闭|双唇闭合|双唇紧闭|嘴巴闭合|咬唇|嘟嘴|皱眉|嘴唇|双唇|屏息|憋气|喘息|呼吸",
     "eyes": _EYE_CLOSED + r"|蒙眼|眼罩|墨镜",
     "mask": r"(?:戴|戴着|佩戴|戴上)(?:[^，,。；;]{0,6})?口罩|口罩遮|口罩盖|面罩|氧气罩|口鼻被遮|遮住口鼻|遮住下半张脸",
-    "gaze": r"哈欠|眨眼|半闭|视线|目光|眼神|看向|看着|直视|对视|注视|看镜头|看相机|闭眼|眯眼",
+    "gaze": r"哈欠|眨眼|半闭|视线|目光|眼神|看向|望向|看着|玩手机|看手机|看书|阅读|直视|对视|注视|看镜头|看相机|闭眼|眯眼",
     "ornament": r"背包|挎包|手提包|肩包|书包|手袋|腰包|包袋|(?:拿着|拿起|持|拎着|提着|背着)包|配饰|首饰|饰品|眼镜|墨镜|耳环|耳坠|耳钉|项链|吊坠|手表|腕表|手链|手镯|银镯|戒指|胸针|发饰|发卡|发夹|围巾|丝巾|帽子|领带|腰带|佩戴|戴着|口罩",
     "hair": r"发型|头发|刘海|短发|长发|扎发|马尾|辫子|盘发|光头|秃头|发髻|发丝",
     "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑|痣|晒斑|色斑|痘印|疤痕|旧痕",
@@ -46,7 +46,6 @@ _CUES = {
     "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|(?<!头身比)(?<!\d)\d+\s*[:：/]\s*\d+",
     "size": r"分辨率|像素(?!插画|画|簇|风|艺术)|\d+\s*[x×]\s*\d+|多格|拼图|多图|\b[248]k\b",
 }
-_NEG = re.compile(r"(?:不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _QUESTION = re.compile(r"[？?]|是否|要不要|能否|可否|或者|还是|吗(?:$|[，,。；;？！?])|[0-9]\s*%[，, ]*或\s*[0-9]")
 _SOFT_ACTOR = ("expression", "physiology", "gaze", "pose", "hand_gesture", "ornament", "hair_style", "skin_finish")
 
@@ -166,16 +165,14 @@ def _unquoted(text):
 
 
 def _cue_rows(text, path):
-    """Record bounded words as scoped evidence, not synthesized fields."""
-    cleaned = _unquoted(text)
+    """Record bounded words using the same local author-fact scope."""
+    from .author_facts import scoped_clauses, scoped_matches
+    clauses = scoped_clauses(text)
     for key, pattern in _CUES.items():
-        for match in re.finditer(pattern, cleaned, re.I):
-            before = cleaned[max(0, match.start()-12):match.start()]
-            state = "uncertain" if _QUESTION.search(text) else "negated" if _NEG.search(before) else "affirmed"
-            # A garment named 半身裙 is not an author instruction about a shot.
-            if key == "full" and cleaned[match.end():].startswith("裙"):
+        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=clauses):
+            if key == "full" and text[span.end:].startswith("裙"):
                 continue
-            yield {"fact":key,"path":path,"state":state,"token":match.group()}
+            yield {"fact":key,"path":path,"state":span.state,"token":span.text}
 
 
 # Hard author-goal admission is narrower than proposal vetoes: only whole,

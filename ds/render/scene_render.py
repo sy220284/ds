@@ -193,7 +193,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
                 supplements.append(cue)
         if path == "composition":
             from ..shot_language import method_for_frame
-            if method := method_for_frame(fields):
+            if method := method_for_frame(fields,goal=scene.get("goal")):
                 supplements.append(method["instruction"])
         if path == "light":
             from ..shot_language import light_detail
