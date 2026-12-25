@@ -226,12 +226,14 @@ def revise_scene(
     from .person_defaults import discard_default_hair
     discard_default_hair(result["fields"], result)
     revise_goal_context(dict(scene), result, dict(changes))
-    from .default_lifecycle import claim_field, reconcile_default_lifecycle, replaceable_default, require_atlas_reframe
+    from .default_lifecycle import claim_field, reconcile_default_lifecycle, replaceable_default, replaceable_shot_composition, require_atlas_reframe
     if not _defer_atlas_reframe:
         require_atlas_reframe(scene, result, changes)
     for path in changes:
         if replaceable_default(scene, path):
             claim_field(result, path)
+        elif path == "composition" and replaceable_shot_composition(scene):
+            result["fields"][path].pop("source", None)
     if not _defer_default_lifecycle:
         reconcile_default_lifecycle(scene, result, explicit_paths=changes)
     _require_scene_goal_decision(scene, result, changes)

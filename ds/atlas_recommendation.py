@@ -250,6 +250,7 @@ def _author_guard(before,after,selection,*,preset=False):
         return [],preview
     from .art_routes import _preserves_value
     from .composition_policy import SOURCE, owned_default_value
+    from .default_lifecycle import replaceable_shot_composition
     from .visual_locks import field_lock_owner
     append_paths={_get(step['id'])['target'].replace('{subject}',step.get('subject',''))
                   for step in selection['selections'] if step.get('append')}
@@ -268,6 +269,9 @@ def _author_guard(before,after,selection,*,preset=False):
         if (old.get('source')==SOURCE and owned_default_value(path,old.get('value'))
                 and not old.get('locked') and field_lock_owner(before,path) is None):
             owned.append({'path':path,'source':SOURCE,'reason':'exact_unlocked_atlas_default_re_evaluated'})
+            continue
+        if path == "composition" and replaceable_shot_composition(before):
+            owned.append({"path": path, "source": old["source"], "reason": "exact_unlocked_shot_composition_refined"})
             continue
         reasons.append(_why('ATLAS_AUTHOR_FIELD_REVIEW','fields.'+path,'共同见证会替换现有作者内容，请明确修订或选择仅追加的相容手法。'))
     if owned:

@@ -88,9 +88,9 @@ def guide() -> dict:
         "quick_portrait": {
             "compare": "ds create '雨后的街角，一个女生回头微笑' --count 5 --out candidates.json",
             "choose": "ds choose candidates.json --number 1 --out scene.json",
-            "refine": "ds recommend scene.json --atlas --out recommendations.json；ready 方案用 ds choose recommendations.json --id ID --scene scene.json --out revised.json",
-            "confirm": "待确认原文：阅读完整报告、修订原请求或 ds confirm-intent scene.json --accept-prose --out confirmed.json",
-            "review": "ds frame-review scene.json --json",
+            "refine": "ds recommend scene.json --atlas --out recommendations.json；ready 用 ds choose recommendations.json --id ID --scene scene.json --out revised.json。conditional 按 next_command 和 binding_parameters 补真实绑定，再 choose 新报告；无 ready 可保留原场景。",
+            "deliver": "选定最新规格（scene.json 或 revised.json），仅有待确认原文时修订请求或 ds confirm-intent SCENE --accept-prose --out confirmed.json；已 ready 跳过。以当前最终规格替换 SCENE：ds compile SCENE --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json；通过才将 prompt 交给外部生成器。",
+            "review": "外部成图后用同一最终规格：ds frame-review SCENE --json；回填真实观察再复核，不使用旧版场景。",
         },
         "expert_workflow": {
             "structured_brief": "ds start --example brief > brief.json；编辑后 ds draft brief.json --scene-only > scene.json",

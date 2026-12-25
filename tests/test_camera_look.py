@@ -64,7 +64,13 @@ class CameraLookTests(unittest.TestCase):
         report = recommend_parameters(CANON_PORTRAIT, params, scene=source)
         self.assertEqual(report['status'], 'ready', report)
         self.assertEqual(report['recommended']['preview']['changed_fields'], ['grading'])
-        self.assertEqual(with_file(('recommend','-','--method',CANON_PORTRAIT), source, '--params', params), (0, report))
+        rc, cli_report = with_file(('recommend','-','--method',CANON_PORTRAIT), source, '--params', params)
+        self.assertEqual(rc, 0, cli_report)
+        # CLI adds a versioned replay envelope without changing the domain advisor.
+        self.assertEqual({k: cli_report[k] for k in report}, report)
+        self.assertEqual(cli_report['recommendation_report_version'], 1)
+        self.assertEqual(cli_report['results'][0]['flow_replay']['selection']['selections'][0]['params'],
+                         report['recommended']['parameters'])
         witness = report['recommended']['parameters']
         result = apply(source, CANON_PORTRAIT, witness)
         rc, actual = with_file(('method','apply','-',CANON_PORTRAIT), source, '--params', witness)

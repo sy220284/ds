@@ -39,6 +39,50 @@ def replaceable_default(scene, path):
     return field_lock_owner(scene, path) is None
 
 
+def replaceable_shot_composition(scene):
+    """Only the exact generated composition associated with its auto frame.
+
+    A source label alone is not proof: require exact registered output and
+    its current figure position. A named automatic method additionally
+    requires the paired auto layout. An author may add a visible anchor
+    without claiming the generated composition; explicit composition
+    revisions (even the same value) drop ownership.
+    """
+    import math
+    import re
+    from .visual_locks import field_lock_owner
+    from .shot_language import automatic_method
+    row = _record(scene, "composition")
+    layout = _record(scene, "layout")
+    source = row.get("source")
+    if (row.get("status") not in _ACTIVE or not isinstance(source, str)
+            or not source.startswith("shot:") or field_lock_owner(scene, "composition")):
+        return False
+    value = row.get("value")
+    if not isinstance(value, str):
+        return False
+    anchors = _object(layout.get("value")).get("anchors", [])
+    if not isinstance(anchors, list):
+        return False
+    figure = next((a for a in anchors if isinstance(a, Mapping) and a.get("id") == "figure"), None)
+    box = figure.get("box") if figure else None
+    if (not isinstance(box, list) or len(box) != 4
+            or not all(type(n) in (int, float) and math.isfinite(n) for n in box)):
+        return False
+    x, _, w, _ = box
+    cx = x + w / 2
+    shot = source.removeprefix("shot:")
+    if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
+        return False
+    if (layout.get("source") == source + ":auto"
+            and value == automatic_method(scene["fields"], shot.split("-")[0], cx)):
+        return True
+    where = "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
+    prefix = "人物位于" + where + "，轮廓与背景分离"
+    suffix = r"(?:，(?:人物|视线)附近保留干净空间)?(?:。(?:背景亮斑避开(?:人物轮廓|脸部边缘)|按姿态轮廓留边，避免切断关节|用环境线条引向人物，脚底贴合地面|画面边缘避开关节))?(?:；头顶留少量空间，面部大小随半身取景自然变化)?"
+    return re.fullmatch(re.escape(prefix) + suffix, value) is not None
+
+
 def _same_value(left, right):
     # SceneSpec's JSON semantic equality avoids bool/int conflation.
     from .workflow import _value_key
