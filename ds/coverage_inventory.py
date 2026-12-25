@@ -140,7 +140,8 @@ def annotate_method_coverage(rows: list[dict], methods: dict | None = None) -> l
 
 def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
     """Enrich the legacy report without changing its count fields or scene data."""
-    from .assets import _axis
+    from .assets import _axis, _asset_write_paths
+    from .dimensions import matching_write_paths
     from .directions import list_directions
     from .scene_templates import get_scene_template, list_scene_templates
 
@@ -161,11 +162,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
         linked_assets.update({_axis(path) for path in asset.get('patches', {})}
                              - {_axis(asset['target'])})
     for preset in catalog['presets']:
-        axes = set()
-        for selection in preset['selections']:
-            asset = by_id[selection['id']]
-            axes.update(_axis(path) for path in (asset['target'], *asset.get('patches', {})))
-        preset_writes.update(axes)
+        preset_writes.update({_axis(path) for path in _asset_write_paths(preset, by_id)})
     for method in methods.values():
         linked_methods.update({_axis(path) for path in method.get('writes', {})}
                               - {_axis(method['target'])})
@@ -183,7 +180,7 @@ def enrich_asset_coverage(report: dict, catalog: dict, methods: dict) -> dict:
             linked_assets=linked_assets[axis], preset_writes=preset_writes[axis],
             linked_methods=linked_methods[axis], primary_methods_by_scope=_scope_counts(primary),
             direction_ids=sorted(d['id'] for d in directions if axis in d['fields']),
-            template_output_ids=sorted(t['id'] for t in templates if axis in t['write_fields']),
+            template_output_ids=sorted(t['id'] for t in templates if matching_write_paths(t['write_fields'], axis)),
             template_input_ids=sorted(t['id'] for t in templates if 'fields.' + axis in t['requires']),
             related_template_ids=route.get('related_template_ids', []),
             structured_paths=route.get('structured_paths', []),

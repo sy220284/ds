@@ -325,6 +325,12 @@ def _by_id(catalog: dict) -> dict:
             for group, kind in (("assets", "asset"), ("presets", "preset")) for r in catalog[group]}
 
 
+def _asset_write_paths(record: dict, atom_by_id: dict) -> list[str]:
+    """Actual atomic targets and patches, including all selected preset atoms."""
+    atoms = [atom_by_id[selection["id"]] for selection in record["selections"]] if "selections" in record else [record]
+    return list(dict.fromkeys(path for atom in atoms for path in (atom["target"], *atom.get("patches", {}))))
+
+
 def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None = None,
                 query: str | None = None) -> list[dict]:
     resolved = _dimension(dimension) if dimension is not None else None
