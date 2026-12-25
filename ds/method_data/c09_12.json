@@ -264,6 +264,14 @@
         "label": "接缝掩体"
       }
     },
+    "constraints": [
+      {
+        "left": "near_subject",
+        "op": "ne",
+        "right": "far_subject",
+        "message": "近区与远区须分别声明可区分的焦点；同类物件也请明确不同区域。"
+      }
+    ],
     "template": "画面同时读清近区{near_subject}和远区{far_subject}，分区方向是{split}，两区交界藏进{seam}；不要把中间距离整体磨成锐利。",
     "checks": [
       "双清晰区在空间上分离；分隔带不割开人物眼睛或关键字形。"

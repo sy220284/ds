@@ -209,6 +209,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         if _conflicts(claim, entry):
             add("GOAL_LITERAL_CONFLICT", claim.path, claim.token, claim.start, claim.end,
                 f"goal 中的明确控制「{claim.phrase}」与 {claim.path} 当前值冲突；请一次明确修订目标或字段，不会自动改锁。")
+        if claim.path == "camera.angle":
+            # An explicitly authored angle cannot be bypassed by storing a
+            # vague camera.angle description alongside a contradictory pitch.
+            orientation = fields.get("camera.orientation", {})
+            if (orientation.get("status") in ("specified", "inherited", "variable")
+                    and isinstance(orientation.get("value"), dict)
+                    and type(pitch := orientation["value"].get("pitch_deg")) in (int, float)):
+                from .optics import explicit_pitch_conflict
+                literal_angle = {"camera.angle": {"status": "specified", "value": claim.value}}
+                if explicit_pitch_conflict(literal_angle, pitch):
+                    add("GOAL_LITERAL_CONFLICT", "camera.orientation.pitch_deg", claim.token, claim.start, claim.end,
+                        f"goal 中的明确机位「{claim.phrase}」与当前俯仰冲突；请明确修订目标或俯仰，不会自动改锁。")
 
     scopes = _scopes(scene)
     owners = _owners(scene)

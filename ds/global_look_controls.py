@@ -231,12 +231,18 @@ def validate_global_look(fields: Any) -> list[dict[str, str]]:
                     if row["id"] in seen:
                         errors.append(_issue(f"{p}.id", "一个材质表面 ID 只能登记一次。", "GLOBAL_LOOK_CONFLICT"))
                     seen[row["id"]] = True
-                if path == "light" and group == "zones" and "source_light" in row:
-                    pair = row["region"].strip(), row["source_light"]
-                    role = row["role"]
-                    if role in {"lit", "shade"} and seen.get(pair, set()) & ({"lit", "shade"} - {role}):
-                        errors.append(_issue(p, "同一亮暗分区对同一光源不能同时明确指定为直照和暗区。", "GLOBAL_LOOK_CONFLICT"))
-                    seen.setdefault(pair, set()).add(role)
+                if path == "light" and group == "zones":
+                    region, source, role = row["region"].strip(), row.get("source_light"), row["role"]
+                    earlier = seen.setdefault(region, [])
+                    # Unbound sources cannot establish that two opposite
+                    # effects refer to distinct lights. Exact different
+                    # declared sources or different regions remain legal.
+                    if role in {"lit", "shade"} and any(
+                            prior_role in ({"lit", "shade"} - {role})
+                            and (source is None or prior_source is None or source == prior_source)
+                            for prior_source, prior_role in earlier):
+                        errors.append(_issue(p, "同一亮暗分区不能同时声明直照和暗区，除非明确绑定不同光源；请统一方向或区分区域。", "GLOBAL_LOOK_CONFLICT"))
+                    earlier.append((source, role))
                 if path == "post":
                     adjustments = seen.setdefault(row["region"].strip(), set())
                     for j, item in enumerate(row["adjustments"]):

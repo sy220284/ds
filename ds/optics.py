@@ -46,6 +46,17 @@ _VERTICAL_INTENT = re.compile(
 _AMBIGUOUS_SITE = re.compile(r"不是|并非|而非|不要|避免|无需|非|除|或|如果|相对|基于|参考|假设|之前|之后")
 _DOWNWARD_TERMS = {"垂直俯拍", "垂直顶拍", "垂直向下拍摄"}
 _VERTICAL_TOLERANCE_DEG = 1
+# Only complete, maintained generated-shot wording has direction evidence.
+# Do not infer rotation from a camera's *position* or from arbitrary clauses.
+_SHOT_PITCH_TERMS = {
+    "从远处略高的位置俯看": "俯拍",
+    "低机位略向上仰拍": "仰拍",
+    "高机位斜俯视，展开地面层次": "俯拍",
+}
+_REGISTERED_PITCH = re.compile(
+    r"(?P<modifier>低机位|高机位|轻微)?(?P<direction>俯拍|仰拍)"
+    r"(?:\s*(?P<degrees>\d{1,2}(?:\.\d+)?)\s*(?:度|°))?"
+)
 
 # The maintained atlas rule commits to a vertical view independently of
 # its roll/composition parameters. Match its exact provenance AND invariant
@@ -233,14 +244,23 @@ def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
     if isinstance(entry, dict) and isinstance(entry.get("value"), str):
         entry = {**entry, "value": entry["value"].strip()}
     token = control_value("camera.angle", entry)
+    if token is None and isinstance(entry, dict) and entry.get("status") in _ACTIVE:
+        text = entry.get("value")
+        if isinstance(text, str):
+            token = _SHOT_PITCH_TERMS.get(text)
     if token == "平视":
         return abs(pitch) > _VERTICAL_TOLERANCE_DEG
     if token == "顶视":
         return abs(pitch + 90) > _VERTICAL_TOLERANCE_DEG
-    if token in {"仰拍", "轻微仰拍"}:
-        return pitch <= 0 or (token == "轻微仰拍" and pitch >= 90 - _VERTICAL_TOLERANCE_DEG)
-    if token in {"俯拍", "轻微俯拍"}:
-        return pitch >= 0 or (token == "轻微俯拍" and pitch <= -90 + _VERTICAL_TOLERANCE_DEG)
+    if isinstance(token, str) and (angle := _REGISTERED_PITCH.fullmatch(token)):
+        up = angle["direction"] == "仰拍"
+        if angle["degrees"] is not None:
+            degrees = float(angle["degrees"])
+            expected = degrees if up else -degrees
+            return (abs(pitch - expected) > _VERTICAL_TOLERANCE_DEG
+                    or (degrees > 0 and (pitch <= 0 if up else pitch >= 0)))
+        return (pitch <= 0 if up else pitch >= 0) or (
+            angle["modifier"] == "轻微" and abs(pitch) >= 90 - _VERTICAL_TOLERANCE_DEG)
     return False
 
 
@@ -262,7 +282,7 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
         angle_issues = _angle_intent_issues(fields, orientation) if not orientation_issues else []
         if not orientation_issues and not angle_issues and "pitch_deg" in orientation and explicit_pitch_conflict(fields, orientation["pitch_deg"]):
             angle_issues = [_issue("OPTICS_ANGLE_INTENT_CONFLICT", "camera.orientation.pitch_deg",
-                                   "明确机位与俯仰方向冲突；请统一机位文字和俯仰角。")]
+                                   "明确机位与俯仰方向或角度数值冲突；请统一机位文字和俯仰角。")]
         issues.extend(orientation_issues or angle_issues)
 
     focal = _positive_float(_value(fields, "camera.lens_mm"))
