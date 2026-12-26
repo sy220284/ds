@@ -74,7 +74,7 @@ class UnifiedModeTests(unittest.TestCase):
         self.assertEqual(out['scene']['detail_level'],'professional')
         self.assertEqual(out['scene']['fields']['scene'],old['fields']['scene'])
         self.assertIn('subjects.a.clothing',out['coverage']['missing'])
-        rc,prepared=cli('draft','-',data={**old,'prepare':['subjects.a.smile']})
+        rc,prepared=cli('draft','-',data={**old,'prepare':['subjects.a.mouth_expression']})
         self.assertEqual(rc,0,prepared)
         self.assertEqual(prepared['scene']['detail_level'],'professional')
         self.assertIn('subjects.a.clothing',prepared['coverage']['missing'])

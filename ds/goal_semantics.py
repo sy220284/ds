@@ -85,7 +85,7 @@ def _hair_conflict(a: str, b: str) -> bool:
     if (a == "光头") != (b == "光头"):
         return True
     short, long = {"寸头", "短发"}, {"长发", "披肩散发", "黑色长发", "金色长发"}
-    arranged = {"高马尾", "低马尾", "马尾", "盘发", "发髻"}
+    arranged = {"高马尾", "低马尾", "马尾", "盘发", "发髻", "丸子头"}
     return ((a in short and b in long) or (b in short and a in long)
             or (a == "披肩散发" and b in arranged) or (b == "披肩散发" and a in arranged))
 
@@ -124,7 +124,7 @@ def _conflicts(claim, entry: dict) -> bool:
             return False
         w, h = map(int, wanted.split(":"))
         return ("横幅" in claim.token and w <= h) or ("竖幅" in claim.token and w >= h)
-    if path == "camera.lens_mm":
+    if path in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         return wanted != actual
     if path == "framing":
         left, right = exact_frame_axes(wanted), frame_axes(entry.get("value"))
@@ -185,6 +185,11 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     fields = scene["fields"]
     from .portrait_motion import local_capture_protection_issues
     issues = local_capture_protection_issues(scene)
+    from .fact_closure import bounded_fact_conflicts
+    prefixes = ["character." if owner == "character." else f"subjects.{owner}." for owner in _owners(scene)]
+    for conflict in bounded_fact_conflicts(fields,scene.get("goal",""),prefixes):
+        issues.append({"severity":"error","code":"GOAL_LITERAL_CONFLICT","path":"fields."+conflict["path"],
+                       "related_path":"goal","message":conflict["message"],"values":conflict["values"]})
     pieces = goal_pieces(scene)
     if not pieces:
         return issues

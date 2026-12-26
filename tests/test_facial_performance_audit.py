@@ -38,7 +38,7 @@ class FacialPerformanceAuditTests(unittest.TestCase):
         return found["facial_performance"]
 
     def test_legacy_audit_stays_identical_and_does_not_report_inactive_or_static_features(self):
-        first = frame(**{"subjects.a.smile":"微笑","subjects.a.iris_color":"深棕","subjects.a.face_shape":"椭圆"})
+        first = frame(**{"subjects.a.iris_color":"深棕","subjects.a.face_shape":"椭圆"})
         second = deepcopy(first)
         legacy = audit_series([first, second])
         self.assertNotIn("facial_performance", legacy)
@@ -69,8 +69,8 @@ class FacialPerformanceAuditTests(unittest.TestCase):
         report = self.performance(one,two,three)
         self.assertEqual([p["classification"] for p in report["pairs"]],
                          ["equivalent_expression","unconfirmed_change"])
-        a = frame(**face("mouth_expression",{"state":"smile","teeth_visible":False}))
-        b = frame(**face("mouth_expression",{"state":"smile","teeth_visible":True}))
+        a = frame(**face("mouth_expression",{"state":"parted","smile_intensity":"subtle","teeth_visible":False}))
+        b = frame(**face("mouth_expression",{"state":"parted","smile_intensity":"subtle","teeth_visible":True}))
         pair = self.performance(a,b)["pairs"][0]
         self.assertEqual(pair["classification"],"confirmed_change")
         self.assertEqual(pair["confirmed_changed_axes"],["mouth_expression"])
@@ -126,7 +126,7 @@ class FacialPerformanceAuditTests(unittest.TestCase):
 
     def test_overlapping_typed_claims_do_not_prove_visible_change(self):
         a = frame(**face("mouth_expression",{"state":"closed","teeth_visible":False}))
-        b = frame(**face("mouth_expression",{"state":"smile","teeth_visible":False}))
+        b = frame(**face("mouth_expression",{"smile_intensity":"subtle","teeth_visible":False}))
         c = frame(**face("mouth_expression",{"state":"parted","teeth_visible":False}))
         for pair in self.performance(a,b,c)["pairs"]:
             self.assertEqual(pair["classification"],"unconfirmed_change")
@@ -134,6 +134,11 @@ class FacialPerformanceAuditTests(unittest.TestCase):
         self.assertEqual(self.performance(a,c)["pairs"][0]["classification"],"confirmed_change")
         a = frame(**face("eyelids",{"state":"closed"}))
         b = frame(**face("eyelids",{"state":"blinking"}))
+        self.assertEqual(self.performance(a,b)["pairs"][0]["classification"],"unconfirmed_change")
+
+    def test_smile_phase_alone_does_not_prove_visibly_different_still(self):
+        a = frame(**face("mouth_expression",{"state":"closed","smile_intensity":"subtle","smile_phase":"emerging"}))
+        b = frame(**face("mouth_expression",{"state":"closed","smile_intensity":"subtle","smile_phase":"fading"}))
         self.assertEqual(self.performance(a,b)["pairs"][0]["classification"],"unconfirmed_change")
 
     def test_stock_back_asset_is_warned_but_quoted_and_conditional_prose_are_not(self):

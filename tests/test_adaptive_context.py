@@ -87,7 +87,7 @@ class AdaptiveContextTests(unittest.TestCase):
 
     def test_locked_numeric_row_retains_proof(self):
         base=fixture('03-product.json')
-        base['fields']['camera.lens_mm']['locked']=True
+        base['fields']['camera.equivalent_focal_mm']={'status':'specified','value':50,'locked':True}
         r=recommend_parameters(LENS,{},scene=base)
         self.assertEqual(r['status'],'disabled')
         self.assertEqual(r['parameters']['distance_m']['range_status'],'disabled')

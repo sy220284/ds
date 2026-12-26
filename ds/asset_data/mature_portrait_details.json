@@ -5,7 +5,10 @@
       "id": "mature-gaze-sharp-alert",
       "name": "锐利有神的眼神",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼注视既定方向，眼神锐利、集中而有神，瞳孔边界清楚；不以夸张瞪眼、低垂眼睑或另换落点代替。",
+      "value": {
+        "attention": "sharp",
+        "description": "瞳孔边界清楚；不以夸张瞪眼、低垂眼睑或另换落点代替。"
+      },
       "tags": [
         "gaze_expression",
         "眼神",
@@ -140,6 +143,7 @@
       "id": "mature-mood-melancholic-poised",
       "name": "清冷疏离、忧郁而优雅",
       "target": "mood",
+      "requirements": {"min_actors": 1},
       "value": "氛围清冷、疏离而带忧郁余韵，姿态从容，保持优雅与可见神态张力；不以闭眼、低头、流泪或颓靡取代已指定的眼神和动作。",
       "tags": [
         "情绪基调",

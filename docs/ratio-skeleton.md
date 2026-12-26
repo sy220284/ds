@@ -1,6 +1,6 @@
 # 比例与骨架：可选配方与精确引导线
 
-八项补充均为单画面方法，不新增人物、道具、组图或生图接口。不选它们时，已有提示词与几何输出保持原样。已有 `golden_triangle`（垂足）、`golden_spiral`（对数旋线）、`root_two`（二分递归）继续沿用，不另起同义条目。
+六项补充均为单画面方法，不新增人物、道具、组图或生图接口。不选它们时，已有提示词与几何输出保持原样。已有 `golden_triangle`（垂足）、`golden_spiral`（对数旋线）、`root_two`（二分递归）继续沿用，不另起同义条目。
 
 ## 两种用法
 
@@ -35,11 +35,11 @@ python -m ds compile golden-scene.json --json
 | `ratio-fifths` / `fifths` | `axis: x/y/both` | 沿相应维度 20/40/60/80% 建线，提供更靠边或较密的层次选择；不是自动生成五格。 |
 | `ratio-dynamic-symmetry` / `dynamic_symmetry` | `reciprocals: true/false`、`center_axes: true/false` | 两条主对角线，按实际宽高比从其余角向主线落垂足；可增加中轴。动态对称不是镜像对称，不强行改人物。 |
 | `ratio-harmonious-triangle` / `harmonious_triangle` | `diagonal: down/up` | 本实现采用**边界黄金分点式**：主对角线加两条从剩余角连到对侧长边黄金分点的辅助线。与旧黄金三角垂足法不同；横竖幅按长边组织。 |
-| `ratio-root-three` / `root_three` | `orientation: landscape/portrait`、`subdivide: true/false` | 局部区域居中内接长短边比 √3 的矩形，可沿长边等分 3 份，各子矩形旋转后仍为 √3。 |
-| `ratio-root-four` / `root_four` | 同上 | √4=2；沿长边等分 4 份才得到旋转同类矩形，不能照搬根号二的二分递归。 |
-| `ratio-root-five` / `root_five` | 同上 | 长短比 √5；沿长边等分 5 份得到旋转同类矩形，适合狭长主次结构。 |
+| `ratio-root-rectangle`，root_order=3 / `root_three` | `orientation: landscape/portrait`、`subdivide: true/false` | 局部区域居中内接长短边比 √3 的矩形，可沿长边等分 3 份，各子矩形旋转后仍为 √3。 |
+| 同一方法，root_order=4 / `root_four` | 同上 | √4=2；沿长边等分 4 份才得到旋转同类矩形，不能照搬根号二的二分递归。 |
+| 同一方法，root_order=5 / `root_five` | 同上 | 长短比 √5；沿长边等分 5 份得到旋转同类矩形，适合狭长主次结构。 |
 
-方法配方的参数是中文选项，可用 `method schema` 查看；上表英文是 geometry 控件参数。它们是两个显式入口，不会偷偷把文案转换为坐标。
+根号矩形只需选择一次配方，再通过 root_order（3、4、5）指定比例和同类切分数。独立几何构造类型仍分别计算对应比例。方法配方的参数是中文选项，可用 `method schema` 查看；上表英文是 geometry 控件参数。它们是两个显式入口，不会偷偷把文案转换为坐标。
 
 ## 一致性与检查
 

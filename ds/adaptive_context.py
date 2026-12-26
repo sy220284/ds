@@ -44,6 +44,52 @@ def capture_hints(scene,method_id):
     return {key:round(preferred) if reciprocal else preferred} if math.isfinite(preferred) else {}
 
 
+def equivalent_reference(scene, method):
+    """A measured-equivalent value exists only from authored physical focal and sensor."""
+    if scene is None:
+        return None
+    write=method.get('writes',{}).get('camera.equivalent_focal_mm',{})
+    key=write.get('param') if isinstance(write,dict) else None
+    if key not in method['params']:
+        return None
+    from .optics import camera_report
+    equivalent=camera_report(scene['fields'])["focal_length_35mm_eq"]
+    if equivalent is None:
+        return None
+    return key,equivalent
+
+
+def equivalent_hint(scene,method):
+    ref=equivalent_reference(scene,method)
+    if ref is None or _value(scene['fields'],'camera.equivalent_focal_mm') is not None:
+        return {}
+    key,value=ref; spec=method['params'][key]
+    preferred=round(value) if spec['type']=='integer' else value
+    if not spec.get('min',preferred)<=preferred<=spec.get('max',preferred):
+        return {}
+    return {key:preferred}
+
+
+def equivalent_domain_conflict(scene,method,selected):
+    ref=equivalent_reference(scene,method)
+    if ref is None:return []
+    key,derived=ref
+    from .optics import _equivalent_matches
+    spec=method['params'][key]
+    if key in selected:
+        value=selected[key]
+        values=[float(value)] if type(value) in (int,float) else []
+    else:
+        bounded=max(spec.get('min',derived),min(spec.get('max',derived),derived))
+        values=[float(math.floor(bounded)),float(math.ceil(bounded))] if spec['type']=='integer' else [float(bounded)]
+        values=[v for v in values if spec.get('min',v)<=v<=spec.get('max',v)]
+    if not any(_equivalent_matches(float(derived),v) for v in values):
+        return [_issue('OPTICS_EQUIVALENT_FOCAL_CONFLICT',f'params.{key}',
+                       '已有实际焦距与有效感光区域给出的等效视角不支持该取值；先明确修订光学控制。',
+                       actual_equivalent_mm=derived, related_path='fields.camera.lens_mm.value')]
+    return []
+
+
 def parameter_hints(scene,method,subject):
     """Prefer existing active typed linked values, never guess from prose."""
     hints=capture_hints(scene,method['id'])
@@ -61,6 +107,8 @@ def parameter_hints(scene,method,subject):
         key=write['param'];value=_value(scene['fields'],resolve_method_path(scene['fields'],path,subject))
         try:_validate_value(key,value,method['params'][key],method['id'])
         except MethodError:continue
+        hints.setdefault(key,value)
+    for key,value in equivalent_hint(scene,method).items():
         hints.setdefault(key,value)
     return hints
 
@@ -112,8 +160,8 @@ def context_conflicts(scene,method,selected,subject):
             value=_value(fields,path)
             if isinstance(value,dict) and value.get('scope')=='whole_frame' and value.get('render_medium')=='photography':
                 return [_issue('SPATIAL_PROJECTION_MEDIUM_CONFLICT','fields.'+path,'全幅实拍与严格正交/斜投影冲突。')]
-    if model in {'orthographic','oblique'} and set(paths)&{'camera.lens_mm','camera.focus_distance_m','camera.aperture','camera.circle_of_confusion_mm','camera.sensor'}:
-        return [_issue('ADAPTIVE_PROJECTION_LENS_UNSUITABLE','fields.focus.value.controls.projection.model','已声明全幅正交/斜投影，不推荐普通摄影镜头参数。',related_paths=sorted(set(paths)&{'camera.lens_mm','camera.focus_distance_m','camera.aperture','camera.circle_of_confusion_mm','camera.sensor'}))]
+    if model in {'orthographic','oblique'} and set(paths)&{'camera.lens_mm','camera.equivalent_focal_mm','camera.focus_distance_m','camera.aperture','camera.circle_of_confusion_mm','camera.sensor'}:
+        return [_issue('ADAPTIVE_PROJECTION_LENS_UNSUITABLE','fields.focus.value.controls.projection.model','已声明全幅正交/斜投影，不推荐普通摄影镜头参数。',related_paths=sorted(set(paths)&{'camera.lens_mm','camera.equivalent_focal_mm','camera.focus_distance_m','camera.aperture','camera.circle_of_confusion_mm','camera.sensor'}))]
     for path in paths:
         if not field_frame_visible(scene,path):
             return [_issue('ADAPTIVE_OUTSIDE_FRAME_SCOPE','fields.'+path,'该人物属性明确不在本镜可见范围内。',related_path='fields.framing.value')]
@@ -133,6 +181,8 @@ def context_conflicts(scene,method,selected,subject):
         plane=focus.get('controls',{}).get('focal_plane',{})
         if plane and plane.get('mode')!=_FOCAL_PLANES[identity]:
             return [_issue('METHOD_FOCAL_PLANE_CONFLICT','fields.focus.value.controls.focal_plane','所选焦面与已声明焦面不同。')]
+    if impossible:=equivalent_domain_conflict(scene,method,selected):
+        return impossible
     if impossible:=capture_domain_conflict(scene,method,selected):
         return impossible
     ref=capture_reference(scene,identity)

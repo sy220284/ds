@@ -23,7 +23,7 @@ _CORE_PROSE = frozenset({
     "material", "texture", "depth", "occlusion", "focus", "motion", "post",
     "interaction", "product", "camera.angle", "camera.distance",
 })
-_SUBJECT_ATTR = "|".join(("appearance", "hair", "clothing", "pose", "action", "expression", "smile", "gaze", "interaction", *APPEARANCE_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES))
+_SUBJECT_ATTR = "|".join(("appearance", "hair", "clothing", "pose", "action", "expression", "mouth_expression", "gaze", "interaction", *APPEARANCE_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES))
 _ID_PATTERN = r"[a-z0-9][a-z0-9_-]{0,47}"
 _ID = re.compile(_ID_PATTERN)
 _PERSON = re.compile(rf"subjects\.({_ID_PATTERN})\.(?:{_SUBJECT_ATTR})")

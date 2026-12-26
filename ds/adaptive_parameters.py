@@ -300,15 +300,17 @@ def _extras(method,key,domains):
 
 def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None, domain_policy=None):
     constraints=method.get('constraints',[])
-    from .adaptive_context import parameter_hints
+    from .adaptive_context import equivalent_hint, parameter_hints
     hints=parameter_hints(scene,method,subject)
+    derived_equivalent=equivalent_hint(scene,method)
     from .adaptive_policy import preference_values
     policy=domain_policy or {}
     def extras(key,domains):
         return [*([hints[key]] if key in hints else []),*preference_values(policy.get(key,{}),domains[key]),*_extras(method,key,domains)]
     def provenance(key,value):
         if key in selected:return "selected"
-        if key in hints and value==hints[key]:return "scene_authored"
+        if key in hints and value==hints[key]:
+            return "scene_derived_equivalent" if key in derived_equivalent else "scene_authored"
         rule=policy.get(key,{})
         if "fixed" in rule:return "preset_fixed"
         if value in preference_values(rule,domains[key]):return "style_preferred"

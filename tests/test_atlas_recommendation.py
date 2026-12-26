@@ -75,6 +75,16 @@ class AtlasRecommendationTests(unittest.TestCase):
                 if s["profile"]=="portrait":
                     s["fields"]["framing"]={"status":"specified","value":{"subject_visibility":{"a":{"mode":"partial","parts":["hands"]}}}}
                 s["fields"].pop("composition",None)
+                if s["profile"] != "portrait":
+                    # The actual registered method places an eye, so even the
+                    # canonical (non-Atlas) parameter path now denies actorless use.
+                    for atlas in (False,True):
+                        for params in ({"minor_clue":"原场景边缘"},{}):
+                            rc,report=with_method(s,EYE_THIRDS,params,atlas=atlas)
+                            self.assertEqual((rc,report["status"]),(0,"disabled"),report)
+                            self.assertIsNone(report["recommended"])
+                            self.assertIn("method_actor_count",{x["code"] for x in report["reasons"]})
+                    continue
                 rc,old=with_method(s,EYE_THIRDS,{"minor_clue":"原场景边缘"},atlas=False)
                 self.assertEqual((rc,old["status"]),(0,"ready"),old)
                 rc,new=with_method(s,EYE_THIRDS,{"minor_clue":"原场景边缘"})

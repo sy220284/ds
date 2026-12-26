@@ -107,7 +107,7 @@ class GoalBoundControlTests(unittest.TestCase):
                 self.assertEqual(fixed["goal"], "安静的屋顶肖像")
 
     def test_catalog_linked_numeric_write_cannot_recommend_or_apply_stale_goal(self):
-        source = fixture()
+        source = plan_intent(TEXT.replace('50mm','全画幅等效50mm'))['candidates'][0]['scene']
         choices = {"focal_mm": 55, "background_clue": "屋顶"}
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "params.json"

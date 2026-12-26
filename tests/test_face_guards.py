@@ -109,7 +109,7 @@ class FaceGuards(unittest.TestCase):
             with self.subTest(other=other):
                 scene=portrait()
                 scene["fields"]["subjects.a.mouth_expression"]=field({"state":"closed"})
-                scene["fields"]["subjects.a.smile"]=field(other)
+                scene["fields"]["subjects.a.expression"]=field(other)
                 self.assertEqual([i["code"] for i in self.check(scene)],[MOUTH])
         scene=portrait()
         scene["fields"]["subjects.a.mouth_expression"]=field({"state":"closed","teeth_visible":True})
@@ -118,11 +118,11 @@ class FaceGuards(unittest.TestCase):
     def test_blocking_mouth_and_local_smile_participate_without_guessing_general_smile(self):
         scene=portrait(two=True)
         scene["production"]=production(a={"gaze":{"mouth":"closed"}})
-        for generic in ("微笑", "闭唇微笑","先闭唇，随后露齿大笑", {"state":"smile"}):
-            scene["fields"]["subjects.a.smile"]=field(generic)
-            scene["fields"]["subjects.b.smile"]=field("露齿大笑")
+        for generic in ("微笑", "闭唇微笑","先闭唇，随后露齿大笑", {"smile_intensity":"subtle"}):
+            scene["fields"]["subjects.a.mouth_expression"]=field(generic)
+            scene["fields"]["subjects.b.mouth_expression"]=field("露齿大笑")
             self.assertEqual(self.check(scene),[])
-        scene["fields"]["subjects.a.smile"]=field("露齿大笑")
+        scene["fields"]["subjects.a.mouth_expression"]=field("露齿大笑")
         self.assertEqual([i["code"] for i in self.check(scene)],[MOUTH])
 
     def test_unknown_and_explicit_na_do_not_become_facts(self):
@@ -139,11 +139,11 @@ class FaceGuards(unittest.TestCase):
         scene["production"]=production(main={"gaze":{"target":"camera:lens"}})
         self.assertEqual([i["code"] for i in self.check(scene)],[EYES])
 
-    def test_legacy_coherence_pair_does_not_get_duplicate_code(self):
+    def test_composite_and_canonical_mouth_report_one_conflict(self):
         scene=portrait()
         scene["fields"]["subjects.a.expression"]=field("闭唇浅笑")
-        scene["fields"]["subjects.a.smile"]=field("大笑露齿。")
-        self.assertEqual(self.check(scene),[])
+        scene["fields"]["subjects.a.mouth_expression"]=field("大笑露齿。")
+        self.assertEqual([i["code"] for i in self.check(scene)],[MOUTH])
 
     def test_real_compile_hard_conflict_and_blink_are_distinguished(self):
         scene=portrait()
@@ -180,7 +180,7 @@ class FaceGuards(unittest.TestCase):
 
     def test_cli_mouth_a_b_keeps_legal_closed_lip_smile_and_blocks_exposed_teeth(self):
         scene=portrait()
-        scene["fields"]["subjects.a.smile"]=field("自然微笑")
+        scene["fields"]["subjects.a.mouth_expression"]=field("自然微笑")
         scene["fields"]["subjects.a.eyelids"]=field({"state":"closed"})
         for shown, expected in ((False,0),(True,2)):
             scene["fields"]["subjects.a.mouth_expression"]=field({"state":"closed","teeth_visible":shown})
@@ -190,7 +190,7 @@ class FaceGuards(unittest.TestCase):
             self.assertEqual(run.returncode,expected,out["issues"])
             self.assertEqual(out["prompt"] is None, bool(expected))
             if shown:
-                self.assertIn(MOUTH,[row["code"] for row in out["issues"]])
+                self.assertIn("FACE_INVALID_VALUE",[row["code"] for row in out["issues"]])
 
     def test_explicit_typed_closed_and_open_eyelids_conflict_but_blink_is_allowed(self):
         scene=portrait()

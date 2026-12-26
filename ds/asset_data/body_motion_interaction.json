@@ -479,10 +479,10 @@
     },
     {
       "id": "body-interact-prop-reach-open-gap",
-      "name": "摸索物件｜手边尚有空隙",
+      "name": "伸手将触未触（可选左右手）",
       "target": "subjects.{subject}.action",
       "value": {
-        "description": "{subject_label}张开的手指停在{prop_label}边缘前，拇指和指腹都尚未碰到物件。"
+        "description": "{subject_label}的{side_label}手朝{prop_label}伸去，拇指与指腹分出可握间距，仍与物件边缘隔着一线空隙。"
       },
       "tags": [
         "肢体动作",
@@ -491,7 +491,8 @@
         "接触之前"
       ],
       "bindings": {
-        "prop": "prop"
+        "prop": "prop",
+        "side": "side"
       },
       "requirements": {
         "min_actors": 1,
@@ -500,7 +501,8 @@
           "production.blocking.actors.{subject}.hands": {}
         },
         "visible": [
-          "{prop}"
+          "{prop}",
+          "{subject}.{side}_hand"
         ]
       },
       "description": "明确绑定当前镜头的人和对象。此选项要求场景已登记对应的接触、承重或阶段，不会替换制作层。",

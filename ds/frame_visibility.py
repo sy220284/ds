@@ -50,13 +50,13 @@ _GROUPS = {
 }
 _AXES = {
     'face': {'face_shape','eye_shape','brow_shape','nose_shape','lip_shape',
-             'iris_color','gaze','expression','smile','gaze_expression','eyelids',
+             'iris_color','gaze','expression','gaze_expression','eyelids',
              'brow_expression','cheek_expression','mouth_expression','jaw_expression'},
     'eyes': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'left_eye': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'right_eye': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'brows': {'brow_shape','brow_expression'}, 'nose': {'nose_shape'},
-    'mouth': {'lip_shape','mouth_expression','smile'},
+    'mouth': {'lip_shape','mouth_expression'},
     'hair': {'hair','hair_style','hair_color'},
     'hands': {'hand_gesture'}, 'feet': {'footwork'},
     'clothing': {'clothing','silhouette','clothing_detail','garment_material',
@@ -593,7 +593,25 @@ def project_frame(scene, *, compact_single_subject=False):
     scopes=_scopes(scene)
     raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
-    if not scopes and not nested_lists and not _lists(raw_framing, "excluded"):
+    from .physiology import physiology_channel_visible, physiology_value_problem
+    from .local_facial_controls import LOCAL_STATES,local_control_visible
+    hidden_phys=False
+    hidden_asymmetry=False
+    hidden_local=False
+    for path,row in _obj(scene.get("fields")).items():
+        if not isinstance(path,str) or not path.endswith((".physiology",".eyelids",*(f".{axis}" for axis in LOCAL_STATES))):continue
+        owner=_subject(path)
+        value=_obj(row).get("value")
+        if (owner and owner[1] in LOCAL_STATES and _obj(row).get("status") in _ACTIVE and
+                isinstance(value,dict) and "state" in value and not local_control_visible(scene,owner[0],owner[1])):
+            hidden_local=True
+        if (owner and owner[1]=="eyelids" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
+                and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
+            hidden_asymmetry=True
+        if owner and owner[1]=="physiology" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
+            if any(not physiology_channel_visible(scene,owner[0],channel,part) for channel,part in value["channels"].items()):
+                hidden_phys=True
+    if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
         return scene, None
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
@@ -604,7 +622,7 @@ def project_frame(scene, *, compact_single_subject=False):
                 framing[key] = list(dict.fromkeys([*framing.get(key, []), *nested.pop(key)]))
         if not nested:
             framing.pop('controls', None)
-        if not scopes and not _lists(framing, "excluded"):
+        if not scopes and not _lists(framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
             return projected, {'version':1,'subject_scopes':{},'omitted':[],
                                'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
@@ -626,7 +644,26 @@ def project_frame(scene, *, compact_single_subject=False):
         row=fields[path]
         from .action_stages import has_field_stage
         value=row.get('value')
-        if row.get('status') in _ACTIVE and has_field_stage(path,value):
+        if (owner[1] in LOCAL_STATES and row.get("status") in _ACTIVE and isinstance(value,dict) and "state" in value
+                and not local_control_visible(scene,owner[0],owner[1])):
+            deactivate(path)
+        elif (owner[1]=="eyelids" and row.get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
+                and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
+            if not _field_axis_visible(scene,path):deactivate(path)
+            else:
+                omit("fields."+path+".value.asymmetry",value["asymmetry"])
+                fields[path]={**row,"value":{k:v for k,v in value.items() if k!="asymmetry"}}
+        elif owner[1]=="physiology" and row.get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
+            kept={}
+            for channel,part in value["channels"].items():
+                allowed = (physiology_channel_visible(scene,owner[0],channel,part)
+                           and ("parts" in part or _field_axis_visible(scene,path))
+                           and scopes.get(owner[0],{}).get("mode")!="offscreen")
+                if allowed:kept[channel]=part
+                else:omit("fields."+path+".value.channels."+channel,part)
+            if kept:fields[path]={**row,"value":{"channels":kept}}
+            else:deactivate(path)
+        elif row.get('status') in _ACTIVE and has_field_stage(path,value):
             ordinary = _field_axis_visible(scene,path)
             stage = _stage_visible(scene,owner[0],value['action_stage'])
             if ordinary and stage:
@@ -855,6 +892,10 @@ def _field_axis_visible(scene, path):
     scope=_scopes(scene).get(actor,{})
     if scope.get('mode')=='offscreen':
         return False
+    from .wardrobe_precision_vocabulary import precision_field_visible
+    value=_value(_obj(scene.get('fields')),path)
+    precision=precision_field_visible(scene,actor,axis,value)
+    if precision is not None:return precision
     if scope.get('mode')=='partial' and axis not in _allowed(scope):
         return False
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))
@@ -872,6 +913,11 @@ def field_frame_visible(scene, path):
         return ordinary
     row=_obj(_obj(scene.get('fields')).get(path))
     value=row.get('value')
+    if owner[1]=="physiology" and row.get("status") in _ACTIVE and isinstance(value,dict):
+        from .physiology import physiology_channel_visible, physiology_value_problem
+        if not physiology_value_problem(value) and _scopes(scene).get(owner[0],{}).get("mode")!="offscreen":
+            return any(physiology_channel_visible(scene,owner[0],channel,part) and ("parts" in part or ordinary)
+                       for channel,part in value["channels"].items())
     from .action_stages import has_field_stage
     if row.get('status') in _ACTIVE and has_field_stage(path,value):
         return _stage_visible(scene,owner[0],value['action_stage']) or (

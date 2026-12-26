@@ -41,17 +41,26 @@
       "name": "好奇",
       "target": "subjects.{subject}.expression",
       "value": {
-        "description": "一侧内眉先抬半点，另一边保持原位，唇缝微微打开。",
+        "description": "{brow_side_label}，唇缝微微打开。",
         "mouth": "parted"
       },
       "tags": [
         "expression",
         "面部动态",
-        "正向"
+        "正向",
+        "互动神态",
+        "撒娇",
+        "软软商量"
       ],
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
+      },
+      "bindings": {
+        "brow_side": "inner_brow_side"
+      },
+      "binding_defaults": {
+        "brow_side": "single"
       }
     },
     {
@@ -133,18 +142,26 @@
       "name": "惊喜",
       "target": "subjects.{subject}.expression",
       "value": {
-        "description": "上眼睑明显抬起，露出更多虹膜；双唇自然分开一小截。",
+        "description": "{phase_label}",
         "lids": "open",
         "mouth": "parted"
       },
       "tags": [
         "expression",
         "面部动态",
-        "正向"
+        "正向",
+        "惊喜转柔",
+        "回落相位"
       ],
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
+      },
+      "bindings": {
+        "phase": "surprise_phase"
+      },
+      "binding_defaults": {
+        "phase": "emerging"
       }
     },
     {
@@ -416,25 +433,6 @@
       }
     },
     {
-      "id": "emotion-surprise-softens",
-      "name": "惊喜转柔",
-      "target": "subjects.{subject}.expression",
-      "value": {
-        "description": "上睑仍留着一点惊喜时的抬高，唇缝正在回合但尚未闭紧。",
-        "lids": "open",
-        "mouth": "parted"
-      },
-      "tags": [
-        "expression",
-        "面部动态",
-        "特殊瞬间"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
       "id": "emotion-backlight-squint",
       "name": "逆光微眯",
       "target": "subjects.{subject}.expression",
@@ -526,11 +524,15 @@
       "id": "gaze-tone-warm",
       "name": "柔和停留",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "视线从容停在已确定的落点；不是搜寻式扫视。",
+      "value": {
+        "attention": "soft",
+        "phase": "settled"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "欣赏式留目"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -539,28 +541,18 @@
     },
     {
       "id": "gaze-tone-assured",
-      "name": "笃定凝住",
+      "name": "稳定专注",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼稳定汇向同一既定落点，维持清楚而持久的注视。",
+      "value": {
+        "attention": "focused",
+        "phase": "settled"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-appreciative",
-      "name": "欣赏式留目",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "在已给目标的一处细节停住，注视安静而不催迫。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "收敛的专注",
+        "笃定凝住"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -569,13 +561,18 @@
     },
     {
       "id": "gaze-tone-curious",
-      "name": "好奇地聚焦",
+      "name": "刚捕捉到细节",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼向已有目标准确收焦，目光带一点刚捕捉到细节的集中感。",
+      "value": {
+        "attention": "focused",
+        "phase": "noticing"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "短暂捕捉",
+        "好奇地聚焦"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -586,56 +583,15 @@
       "id": "gaze-tone-relaxed",
       "name": "放松的视轴",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "保留原注视方向，视线的紧迫感减弱，不刻意盯住目标。",
+      "value": {
+        "attention": "relaxed",
+        "phase": "releasing"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-quick-notice",
-      "name": "短暂捕捉",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "保留既定落点，眼神停在刚找到它的一瞬，注意力集中而短促。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-inward-drift",
-      "name": "轻微出神",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "目光仍在原方向，像是短暂停驻却没跟那一点继续较劲，不另换落点。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-reserved-focus",
-      "name": "收敛的专注",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "两眼稳稳看着已经指定的位置，注意力集中却不逼视。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "轻微出神"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -752,11 +708,11 @@
     },
     {
       "id": "eyelid-motion-uneven-open",
-      "name": "一侧略多睁开",
+      "name": "一侧上睑略高（侧向可选）",
       "target": "subjects.{subject}.eyelids",
       "value": {
-        "description": "人物自身左上睑略高于右侧，两个眼睛都保持睁开。",
-        "state": "open"
+        "state": "open",
+        "asymmetry": "unspecified"
       },
       "tags": [
         "eyelids",
@@ -770,9 +726,12 @@
     },
     {
       "id": "brow-motion-natural-rest",
-      "name": "眉位自然",
+      "name": "眉位自然（静息或舒开）",
       "target": "subjects.{subject}.brow_expression",
-      "value": "眉峰维持静息位置，眉间皮肤平整。",
+      "value": {
+        "state": "rest",
+        "phase": "{phase}"
+      },
       "tags": [
         "brow_expression",
         "面部动态",
@@ -781,13 +740,25 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "phase": "face_rest_phase"
+      },
+      "binding_defaults": {
+        "phase": "settled"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "brow-motion-inner-up",
-      "name": "内眉轻抬",
+      "name": "内眉抬起（侧向可调）",
       "target": "subjects.{subject}.brow_expression",
-      "value": "两侧内眉尖同步往上抬一点，外侧眉尾不跟着抬高。",
+      "value": {
+        "state": "inner_up",
+        "side": "{side}",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "brow_expression",
         "面部动态",
@@ -796,13 +767,29 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "side": "face_side",
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "side": "both",
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "brow-motion-inner-in",
-      "name": "内眉轻收",
+      "name": "内眉收拢",
       "target": "subjects.{subject}.brow_expression",
-      "value": "两侧内眉向中间靠近一小段，眉尾保持自然。",
+      "value": {
+        "state": "inner_in",
+        "side": "both",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "brow_expression",
         "面部动态",
@@ -811,13 +798,27 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
-      "id": "brow-motion-left-tail-up",
-      "name": "左眉尾上挑",
+      "id": "brow-motion-tail-up",
+      "name": "眉尾上挑（侧向可调）",
       "target": "subjects.{subject}.brow_expression",
-      "value": "人物自身左眉尾略起，右眉维持原来的高度。",
+      "value": {
+        "state": "tail_up",
+        "side": "{side}",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "brow_expression",
         "面部动态",
@@ -826,28 +827,29 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "brow-motion-right-inner-up",
-      "name": "右内眉抬起",
-      "target": "subjects.{subject}.brow_expression",
-      "value": "人物自身右侧内眉尖略高于另一侧，右侧眉尾没有同幅度上抬。",
-      "tags": [
-        "brow_expression",
-        "面部动态",
-        "独立动态眉"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "side": "face_side",
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "side": "single",
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "brow-motion-even-raise",
       "name": "双眉整体抬高",
       "target": "subjects.{subject}.brow_expression",
-      "value": "双眉一起向上抬，眉间间距保持原样。",
+      "value": {
+        "state": "even_raise",
+        "side": "both",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "brow_expression",
         "面部动态",
@@ -856,28 +858,25 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "brow-motion-released",
-      "name": "眉间舒开",
-      "target": "subjects.{subject}.brow_expression",
-      "value": "眉间紧收处放松，左右内眉之间的皮肤平回去。",
-      "tags": [
-        "brow_expression",
-        "面部动态",
-        "独立动态眉"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "cheek-motion-resting",
-      "name": "脸颊自然松弛",
+      "name": "面颊自然位（静息或回落）",
       "target": "subjects.{subject}.cheek_expression",
-      "value": "面颊软组织自然回落，不额外绷紧。",
+      "value": {
+        "state": "rest",
+        "phase": "{phase}"
+      },
       "tags": [
         "cheek_expression",
         "面部动态",
@@ -886,13 +885,25 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "phase": "face_rest_phase"
+      },
+      "binding_defaults": {
+        "phase": "settled"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
-      "id": "cheek-motion-small-lift",
-      "name": "双颊微提",
+      "id": "cheek-motion-lift",
+      "name": "面颊抬起（侧向与幅度可调）",
       "target": "subjects.{subject}.cheek_expression",
-      "value": "两侧上颊只轻轻上提，轮廓变化集中在眼下位置。",
+      "value": {
+        "state": "lift",
+        "side": "{side}",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "cheek_expression",
         "面部动态",
@@ -901,13 +912,29 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "side": "face_side",
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "side": "both",
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
-      "id": "cheek-motion-high-lift",
-      "name": "双颊明显上抬",
+      "id": "cheek-motion-puff",
+      "name": "面颊鼓起（侧向与幅度可调）",
       "target": "subjects.{subject}.cheek_expression",
-      "value": "双侧上颊向上挤出清楚的弧面，颊缘稍微变圆。",
+      "value": {
+        "state": "puff",
+        "side": "{side}",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
       "tags": [
         "cheek_expression",
         "面部动态",
@@ -916,52 +943,18 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "cheek-motion-one-side-lift",
-      "name": "单侧脸颊抬起",
-      "target": "subjects.{subject}.cheek_expression",
-      "value": "人物自身左侧上颊抬起，右侧保持静息高度。",
-      "tags": [
-        "cheek_expression",
-        "面部动态",
-        "独立面颊"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "cheek-motion-slight-puff",
-      "name": "两颊轻鼓",
-      "target": "subjects.{subject}.cheek_expression",
-      "value": "两侧面颊的软组织轻向外鼓起，只出现一点充气的圆度。",
-      "tags": [
-        "cheek_expression",
-        "面部动态",
-        "独立面颊"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "cheek-motion-release",
-      "name": "脸颊回落",
-      "target": "subjects.{subject}.cheek_expression",
-      "value": "上颊已从扬起位置回落，近颧骨的动态弧线渐平。",
-      "tags": [
-        "cheek_expression",
-        "面部动态",
-        "独立面颊"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "side": "face_side",
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "side": "both",
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "mouth-motion-level-closed",
@@ -970,7 +963,8 @@
       "value": {
         "description": "上下唇轻合，唇角保持原有水平位置。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "none"
       },
       "tags": [
         "mouth_expression",
@@ -989,7 +983,9 @@
       "value": {
         "description": "唇线闭合，两侧嘴角各抬出一点小弧。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "subtle",
+        "corner": "both"
       },
       "tags": [
         "mouth_expression",
@@ -1008,7 +1004,9 @@
       "value": {
         "description": "双唇保持闭合，人物自身左嘴角微挑，右侧近乎平直。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "subtle",
+        "corner": "left"
       },
       "tags": [
         "mouth_expression",
@@ -1081,8 +1079,9 @@
       "target": "subjects.{subject}.mouth_expression",
       "value": {
         "description": "嘴角轻往外上方拉开，可以看见窄窄一线自然上齿。",
-        "state": "smile",
-        "teeth_visible": true
+        "state": "parted",
+        "teeth_visible": true,
+        "smile_intensity": "subtle"
       },
       "tags": [
         "mouth_expression",
@@ -1096,12 +1095,13 @@
     },
     {
       "id": "mouth-motion-teeth-broad",
-      "name": "展开的露齿笑",
+      "name": "自然开口露齿笑",
       "target": "subjects.{subject}.mouth_expression",
       "value": {
-        "description": "唇角向两侧舒展，上排牙齿形成连贯自然的浅弧。",
-        "state": "smile",
-        "teeth_visible": true
+        "description": "两侧嘴角向上外展开，双唇明显张开，上排牙齿形成自然浅弧，保留唇内暗部。",
+        "state": "open",
+        "teeth_visible": true,
+        "smile_intensity": "broad"
       },
       "tags": [
         "mouth_expression",
@@ -1120,7 +1120,8 @@
       "value": {
         "description": "双唇并拢，左右嘴角仅在末端微微下压。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "none"
       },
       "tags": [
         "mouth_expression",
@@ -1134,112 +1135,115 @@
     },
     {
       "id": "jaw-motion-soft-rest",
-      "name": "下颌松放",
+      "name": "下颌自然位（稳停或卸力）",
       "target": "subjects.{subject}.jaw_expression",
-      "value": "下颌保持休息位置，两侧咬肌不鼓紧。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "jaw-motion-slight-drop",
-      "name": "下颌轻落",
-      "target": "subjects.{subject}.jaw_expression",
-      "value": "下颌沿自然开合方向往下放一点，下巴不往前顶。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "jaw-motion-short-brace",
-      "name": "咬肌短暂绷住",
-      "target": "subjects.{subject}.jaw_expression",
-      "value": "两侧咬肌轻绷，下巴与颈部连接保持原有位置。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "jaw-motion-release-brace",
-      "name": "下颌卸力",
-      "target": "subjects.{subject}.jaw_expression",
-      "value": "咬肌轮廓逐渐松开，下颌从发力位回到自然状态。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "jaw-motion-tiny-tuck",
-      "name": "颏端轻收",
-      "target": "subjects.{subject}.jaw_expression",
-      "value": "下巴轻向内收一点，不抬头，也不改动下颌原有边线。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "jaw-motion-settled",
-      "name": "下颌稳停",
-      "target": "subjects.{subject}.jaw_expression",
-      "value": "下颌停在自然位置，颏端不晃动，肌肉只留一点支撑张力。",
-      "tags": [
-        "jaw_expression",
-        "面部动态",
-        "独立下颌动态"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "emotion-coax-soft-ask",
-      "name": "撒娇｜软软商量",
-      "target": "subjects.{subject}.expression",
       "value": {
-        "description": "眉头向上轻抬成浅弧，双唇只留一条放松的窄缝。",
-        "mouth": "parted"
+        "state": "rest",
+        "phase": "{phase}"
       },
       "tags": [
-        "expression",
+        "jaw_expression",
         "面部动态",
-        "互动神态",
-        "撒娇"
+        "独立下颌动态"
       ],
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-facial-dynamics-v1"
-      }
+      },
+      "bindings": {
+        "phase": "face_rest_phase"
+      },
+      "binding_defaults": {
+        "phase": "settled"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
+    },
+    {
+      "id": "jaw-motion-drop",
+      "name": "下颌下放",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": {
+        "state": "drop",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      },
+      "bindings": {
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
+    },
+    {
+      "id": "jaw-motion-brace",
+      "name": "咬肌收紧（侧向与幅度可调）",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": {
+        "state": "brace",
+        "side": "{side}",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      },
+      "bindings": {
+        "side": "face_side",
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "side": "both",
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
+    },
+    {
+      "id": "jaw-motion-tuck",
+      "name": "颏端内收",
+      "target": "subjects.{subject}.jaw_expression",
+      "value": {
+        "state": "tuck",
+        "intensity": "{intensity}",
+        "phase": "{phase}"
+      },
+      "tags": [
+        "jaw_expression",
+        "面部动态",
+        "独立下颌动态"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-facial-dynamics-v1"
+      },
+      "bindings": {
+        "intensity": "face_intensity",
+        "phase": "face_phase"
+      },
+      "binding_defaults": {
+        "intensity": "subtle",
+        "phase": "held"
+      },
+      "description": "同一可见状态下可调整已登记的侧向、幅度或相位；不生成新的身体结构。"
     },
     {
       "id": "emotion-coax-protest",

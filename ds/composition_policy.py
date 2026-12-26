@@ -103,7 +103,7 @@ def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=
 _PREVIOUS = {
     "ornament":"不佩戴额外装饰性配饰。",
     "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
-    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
+    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle","parts":[["nose"]]}}},
     "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
     "hand_gesture":"入画的手自然放松、空着，不持额外道具；不为手势改变裁切。",
     "hair_style":"保留披肩散发，发尾自然略有动势，少量发丝贴近面颊；不指定风源。",
@@ -178,7 +178,9 @@ def _cue_rows(text, path):
 # Hard author-goal admission is narrower than proposal vetoes: only whole,
 # unquoted affirmative clauses owned by the single declared subject qualify.
 _OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
-_GAZE_TARGET = r"(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|注视|对视|看)(?P<outside>画外)?(?P<target>镜头|相机|左侧|左方|左边|右侧|右方|右边|前方|远方|远处|窗外|上方|下方)"
+from .author_facts import GAZE_LOCATION_TARGETS
+_GAZE_TARGET = (r"(?:(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|望向|注视|对视|看)|(?:视线|目光)(?:落在|落向|停在))"
+                r"(?P<outside>画外)?(?P<target>"+"|".join(GAZE_LOCATION_TARGETS)+r")")
 _HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
 _NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
 _EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
@@ -187,11 +189,12 @@ _EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|
 def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:
     """Finite hard-control evidence from intact goal clauses, never guesses."""
     fields=_map(scene.get("fields"));prefixes=_prefixes(fields);goal=scene.get("goal")
-    if len(prefixes)!=1 or not isinstance(goal,str) or _QUESTION.search(goal):return []
+    if len(prefixes)!=1 or not isinstance(goal,str):return []
     pattern={"eyes":r"(?:"+_EYE_CLOSED+r")", "gaze":_GAZE_TARGET,"hands":_HELD}.get(kind)
     if pattern is None:return []
     results=[]
     for start,text in goal_pieces(scene):
+        if local_question(goal,start,text):continue
         match=re.fullmatch(_OWNER_PREFIX+pattern,text)
         if not match:continue
         row={"start":start,"end":start+len(text),"text":text}
@@ -428,7 +431,7 @@ def _incompatible(scene, policy, family):
         result["light"]="author_eye_state"
     if _withheld(policy,"mask"):
         paths(("expression","physiology","skin_finish","hair_style","ornament"),"author_face_coverage")
-    if _withheld(policy,"expression") or any(authored(axis) for axis in ("expression","smile","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression","gaze_expression")):
+    if _withheld(policy,"expression") or any(authored(axis) for axis in ("expression","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression","gaze_expression")):
         paths(("expression","physiology"),"author_expression_or_physiology")
     if _withheld(policy,"gaze") or authored("gaze") or authored("head_pose"):
         paths(("gaze",),"author_gaze_or_orientation")
@@ -485,7 +488,7 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
         paths(("gaze","expression","physiology"),"author_eye_state")
     if f["mask"]:
         paths(("expression","physiology","skin_finish","hair_style","ornament"),"author_face_coverage")
-    if f["expression"] or any(authored(a) for a in ("expression","smile","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression")):
+    if f["expression"] or any(authored(a) for a in ("expression","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression")):
         paths(("expression","physiology"),"author_expression_or_physiology")
     if affirmative_actor_goal(scene,"gaze") or authored("head_pose"):
         paths(("gaze",),"author_gaze_or_orientation")

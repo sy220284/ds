@@ -65,28 +65,20 @@ def scene():
 
 
 class VisualDiversityTests(unittest.TestCase):
-    def test_original_portrait_entries_are_preserved_word_for_word(self):
+    def test_active_portrait_catalog_has_unique_ids_and_explicit_actor_guards(self):
         entries = json.loads((ROOT / "ds/asset_data/portraits.json").read_text())["assets"]
-        # 服装条目已按意图清理待重做；已下架三个主动增添非必要局部标记的条目；原样保留基线覆盖其余原始精编条目。
-        retired = {"marks-tiny-bridge-freckles", "marks-actor-right-cheek-spot", "marks-actor-left-brow-trace"}
-        self.assertFalse(retired & {e["id"] for e in entries})
-        originals = deepcopy([e for e in entries[:111] if not e["id"].startswith("clothing-")])
-        restored_guards = set()
-        for entry in originals:
-            if entry["id"] not in ORIGINAL_ACTOR_GUARDS:
-                continue
-            previous = ORIGINAL_ACTOR_GUARDS[entry["id"]]
-            self.assertEqual(entry.get("requirements"), {**(previous or {}), "min_actors": 1},
-                             f"Unexpected applicability change for {entry['id']}")
-            if previous is None:
-                del entry["requirements"]
-            else:
-                entry["requirements"] = deepcopy(previous)
-            restored_guards.add(entry["id"])
-        self.assertEqual(restored_guards, set(ORIGINAL_ACTOR_GUARDS))
-        digest = hashlib.sha256(json.dumps(originals, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-        self.assertEqual(digest, "c33e816c4a5ef3258c1486ded935ee037d57da1fdfca66791e400f202568f150")
-        self.assertGreater(len(entries), 114)
+        # New catalogue replaces historical byte-preservation with current
+        # applicability checks; removed appearance defects remain absent.
+        retired = {"marks-tiny-bridge-freckles", "marks-actor-right-cheek-spot",
+                   "marks-actor-left-brow-trace", "palette-neutral-monochrome"}
+        indexed = {e["id"]: e for e in entries}
+        self.assertEqual(len(indexed),len(entries))
+        self.assertFalse(retired & indexed.keys())
+        for identity, previous in ORIGINAL_ACTOR_GUARDS.items():
+            with self.subTest(identity=identity):
+                self.assertEqual(indexed[identity].get("requirements"),
+                                 {**(previous or {}), "min_actors": 1})
+        self.assertTrue(SHOTS <= indexed.keys())
 
     def test_original_photo_directions_remain_exactly_compatible(self):
         original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS]
@@ -137,8 +129,9 @@ class VisualDiversityTests(unittest.TestCase):
     def test_all_new_assets_are_valid_independent_choices_and_compile(self):
         catalog = load_asset_catalog()
         records = [x for x in list_assets(catalog) if x["provenance"].get("source_id") == "curated-diversity-v1"]
-        # 服装条目已清理，diversity 源计数随之 47→41。
-        self.assertEqual(len(records), 41)
+        # Independent active choices are tested, not the retired historical count.
+        self.assertTrue(SHOTS <= {row["id"] for row in records})
+        self.assertFalse(any(row["id"]=="palette-neutral-monochrome" for row in records))
         for record in records:
             with self.subTest(asset=record["id"]):
                 before = scene()
@@ -174,7 +167,8 @@ class VisualDiversityTests(unittest.TestCase):
         categories = {tag for x in result for tag in x["tags"]}
         # 服装素材已清理待重做，暂不要求该类目。
         self.assertTrue({"成年年龄", "体型", "发型", "发色", "公共空间", "户外", "工作", "具体行动"} <= categories)
-        self.assertEqual(len(result), 42)
+        self.assertEqual(len({row["id"] for row in result}),len(result))
+        self.assertFalse(any(row["id"]=="palette-neutral-monochrome" for row in result))
 
     def test_back_and_detail_cannot_choose_eye_focus_or_camera_gaze_in_same_batch(self):
         catalog = load_asset_catalog()

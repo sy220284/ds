@@ -5,7 +5,7 @@ from ds.compiler import compile_scene, validate_scene
 from test_compiler import add_subject, field, make_scene
 
 _PHONE = "COHERENCE_PHONE_VISIBILITY_CONFLICT"
-_MOUTH = "COHERENCE_MOUTH_EXPRESSION_CONFLICT"
+_MOUTH = "FACE_MOUTH_EXPRESSION_CONFLICT"
 
 
 def shot(negative, framing):
@@ -80,20 +80,19 @@ class ExplicitVisibilityTests(unittest.TestCase):
         scene = make_scene("portrait")
         add_subject(scene, "a")
         scene["fields"]["subjects.a.expression"] = field("闭唇浅笑")
-        scene["fields"]["subjects.a.smile"] = field("大笑露齿。")
+        scene["fields"]["subjects.a.mouth_expression"] = field("大笑露齿。")
         result = compile_scene(scene)
         issue = next((i for i in result["issues"] if i["code"] == _MOUTH), None)
         self.assertIsNotNone(issue)
-        self.assertEqual(issue["path"], "subjects.a.smile")
-        self.assertEqual(issue["related_paths"], ["subjects.a.expression"])
+        self.assertEqual({issue["path"],*issue["related_paths"]}, {"subjects.a.mouth_expression","subjects.a.expression"})
         self.assertIsNone(result["prompt"])
         scene["fields"]["subjects.a.expression"]["value"] = "先闭唇浅笑，稍后大笑露齿"
         self.assertTrue(compile_scene(scene)["ok"])
         add_subject(scene, "b")
         scene["fields"]["interaction"] = field("两人一起看乐谱")
         scene["fields"]["subjects.a.expression"]["value"] = "闭唇浅笑"
-        del scene["fields"]["subjects.a.smile"]
-        scene["fields"]["subjects.b.smile"] = field("大笑露齿")
+        del scene["fields"]["subjects.a.mouth_expression"]
+        scene["fields"]["subjects.b.mouth_expression"] = field("大笑露齿")
         self.assertTrue(compile_scene(scene)["ok"])
 
 

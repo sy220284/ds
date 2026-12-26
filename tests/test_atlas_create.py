@@ -119,7 +119,7 @@ class AtlasCreateTests(unittest.TestCase):
         self.assertNotIn('camera.lens_mm',fields)
         self.assertNotIn('焦距：',selected['prompt'])
         self.assertEqual(selected['policy']['optical_choice']['status'],'suggested_not_applied')
-        self.assertIsInstance(selected['policy']['optical_choice']['candidate_focal_mm'],int)
+        self.assertIsInstance(selected['policy']['optical_choice']['candidate_equivalent_focal_mm'],int)
         explicit=make('女生在海边，85mm')
         f=explicit['options'][0]['scene']['fields']['camera.lens_mm']
         self.assertEqual(f['value'],85)
@@ -129,7 +129,8 @@ class AtlasCreateTests(unittest.TestCase):
         result=run_cli('shot-options','-','--expand','--explore','natural-snapshot','--select','natural-snapshot/waist-center','--json',data=json.dumps(base,ensure_ascii=False))
         self.assertEqual(result.returncode,0,result.stdout)
         prior=json.loads(result.stdout)
-        self.assertEqual(prior['fields']['camera.lens_mm']['value'],70)
+        self.assertEqual(prior['fields']['camera.equivalent_focal_mm']['value'],70)
+        self.assertNotIn('camera.lens_mm',prior['fields'])
         # History cannot count exact same geometry as novel just because auto
         # creation leaves the lens open and explicit exploration chose one.
         with TemporaryDirectory() as temp:

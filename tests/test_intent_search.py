@@ -20,7 +20,7 @@ class IntentSearchTests(unittest.TestCase):
         for query in ('回头', '回眸', '回望'):
             rows = list_assets(load_asset_catalog(), query=query)
             self.assertTrue(rows, query)
-            head = next(r for r in rows if r['id'] == 'bms-head-left-part-turn')
+            head = next(r for r in rows if r['id'] == 'natural-head-turn')
             self.assertEqual(head['dimension'], 'head_pose')
             self.assertEqual(head['target'], 'subjects.{subject}.head_pose')
             self.assertIn('视线', head['match']['reason'])
@@ -74,7 +74,7 @@ class IntentSearchTests(unittest.TestCase):
         cp, data = cli('discover', '女生在螺旋楼梯上回眸')
         self.assertEqual(cp.returncode, 0, data)
         self.assertIn('spiral-stair-scale', [r['id'] for r in data['results']])
-        self.assertIn('bms-head-left-part-turn', [r['id'] for r in data['results']])
+        self.assertIn('natural-head-turn', [r['id'] for r in data['results']])
         self.assertTrue(data['candidate_only'])
         self.assertFalse(data['applied'])
         self.assertTrue(data['notes'])
@@ -125,10 +125,12 @@ class DiscoveryBoundaryTests(unittest.TestCase):
 
     def test_custom_catalog_identity_does_not_receive_false_builtin_alias(self):
         catalog = load_asset_catalog()
-        row = next(r for r in catalog['assets'] if r['id'] == 'bms-head-left-part-turn')
+        row = next(r for r in catalog['assets'] if r['id'] == 'natural-head-turn')
         row['target'] = 'subjects.{subject}.gaze'
         row['name'] = 'User owned camera direction'
         row['value'] = '向相机看'
+        row['tags'] = []
+        row['description'] = '自定义视线内容'
         hits = list_assets(catalog, query='回头')
         self.assertNotIn(row['id'], [r['id'] for r in hits])
 

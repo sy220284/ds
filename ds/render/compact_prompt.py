@@ -567,6 +567,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                 omissions.append(_trace(f"fields.{path}.locked", "field_lock_metadata", True))
         if layout is not None:
             omissions.extend(_compact_control_trace(layout, authored_layout))
+    if semantic and compact:
+        from ..assembly_vocabulary import covered_mood_projection
+        if pair := covered_mood_projection(compiled["scene"]):
+            model["mood"] = pair["projection"]
+            omissions.append({**_trace("fields.mood.value", "reviewed_shared_effect_mechanism", pair["source_mood"]),
+                              "represented_by": ["mood", "aesthetics"], "effect_family": pair["family"]})
 
     def caption(path: str, label: str) -> str:
         return f"保持{label}" if path in locks else label
@@ -771,11 +777,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=names if compact and single_subject is None else None))
         for axis, label in FACE_MOTION_AXES.items():
             emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
-        smile = f"{caption(person_path(identity, 'smile'), '笑容')}：{parts['smile']}" if "smile" in parts else None
         expression = parts.get("expression")
         if expression and person_path(identity, "expression") in locks:
             expression = "保持指定神情：" + expression
-        emit(actor_caption("神情", identity), expression, smile,
+        emit(actor_caption("神情", identity), expression,
              *_blocking_text(scene, identity, "expression", names=names if compact and single_subject is None else None))
         emit(caption(person_path(identity, "physiology"), actor_caption("即时生理状态", identity)), parts.get("physiology"))
 
@@ -846,7 +851,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         # The look contract already emits one typed scope per descriptive line.
         rows.append(row)
     technical = []
-    optical_paths = {"camera.sensor", "camera.lens_mm", "camera.aperture",
+    optical_paths = {"camera.sensor", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture",
                      "camera.orientation", "camera.focus_distance_m", "camera.circle_of_confusion_mm"}
     if optics is not None:
         technical.extend(row["cue"] for row in optics["rows"])

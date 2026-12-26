@@ -1,0 +1,106 @@
+{
+  "schema_version": 2,
+  "family_id": "natural_lens_focus_anchor",
+  "shared_params": {
+    "anchor": {
+      "type": "string",
+      "default": "前中景交界的铺地接缝",
+      "label": "对焦锚点"
+    }
+  },
+  "methods": [
+    {
+      "id": "atl-09-0f28f84a423f",
+      "name": "深景深",
+      "category": "09",
+      "target": "focus",
+      "params": {
+        "aperture": {
+          "type": "number",
+          "default": 8,
+          "min": 5.6,
+          "max": 22,
+          "label": "光圈F值"
+        },
+        "near": {
+          "type": "number",
+          "default": 2,
+          "min": 0.3,
+          "max": 100,
+          "label": "最近可读层",
+          "unit": "米"
+        },
+        "far": {
+          "type": "number",
+          "default": 30,
+          "min": 0.8,
+          "max": 500,
+          "label": "最远可读层",
+          "unit": "米"
+        }
+      },
+      "template": "用 f/{aperture} 保持大段空间可读，对焦落在{anchor}；从离镜头约 {near} 米的近景到 {far} 米的远景，逐层检查主要结构边缘。",
+      "checks": [
+        "同时检查前后两层的轮廓；不靠全局锐化掩盖脱焦。"
+      ],
+      "constraints": [
+        {
+          "left": "near",
+          "op": "lt",
+          "right": "far",
+          "message": "远景距离须大于近景距离。"
+        }
+      ],
+      "writes": {
+        "camera.aperture": {
+          "param": "aperture"
+        }
+      }
+    },
+    {
+      "id": "atl-09-c0cf259a2251",
+      "name": "浅景深与散景",
+      "category": "09",
+      "target": "focus",
+      "params": {
+        "aperture": {
+          "type": "number",
+          "default": 2,
+          "min": 1,
+          "max": 4,
+          "label": "光圈F值"
+        },
+        "gap": {
+          "type": "number",
+          "default": 4,
+          "min": 0.5,
+          "max": 50,
+          "label": "背景与主体间距",
+          "unit": "米"
+        },
+        "disc": {
+          "type": "enum",
+          "default": "边缘柔软的小圆斑",
+          "choices": [
+            "边缘柔软的小圆斑",
+            "画边略拉长的椭圆斑",
+            "轻微多边形光斑"
+          ],
+          "label": "散景形状"
+        }
+      },
+      "template": "用 f/{aperture} 把清晰面钉在{anchor}；背景拉到主体后方约 {gap} 米，细小亮点化成{disc}，不保留和主体争夺注意的硬边。",
+      "checks": [
+        "对焦锚点应当比后景光斑清晰；光斑不能穿盖关键轮廓。"
+      ],
+      "writes": {
+        "camera.aperture": {
+          "param": "aperture"
+        }
+      },
+      "parameter_defaults": {
+        "anchor": "离镜头最近的眼睫"
+      }
+    }
+  ]
+}

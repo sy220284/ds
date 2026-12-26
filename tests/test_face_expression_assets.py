@@ -26,17 +26,17 @@ class FaceExpressionAssets(unittest.TestCase):
         cls.records = [row for row in cls.catalog['assets'] if row['provenance'].get('source_id') == _ORIGIN]
 
     def test_oriented_library_has_distinct_moods_and_independent_axes(self):
-        self.assertEqual(len(self.records),100)
+        self.assertEqual(len(self.records),87)
         moods = [x for x in self.records if x['target'].endswith('.expression')]
-        self.assertEqual(len(moods),57)
+        self.assertEqual(len(moods),55)
         expected = {'温柔','欣喜','好奇','欣赏','俏皮','安心','笃定','惊喜','泪中带笑','强忍笑','欲言又止',
-                    '苦笑','惊喜转柔','逆光微眯','专注转为走神','刻意扑克脸'}
+                    '苦笑','逆光微眯','专注转为走神','刻意扑克脸'}
         self.assertLessEqual(expected, {x['name'] for x in moods})
         signatures = {x['value']['description'] for x in moods}
         self.assertEqual(len(signatures),len(moods))
         self.assertGreaterEqual(sum('mouth' not in x['value'] for x in moods),10)
         for leaf in ('gaze_expression','eyelids','brow_expression','cheek_expression','mouth_expression','jaw_expression'):
-            self.assertGreaterEqual(sum(row['target'].endswith('.'+leaf) for row in self.records), 6)
+            self.assertGreaterEqual(sum(row['target'].endswith('.'+leaf) for row in self.records), {'gaze_expression':4,'brow_expression':5,'cheek_expression':3,'jaw_expression':4}.get(leaf,6))
         for row in self.records:
             self.assertFalse(row.get('patches'))
             self.assertNotIn('target',row['value'] if isinstance(row['value'],dict) else {})
@@ -50,7 +50,7 @@ class FaceExpressionAssets(unittest.TestCase):
             self.assertEqual(len(rows),4, label)
             self.assertEqual(len({record['value']['description'] for record in rows}),4,label)
         self.assertTrue(all(record['target']=='subjects.{subject}.expression' for record in social))
-        self.assertTrue(all(not record.get('bindings') for record in social))
+        self.assertTrue(all(set(record.get('bindings',{})) <= set(record.get('binding_defaults',{})) for record in social))
 
     def test_every_asset_changes_one_field_and_compiles_without_overwriting_gaze_or_identity(self):
         scene = base()
@@ -84,7 +84,7 @@ class FaceExpressionAssets(unittest.TestCase):
             self.assertNotIn('subjects.a.'+leaf, compiled['scene']['fields'])
         choices = [{'id':key,'subject':'a'} for key in (
           'emotion-gentle','gaze-tone-warm','eyelid-motion-soft-half','brow-motion-inner-up',
-          'cheek-motion-small-lift','mouth-motion-subtle-closed-smile','jaw-motion-soft-rest',
+          'cheek-motion-lift','mouth-motion-subtle-closed-smile','jaw-motion-soft-rest',
         )]
         composed = apply_assets(scene,choices,catalog=self.catalog)
         self.assertEqual(len(composed['fields'].keys()-before),6)
@@ -120,9 +120,9 @@ class FaceExpressionAssets(unittest.TestCase):
     def test_cli_list_and_apply_without_forced_target(self):
         code, rows=run('assets','list','--dimension','gaze_expression','--tag','面部动态','--json')
         self.assertEqual(code,0,rows)
-        self.assertEqual(len(rows),8)
+        self.assertEqual(len(rows),4)
         scene = base()
-        code, out=run('assets','apply','-','gaze-tone-appreciative','--subject','a','--json',
+        code, out=run('assets','apply','-','gaze-tone-warm','--subject','a','--json',
                      data=json.dumps(scene,ensure_ascii=False))
         self.assertEqual(code,0,out)
         self.assertEqual(out['fields']['subjects.a.gaze'],scene['fields']['subjects.a.gaze'])

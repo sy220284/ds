@@ -3,13 +3,13 @@
   "assets": [
     {
       "id": "wardrobe-palette-analogous",
-      "name": "邻近色｜雾绿外层与浅青里层",
+      "name": "同色层次｜浅雾绿与深松灰",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
           {
             "color": "雾松绿",
-            "region": "版面主层",
+            "region": "主衣身",
             "hex": "#678D80",
             "percent": 62,
             "role": "dominant"
@@ -32,7 +32,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：同色层次"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -41,7 +42,7 @@
     },
     {
       "id": "wardrobe-palette-cool-warm-dual",
-      "name": "冷暖双主｜雾蓝与蜜杏",
+      "name": "互补双色｜雾蓝与蜜杏并重",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -70,7 +71,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：互补双色"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -78,8 +80,8 @@
       }
     },
     {
-      "id": "wardrobe-palette-split-complement",
-      "name": "分裂互补｜靛蓝加浅赭与豆红",
+      "id": "wardrobe-palette-complement-red-accent",
+      "name": "互补主次｜靛蓝浅赭与少量豆红",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -108,7 +110,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：互补点色"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -117,7 +120,7 @@
     },
     {
       "id": "wardrobe-palette-tone-on-tone",
-      "name": "同色异明度｜松墨绿深浅叠穿",
+      "name": "同色层次｜深松绿与浅灰绿",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -146,7 +149,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：同色层次"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -155,7 +159,7 @@
     },
     {
       "id": "wardrobe-palette-quiet-low-key",
-      "name": "低明度｜煤蓝底与暖铜点色",
+      "name": "低明度互补｜煤蓝与暖铜点色",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -175,7 +179,7 @@
           },
           {
             "color": "旧铜棕",
-            "region": "小面积配件",
+            "region": "已有窄饰边",
             "hex": "#A56D47",
             "percent": 5,
             "role": "accent"
@@ -184,7 +188,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：互补点色"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -193,7 +198,7 @@
     },
     {
       "id": "wardrobe-palette-traditional-cool-warm",
-      "name": "传统冷暖｜月白、花青与朱砂",
+      "name": "中性主色｜月白、花青及朱砂窄边",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -213,7 +218,7 @@
           },
           {
             "color": "朱砂红",
-            "region": "绳结点色",
+            "region": "已有窄饰边",
             "hex": "#B84937",
             "percent": 4,
             "role": "accent"
@@ -222,7 +227,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：中性色主导"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -231,7 +237,7 @@
     },
     {
       "id": "wardrobe-palette-near-equal",
-      "name": "近等比分色｜奶白与墨棕",
+      "name": "近色相｜暖米白与墨棕面积近等",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -253,7 +259,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：同色层次"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -262,7 +269,7 @@
     },
     {
       "id": "wardrobe-palette-low-chroma-bright-accent",
-      "name": "低纯度底｜小块湖蓝突出",
+      "name": "低彩度中性｜暖灰与湖蓝点色",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -282,7 +289,7 @@
           },
           {
             "color": "高纯湖蓝",
-            "region": "袖缘或一件配饰",
+            "region": "已存在的袖缘",
             "hex": "#167DA5",
             "percent": 8,
             "role": "accent"
@@ -291,7 +298,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：中性色主导"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -300,7 +308,7 @@
     },
     {
       "id": "wardrobe-palette-three-hues",
-      "name": "三角色｜青绿为主，紫与杏作小块",
+      "name": "三色主次｜灰青、灰紫、亮杏",
       "target": "subjects.{subject}.garment_palette",
       "value": {
         "colors": [
@@ -329,7 +337,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：三色主次"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -360,7 +369,8 @@
       },
       "tags": [
         "服装配色",
-        "部位配色"
+        "部位配色",
+        "配色策略：同色层次"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -434,6 +444,11 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-local-color-reference-v1"
+      },
+      "requirements": {
+        "visible": [
+          "wood-surface"
+        ]
       }
     }
   ]

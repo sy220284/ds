@@ -9,10 +9,10 @@ python -m ds compile examples/single-frame/body-contacts.json --json
 python -m ds schema --json
 python -m ds assets list --tag 自然表现扩展 --json
 python -m ds assets list --tag 单帧动态姿态 --json
-python -m ds assets show natural-head-left-back --json
+python -m ds assets show natural-head-turn --json
 ```
 
-自然头部角度与视线分开选。比如 `natural-head-left-back` 只改变 `head_pose`，并不意味着微笑、屏息或看镜头；`natural-gaze-distant-scene` 必须绑定实际登记的远景物件，并明确该物件可见。原有字段锁定与 `not_applicable` 继续生效。共新增13项自然头部/动作/站姿/视线，以及6项可选动态姿态。
+自然头部角度与视线分开选。比如 `natural-head-turn` 需要显式 `side:left|right` 和 `extent:part|back` 绑定，只改变 `head_pose`，并不意味着微笑、屏息或看镜头；`natural-gaze-distant-scene` 必须绑定实际登记的远景物件，并明确该物件可见。原有字段锁定与 `not_applicable` 继续生效。现有11项自然头部/动作/站姿/视线，以及6项可选动态姿态。
 
 ## 多部位接触
 

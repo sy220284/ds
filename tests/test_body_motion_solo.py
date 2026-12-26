@@ -13,12 +13,11 @@ from test_method_cli import run
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "ds/asset_data/body_motion_solo.json"
-AXIS_COUNTS = {"pose":11,"action":10,"body_balance":3,"body_orientation":3,"head_pose":3,"hand_gesture":3,"footwork":3}
+AXIS_COUNTS = {"pose":11,"action":9,"body_balance":3,"body_orientation":3,"head_pose":2,"hand_gesture":3,"footwork":3}
 FIXTURES = {
     "bms-pose-seat-planted-feet": ({"seat":"seat"}, {"support":{"target":"object:seat","weight":"both"}}, []),
     "bms-action-page-turn-first-contact": ({"prop":"sheet"}, {"phase":"contact","hands":{"right":"object:sheet"}},
                                            ["a.right_hand","sheet"]),
-    "bms-action-reach-before-contact": ({"prop":"cup"}, {"phase":"reach", "hands":{}}, ["a.right_hand","cup"]),
     "bms-balance-left-palm-support": ({"support":"ledge"}, {"support":{"target":"object:ledge","weight":"left"},
                                                                  "hands":{"left":"object:ledge"}},
                                      ["a.left_hand","ledge"]),
@@ -52,7 +51,7 @@ class SoloBodyMotionTests(unittest.TestCase):
         catalog = load_asset_catalog(PACK)
         rows = list_assets(catalog, tag="单人肢体")
         self.assertEqual(Counter(x["target"].rsplit(".",1)[1] for x in rows), AXIS_COUNTS)
-        self.assertEqual(len({x["value"] for x in rows}), 36)
+        self.assertEqual(len({x["value"] for x in rows}), 34)
         with TemporaryDirectory() as folder:
             path = Path(folder) / "bindings.json"
             for row in rows:

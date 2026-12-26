@@ -21,7 +21,7 @@ LANDMARKS = {
     "phys-sweat-clavicle-damp-hair": ("sweat", "发丝贴着湿点"),
     "phys-breath-relief-exhale": ("breathing", "锁骨下衣料"),
     "phys-swallow-throat-crest": ("swallow", "颈前"),
-    "phys-redness-wake-eye-corners": ("eye_redness", "近内眼角"),
+    "phys-redness-inner-corner": ("eye_redness", "近内眼角"),
     "phys-tear-wind-waterline": ("tear_film", "下睑"),
     "phys-pupil-bright-small": ("pupil", "瞳孔"),
     "phys-tremor-cold-lower-lip": ("tremor", "下唇"),
@@ -58,7 +58,7 @@ class PhysiologyStateCatalogTests(unittest.TestCase):
     def test_reachable_discovery_has_distinct_opt_in_channel_choices(self):
         code, rows = discover()
         self.assertEqual(code, 0, rows)
-        self.assertGreaterEqual(len(rows), 46, "未注册可检索的生理状态素材")
+        self.assertEqual(len(rows), 44, "未注册可检索的生理状态素材")
         subjects = {row["target"] for row in rows}
         self.assertEqual(subjects, {"subjects.{subject}.physiology"})
         counts = Counter()
@@ -76,14 +76,14 @@ class PhysiologyStateCatalogTests(unittest.TestCase):
             self.assertNotIn(state["cue"], cues, row["id"])
             cues.add(state["cue"])
         self.assertEqual(set(counts), CHANNELS)
-        self.assertGreaterEqual(min(counts.values()), 4)
+        self.assertEqual(dict(counts),{"flushing":5,"sweat":5,"breathing":5,"swallow":4,"eye_redness":3,"tear_film":4,"pupil":3,"tremor":3,"goosebumps":4,"pallor":4,"under_eye":4})
         for label in ("冷风", "暑热", "运动后", "紧张", "刚醒", "疲劳", "释然"):
             self.assertTrue(any(label in row["tags"] for row in rows), label)
 
     def test_every_catalog_choice_applies_without_touching_identity_pose_or_clothes(self):
         code, rows = discover()
         self.assertEqual(code, 0, rows)
-        self.assertGreaterEqual(len(rows), 46)
+        self.assertEqual(len(rows), 44)
         scene = base()
         path = "subjects.a.physiology"
         for row in rows:

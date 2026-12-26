@@ -69,7 +69,7 @@
 | 诊断 | 确切触发 | 修复方式 |
 | --- | --- | --- |
 | `COHERENCE_COLOR_CONFLICT` | 全幅无彩／灰阶，与 `ds-aesthetic-colour-treatment` 仍在场景中生效的明确色偏（青橙、绿红、冷蓝紫之一且影响强度大于零） | 统一全局色彩方向，或选不引入色相的明度处理 |
-| `FACE_TEETH_VISIBILITY_CONFLICT` / `FACE_MOUTH_EXPRESSION_CONFLICT` | 同一主体的结构化闭唇或不露齿，与资产 `smile-broad-open` 的明确上齿可见相冲突 | 统一该人的表情、唇部状态与笑容 |
+| `FACE_TEETH_VISIBILITY_CONFLICT` / `FACE_MOUTH_EXPRESSION_CONFLICT` | 同一主体的结构化闭唇或不露齿，与资产 `mouth-motion-teeth-broad` 的明确上齿可见相冲突 | 统一该人的表情、唇部状态与笑容 |
 | `COHERENCE_HAIR_TIE_CONFLICT` | 同一在画主体明确完全散发／未扎，与高束马尾资产 `hair-style-soft-high-ponytail` 同时存在 | 在原字段明确保留散发或改为扎发 |
 | `FRAME_SHOT_SCALE_CONFLICT` | 单一在画主体同时保留半身、全身或头肩／面部互斥景别，且有对应仍有效的全身或近景注册配方 | 选择一种景别；替换旧景别而非 `--append` 叠加 |
 | `FRAME_EMPTY_SHOT_ACTOR_CONFLICT` | 单主体人像中明确要求人物入画，又应用空镜手法 `atl-11-50e36abc7cc1` 要求行动主角不入画 | 选择含人物的构图，或明确调整逐镜可见性与原构图说明 |

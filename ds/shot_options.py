@@ -72,7 +72,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     held = held_members(brief, owner) if expand and defer_focal else []
     if large_overhead(held) and policy["exact_scale"] is None and scale == "全身" and h > .76:
         h, y = .76, .56
-    optical={"status":"author_preserved","candidate_focal_mm":None,"actual_exif":"not_inspected"}
+    optical={"status":"author_preserved","candidate_equivalent_focal_mm":None,"actual_exif":"not_inspected"}
     crop = scale in ("七分身", "半身", "面部特写")
     role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
     width = h * {"七分身": .52, "半身": .64, "面部特写": .72}.get(scale, .42) / ratio
@@ -166,7 +166,13 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes.pop(path)
     if "camera.angle" not in fields:
         writes["camera.angle"] = angle
-    if "camera.lens_mm" not in fields:
+    equivalent = fields.get("camera.equivalent_focal_mm", {})
+    if equivalent.get("status") in ("specified", "inherited", "variable"):
+        optical.update(status="author_equivalent_view", equivalent_focal_mm=equivalent.get("value"),
+                       reason="declared_equivalent_intent_does_not_authorize_actual_focal_length")
+    elif "camera.equivalent_focal_mm" in fields or "camera.equivalent_focal_mm" in fixed or "camera.equivalent_focal_mm" in brief.get("prepare", []):
+        optical["status"]="author_equivalent_prepared_or_not_applicable"
+    elif "camera.lens_mm" not in fields:
         if "camera.lens_mm" in fixed or "camera.lens_mm" in brief.get("prepare", []):
             raise WorkflowError("shot_protected", "保留焦距待定或固定状态。", "camera.lens_mm")
         if nonphotographic_medium(fields) or effective_projection_model(fields) in ("orthographic", "oblique"):
@@ -175,12 +181,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         elif defer_focal:
             # Autonomous create has no evidence about equipment/focal length.
             # Keep the candidate's optical suggestion outside SceneSpec and
-            # therefore outside prompts. Explicit shot-options selection still
-            # applies its planned lens under its original contract.
-            optical.update(status="suggested_not_applied",candidate_focal_mm=lens,reason="author_focal_unspecified")
+            # therefore outside prompts. Explicit shot-options selection can
+            # commit an equivalent view intention, not an equipment fact.
+            optical.update(status="suggested_not_applied",candidate_equivalent_focal_mm=lens,reason="author_focal_unspecified")
         else:
-            writes["camera.lens_mm"] = lens
-            optical.update(status="explicit_shot_selection",candidate_focal_mm=lens)
+            writes["camera.equivalent_focal_mm"] = lens
+            optical.update(status="explicit_shot_selection",candidate_equivalent_focal_mm=lens)
     else:
         row=fields["camera.lens_mm"]
         if row.get("status") in ("unknown","not_applicable"):
@@ -316,10 +322,12 @@ def _same_shot(prior, scene):
     axes = ("aspect_ratio", "layout", "framing", "composition", "camera.angle")
     # Missing optics are not evidence of a different shot. Explicit distinct
     # focal values can still distinguish historical shot-options scenes.
-    old_lens=prior["fields"].get("camera.lens_mm",{}).get("value")
-    new_lens=scene["fields"].get("camera.lens_mm",{}).get("value")
-    if all(prior["fields"].get(k, {}).get("value") == scene["fields"].get(k,{}).get("value") for k in axes) and (
-            old_lens is None or new_lens is None or old_lens==new_lens):
+    focal_paths=("camera.lens_mm","camera.equivalent_focal_mm")
+    optics_changed=any(
+        a is not None and b is not None and a!=b
+        for path in focal_paths
+        for a,b in [(prior["fields"].get(path,{}).get("value"),scene["fields"].get(path,{}).get("value"))])
+    if all(prior["fields"].get(k, {}).get("value") == scene["fields"].get(k,{}).get("value") for k in axes) and not optics_changed:
         return True
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
@@ -486,7 +494,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 return scene
             values = scene["fields"]
             options.append({"id": name, "box": values["layout"]["value"]["anchors"][0]["box"],
-                            **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm")},
+                            **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm", "camera.equivalent_focal_mm")},
                             **({"policy":receipt} if expand else {})})
     if not options:
         for row in excluded:

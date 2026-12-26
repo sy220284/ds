@@ -42,7 +42,7 @@ class DraftTests(unittest.TestCase):
         self.assertEqual(draft["fields"]["subjects.b.appearance"]["value"], "20岁女性")
         self.assertEqual(draft["fields"]["interaction"], UNKNOWN)
         self.assertEqual(draft["fields"]["subjects.a.action"], UNKNOWN)
-        self.assertNotIn("subjects.a.smile", draft["fields"])
+        self.assertNotIn("subjects.a.mouth_expression", draft["fields"])
         self.assertNotIn("subjects.b.action", draft["fields"])
         self.assertNotIn("layout", draft["fields"])
         tasks = {item["path"]: item for item in plan["next"]}
@@ -96,9 +96,9 @@ class DraftTests(unittest.TestCase):
     def test_existing_authored_subject_remains_when_no_subject_list_present(self):
         out = build_draft({"goal":"交互肖像","profile":"portrait","fields":{
             "subjects.01.hair":supplied("长发"),"subjects.01.appearance":supplied("深棕眼睛"),
-        },"prepare":["subjects.01.smile"]})
+        },"prepare":["subjects.01.mouth_expression"]})
         self.assertNotIn("subjects",out["coverage"]["missing"])
-        self.assertEqual(out["scene"]["fields"]["subjects.01.smile"],UNKNOWN)
+        self.assertEqual(out["scene"]["fields"]["subjects.01.mouth_expression"],UNKNOWN)
         self.assertNotIn("subjects.01.pose",out["scene"]["fields"])
 
     def test_delivery_validator_marks_pending_optional_as_a_single_required_task(self):
@@ -150,7 +150,7 @@ class DraftTests(unittest.TestCase):
             ({"goal":"x","profile":"portrait","subjects":["a", "a"]},"draft_invalid_subjects"),
             ({"goal":"x","profile":"portrait","subjects":["a"],"fields":{"subjects.b.hair":supplied("深色长发")}},
              "draft_subject_conflict"),
-            ({"goal":"x","profile":"portrait","prepare":["subjects.b.smile"]},"draft_subject_conflict"),
+            ({"goal":"x","profile":"portrait","prepare":["subjects.b.mouth_expression"]},"draft_subject_conflict"),
             ({"goal":"x","profile":"scene","prepare":["camera.made_up"]},"draft_invalid_prepare"),
             ({"goal":"x","profile":"portrait","fields":{"subjects.a.hair":{"status":"unknown","locked":True}}},
              "draft_invalid_scene"),

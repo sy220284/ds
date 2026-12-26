@@ -116,7 +116,7 @@ class AssetCommandTests(unittest.TestCase):
 
     def test_draft_is_explicit_and_recomputes_pending_coverage(self):
         brief=json.dumps({"goal":"主体可辨","profile":"portrait","subjects":["a"],
-                          "prepare":["subjects.a.smile"]})
+                          "prepare":["subjects.a.mouth_expression"]})
         code,ordinary=self.event("draft","-","--json",data=brief)
         self.assertEqual(code,0,ordinary)
         self.assertEqual(self.calls,[])
@@ -128,7 +128,7 @@ class AssetCommandTests(unittest.TestCase):
         self.assertNotIn("subjects.a.hair",answer["coverage"]["missing"])
         self.assertNotIn("subjects.a.hair",answer["scaffolded"])
         self.assertNotIn("subjects.a.appearance",answer["scaffolded"])
-        self.assertTrue(any(row["path"]=="subjects.a.smile" and not row["required"] for row in answer["next"]))
+        self.assertTrue(any(row["path"]=="subjects.a.mouth_expression" and not row["required"] for row in answer["next"]))
         code,draft=self.event("draft","-","--assets",selections,"--scene-only","--json",data=brief)
         self.assertEqual(code,0)
         self.assertEqual(draft,answer["scene"])

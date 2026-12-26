@@ -10,7 +10,6 @@ from collections import Counter
 from functools import lru_cache
 from fractions import Fraction
 from string import Formatter
-import math
 import re
 
 from .methods import MethodError, _method_index, _validate_value, render_method
@@ -167,7 +166,7 @@ def linked_method_issues(fields):
     """Prove stale linkage using registry writes plus exact source/recipe evidence."""
     if not isinstance(fields,dict):
         return []
-    issues=[];camera=None
+    issues=[]
     for primary,entry in fields.items():
         if not isinstance(entry,dict) or entry.get("status") not in _ACTIVE:
             continue
@@ -209,29 +208,7 @@ def linked_method_issues(fields):
                     actual=_value(fields,linked)
                     details={"recipe_value":expected,"authored_value":actual,"verification":"canonical_template_roundtrip"}
                     code="METHOD_LINKED_VALUE_CONFLICT"
-                    if linked=="camera.lens_mm" and "全画幅等效" in record["template"]:
-                        # The recipe describes equivalent focal length, the
-                        # field is actual focal length. Only a declared
-                        # effective sensor and canonical optics allow comparison.
-                        if camera is None:
-                            from .optics import camera_report
-                            camera=camera_report(fields)
-                        equivalent=camera["focal_length_35mm_eq"]
-                        if equivalent is not None:
-                            details["actual_equivalent_mm"]=equivalent
-                            details["verification"]="declared_effective_sensor_and_canonical_template"
-                            # Registered equivalent focal knobs are integers;
-                            # accept rounding to the nearest indicated mm.
-                            if isinstance(expected,(int,float)) and math.isclose(equivalent,expected,abs_tol=.5,rel_tol=0):
-                                continue
-                        else:
-                            # Preserve unchanged legacy linkage as recorded;
-                            # without a sensor we cannot claim physical equality.
-                            if actual==expected:
-                                continue
-                            code="METHOD_LINKED_RECIPE_REVIEW_REQUIRED"
-                            details["verification"]="effective_sensor_equivalence_unavailable"
-                    elif linked=="aspect_ratio" and _equal_ratio(actual,expected):
+                    if linked=="aspect_ratio" and _equal_ratio(actual,expected):
                         continue
                     elif actual==expected:
                         continue

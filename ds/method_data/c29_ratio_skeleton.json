@@ -1,315 +1,249 @@
-[
-  {
-    "id": "ratio-rabatment",
-    "name": "矩形折入法",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
-      },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "edge": {
-        "type": "enum",
-        "default": "从左侧或上侧短边折入",
-        "choices": [
-          "从左侧或上侧短边折入",
-          "从右侧或下侧短边折入",
-          "从长边两端各折入"
-        ],
-        "label": "折入方界位置"
-      }
+{
+  "schema_version": 2,
+  "family_id": "ratio_skeleton",
+  "shared_params": {
+    "primary": {
+      "type": "string",
+      "default": "已声明的主要主体",
+      "label": "首读主体"
     },
-    "template": "矩形折入法：按实际画幅短边长度构造等边方界，{edge}，将{primary}置于方界内侧的关键转折，把{secondary}留在其余区域；正方形画幅退化为一整块方界，此时改用其他手法区分主次。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
+    "secondary": {
+      "type": "string",
+      "default": "已声明的环境轮廓",
+      "label": "辅助结构"
+    }
   },
-  {
-    "id": "ratio-golden-grid",
-    "name": "黄金分割线",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+  "methods": [
+    {
+      "id": "ratio-rabatment",
+      "name": "矩形折入法",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "edge": {
+          "type": "enum",
+          "default": "从左侧或上侧短边折入",
+          "choices": [
+            "从左侧或上侧短边折入",
+            "从右侧或下侧短边折入",
+            "从长边两端各折入"
+          ],
+          "label": "折入方界位置"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "axis": {
-        "type": "enum",
-        "default": "宽度方向",
-        "choices": [
-          "宽度方向",
-          "高度方向",
-          "宽高两个方向"
-        ],
-        "label": "分割轴"
-      },
-      "slot": {
-        "type": "enum",
-        "default": "靠近起始侧的分割线",
-        "choices": [
-          "靠近起始侧的分割线",
-          "靠近末尾侧的分割线"
-        ],
-        "label": "主焦位置"
-      }
+      "template": "矩形折入法：按实际画幅短边长度构造等边方界，{edge}，将{primary}置于方界内侧的关键转折，把{secondary}留在其余区域；正方形画幅退化为一整块方界，此时改用其他手法区分主次。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
     },
-    "template": "黄金分割线：沿{axis}在38.2% 和 61.8%建立参照，将{primary}布置在{slot}附近，{secondary}安排在其余分区；只保留一个主要焦点，不把所有交点填满。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-fifths",
-    "name": "五分法",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+    {
+      "id": "ratio-golden-grid",
+      "name": "黄金分割线",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "axis": {
+          "type": "enum",
+          "default": "宽度方向",
+          "choices": [
+            "宽度方向",
+            "高度方向",
+            "宽高两个方向"
+          ],
+          "label": "分割轴"
+        },
+        "slot": {
+          "type": "enum",
+          "default": "靠近起始侧的分割线",
+          "choices": [
+            "靠近起始侧的分割线",
+            "靠近末尾侧的分割线"
+          ],
+          "label": "主焦位置"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "axis": {
-        "type": "enum",
-        "default": "宽度方向",
-        "choices": [
-          "宽度方向",
-          "高度方向",
-          "宽高两个方向"
-        ],
-        "label": "分割轴"
-      },
-      "slot": {
-        "type": "enum",
-        "default": "靠近起始侧的分割线",
-        "choices": [
-          "靠近起始侧的分割线",
-          "靠近末尾侧的分割线"
-        ],
-        "label": "主焦位置"
-      }
+      "template": "黄金分割线：沿{axis}在38.2% 和 61.8%建立参照，将{primary}布置在{slot}附近，{secondary}安排在其余分区；只保留一个主要焦点，不把所有交点填满。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
     },
-    "template": "五分法：沿{axis}在20%、40%、60%、80%建立参照，将{primary}布置在{slot}附近，{secondary}安排在其余分区；只保留一个主要焦点，不把所有交点填满。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-dynamic-symmetry",
-    "name": "动态对称骨架",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+    {
+      "id": "ratio-fifths",
+      "name": "五分法",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "axis": {
+          "type": "enum",
+          "default": "宽度方向",
+          "choices": [
+            "宽度方向",
+            "高度方向",
+            "宽高两个方向"
+          ],
+          "label": "分割轴"
+        },
+        "slot": {
+          "type": "enum",
+          "default": "靠起始侧的第一条分割线",
+          "choices": [
+            "靠起始侧的第一条分割线",
+            "第二条分割线",
+            "第三条分割线",
+            "靠末尾侧的第四条分割线"
+          ],
+          "label": "主焦位置"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "lead": {
-        "type": "enum",
-        "default": "左上至右下",
-        "choices": [
-          "左上至右下",
-          "左下至右上"
-        ],
-        "label": "主要斜向"
-      },
-      "reciprocals": {
-        "type": "enum",
-        "default": "仅选一组互补垂线",
-        "choices": [
-          "仅选一组互补垂线",
-          "保留两组互补垂线"
-        ],
-        "label": "辅助斜线强度"
-      }
+      "template": "五分法：沿{axis}在20%、40%、60%、80%建立参照，将{primary}布置在{slot}附近，{secondary}安排在其余分区；只保留一个主要焦点，不把所有交点填满。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
     },
-    "template": "动态对称：以矩形两条对角线和从其余角落下的垂线建立骨架，主方向为{lead}；{primary}放在主线与互补斜线的交会附近，{secondary}顺势呼应，{reciprocals}。动态对称是斜向比例关系，不要求人物左右镜像。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-harmonious-triangle",
-    "name": "和谐三角",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+    {
+      "id": "ratio-dynamic-symmetry",
+      "name": "动态对称骨架",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "lead": {
+          "type": "enum",
+          "default": "左上至右下",
+          "choices": [
+            "左上至右下",
+            "左下至右上"
+          ],
+          "label": "主要斜向"
+        },
+        "reciprocals": {
+          "type": "enum",
+          "default": "仅选一组互补垂线",
+          "choices": [
+            "仅选一组互补垂线",
+            "保留两组互补垂线"
+          ],
+          "label": "辅助斜线强度"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "diagonal": {
-        "type": "enum",
-        "default": "左上至右下",
-        "choices": [
-          "左上至右下",
-          "左下至右上"
-        ],
-        "label": "主对角线"
-      }
+      "template": "动态对称：以矩形两条对角线和从其余角落下的垂线建立骨架，主方向为{lead}；{primary}放在主线与互补斜线的交会附近，{secondary}顺势呼应，{reciprocals}。动态对称是斜向比例关系，不要求人物左右镜像。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
     },
-    "template": "和谐三角（边界黄金分点式）：主线从{diagonal}，其余两个角分别连接对侧长边的黄金分点；把{primary}安置在主要三角分区，将{secondary}组织成辅助斜向。与黄金三角的垂足法分开使用。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-root-three",
-    "name": "根号三矩形",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+    {
+      "id": "ratio-harmonious-triangle",
+      "name": "和谐三角",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "diagonal": {
+          "type": "enum",
+          "default": "左上至右下",
+          "choices": [
+            "左上至右下",
+            "左下至右上"
+          ],
+          "label": "主对角线"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "orientation": {
-        "type": "enum",
-        "default": "横向",
-        "choices": [
-          "横向",
-          "纵向"
-        ],
-        "label": "外框方向"
-      },
-      "division": {
-        "type": "enum",
-        "default": "仅外框",
-        "choices": [
-          "仅外框",
-          "沿长边分成同类子矩形"
-        ],
-        "label": "内部切分"
-      }
+      "template": "和谐三角（边界黄金分点式）：主线从{diagonal}，其余两个角分别连接对侧长边的黄金分点；把{primary}安置在主要三角分区，将{secondary}组织成辅助斜向。与黄金三角的垂足法分开使用。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
     },
-    "template": "根号三矩形：在指定画区居中放入{orientation}长短边比 √3 的矩形；{division}，切分时沿长边等分 3 份，子矩形旋转后保持同类比例。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-root-four",
-    "name": "根号四矩形",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
+    {
+      "id": "ratio-root-rectangle",
+      "name": "根号矩形（根号三、四、五）",
+      "category": "29",
+      "target": "composition",
+      "params": {
+        "orientation": {
+          "type": "enum",
+          "default": "横向",
+          "choices": [
+            "横向",
+            "纵向"
+          ],
+          "label": "外框方向"
+        },
+        "division": {
+          "type": "enum",
+          "default": "仅外框",
+          "choices": [
+            "仅外框",
+            "沿长边分成同类子矩形"
+          ],
+          "label": "内部切分"
+        },
+        "root_order": {
+          "type": "enum",
+          "default": "3",
+          "choices": [
+            "3",
+            "4",
+            "5"
+          ],
+          "label": "根号阶数"
+        }
       },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "orientation": {
-        "type": "enum",
-        "default": "横向",
-        "choices": [
-          "横向",
-          "纵向"
-        ],
-        "label": "外框方向"
-      },
-      "division": {
-        "type": "enum",
-        "default": "仅外框",
-        "choices": [
-          "仅外框",
-          "沿长边分成同类子矩形"
-        ],
-        "label": "内部切分"
-      }
-    },
-    "template": "根号四矩形：在指定画区居中放入{orientation}长短边比 √4 的矩形；{division}，切分时沿长边等分 4 份，子矩形旋转后保持同类比例。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  },
-  {
-    "id": "ratio-root-five",
-    "name": "根号五矩形",
-    "category": "29",
-    "target": "composition",
-    "params": {
-      "primary": {
-        "type": "string",
-        "default": "已声明的主要主体",
-        "label": "首读主体"
-      },
-      "secondary": {
-        "type": "string",
-        "default": "已声明的环境轮廓",
-        "label": "辅助结构"
-      },
-      "orientation": {
-        "type": "enum",
-        "default": "横向",
-        "choices": [
-          "横向",
-          "纵向"
-        ],
-        "label": "外框方向"
-      },
-      "division": {
-        "type": "enum",
-        "default": "仅外框",
-        "choices": [
-          "仅外框",
-          "沿长边分成同类子矩形"
-        ],
-        "label": "内部切分"
-      }
-    },
-    "template": "根号五矩形：在指定画区居中放入{orientation}长短边比 √5 的矩形；{division}，切分时沿长边等分 5 份，子矩形旋转后保持同类比例。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
-    "checks": [
-      "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
-      "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
-    ]
-  }
-]
+      "template": "根号矩形：在指定画区居中放入{orientation}长短边比 √{root_order} 的矩形；{division}。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
+      "checks": [
+        "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
+        "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"
+      ],
+      "constraints": [
+        {
+          "left": "primary",
+          "op": "ne",
+          "right": "secondary",
+          "message": "主焦与辅助结构须为不同的已声明内容。"
+        }
+      ]
+    }
+  ]
+}

@@ -172,7 +172,7 @@ class IntentPlannerTests(unittest.TestCase):
         self.assertEqual(p['constraints']['subject_count'],1)
         self.assertIsNone(self.value(p,'subjects.a.head_pose'))
         self.assertIsNone(self.value(p,'subjects.a.physiology'))
-        self.assertFalse(any(x['id'] in ('action-step-stop-turn','phys-breath-held-throat','bms-head-left-part-turn') for x in p['choices']))
+        self.assertFalse(any(x['id'] in ('action-step-stop-turn','phys-breath-held-throat','natural-head-turn') for x in p['choices']))
         self.assertIn('不回头',self.value(p,'negative'))
 
     def test_explicit_selection_cannot_turn_seated_person_into_step(self):

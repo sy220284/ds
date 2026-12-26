@@ -5,7 +5,7 @@
       "id": "mood-serene",
       "name": "安静而不空泛",
       "target": "mood",
-      "value": "读感以安静、克制为主；人物与环境仍保留具体行动和表面细节，不把安静处理成无人、无物或低信息空镜。",
+      "value": "读感以安静、克制为主；已有主体与环境仍保留具体行动和表面细节，不靠删除已声明的主体、物件或环境信息表达安静。",
       "tags": ["情绪基调", "安静", "克制"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -70,6 +70,7 @@
       "name": "疲惫中仍有力量",
       "target": "mood",
       "value": "读感以承受、坚韧为主；同时保留疲劳的身体证据和继续行动的支点，力量来自承重与选择，不自动添加昂首、握拳或英雄光。",
+      "requirements": {"min_actors": 1},
       "tags": ["情绪基调", "坚韧", "力量", "疲惫"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -77,7 +78,7 @@
       "id": "mood-euphoric",
       "name": "欢庆而主次清楚",
       "target": "mood",
-      "value": "读感以释放、欢庆为主；用向外展开的动作、相互回应或节奏重复建立群体能量，仍留一个视觉重心，不让所有区域同时跳跃。",
+      "value": "读感以释放、欢庆为主；用已有向外展开的动作或节奏重复组织能量；只有当前已有同伴时才用相互回应。留一个视觉重心，不让所有区域同时跳跃。",
       "tags": ["情绪基调", "欢庆", "释放", "群体"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -93,7 +94,7 @@
       "id": "mood-sacred",
       "name": "庄严而不靠符号堆砌",
       "target": "mood",
-      "value": "读感以庄严、敬畏为主；依靠稳定秩序、明确尺度和有限高亮建立仪式感，人物动作保持克制，不自动添加宗教标志或光轮。",
+      "value": "读感以庄严、敬畏为主；依靠稳定秩序、明确尺度和有限高亮建立仪式感，如有既有人物，动作保持克制，不自动添加宗教标志或光轮。",
       "tags": ["情绪基调", "庄严", "神圣", "仪式感"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -126,6 +127,7 @@
       "name": "沉思而保留外部联系",
       "target": "mood",
       "value": "读感以沉思、内收为主；保留手边物件、窗外目标或工作痕迹作为思考对象，身体有稳定支点，不把沉思固定成闭眼和托腮。",
+      "requirements": {"min_actors": 1},
       "tags": ["情绪基调", "沉思", "内省", "安静"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -157,7 +159,7 @@
       "id": "aesthetics-warmth-through-contact",
       "name": "接触承载亲近",
       "target": "aesthetics",
-      "value": "亲近感来自可见的接触、共享物件或相互回应，光色只辅助这些关系；保留两人各自的重心与边界，避免姿态黏连和甜腻色罩。",
+      "value": "亲近感来自已有可见接触、共享物件或相互回应，光色只辅助这些关系；保留各接触方的重心与边界，避免姿态黏连和甜腻色罩。不增加同伴。",
       "tags": ["审美目标", "亲近", "温暖", "关系"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -205,7 +207,7 @@
       "id": "aesthetics-ritual-order",
       "name": "秩序与有限高亮",
       "target": "aesthetics",
-      "value": "用稳定轴线、重复间隔和有限亮区建立仪式感，人物与物件保持各自尺度；不靠额外符号、文字或装饰边框冒充庄严。",
+      "value": "用稳定轴线、重复间隔和有限亮区建立仪式感，已有主体与物件保持各自尺度；不靠额外符号、文字或装饰边框冒充庄严。",
       "tags": ["审美目标", "庄严", "仪式感", "秩序"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     },
@@ -286,6 +288,7 @@
       "name": "日常行动的分量",
       "target": "aesthetics",
       "value": "尊重普通动作和工作痕迹，以准确受力、物件状态和现场光表现人物；不把日常戏剧化成摆拍，也不靠美化抹掉劳动证据。",
+      "requirements": {"min_actors": 1},
       "tags": ["审美目标", "日常", "劳动", "真实"],
       "provenance": {"kind": "synthetic", "source_id": "curated-aesthetic-moods-v1"}
     }

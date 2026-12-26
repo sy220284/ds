@@ -136,6 +136,7 @@ class ExpansionPresetTests(unittest.TestCase):
                     self.assertEqual(next(x['params']['rows'] for x in witness['selections'] if x['id']==GRID),2)
                 if identity=='layered-tele-landscape':
                     self.assertEqual(after['fields']['camera.lens_mm']['value'],180)
+                    self.assertEqual(after['fields']['camera.equivalent_focal_mm']['value'],180)
                 if identity=='blue-hour-reflection':
                     self.assertEqual(after['fields']['light'],s['fields']['light'])
                 if identity=='limited-ink-poster':
@@ -148,10 +149,12 @@ class ExpansionPresetTests(unittest.TestCase):
         s,req=architecture_case();del req['params'][ARCH]['height']
         cases.append(('architectural-corrected',s,req,'conditional','STYLE_PARAMETER_REQUIRED'))
         s,req=tele_case();put(s,'camera.sensor',{'width_mm':23.6,'height_mm':15.6})
-        cases.append(('layered-tele-landscape',s,req,'conditional','STYLE_SENSOR_EQUIVALENCE_REQUIRED'))
+        cases.append(('layered-tele-landscape',s,req,'disabled','STYLE_EQUIVALENT_RANGE_CONFLICT'))
         s,req=bluehour_case();s['fields']['layout']['value']['controls']['bindings']['reflection']='object:lamp'
         cases.append(('blue-hour-reflection',s,req,'disabled','STYLE_REFLECTION_BINDING_CONFLICT'))
         s,req=mono_case();s['fields']['style']['value']['color_mode']='full_color'
+        s['goal']='既有无牌陶杯，真实彩色表现原有釉面和把手。'
+        put(s,'palette','保留青灰釉色和暖色台面')
         cases.append(('monochrome-graphic',s,req,'disabled','STYLE_MONOCHROME_REQUIRED'))
         s,req=ink_case();put(s,'style','自然摄影')
         cases.append(('limited-ink-poster',s,req,'disabled','STYLE_MEDIA_CONFLICT'))

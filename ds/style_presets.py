@@ -31,7 +31,7 @@ _GUARDS={"tone","window-light","full-body","sculptural-light","copyspace","direc
          "overhead-grid","architecture","tele-photo","practical-reflection","monochrome","ink-negative"}
 _SLOTS={"visible_binding","subject_ref","product_ref","one_product","explicit_choice","confirmation","reserved_ref","group_ref","light_ref"}
 _ALLOWED_WRITES={"composition","focus","depth","depth_organization","framing","grading","material","texture","palette","style",
-                 "camera.angle","camera.distance","camera.aperture","camera.lens_mm"}
+                 "camera.angle","camera.distance","camera.aperture","camera.lens_mm","camera.equivalent_focal_mm"}
 _ID=re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 _TONAL="ds-aesthetic-tonal-scale"
 _FULL="atl-02-3daa593fc128"
@@ -361,9 +361,17 @@ def _binding_guard(scene,branch,resolved,params):
             if not box[0]<=point<=box[0]+box[2]:
                 return stop("STYLE_ARCHITECTURE_VP_CONFLICT",f"params.{_ARCH}.vp_x","明确灭点位置超出所选端面框；不改变已有布局。",box=box)
     if "tele-photo" in guards:
-        sensor=_value(scene,"camera.sensor")
-        if not isinstance(sensor,dict) or sensor.get("width_mm")!=36 or sensor.get("height_mm")!=24 or _value(scene,"aspect_ratio")!="3:2":
-            return stop("STYLE_SENSOR_EQUIVALENCE_REQUIRED","fields.camera.sensor","此登记长焦配方把等效焦距写到实际焦距；需明确 36×24mm 有效感光区与 3:2 画幅才可一一对应。未猜换算。",conditional=True)
+        from .optics import camera_report
+        report=camera_report(scene["fields"])
+        actual_equivalent=report["focal_length_35mm_eq"]
+        # This visual preset specifies a narrow equivalent view domain. It
+        # no longer requires a fabricated full-frame sensor or replaces the
+        # existing physical focal length. When actual optics are known, the
+        # domain must support those exact facts (with integer rounding).
+        if actual_equivalent is not None and not 134.5<=actual_equivalent<=200.5:
+            return stop("STYLE_EQUIVALENT_RANGE_CONFLICT","fields.camera.lens_mm",
+                        "已声明实际焦距与有效感光区给出的等效焦段超出本预设范围；保留实际焦距，请另选或明确修订。",
+                        actual_equivalent_mm=actual_equivalent)
     if "practical-reflection" in guards:
         # The confirmed relationship is not permission to replace an active
         # author-declared time. Only exact, unambiguous time labels count.

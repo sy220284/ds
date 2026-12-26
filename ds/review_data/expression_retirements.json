@@ -1,0 +1,121 @@
+[
+  {
+    "id": "brow-motion-right-inner-up",
+    "canonical": "brow-motion-inner-up",
+    "bindings": {
+      "side": "right"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "brow-motion-released",
+    "canonical": "brow-motion-natural-rest",
+    "bindings": {
+      "phase": "releasing"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "brow-motion-left-tail-up",
+    "canonical": "brow-motion-tail-up",
+    "bindings": {
+      "side": "left"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "expr-one-brow-lift",
+    "canonical": "brow-motion-tail-up",
+    "bindings": {
+      "side": "right",
+      "phase": "emerging"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "cheek-motion-small-lift",
+    "canonical": "cheek-motion-lift",
+    "bindings": {},
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "cheek-motion-high-lift",
+    "canonical": "cheek-motion-lift",
+    "bindings": {
+      "intensity": "clear"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "cheek-motion-one-side-lift",
+    "canonical": "cheek-motion-lift",
+    "bindings": {
+      "side": "left"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "cheek-motion-slight-puff",
+    "canonical": "cheek-motion-puff",
+    "bindings": {},
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "cheek-motion-release",
+    "canonical": "cheek-motion-resting",
+    "bindings": {
+      "phase": "releasing"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "jaw-motion-slight-drop",
+    "canonical": "jaw-motion-drop",
+    "bindings": {},
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "jaw-motion-short-brace",
+    "canonical": "jaw-motion-brace",
+    "bindings": {},
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "jaw-motion-release-brace",
+    "canonical": "jaw-motion-soft-rest",
+    "bindings": {
+      "phase": "releasing"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "jaw-motion-tiny-tuck",
+    "canonical": "jaw-motion-tuck",
+    "bindings": {},
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "jaw-motion-settled",
+    "canonical": "jaw-motion-soft-rest",
+    "bindings": {
+      "phase": "settled"
+    },
+    "reason": "同一可见局部状态由侧向、幅度或静息相位调整"
+  },
+  {
+    "id": "emotion-surprise-softens",
+    "canonical": "emotion-pleasant-surprise",
+    "bindings": {
+      "phase": "releasing"
+    },
+    "reason": "同一结构化眉唇/眼唇组合由侧向或相位调整"
+  },
+  {
+    "id": "emotion-coax-soft-ask",
+    "canonical": "emotion-curious",
+    "bindings": {
+      "brow_side": "both"
+    },
+    "reason": "同一结构化眉唇/眼唇组合由侧向或相位调整"
+  }
+]

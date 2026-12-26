@@ -34,11 +34,29 @@ _MAX_SELECTIONS = 64
 _RESERVED = {"subject"}
 _CATALOG_KEYS = {"schema_version", "catalog_version", "assets", "presets"}
 _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirements", "bindings",
-               "conflicts", "patches", "provenance", "write_policy"}
+               "conflicts", "patches", "provenance", "write_policy", "binding_defaults"}
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
 _REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials"}
-_BIND_TYPES = {"subject", "prop", "support"}
+_BIND_ENUMS = {
+    "side": {"left": "左", "right": "右"},
+    "head_turn_extent": {"part": "侧面小幅转动，停在不到正侧面的斜角", "back": "后方转过小半圈"},
+    "face_side": {"both":"双侧","left":"人物自身左侧","right":"人物自身右侧","single":"一侧未指定左右"},
+    "face_intensity": {"subtle":"轻微","clear":"明确"},
+    "face_phase": {"held":"保持","emerging":"刚起","releasing":"回落"},
+    "face_rest_phase": {"settled":"静息","releasing":"卸力回落"},
+    "surprise_phase": {
+        "emerging":"上眼睑明显抬起，露出更多虹膜；双唇自然分开一小截。",
+        "releasing":"上睑仍留着一点惊喜时的抬高，唇缝正在回合但尚未闭紧。",
+    },
+    "inner_brow_side": {
+        "single":"一侧内眉先抬半点，另一边保持原位",
+        "both":"两侧眉头向上轻抬成浅弧",
+        "left":"人物自身左内眉先抬半点，另一边保持原位",
+        "right":"人物自身右内眉先抬半点，另一边保持原位",
+    },
+}
+_BIND_TYPES = {"subject", "prop", "support", *_BIND_ENUMS}
 _MISSING = object()
 _PROD_PATH = re.compile(
     r"production\.(?:cast|reference_bindings|blocking|look|delivery|timeline)"
@@ -62,6 +80,8 @@ def asset_schema() -> dict:
                          "fill_loose_long_hair": "fill or match hair_style only when no explicit short/tied/no-hair summary conflicts"},
         "preset_keys": sorted(_PRESET_KEYS), "selection_keys": sorted(_SELECTION_KEYS),
         "binding_types": sorted(_BIND_TYPES),
+        "binding_enums": {key: dict(choices) for key, choices in _BIND_ENUMS.items()},
+        "binding_defaults": "optional defaults for declared finite enum slots only; entities still require author binding",
         "requirements": {
             "min_actors": "minimum count of declared subjects",
             "max_actors": "maximum count of declared subjects",
@@ -221,7 +241,13 @@ def _record(record: Any, path: str, *, kind: str, default_origin: str) -> dict:
         or type(v) is not str or v not in _BIND_TYPES or (k in _RESERVED and v != "subject")
         for k, v in slots.items()
     ):
-        raise _bad(f"{path}.bindings", "绑定须为 subject、prop 或 support 槽位映射。")
+        raise _bad(f"{path}.bindings", "绑定须为 subject、prop、support 或已声明枚举槽位映射。")
+    defaults = record.get("binding_defaults",{})
+    if type(defaults) is not dict or any(
+        k not in slots or slots[k] not in _BIND_ENUMS or type(v) is not str or v not in _BIND_ENUMS[slots[k]]
+        for k,v in defaults.items()
+    ):
+        raise _bad(f"{path}.binding_defaults", "仅可给已声明有限枚举槽位登记合法默认值；人物、道具、支撑面仍须明确绑定。")
     slots = {"subject": "subject", **slots}
     allowed = set(slots) | {f"{s}_label" for s in slots}
     _requirements(record.get("requirements", {}), slots, allowed, f"{path}.requirements")
@@ -368,15 +394,55 @@ def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None 
             if (exact_id is None or identity==exact_id)
             and (resolved is None or r["dimension"] in axes)
             and (tag is None or tag in r["tags"])]
-    return search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),
-                       query or "", "asset")
+    result=search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),query or "", "asset")
+    from .wardrobe_precision_vocabulary import precision_choice_metadata
+    from .global_vocabulary import global_look_choice_metadata
+    from .physiology_families import physiology_choice_metadata, physiology_search_allowed, physiology_row_is_option
+    # A generic unscoped context query is not a medical/appearance request.
+    # Explicit axis browsing and precise IDs remain available.
+    if q and not exact_id and resolved is None:
+        result=[row for row in result if not physiology_row_is_option(row) or physiology_search_allowed(row,query or "")]
+    for row in result:
+        if detail:=precision_choice_metadata(row):row["wardrobe_review"]=detail
+        row.update(_optional_controls_view(row))
+        if detail:=physiology_choice_metadata(row):row["physiology_review"]=detail
+        if detail:=global_look_choice_metadata(row):row["look_review"]=detail
+    return result
 
 
 def show_asset(catalog: dict, asset_id: str) -> dict:
     matches = _by_id(catalog)
     if not _ident(asset_id) or asset_id not in matches:
         raise AssetError("asset_not_found", "未找到该资产或预设。", "id", id=asset_id)
-    return deepcopy(matches[asset_id])
+    row=deepcopy(matches[asset_id])
+    from .wardrobe_precision_vocabulary import precision_choice_metadata
+    from .global_vocabulary import global_look_choice_metadata
+    if detail:=precision_choice_metadata(row):row["wardrobe_review"]=detail
+    row.update(_optional_controls_view(row))
+    from .physiology_families import physiology_choice_metadata
+    if detail:=physiology_choice_metadata(row):row["physiology_review"]=detail
+    if detail:=global_look_choice_metadata(row):row["look_review"]=detail
+    return row
+
+
+def _optional_controls_view(row):
+    from .expression_families import expression_family
+    result={}
+    if family:=expression_family(row):result["expression_family"]=family
+    defaults=row.get("binding_defaults",{})
+    if defaults:
+        result["parameter_choices"]={
+            name:{"default":value,"choices":dict(_BIND_ENUMS[row["bindings"][name]])}
+            for name,value in defaults.items()
+        }
+        if set(defaults)==set(row["bindings"]):
+            env={**defaults,**{k+"_label":_BIND_ENUMS[row["bindings"][k]][v] for k,v in defaults.items()}}
+            # Only value templates without entity placeholders are eligible.
+            try:
+                result["default_value"]=_subst(row["value"],env,row["id"])
+            except AssetError:
+                pass  # A non-enum implicit entity may still need explicit binding.
+    return result
 
 
 def _subst(value: Any, values: dict[str, str], path: str) -> Any:
@@ -402,10 +468,13 @@ def _subst(value: Any, values: dict[str, str], path: str) -> Any:
 def _bindings(record: dict, selection: dict, path: str) -> tuple[str | None, dict]:
     supplied = selection.get("bindings", {})
     declared = record.get("bindings", {})
-    required = declared.keys() - {"subject"}
-    if supplied.keys() != required:
+    defaults = record.get("binding_defaults", {})
+    allowed = declared.keys() - {"subject"}
+    required = allowed - defaults.keys()
+    if not required <= supplied.keys() <= allowed:
         raise AssetError("asset_invalid_binding", "绑定必须完整且只包含已声明槽位。", path,
                          required=sorted(required), supplied=sorted(supplied))
+    supplied = {**defaults, **supplied}
     subject = selection.get("subject")
     if "subject" in declared and subject is None:
         raise AssetError("asset_missing_subject", "该资产需要明确选择主体。", path)
@@ -460,6 +529,13 @@ def _context(record: dict, selection: dict, scene: dict, subjects: set[str], pat
         if slot == "subject":
             continue
         bound = given[slot]
+        if kind in _BIND_ENUMS:
+            if bound not in _BIND_ENUMS[kind]:
+                raise AssetError("asset_invalid_binding", "枚举绑定须为已声明选项。",
+                                 f"{path}.bindings.{slot}", choices=sorted(_BIND_ENUMS[kind]))
+            out[slot] = bound
+            out[f"{slot}_label"] = _BIND_ENUMS[kind][bound]
+            continue
         allowed = {"subject": subjects, "prop": props, "support": supports}[kind]
         if bound not in allowed or (kind == "subject" and slot == "partner" and bound == subject):
             raise AssetError("asset_invalid_binding", "绑定须指向已声明的不同人物或已有道具。",
@@ -552,6 +628,14 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
             if final_visibility and not any(admitted(label) for label in resolved_group):
                 raise AssetError("asset_requirement", "该资产每组至少需要一个已明确保留的可见端点。", at,
                                  required_visible_any=resolved_group)
+    if final_visibility:
+        from .body_vocabulary import reviewed_asset_hidden_parts
+        if record.get("kind","asset")=="asset" and (missing:=reviewed_asset_hidden_parts(scene,record,env)):
+            raise AssetError("asset_requirement","所选动作的必要可见部位被当前画面排除。",at,missing_parts=missing)
+    if final_visibility and env.get("subject") and record.get("kind")=="asset":
+        from .wardrobe_precision_vocabulary import precision_asset_visible
+        if not precision_asset_visible(scene,env["subject"],record):
+            raise AssetError("asset_requirement","该服装细节的必要部位明确不在画内；选择可见部位或重新规划取景。",at)
     if final_visibility and req.get("surface_materials"):
         # Resolve the actual same surface after all selected writes. A batch
         # may create the material before texture, regardless of input order.
@@ -813,6 +897,12 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
             queue.append((at, selection))
         if len(queue) > _MAX_SELECTIONS:
             raise AssetError("asset_invalid_selection", "展开后最多允许 64 个原子资产。", at)
+    from .palette_relations import relation_only, merge_palette_relations
+    from .core.domain_errors import OperationError
+    # Colour palettes precede relation controls regardless of selection order.
+    # Two base palettes remain mutually exclusive; different sparse relation
+    # controls are additive in the same atomic transaction.
+    queue.sort(key=lambda pair:(relation_only(indexed[pair[1]["id"]]), pair[1]["id"] if relation_only(indexed[pair[1]["id"]]) else ""))
     fields = scene["fields"]
     all_writes = {}
     physiology_writes: dict[str, dict[str, str]] = {}
@@ -831,7 +921,8 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
             if overlap is not None:
                 raise AssetError("asset_conflict", "资产的写入与同一操作中其他字段编辑相交。", path,
                                  related_path=overlap, requested=entry["id"])
-            if path in all_writes and not path.endswith(".physiology"):
+            palette_relation=path=="palette" and relation_only(entry)
+            if path in all_writes and not path.endswith(".physiology") and not palette_relation:
                 raise AssetError("asset_conflict", "同批选择不能重复写同一个字段。", path,
                                  existing=all_writes[path][0], requested=entry["id"])
             old = _obj(fields.get(path))
@@ -842,11 +933,41 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
                 raise AssetError("asset_not_applicable", "该字段已明确不适用。", path)
             chosen = _subst(raw, env, at)
             _preserve_structured_look(scene, path, chosen)
+            if path.endswith((".brow_expression",".cheek_expression",".jaw_expression")) and isinstance(chosen,dict) and "state" in chosen:
+                from .local_facial_controls import local_control_visible
+                match=_SUBJECT.fullmatch(path);actor=match[1] if match else "main"
+                if not local_control_visible(scene,actor,path.rsplit(".",1)[1]):
+                    raise AssetError("asset_requirements","该局部动态需要相应面部部位可见；请调整取景或另选素材。",path)
+            if path.endswith(".eyelids") and isinstance(chosen,dict) and "asymmetry" in chosen:
+                from .frame_visibility import motion_part_visible
+                match = _SUBJECT.fullmatch(path)
+                actor = match[1] if match else "main"
+                if not all(motion_part_visible(scene,actor,part) for part in ("left_eye","right_eye")):
+                    raise AssetError("asset_requirements","眼睑不对称比较需要双眼可见；请改选单眼适用的眼睑状态。",path)
             if path.endswith(".physiology"):
+                from .physiology import physiology_channel_visible, physiology_value_problem
+                match = _SUBJECT.fullmatch(path)
+                actor = match[1] if match else "main"
+                if isinstance(chosen,dict) and not physiology_value_problem(chosen):
+                    hidden=[channel for channel,row in chosen["channels"].items()
+                            if not physiology_channel_visible(scene,actor,channel,row)]
+                    if hidden:
+                        raise AssetError("asset_requirements", "该生理线索需要相应部位可见；请调整景别或另选素材。",path,channels=hidden)
                 sources = physiology_writes.setdefault(path, {})
                 prior = all_writes[path][1] if path in all_writes else _usable(old)
                 value, added = _merge_phys_assets(path, chosen, prior, set(sources))
                 sources.update(dict.fromkeys(added, entry["id"]))
+            elif palette_relation:
+                prior=all_writes[path][1] if path in all_writes else _usable(old)
+                try:value=merge_palette_relations(prior,chosen)
+                except OperationError as exc:
+                    details=exc.data["error"];raise AssetError(details["code"],str(exc),path) from exc
+                if path not in all_writes and value==prior:continue
+                prefix=preserving_sources.get(path)
+                if prefix is None:
+                    prefix=f"asset:{all_writes[path][0]}" if path in all_writes else old.get("source")
+                sources=prefix.split(" + ") if isinstance(prefix,str) and prefix else []
+                preserving_sources[path]=" + ".join(dict.fromkeys([*sources,f"asset:{entry['id']}"]))
             elif "write_policy" in entry:
                 value, preserving_sources[path] = _preserving_text_selection(entry, path, old, chosen, fields)
             else:
@@ -933,7 +1054,7 @@ def asset_coverage(catalog: dict) -> dict:
 
     assets = Counter(_axis(row["target"]) for row in catalog["assets"])
     bound = Counter(_axis(row["target"]) for row in catalog["assets"]
-                    if any(name != "subject" for name in row.get("bindings", {}))
+                    if any(name != "subject" and name not in row.get("binding_defaults", {}) for name in row.get("bindings", {}))
                     or bool(row.get("requirements")))
     method_records = load_methods()
     methods = Counter(_axis(row["target"]) for row in method_records.values())

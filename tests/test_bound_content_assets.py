@@ -54,7 +54,7 @@ class BoundContentAssetsTests(unittest.TestCase):
         self.assertEqual(rows['scene']['primary_assets'],6)
         self.assertTrue(rows['product']['capability_routes'])
         self.assertFalse(rows['product']['structured_capability'])
-        self.assertEqual(report['catalog_methods'],366)
+        self.assertEqual(report['catalog_methods'],364)
 
     def test_actual_cli_atomic_material_texture_grading_roundtrip(self):
         scene=base();before=deepcopy(scene)

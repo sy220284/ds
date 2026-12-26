@@ -71,10 +71,11 @@ class StructureAuditTests(unittest.TestCase):
              "face_shape", "eye_shape", "brow_shape", "nose_shape", "lip_shape")))
         self.assertGreater(report["subject.interaction"]["primary_rules"],0)
         self.assertGreater(report["interaction"]["primary_rules"],0)
-        self.assertTrue(report["camera.lens_mm"]["linked_options"])
+        self.assertFalse(report["camera.lens_mm"]["linked_options"])
+        self.assertTrue(report["camera.equivalent_focal_mm"]["linked_options"])
         code, rows = run("method","list","--dimension","镜头","--json")
         self.assertEqual(code,0)
-        self.assertTrue(all(x["matched_by"]=="linked" and "camera.lens_mm" in x["matched_write_paths"]
+        self.assertTrue(all(x["matched_by"]=="linked" and "camera.equivalent_focal_mm" in x["matched_write_paths"]
                             for x in rows))
         self.assertEqual(run("method","list","--dimension","布光","--query","no-such-method","--json"),(0,[]))
         code, invalid = run("method","list","--dimension","unrecognized-axis","--json")
