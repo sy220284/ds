@@ -114,7 +114,9 @@ class CoverageInventoryTests(unittest.TestCase):
             with self.subTest(axis=axis):
                 self.assertTrue(self.rows[axis]['capability_routes'])
                 self.assertTrue(self.rows[axis]['structured_paths'])
-        self.assertEqual(self.rows['mood']['primary_assets'], 16)
+        self.assertEqual(self.rows['mood']['primary_assets'], 17)
+        self.assertTrue(any(row['id'] == 'mature-mood-melancholic-poised' and row['target'] == 'mood'
+                            for row in self.catalog['assets']))
         self.assertEqual(self.rows['grading']['primary_assets'], 1)
         self.assertIn('ds wardrobe schema --json', self.rows['clothing']['capability_routes'][0]['commands'])
 
