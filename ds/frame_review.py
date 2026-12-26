@@ -430,6 +430,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
                           for path in row["expected"].get("authored_sources", [])}
     add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources, covered_contact_sources)
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
+    from .literal_portrait_review import add_literal_portrait_checks
+    add_literal_portrait_checks(scene, source_scene, add, _id,
+                                {row["source"] for row in requirements.values()}, covered_contact_sources)
 
     # Review only source-grounded relationships actually delivered by this
     # admitted prompt. Conditional suggestions are never review requirements.
