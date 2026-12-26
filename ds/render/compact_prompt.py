@@ -555,6 +555,24 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                 raw = project_global_framing(scene)
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
+            if (compact and path=="framing" and path not in locks and photo_groups
+                    and str(fields[path].get("source","")).startswith("shot:")
+                    and isinstance(raw,str) and isinstance(value,str)):
+                # The exact system-generated held-object framing suffix is
+                # already expressed by the visible group in layout. Never
+                # remove author phrasing, changed text, or a locked scope.
+                from ..held_geometry import large_overhead
+                suffix="；伞面上方及两侧保留空间，人物和整把伞均完整入画"
+                if (any(large_overhead(group["members"][1:]) for group in photo_groups.values())
+                        and raw.endswith(suffix) and value.endswith(suffix)):
+                    value=value[:-len(suffix)]
+                    omissions.append({"path":"fields.framing.value","reason":"generated_joint_geometry_already_rendered",
+                                      "value":suffix,"represented_by":["layout"]})
+                suffix="，为随身物件留足边距"
+                if raw.removesuffix("；伞面上方及两侧保留空间，人物和整把伞均完整入画").endswith(suffix) and value.endswith(suffix):
+                    value=value[:-len(suffix)]
+                    omissions.append({"path":"fields.framing.value","reason":"generated_joint_geometry_already_rendered",
+                                      "value":suffix,"represented_by":["layout"]})
             if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
                 value = format_composition_plan(scene, raw, lambda item: _format_visual_value(item, path="composition"), compact=True,
                                                 omissions=omissions)

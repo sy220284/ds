@@ -26,6 +26,8 @@ class GeometryPromptContractTests(unittest.TestCase):
         self.assertIn("占画高74%–78%",line(row))
         self.assertIn("持物手",line(row))
         self.assertIn("整把伞",line(row))
+        self.assertEqual(row["prompt"].count("整把伞"),1)
+        self.assertEqual(row["prompt"].count("伞面上方"),1)
         self.assertIn("重取景",line(row))
         self.assertIsNone(row["policy"]["joint_geometry"]["group_box"])
         self.assertEqual(row["policy"]["joint_geometry"]["status"],"conditional")
@@ -43,6 +45,13 @@ class GeometryPromptContractTests(unittest.TestCase):
         self.assertNotRegex(line(row),r"\d%–\d+%")
         self.assertIn("整把伞",line(row))
         self.assertIn("指定占高",line(row))
+
+    def test_generated_joint_dedup_does_not_strip_author_framing(self):
+        scene=create(RAIN)["scene"]
+        authored=scene["fields"]["framing"]["value"]
+        scene["fields"]["framing"]["source"]="user"
+        prompt=compact(scene)["prompt"]
+        self.assertIn(authored,prompt)
 
     def test_landmark_separate_ranges_and_remote_priority(self):
         row=create("女生站在海边灯塔旁的观景台，日落逆光，横幅16:9，远景")
