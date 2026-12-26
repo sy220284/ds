@@ -283,6 +283,8 @@ def classify_scene(scene: dict) -> dict:
         if value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale"):
             typed("monochrome",path,str(value["color_mode"]))
     frame=_value(fields,"framing")
+    from .shot_semantics import frame_axes
+    frame_scope = frame_axes(frame)
     for path,row in _map(_map(frame).get("subject_visibility")).items():
         mode=_map(row).get("mode")
         if mode=="offscreen":typed("offscreen","framing",path)
@@ -307,7 +309,7 @@ def classify_scene(scene: dict) -> dict:
         role="interaction" if len(prefixes)>1 else "unresolved"
     elif yes("nonphoto"):
         role="nonphoto"
-    elif yes("offscreen") or yes("environment_first") or frame=="远景" or exact_scale is not None and exact_scale<=.25:
+    elif yes("offscreen") or yes("environment_first") or (frame_scope and frame_scope.distance=="远景") or exact_scale is not None and exact_scale<=.25:
         role="environment_establishing"
     elif yes("detail"):
         role="detail_insert"

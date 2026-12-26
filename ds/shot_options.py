@@ -14,6 +14,8 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
+from .shot_semantics import candidate_frame, frame_axes
+from .author_facts import BOOK_READING
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -52,7 +54,7 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
@@ -92,10 +94,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
+    capture = None
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
-        capture=motion.local_object_capture(prepared,owner) if expand and not atlas_unresolved_text and scale in ("半身","七分身") else None
+        capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
         writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
@@ -109,7 +112,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += f"，保留{gesture}时手与面颊的接触处入画"
         # A visible crop must never be used as a full-body measurement.
         if capture:
-            writes["composition"] += "，持物手与物件完整入画，裁边留出余量"
+            # Reading establishes a visible book relationship, not a
+            # particular holding technique (the book may rest on a surface).
+            protection = ("书本与阅读关系完整入画" if re.fullmatch(BOOK_READING,capture)
+                          else "持物手与物件完整入画")
+            writes["composition"] += f"，{protection}，裁边留出余量"
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale, local_object=bool(capture)))
                for p, r in fields.items()):
@@ -127,7 +134,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
+    if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not capture and not nonphotographic_medium(fields):
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
             writes["composition"] = picked
     for path in ("framing", "composition"):
@@ -285,7 +292,7 @@ def _same_shot(prior, scene):
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -323,9 +330,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if path in fields:
             value = fields[path].get("value")
             if expand and isinstance(value, str) and (
-                    (path == "framing" and value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景"))
+                    (path == "framing" and (value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景")
+                                            or (axes := frame_axes(value)) is not None and axes.body == "full" and axes.distance))
                     or (path == "composition" and (value in CENTER or value in METHODS))):
-                pinned[path] = "七分身" if path == "framing" and value == "膝上景" else value
+                pinned[path] = ("七分身" if value == "膝上景" else candidate_frame(value)) if path == "framing" else value
                 continue
             if expand and path == "composition" and value == "环境人像":
                 pinned["environment_portrait"] = value
@@ -356,6 +364,24 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     policy=classify_scene(base) if expand else None
     if expand and atlas_unresolved_text is None:
         atlas_unresolved_text=unresolved_author_text(base)
+    if atlas_capture_blocked is None:
+        # An explicit unreviewed SceneSpec remains conservative. For a saved
+        # literal plan, independently regenerate its questions and require
+        # exact receipt parity before granting the same disjoint-axis preview
+        # as create. The original pending review is restored on selection.
+        atlas_capture_blocked=bool(atlas_unresolved_text)
+        if expand and atlas_capture_blocked and review and review["goal"] == base["goal"]:
+            from .intent_planner import plan_intent
+            from .author_facts import residual_blocks_local_capture
+            try:
+                fresh=plan_intent({"text":base["goal"],"subjects":list(owners)},_include_choices=False)
+            except ValueError:
+                pass
+            else:
+                questions=fresh["questions"]
+                if (not fresh["conflicts"] and fresh["candidates"] and questions
+                        and review["questions"] == list(dict.fromkeys(q["message"] for q in questions))):
+                    atlas_capture_blocked=residual_blocks_local_capture(questions)
     from .atlas_scene_plan import eligible_landmark
     landmark = eligible_landmark(base, policy) if expand and defer_focal else None
     from .scene_visual_effects import context_for
@@ -364,7 +390,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"
-        and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙","行走","走过")
+        and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙")
         for r in policy["evidence"])
     if expand:
         if policy["blocked"]:
@@ -399,7 +425,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
                 if expand and params[3] in ("七分身","半身","面部特写") and (
                         leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and
-                        ("upper" in facts or (not atlas_unresolved_text and motion.local_object_capture(base,next(iter(owners))))))):
+                        ("upper" in facts or (not atlas_capture_blocked and motion.local_object_capture(base,next(iter(owners))))))):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")
                 if expand and policy["role"]=="emotion_close" and params[3]!="面部特写":
                     raise WorkflowError("shot_policy_role", "作者明确面部特写。", "framing")
@@ -409,7 +435,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if direction == "isometric-diorama" and shot != "high-right":
                     raise WorkflowError("shot_projection", "等距微缩场景仅推荐高位斜俯视。", "camera.angle")
                 prepared = original if styled else apply_direction({**brief, "direction": direction})
-                scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text))
+                scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked)
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)

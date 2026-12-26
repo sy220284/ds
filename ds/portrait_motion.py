@@ -6,10 +6,10 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
-from .author_facts import LOCAL_SMALL_OBJECT
+from .author_facts import LOCAL_SMALL_OBJECT, WALK_ACTIVITY
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
-STRIDE = r"(?:奔跑|跑步|跑动|走路|行走|迈步|跨步|上楼梯|下楼梯|踢球)"
+STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
 JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
 JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
 LAND = r"(?:落地|刚落地|着地|着地瞬间|落地瞬间|落地后)"
@@ -79,6 +79,7 @@ def crop_compatible(value, scale, *, local_object=False):
         allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     return bool(parts) and all(kind(part) in allowed or
+                               (scale in ("半身", "七分身") and re.fullmatch(WALK_ACTIVITY, part)) or
                                (local_object and scale in ("半身", "七分身") and LOCAL_SMALL_OBJECT.fullmatch(part))
                                for part in parts)
 
@@ -136,8 +137,17 @@ def local_object_capture(scene, owner):
     prefix="character." if owner=="main" and any(p.startswith("character.") for p in fields) else f"subjects.{owner}."
     if any(fields.get(prefix+a,{}).get("status") in ("specified","inherited","variable")
            and not str(fields[prefix+a].get("source","")).startswith("default:")
-           for a in ("pose","footwork","body_balance","body_orientation","interaction")):
+           for a in ("footwork","body_balance","body_orientation","interaction")):
         return None
+    pose=fields.get(prefix+"pose",{})
+    if (pose.get("status") in ("specified","inherited","variable")
+            and not str(pose.get("source","")).startswith("default:")):
+        # Do not use the broad seated category ("坐在.+") as proof
+        # that a transition or a leg-oriented act is local.
+        value=pose.get("value")
+        if not isinstance(value,str) or not re.fullmatch(
+                r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?",value):
+            return None
     actions=[]
     for axis in ("action","hand_gesture"):
         row=fields.get(prefix+axis,{})
@@ -206,7 +216,7 @@ def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     return y, height*breadth/ratio, height
 
 
-_WALK = r"(?:走路|行走|步行|迈步|跨步|漫步|散步)"
+_WALK = r"(?:迈步|跨步|" + WALK_ACTIVITY + ")"
 _RUN = r"(?:奔跑|跑步|跑动)"
 _YAWN = r"(?:打哈欠|哈欠(?:打到一半)?|打了个哈欠)"
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
@@ -497,14 +507,27 @@ def check_geometry(scene, framing, anchors, pieces, add):
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     if framing in ("七分身","半身","面部特写"):
-        if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
+        lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}
+        facts = actor_facts(fields)
+        # General locomotion can be visible in an upper-body crop without
+        # inventing a footfall. A specific stride, running or footwork is
+        # still a distinct lower-limb action.
+        def requires_stride(token):
+            return kind(token) == "stride" and (framing == "面部特写" or not re.fullmatch(WALK_ACTIVITY, token))
+        specific_stride = any(
+            requires_stride(part.strip()) for path,row in fields.items()
+            if path.startswith(("subjects.","character.")) and path.endswith((".pose",".action",".hand_gesture",".footwork"))
+            and row.get("status") in ("specified","inherited","variable")
+            and not str(row.get("source","")).startswith("default:") and isinstance(row.get("value"),str)
+            for part in re.split(r"[，,；;。]",row["value"]))
+        if facts & lower or specific_stride:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
                 "下肢动作需要保留脚部，不能使用当前裁切。")
         for start, text in pieces:
             if re.match(r"\s*[?？]",scene["goal"][start+len(text):]):
                 continue
             token = re.sub(r"^(?:动作|姿势|手势)[:：]", "", text)
-            if kind(token) in {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
+            if kind(token) in lower or requires_stride(token):
                 add("PORTRAIT_CROP", "framing", text, start, start+len(text),
                     "该动作需要保留脚部或下肢，当前裁切无法交付。")
     pose = pose_kind(fields)

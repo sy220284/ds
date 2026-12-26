@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
-from .shot_semantics import TYPED_SHOTS
+from .shot_semantics import TYPED_SHOTS, frame_axes
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
 # view may contain a whole subject; their wording alone cannot prove otherwise.
@@ -127,6 +127,13 @@ def _conflicts(claim, entry: dict) -> bool:
     if path == "camera.lens_mm":
         return wanted != actual
     if path == "framing":
+        left, right = frame_axes(wanted), frame_axes(actual)
+        # Preserve independent explicit distance and visible body scopes
+        # when either control actually states both. Maintain legacy
+        # compatibility for standalone, ambiguous distance wording.
+        if (left and right and (left.body or right.body) and left.distance
+                and right.distance and left.distance != right.distance):
+            return True
         return frozenset((_shot(wanted), _shot(actual))) in _SHOT_CONFLICTS
     if path.endswith(".hair"):
         return _hair_conflict(wanted, actual)

@@ -22,7 +22,86 @@ _HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着)"
 _HAND_WORD = r"(?:手里|手中)"
 _HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
 SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
-LOCAL_SMALL_OBJECT = re.compile(r"(?:(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"+_SMALL_HELD_OBJECT+r"|(?:玩|看)手机)")
+# Explicit reading of a physical book is a local hand/object action. A
+# generic "看书" is not enough to establish the object's physical endpoints.
+BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
+LOCAL_SMALL_OBJECT = re.compile(r"(?:(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"+_SMALL_HELD_OBJECT+r"|(?:玩|看)手机|"+BOOK_READING+r")")
+
+# A shared bounded general-walking predicate: it establishes locomotion,
+# not a named footfall, contact side or phase.
+WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
+
+# A deliberately bounded proposition lexicon, distinct from broad cue search.
+# Each successful match owns a whole predicate, not all words around it.
+_PREDICATES = (
+    ("hand_gesture", SHORT_HANDHELD),
+    ("action", re.compile(r"(?:玩|看)手机|"+BOOK_READING)),
+    ("action", re.compile(WALK_ACTIVITY)),
+    ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
+    ("gaze", re.compile(r"望向(?:海面|海水|远方|远处|窗外|天空|前方|左侧|右侧|左边|右边|左方|右方)")),
+)
+
+
+@dataclass(frozen=True)
+class ActorPredicate:
+    owner: str
+    axis: str
+    text: str
+    start: int
+    end: int
+    polarity: str
+
+
+def actor_predicate(clause: str, start: int, owner: str) -> ActorPredicate | None:
+    """One exact owner-bound affirmative literal; no guessed predicate suffix.
+
+    The caller has established a unique physical actor and place/predicate
+    boundary. Quotes, local questions and negation never become a positive
+    field. The returned source slice is also the parser's receipt phrase.
+    """
+    tail = clause[start:]
+    for axis, pattern in _PREDICATES:
+        if pattern.fullmatch(tail):
+            for span in scoped_matches(clause, pattern, physical_owner=True):
+                if span.start == start and span.end == len(clause) and span.state == "affirmed":
+                    return ActorPredicate(owner, axis, span.text, start, span.end, span.state)
+    return None
+
+
+# A whole standalone, explicitly optical residual is disjoint from local
+# hand/foot/body capture evidence. Everything else remains conservative.
+# Do not classify an arbitrary sentence merely containing "光".
+_DISJOINT_LIGHT = re.compile(r"(?:斜射|直射|漫射|散射)(?:阳光|日光)(?:穿过(?:立柱|窗户|窗框|树叶))?")
+
+
+@dataclass(frozen=True)
+class ResidualEvidence:
+    text: str
+    owner: str | None
+    axis: str
+    state: str
+    span: tuple[int, int] | None
+
+
+def residual_scope(question: dict) -> ResidualEvidence:
+    """Derive an internal axis witness from an exact standalone source slice.
+
+    Unknown residuals still require confirmation. Assigning a domain is not
+    a new physical fact and does not authorize a default in that domain.
+    """
+    text = question.get("text")
+    if not isinstance(text, str):
+        return ResidualEvidence("", None, "unknown", "unknown", None)
+    span = question.get("span")
+    if (question.get("path") == "request" and not question.get("blocking")
+            and question.get("clause") == text and span == [0, len(text)]
+            and _DISJOINT_LIGHT.fullmatch(text)):
+        return ResidualEvidence(text, "frame", "light", "unknown", (0, len(text)))
+    return ResidualEvidence(text, None, "unknown", "unknown", None)
+
+
+def residual_blocks_local_capture(questions: list[dict]) -> bool:
+    return any(residual_scope(q).axis != "light" for q in questions)
 
 
 @dataclass(frozen=True)
