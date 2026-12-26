@@ -104,7 +104,7 @@ class IntentDecisionProjectionTests(unittest.TestCase):
 
     def test_explicit_style_retains_scene_grounded_spatial_depth(self):
         row = create_portraits("一位女生，场景：雨后街角", direction="film-35mm")["options"][0]
-        self.assertIn("地面反射", row["prompt"])
+        self.assertIn("若仍有地面反射", row["prompt"])
         self.assertIn("胶片", row["prompt"])
         self.assertEqual(row["scene"]["fields"]["light"]["source"], "direction:film-35mm")
 
