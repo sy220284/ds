@@ -1,0 +1,42 @@
+name: R10 exact installed user journeys
+on:
+  push:
+    branches:
+      - codex/r10-installed-journey-validation
+permissions:
+  contents: read
+jobs:
+  installed-journeys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: c9a604981cf4bbfa24e8dacbaf197d83979e8374
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Verify exact candidate and install clean wheel
+        run: |
+          test "$(git rev-parse HEAD)" = c9a604981cf4bbfa24e8dacbaf197d83979e8374
+          test "$(git rev-parse HEAD^{tree})" = 5e5db2848ee92325c0627ce2dc9448e1cc5f3f33
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/ds-wheel" .
+          python -m venv "$RUNNER_TEMP/ds-installed"
+          "$RUNNER_TEMP/ds-installed/bin/python" -m pip install "$RUNNER_TEMP"/ds-wheel/*.whl 'Pillow>=11'
+          python tools/quality_package_inventory.py --source-root "$GITHUB_WORKSPACE" --wheel "$(find "$RUNNER_TEMP/ds-wheel" -name '*.whl' -print -quit)" --installed-python "$RUNNER_TEMP/ds-installed/bin/python" > "$RUNNER_TEMP/inventory.json"
+          cat "$RUNNER_TEMP/inventory.json"
+      - name: Verify vocabulary registrations
+        run: python tools/quality_vocab_inventory.py --require-reviewed
+      - name: Run exact installed offline user journeys
+        run: |
+          python tools/quality_user_journey_matrix.py --repo "$GITHUB_WORKSPACE" --python "$RUNNER_TEMP/ds-installed/bin/python" --output "$RUNNER_TEMP/matrix.json"
+          python -c "import json,os; d=json.load(open(os.environ['RUNNER_TEMP']+'/matrix.json')); print('INSTALLED_MATRIX',d['ok'],d['real_positive_entries_passed'],d['required_leaf_entries'],len(d['steps']))"
+      - name: Preserve validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: r10-installed-validation
+          path: |
+            ${{ runner.temp }}/inventory.json
+            ${{ runner.temp }}/matrix.json
