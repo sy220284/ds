@@ -152,13 +152,36 @@ def _visual_recipe_conflicts(scene, visible):
     return issues
 
 
-def validate_catalog_semantics(scene: dict) -> list[dict]:
+def validate_catalog_semantics(scene: dict, *, strict: bool = False) -> list[dict]:
     """Check only the normalized scene after typed visibility has been validated."""
     fields = scene["fields"]
     scopes = _scopes(scene)
     owners = scene_actor_ids(scene)
     visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
     issues = _visual_recipe_conflicts(scene, visible)
+
+    # Global, unowned shot dimensions are independent of actor count. Named
+    # actor-specific wording remains outside the exact frame-axis grammar.
+    from .shot_semantics import frame_axes, frame_direction
+    framing = _current(fields, "framing").get("value")
+    axes = frame_axes(framing)
+    if axes and axes.distance_conflict:
+        issues.append(_issue("FRAME_DISTANCE_CONFLICT", "framing",
+                             "同一画面的明确景别距离不一致；请选择一个距离轴。", ()))
+    if axes and axes.body_conflict:
+        issues.append(_issue("FRAME_SHOT_SCALE_CONFLICT", "framing",
+                             "同一画面的全局身体裁切声明不一致；请明确各主体的裁切归属。", ()))
+    directions = frame_direction(framing)
+    ratio = _current(fields, "aspect_ratio").get("value")
+    if isinstance(ratio, str) and (matched := re.fullmatch(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})", ratio)):
+        width, height = map(int, matched.groups())
+        if len(directions) > 1 or ("横幅" in directions and width <= height) or ("竖幅" in directions and width >= height):
+            # Reframe can preview the transitional specification so the
+            # author can explicitly correct wording. No strict prompt is
+            # admitted from that conflicting preview.
+            issue = _issue("FRAME_ASPECT_DIRECTION_CONFLICT", "framing",
+                           "明确景别画幅方向与当前宽高比矛盾，请统一取景与输出画幅。", ("aspect_ratio",))
+            issues.append({**issue, "severity": "error" if strict else "warning"})
 
     for actor in sorted(visible):
         prefix = "character" if actor == "main" and any(path.startswith("character.") for path in fields) else "subjects."+actor
@@ -177,7 +200,7 @@ def validate_catalog_semantics(scene: dict) -> list[dict]:
     actor = next(iter(visible))
     entry = _current(fields, "framing")
     shots, affirmative, registered = _shot_facts(entry)
-    if len(shots) > 1:
+    if len(shots) > 1 and not (axes and axes.body_conflict):
         labels = "、".join(_SHOT_LABELS[key] for key in sorted(shots))
         issues.append(_issue("FRAME_SHOT_SCALE_CONFLICT", "framing",
             f"同一在画人物同时被指定为不同景别（{labels}）；请选择一种裁切，替换旧景别而非 append 叠加。",

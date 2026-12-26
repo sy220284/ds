@@ -190,7 +190,7 @@ def _validate_crop_requirements(
             identity = anchor["id"]
             subject = _token(anchor.get("subject"))
             source = f"layout.anchors[{index}]"
-            if anchor.get("keep") is not True and identity not in attention:
+            if anchor.get("keep", True) is not True and identity not in attention:
                 continue
             token = identity.removeprefix(subject + "-") if subject else identity
             # Existing FRAMING_LAYOUT_CONFLICT already covers same raw ID, but

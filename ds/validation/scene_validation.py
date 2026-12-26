@@ -473,7 +473,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             if not visibility_issues:
                 from ..catalog_semantic_guards import validate_catalog_semantics
 
-                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}))
+                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}, strict=strict or delivery))
                 from ..directions import direction_format_issues
                 issues.extend(direction_format_issues(checked_scene))
             # Final author controls carry exact source spans and concrete

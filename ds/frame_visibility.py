@@ -17,6 +17,7 @@ _TOKEN = re.compile(rf'(?:subject:({_ACTOR})|subjects\.({_ACTOR})|character)(?:\
 _PARTS = {
     'face':'面部', 'eyes':'双眼', 'left_eye':'左眼', 'right_eye':'右眼',
     'brows':'眉部', 'nose':'鼻部', 'mouth':'唇部', 'hair':'头发',
+    'ears':'双耳', 'left_ear':'左耳', 'right_ear':'右耳',
     'neck':'颈部', 'shoulders':'肩部', 'torso':'躯干',
     'arms':'双臂', 'left_arm':'左臂', 'right_arm':'右臂',
     'hands':'双手', 'left_hand':'左手', 'right_hand':'右手',
@@ -35,7 +36,8 @@ _LEG_CROP_PARTS = {
 }
 _GROUPS = {
     **_LEG_CROP_PARTS,
-    'head': {'face','hair'},
+    'head': {'face','hair','ears'},
+    'ears': {'left_ear','right_ear'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
     'arms': {'left_arm','right_arm'}, 'feet': {'left_foot','right_foot'},
@@ -164,7 +166,7 @@ def _covers(parts, required):
     # Only bilateral groups are exhausted by their two named children.
     # Cuffs do not imply an entire outfit; listed face features do not imply
     # the rest of the face merely because no finer schema keys exist for it.
-    if required in {'eyes', 'hands', 'arms', 'feet', 'cuffs', 'legs'}:
+    if required in {'eyes', 'ears', 'hands', 'arms', 'feet', 'cuffs', 'legs'}:
         return _GROUPS[required] <= expanded
     return False
 
@@ -285,6 +287,11 @@ def validate_frame_visibility(scene):
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
         elif part and spec.get('mode')=='partial' and (part in _PARTS or part in _CONTACT_PARTS or part in _LEG_CROP_LABELS) and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
+    for actor,aliases,parts in required_ear_items(scene):
+        if (aliases & {token for token in _lists(framing,'excluded') if isinstance(token,str)} or
+                not any(ear_part_visible(scene,actor,part,explicit_item=True) for part in parts)):
+            error('fields.framing.value.visible',
+                  f'人物 {actor} 的必入画耳饰与明确出画范围冲突。')
     # Historical unextended layout anchors are normally projected away with
     # their hidden actor. An explicit stable visible anchor request is
     # different: dropping it would silently discard an authored requirement.
@@ -367,6 +374,7 @@ _BODY_CROP_LABELS = {
     "脸": {"face"}, "面部": {"face"}, "脸部": {"face"}, "面颊": {"face"},
     "脸颊": {"face"}, "腮部": {"face"}, "头": {"head"}, "头部": {"head"},
     "双眼": {"eyes"}, "眼睛": {"eyes"}, "左眼": {"left_eye"}, "右眼": {"right_eye"},
+    "双耳": {"ears"}, "耳部": {"ears"}, "左耳": {"left_ear"}, "右耳": {"right_ear"},
     "嘴": {"mouth"}, "嘴部": {"mouth"}, "嘴唇": {"mouth"}, "唇部": {"mouth"},
     "颈部": {"neck"}, "肩部": {"shoulders"},
 }
@@ -428,6 +436,52 @@ def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
     return (subject_part_visible(scene, actor, part)
             and not any(_overlaps([part], excluded) for excluded in hidden))
+
+
+def ear_part_visible(scene, actor, part, *, explicit_item=False):
+    """Exact left/right ear carrier; legacy face scope includes ear accessories."""
+    if part not in {'left_ear','right_ear'}:
+        raise ValueError('expected a specific ear')
+    hidden=explicit_body_part_exclusions(scene,actor)
+    framing=_obj(_value(_obj(scene.get('fields')),'framing'))
+    explicit_ear=any(owner and owner[0]==actor and owner[1] in {'left_ear','right_ear','ears'}
+                     and _covers([owner[1]],part)
+                     for token in _lists(framing,'visible') if (owner:=_token(token,_owners(scene))))
+    # The legacy face restriction conservatively excluded ear accessories
+    # unless the author independently required this exact ear anatomy.
+    # An actual head/ear/accessories exclusion can never be overridden.
+    if ('face' in hidden and not explicit_ear) or 'accessories' in hidden or _covers(hidden,part):
+        return False
+    scope=_scopes(scene).get(actor,{})
+    if scope.get('mode')=='offscreen':
+        return False
+    return (explicit_item or scope.get('mode')!='partial' or _covers(scope.get('parts',[]),part)
+            or bool({'face','accessories'} & set(scope.get('parts',[]))))
+
+
+def required_ear_items(scene):
+    """Yield only actual declared ear accessories named as must-show items."""
+    framing=_obj(_value(_obj(scene.get('fields')),'framing'))
+    required={token for token in _lists(framing,'visible') if isinstance(token,str)}
+    people=_obj(_obj(_obj(scene.get('production')).get('look')).get('subjects'))
+    for actor,record in people.items():
+        if actor not in _owners(scene):
+            continue
+        items=_obj(record).get('accessories',[])
+        if not isinstance(items,list):
+            continue
+        for item in items:
+            if not isinstance(item,dict) or item.get('state')=='absent' or not isinstance(item.get('id'),str):
+                continue
+            identity=item['id']
+            aliases={f'item:{actor}:{identity}',f'production.look.subjects.{actor}.accessories.{identity}'}
+            location=item.get('location')
+            if not isinstance(location,str):
+                continue
+            parts={'left_ear':('left_ear',),'right_ear':('right_ear',),
+                   'both_ears':('left_ear','right_ear')}.get(location)
+            if parts and aliases & required:
+                yield actor,aliases,parts
 
 
 def reference_part_visible(scene, actor, part):
@@ -611,8 +665,37 @@ def project_frame(scene, *, compact_single_subject=False):
         if owner and owner[1]=="physiology" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
             if any(not physiology_channel_visible(scene,owner[0],channel,part) for channel,part in value["channels"].items()):
                 hidden_phys=True
+    def precision_only(projected, *, normalized=False):
+        # Exact reviewed local garment/accessory carriers can also be
+        # excluded by an unambiguous authored body-crop clause. Keep all
+        # original prose unchanged and project only those verified values;
+        # a generic accessory/identity description is not such a witness.
+        from .wardrobe_precision_vocabulary import precision_field_visible
+        dropped=[path for path,row in _obj(scene.get('fields')).items()
+                 if (owner:=_subject(path)) and _obj(row).get('status') in _ACTIVE
+                 and precision_field_visible(scene,owner[0],owner[1],row.get('value')) is False]
+        if not dropped and not normalized:
+            return scene,None
+        if projected is scene:
+            projected=deepcopy(scene)
+        fields=projected['fields']
+        omissions=[]
+        for path in dropped:
+            omissions.append({'path':'fields.'+path,'reason':'outside_declared_frame_scope','value':deepcopy(fields[path])})
+            fields[path]={'status':'not_applicable','value':None}
+        continuity=_value(fields,'continuity')
+        if isinstance(continuity,dict):
+            for key in ('locked_fields','varied_fields'):
+                if isinstance(continuity.get(key),list):
+                    original=continuity[key]
+                    kept=[path for path in original if path not in dropped]
+                    if kept!=original:
+                        omissions.append({'path':'fields.continuity.value.'+key,'reason':'outside_declared_frame_scope','value':deepcopy(original)})
+                        continuity[key]=kept
+        return projected, {'version':1,'subject_scopes':{},'omitted':omissions,
+                           'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
-        return scene, None
+        return precision_only(scene)
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
         framing = fields['framing']['value']
@@ -623,8 +706,7 @@ def project_frame(scene, *, compact_single_subject=False):
         if not nested:
             framing.pop('controls', None)
         if not scopes and not _lists(framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
-            return projected, {'version':1,'subject_scopes':{},'omitted':[],
-                               'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
+            return precision_only(projected, normalized=True)
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
     hidden={a for a,s in restricted.items() if s['mode']=='offscreen'}
     def omit(path,value,reason='outside_declared_frame_scope'):
@@ -718,7 +800,16 @@ def project_frame(scene, *, compact_single_subject=False):
             name = ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物'
         else:
             name = f'人物 {actor} '
-        if spec['mode']=='partial':labels.append(f"{name}本镜仅显示{'、'.join(_PARTS[p] for p in spec['parts'])}，其余部位在画外")
+        if spec['mode']=='partial':
+            # Explicit item permission is not a request for the rest of
+            # the ear/face. State its precise exception in the model text.
+            required_ears={part for owner,_,parts in required_ear_items(scene) if owner==actor
+                           for part in parts if ear_part_visible(scene,actor,part,explicit_item=True)
+                           and not _covers(spec['parts'],part)}
+            detail='、'.join(_PARTS[p] for p in spec['parts'])
+            if required_ears:
+                detail+='及明确必入画的' + ('双耳' if len(required_ears)==2 else _PARTS[next(iter(required_ears))]) + '配饰局部'
+            labels.append(f"{name}本镜仅显示{detail}，其余部位在画外")
         elif spec['mode']=='offscreen':labels.append(f'{name}本镜在画外，不入画')
         else:labels.append(f'{name}本镜入画')
     if labels:

@@ -37,7 +37,7 @@ _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirem
                "conflicts", "patches", "provenance", "write_policy", "binding_defaults"}
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
-_REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials"}
+_REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials", "garment_collar"}
 _BIND_ENUMS = {
     "side": {"left": "左", "right": "右"},
     "head_turn_extent": {"part": "侧面小幅转动，停在不到正侧面的斜角", "back": "后方转过小半圈"},
@@ -89,6 +89,7 @@ def asset_schema() -> dict:
             "visible_any": "one or more nonempty groups of exact visible identifiers; each group needs at least one confirmed visible alternative, never infer a side",
             "fields": "mapping from SceneSpec fields to exact, active expected values",
             "empty_fields": "fill-only: known SceneSpec fields absent or unknown before the atomic edit; locked, not-applicable and active fields are rejected",
+            "garment_collar": "true requires a declared collared garment carrier for collar/shoulder framing; actorless garment products are allowed",
             "surface_materials": "map of exact final material.controls.surfaces IDs (or single bound-slot placeholders) to explicit material literals; checked after all atomic writes, not inferred from provenance or prose",
         },
         "conflicts": {"ids": "other asset IDs", "tags": "exact other asset tags",
@@ -178,6 +179,8 @@ def _requirements(value: Any, slots: dict, allowed: set[str], path: str) -> None
     if (any(type(n) is not int or not 0 <= n <= 64 for n in bounds.values())
             or bounds.get("min_actors", 0) > bounds.get("max_actors", 64)):
         raise _bad(path, "主体数量范围须为 0–64 的有序整数。")
+    if "garment_collar" in value and value["garment_collar"] is not True:
+        raise _bad(f"{path}.garment_collar", "领肩取景载体要求只能声明 true。")
     if "visible" in value:
         _uniq_text(value["visible"], f"{path}.visible")
         _templates(value["visible"], allowed, f"{path}.visible")
@@ -565,6 +568,18 @@ def _usable(entry: dict) -> Any:
     return entry.get("value") if entry.get("status") in _ACTIVE else None
 
 
+_TRANSIENT_ENDPOINTS = {
+    "gaze": ("left_eye", "right_eye"),
+    "gaze_expression": ("left_eye", "right_eye"),
+    "eyelids": ("left_eye", "right_eye"),
+    "mouth_expression": ("mouth",),
+    "brow_expression": ("brows",),
+    "hand_gesture": ("left_hand", "right_hand"),
+    "footwork": ("left_foot", "right_foot"),
+    "expression": ("left_eye", "right_eye", "brows", "nose", "mouth"),
+}
+
+
 def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str, *,
               final_visibility: bool = False) -> None:
     req = record.get("requirements", {})
@@ -632,6 +647,27 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
         from .body_vocabulary import reviewed_asset_hidden_parts
         if record.get("kind","asset")=="asset" and (missing:=reviewed_asset_hidden_parts(scene,record,env)):
             raise AssetError("asset_requirement","所选动作的必要可见部位被当前画面排除。",at,missing_parts=missing)
+    if final_visibility and record.get("kind")=="asset":
+        # These newly selected transient axes need at least one observable
+        # endpoint. Do not impose this new-write gate on old retained fields,
+        # identity axes, or an unclassified/unknown shot.
+        from .actor_applicability import actor_path_parts
+        from .frame_visibility import motion_part_visible
+        for template in (record["target"], *record.get("patches",{})):
+            path = _concrete(template, env, fields, at)
+            owner = actor_path_parts(path)
+            if owner is None:
+                continue
+            actor, axis = owner
+            endpoints = _TRANSIENT_ENDPOINTS.get(axis)
+            if endpoints and not any(motion_part_visible(scene,actor,part) for part in endpoints):
+                raise AssetError("asset_requirement", "该新选瞬时素材的必要可见部位被当前画面排除；请另选素材或调整取景。",
+                                 path, required_visible_any=list(endpoints))
+    if final_visibility and req.get("garment_collar"):
+        from .wardrobe_precision_vocabulary import garment_collar_carrier
+        if not garment_collar_carrier(scene):
+            raise AssetError("asset_requirement", "领肩局部取景需要已有明确衣领和肩部衣装载体；请先声明实际衣装或服装商品。",
+                             at, required_carrier="garment_collar")
     if final_visibility and env.get("subject") and record.get("kind")=="asset":
         from .wardrobe_precision_vocabulary import precision_asset_visible
         if not precision_asset_visible(scene,env["subject"],record):
