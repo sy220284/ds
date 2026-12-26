@@ -96,6 +96,45 @@ def _resolve_cast_appearance(scene: dict, previous: Mapping, changes: Mapping, d
             else:
                 raise WorkflowError('round_invalid_cast_decisions', '使用 keep、clear 或 {replace: 有效可见细节}。', f'cast_decisions.{actor}.{axis}')
 
+def _carry_unresolved_goal_reviews(before: Mapping, after: dict) -> None:
+    """Keep only old, unquoted field fragments still at odds with this round."""
+    prior = before.get("provenance", {})
+    reviews = prior.get("goal_review", [])
+    if not reviews:
+        return
+    from .scene_context import _contains_unquoted, _goal_fragments
+    from .goal_claims import control_value, equivalent, goal_claims
+
+    unresolved = []
+    claims = None
+    for row in reviews:
+        path = row["path"]
+        record = after["fields"].get(path, {})
+        active = record.get("status") in ACTIVE
+        fragments = _goal_fragments(path, record.get("value")) if active else []
+        control = control_value(path, record)
+        pending = []
+        for fragment in row["previous_fragments"]:
+            if not _contains_unquoted(after["goal"], fragment):
+                continue
+            # Only the same owning field can restore a textual fact, with
+            # the same literal boundary contract used by goal edits.
+            if any(_contains_unquoted(value, fragment) for value in fragments):
+                continue
+            if control is not None:
+                if claims is None:
+                    claims = goal_claims(after)
+                if any(claim.path == path and fragment in (claim.phrase, claim.token)
+                       and equivalent(path, claim.value, control) for claim in claims):
+                    continue
+            pending.append(fragment)
+        if pending:
+            unresolved.append({"path": path, "previous_fragments": pending})
+    if unresolved:
+        provenance = after.setdefault("provenance", {"original_goal": prior["original_goal"]})
+        provenance["goal_review"] = unresolved
+
+
 def start_round(
     scene: dict[str, Any], goal: str, *, changes: dict[str, Any] | None = None,
     lock: tuple[str, ...] | list[str] = (),
@@ -197,14 +236,8 @@ def start_round(
     from .flow_contract import refresh_intent_review
     from .method_parameter_receipts import preserve_unchanged_parameter_receipts
     refresh_intent_review(scene, result, explicit_purpose=True)
-    # Starting an independent prompt removes old goal history only when
-    # author intent actually changes. Repeating the exact blocked goal is
-    # not permission to forget an unresolved, still-present old fragment.
-    if result["goal"] == scene["goal"]:
-        from .scene_context import provenance_issues
-        if any(row["code"] == "GOAL_STALE_VALUE" for row in provenance_issues(scene)):
-            prior = scene["provenance"]
-            provenance = result.setdefault("provenance", {"original_goal": prior["original_goal"]})
-            provenance["goal_review"] = deepcopy(prior["goal_review"])
+    # A new goal may resolve a prior review, but a punctuation or prose edit
+    # is not evidence that a still-mentioned, mismatched field was repaired.
+    _carry_unresolved_goal_reviews(scene, result)
     preserve_unchanged_parameter_receipts(scene, result)
     return result

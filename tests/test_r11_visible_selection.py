@@ -138,3 +138,97 @@ class R11VisibleSelection(unittest.TestCase):
         code,result=command('assets','apply','-','precision-frame-collar-construction',data=collarless)
         self.assertEqual(code,2,result)
         self.assertEqual(result['error']['code'],'asset_requirement')
+
+    def test_collar_crop_requires_primary_product_not_shape_use_or_pattern(self):
+        for phrase in ('一只衬衫形状的釉陶杯','一只用于衬衫清洗的洗衣瓶',
+                       '衬衣领造型的项链','印有衬衫图案的陶杯',
+                       '一只陶杯旁有白色衬衫'):
+            with self.subTest(phrase=phrase):
+                product=fixture('03-product.json')
+                product['goal']='展示原有单件商品'
+                product['fields']['product']['value']=phrase
+                product['fields']['scene']['value']='素净拍摄台'
+                code,result=command('assets','apply','-','precision-frame-collar-construction',data=product)
+                self.assertEqual(code,2,result)
+                self.assertEqual(result['error']['code'],'asset_requirement')
+
+    def test_collar_crop_allows_direct_garment_identity_and_typed_garment(self):
+        product=fixture('03-product.json')
+        product['goal']='展示原有单件商品'
+        product['fields']['scene']['value']='素净拍摄台'
+        for phrase in ('白色衬衣','白色衬衣，无领饰','蓝色条纹衬衫'):
+            with self.subTest(phrase=phrase):
+                product['fields']['product']['value']=phrase
+                code,applied=command('assets','apply','-','precision-frame-collar-construction',data=product)
+                self.assertEqual(code,0,applied)
+                code,compiled=command('compile','-','--delivery',data=applied)
+                self.assertEqual(code,0,compiled)
+                self.assertIn('领肩局部近景',compiled['prompt'])
+        portrait=fixture()
+        portrait['fields']['subjects.a.clothing']['value']='原有具体衣装'
+        portrait['production']={'look':{'subjects':{'a':{'garments':[
+            {'id':'coat','kind':'garment','region':'上身','construction':{'collar':'方领'},'cut':'上衣'}
+        ]}}}}
+        code,applied=command('assets','apply','-','precision-frame-collar-construction',data=portrait)
+        self.assertEqual(code,0,applied)
+        code,compiled=command('compile','-','--delivery',data=applied)
+        self.assertEqual(code,0,compiled)
+        self.assertIn('方领',compiled['prompt'])
+
+    def test_collar_crop_rejects_typed_collared_field_with_negative_value(self):
+        for collar in ('无领','没有衣领','领口未确认'):
+            with self.subTest(collar=collar):
+                portrait=fixture()
+                portrait['fields']['subjects.a.clothing']['value']='原有具体衣装'
+                portrait['production']={'look':{'subjects':{'a':{'garments':[
+                    {'id':'coat','kind':'garment','region':'上身','construction':{'collar':collar},'cut':'上衣'}
+                ]}}}}
+                code,result=command('assets','apply','-','precision-frame-collar-construction',data=portrait)
+                self.assertEqual(code,2,result)
+                self.assertEqual(result['error']['code'],'asset_requirement')
+
+    def ear_item_scene(self, location, excluded=()):
+        scene=fixture()
+        scene['fields']['framing']['value']={'description':'局部取景',
+            'subject_visibility':{'a':{'mode':'partial','parts':['neck']}},
+            'visible':['item:a:ear'],'excluded':list(excluded)}
+        scene['production']={'look':{'subjects':{'a':{'accessories':[
+            {'id':'ear','location':location,'label':'小型耳夹','state':'present','shape':'贴耳短弧'}
+        ]}}}}
+        return scene
+
+    def test_explicit_ear_item_overrides_generic_partial_scope_not_exclusions(self):
+        for location,expected in (('left_ear','左耳'),('both_ears','双耳')):
+            with self.subTest(location=location):
+                scene=self.ear_item_scene(location)
+                code,compiled=command('compile','-','--delivery',data=scene)
+                self.assertEqual(code,0,compiled)
+                self.assertIn('小型耳夹',compiled['prompt'])
+                self.assertIn(expected,compiled['prompt'])
+        # Exact excluded carrier wins over the explicit item requirement.
+        for location,excluded in (('left_ear',['a.left_ear']),('left_ear',['a.face']),
+                                  ('both_ears',['a.left_ear','a.right_ear'])):
+            with self.subTest(location=location,excluded=excluded):
+                code,report=command('compile','-','--delivery',data=self.ear_item_scene(location,excluded))
+                self.assertEqual(code,2,report)
+                self.assertIn('FRAME_VISIBILITY_CONFLICT',{issue['code'] for issue in report['issues']})
+        # A pair still has a visible right carrier if only the left is excluded.
+        code,compiled=command('compile','-','--delivery',data=self.ear_item_scene('both_ears',['a.left_ear']))
+        self.assertEqual(code,0,compiled)
+        self.assertIn('右耳',compiled['prompt'])
+        self.assertIn('小型耳夹',compiled['prompt'])
+
+    def test_explicit_independent_ear_survives_face_exclusion(self):
+        scene=frame(fixture(),['a.left_ear'],['a.face'])
+        code,asset=command('assets','apply','-','pw-ornament-flat-silver-ear-clip','--subject','a',data=scene)
+        self.assertEqual(code,0,asset)
+        code,compiled=command('compile','-','--delivery',data=asset)
+        self.assertEqual(code,0,compiled)
+        self.assertIn('左耳外侧夹',compiled['prompt'])
+        old=deepcopy(scene)
+        old['production']={'look':{'subjects':{'a':{'accessories':[
+            {'id':'ear','location':'left_ear','label':'小型耳夹','state':'present','shape':'贴耳短弧'}
+        ]}}}}
+        code,compiled=command('compile','-','--delivery',data=old)
+        self.assertEqual(code,0,compiled)
+        self.assertIn('小型耳夹',compiled['prompt'])

@@ -211,17 +211,53 @@ def garment_collar_carrier(scene):
     fields = scene['fields']
     def affirmative(text, pattern):
         return any(span.state=='affirmed' for span in scoped_matches(text,pattern,physical_owner=True))
-    def collared(text):
-        # Familiar collared upper garments have the named collar carrier.
-        # Other upper garments need an explicitly named collar.
-        if affirmative(text,r"无领|无衣领|没有衣领|没有领口"):
+    def collar_absent(text):
+        return affirmative(text,r"(?:无|没有|未设|不设|不带)(?:衣)?领(?:口|子)?"
+                           r"(?=$|[\s、]|和|与|及|" + garment_noun + r")")
+    # A narrow full noun phrase, not a keyword within a description of
+    # another product. Unknown modifiers need author clarification instead
+    # of guessing whether the actual head noun is a physical upper garment.
+    garment_noun = r"衬衫|衬衣|西装|上衣|外套|夹克|衣装|衣服|衣物|服装|连衣裙|风衣|大衣"
+    collar = r"衣领|领口|翻领|立领|方领|圆领|领肩|尖领|V领"
+    modifier = (
+        r"虚构|无牌|无品牌|成年|成年款|成人款|男式|女式|男女款|中性|儿童款|"
+        r"长袖|短袖|无袖|宽松|修身|合身|正式|日常|休闲|纯色|素色|印花|条纹|格纹|"
+        r"浅色|深色|(?:浅|深|暖|冷|灰)?(?:白|黑|灰|棕|咖啡|蓝|青|红|绿|黄|粉|米白|藏青|蓝灰|灰蓝|紫)色|"
+        r"白|黑|纯白|棉布|棉质|纯棉|亚麻|丝绸|真丝|牛仔|羊毛|针织|薄款|厚款|"
+        + collar
+    )
+    head = (r"^\s*(?:(?:一|两|二|三|[1-9][0-9]*)件\s*)?(?:(?:" + modifier +
+            r")(?:的)?\s*){0,12}(?P<kind>" + garment_noun + r")(?:\s*一件)?\s*$")
+    def garment_head(clause):
+        import re
+        if not affirmative(clause,head):
+            return None
+        match=re.fullmatch(head,clause)
+        return match.group("kind") if match else None
+    def collared(text, *, product=False):
+        if collar_absent(text):
             return False
-        return (affirmative(text,r"衬衫|衬衣|西装") or
-                (affirmative(text,r"上衣|外套|夹克|衣装|衣服|衣物|服装|连衣裙|风衣|大衣")
-                 and affirmative(text,r"衣领|领口|翻领|立领|方领|圆领|领肩")))
+        clauses=[clause for _,clause,question in scoped_clauses(text)
+                 if not question and clause.strip()]
+        if not clauses:
+            return False
+        # Product identity has a single centre. Clothing summary may list
+        # several garments, each as its own bounded noun phrase.
+        if product:
+            candidates=clauses[:1]
+        else:
+            import re
+            candidates=[piece.strip() for clause in clauses for piece in re.split(r"、|和|与|及",clause)]
+        heads=[(clause,kind) for clause in candidates if (kind:=garment_head(clause))]
+        if any(kind in ("衬衫","衬衣","西装") or affirmative(clause,collar)
+               for clause,kind in heads):
+            return True
+        # A separate clear collar-description clause may qualify a bounded
+        # garment noun, never a free-form mention or another object.
+        detail = r"^\s*(?:已有|清楚的|明确的|可见的|保留|带有)?(?:"+collar+r")(?:与肩部接缝|和肩线|及肩线|设计|结构|清楚|完整|可见)?\s*$"
+        return bool(heads and any(affirmative(clause,detail) for clause in clauses))
     product=field_text(fields,'product')
-    first=next((clause for _,clause,question in scoped_clauses(product) if not question),"")
-    if collared(product) and affirmative(first,r"衬衫|衬衣|西装|上衣|外套|夹克|衣装|衣服|衣物|服装|连衣裙|风衣|大衣"):
+    if collared(product,product=True):
         return True
     look,_ = visible_wardrobe(scene)
     for actor in scene_actor_ids(scene):
@@ -232,8 +268,15 @@ def garment_collar_carrier(scene):
             return True
         wardrobe=look.get('subjects',{}).get(actor,{})
         for item in wardrobe.get('garments',[]):
-            if item.get('kind','garment')=='garment' and (
-                item.get('construction',{}).get('collar') or collared(item.get('cut',''))):
+            if item.get('kind','garment')!='garment':
+                continue
+            value=item.get('construction',{}).get('collar','')
+            cut=item.get('cut','')
+            if collar_absent(value) or collar_absent(cut) or affirmative(value,r"未知|未定|不明|待确认|待定|未确认|未明确|不确定|待核对"):
+                continue
+            # A populated typed field is not proof of a collar when it
+            # contains a denial or an unknown construction value.
+            if affirmative(value,r"衣领|领口|领缘|领线|翻领|立领|方领|圆领|叠领|单肩领|心形领|花瓣领|尖领|V领") or collared(cut):
                 return True
     return False
 

@@ -126,7 +126,7 @@ def visible_wardrobe(scene):
                               'ears':('left_ear','right_ear')}.get(pair,())
                 def endpoint_visible(part):
                     if part in ('left_ear','right_ear'):
-                        return ear_part_visible(scene,owner,part)
+                        return ear_part_visible(scene,owner,part,explicit_item=explicit_item)
                     if _covers(hidden,part):
                         return False
                     return (mode!='partial' or _covers(parts,part) or explicit_item
@@ -135,7 +135,7 @@ def visible_wardrobe(scene):
                 if mode=='offscreen' or '*' in hidden:reason='subject_outside_frame'
                 elif explicit_hide or (pair and not surviving) or (not pair and region&hidden):
                     reason='item_region_excluded'
-                elif bucket=='accessories' and item.get('location') in ('left_ear','right_ear') and not ear_part_visible(scene,owner,item['location']):
+                elif bucket=='accessories' and item.get('location') in ('left_ear','right_ear') and not ear_part_visible(scene,owner,item['location'],explicit_item=explicit_item):
                     reason='item_region_excluded'
                 elif mode=='partial':
                     allowed=bool(region&parts)

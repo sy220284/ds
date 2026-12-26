@@ -154,9 +154,10 @@ def _scope_supports_crop(scope, crop):
 
 # Closed vocabulary for author-named face/eye regions, not a classifier
 # of arbitrary scene text. A stable ID alone is not anatomical evidence.
-_EYE_ANCHOR_ROLES = {"面部", "脸部", "脸", "眼位", "眼部", "双眼", "眼睛", "眉眼", "虹膜", "头部", "左眼", "右眼"}
+_EYE_ANCHOR_ROLES = {"面部", "脸部", "脸", "眼位", "眼部", "双眼", "眼睛", "眉眼", "虹膜", "头部", "左眼", "右眼", "眼部特写", "双眼特写", "左眼特写", "右眼特写"}
+_EYE_ENGLISH_ALIASES = {"eye", "eyes", "eye region", "eye close-up", "eye closeup", "left eye", "right eye", "face", "face region", "face close-up", "iris"}
 _NON_EYE_REGIONS = {"手", "双手", "手部", "左手", "右手", "手与书", "左鞋", "右鞋", "鞋子", "脚", "足部", "脚部", "左脚", "右脚", "衣服", "躯干"}
-_FACE_LABEL = re.compile(r"(?:[^，,。；;！？?]{1,30}的|人物|访客|主体)?(?:脸|面部|脸部|脸与眼|眼部|眼位|双眼|眼睛|眉眼|虹膜|头部|左眼|右眼)")
+_FACE_LABEL = re.compile(r"(?:[^，,。；;！？?]{1,30}的|人物|访客|主体)?(?:脸|面部|脸部|脸与眼|眼部|眼位|双眼|眼睛|眉眼|虹膜|头部|左眼|右眼|眼部特写|双眼特写|左眼特写|右眼特写)")
 
 
 def is_eye_region_anchor(anchor):
@@ -167,15 +168,23 @@ def is_eye_region_anchor(anchor):
     if role in _NON_EYE_REGIONS or label in _NON_EYE_REGIONS:
         return False
     return (role in _EYE_ANCHOR_ROLES
+            or any(isinstance(text, str) and text.strip().casefold() in _EYE_ENGLISH_ALIASES
+                   for text in (role, label))
             or isinstance(label, str) and bool(_FACE_LABEL.fullmatch(label)))
 
 
 def eye_region_visible(scene, actor, anchor):
     from .frame_visibility import motion_part_visible
     labels = (anchor.get("role", ""), anchor.get("label", ""))
-    sides = {part for text in labels if isinstance(text, str)
-             for word, part in (("左眼", "left_eye"), ("右眼", "right_eye"))
-             if text.endswith(word) and _FACE_LABEL.fullmatch(text)}
+    sides = set()
+    for text in labels:
+        if not isinstance(text, str):
+            continue
+        token = text.strip().casefold()
+        for word, english, part in (("左眼", "left eye", "left_eye"), ("右眼", "right eye", "right_eye")):
+            if token == english or (_FACE_LABEL.fullmatch(token)
+                                    and token.endswith((word, word + "特写"))):
+                sides.add(part)
     if sides:
         return len(sides) == 1 and all(motion_part_visible(scene, actor, part) for part in sides)
     return any(motion_part_visible(scene, actor, part) for part in ("left_eye", "right_eye"))

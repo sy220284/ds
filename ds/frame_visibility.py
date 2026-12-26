@@ -287,6 +287,11 @@ def validate_frame_visibility(scene):
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
         elif part and spec.get('mode')=='partial' and (part in _PARTS or part in _CONTACT_PARTS or part in _LEG_CROP_LABELS) and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
+    for actor,aliases,parts in required_ear_items(scene):
+        if (aliases & {token for token in _lists(framing,'excluded') if isinstance(token,str)} or
+                not any(ear_part_visible(scene,actor,part,explicit_item=True) for part in parts)):
+            error('fields.framing.value.visible',
+                  f'人物 {actor} 的必入画耳饰与明确出画范围冲突。')
     # Historical unextended layout anchors are normally projected away with
     # their hidden actor. An explicit stable visible anchor request is
     # different: dropping it would silently discard an authored requirement.
@@ -433,18 +438,50 @@ def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
             and not any(_overlaps([part], excluded) for excluded in hidden))
 
 
-def ear_part_visible(scene, actor, part):
+def ear_part_visible(scene, actor, part, *, explicit_item=False):
     """Exact left/right ear carrier; legacy face scope includes ear accessories."""
     if part not in {'left_ear','right_ear'}:
         raise ValueError('expected a specific ear')
     hidden=explicit_body_part_exclusions(scene,actor)
-    if 'face' in hidden or 'accessories' in hidden or _covers(hidden,part):
+    framing=_obj(_value(_obj(scene.get('fields')),'framing'))
+    explicit_ear=any(owner and owner[0]==actor and owner[1] in {'left_ear','right_ear','ears'}
+                     and _covers([owner[1]],part)
+                     for token in _lists(framing,'visible') if (owner:=_token(token,_owners(scene))))
+    # The legacy face restriction conservatively excluded ear accessories
+    # unless the author independently required this exact ear anatomy.
+    # An actual head/ear/accessories exclusion can never be overridden.
+    if ('face' in hidden and not explicit_ear) or 'accessories' in hidden or _covers(hidden,part):
         return False
     scope=_scopes(scene).get(actor,{})
     if scope.get('mode')=='offscreen':
         return False
-    return (scope.get('mode')!='partial' or _covers(scope.get('parts',[]),part)
+    return (explicit_item or scope.get('mode')!='partial' or _covers(scope.get('parts',[]),part)
             or bool({'face','accessories'} & set(scope.get('parts',[]))))
+
+
+def required_ear_items(scene):
+    """Yield only actual declared ear accessories named as must-show items."""
+    framing=_obj(_value(_obj(scene.get('fields')),'framing'))
+    required={token for token in _lists(framing,'visible') if isinstance(token,str)}
+    people=_obj(_obj(_obj(scene.get('production')).get('look')).get('subjects'))
+    for actor,record in people.items():
+        if actor not in _owners(scene):
+            continue
+        items=_obj(record).get('accessories',[])
+        if not isinstance(items,list):
+            continue
+        for item in items:
+            if not isinstance(item,dict) or item.get('state')=='absent' or not isinstance(item.get('id'),str):
+                continue
+            identity=item['id']
+            aliases={f'item:{actor}:{identity}',f'production.look.subjects.{actor}.accessories.{identity}'}
+            location=item.get('location')
+            if not isinstance(location,str):
+                continue
+            parts={'left_ear':('left_ear',),'right_ear':('right_ear',),
+                   'both_ears':('left_ear','right_ear')}.get(location)
+            if parts and aliases & required:
+                yield actor,aliases,parts
 
 
 def reference_part_visible(scene, actor, part):
@@ -763,7 +800,16 @@ def project_frame(scene, *, compact_single_subject=False):
             name = ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物'
         else:
             name = f'人物 {actor} '
-        if spec['mode']=='partial':labels.append(f"{name}本镜仅显示{'、'.join(_PARTS[p] for p in spec['parts'])}，其余部位在画外")
+        if spec['mode']=='partial':
+            # Explicit item permission is not a request for the rest of
+            # the ear/face. State its precise exception in the model text.
+            required_ears={part for owner,_,parts in required_ear_items(scene) if owner==actor
+                           for part in parts if ear_part_visible(scene,actor,part,explicit_item=True)
+                           and not _covers(spec['parts'],part)}
+            detail='、'.join(_PARTS[p] for p in spec['parts'])
+            if required_ears:
+                detail+='及明确必入画的' + ('双耳' if len(required_ears)==2 else _PARTS[next(iter(required_ears))]) + '配饰局部'
+            labels.append(f"{name}本镜仅显示{detail}，其余部位在画外")
         elif spec['mode']=='offscreen':labels.append(f'{name}本镜在画外，不入画')
         else:labels.append(f'{name}本镜入画')
     if labels:

@@ -100,6 +100,30 @@ class GeometryContracts(unittest.TestCase):
                           "controls":{"gaze":[{"actor":"a", "origin":"face", "target":"camera:lens"}]}})
         self.reject(s, "LAYOUT_CONTROL_GAZE_ORIGIN")
 
+    def test_exact_eye_region_aliases_support_gaze(self):
+        for label in ("眼部特写", "Eyes", "eye region", "left eye"):
+            with self.subTest(label=label):
+                s = fixture()
+                put(s, "subjects.a.gaze", {"target":"camera:lens"})
+                put(s, "layout", {"anchors":[anchor("eye-detail", label, "人物局部", [.2,.3,.1,.1], "a")],
+                                  "controls":{"gaze":[{"actor":"a", "origin":"eye-detail", "target":"camera:lens"}]}})
+                self.assertTrue(admitted(s)["ok"], admitted(s)["issues"])
+
+    def test_eye_shaped_jewelry_does_not_prove_gaze_region(self):
+        s = fixture()
+        put(s, "subjects.a.gaze", {"target":"camera:lens"})
+        put(s, "layout", {"anchors":[anchor("eye-detail", "眼形戒指", "饰品", [.2,.3,.1,.1], "a")],
+                          "controls":{"gaze":[{"actor":"a", "origin":"eye-detail", "target":"camera:lens"}]}})
+        self.reject(s, "LAYOUT_CONTROL_GAZE_ORIGIN")
+
+    def test_english_hidden_left_eye_cannot_be_gaze_origin(self):
+        s = fixture()
+        put(s, "subjects.a.gaze", {"target":"camera:lens"})
+        put(s, "framing", {"excluded":["subject:a.left_eye"]})
+        put(s, "layout", {"anchors":[anchor("eye-detail", "left eye", "人物局部", [.2,.3,.1,.1], "a")],
+                          "controls":{"gaze":[{"actor":"a", "origin":"eye-detail", "target":"camera:lens"}]}})
+        self.reject(s, "LAYOUT_CONTROL_GAZE_ORIGIN")
+
     def test_hidden_left_eye_cannot_be_gaze_origin(self):
         s = fixture()
         put(s, "subjects.a.gaze", {"target":"camera:lens"})
@@ -115,6 +139,39 @@ class GeometryContracts(unittest.TestCase):
                                       anchor("window","玻璃窗","主体",[.35,.2,.4,.5])],
                           "attention":["leaf","window"]})
         self.reject(s, "HARMONY_PRIORITY_CONFLICT")
+
+    def test_goal_primary_conflicts_with_anchor_duty_without_attention(self):
+        s = fixture("02-scene.json")
+        s["goal"] = "第一眼看玻璃窗。"
+        put(s, "layout", {"anchors":[anchor("leaf","近景叶丛","遮挡物",[.1,.2,.2,.5]),
+                                      anchor("window","玻璃窗","主体",[.35,.2,.4,.5])]})
+        duty = {"anchor":"leaf","role":"primary","reason":"首读区域"}
+        put(s, "scene", {"description":"温室","controls":{"element_duties":[duty]}})
+        self.reject(s, "HARMONY_PRIORITY_CONFLICT")
+        s["fields"]["scene"]["value"]["controls"]["element_duties"][0]["anchor"] = "window"
+        self.assertTrue(admitted(s)["ok"])
+
+    def test_goal_primary_conflicts_with_uniquely_bound_object_duty(self):
+        s = fixture("02-scene.json")
+        s["goal"] = "第一眼看玻璃窗。"
+        put(s, "layout", {"anchors":[anchor("leaf","近景叶丛","遮挡物",[.1,.2,.2,.5]),
+                                      anchor("window","玻璃窗","主体",[.35,.2,.4,.5])],
+                          "controls":{"bindings":{"leaf":"object:plant","window":"object:window"}}})
+        s["production"] = {"blocking":{"objects":{"plant":{"kind":"prop","label":"叶丛"},"window":{"kind":"prop","label":"玻璃窗"}},"actors":{}}}
+        put(s, "scene", {"description":"温室","controls":{"element_duties":[{"object":"plant","role":"primary","reason":"首读区域"}]}})
+        self.reject(s, "HARMONY_PRIORITY_CONFLICT")
+        s["fields"]["scene"]["value"]["controls"]["element_duties"][0]["object"] = "window"
+        self.assertTrue(admitted(s)["ok"])
+
+    def test_object_duty_does_not_guess_between_two_bound_regions(self):
+        s = fixture("02-scene.json")
+        s["goal"] = "第一眼看玻璃窗。"
+        put(s, "layout", {"anchors":[anchor("frame","木框","边缘",[.1,.2,.2,.5]),
+                                      anchor("window","玻璃窗","主体",[.35,.2,.4,.5])],
+                          "controls":{"bindings":{"frame":"object:window","window":"object:window"}}})
+        s["production"] = {"blocking":{"objects":{"window":{"kind":"prop","label":"玻璃窗"}},"actors":{}}}
+        put(s, "scene", {"description":"温室","controls":{"element_duties":[{"object":"window","role":"primary","reason":"首读区域"}]}})
+        self.assertTrue(admitted(s)["ok"])
 
     def test_old_kept_face_anchor_cannot_survive_partial_hands_scope(self):
         s = fixture("07-layout.json")

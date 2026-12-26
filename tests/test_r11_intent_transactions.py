@@ -65,6 +65,50 @@ class IntentTransactionTests(unittest.TestCase):
         new = self.cli('round', path, '--goal', '新的艺术画面')
         self.assertTrue(self.cli('compile', self.write('new-round.json', new), '--delivery')['ok'])
 
+    def test_round_changed_punctuation_does_not_erase_stale_fragment(self):
+        base = json.loads(BASE.read_text())
+        base['goal'] = '强调旧的散文形象'
+        base['provenance'] = {
+            'original_goal': base['goal'],
+            'goal_review': [{'path': 'aesthetics', 'previous_fragments': ['旧的散文形象']}],
+        }
+        path = self.write('stale-punctuation.json', base)
+        for goal in ('强调旧的散文形象。', '新的艺术方向，但仍强调旧的散文形象'):
+            with self.subTest(goal=goal):
+                blocked = self.cli('round', path, '--goal', goal, code=2)
+                self.assertIn('GOAL_STALE_VALUE', [row['code'] for row in blocked['issues']])
+        for goal in ('新的艺术画面', '牌子上写着“旧的散文形象”'):
+            with self.subTest(goal=goal):
+                result = self.cli('round', path, '--goal', goal)
+                self.assertTrue(self.cli('compile', self.write('new-round.json', result), '--delivery')['ok'])
+
+    def test_round_restoring_the_owned_old_field_resolves_its_stale_review(self):
+        base = json.loads(BASE.read_text())
+        base['goal'] = '强调旧的散文形象'
+        base['provenance'] = {
+            'original_goal': base['goal'],
+            'goal_review': [{'path': 'aesthetics', 'previous_fragments': ['旧的散文形象']}],
+        }
+        path = self.write('stale-restoration.json', base)
+        changes = self.write('restored.json', {'aesthetics': '旧的散文形象'})
+        restored = self.cli('round', path, '--goal', base['goal'], '--changes', changes)
+        self.assertEqual(restored['fields']['aesthetics']['value'], '旧的散文形象')
+        self.assertTrue(self.cli('compile', self.write('restored-round.json', restored), '--delivery')['ok'])
+
+    def test_round_restoring_an_exact_typed_control_resolves_owned_review(self):
+        base = json.loads(BASE.read_text())
+        base['goal'] = '50mm镜头'
+        base['fields']['camera.lens_mm']['value'] = 55
+        base['provenance'] = {
+            'original_goal': base['goal'],
+            'goal_review': [{'path': 'camera.lens_mm', 'previous_fragments': ['50mm镜头']}],
+        }
+        path = self.write('stale-lens.json', base)
+        changes = self.write('lens.json', {'camera.lens_mm': 50})
+        restored = self.cli('round', path, '--goal', base['goal'], '--changes', changes)
+        self.assertEqual(restored['fields']['camera.lens_mm']['value'], 50)
+        self.assertTrue(self.cli('compile', self.write('restored-lens.json', restored), '--delivery')['ok'])
+
     def test_round_hard_goal_cannot_be_confirmed(self):
         result = self.cli('round', BASE, '--goal', HARD)
         self.assert_blocked(result)
