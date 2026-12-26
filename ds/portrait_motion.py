@@ -305,8 +305,9 @@ def motion_witness(path, value, scene):
     if not isinstance(value, str):
         return None
     from .intent_planner import _owners
+    from .mature_prompt import MATURE_SOURCE
     if len(_owners(scene)) != 1 or (not str(fields.get("layout", {}).get("source","")).startswith("shot:")
-                                   and fields[path].get("source") != "intent:literal"):
+                                   and fields[path].get("source") not in ("intent:literal", MATURE_SOURCE)):
         return None
     if (fields[path].get("locked") or path in scene.get("coherence", {}).get("fixed", {})
             or scene.get("refs") or scene.get("production", {}).get("cast")

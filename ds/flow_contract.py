@@ -63,8 +63,13 @@ def _intent_assessment(scene, goal):
     from .intent_planner import plan_intent
     try:
         actors = sorted(scene_actor_ids(scene))
-        plan = plan_intent({"text": goal, "profile": scene["profile"],
-                            "subjects": actors}, _include_choices=False)
+        from .mature_prompt import mature_scene
+        request = {"text": goal, "profile": scene["profile"],"subjects":actors}
+        if mature_scene(scene):
+            request["mode"] = "mature"
+            if "refs" in scene:
+                request["refs"] = scene["refs"]
+        plan = plan_intent(request, _include_choices=False)
         questions = list(dict.fromkeys(q["message"] for q in plan["questions"]))
         receipt = plan.get("fact_receipt")
         residual = tuple((row["state"], row["text"]) for row in receipt["spans"]
@@ -73,6 +78,9 @@ def _intent_assessment(scene, goal):
                     and not plan["conflicts"] and not any(q.get("blocking") for q in plan["questions"]))
         hard = [row for row in plan["conflicts"]
                 if row["code"] in {"request_conflict", "subject_count_conflict"}]
+        if mature_scene(scene):
+            hard.extend({"code":"request_conflict","path": "refs","message":q["message"]}
+                        for q in plan["questions"] if q.get("blocking") and q["path"]=="refs")
         hard.extend(row for row in _unresolved_identity_alternatives(scene, goal, actors)
                     if not any(old["path"] == row["path"] for old in hard))
         eligible = eligible and not hard
@@ -131,6 +139,10 @@ def preview_scene(scene):
 
 def _require_intent_resolution(scene):
     _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    from .mature_prompt import mature_scene, mature_visual_conflicts
+    if mature_scene(scene):
+        from .intent_planner import _owners
+        hard += mature_visual_conflicts(scene,_owners(scene))
     if hard:
         raise OperationError("intent_delivery_blocked", "原文存在明确的语义冲突；请先修订 goal 和相关字段，不能仅确认保留原文。",
                              details={"conflicts": hard})
@@ -165,6 +177,14 @@ def valid_intent_review(review):
 
 
 def intent_delivery_issue(scene, *, delivery=False):
+    if delivery:
+        from .mature_prompt import mature_scene, mature_visual_conflicts
+        if mature_scene(scene):
+            from .intent_planner import _owners
+            if hard := mature_visual_conflicts(scene,_owners(scene)):
+                return [{"severity":"error","code":"INTENT_HARD_CONFLICT","path":"goal",
+                         "related_path":hard[0]["path"],"conflicts":hard,
+                         "message":"成熟提示词的明确媒介、可见范围或接触要求互斥；请修订后交付。"}]
     review = intent_review(scene)
     if not review or not valid_intent_review(review):
         return []
