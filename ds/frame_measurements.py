@@ -4,6 +4,7 @@ No media access and no inference from a qualitative pass checkbox.
 """
 from math import isfinite
 from urllib.parse import quote
+from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds)
 
 METRICS = {'height_fraction': ('高度占画高',lambda b:b[3]),
            'width_fraction': ('宽度占画宽',lambda b:b[2]),
@@ -61,6 +62,9 @@ def validate_item(item,requirement,path):
     if 'measured' in item:
         if not numerical:raise _error('measured 只适用于显式开启的量化检查项。',path+'.measured')
         if not _number(item['measured']):raise _error('实测比例须为0至1的有限数值；60%填写0.60，不读取图片。',path+'.measured')
+    if 'resolution' in item:
+        if not numerical or 'measured' not in item or not _number(item['resolution']) or not 0 < item['resolution'] <= .01:
+            raise _error('resolution 只用于已填写的实测量，表示独立的舍入步长（大于0且不超过0.01）。',path+'.resolution')
     if numerical and item['state'] in ('pass','fail') and 'measured' not in item:
         raise _error('量化检查不能只勾选通过/失败；请填写 measured，未测量时填 state=unknown。',path+'.measured')
 
@@ -73,10 +77,23 @@ def evaluate(item,requirement):
     expected=requirement['expected'];value=item['measured'];error=abs(value-expected['target'])
     within=error<=expected['tolerance']+1e-12
     # Explicit fail is never promoted; unknown remains unknown even with a number.
-    if state=='pass' and not within:state='fail'
+    # A declared rounding interval may straddle a boundary. Do not
+    # silently widen aesthetic tolerance or classify that uncertainty as pass.
+    resolution = item.get('resolution', 0.)
+    if resolution:
+        lo, hi = interval(value, resolution)
+        lower, upper = expected['target']-expected['tolerance'], expected['target']+expected['tolerance']
+        inside = lo >= lower-_EPS and hi <= upper+_EPS
+        outside = hi < lower-_EPS or lo > upper+_EPS
+        within = inside
+        result.update({'resolution':resolution,'measurement_interval':[lo,hi]})
+        if state=='pass':
+            state = 'pass' if inside else 'fail' if outside else 'unknown'
+    elif state=='pass' and not within:
+        state='fail'
     result.update({'state':state,'measured':value,'target':expected['target'],'tolerance':expected['tolerance'],
                    'absolute_error':error,'within_tolerance':within,'submitted_state':item['state']})
-    if not within and state == "fail":
+    if not within and state == "fail" and not resolution:
         metric = expected['metric']
         target = expected['target']
         result["delta_percentage_points"] = round(100 * (value-target), 6)
@@ -97,34 +114,13 @@ _EPS = 1e-12
 
 
 def _physical_problem(metrics):
-    """Feasibility of an in-frame, nonempty box given any subset of metrics.
-
-    Unmeasured dimensions are existential bounds, not estimated observations.
-    Numerical round-off is independent of the configured aesthetic tolerance.
-    """
-    bounds = {}
-    for size_key, center_key in (("height_fraction", "center_y"), ("width_fraction", "center_x")):
-        size, center = metrics.get(size_key), metrics.get(center_key)
-        maximum = 1 if center is None else 2*min(center, 1-center)
-        if (size is not None and size <= 0) or maximum <= 0:
-            return "可见外接框尺寸为零或中心在画框边缘，无法完整入画。"
-        if size is not None and size > maximum+_EPS:
-            return "尺寸和中心位置不能同时成立于完整可见的画框内，请复核实测数值。"
-        bounds[size_key] = maximum if size is None else size
-    area = metrics.get("area_fraction")
-    if area is not None:
-        if area <= 0:
-            return "可见外接框面积为零，请复核实测数值。"
-        product = bounds["height_fraction"]*bounds["width_fraction"]
-        if area > product+_EPS or (
-                {"height_fraction","width_fraction"} <= metrics.keys() and abs(area-product)>_EPS):
-            return "外接框面积与已测尺寸或中心位置不相容，请复核实测数值。"
-    return None
+    # Keep the internal name for callers using exact proposed geometry.
+    return physical_problem(metrics)
 
 
 def impossible_figures(requirements, records):
     """Find impossible supplied geometry, never infer from images."""
-    anchors = {}
+    anchors, resolutions = {}, {}
     for requirement in requirements:
         if requirement["kind"] != "anchor_measurement":
             continue
@@ -133,8 +129,202 @@ def impossible_figures(requirements, records):
             continue
         expected = requirement["expected"]
         anchors.setdefault(expected["anchor"], {})[expected["metric"]] = item["measured"]
+        resolutions.setdefault(expected["anchor"], {})[expected["metric"]] = item.get("resolution", 0.)
     return {anchor: reason for anchor, metrics in anchors.items()
-            if (reason := _physical_problem(metrics))}
+            if (reason := physical_problem(metrics, resolutions[anchor]))}
+
+
+def _exact_boxes(requirements, records):
+    """Use only complete exact observations; uncertain rounding is not exact."""
+    axes, rounded = {}, set()
+    for req in requirements:
+        if req["kind"] != "anchor_measurement":
+            continue
+        item=records.get(req["id"], {})
+        if item.get("state") not in ("pass","fail") or "measured" not in item:
+            continue
+        anchor, metric=req["expected"]["anchor"], req["expected"]["metric"]
+        if item.get("resolution"):
+            rounded.add(anchor)
+        axes.setdefault(anchor,{})[metric]=item["measured"]
+    return {a:box for a,values in axes.items() if a not in rounded and (box:=complete_box(values)) is not None}
+
+
+def _joint_issues(requirements, boxes, *, corrected=None):
+    """Report a proven violation; corrections require complete affected boxes."""
+    hard = {r["expected"]["anchor"] for r in requirements if r["kind"] == "anchor" and r["required"]}
+    issues={}
+    for r in requirements:
+        expected=r["expected"]
+        if r["kind"]=="spatial_relation" and expected["kind"] in ("left_of","no_overlap","touch","occludes"):
+            names={expected["a"],expected["b"]}
+            if corrected is not None and not names & corrected:
+                continue
+            if names <= boxes.keys():
+                if spatial_problem(expected["kind"],boxes[expected["a"]],boxes[expected["b"]],expected.get("tolerance",0.)):
+                    issues[r["id"]]="实测或拟调整的外接框与空间关系不相容。"
+            elif corrected is not None:
+                issues[r["id"]]="另一个关系锚点尚未完整实测，请先复核联合框位。"
+        elif r["kind"]=="outline_clearance":
+            names={expected["a"],expected["b"]}
+            if corrected is not None and not names & corrected:
+                continue
+            if names <= boxes.keys():
+                if outline_gap(boxes[expected["a"]],boxes[expected["b"]])+1e-9<expected["min_gap"]:
+                    issues[r["id"]]="实测或拟调整的外接框不满足已声明的轮廓距离。"
+            elif corrected is not None:
+                issues[r["id"]]="轮廓间距涉及未完整测量的锚点；先复测。"
+        elif r["kind"] in ("safe_margin","reserved"):
+            names=hard if corrected is None else hard & corrected
+            for name in sorted(names):
+                if name not in boxes:
+                    if corrected is not None:
+                        issues[r["id"]]="必保锚点尚无完整实测外接框，请先测量联合留边。"
+                    continue
+                box=boxes[name]
+                if r["kind"]=="safe_margin":
+                    failed=margins_problem(box,{expected["side"]:expected["minimum_fraction"]})
+                else:
+                    failed=min(overlap(box,expected["box"]))>1e-9
+                if failed:
+                    issues[r["id"]]=f"必保锚点 {name} 的外接框侵入声明的留边或留空。"
+    return issues
+
+
+def observed_joint_issues(requirements, records, invalid_figures):
+    """Qualitative pass cannot override proven measured contradictions."""
+    boxes=_exact_boxes(requirements,records)
+    issues=_joint_issues(requirements,{a:b for a,b in boxes.items() if a not in invalid_figures})
+    from .held_geometry import actual_group_problem
+    all_axes, resolutions = {}, {}
+    for r in requirements:
+        item=records.get(r["id"],{})
+        if r["kind"]=="anchor_measurement" and item.get("state") in ("pass","fail") and "measured" in item:
+            exp=r["expected"];anchor,metric=exp["anchor"],exp["metric"]
+            all_axes.setdefault(anchor,{})[metric]=item["measured"]
+            resolutions.setdefault(anchor,{})[metric]=item.get("resolution",0.)
+    if any(any(values.values()) for values in resolutions.values()):
+        outer,inner={},{}
+        for anchor,metrics in all_axes.items():
+            if anchor in invalid_figures:
+                continue
+            out,inside=rounded_box_bounds(metrics,resolutions[anchor])
+            if out is not None:outer[anchor]=out
+            if inside is not None:inner[anchor]=inside
+        # Inner boxes are contained in *every* possible actual rectangle.
+        # Their positive overlap, intrusion, reversed order or too-small
+        # clearance proves a violation despite uncertain edge rounding.
+        monotone=[r for r in requirements if r["kind"]!="spatial_relation" or
+                  r["expected"]["kind"] in ("left_of","no_overlap")]
+        issues.update(_joint_issues(monotone,inner))
+        for r in requirements:
+            exp=r["expected"]
+            if r["kind"]!="spatial_relation" or exp["kind"] not in ("touch","occludes") or not {exp["a"],exp["b"]}<=outer.keys():
+                continue
+            a,b=exp["a"],exp["b"];tol=exp.get("tolerance",0.)+1e-9
+            lap=overlap(outer[a],outer[b])
+            if exp["kind"]=="occludes" and min(lap)<=tol:
+                issues[r["id"]]="即使考虑舍入区间，外接框也没有足够的重叠区域。"
+            elif exp["kind"]=="touch" and (outline_gap(outer[a],outer[b])>tol or
+                    a in inner and b in inner and min(overlap(inner[a],inner[b]))>tol):
+                issues[r["id"]]="考虑舍入仍不能满足接触框关系。"
+    for r in requirements:
+        item=records.get(r["id"],{})
+        exp=r["expected"]
+        if r["kind"]=="held_group" and item.get("state") in ("pass","fail") and item.get("group_box"):
+            anchor=exp["anchor"]
+            if reason:=actual_group_problem(exp,item["group_box"],all_axes.get(anchor,{}),resolutions.get(anchor,{})):
+                issues[r["id"]]=reason
+    return issues
+
+
+def joint_correction_problem(results, geometry, corrected):
+    """Never publish a per-axis repair that breaks another protected box."""
+    if not corrected:
+        return None
+    # Unknown/rounded inputs cannot establish exact multi-box correction.
+    rounded={r["expected"]["anchor"] for r in results if r["kind"]=="anchor_measurement" and
+             r.get("measurement",{}).get("resolution")}
+    if corrected & rounded:
+        return {"measurement_review":{a:"已通过的尺度或位置含舍入区间；精确纠偏须复测，不用名义值保证边缘安全。"
+                                      for a in sorted(corrected & rounded)}}
+    boxes={a:box for a,values in geometry.items() if a not in rounded and (box:=complete_box(values)) is not None}
+    # All relation endpoints, including failed qualitative checks, are
+    # authored constraints. No permission to move a previously passed axis.
+    issues=_joint_issues(results,boxes,corrected=corrected)
+    if issues:
+        return {"measurement_review":issues}
+    from .held_geometry import correction_group_problem
+    return correction_group_problem(results,geometry,corrected)
+
+
+def joint_soft_replan(scene, results, joint_issues):
+    """Proposal only: move one automatic figure within its predeclared bands.
+
+    This bounded solver does not move architecture, resize a figure, alter
+    the plan, or relax a lock. The caller must accept and remeasure.
+    """
+    from .visual_locks import field_lock_owner
+    from .joint_geometry import disjoint_translations
+    layout_row=scene.get("fields",{}).get("layout",{})
+    composition=scene.get("fields",{}).get("composition",{})
+    if (not str(layout_row.get("source","")).startswith("shot:") or
+            not str(composition.get("source","")).startswith("shot:") or
+            field_lock_owner(scene,"layout") or field_lock_owner(scene,"composition") or
+            scene.get("refs") or scene.get("production",{}).get("blocking") or
+            layout_row.get("value",{}).get("controls")):
+        return None
+    if len(joint_issues)!=1:
+        return None
+    relation=next((r for r in results if r["id"] in joint_issues and r["kind"]=="spatial_relation"
+                   and r["expected"]["kind"]=="no_overlap"),None)
+    if relation is None or any(r["state"]!="pass" and r["id"]!=relation["id"] for r in results if r["required"]):
+        return None
+    measured={}
+    for row in results:
+        if row["kind"]!="anchor_measurement" or row.get("state")!="pass":
+            continue
+        obs=row.get("measurement",{})
+        if obs.get("resolution") or "measured" not in obs:
+            continue
+        expected=row["expected"]
+        measured.setdefault(expected["anchor"],{})[expected["metric"]]=(obs["measured"],expected["target"],expected["tolerance"])
+    boxes={k:b for k,metrics in measured.items() if
+           (b:=complete_box({m:v[0] for m,v in metrics.items()})) is not None}
+    actors={r["expected"]["anchor"] for r in results if r["kind"]=="anchor" and r["expected"].get("subject")}
+    grouped={r["expected"]["anchor"] for r in results if r["kind"]=="held_group"}
+    a,b=(relation["expected"][key] for key in ("a","b"))
+    if not {a,b} <= boxes.keys():
+        return None
+    aspect=scene["fields"].get("aspect_ratio",{}).get("value","1:1")
+    from .layout import _ratio
+    try:
+        ratio=float(_ratio(aspect,"aspect_ratio"))
+    except ValueError:
+        return None
+    candidates=[]
+    for actor,other in ((a,b),(b,a)):
+        if actor not in actors or actor in grouped:
+            continue
+        for dx,dy in disjoint_translations(boxes[actor],boxes[other],relation["expected"].get("tolerance",0.)):
+            if not all(abs(measured[actor][metric][0]+delta-measured[actor][metric][1]) <= measured[actor][metric][2]+_EPS
+                       for metric,delta in (("center_x",dx),("center_y",dy))):
+                continue
+            x,y,bw,bh=boxes[actor]
+            new=(x+dx,y+dy,bw,bh)
+            if margins_problem(new,{}):
+                continue
+            candidate_boxes={**boxes,actor:new}
+            if _joint_issues(results,candidate_boxes,corrected={actor}):
+                continue
+            candidates.append((abs(dx)*ratio+abs(dy),actor,dx,dy,new))
+    if not candidates:
+        return None
+    _,identity,dx,dy,new=min(candidates)
+    return {"status":"proposal_requires_acceptance_and_remeasurement","anchor":identity,
+            "delta":[dx,dy],"observed_box":list(boxes[identity]),"candidate_box":list(new),
+            "protected_anchors":sorted(set(boxes)-{identity}),
+            "scope":"manual_exact_boxes_within_existing_tolerances_not_applied"}
 
 
 def _correction_geometry(results):
@@ -264,6 +454,8 @@ def figure_correction(results):
     geometry, corrected = _correction_geometry(results)
     if problem := _figure_scale(results, geometry, corrected):
         return problem
+    if problem := joint_correction_problem(results, geometry, corrected):
+        return problem
     for row in results:
         measurement = row.get("measurement", {})
         if row.get("state") == "pass" and measurement.get("within_tolerance"):
@@ -302,6 +494,8 @@ def custom_correction(results, *, figure_anchors=()):
     geometry, corrected = _correction_geometry(results)
     if problem := _figure_scale(results, geometry, corrected, figure_anchors):
         return problem
+    if problem := joint_correction_problem(results, geometry, corrected):
+        return problem
     by_anchor, protected = {}, {}
     for row in results:
         if row["kind"] != "anchor_measurement":
@@ -332,7 +526,7 @@ def compare_figures(previous, current):
     def errors(review):
         return {row["id"]: row["measurement"] for row in review["results"]
                 if row["state"] in ("pass", "fail") and "absolute_error" in row.get("measurement", {})
-                and "invalid_observation" not in row["measurement"]}
+                and "invalid_observation" not in row["measurement"] and not row["measurement"].get("resolution")}
 
     before, after = errors(previous), errors(current)
     common = sorted(before.keys() & after.keys())
