@@ -67,14 +67,19 @@ class CompositionE2ETests(unittest.TestCase):
         # Canonical trace blocks stay compatible, even though the default
         # model-facing prompt now splits several of those coarse groups.
         legacy = self.ok("compile", PORTRAIT, "--prompt-style", "legacy")
-        self.assertEqual(legacy["prompt_blocks"], result["prompt_blocks"])
+        self.assertEqual(legacy, result)
+        self.assertEqual(result["prompt_style"], "unified")
+        from ds.compiler import compile_scene
+        from ds.render.render_service import prepare_render_prompt
+        old = prepare_render_prompt(compile_scene(before, strict=True), "legacy", None, historical=True)
+        self.assertEqual(old["prompt_blocks"], result["prompt_blocks"])
         for block in result["prompt_blocks"]:
             with self.subTest(block=block["id"]):
-                self.assertIn(block["label"], legacy["prompt"])
+                self.assertIn(block["label"], old["prompt"])
                 self.assertTrue(block["text"].strip())
         headers = [line.partition("：")[0] for line in result["prompt"].splitlines()]
         self.assertEqual(headers[0], "视觉焦点")
-        for header in ("场景", "构图", "光线", "配色", "材质", "纹理", "排除项", "连续性与锁定"):
+        for header in ("场景", "构图", "光线", "配色", "材质与纹理", "排除项", "必须遵守的精确约束"):
             self.assertIn(header, headers)
         self.assertEqual(
             Counter(path for block in result["prompt_blocks"] for path in block["paths"]),
@@ -90,15 +95,23 @@ class CompositionE2ETests(unittest.TestCase):
             "奶油白厚纸平整哑光",
             "信封压痕与手指边缘清楚",
             "3:2",
-            "50 mm",
             "距信封约 2.6 m",
-            "f/4",
             "无水印",
+            "镜头实际焦距50毫米",
+            "光圈f/4",
         )
         offsets = [prompt.index(text) for text in fragments]
         for early, late in zip(offsets, offsets[1:]):
             self.assertLess(early, late, prompt)
         self.assertNotIn("synthetic-identity-card", prompt)
+        self.assertIn("中等光圈", prompt)
+        self.assertLess(prompt.index("材质与纹理："), prompt.index("拍摄参数："))
+        exact = {row["path"]:row for row in result["prompt_projection"]["semantic_trace"]
+                 if row["precision"] == "literal_required"}
+        for path in ("camera.lens_mm", "camera.aperture"):
+            record = exact[f"fields.{path}.value"]
+            self.assertEqual(record["value"], before["fields"][path]["value"])
+            self.assertIn(record["cue"], prompt)
         self.assertEqual(self.ok("compile", PORTRAIT, output_json=False), prompt)
 
     def test_portrait_prompt_keeps_each_look_and_action_under_its_subject(self):
@@ -121,6 +134,25 @@ class CompositionE2ETests(unittest.TestCase):
                 self.assertEqual(result["scene"]["fields"][path], expected[path])
         separated = max(people[0]) < min(people[1]) or max(people[1]) < min(people[0])
         self.assertTrue(separated, subject_block["text"])
+        # The model-facing lines must also bind each visible look and action
+        # to the same actor, not just the coarse internal trace block.
+        lines = result["prompt"].splitlines()
+        actors = []
+        for person in ("cen", "ling"):
+            values = {name: expected[f"subjects.{person}.{name}"]["value"] for name in
+                      ("appearance", "hair", "clothing", "pose", "gaze", "expression")}
+            index = next(i for i, line in enumerate(lines) if values["appearance"] in line)
+            header, _, body = lines[index].partition("：")
+            self.assertTrue(header.startswith("人物（"), header)
+            actor = header.removeprefix("人物（").removesuffix("）")
+            actors.append(actor)
+            for key, caption in (("appearance", "外貌"), ("hair", "发型"), ("clothing", "服装")):
+                self.assertIn(f"保持{caption}：{values[key]}", body)
+            for i, (key, caption) in enumerate((("pose", "动作与接触"), ("gaze", "视线"),
+                                                 ("expression", "神情")), 1):
+                self.assertTrue(lines[index+i].startswith(f"{caption}（{actor}）："))
+                self.assertIn(values[key], lines[index+i])
+        self.assertEqual(len(set(actors)), 2)
 
     def test_empty_scene_omits_empty_people_block_and_keeps_story_to_settings_flow(self):
         result = self.ok("compile", SCENE)
@@ -135,13 +167,19 @@ class CompositionE2ETests(unittest.TestCase):
             "左窗灰天柔光",
             "玻璃门呈极淡青绿",
             "21:9",
-            "28 mm",
-            "f/8",
             "不出现人物",
+            "镜头实际焦距28毫米",
+            "光圈f/8",
         )
         indices = [prompt.index(fragment) for fragment in fragments]
         self.assertEqual(indices, sorted(indices))
         self.assertNotIn("主体 ling", prompt)
+        self.assertFalse(any(line.startswith(("人物：", "人物（")) for line in prompt.splitlines()))
+        self.assertLess(prompt.index("材质与纹理："), prompt.index("拍摄参数："))
+        exact={row["path"]:row["value"] for row in result["prompt_projection"]["semantic_trace"]
+               if row["precision"]=="literal_required"}
+        self.assertEqual(exact["fields.camera.lens_mm.value"], 28)
+        self.assertEqual(exact["fields.camera.aperture.value"], 8)
 
     def test_vertical_reframe_preserves_required_positions_and_identity_fields(self):
         source = read(PORTRAIT)
@@ -186,8 +224,24 @@ class CompositionE2ETests(unittest.TestCase):
         self.assertIn("layout", parameters["paths"])
         self.assertIn("画面左上角为原点", parameters["text"])
         self.assertIn("必须保留的元素遵守安全留边", parameters["text"])
-        self.assertIn("\n位置参数：", compiled["prompt"])
-        self.assertLess(compiled["prompt"].index("拍摄参数："), compiled["prompt"].index("位置参数："))
+        prompt=compiled["prompt"]
+        self.assertIn("\n布局与保护：", prompt)
+        self.assertIn("必保元素不得侵入", prompt)
+        self.assertLess(prompt.index("布局与保护："), prompt.index("拍摄参数："))
+        self.assertLess(prompt.index("拍摄参数："), prompt.index("必须遵守的精确约束："))
+        self.assertNotIn("边角的信格", prompt)
+        trace=compiled["prompt_projection"]["semantic_trace"]
+        for i, item in enumerate(fields["layout"]["value"]["anchors"]):
+            path=f"fields.layout.value.anchors.{i}.box"
+            rows=[row for row in trace if row["path"]==path and row["precision"]=="literal_required"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["value"], item["box"])
+            self.assertIn(item["label"], rows[0]["cue"])
+            self.assertIn(rows[0]["cue"], prompt)
+        safe=next(row for row in trace if row["path"]=="fields.layout.value.safe"
+                  and row["precision"]=="literal_required")
+        self.assertEqual(safe["value"], fields["layout"]["value"]["safe"])
+        self.assertIn(safe["cue"], prompt)
         self.assertEqual(len([k for k, v in fields.items() if v.get("locked")]), 6)
 
     def test_reframe_does_not_crop_two_separated_required_faces(self):

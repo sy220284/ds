@@ -64,10 +64,10 @@ class SeriesAdmissionTests(unittest.TestCase):
         for style in ("full", "compact", "legacy"):
             code, plan = cli_plan(base, beats(base, n=2), "--delivery", "--prompt-style", style)
             self.assertEqual(code, 0, plan)
-            self.assertEqual(plan["series_plan_version"], 2)
+            self.assertEqual(plan["series_plan_version"], 3)
             self.assertEqual(plan["baseline_sha256"], scene_digest(base))
             self.assertTrue(plan["policy"]["delivery"])
-            self.assertEqual(plan["policy"]["prompt_style"], style)
+            self.assertEqual(plan["policy"]["prompt_style"], "unified")
             for scene, shot in zip(plan["scenes"], plan["shots"]):
                 code, handoff = run("compile", "-", "--delivery", "--handoff", "--json",
                                     "--prompt-style", style, data=json.dumps(scene))
@@ -102,7 +102,9 @@ class SeriesAdmissionTests(unittest.TestCase):
         admitted = plan_series(base, spec, delivery=True)
         self.assertEqual(series_review_plan(admitted)["admission_status"], "delivery_admitted")
         legacy = {key: preview[key] for key in ("scenes", "shots", "audit", "delivery_status", "prompt_scope")}
-        for shot in legacy["shots"]:
+        for scene, shot in zip(legacy["scenes"], legacy["shots"], strict=True):
+            historical = prepare_render_prompt(compile_scene(scene), "full", None, historical=True)
+            shot.update(prompt=historical["prompt"], prompt_style=historical["prompt_style"])
             for key in ("source_scene_sha256", "source_hash_basis", "coordination_status", "issues"):
                 shot.pop(key, None)
         old = series_review_plan(legacy)

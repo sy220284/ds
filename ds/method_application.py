@@ -76,6 +76,11 @@ def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], rend
                                   overrides=choice.get("params"), defer_angle_intent=defer_angle_intent,
                                   finalize_defaults=finalize_defaults and index == len(options))
         if needs_replay and step != current:
+            from .method_parameter_receipts import unchanged_except_receipts
+            if unchanged_except_receipts(current, step):
+                current = step
+                touched |= paths
+                continue
             raise OperationError("method_compose_overlap", "more than one choice writes the same field",
                                  paths=sorted(overlap), selection_index=index)
         current = step
@@ -194,6 +199,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
     from .adaptive_bindings import project_bound_method
+    selected_result = result
     result = project_bound_method(original, result)
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
@@ -221,6 +227,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     from .camera_look import is_camera_look_id, independent_grain_method, marker, merge_camera_look, merge_independent_grain
     actors = check_method_actors(original, result, subject=subject)
     candidate = deepcopy(scene)
+    primary_written = False
     for path, value in writes.items():
         existing = fields.get(path, {})
         semantic_owner = appearance_lock_owner(scene, path)
@@ -317,6 +324,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         candidate["fields"][path] = {"value": value,
                                      "status": "variable" if existing.get("status") == "variable" else "specified",
                                      "source": source}
+        primary_written = primary_written or path == primary
     # A replay is considered only after normal actor, lock, structured gaze,
     # interaction and typed-control checks have executed. No-op must not hide
     # a repaired or changed typed value, even if prose is byte-identical.
@@ -325,9 +333,15 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         if (unchanged_nonprose(fields.get(primary, {}).get("value"),
                                candidate["fields"].get(primary, {}).get("value"))
                 and replay_registered_append(fields, primary, writes, result)):
-            return deepcopy(scene)
+            from .method_parameter_receipts import preserve_explicit_replay
+            replayed = deepcopy(scene)
+            preserve_explicit_replay(replayed, primary, selected_result)
+            return replayed
     if finalize_defaults:
         from .default_lifecycle import reconcile_default_lifecycle
         reconcile_default_lifecycle(original, candidate, explicit_paths=writes)
+    if primary_written:
+        from .method_parameter_receipts import record_method_parameter_receipt
+        record_method_parameter_receipt(candidate, primary, selected_result)
     return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent,
                          defer_linked_context=True)

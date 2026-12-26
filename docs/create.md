@@ -7,7 +7,7 @@ ds create "雨后的街角，一个女生回头微笑"
 ds create "雨后的街角，一个女生回头微笑" --count 5 --json
 ds create "女生在天台看向左侧" --direction eastern-ink-space
 ds create "穿蓝裙的女孩在窗边微笑" --scene-only > portrait.json
-ds compile portrait.json --delivery --require-coordination --prompt-style compact --handoff --json
+ds compile portrait.json --delivery --require-coordination --handoff --json
 ```
 
 普通输出只打印精简提示词，提醒写到 stderr。JSON 中每个 `options` 项包含候选 ID、可复用的 `scene` 和 `prompt`。查看 `defaults`、`questions`、`shortfall` 可了解补入的设置、待确认文字和未凑足的数量。识别不到地点时可使用「场景：雨后街角」明确标注。多人、复杂布局和完整专业校验请继续使用 `plan`、`draft` 与 `compile`。
@@ -47,7 +47,7 @@ ds shot-options open.json --expand --explore natural-snapshot --select natural-s
 ds frame-review full.json --measure-figures --json
 ```
 
-新版自然语言 core 人像计划会给系统建立的空构图、景别和风格标注 `source=plan:open`。普通 unknown 仍由作者决定，旧计划可以从原始简报重新生成。扩展模式增加全身、环境、半身和面部特写的左中右站位，在适用时接受指定景别或居中构图。选择时保留预览所用参数。
+新版自然语言 unified 人像计划会给系统建立的空构图、景别和风格标注 `source=plan:open`。普通 unknown 仍由作者决定，旧计划可以从原始简报重新生成。扩展模式增加全身、环境、半身和面部特写的左中右站位，在适用时接受指定景别或居中构图。选择时保留预览所用参数。
 
 同一场景两轮人工记录可使用以下命令。记录格式见[人物复核](shot-options.md)。
 
@@ -96,7 +96,7 @@ JSON 同时给出 `status: complete|partial`、`requested_count` 与 `shortfall`
 ds create '雨后的街角，一个女生回头微笑' --count 5 --out candidates.json
 ds choose candidates.json --number 2 --out scene.json
 ds recommend scene.json --atlas --summary --json
-ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json
+ds compile scene.json --delivery --require-coordination --handoff --json
 ds frame-review scene.json --json
 ```
 `create --out` 原子保存完整候选报告，stdout 返回简明对比、待确认项及下一步；

@@ -241,7 +241,7 @@ def candidate_summary(report, saved_path):
             "excluded_count": len(report["excluded"]), "actual_image": "not_inspected",
             "next_commands": [f"ds choose {quote(saved_path)} --number 1 --out scene.json",
                               "ds recommend scene.json --atlas --out recommendations.json --json",
-                              "ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json"],
+                              "ds compile scene.json --delivery --require-coordination --handoff --json"],
             "delivery_hint": "精修选择后，编译和复核请使用最新已选规格；仅有待确认原文时先 confirm-intent。"}
 
 

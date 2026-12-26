@@ -9,7 +9,7 @@ from typing import Literal, NotRequired, TypedDict, TypeGuard
 from .json_values import JSONObject, JSONNonNull, JSONValue
 
 type Profile = Literal["portrait", "scene", "product"]
-type DetailLevel = Literal["core", "professional"]
+type DetailLevel = Literal["core", "professional", "unified"]
 type FieldStatus = Literal["specified", "inherited", "variable", "unknown", "not_applicable"]
 type Severity = Literal["error", "warning"]
 type CoordinationStatus = Literal["ready", "needs_review", "blocked"]
@@ -108,6 +108,7 @@ class Assessment(TypedDict):
 
 class ValidationResult(Assessment):
     capabilities: dict[str, object]
+    dimension_coverage: NotRequired[dict[str, object]]
 
 
 class Section(TypedDict):
@@ -166,7 +167,7 @@ class HandoffPolicy(TypedDict):
 class HandoffReceipt(TypedDict):
     """Stable receipt envelope; flexible domain artifacts remain open."""
 
-    handoff_version: Literal[1]
+    handoff_version: Literal[1, 2]
     ok: bool
     status: Literal["admitted", "blocked"]
     prompt_scope: Literal["draft_preview", "specification_preview", "delivery_admitted", "blocked"]

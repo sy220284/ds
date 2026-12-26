@@ -17,7 +17,7 @@ def register_plan_parsers(sub, scene_input, json_flag) -> None:
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
     plan.add_argument("--goal-mode", choices=("preserve","replace"), help="已有场景的新目标必须明确保留或替换；不会自动覆盖")
     plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
-    plan.add_argument("--detail-level", choices=("core", "professional"), help="新自然简报默认 core；professional 使用完整专业验收，已有场景保留原层级")
+    plan.add_argument("--detail-level", choices=("unified", "core", "professional"), help="兼容旧参数；新简报统一全维度评估，已有场景保留历史验收约束")
     plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
     apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
     apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")
@@ -101,8 +101,8 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
                     request = {"text": request}
                 if type(request) is not dict:
                     raise command_error("plan_invalid_request", "请求须为 JSON 对象。")
-                if request.get("detail_level", ns.detail_level) != ns.detail_level:
-                    raise command_error("plan_detail_conflict", "文件与 --detail-level 不同，请保留一个明确选择。")
+                if "detail_level" in request and request["detail_level"] not in ("core", "professional", "unified"):
+                    raise command_error("plan_invalid_detail_level", "detail_level 使用 unified（旧 core / professional 为兼容输入）。")
                 request = dict(request, detail_level=ns.detail_level)
             if ns.goal_mode:
                 if type(request) is str:

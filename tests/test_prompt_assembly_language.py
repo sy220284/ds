@@ -38,8 +38,12 @@ class PromptAssemblyLanguageTests(unittest.TestCase):
         scene["production"]["cast"]["b"]["label"] = "小林"
         for style, prompt in self.compile_all(scene):
             with self.subTest(style=style):
-                self.assertIn("人物（小岚）：" if style == "compact" else "a（小岚）：", prompt)
-                self.assertIn("人物（小林）：" if style == "compact" else "b（小林）：", prompt)
+                self.assertIn("人物（小岚）：", prompt)
+                self.assertIn("人物（小林）：", prompt)
+                self.assertNotIn("a（小岚）：", prompt)
+                self.assertNotIn("b（小林）：", prompt)
+                self.assertIn("人物（小岚）：保持外貌：FACE-A", prompt)
+                self.assertIn("人物（小林）：保持外貌：FACE-B", prompt)
                 self.assertIn("小岚的左手握住木盒左把手", prompt)
                 self.assertIn("小林的右手握住木盒右把手", prompt)
                 self.assertNotIn("。；", prompt)

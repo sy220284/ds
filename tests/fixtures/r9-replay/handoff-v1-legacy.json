@@ -1,0 +1,109 @@
+{
+  "handoff_version": 1,
+  "ok": true,
+  "status": "admitted",
+  "prompt_scope": "delivery_admitted",
+  "coordination_status": "ready",
+  "prompt": "画面：窗边旧木桌；方向：合成人物在虚构工作室看木盒；构图：桌沿从画面左下引向主体；景别与裁切：中景\n人物：a：虚构成年人物；圆脸；深棕长卷发；服装：灰色棉外套；姿态与重心：左手搭在窗台，重心落在右腿；神态：嘴角略微抬起；视线：看向右手的杯口\n光色与质感：光线：方向：从主体画面左侧照入；光质：柔光；配色：暖棕、冷灰；材质：旧木；表面质感：沿桌边可见木纹；表现风格：自然纪实；审美目标：保留可见的真实使用痕迹\n拍摄参数：画幅：3:2；机位：与主体视线齐平；焦距：50 mm\n限制：保持不变：a 的外貌",
+  "prompt_style": "legacy",
+  "issues": [],
+  "coverage": {
+    "required": [
+      "aesthetics",
+      "aspect_ratio",
+      "camera.angle",
+      "camera.lens_mm",
+      "composition",
+      "framing",
+      "light",
+      "material",
+      "palette",
+      "scene",
+      "style",
+      "subjects.a.appearance",
+      "subjects.a.clothing",
+      "subjects.a.expression",
+      "subjects.a.gaze",
+      "subjects.a.hair",
+      "subjects.a.pose",
+      "texture"
+    ],
+    "missing": [],
+    "resolved": [
+      "aesthetics",
+      "aspect_ratio",
+      "camera.angle",
+      "camera.lens_mm",
+      "composition",
+      "framing",
+      "light",
+      "material",
+      "palette",
+      "scene",
+      "style",
+      "subjects.a.appearance",
+      "subjects.a.clothing",
+      "subjects.a.expression",
+      "subjects.a.gaze",
+      "subjects.a.hair",
+      "subjects.a.pose",
+      "texture"
+    ],
+    "not_applicable": [],
+    "unknown": [],
+    "by_status": {
+      "specified": [
+        "aesthetics",
+        "aspect_ratio",
+        "camera.angle",
+        "camera.lens_mm",
+        "composition",
+        "framing",
+        "light",
+        "material",
+        "palette",
+        "scene",
+        "style",
+        "subjects.a.appearance",
+        "subjects.a.clothing",
+        "subjects.a.expression",
+        "subjects.a.gaze",
+        "subjects.a.hair",
+        "subjects.a.pose",
+        "texture"
+      ],
+      "inherited": [],
+      "variable": [],
+      "unknown": [],
+      "not_applicable": []
+    }
+  },
+  "source_scene_sha256": "e8abd4fdb05602c73f1096956c0dd50899ea0eea2a6f0b73fe599fbccdc460d4",
+  "source_hash_basis": "canonical_input_json_utf8",
+  "policy": {
+    "delivery": true,
+    "require_coordination": false,
+    "layout_control": {}
+  },
+  "aspect_ratio": "3:2",
+  "delivery": null,
+  "refs": [],
+  "reference_bindings": [],
+  "reference_edits": [],
+  "author_constraints": {
+    "locked_fields": {
+      "subjects.a.appearance": {
+        "value": "虚构成年人物；圆脸",
+        "status": "specified",
+        "locked": true
+      }
+    },
+    "coherence": {},
+    "framing": {
+      "value": "中景",
+      "status": "specified"
+    }
+  },
+  "backend_called": false,
+  "actual_image": "not_inspected"
+}

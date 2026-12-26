@@ -10,7 +10,7 @@ DS 是离线场景编译器，不是图像生成或自动审美模型。字段�
 4. 校验后检查协调性；再编译成适合模型的可见事实。使用：
    ```sh
    ds validate scene.json --strict --require-coordination --json
-   ds compile scene.json --delivery --require-coordination --prompt-style compact --json
+   ds compile scene.json --delivery --require-coordination --json
    ds frame-review scene.json --json
    ```
 

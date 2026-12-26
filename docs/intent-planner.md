@@ -14,7 +14,7 @@ ds validate scene.json --strict --json
 ds compile scene.json
 ```
 
-这是“计划 → 显式采用 → 补缺/编译”，不是“任意自然话三步成图”。短句示例仍缺构图和媒介，编译会指出缺口，不会悄悄加入样例默认值。自然简报默认 core 基本验收；专业交付可以使用 `--detail-level professional` 或完整 `goal/profile/subjects/fields` 简报。
+这是“计划 → 显式采用 → 补缺/编译”，不是“任意自然话三步成图”。短句示例仍缺构图和媒介，编译会指出缺口，不会悄悄加入样例默认值。自然、成熟和结构简报统一使用 unified；旧层级参数只作为新建请求的兼容别名。
 
 `ds plan request.json` 接受下面两种结构，二选一：
 
@@ -67,15 +67,15 @@ ds apply-plan plan.json --candidate literal --scene current.json --out updated.j
 
 ## 新手成本收敛（2026-12）
 
-新建自然简报默认 `detail_level: core`，只要求画面主体/场景、构图、景别、比例和媒介。人物需要身份描述，产品需要物品描述。没有提到的服装、毛孔、瞳孔、呼吸、镜头参数不再逐项追问，也不自动填入默认值；你明确给出的光色、神态或材质仍保留并验证。完整结构简报及已有场景继续默认/沿用 `professional`，不会因经过计划器而悄悄降低验收。
+新建自然、成熟与结构简报统一使用 `detail_level: unified`，基础准入要求画面主体/场景、构图、景别、比例和媒介。人物需要身份描述，产品需要物品描述。91 个维度逐项评估并提供机器可读的适用性记录；没有依据的服装、毛孔、瞳孔、呼吸、镜头参数不自动填入默认值，你明确给出的光色、神态或材质仍保留并验证。已保存场景沿用其旧验收契约，旧计划按历史版本重现，不会因经过计划器而悄悄降低验收。
 
 ```sh
 ds plan --text '一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影' --out plan.json
 ds apply-plan plan.json --candidate literal --out scene.json
-ds compile scene.json --prompt-style compact > prompt.txt
+ds compile scene.json > prompt.txt
 ```
 
-这里的三步适用于已经明确基本画面信息的示例；缺少构图或景别仍会列出真正的缺口。专业交付可显式 `--detail-level professional`；精确模板、光学与接触结构继续使用原命令，按任务需要进入，不是每次都走一遍。
+这里的三步适用于已经明确基本画面信息的示例；缺少构图或景别仍会列出真正的缺口。新建请求不再区分专业/简化模式；精确模板、光学与接触结构继续使用原命令，按任务需要进入，不是每次都走一遍。
 
 `plan --out plan.json` 现在只在终端输出简短预览：识别值、候选 ID、完整冲突/问题与缺口。完整计划仍写入指定文件，`apply-plan` 仍需重算原计划，并明确检查阻断性待确认项。加 `--verbose` 显示完整计划；不加 `--out` 仍输出完整 JSON，旧管道脚本不变。摘要不是可应用计划，请使用其 `saved_plan` 文件。
 
@@ -87,7 +87,7 @@ ds compile scene.json --prompt-style compact > prompt.txt
 - `雨夜便利店门口，女生撑透明伞回头，霓虹反光` 可拆出场景、人物、撑伞动作、头部朝向和光线，不自动创建伞、站位或接触绑定。
 - 匹配了人物或回头，不代表整句已理解。`女生掂着旧钥匙回头` 会单独提示尚未转换的 `掂着旧钥匙`；每个待答问题展示对应片段。普通残片附当前解析短句及其局部 `span`，不是整段原文的字符偏移。
 - `然后/同时/正在/了` 等先后关系和动作阶段不能当冗词删掉。复杂否定、意愿和双重否定保留整句待明确；多人局部否定不提升为全局排除项。
-- `full/compact/legacy` 都只从模型提示词中移除**已经按原值实际输出**的重复表单或完全覆盖的短句。原始 `scene.goal`、完整 `sections` 和未解析创意不变；引号内文字、未输出值、来源不明值和人物归属不明的目标不会作为可删重复。去重只改变提示词显示，不改变用户简报。
+- 统一输出只从模型提示词中移除**已经按原值实际输出**的重复表单或完全覆盖的短句。原始 `scene.goal`、完整 `sections` 和未解析创意不变；引号内文字、未输出值、来源不明值和人物归属不明的目标不会作为可删重复。去重只改变提示词显示，不改变用户简报。
 
 ### 创作目标改动提示
 
@@ -101,7 +101,7 @@ ds compile scene.json --prompt-style compact > prompt.txt
 ds plan --mature --text '一位女生，暗色摄影背景，头肩近景，非对称构图，眼神凌厉直视镜头，指尖轻触下唇，侧上方伦勃朗光，强明暗对比，电影感肖像' --out plan.json --json
 ds apply-plan plan.json --candidate literal --out scene.json
 ds validate scene.json --strict --json
-ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json
+ds compile scene.json --delivery --require-coordination --handoff --json
 ```
 
 也支持请求 JSON 中显式设置 `"mode": "mature"`（必须使用 `text` 原文）。计划保存完整请求，`apply-plan` 按原模式重建和核对，仍遵守原有保护字段、冲突和意图确认门禁。

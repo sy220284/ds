@@ -1,0 +1,177 @@
+"""Bound selection provenance for the current exact recipe, never inferred from prose.
+
+This is a consistency receipt, not an authentication boundary for arbitrary JSON.
+Old scenes and ambiguous/combined recipes have no semantic authority.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import hashlib
+import json
+import math
+import re
+from typing import Any, TypeGuard
+
+KEY = "method_parameter_receipts"
+_KEYS = {"version", "method_id", "parameters", "parameter_sources", "entry_digest"}
+_ORIGINS = {"explicit", "catalog_default", "bundle_default"}
+
+
+def _text(value: Any) -> bool:
+    if not isinstance(value, str) or not value.strip() or len(value) > 65536:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _parameter(value: Any) -> bool:
+    return type(value) in (bool, int) or (type(value) is float and math.isfinite(value)) or _text(value)
+
+
+def valid_method_parameter_receipts(raw: Any) -> TypeGuard[dict]:
+    """Only bounded structured receipt data; current-state mismatch is not a schema error."""
+    if not isinstance(raw, dict) or len(raw) > 4096:
+        return False
+    from .core.scene_contract import _known_path
+    for path, receipt in raw.items():
+        if not _text(path) or not _known_path(path) or len(path) > 256 or not isinstance(receipt, dict) or set(receipt) != _KEYS:
+            return False
+        parameters = receipt["parameters"]
+        origins = receipt["parameter_sources"]
+        if (type(receipt["version"]) is not int or receipt["version"] != 1
+                or not _text(receipt["method_id"]) or len(receipt["method_id"]) > 256
+                or not isinstance(receipt["entry_digest"], str)
+                or not re.fullmatch(r"[0-9a-f]{64}", receipt["entry_digest"])
+                or not isinstance(parameters, dict) or len(parameters) > 128
+                or not all(_text(k) and len(k) <= 128 and _parameter(v) for k, v in parameters.items())
+                or not isinstance(origins, dict) or set(origins) != set(parameters)
+                or not all(isinstance(v, str) and v in _ORIGINS for v in origins.values())):
+            return False
+    return True
+
+
+def _digest(entry: dict) -> str:
+    data = json.dumps(entry, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def _matches(scene: dict, path: str, receipt: dict) -> bool:
+    from .actor_applicability import actor_path_parts, resolve_method_path
+    from .appearance_controls import appearance_lock_owner
+    from .methods import MethodError, render_method
+
+    fields = scene.get("fields", {})
+    if not isinstance(fields, dict):
+        return False
+    entry = fields.get(path)
+    method_id = receipt["method_id"]
+    if not isinstance(entry, dict):
+        return False
+    try:
+        if (entry.get("status") not in {"specified", "inherited", "variable"}
+                or entry.get("locked") or appearance_lock_owner(scene, path)
+                or entry.get("source") != f"method:{method_id}"):
+            return False
+        if _digest(entry) != receipt["entry_digest"]:
+            return False
+        parameters, origins = receipt["parameters"], receipt["parameter_sources"]
+        explicit = {name: value for name, value in parameters.items() if origins[name] == "explicit"}
+        bundle = "bundle_default" in origins.values()
+        replay = render_method(method_id, explicit, bundle=bundle)
+        if (_digest(replay["parameters"]) != _digest(parameters)
+                or replay.get("parameter_sources") != origins):
+            return False
+        subject = actor_path_parts(path)
+        if resolve_method_path(fields, replay["target"], subject[0] if subject else None) != path:
+            return False
+        value = entry.get("value")
+        if isinstance(value, dict):
+            value = value.get("description")
+        return isinstance(value, str) and value == replay["instruction"]
+    except (MethodError, KeyError, TypeError, ValueError, UnicodeError):
+        return False
+
+
+def trusted_method_parameter_sources(scene: dict, path: str) -> dict[str, str] | None:
+    """A defensive copy for a current exact active recipe; never recover old origins."""
+    provenance = scene.get("provenance")
+    if not isinstance(provenance, dict):
+        return None
+    receipts = provenance.get(KEY)
+    if not valid_method_parameter_receipts(receipts) or path not in receipts:
+        return None
+    receipt = receipts[path]
+    return deepcopy(receipt["parameter_sources"]) if _matches(scene, path, receipt) else None
+
+
+def trusted_method_render(scene: dict, path: str) -> tuple[dict, dict[str, str]] | None:
+    """Replay the actual recorded parameter selection, without parsing prose.
+
+    The active field, original target and complete canonical instruction
+    have already been verified by trusted_method_parameter_sources.
+    """
+    origins = trusted_method_parameter_sources(scene, path)
+    if origins is None:
+        return None
+    from .methods import render_method
+    receipt = scene["provenance"][KEY][path]
+    explicit = {name: value for name, value in receipt["parameters"].items()
+                if origins[name] == "explicit"}
+    replay = render_method(receipt["method_id"], explicit, bundle="bundle_default" in origins.values())
+    return replay, origins
+
+
+def record_method_parameter_receipt(scene: dict, path: str, result: dict) -> None:
+    """Call only after a real method write; never reconstruct old selections."""
+    provenance = scene.get("provenance", {})
+    receipts = provenance.get(KEY, {})
+    receipt = {
+        "version": 1,
+        "method_id": result["id"],
+        "parameters": deepcopy(result["parameters"]),
+        "parameter_sources": deepcopy(result.get("parameter_sources")),
+        "entry_digest": _digest(scene["fields"][path]),
+    }
+    if valid_method_parameter_receipts({path: receipt}) and _matches(scene, path, receipt):
+        updated = {**receipts, path: receipt}
+        if not valid_method_parameter_receipts(updated):
+            return
+        provenance = scene.setdefault("provenance", {"original_goal": scene["goal"]})
+        provenance[KEY] = updated
+    elif path in receipts:
+        receipts.pop(path)
+        if not receipts:
+            provenance.pop(KEY)
+
+
+def preserve_explicit_replay(scene: dict, path: str, result: dict) -> None:
+    """An exact append replay cannot turn an explicit choice into a soft default.
+
+    If the replay newly specifies an existing exact value, keep that extra
+    authorship information. No historic receipt is inferred for a legacy scene.
+    """
+    previous = trusted_method_parameter_sources(scene, path)
+    if previous is None:
+        return
+    receipt = scene["provenance"][KEY][path]
+    if (receipt["method_id"] != result["id"]
+            or _digest(receipt["parameters"]) != _digest(result["parameters"])):
+        return
+    origins = {key: "explicit" if result.get("parameter_sources", {}).get(key) == "explicit" else origin
+               for key, origin in previous.items()}
+    updated = {**receipt, "parameter_sources": origins}
+    if _matches(scene, path, updated):
+        scene["provenance"][KEY][path] = updated
+
+
+def unchanged_except_receipts(before: dict, after: dict) -> bool:
+    """Do not mistake extra explicit replay authorship for a changed field."""
+    def without_receipts(scene: dict) -> dict:
+        copy = dict(scene)
+        if isinstance(copy.get("provenance"), dict):
+            copy["provenance"] = {key: value for key, value in copy["provenance"].items() if key != KEY}
+        return copy
+    return without_receipts(before) == without_receipts(after)

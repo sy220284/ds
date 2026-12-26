@@ -29,7 +29,7 @@ from ds.render_service import prepare_render_prompt
 s = json.load(open("examples/03-product.json", encoding="utf-8"))
 out = prepare_render_prompt(compile_scene(s), "compact", None)
 assert out["ok"] and out["prompt"]
-assert out["prompt_style"] == "compact"
+assert out["prompt_style"] == "unified"
 assert "ds.cli" not in sys.modules
 """
         proc = subprocess.run([sys.executable, "-c", code], cwd=ROOT,
@@ -49,7 +49,8 @@ assert "ds.cli" not in sys.modules
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "backend.json"
             path.write_text(json.dumps(profile), encoding="utf-8")
-            for style in ("full", "compact", "legacy"):
+            expected = None
+            for style in ("unified", "full", "compact", "legacy"):
                 with self.subTest(style=style):
                     domain = prepare_render_prompt(compile_scene(authored), style, profile,
                                                    layout_policy={"geometry": "required"})
@@ -57,6 +58,11 @@ assert "ds.cli" not in sys.modules
                                          "--layout-control", "geometry=required", "--json",
                                          data=json.dumps(authored))
                     self.assertEqual((status, actual), (0, domain))
+                    self.assertEqual(actual["prompt_style"], "unified")
+                    if expected is None:
+                        expected = actual
+                    else:
+                        self.assertEqual(actual, expected)
                     preflight = actual["render_preflight"]
                     self.assertEqual(preflight["status"], "declared_exact")
                     self.assertFalse(preflight["layout_preflight"]["backend_called"])

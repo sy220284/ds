@@ -7,7 +7,6 @@ import sys
 import tempfile
 import unittest
 
-from ds.compiler import compile_scene, validate_scene
 from test_compiler import add_subject, field, make_scene
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -127,6 +126,10 @@ class FrameRecipeTests(unittest.TestCase):
                     code,compiled=self.cli("compile",str(file),"--prompt-style",style)
                     self.assertEqual(code,0,compiled)
                     prompt=compiled["prompt"]
+                    self.assertEqual(out["prompt"],prompt)
+                    self.assertEqual(out["prompt_style"],"unified")
+                    for name in ("灰衣向导","青衣旅人"):
+                        self.assertNotIn(name+"的"+name+"的",prompt)
                     self.assertIn("A-SHOULDER",prompt)
                     self.assertIn("B-SHOULDER",prompt)
                     self.assertNotIn("全身衣裙鞋",prompt)

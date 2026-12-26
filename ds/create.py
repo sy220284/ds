@@ -110,10 +110,13 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
                                 details={"issues": compiled["issues"][:6]})
         rendered = prepare_render_prompt(compiled, "compact", None)
+        from .unified_mode import dimension_coverage
         selected = attach_intent_review(selected, plan["questions"])
         options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"],
                         "prompt_scope": "draft_preview" if plan["questions"] else "specification_ready", "policy":row["policy"], "ranking":explanation,
-                        "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered)})
+                        "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered),
+                        "dimension_coverage":dimension_coverage(compiled["scene"], compiled["coverage"]["required"],
+                                                                 compiled["coverage"]["missing"])})
     return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
             "status": "complete" if len(options) == count else "partial", "delivery_status": "needs_confirmation" if plan["questions"] else "ready", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}

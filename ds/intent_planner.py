@@ -242,8 +242,8 @@ def _normalize_request(request: Any) -> dict:
         raise PlanError('plan_invalid_request', 'text 与 goal 选一个；goal 简报不会再按自然词猜字段。')
     if len(re.split(r'[，,；;。!?！？\n]', _recognition_view(text))) > MAX_CLAUSES:
         raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
-    if 'detail_level' in request and request['detail_level'] not in ('core','professional'):
-        raise PlanError('plan_invalid_detail_level','detail_level 选择 core 或 professional。')
+    if 'detail_level' in request and request['detail_level'] not in ('core','professional','unified'):
+        raise PlanError('plan_invalid_detail_level','detail_level 使用 unified（旧 core / professional 为兼容输入）。')
     if 'selections' in request and (type(request['selections']) is not list or len(request['selections'])>64):
         raise PlanError('plan_invalid_request', 'selections 须为不超过64项的显式素材选择。')
     return request
@@ -1227,8 +1227,9 @@ def _preview(base: dict | None, result: dict) -> list[dict]:
     return changes
 
 
-def _candidate(identity: str, scene: dict, base: dict | None, evidence: list, conflicts: list) -> dict:
-    validation=validate_scene(scene,strict=True)
+def _candidate(identity: str, scene: dict, base: dict | None, evidence: list, conflicts: list,
+               *, historical: bool = False) -> dict:
+    validation=validate_scene(scene,strict=True,_dimension_ledger=not historical)
     from .default_lifecycle import lifecycle_receipt
     defaults = lifecycle_receipt(base,scene) if base is not None else {}
     return {'id':identity, 'scene':deepcopy(scene), 'patch':_preview(base,scene),
@@ -1347,10 +1348,12 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
             "scope": "source_preservation_not_image_verification"}
 
 
-def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bool = True) -> dict:
+def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bool = True, _historical: bool = False) -> dict:
     """Return a reproducible read-only plan; authored values are never replaced."""
     request=_normalize_request(request)
     base=_json_copy(scene) if scene is not None else None
+    if _historical and (request.get('detail_level') == 'unified' or (base or {}).get('detail_level') == 'unified'):
+        raise PlanError('plan_invalid_detail_level','旧计划版本不支持 unified。')
     if base is not None and not validate_scene(base,strict=False)['ok']:
         raise PlanError('plan_invalid_scene','原场景格式错误；先运行 ds validate 修正。')
     if base is None and 'goal_mode' in request:
@@ -1391,7 +1394,13 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。',
                           'inferred_count': inferred, 'declared_count': len(owners)})
         fatal=True
-    detail_level=request.get('detail_level') or (base.get('detail_level','professional') if base is not None else ('core' if natural else 'professional'))
+    if not _historical and base is None:
+        detail_level = 'unified'
+        # Canonical requests are identical even if given obsolete flags.
+        if 'detail_level' in request:
+            request.pop('detail_level')
+    else:
+        detail_level=request.get('detail_level') or (base.get('detail_level','professional') if base is not None else ('core' if natural else 'professional'))
     if base is not None and detail_level != base.get('detail_level','professional'):
         conflicts.append({'code':'detail_level_conflict','path':'detail_level','message':'已有场景沿用原验收层级；改层级请先明确修改原场景再重新计划。'}); fatal=True
     profile=request.get('profile') or (base['profile'] if base is not None else (
@@ -1430,9 +1439,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         for key in ('production','refs','coherence'):
             if key in request: brief[key]=deepcopy(request[key])
         try:
-            built=build_draft(brief); candidate=built['scene']
+            built=build_draft(brief, _historical=_historical); candidate=built['scene']
             # Distinguish planner placeholders from author-reserved empty slots.
-            if natural and profile == "portrait" and detail_level == "core":
+            if natural and profile == "portrait" and detail_level in ("core", "unified"):
                 for path in ("composition", "framing", "style"):
                     row = candidate["fields"].get(path)
                     if path not in requested and row == {"status": "unknown", "value": None}:
@@ -1485,7 +1494,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         fatal |= bool(actual_conflicts)
     candidates=[]
     if candidate is not None and not fatal:
-        candidates.append(_candidate('literal',candidate,base,parsed['evidence'],conflicts))
+        candidates.append(_candidate('literal',candidate,base,parsed['evidence'],conflicts,historical=_historical))
     selections=request.get('selections',[])
     if selections and candidates:
         # Apply only explicitly chosen catalog entries to a copy. Even assets
@@ -1507,7 +1516,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
                     equivalent=(isinstance(old,dict) and isinstance(new,dict) and old.get('target')==new.get('target')=='camera:lens')
                     if old!=new and not equivalent:
                         raise PlanError('plan_asset_conflict',f'素材与文本字段 {path} 不同；先只保留一个明确选择。')
-            candidates.append(_candidate('selected',selected,base,parsed['evidence'],conflicts))
+            candidates.append(_candidate('selected',selected,base,parsed['evidence'],conflicts,historical=_historical))
         except ValueError as exc:
             conflicts.append({'code':getattr(exc,'code','plan_asset_conflict'),'path':getattr(exc,'path','selections'),'message':str(exc)})
     questions=[]
@@ -1558,7 +1567,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         pending = intent_delivery_issue(c['scene'], delivery=True)
         if pending:
             c['next'] += pending
-            c['validation'] = validate_scene(c['scene'], strict=True)
+            c['validation'] = validate_scene(c['scene'], strict=True, _dimension_ledger=not _historical)
         c['ready'] = c['ready'] and not questions and not conflicts and not pending
         c['can_apply'] = not conflicts and not any(q['blocking'] for q in questions)
         if base is not None:
@@ -1568,7 +1577,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
                                                 'explicit_preserve' if goal_mode == 'preserve' else 'preserve_existing'}
             c['change_status'] = ('needs_confirmation' if not c['can_apply'] else 'changed'
                                   if c['patch'] or c['goal_change']['changed'] else 'unchanged')
-    result = {'plan_version':1,'scope':'single_frame_prompt_only','request':request,'source_scene':base,
+    result = {'plan_version':1 if _historical else 2,'scope':'single_frame_prompt_only','request':request,'source_scene':base,
             'applied':False,'constraints':{'subject_count':len(owners),'profile':profile,'detail_level':detail_level,'preserve_authored':True,
                                         'templates_auto_apply':False,'max_clauses':MAX_CLAUSES},
             'candidates':candidates,'conflicts':conflicts,'questions':questions,
@@ -1596,11 +1605,12 @@ def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: st
     if intent_delivery_issue(selection["scene"], delivery=True):
         commands.append("ds confirm-intent scene.json --accept-prose --out confirmed.json")
     if selection['ready']:
-        commands.extend(['ds validate scene.json --strict --json','ds compile scene.json --prompt-style compact'])
+        style = ' --prompt-style compact' if plan.get('plan_version') == 1 else ''
+        commands.extend(['ds validate scene.json --strict --json','ds compile scene.json' + style])
         if selection['validation'].get('coordination_status') == 'ready':
             delivery = validate_scene(selection['scene'],delivery=True)
             if delivery['ok'] and delivery.get('coordination_status') == 'ready':
-                commands.append('ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json')
+                commands.append('ds compile scene.json --delivery --require-coordination' + style + ' --handoff --json')
     else:
         # These two frequent required axes have real, scene-aware method
         # recommendations. After the draft is saved, preview their choices
@@ -1628,6 +1638,9 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
                              if p['after'] is None or p['path'] == 'production.delivery']
         candidates.append({'id':candidate['id'],'ready':candidate['ready'], 'can_apply':candidate['can_apply'],
                            'recognized':changes, 'next':deepcopy(candidate['next']),
+                           **({'dimension_coverage': {key: value for key, value in candidate['validation']['dimension_coverage'].items()
+                                                       if key != 'dimensions'}}
+                              if 'dimension_coverage' in candidate['validation'] else {}),
                            **({'default_reconciled':lifecycle_changes} if lifecycle_changes else {}),
                            **({'default_lifecycle':deepcopy(candidate['default_lifecycle'])}
                               if 'default_lifecycle' in candidate else {}),
@@ -1647,13 +1660,13 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
 
 def apply_plan(plan: Any, candidate_id: str, *, scene: dict | None = None) -> dict:
     """Replan from the request/current source; reject stale or edited previews."""
-    if type(plan) is not dict or plan.get('plan_version')!=1 or not isinstance(candidate_id,str) or not candidate_id:
+    if type(plan) is not dict or type(plan.get('plan_version')) is not int or plan.get('plan_version') not in (1, 2) or not isinstance(candidate_id,str) or not candidate_id:
         raise PlanError('plan_invalid_selection','先生成计划，再明确指定 candidate ID。')
     if plan.get('source_scene') is not None and scene is None:
         raise PlanError('plan_source_required','已有场景计划必须提供当前 --scene，以检查过期状态。')
     if scene!=plan.get('source_scene'):
         raise PlanError('plan_stale','当前场景与预览来源不同；重新运行 ds plan。')
-    rebuilt=plan_intent(plan.get('request'),scene=scene)
+    rebuilt=plan_intent(plan.get('request'),scene=scene,_historical=plan['plan_version']==1)
     if rebuilt!=plan:
         raise PlanError('plan_changed','计划被改动或本地目录已更新；重新预览后再应用。')
     if rebuilt['conflicts']:

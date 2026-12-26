@@ -80,7 +80,14 @@ class PromptIngressAuditTests(unittest.TestCase):
         self.assertFalse(p['conflicts'])
         self.assertTrue(p['candidates'][0]['ready'])
         actual = apply_plan(p, 'literal')
-        self.assertEqual(actual, scene)
+        # Fresh briefs canonicalize the mode; the exact authored fields and
+        # existing character namespace must remain unchanged.
+        self.assertEqual(actual, {**scene, 'detail_level': 'unified'})
+        for level in ('professional', 'unified'):
+            alias_plan = plan_intent({**brief, 'detail_level': level})
+            self.assertEqual(apply_plan(alias_plan, 'literal'), actual)
+        self.assertEqual(apply_plan(plan_intent({k: v for k, v in brief.items()
+                                                if k != 'detail_level'}), 'literal'), actual)
         self.assertEqual(brief, snapshot)
         self.assertTrue(compile_scene(actual)['ok'])
 

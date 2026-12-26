@@ -83,6 +83,10 @@ class LightStudyTests(unittest.TestCase):
         study = json.loads(run.stdout)
         self.assertEqual(len(study['shots']), 6)
         self.assertEqual(study['budget']['actual_model_calls'], 0)
+        for shot in study['shots']:
+            compiled = run_cli('compile', '-', '--delivery', '--json', data=json.dumps(shot['scene']))
+            self.assertEqual(compiled.returncode, 0, compiled.stderr)
+            self.assertEqual(shot['prompt'], json.loads(compiled.stdout)['prompt'])
 
     def test_compiles_six_independent_frames_without_rewriting_shared_spec(self):
         spec = portrait()
@@ -107,7 +111,9 @@ class LightStudyTests(unittest.TestCase):
                 authored = shot["scene"]
                 rebuilt = compile_scene(authored, delivery=True)
                 self.assertTrue(rebuilt["ok"], rebuilt["issues"])
-                self.assertEqual(shot["prompt"], rebuilt["prompt"])
+                from ds.render.render_service import prepare_render_prompt
+                self.assertEqual(shot["prompt"], prepare_render_prompt(rebuilt, "unified", None)["prompt"])
+                self.assertEqual(shot["prompt_style"], "unified")
                 self.assertIn("不拼图、不做多格排版", shot["prompt"])
                 self.assertNotIn("两列三行", shot["prompt"])
                 self.assertEqual(shot["manifest"]["delivery"], spec["production"]["delivery"])

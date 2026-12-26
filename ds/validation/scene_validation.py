@@ -260,7 +260,7 @@ def _check_relations(fields: dict, subject_ids: set[str], issues: LegacyIssues) 
 
 def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, detail_level: str = "professional") -> dict[str, bool]:
     from ..scene_context import nonphotographic_medium
-    core = detail_level == "core"
+    core = detail_level in ("core", "unified")
     required = dict(_CORE_REQUIRED if core else _BASE_REQUIRED)
     if nonphotographic_medium(fields):
         required.pop("camera.lens_mm", None)
@@ -343,8 +343,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
         from ..scene_context import provenance_issues
         issues.extend(provenance_issues(scene))
         detail_level = scene.get("detail_level", "professional")
-        if detail_level not in ("core", "professional"):
-            issues.append(_issue("INVALID_DETAIL_LEVEL", "detail_level", "detail_level 须为 core 或 professional。"))
+        if detail_level not in ("core", "professional", "unified"):
+            issues.append(_issue("INVALID_DETAIL_LEVEL", "detail_level", "detail_level 须为 unified，或历史 core / professional。"))
         profile = scene.get("profile")
         if not is_profile(profile):
             issues.append(_issue("INVALID_PROFILE", "profile", "profile 须为 portrait、scene 或 product。"))
@@ -379,6 +379,18 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 fields.update(preset_fields(fields, prefixes, scene))
             shape_ok = not issues
             requirements = _requirements(profile, fields, subject_ids, aliases, detail_level) if is_profile(profile) else {}
+            if shape_ok and detail_level == "unified":
+                from ..person_defaults import reference_identity_axes
+                from ..frame_visibility import field_frame_visible
+                for owner, axes in reference_identity_axes(scene).items():
+                    if owner not in subject_ids and not (aliases and owner == "main"):
+                        continue
+                    prefix = "character." if aliases and owner == "main" else f"subjects.{owner}."
+                    if ("hair" in axes and field_frame_visible({**scene, "fields": fields}, prefix+"hair")
+                            and not any(_active(fields.get(prefix+axis)) and
+                                        fields[prefix+axis].get("source") != "default:atlas-quality-v1"
+                                        for axis in ("hair_style", "hair_topology"))):
+                        requirements[prefix+"hair"] = True
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
             if any(_active(fields.get(key)) for key in _TYPED_CAMERA_PATHS):
@@ -562,10 +574,17 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             "coordination_status": coordination_status(issues)}, normalized_scene
 
 
-def validate_scene(scene: object, strict: bool = False, *, delivery: bool = False) -> ValidationResult:
+def validate_scene(scene: object, strict: bool = False, *, delivery: bool = False,
+                   _dimension_ledger: bool = False) -> ValidationResult:
     """Check type, modality coverage and explicitly structured conflicts."""
     from ..capabilities import capability_readiness
 
     result, normalized = _assess(scene, strict or delivery, delivery)
     baseline = _assess(scene, False)[0] if strict or delivery else result
-    return {**result, 'capabilities': capability_readiness(normalized or scene, result, baseline)}
+    answer: ValidationResult = {**result, 'capabilities': capability_readiness(normalized or scene, result, baseline)}
+    if normalized is not None and baseline["ok"] and (
+            _dimension_ledger or normalized.get("detail_level") == "unified"):
+        from ..unified_mode import dimension_coverage
+        answer["dimension_coverage"] = dimension_coverage(normalized, result["coverage"]["required"],
+                                                             result["coverage"]["missing"])
+    return answer

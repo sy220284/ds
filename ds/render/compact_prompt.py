@@ -422,7 +422,9 @@ def _compact_control_trace(layout: dict, source: dict) -> list[dict]:
     return rows
 
 
-def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], list[dict]]:
+def _rows(compiled: Mapping[str, Any], *, compact: bool,
+          semantic_trace: list[dict] | None = None,
+          exact_layout_control: bool = False) -> tuple[list[str], list[dict]]:
     from ..global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
     from ..global_look_controls import split_look_controls
 
@@ -448,6 +450,51 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         # Source-local labels for typed bindings, not replacements in authored text.
         subject_labels.update({identity:name for identity, name in names.items() if identity not in subject_labels})
     sections, model = _sections(scene, subject_labels=subject_labels if compact and single_subject is None else None)
+    # New projection is opt-in here so historical receipts can replay this
+    # formatter without any semantic or textual change.
+    semantic = semantic_trace is not None
+    projected_methods: set[str] = set()
+    if semantic_trace is not None:
+        from ..method_parameter_receipts import trusted_method_render
+        from ..semantic_parameters import project_registered_field, project_registered_method
+        for path, entry in source_fields.items():
+            if not str(entry.get("source", "")).startswith("method:") or not model.get(path):
+                continue
+            original = authored_fields.get(path, {})
+            # A visible field must exactly match its source entry before any
+            # numeric semantics are authorized; partial visibility is not proof.
+            if original != entry:
+                continue
+            selection = trusted_method_render(compiled["scene"], path)
+            if path in compiled["scene"].get("coherence", {}).get("fixed", {}):
+                selection = None
+            target = "subjects.main." + path.removeprefix("character.") if path.startswith("character.") else path
+            raw = entry.get("value")
+            literal = raw if isinstance(raw, str) else raw.get("description") if isinstance(raw, dict) else None
+            if selection is not None and isinstance(literal, str):
+                replay, origins = selection
+                method = project_registered_method(replay, source_instruction=literal, parameter_sources=origins)
+            else:
+                method = project_registered_field(entry, expected_target=target)
+            text = model[path]
+            # Replace only the exact canonical instruction embedded once in
+            # the active field; supplemental pose/light/control clauses survive.
+            if (method["status"] == "qualified" and isinstance(literal, str)
+                    and isinstance(text, str) and text.count(literal) == 1):
+                model[path] = text.replace(literal, method["instruction"], 1)
+                projected_methods.add(path)
+            from ..visual_locks import field_lock_owner
+            locked = bool(field_lock_owner(compiled["scene"], path))
+            for item in method["trace"]:
+                origin = (selection[1].get(item["parameter"], "unknown") if selection else
+                          "locked" if locked else "unknown")
+                fallback = ({"action": "retain_exact", "reason": method.get("reason", "visible_instruction_not_exact")}
+                            if path not in projected_methods else {})
+                semantic_trace.append({"path": f"fields.{path}.value",
+                                       "parameter_source": origin, **item, **fallback})
+            if not method["trace"] and method["status"] == "literal_fallback":
+                semantic_trace.append({"path": f"fields.{path}.value", "value": literal,
+                                       "action": "retain_exact", "reason": method["reason"]})
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
@@ -486,6 +533,29 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                                                       and authored_fields.get("framing", {}).get("value") in
                                                       ("面部特写", "面部特写，完整保留发际与下颌")))
                                     if projected is not None else ([], [], []))
+    required_geometry: list[str] = []
+    optics: dict[str, Any] | None = None
+    if semantic_trace is not None:
+        from ..semantic_geometry import project_geometry, project_optics
+        geometry = project_geometry(compiled["scene"], visible_scene=scene,
+                                    exact_layout_control=exact_layout_control)
+        priority, spatial = geometry["priority"], geometry["details"]
+        # Preserve existing extra group/crop semantics through the specialized
+        # projection; retain exact authored geometry if backend cannot bind it.
+        omissions = []
+        required_geometry = geometry["required_literals"]
+        semantic_trace.extend(geometry["trace"])
+        optics = project_optics(compiled["scene"], visible_scene=scene)
+        semantic_trace.extend(optics["trace"])
+        # A literal optical value may use equivalent unit spelling (50mm
+        # instead of 50.0 mm). Tell exact goal projection which verified
+        # field representation will actually appear in the rendered rows.
+        for witness in optics["trace"]:
+            path = witness.get("path", "")
+            if path.startswith("fields.camera.") and path.endswith(".value") and witness.get("precision") == "literal_required":
+                field_path = path.removeprefix("fields.").removesuffix(".value")
+                if field_path in model and witness.get("cue") in optics["required_literals"]:
+                    model[field_path] = witness["cue"]
     rows: list[str] = []
     # Retain exact author locks as metadata and express the visible ones at the
     # affected field, not as a redundant detached list of machine labels.
@@ -616,7 +686,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
             if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
                 value = format_composition_plan(scene, raw, lambda item: _format_visual_value(item, path="composition"), compact=True,
                                                 omissions=omissions)
-            elif compact and path == "composition" and isinstance(value, str) and isinstance(raw, str):
+            elif compact and path == "composition" and path not in projected_methods and isinstance(value, str) and isinstance(raw, str):
                 from ..method_prompt_projection import compact_method_composition
                 # Prove the source recipe against its unchanged field text;
                 # presentation cleanup may otherwise alter an author's slot.
@@ -732,7 +802,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if model.get(path) is None or path in merged:
             continue
         display = _plain_display(path, fields, model)
-        if compact and path not in locks and type(fields[path]["value"]) is str:
+        # The historic compact alias intentionally approximated one explicit
+        # contrast phrase. In the new formatter only known automatic light
+        # proposals may weaken exact contrast, never author/unknown prose.
+        soft_light = (fields[path].get("source") == "default:atlas-quality-v1"
+                      or str(fields[path].get("source", "")).startswith("shot:")
+                      and str(fields[path].get("source", "")).endswith(":auto"))
+        if (compact and path not in locks and path not in projected_methods
+                and type(fields[path]["value"]) is str and (not semantic or path != "light" or soft_light)):
             display, replaced = concrete_visual_text(path, display)
             for piece in replaced:
                 omissions.append(_trace(f"fields.{path}.value", "visible_design_projection", piece))
@@ -753,7 +830,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                     and type(fields.get(other, {}).get("value")) is str and model.get(other) is not None):
                 second = _plain_display(other, fields, model)
                 if display and second:
-                    second, replaced = concrete_visual_text(other, second)
+                    second, replaced = (concrete_visual_text(other, second) if other not in projected_methods else (second, []))
                     for piece in replaced:
                         omissions.append(_trace(f"fields.{other}.value", "visible_design_projection", piece))
                     if path == "style":
@@ -769,8 +846,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         # The look contract already emits one typed scope per descriptive line.
         rows.append(row)
     technical = []
+    optical_paths = {"camera.sensor", "camera.lens_mm", "camera.aperture",
+                     "camera.orientation", "camera.focus_distance_m", "camera.circle_of_confusion_mm"}
+    if optics is not None:
+        technical.extend(row["cue"] for row in optics["rows"])
     for path in _CAMERA_PATHS:
         if model.get(path) is None:
+            continue
+        if semantic and path in optical_paths:
             continue
         if compact and path == "camera.circle_of_confusion_mm":
             omissions.append(_trace(f"fields.{path}.value", "optical_calculation_metadata", fields[path]["value"]))
@@ -791,7 +874,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                 for key in ("azimuth_deg", "elevation_deg", "distance_m", "size_m", "relative_ev"):
                     if key in source:
                         reason = "lighting_balance_metadata" if key == "relative_ev" else "lighting_setup_metadata"
-                        omissions.append(_trace(f"fields.light.value.lights.{index}.{key}", reason, source[key]))
+                        exact_path = f"fields.light.value.lights.{index}.{key}"
+                        omissions.append(_trace(exact_path, reason, source[key]))
+                        if semantic_trace is not None:
+                            semantic_trace.append({"path": exact_path, "value": source[key],
+                                "source": authored_fields["light"].get("source"), "precision": "exact_internal",
+                                "reason": reason, "locked": "light" in locks})
         else:
             emit("灯位参数", format_light_settings(split_look_controls("light", light)[0]))
 
@@ -822,6 +910,15 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         emit("连续性与锁定", tail, verbatim=True)
     emit("参考编辑范围", *production.get("参考编辑范围", []))
     emit("交付要求", *production.get("输出要求", []), verbatim=True)
+    exact: list[str] = []
+    if semantic:
+        # Put actual exact optical/hard geometry witnesses in the rendered
+        # remainder before proving that a complete author compound repeats
+        # existing fields. Otherwise "50mm平视自然光" is needlessly repeated.
+        # Never equate a textual occurrence elsewhere (e.g. a sign
+        # displaying "50mm") with an actual camera/geometry requirement.
+        exact = list(dict.fromkeys([*required_geometry, *([] if optics is None else optics["required_literals"])]))
+        emit("必须遵守的精确约束", *exact, verbatim=True)
     goal_omissions = []
     if goal:
         # Project only after rows exist: invisible/not-rendered facts cannot

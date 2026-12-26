@@ -6,6 +6,9 @@ import sys
 import tempfile
 import unittest
 
+from ds.method_parameter_receipts import trusted_method_parameter_sources
+from ds.methods import render_method
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CAMERA = "atl-22-0f5621eff52b"
@@ -39,8 +42,23 @@ def apply(raw, method=CAMERA, *extra):
 
 
 class GazeMethodTests(unittest.TestCase):
-    def assert_only_gaze_changed(self, before, after):
-        self.assertEqual(set(after), set(before))
+    def assert_only_gaze_changed(self, before, after, *, receipt_expected=False):
+        # A complete exact method write also records its selection provenance.
+        # Composed or subject-specific prose must not acquire a falsely trusted
+        # receipt. No other owner/attribute is permitted to change.
+        self.assertEqual(set(after), set(before) | ({"provenance"} if receipt_expected else set()))
+        if receipt_expected:
+            self.assertEqual(set(after["provenance"]), {"original_goal", "method_parameter_receipts"})
+            self.assertEqual(after["provenance"]["original_goal"], before["goal"])
+            self.assertEqual(set(after["provenance"]["method_parameter_receipts"]), {GAZE})
+            receipt = after["provenance"]["method_parameter_receipts"][GAZE]
+            method = render_method(CAMERA)
+            self.assertEqual(receipt["method_id"], CAMERA)
+            self.assertEqual(receipt["parameters"], method["parameters"])
+            self.assertEqual(trusted_method_parameter_sources(after, GAZE),
+                             {k: "catalog_default" for k in method["parameters"]})
+        else:
+            self.assertIsNone(trusted_method_parameter_sources(after, GAZE))
         self.assertEqual({k: v for k, v in after["fields"].items() if k != GAZE},
                          {k: v for k, v in before["fields"].items() if k != GAZE})
         for key in before.keys() - {"fields"}:
@@ -59,7 +77,7 @@ class GazeMethodTests(unittest.TestCase):
         raw = scene()
         code, out = apply(raw)
         self.assertEqual(code, 0, out)
-        self.assert_only_gaze_changed(raw, out)
+        self.assert_only_gaze_changed(raw, out, receipt_expected=True)
         self.assertEqual(out["fields"][GAZE]["value"]["target"], "camera:lens")
         code, compiled = cli("compile", "-", data=out)
         self.assertEqual(code, 0, compiled)
@@ -74,7 +92,7 @@ class GazeMethodTests(unittest.TestCase):
                     code, out = apply(raw, CAMERA, *extra)
                     self.assertEqual(code, 0, out)
                     self.assertEqual(out["fields"][GAZE]["value"]["target"], target)
-                    self.assert_only_gaze_changed(raw, out)
+                    self.assert_only_gaze_changed(raw, out, receipt_expected=not extra)
                     if extra:
                         self.assertIn("眼睑自然停住", out["fields"][GAZE]["value"]["description"])
 

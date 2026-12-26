@@ -26,13 +26,16 @@ def _source_sha256(source: object) -> str:
 
 def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
                     delivery: bool, require_coordination: bool,
-                    layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None) -> HandoffReceipt:
+                    layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None,
+                    historical: bool = False) -> HandoffReceipt:
     """Project a compiled result without re-rendering, relaxing or adding constraints.
 
     The receipt is an admission report, not a replacement for the editable
     SceneSpec or a call to a model. Audit fields are not additional prompt text.
     """
     admitted = bool(compiled.get('ok')) and error is None
+    if admitted and not historical and compiled.get('prompt_style') != 'unified':
+        raise ValueError('统一交付回执只接受已完成统一提示词投影的结果。')
     from ..flow_contract import intent_delivery_issue
 
     # "admitted" is retained as success under the requested compilation
@@ -57,14 +60,14 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
         **{path: fields[path] for path in ('negative', 'continuity', 'framing') if path in fields},
     }
     result: HandoffReceipt = {
-        'handoff_version': 1,
+        'handoff_version': 1 if historical else 2,
         'ok': admitted,
         'status': 'admitted' if admitted else 'blocked',
         'prompt_scope': ('blocked' if not admitted else 'draft_preview' if pending
                          else 'delivery_admitted' if delivery else 'specification_preview'),
         'coordination_status': compiled.get('coordination_status'),
         'prompt': compiled.get('prompt') if admitted else None,
-        'prompt_style': compiled.get('prompt_style', prompt_style),
+        'prompt_style': compiled.get('prompt_style', prompt_style) if historical else 'unified',
         'issues': compiled.get('issues', []),
         'coverage': compiled.get('coverage', {}),
         'source_scene_sha256': _source_sha256(source),
