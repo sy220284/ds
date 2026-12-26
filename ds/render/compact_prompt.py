@@ -874,6 +874,11 @@ def layered_prompt(compiled: Mapping[str, Any], *, compact: bool = False) -> dic
         return dict(compiled)
     rows, omissions = _rows(compiled, compact=compact)
     output = "\n".join(rows)
+    from .director_projection import director_prompt_row
+
+    if (row := director_prompt_row(compiled.get("director_plan"), output)):
+        rows.append(row)
+        output = "\n".join(rows)
     return {
         **compiled,
         "prompt": output,

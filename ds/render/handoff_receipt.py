@@ -84,6 +84,8 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
         # Lines duplicate the exact prompt, not additional requirements.
         result['prompt_projection'] = {key: value for key, value in compiled['prompt_projection'].items()
                                        if key != 'lines'}
+    if admitted and 'director_plan' in compiled:
+        result['director_plan'] = compiled['director_plan']
     if 'goal_projection' in compiled:
         result['goal_projection'] = compiled['goal_projection']
     if 'frame_projection' in compiled:

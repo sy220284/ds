@@ -157,7 +157,8 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     if (handoff.get("prompt") != rendered.get("prompt")
             or handoff.get("prompt_style") != rendered.get("prompt_style", style)
             or handoff.get("coordination_status") != rendered.get("coordination_status")
-            or handoff.get("issues") != rendered.get("issues")):
+            or handoff.get("issues") != rendered.get("issues")
+            or handoff.get("director_plan") != rendered.get("director_plan")):
         reject("REPLAY_MISMATCH", "保存的提示词或诊断与当前场景和策略重编译结果不符。")
     info["prompt_replayed"] = True
     if scope != "delivery_admitted":
@@ -401,6 +402,22 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources, covered_contact_sources)
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
+    # Review only source-grounded relationships actually delivered by this
+    # admitted prompt. Conditional suggestions are never review requirements.
+    from .render.director_projection import ready_relations
+    delivered_prompt = strict.get("prompt") if handoff_info is None else (
+        handoff["prompt"] if handoff_info["prompt_replayed"]
+        and handoff_info["recorded_scope"] == "delivery_admitted" else None)
+    if admission["ok"] and isinstance(delivered_prompt, str):
+        for relation in ready_relations(strict.get("director_plan")):
+            if relation["cue"] in delivered_prompt:
+                add(_id("director", relation["id"]), "aesthetic_attainment",
+                    relation["observation"],
+                    {"relation_id": relation["id"], "cue": relation["cue"],
+                     "declared": relation["cue"],
+                     "evidence": relation["evidence"]}, relation["evidence"][0]["path"],
+                    evidence_required=True)
+
     from .frame_measurements import requirements as numeric_requirements
     numeric = numeric_requirements(measurements, visual_anchors, scene=source_scene)
     for row in numeric:
@@ -408,7 +425,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     from .held_geometry import add_group_requirements
     add_group_requirements(scene, visual_anchors, numeric, add, _id)
     rows = [requirements[k] for k in sorted(requirements)]
-    sources = {row['source'] for row in rows}
+    sources = {row['source'] for row in rows if not row['id'].startswith('director:')}
+    # A cross-element relationship is not a replacement for an atomic fact check.
     for row in rows:
         if row["kind"] in {"blocking_action_stage", "blocking_gaze"}:
             sources.update(row["expected"].get("authored_sources", []))
