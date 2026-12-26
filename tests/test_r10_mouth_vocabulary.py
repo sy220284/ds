@@ -21,8 +21,10 @@ class MouthVocabulary(unittest.TestCase):
    with self.subTest(text=text,asset=asset):
     self.assertTrue(compile_scene(apply_asset(scene(text),asset,subject='a'),delivery=True)['ok'])
  def test_positive_compound_entails_smile_and_closure(self):
-  for text in ('闭唇浅笑，不要微笑','闭唇浅笑，露齿','左侧嘴角微笑，不要微笑'):
+  for text in ('闭唇浅笑，不要微笑','闭唇浅笑，露齿','左侧嘴角微笑，不要微笑','右侧嘴角微笑，不要微笑','单侧嘴角微笑，不要微笑'):
    with self.subTest(text=text):self.assertTrue(plan_intent({'text':'女生在海边，'+text},_include_choices=False)['conflicts'])
+ def test_side_does_not_imply_smile_intensity(self):
+  self.assertFalse(plan_intent({'text':'女生在海边，左侧嘴角笑，不要微笑'},_include_choices=False)['conflicts'])
  def test_registry_covers_current_canonical_mouth_options(self):
   from ds.semantic_vocabulary import _ASSET_FACTS,_reviewed_asset_digests,_REVIEWED_ASSET_DIGESTS
   ids={r['id'] for r in load_asset_catalog()['assets'] if r['target'].endswith('.mouth_expression')};self.assertEqual(len(ids),11);self.assertTrue(ids<=set(_ASSET_FACTS));self.assertEqual(_reviewed_asset_digests(),_REVIEWED_ASSET_DIGESTS)

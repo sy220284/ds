@@ -56,6 +56,13 @@ _FAMILIES = (
 # Curated positive state phrases. Keep these separate from category words: a
 # breathing category does not license choosing a phase, speed or emotion.
 _FAMILIES += (
+    (("背光","逆光","侧逆光","逆光轮廓"), {
+        "asset": (
+            ("light-side-back-strand","侧后方的窄轮廓光候选，突出发丝与远肩；不默认添加瞳孔或生理表现。"),
+            ("precision-light-rear-split","后侧轮廓光与正面弱反射的联合候选，须与既有光源和人物方向相容。"),
+        ),
+        "method": (("atl-05-8da5252e6c84","后侧轮廓光候选；具体光向和强度按现有场景选择。"),),
+    }),
     (("捧", "捧杯", "捧住杯子", "双手持物", "双手捧着杯子", "双手捧杯", "双手托物"), {
         "template": (("two-hand-prop-support", "双手分工持物模板候选：需明确两手、持物与躯干支撑；不自动指定杯子、握法、视线或情绪。单手捧物不要选此模板。"),),
     }),
@@ -128,6 +135,7 @@ _CATEGORY_HINTS = {
 }
 
 _ASSET_TARGETS = {
+    "light-side-back-strand":"light", "precision-light-rear-split":"light",
     "mouth-motion-press-light": "mouth_expression", "mouth-motion-subtle-closed-smile": "mouth_expression",
     "eyelid-motion-light-squint": "eyelids",
     "gaze-track-named-prop": "gaze",
@@ -535,7 +543,14 @@ def discover_choices(query: str, *, kind: str | None = None,
         # Preserve the existing hair/hair_style browse alias and the preset
         # management category without describing either as a new write path.
         asset_axes = {"hair", "hair_style"} if axis == "hair" else {axis}
-        for row in list_assets(catalog, query=query):
+        asset_rows = list_assets(catalog, query=query)
+        if axis == "physiology":
+            # Explicit manual browsing of this axis is different from an
+            # unscoped mood/weather search or automatic scene completion.
+            seen_ids={row["id"] for row in asset_rows}
+            asset_rows.extend(row for row in list_assets(catalog,query=query,dimension="physiology")
+                              if row["id"] not in seen_ids)
+        for row in asset_rows:
             if axis is not None and row['dimension'] not in asset_axes:
                 actual_paths = _asset_write_paths(row, atom_by_id)
                 writes = matching_write_paths(actual_paths, axis)

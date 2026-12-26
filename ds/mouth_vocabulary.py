@@ -16,9 +16,12 @@ MOUTH_TERMS={
   'emerging':('笑意刚起','笑容渐渐展开','笑意渐渐展开','笑弧由静息渐展'),
   'held':('保持笑弧',),
   'fading':('笑意消退','笑容消退','笑意正在回落','笑弧快要回平'),
-  'one_corner':('单侧嘴角笑','一侧嘴角上扬','单侧嘴角微笑'),
-  'left_corner':('左侧嘴角笑','左侧嘴角微笑','左嘴角微挑'),
-  'right_corner':('右侧嘴角笑','右侧嘴角微笑','右嘴角微挑'),
+  'one_corner':('单侧嘴角笑','一侧嘴角上扬'),
+  'one_subtle_corner':('单侧嘴角微笑',),
+  'left_corner':('左侧嘴角笑','左嘴角微挑'),
+  'left_subtle_corner':('左侧嘴角微笑',),
+  'right_corner':('右侧嘴角笑','右嘴角微挑'),
+  'right_subtle_corner':('右侧嘴角微笑',),
   'both_corners':('双侧嘴角上扬','两侧嘴角微微上扬','双侧嘴角'),
  }
 }
@@ -27,6 +30,7 @@ MOUTH_TERMS={
 # Bare affect words such as 微笑/浅笑 remain a general expression choice.
 _EXPLICIT_KEYS = ('closed','pressed','open_any','parted','open','closed_smile',
                   'open_smile','broad_teeth','one_corner','left_corner','right_corner',
+                  'one_subtle_corner','left_subtle_corner','right_subtle_corner',
                   'both_corners','emerging','held','fading')
 MOUTH_LITERAL_PHRASES = frozenset(phrase for key in _EXPLICIT_KEYS
                                   for phrase in MOUTH_TERMS['mouth_expression'][key])
@@ -39,6 +43,9 @@ MOUTH_PARENTS={('mouth_expression',k):v for k,v in {
  'subtle':('smile',),'clear':('smile',),'broad':('smile',),
  'closed_smile':('closed','subtle'),'open_smile':('open_any','smile'),'broad_teeth':('broad','teeth'),
  'left_corner':('one_corner',),'right_corner':('one_corner',),'one_corner':('smile',),
+ 'one_subtle_corner':('one_corner','subtle'),
+ 'left_subtle_corner':('left_corner','one_subtle_corner'),
+ 'right_subtle_corner':('right_corner','one_subtle_corner'),
 }.items()}
 MOUTH_ASSET_FACTS={k:() for k in ('mouth-motion-level-closed','mouth-motion-subtle-closed-smile','mouth-motion-one-corner-flat','mouth-motion-press-light','mouth-motion-part-small','mouth-motion-part-soft-oval','mouth-motion-teeth-tiny','mouth-motion-teeth-broad','mouth-motion-corner-down','mouth-motion-smile-emerging','mouth-motion-smile-fading')}
 

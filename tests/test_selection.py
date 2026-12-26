@@ -51,6 +51,13 @@ class SelectionTests(unittest.TestCase):
     def test_batch_does_not_hide_double_writes_or_partial_success(self):
         base = portrait()
         rule = first_rule('mouth_expression')
+        # The authored closed-lip smile now correctly blocks an open-mouth
+        # technique immediately. Use a neutral explicit expression to test
+        # the independent double-write transaction guard.
+        code, conflicting = self.compose(base,[{"id":rule,"subject":"a"}])
+        self.assertEqual(code,2)
+        self.assertTrue(any(i["code"]=="GOAL_LITERAL_CONFLICT" for i in conflicting["issues"]))
+        base["fields"]["subjects.a.expression"]["value"]="面部自然放松"
         code, out = self.compose(base,[{"id":rule,"subject":"a"},{"id":rule,"subject":"a"}])
         self.assertEqual(code, 2)
         self.assertEqual(out['error']['code'], 'method_compose_overlap')

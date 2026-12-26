@@ -15,14 +15,16 @@ class CatalogContractTests(unittest.TestCase):
     def test_method_linked_write_search_is_consistent(self):
         code, methods = run('method','list','--dimension','镜头','--query','长焦','--json')
         self.assertEqual(code, 0)
-        for dimension in ('镜头','camera.lens_mm','ＣＡＭＥＲＡ．ＬＥＮＳ＿ＭＭ'):
+        self.assertTrue(methods)
+        for dimension in ('镜头','camera.equivalent_focal_mm','ＣＡＭＥＲＡ．ＥＱＵＩＶＡＬＥＮＴ＿ＦＯＣＡＬ＿ＭＭ'):
             with self.subTest(dimension=dimension):
                 found = discover_choices('长焦',kind='method',dimension=dimension)
                 self.assertEqual({r['id'] for r in found['results']}, {r['id'] for r in methods})
-                self.assertTrue(all(r['matched_by']=='linked' and 'camera.lens_mm' in r['matched_write_paths'] for r in found['results']))
+                self.assertTrue(all(r['matched_by']=='linked' and 'camera.equivalent_focal_mm' in r['matched_write_paths'] for r in found['results']))
         # Asset and method discovery interpret the same everyday lens label.
         self.assertEqual([r['id'] for r in list_assets(load_asset_catalog(),dimension='镜头')],
-                         [r['id'] for r in list_assets(load_asset_catalog(),dimension='camera.lens_mm')])
+                         [r['id'] for r in list_assets(load_asset_catalog(),dimension='camera.equivalent_focal_mm')])
+        self.assertEqual(discover_choices('长焦',kind='method',dimension='实际焦距')['total'],0)
 
     def test_subject_interaction_is_not_global_interaction(self):
         for axis in ('主体互动','subject.interaction'):

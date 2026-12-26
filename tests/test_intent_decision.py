@@ -15,7 +15,8 @@ class IntentDecisionFactsTests(unittest.TestCase):
         p = plan_intent({"text": "一位20岁女生，场景：雨后街角，笑意刚起，视线看向路边店铺，竖幅4:5"})
         s = apply_plan(p, "literal")
         self.assertEqual(s["fields"]["scene"]["value"], "雨后街角")
-        self.assertEqual(s["fields"]["subjects.a.expression"]["value"], "笑意刚起")
+        self.assertEqual(s["fields"]["subjects.a.mouth_expression"]["value"], "笑意刚起")
+        self.assertNotIn("subjects.a.expression",s["fields"])
         self.assertEqual(s["fields"]["subjects.a.gaze"]["value"], "看向路边店铺")
 
     def test_prefixed_gaze_ends_scene_label_without_an_expression_boundary(self):

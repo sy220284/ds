@@ -228,7 +228,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             if axis in ("brow_expression","cheek_expression","jaw_expression"):
                 from ..method_parameter_receipts import trusted_method_render
                 from ..local_facial_controls import method_local_value
-                if receipt := trusted_method_render(scene,path):
+                if receipt := trusted_method_render(dict(scene),path):
                     replay,_=receipt
                     if method_local_value(replay)==value:
                         # The original method recipe already expresses this
@@ -248,8 +248,13 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
                 if _active(mouth):
                     reduced=without_covered_mouth_facts(reduced,mouth.get('value'))
                 if reduced!=value:
-                    parts=face_prompt_parts('expression',reduced,item.get('source',''))
-                    phrases,other=parts if parts is not None else ([],reduced)
+                    reduced_facial=face_prompt_parts('expression',reduced,item.get('source',''))
+                    if reduced_facial is not None:
+                        phrases,other=reduced_facial
+                    elif isinstance(reduced,dict):
+                        phrases,other=[],reduced
+                    else:
+                        phrases,other=([reduced] if isinstance(reduced,str) and reduced else []),{}
             visual = _join_model_clauses(phrases + [visible_value(other)])
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
             from ..physiology import format_physiology
@@ -259,7 +264,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             text = format_garment_palette(value, fields)
             from ..wardrobe_precision_vocabulary import default_palette_projection
             from ..visual_locks import direct_lock_owner
-            visual = None if direct_lock_owner(scene,path) else default_palette_projection(item,fields)
+            visual = None if direct_lock_owner(dict(scene),path) else default_palette_projection(item,fields)
         elif path == "composition" and isinstance(value, dict) and "plan" in value:
             from ..composition_plan import format_composition_plan
             text = format_composition_plan(scene, value, _format_value)

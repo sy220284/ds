@@ -50,8 +50,8 @@ _DIMENSION_ALIASES = {
     "focus": ("对焦", "景深", "对焦与景深"), "post": ("后期", "后期处理"),
     "aspect_ratio": ("画幅比例", "画面比例", "宽高比"),
     "continuity": ("连续性", "跨图连续性"), "motion": ("运镜", "镜头运动", "动势"),
-    "camera.angle": ("镜头角度", "机位角度", "角度"), "camera.lens_mm": ("镜头", "实际焦距", "物理焦距"),
-    "camera.equivalent_focal_mm": ("等效焦距", "全画幅等效", "35mm等效焦距", "35毫米等效焦距"),
+    "camera.angle": ("镜头角度", "机位角度", "角度"), "camera.lens_mm": ("实际焦距", "物理焦距"),
+    "camera.equivalent_focal_mm": ("镜头", "等效焦距", "全画幅等效", "35mm等效焦距", "35毫米等效焦距"),
     "camera.distance": ("机位距离",), "camera.aperture": ("光圈值",),
     "camera.sensor": ("感光面尺寸", "传感器尺寸"),
     "camera.focus_distance_m": ("对焦距离",), "camera.orientation": ("相机朝向", "三轴朝向"),
@@ -88,7 +88,9 @@ _ASSET_ALIASES = {"生理": "physiology", "生理状态": "physiology", "身体�
 _DIMENSION_FILTERS = {**{_dimension_key(label): axis for axis, label in ASSET_DIMENSIONS.items()},
                       **{_dimension_key(k): k for k in ASSET_DIMENSIONS},
                       **{_dimension_key(k): v for k,v in _ASSET_ALIASES.items()}, **_METHOD_FILTERS,
-                      **{_dimension_key(k): v for k,v in INTENT_LABELS.items()}}
+                      **{_dimension_key(k): v for k,v in INTENT_LABELS.items()},
+                      # Browsing “镜头” finds visual field-of-view methods, not a physical lens measurement.
+                      "镜头": "camera.equivalent_focal_mm"}
 
 
 def axis_for_path(path: str) -> str:

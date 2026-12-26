@@ -50,6 +50,17 @@ class CompositionConsistency(unittest.TestCase):
             planned(s, layer("shift", THIRDS, "skeleton", bindings={"subject": "anchor:window"}))
         self.assertIn("LAYOUT_CONTROL_RESERVED_CONFLICT", str(caught.exception.details))
 
+    def test_actorless_thirds_requires_an_explicit_geometry_anchor(self):
+        base = window()
+        result = planned(base, layer("shift", THIRDS, "skeleton", bindings={"subject": "anchor:window"}))
+        rendered = compile_scene(result)
+        self.assertTrue(rendered["ok"])
+        self.assertIn("远端窗框」中心放在左侧纵向三分线", rendered["prompt"])
+        self.assertNotIn("视线预留", rendered["prompt"])
+        with self.assertRaises(CompositionPlanError) as caught:
+            planned(base, layer("shift", THIRDS, "skeleton"))
+        self.assertEqual(caught.exception.code, "PLAN_ACTOR_REQUIREMENT")
+
     def test_no_controls_excluded_anchor(self):
         s = window()
         self.assertNotIn("sign", [x["expected"]["anchor"] for x in frame_review_plan(s)["requirements"]

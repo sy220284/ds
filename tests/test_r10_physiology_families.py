@@ -125,3 +125,14 @@ class PhysiologyFamilies(unittest.TestCase):
         self.assertNotRegex(format_physiology(pupil),r'逆光|弱光')
         with self.assertRaises(AssetError):
             apply_asset(scene,'phys-pupil-backlight-shade',subject='a')
+
+class BacklightDiscoveryTests(unittest.TestCase):
+    def test_backlight_retrieves_actual_light_not_retired_pupil(self):
+        from ds.assets import load_asset_catalog,list_assets
+        rows=list_assets(load_asset_catalog(),query='背光')
+        self.assertTrue(rows)
+        self.assertIn('light-side-back-strand',{r['id'] for r in rows})
+        self.assertTrue(all(r['target']=='light' for r in rows))
+        self.assertNotIn('phys-pupil-wide',{r['id'] for r in rows})
+        rows=list_assets(load_asset_catalog(),query='不要背光')
+        self.assertFalse(any(r['id']=='light-side-back-strand' for r in rows))

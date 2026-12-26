@@ -318,7 +318,7 @@ def motion_witness(path, value, scene):
     excluded = explicit_body_part_exclusions(scene, owner)
     def visible(part):
         return motion_part_visible(scene, owner, part, explicit_excluded=excluded)
-    def add(axis, text, endpoints=()):
+    def add(axis, text, endpoints=(), compatible_values=()):
         # Explicit blank/not-applicable is also an author control; never
         # replace it. The source action's own local field may be elaborated.
         other = prefix+"."+axis
@@ -326,14 +326,17 @@ def motion_witness(path, value, scene):
         if direct_lock_owner(scene, other) or any(not visible(p) for p in endpoints):
             return
         if (other == path or other not in fields or
-                row.get("status") in ("specified","inherited","variable") and str(row.get("source","")).startswith("default:")):
+                row.get("status") in ("specified","inherited","variable") and (
+                    str(row.get("source","")).startswith("default:") or
+                    isinstance(row.get("value"), str) and row["value"] in compatible_values)):
             axes[axis] = text
 
     if "哈欠打到一半" in parts:
         if _scoped_motion_cue(scene, r"口罩|捂嘴|闭嘴"):
             return None
         phase = "yawn_mid"
-        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大", ("mouth",))
+        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大", ("mouth",),
+            compatible_values=("嘴唇张开","张口","张嘴","嘴巴张开"))
         authored_lids = _scoped_motion_cue(scene, r"闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", ("affirmed","negated","uncertain"))
         if not authored_lids and "眼" not in value:
             add("eyelids","上眼睑自然下落至半闭，仍可见部分虹膜", ("eyes",))
@@ -709,6 +712,8 @@ def review_notes(scene, height, crop):
     angle = str(fields.get("camera.angle", {}).get("value"))
     if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and re.search("仰|俯|低机位|高机位", angle):
         notes.append("广角配合大占幅与倾斜机位，近摄时易夸大近端肢体。检查机距和头脚透视。")
+    elif not crop and height >= .75 and lens is None and report["focal_length_mm"] is not None and re.search("仰|俯|低机位|高机位", angle):
+        notes.append("倾斜机位配合大占幅，检查头脚透视与机距。未声明感光面或等效焦距，不能确认镜头视角。")
     if not crop and pose_kind(fields) != "lying" and height <= .15 and (
             any(k.endswith((".expression",".gaze",".eyelids")) and row.get("value") for k,row in fields.items())
             or any(re.fullmatch(r"(?:面部|脸部|双眼|双目)(?:清晰|清楚|完整)可见", piece)

@@ -75,9 +75,11 @@ class RatioMethodsTests(unittest.TestCase):
     def test_methods_selectable_and_override_used(self):
         from ds.methods import load_methods,render_method,MethodError
         for kind in KINDS:
-            mid='ratio-'+kind.replace('_','-')
+            root={'root_three':'3','root_four':'4','root_five':'5'}.get(kind)
+            mid='ratio-root-rectangle' if root else 'ratio-'+kind.replace('_','-')
             self.assertIn(mid,load_methods())
-            r=render_method(mid,{'primary':'窗边红伞'})
+            params={'primary':'窗边红伞',**({'root_order':root} if root else {})}
+            r=render_method(mid,params)
             self.assertIn('窗边红伞',r['instruction'])
             with self.assertRaises(MethodError): render_method(mid,{'primary':False})
 
@@ -93,7 +95,13 @@ class RatioCLIJourneyTests(unittest.TestCase):
         source=json.loads(Path('examples/02-scene.json').read_text())
         for kind in KINDS:
             with self.subTest(kind=kind):
-                applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),data=source)
+                root={'root_three':'3','root_four':'4','root_five':'5'}.get(kind)
+                if root:
+                    import tempfile
+                    with tempfile.TemporaryDirectory() as folder:
+                        params=Path(folder)/'params.json';params.write_text(json.dumps({'root_order':root}))
+                        applied=self.cli('method','apply','-','ratio-root-rectangle','--params',str(params),data=source)
+                else:applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),data=source)
                 compiled=self.cli('compile','-',data=applied)
                 self.assertIn('prompt',compiled)
                 self.assertTrue(compiled['prompt'])

@@ -392,6 +392,12 @@ def _split_inline_controls(piece: str) -> list[str]:
     if MOUTH_LITERAL_PATTERN.fullmatch(view) or re.fullmatch(GAZE_LANDING_CLAUSE, view):
         return [piece]
     label = _label(view)
+    # A known complete value stays intact inside its explicit owner exactly
+    # as it does in unlabelled prose. Tokenizing 浅笑 inside 闭唇浅笑 would
+    # incorrectly create a second expression axis and fracture the receipt.
+    if label and ((label[0] in ("mouth_expression","expression") and MOUTH_LITERAL_PATTERN.fullmatch(label[1]))
+                  or (label[0] == "gaze" and re.fullmatch(GAZE_LANDING_CLAUSE,label[1]))):
+        return [piece]
     label_start = _LABEL_PREFIX.match(view)
     # Do not parse a whole foreign/unrecognized explicit key as free prose.
     if label_start and not label:

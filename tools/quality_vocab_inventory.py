@@ -124,7 +124,14 @@ for row in rows:
  elif (review:=assembly_review.get((kind,identity))) is not None:
   row['audit_state']=review['audit_state'];row['review_disposition']={k:review.get(k) for k in ('digest','disposition','reason')}
  elif kind in ('dimension','dimension_alias','intent_label','resolved_filter'):
-  row['audit_state']='reviewed_registration' if (row['axis'] in dimensions.ASSET_DIMENSIONS and dimensions.resolve_dimension(row['label'])==row['axis']) else 'registration_conflict'
+  if (kind, identity, row['axis']) == ('intent_label', '镜头', 'camera.lens_mm') and dimensions.resolve_dimension('镜头') == 'camera.equivalent_focal_mm':
+   # An authored numerical lens declaration is actual length unless the
+   # author says equivalent; a catalogue request for lens looks discovers
+   # equivalent visual fields of view, without inventing a sensor.
+   row['audit_state']='reviewed_registration'
+   row['review_disposition']='explicit_numeric_intent_vs_visual_method_discovery'
+  else:
+   row['audit_state']='reviewed_registration' if (row['axis'] in dimensions.ASSET_DIMENSIONS and dimensions.resolve_dimension(row['label'])==row['axis']) else 'registration_conflict'
  elif kind=='retired_registration':
   row['audit_state']='reviewed_retirement'
  elif kind=='method_param' and row['shape'] in ('integer','number'):
