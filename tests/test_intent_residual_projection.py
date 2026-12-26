@@ -70,8 +70,17 @@ class IntentResidualProjectionTests(unittest.TestCase):
         for style in ('full', 'compact', 'legacy'):
             code, out = cli('compile', '-', '--prompt-style', style, data=scene)
             self.assertEqual(code, 0, out)
+            # R8 adds a cross-element director relation, not a second
+            # duplicate form field. The form itself must remain once, and
+            # referring to a source in the new relationship must add detail.
+            rows = out['prompt'].splitlines()
+            body = '\n'.join(row for row in rows if not row.startswith('画面关系：'))
+            relations = [row for row in rows if row.startswith('画面关系：')]
             for phrase in ('雨夜便利店门口', '霓虹反光', '撑透明伞回头', '纪实摄影', '9:16'):
-                self.assertEqual(out['prompt'].count(phrase), 1, (style, phrase, out['prompt']))
+                self.assertEqual(body.count(phrase), 1, (style, phrase, out['prompt']))
+            self.assertEqual(len(relations), 1)
+            self.assertIn('霓虹反光', relations[0])
+            self.assertIn('伞缘和面部轮廓', relations[0])
             self.assertEqual(out['scene'], snapshot)
             self.assertEqual(next(r['text'] for r in out['sections'] if r['path'] == 'goal'), FORM)
 
