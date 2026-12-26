@@ -57,13 +57,20 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
     source = "shot:" + shot
-    from .atlas_scene_plan import eligible_landmark, geometry_parameters, landmark_layout
+    from .atlas_scene_plan import eligible_landmarks, geometry_parameters, joint_landmark_layout, _ENVELOPES
     policy = classify_scene(brief) if expand else None
-    landmark = eligible_landmark(brief, policy) if expand and defer_focal else None
+    landmarks = eligible_landmarks(brief, policy) if expand and defer_focal else ()
+    landmark = max(landmarks,key=_ENVELOPES.__getitem__) if landmarks else None
     family = shot.split("-")[0]
     if landmark:
         params = geometry_parameters(params, family, ratio, landmark, policy["exact_scale"])
     x, y, h, scale, angle, lens = params
+    # A visible opened umbrella needs space above the body. This is a
+    # framing prior for automatic near/full choices, not a guessed prop box.
+    from .held_geometry import held_members, large_overhead
+    held = held_members(brief, owner) if expand and defer_focal else []
+    if large_overhead(held) and policy["exact_scale"] is None and scale == "全身" and h > .76:
+        h, y = .76, .56
     optical={"status":"author_preserved","candidate_focal_mm":None,"actual_exif":"not_inspected"}
     crop = scale in ("七分身", "半身", "面部特写")
     role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
@@ -86,12 +93,14 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
              else "左侧三分线" if x < .5 else "右侧三分线")
     layout = {"anchors": [anchor]}
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
-        layout = landmark_layout(anchor, landmark, ratio, family, environment_first=policy["role"]=="environment_establishing",
+        layout = joint_landmark_layout(anchor, landmarks, ratio, family, environment_first=policy["role"]=="environment_establishing",
                                  open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
+    if large_overhead(held) and not crop:
+        writes["framing"] += "；伞面上方及两侧保留空间，人物和整把伞均完整入画"
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
@@ -127,7 +136,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
+    if expand and defer_focal and atlas_implicit_direction and len(landmarks)<2 and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
             writes["composition"] = picked
     for path in ("framing", "composition"):
@@ -251,6 +260,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         receipt["composition_method"] = method_for_frame(scene["fields"],goal=scene.get("goal"))
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        from .held_geometry import planning_group
+        if group := planning_group(scene, anchor):
+            receipt["joint_geometry"] = group
         if any(a["id"] == "landmark" for a in scene["fields"]["layout"]["value"]["anchors"]):
             current_layout = scene["fields"]["layout"]["value"]
             receipt["landmark_plan"] = {"primary":current_layout["attention"][0],
@@ -266,8 +278,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             if pose == "lying" and full_figure(anchor):
                 receipt["review_measurements"]["anchors"][anchor["id"]]["width_fraction"] = .03
             if "landmark_plan" in receipt:
-                receipt["review_measurements"]["anchors"]["landmark"] = {
-                    "height_fraction":.04,"center_x":.04,"center_y":.04}
+                for item in receipt["landmark_plan"]["anchors"]:
+                    if item.get("role")=="地标完整可辨":
+                        receipt["review_measurements"]["anchors"][item["id"]] = {
+                            "height_fraction":.04,"center_x":.04,"center_y":.04}
     return scene,receipt
 
 
@@ -356,8 +370,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     policy=classify_scene(base) if expand else None
     if expand and atlas_unresolved_text is None:
         atlas_unresolved_text=unresolved_author_text(base)
-    from .atlas_scene_plan import eligible_landmark
-    landmark = eligible_landmark(base, policy) if expand and defer_focal else None
+    from .atlas_scene_plan import eligible_landmarks
+    landmark = eligible_landmarks(base, policy) if expand and defer_focal else ()
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and atlas_implicit_direction else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS

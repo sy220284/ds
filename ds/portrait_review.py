@@ -131,8 +131,8 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
             {"actor":actor,"axis":axis,"declared":row["value"]}, "fields."+prefix+axis,
             evidence_required=True)
 
-    landmark = next((a for a in anchors.values() if a.get("id")=="landmark" and a.get("role")=="地标完整可辨"),None)
-    if full and landmark:
+    landmarks = [a for a in anchors.values() if a.get("role")=="地标完整可辨"]
+    for landmark in landmarks if full else ():
         from .atlas_scene_plan import visual_height_cue
         from .goal_claims import figure_height_claims
         figure_cue = (f"占画高{h*100:.4g}%" if any(c.height is not None for c in figure_height_claims(scene)) else visual_height_cue(h))
@@ -206,7 +206,7 @@ def geometry_duplicate_ids(results):
     correcting = {r["expected"]["anchor"] for r in results if r["kind"]=="anchor_measurement"
                   and "correction" in r.get("measurement",{})}
     return {r["id"] for r in results if r["kind"]=="anchor" and
-            r.get("state")=="fail" and r["expected"]["anchor"] in correcting}
+            r.get("state")=="fail" and r.get("failure_scope")=="geometry" and r["expected"]["anchor"] in correcting}
 
 
 def correction_for(results, *, ignore_failures=()):

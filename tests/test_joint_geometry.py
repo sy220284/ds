@@ -41,10 +41,20 @@ class JointGeometryTests(unittest.TestCase):
         for item in receipt["items"]:
             if item["id"] == "layout.anchor:figure":
                 item["state"] = "fail"
+                item["failure_scope"] = "geometry"
         review = review_frame(scene, receipt, measurements="figures")
         self.assertIn("correction_prompt", review)
         self.assertFalse(review.get("portrait_correction", {}).get("geometry_recheck_required"))
         self.assertFalse(review["production_ready"])
+        anchor=next(i for i in receipt["items"] if i["id"]=="layout.anchor:figure")
+        # A bare legacy failure has unknown scope, a missing endpoint or crop
+        # cannot be assumed to be only a duplicate numerical position failure.
+        for scope in (None,"visibility"):
+            if scope is None: anchor.pop("failure_scope",None)
+            else: anchor["failure_scope"]=scope
+            separate=review_frame(scene,receipt,measurements="figures")
+            self.assertNotIn("correction_prompt",separate)
+            self.assertTrue(separate["portrait_correction"]["geometry_recheck_required"])
 
     def test_true_pose_failure_rechecks(self):
         scene = scene_for("女生在天台，全身，双手抱臂")
@@ -104,6 +114,19 @@ class JointGeometryTests(unittest.TestCase):
         rel = next(x for x in review["results"] if x["id"] == "layout.relation:no_overlap:figure:prop")
         self.assertEqual(rel["state"], "fail")
         self.assertFalse(review["production_ready"])
+        replan=review["joint_replan"]
+        self.assertEqual(replan["anchor"],"figure")
+        self.assertAlmostEqual(replan["delta"][0],-.02)
+        self.assertEqual(replan["delta"][1],0)
+        self.assertEqual(replan["status"],"proposal_requires_acceptance_and_remeasurement")
+        self.assertNotIn("correction_prompt",review)
+        # A field lock cannot be overridden by a soft within-range proposal.
+        scene["fields"]["layout"]["locked"]=True
+        locked_plan=frame_review_plan(scene,measurements=config)
+        locked_receipt=observations(locked_plan,{"figure":{"center_x":.22},"prop":{"center_x":.40}})
+        locked=review_frame(scene,locked_receipt,measurements=config)
+        self.assertNotIn("joint_replan",locked)
+        self.assertFalse(locked["production_ready"])
 
     def test_correction_cannot_infringe_passed_non_overlap(self):
         scene = scene_for("女生在天台，全身")

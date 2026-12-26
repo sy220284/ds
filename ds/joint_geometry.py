@@ -87,3 +87,65 @@ def spatial_problem(kind, first, second, tolerance=0.):
     if kind=="occludes":
         return min(lapx,lapy)<=eps
     return False  # depth relation requires separate evidence
+
+
+def max_group_scale(box, pivot, center, safe):
+    """Largest common scale at a fixed proposed center and explicit margins."""
+    maximum=float("inf")
+    for axis, sides in ((0,("left","right")),(1,("top","bottom"))):
+        lead,trail=safe.get(sides[0],0.),1-safe.get(sides[1],0.)
+        off=box[axis]-pivot[axis]
+        end=box[axis]+box[axis+2]-pivot[axis]
+        if not lead<=center[axis]<=trail:
+            return 0.
+        if off<0:
+            maximum=min(maximum,(center[axis]-lead)/-off)
+        if end>0:
+            maximum=min(maximum,(trail-center[axis])/end)
+    return maximum
+
+
+def disjoint_translations(first, second, tolerance=0.):
+    """Four exact candidate translations that resolve rectangular overlap."""
+    x,y,w,h=first
+    a,b,u,v=second
+    return ((a+tolerance-x-w,0.),(a+u-tolerance-x,0.),
+            (0.,b+tolerance-y-h),(0.,b+v-tolerance-y))
+
+
+def outline_gap(first, second):
+    lapx,lapy=overlap(first,second)
+    return hypot(max(0.,-lapx),max(0.,-lapy))
+
+
+def fit_group_at_scale(box, pivot, desired, center_bands, safe, preferred_scale, scale_band=(0.,float("inf"))):
+    """Bounded common scale + centers for a known union, no stretch.
+
+    Pivot must be inside the union. Each centre band is predeclared; fixed
+    axes use a singleton band. No grid search or fabricated unmeasured box.
+    """
+    maximum=scale_band[1]
+    for axis,sides in enumerate((("left","right"),("top","bottom"))):
+        lead= safe.get(sides[0],0.);trail=1-safe.get(sides[1],0.)
+        cl,ch=center_bands[axis]
+        off=box[axis]-pivot[axis];end=off+box[axis+2]
+        if not off<=0<=end or cl>ch or trail<=lead or ch<lead or cl>trail:
+            return None
+        maximum=min(maximum,(trail-lead)/(end-off))
+        if off<0: maximum=min(maximum,(ch-lead)/-off)
+        if end>0: maximum=min(maximum,(trail-cl)/end)
+    minimum=scale_band[0]
+    if maximum<=0 or maximum<minimum-EPS:
+        return None
+    scale=min(maximum,max(minimum,preferred_scale))
+    centers=[]
+    for axis,sides in enumerate((("left","right"),("top","bottom"))):
+        lead=safe.get(sides[0],0.);trail=1-safe.get(sides[1],0.)
+        off=box[axis]-pivot[axis];end=off+box[axis+2]
+        lo=max(center_bands[axis][0],lead-off*scale)
+        hi=min(center_bands[axis][1],trail-end*scale)
+        if lo>hi+EPS:
+            return None
+        centers.append(min(hi,max(lo,desired[axis])))
+    return {"scale":scale,"center":centers,"max_scale":maximum,
+            "union_box":list(transformed_box(box,pivot=pivot,center=centers,scale=scale))}
