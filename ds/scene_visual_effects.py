@@ -116,6 +116,12 @@ _EFFECTS = {
         "利用墙面与室内纵深的既有明暗分区表现空间体量，人物轮廓在相邻背景明度差中清楚可辨。",
         2 / 3, True),
 
+    "facade": (
+        r"(?:图书馆|藏书室|书房|咖啡馆|咖啡厅|美术馆|博物馆|展厅|玻璃大厅)(?:的)?外墙(?:前|旁|边)",
+        "以已命名的建筑外墙平面和人物之间的距离建立层次，外墙边缘若可见则避开人物轮廓。",
+        "选外部已有的侧向环境光塑造人物，保持人物受光面与外墙的明度差，不增加灯具。",
+        "利用建筑外墙与人物邻接区域的既有明暗差表现空间距离，人物轮廓与墙面边缘错开。",
+        2 / 3, False),
     "library": (
         r"图书馆|藏书室|书房",
         "以图书馆的室内纵深为主轴；若有成列书架，利用书架前后轮廓围出人物所在的通道，不让书架边线切断人物。",
@@ -285,7 +291,7 @@ _EXCLUDED_CONTEXTS = {
     "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"},
     "lake":{"湖面"}, "grassland":{"草地"},
     "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
-    "glass_hall":{"玻璃面"}, "museum":{"墙面"},
+    "glass_hall":{"玻璃面"}, "museum":{"墙面"}, "facade":{"墙面"},
 }
 
 
@@ -307,15 +313,23 @@ def scene_visual_evidence(scene):
     # while retaining independent affirmative clauses and typed exclusions.
     clauses = scoped_clauses(text)
     complex_clause = re.compile(r"不是|并非|不要|不在|没有|无(?:海|窗|树|街|建筑)|避免|禁止|如果|假如|假设|可能|或许|考虑|待定")
+    interior_kinds={"library","cafe","museum","glass_hall"}
+    exterior_suffix=re.compile(r"^(?:的)?(?:外(?:面|侧|墙|部|边)?|门外)")
     for key, row in _EFFECTS.items():
         if key in ("night","rainstreet"):
             continue
         hits = scoped_matches(text,row[0],physical_owner=True)
-        match = next((h for h in hits if h.state=="affirmed"),None)
+        affirmative=[h for h in hits if h.state=="affirmed"]
+        if key in interior_kinds:
+            interior=[h for h in affirmative if not exterior_suffix.match(text[h.end:])]
+            match=next(iter(interior or affirmative),None)
+        else:
+            match=next(iter(affirmative),None)
         if match:
             containing = next((part for origin,part,_ in clauses if origin<=match.start<origin+len(part)), "")
             state = ("excluded" if excluded & _EXCLUDED_CONTEXTS.get(key,set()) else
-                     "conditional" if complex_clause.search(containing) else "affirmed")
+                     "conditional" if complex_clause.search(containing) else
+                     "exterior" if key in interior_kinds and exterior_suffix.match(text[match.end:]) else "affirmed")
             components.append({"kind":key,"cue":match.text, "role":_CONTEXT_ROLES.get(key,"main_location"),
                                "source":"fields.scene.value","span":[match.start,match.end],"state":state})
     night_rows = [{"cue":hit.text,"source":source,"state":hit.state,"span":[hit.start,hit.end]}
@@ -415,6 +429,16 @@ def _excluded_owned_effect(scene, path, value):
     if visual_exclusion(scene,"flowers"):
         flower=_EFFECTS["flower_garden"]
         if (path=="depth" and flower[1] in value) or (path=="light" and value in flower[2:4]):
+            return True
+    components=scene_visual_evidence(scene)["components"]
+    exterior={part["kind"] for part in components if part["state"]=="exterior"}
+    current={part["kind"] for part in components if part["state"]=="affirmed"}
+    # A different concrete authored site also retires an exact interior
+    # proposal, rather than trusting its prior automatic source forever.
+    stale_interiors=exterior | ({"library","cafe","museum","glass_hall"}-current if current else set())
+    for kind in stale_interiors:
+        row=_EFFECTS[kind]
+        if (path=="depth" and row[1] in value) or (path=="light" and value in row[2:4]):
             return True
     forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
     for kind, targets in _EXCLUDED_CONTEXTS.items():

@@ -108,6 +108,54 @@ class OtherDirectorTests(unittest.TestCase):
         candidate["fields"]["visual_priority"] = field({"anchor":"bg"})
         self.assertFalse(ready(candidate))
 
+    def test_product_surface_and_light_do_not_borrow_from_neighbors(self):
+        cases = [
+            {"product":"亮釉茶壶与陶杯", "material":"亮釉茶壶，陶杯表面无釉"},
+            {"product":"陶杯旁边放着光滑亮釉茶壶", "material":"茶壶为亮釉陶器"},
+            {"product":"光滑亮釉陶杯", "material":"茶壶为亮釉陶器"},
+            {"light":"背景柔光，陶杯完全不受光"},
+            {"light":"柔光照亮茶壶"},
+            {"light":"不照亮陶杯的柔光"},
+            {"product":"光滑亮釉陶杯与哑光茶壶"},
+        ]
+        for changes in cases:
+            with self.subTest(changes=changes):
+                spec = product()
+                spec["fields"].update({k:field(v) for k,v in changes.items()})
+                self.assertFalse(ready(spec))
+                receipt = compile_style(spec)
+                self.assertFalse(any(r["status"]=="ready" for r in
+                                     receipt.get("director_plan",{}).get("relations",[])))
+
+    def test_product_multiple_owned_anchors_need_explicit_receiver(self):
+        spec = product()
+        spec["fields"]["layout"]["value"]["anchors"].append(
+            {"id":"pot","label":"茶壶","role":"产品","box":[.75,.15,.2,.5]})
+        self.assertFalse(ready(spec))
+        self.assertNotIn("director_plan", compile_style(spec))
+        spec["fields"]["material"] = field("陶杯为光滑亮釉陶器")
+        spec["fields"]["light"] = field("左上方大面积柔光照亮陶杯")
+        self.assertEqual(compile_style(spec)["director_plan"], build_visual_director(spec))
+        self.assertTrue(ready(spec))
+
+    def test_product_explicit_no_light_blocks_surface_relationship(self):
+        for key in ("negative","framing"):
+            spec = product()
+            spec["fields"][key] = field("陶杯完全不受光")
+            self.assertFalse(ready(spec))
+            self.assertNotIn("director_plan", compile_style(spec))
+        spec = product()
+        spec["goal"] = "第一眼看陶杯；陶杯完全不受光"
+        self.assertFalse(ready(spec))
+        self.assertNotIn("director_plan", compile_style(spec))
+
+    def test_explicit_product_light_and_surface_binding(self):
+        spec = product()
+        spec["fields"].update({"product":field("陶杯表面为光滑亮釉"),
+                               "material":field("陶杯为光滑亮釉陶器"),
+                               "light":field("左上方大面积柔光照亮陶杯")})
+        self.assert_flow(spec, "product.surface-light")
+
     def test_mutual_gaze_with_explicit_owner(self):
         relation = self.assert_flow(pair(), "actors.mutual-gaze")
         self.assertIn("视线", relation["cue"])
@@ -129,6 +177,44 @@ class OtherDirectorTests(unittest.TestCase):
         self.assertIn("木盒",relation["cue"])
         del layout["controls"]
         self.assertFalse(ready(spec))
+
+    def test_pair_explicit_blockers_are_not_overridden(self):
+        for changes in (
+            {"interaction.description":"两人各自看向镜头，从不相互注视"},
+            {"negative":"相互注视"},
+            {"negative":"眼睛不入画"},
+            {"interaction.description":"两人相对站立，均闭眼"},
+            {"subjects.b.pose":"背对镜头，背部朝向画面，脸部不可见"},
+            {"framing":"双人远景"},
+        ):
+            with self.subTest(changes=changes):
+                spec = pair()
+                for key,value in changes.items():
+                    if key == "interaction.description":
+                        spec["fields"]["interaction"]["value"]["description"] = value
+                    else:
+                        spec["fields"][key] = field(value)
+                self.assertFalse(ready(spec))
+                receipt = compile_style(spec)
+                self.assertFalse(any(r["status"]=="ready" for r in
+                                     receipt.get("director_plan",{}).get("relations",[])))
+
+    def test_shared_gaze_does_not_bind_background_as_concrete_prop(self):
+        spec = pair()
+        spec["goal"] = "第一眼看背景"
+        layout = spec["fields"]["layout"]["value"]
+        layout["anchors"].append({"id":"bg","label":"背景","role":"背景","box":[0,0,1,1]})
+        layout["attention"] = ["bg","a","b"]
+        layout["controls"] = {"bindings":{"bg":"object:parcel"}}
+        spec["fields"]["visual_priority"] = field({"anchor":"bg"})
+        spec["fields"]["interaction"] = field({"participants":["a","b"],"description":"两人观察背景",
+                                               "gaze_targets":{"a":"object:parcel","b":"object:parcel"}})
+        for actor in ("a","b"):
+            spec["fields"][f"subjects.{actor}.gaze"] = field({"target":"object:parcel"})
+        self.assertFalse(ready(spec))
+        receipt = compile_style(spec)
+        self.assertFalse(any(r["status"]=="ready" for r in
+                             receipt.get("director_plan",{}).get("relations",[])))
 
     def test_pair_never_guesses_relation(self):
         candidate = pair()

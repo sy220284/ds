@@ -418,13 +418,18 @@ def excluded_local_objects(fields: dict, goal: object) -> set[str]:
 _VISUAL_TOUCH = r"(?:(?:左手|右手|双手|手部|手)(?:指尖|食指|手指)?|(?:左|右)?(?:指尖|食指|手指))(?:轻轻|轻|自然)?(?:触碰|触摸|触着|触|抵着|抵|贴着|贴|放在)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
 _VISUAL_MOTION = r"(?:头发|发丝|长发|发梢)(?:轻轻|微微|自然)?(?:随风|被风)?(?:扬起|飘动|飞扬|飘逸|吹动|拂动)|(?:风|微风)(?:轻轻)?(?:吹动|吹起|拂动)(?:头发|发丝|长发|发梢)"
 _VISUAL_ORNAMENT = r"(?:佩戴|戴着|戴|头戴)?(?:精致|雕花|金属|古典|小巧|银色|金色|华丽|简单|细小|的){0,8}(?:发饰|头饰|发簪|发夹|发卡|头花)"
+_VISUAL_GENERIC_ORNAMENT = r"(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
 _VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(?:中|里)?)(?:有|的)?|(?:有|一簇|一束|一朵))?(?:虚化|模糊|高饱和|鲜红|红色|白色|的){0,8}(?:繁花|花朵|花瓣|花卉|花枝|鲜花|花束)"
-_VISUAL_POSITIVE = {"touch":_VISUAL_TOUCH,"wind":_VISUAL_MOTION,
-                    "metal":_VISUAL_ORNAMENT,"flowers":_VISUAL_FLOWERS}
+_VISUAL_POSITIVE = {
+    "touch":_VISUAL_TOUCH,
+    "wind":r"(?:"+_VISUAL_MOTION+r")(?:并保持自然弧度)?",
+    "metal":r"(?:"+_VISUAL_ORNAMENT+r")(?:带有细密浮雕)?|"+_VISUAL_GENERIC_ORNAMENT,
+    "flowers":r"(?:"+_VISUAL_FLOWERS+r")(?:形成淡淡的色块)?",
+}
 _VISUAL_EXCLUSION = {
     "touch": _VISUAL_TOUCH + r"|触唇|触碰下唇|触碰嘴唇|指尖触唇|触摸嘴唇|(?:指尖|食指|手指|手)(?:与|和)(?:下唇|嘴唇|唇部)接触",
     "wind": _VISUAL_MOTION + r"|风|风动|风吹头发|风吹发丝|风吹动头发|风吹动发丝|吹动发丝|吹动头发|头发飘动|发丝飘动|头发飞扬|发丝飞扬|头发随风飘动",
-    "metal": _VISUAL_ORNAMENT + r"|金属发饰|头饰|发饰|发簪|发夹|发卡|头花|金属饰品|饰品|首饰|配饰",
+    "metal": _VISUAL_ORNAMENT + r"|"+_VISUAL_GENERIC_ORNAMENT+r"|金属发饰|头饰|发饰|发簪|发夹|发卡|头花|饰品|首饰|配饰|金属",
     "flowers": _VISUAL_FLOWERS + r"|花|繁花|花朵|花瓣|花卉|花枝|鲜花|花束",
 }
 _VISUAL_AXIS = {"touch":("hand_gesture","action"),"wind":("hair","hair_style"),
@@ -455,14 +460,20 @@ def _visual_phrase(phrase, owner=None, *, generic_owner=False):
     return phrase
 
 
+
+def _visual_positive_word(word,key,owner=None,*,generic_owner=False):
+    # A negated-slot label is evidence of exclusion, never a positive
+    # predicate merely because its noun is otherwise a supported value.
+    if _NEGATIVE_FIELD_LABEL.match(word):
+        return False
+    return bool(re.fullmatch(_VISUAL_POSITIVE[key],_visual_phrase(word,owner,generic_owner=generic_owner)))
+
+
 def visual_positive(text, key):
     """Actual whole-clause physical witness, not merely a matching noun."""
     if key not in _VISUAL_POSITIVE:
         return False
-    pattern=_VISUAL_POSITIVE[key]
-    if key=="metal":
-        pattern+=r"|(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
-    return any(re.fullmatch(pattern,_visual_phrase(word,generic_owner=key!="flowers"))
+    return any(_visual_positive_word(word,key,generic_owner=key!="flowers")
                for word in _visual_clauses(text))
 
 
@@ -476,6 +487,37 @@ def _visual_negative_word(word,key,*,typed=False):
                 or (typed and re.fullmatch(names,word))
                 or (key=="wind" and re.fullmatch(r"(?:头发|发丝|长发|发梢)(?:不飘动|不扬起|不飞扬|静止|纹丝不动)",word))
                 or (key=="touch" and re.fullmatch(r"(?:指尖|食指|手指|手)(?:不要|不)(?:轻)?(?:触碰|触摸|触|贴|抵|接触)(?:下唇|嘴唇|唇部|唇)",word)))
+
+
+
+def _visual_list_tokens(word, *, typed=False):
+    """A whole explicit enumeration of independent known targets.
+
+    Do not split arbitrary prose (e.g. a background actor or a quoted noun).
+    A separator inside an individual contact relation retains its meaning.
+    """
+    if "、" not in word:
+        return []
+    prefix=re.match(_VISUAL_NEG_PREFIX,word)
+    if prefix:
+        body=word[prefix.end():]
+    elif typed:
+        body=word
+    else:
+        return []
+    tokens=[token.strip() for token in body.split("、")]
+    patterns=(*_VISUAL_EXCLUSION.values(), *_CARRIERS.values())
+    return tokens if all(token and any(re.fullmatch(pattern,token) for pattern in patterns)
+                         for token in tokens) else []
+
+
+def _visual_negative_targets(word,key,*,typed=False):
+    if key=="flowers" and re.search(r"佩戴|戴着|头戴",word):
+        return []
+    tokens=_visual_list_tokens(word,typed=typed)
+    if tokens:
+        return [token for token in tokens if _visual_negative_word(token,key,typed=True)]
+    return [word] if _visual_negative_word(word,key,typed=typed) else []
 
 
 def visual_exclusion_words(fields, goal, key, owner=None):
@@ -498,12 +540,19 @@ def visual_exclusion_words(fields, goal, key, owner=None):
             explicit_owner = phrase != _visual_phrase(raw)
             if personal and not generic and not explicit_owner and not path.startswith((owner or "unknown-owner").rstrip(".")+"."):
                 continue
-            if _visual_negative_word(phrase,key,typed=path=="negative" or labelled):
-                result.append((path,raw))
+            for target in _visual_negative_targets(phrase,key,typed=path=="negative" or labelled):
+                result.append((path,raw,target))
     return result
 
 
 def _visual_same_scope(key, positive, negative):
+    if key=="metal":
+        # Generic metal jewellery is not evidence of a head-piece.
+        if any(re.fullmatch(_VISUAL_GENERIC_ORNAMENT,_visual_phrase(word,generic_owner=True))
+               for word in _visual_clauses(positive)):
+            generic=r"(?:金属(?:饰品|首饰|配饰)?|饰品|首饰|配饰)"
+            return bool(re.fullmatch(r"(?:"+_VISUAL_NEG_PREFIX+r")?"+generic+r"(?:"+_VISUAL_NEG_SUFFIX+r"|入画|出现|可见|显示|拍到)?",negative))
+        return True
     if key!="touch":
         return True
     def side(text):
@@ -523,7 +572,10 @@ def visual_exclusion(scene,key,owner=None):
     words=visual_exclusion_words(fields,scene.get("goal"),key,owner)
     if key=="touch" and owner:
         positive=field_text(fields,owner.rstrip(".")+".hand_gesture")
-        return any(_visual_same_scope(key,positive,negative) for _,negative in words)
+        return any(_visual_same_scope(key,positive,target) for _,_,target in words)
+    if key=="metal" and owner:
+        positive=field_text(fields,owner.rstrip(".")+".ornament")
+        return any(_visual_same_scope(key,positive,target) for _,_,target in words)
     return bool(words)
 
 
@@ -545,16 +597,16 @@ def visual_fact_conflicts(fields,goal,prefixes):
                 path=axis if owner is None else owner.rstrip(".")+"."+axis
                 if not str(fields.get(path,{}).get("source","")).startswith("default:"):
                     positives.extend((path,word) for word in _visual_clauses(field_text(fields,path))
-                                     if re.fullmatch(_VISUAL_POSITIVE[key],_visual_phrase(word,generic_owner=key!="flowers")))
+                                     if _visual_positive_word(word,key,generic_owner=key!="flowers"))
             # Bare goals only resolve to a personal owner in a solo frame.
             for word in _visual_clauses(goal):
                 phrase=_visual_phrase(word,owner,generic_owner=owner is not None and len(prefixes)==1)
                 if owner is not None and len(prefixes)!=1 and phrase==_visual_phrase(word):
                     continue
-                if re.fullmatch(_VISUAL_POSITIVE[key],phrase):
+                if _visual_positive_word(word,key,owner,generic_owner=owner is not None and len(prefixes)==1):
                     positives.append((axes[0] if owner is None else owner.rstrip(".")+"."+axes[0],word))
-            matching=next(((path,positive,negative) for path,positive in positives for _,negative in negatives
-                           if _visual_same_scope(key,positive,negative)),None)
+            matching=next(((path,positive,negative) for path,positive in positives for _,negative,target in negatives
+                           if _visual_same_scope(key,_visual_phrase(positive,owner,generic_owner=owner is not None),target)),None)
             if matching:
                 path,positive,negative=matching
                 result.append({"code":"request_conflict","path":path,"message":"同一可见属性同时明确要求与排除，请选择一个；不会自动删除作者字段。","values":[positive,negative]})

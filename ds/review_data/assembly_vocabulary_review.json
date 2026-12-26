@@ -373,9 +373,9 @@
       "reason": "实景暖光与冷环境的青橙分区；非夜霓虹色池。"
     },
     "direction:noir-neon": {
-      "digest": "cb6a35f524fa981ca8bd87883ab8b4a094422a7ad362ad3f0f557e9b6de8b031",
+      "digest": "ac3712b3b1d6a6d671260f4b7dba70c462d85a0f6e36e95f05cfca83631ec7d7",
       "disposition": "preserve_distinct_contract",
-      "reason": "小面积霓虹、夜间暗部与湿面反光；区别普通青橙分区。"
+      "reason": "黑色电影的深色大形、清晰轮廓、有限高亮与小面积品红/青绿调色，神秘不安、低长调深黑位；只按已有光源、反射面和作者阴影要求条件用色光、硬边、反射，不声明夜间、湿地或招牌。区别青橙冷暖分区与硬光低调的硬光默认；五项表现基准固定、光照仅缺省写入，切换只退役确证方向来源的未改写记录。"
     },
     "direction:symmetrical-pastel": {
       "digest": "324a7034edaf8b640fc033ee71d8d98798cd1a8029ebdab895d337372dca34bd",
@@ -428,9 +428,9 @@
       "reason": "数字插画紫青品红渐变、网格、单一异常关系。"
     },
     "direction:epic-widescreen": {
-      "digest": "c3f93a3171b41fc06123459b497f0ed1703e55b3340e0527cd02c5b54d663ef1",
+      "digest": "86db225d228060544646d34d0d4606e10622aff8d49bc0d55826c6804b8613fe",
       "disposition": "preserve_distinct_contract",
-      "reason": "宽银幕16:9默认和最小宽高比例、尺度方向、远层反差。"
+      "reason": "宽银幕16:9缺省、最小宽高比1.5；以当前可见轮廓、明暗节奏、大小方向对照表现恢宏庄严，大地色与有限暖金、中长调及已有远层的反差递减。裁切、明确尺度与首读优先，不预设群体、巨大空间或低位日光；已有介质与源才可体积光。五项表现基准固定、光照仅缺省写入，切换不退役画幅几何。"
     },
     "direction:cinematic-realistic-cg": {
       "digest": "c3e5542ce7b0d088634c00f54656f86384464f0ea46db365243d861d4f29acda",
