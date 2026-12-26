@@ -283,6 +283,31 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             crop = "near" if shot.split("-")[0] in ("face", "waist", "threequarter") else "wide"
             receipt["lighting_plan"] = f"scene:{context}:" + receipt["scene_effects"]["context"].get("lighting_variant", crop)
         receipt["composition_method"] = method_for_frame(scene["fields"],goal=scene.get("goal"))
+        # Resolve the authored first-read on the *actual* admitted candidate,
+        # not a direction name or planned box size. This witness is useful
+        # even for ordinary single-anchor portraits (no landmark_plan).
+        if defer_focal:
+            from .frame_coordination import goal_primary_resolution, priority_claims
+            actual_anchors = {a["id"]: a for a in scene["fields"]["layout"]["value"]["anchors"]}
+            claims, unbound = goal_primary_resolution(scene.get("goal"), actual_anchors)
+            source_path = "goal"
+            unresolved = bool(unbound) or len(claims) > 1
+            if not claims and not unbound:
+                value = scene["fields"].get("visual_priority", {})
+                if value.get("status") in ("specified", "inherited", "variable"):
+                    claims, unresolved = priority_claims(value.get("value"), actual_anchors)
+                    source_path = "visual_priority"
+            if claims or unbound or unresolved:
+                primary = actual_anchors.get(claims[0]) if claims and not unresolved else None
+                receipt["author_primary"] = {
+                    "source_path": source_path,
+                    "status": "resolved" if primary else "conditional_unbound_author_target",
+                    "unbound": unbound,
+                }
+                if primary:
+                    receipt["author_primary"].update(anchor=primary["id"],
+                        kind=("face" if primary.get("role") == "面部" else
+                              "subject" if primary.get("subject") else "environment"))
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
         from .held_geometry import planning_group

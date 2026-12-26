@@ -9,21 +9,21 @@ from .core.literal_text import _unquoted_characters
 _EFFECTS = {
     "night": (
         r"深夜|凌晨|半夜|午夜|雨夜|夜里|夜间|夜晚|夜景|夜色|入夜",
-        "以近处人物与远处灯光的大小和亮暗差建立夜景纵深，远层亮点避开人物头部轮廓。",
-        "利用夜间环境亮区形成侧前方光线，面颊受光侧可辨，背光面保留深色层次，远处灯光不与脸部重合。",
-        "以夜间环境亮区映出人物轮廓，近远亮点有层次，远处灯光不淹没主体。",
+        "以人物与夜间场地的近远轮廓建立夜景纵深；若有远处灯光，让远层亮点避开人物头部轮廓。",
+        "若现场有可用夜间环境亮区，选择侧前方向照出面颊明暗；若有远处灯光，使其不与脸部重合。",
+        "若有夜间环境亮区，利用其映出人物轮廓；远处灯光仅在实际存在时形成层次，不淹没主体。",
         2 / 3, False),
     "night_shop": (
         r"便利店|小卖部|店铺|商店",
-        "利用店门附近已有亮区与外部暗区建立空间；若有其他灯点，让它们与人物头部轮廓错开。",
+        "利用店门与外部街景建立空间；若门内有亮区，用它与外部暗区形成层次，其他灯点避开人物轮廓。",
         "选现场已有的店铺或夜间亮区作为受光来源，面颊和阴影侧保留层次；没有可用亮源时不补造灯具。",
-        "利用已有店门附近亮区与外部暗区的明暗分隔人物轮廓；若无明确亮源，不假定远处灯点或日光。",
+        "若店门附近有亮区，利用它与外部暗区的分隔勾勒人物轮廓；若无明确亮源，不假定远处灯点或日光。",
         2 / 3, False),
     "rainstreet": (
         r"雨后",
-        "利用雨后街景中可见的地面反射与通道方向组织纵深，人物与反光亮区错位。",
-        "雨后环境的开敞天光从侧面塑形，人物与暗处街景分开，地面反射作为低处光亮层次。",
-        "开敞天光与地面环境反射形成上下层次，人物轮廓避开地面亮形。",
+        "沿雨后街景已有的通道方向组织纵深；若地面仍有反射，使人物与反光亮区错位。",
+        "雨后环境的开敞天光从侧面塑形，人物与暗处街景分开；若地面仍有反射，将它保留在低处。",
+        "以开敞环境光分出街景层次；若地面仍有环境反射，让人物轮廓避开地面亮形。",
         1 / 3, False),
     "coast": (
         r"海边|海岸|沙滩|海滨",
@@ -38,7 +38,7 @@ _EFFECTS = {
         "斜向开阔天光分出近处场地和远处环境的明暗层次，人物与背景轮廓分离。",
         1 / 3, False),
     "garden": (
-        r"公园|森林|竹林|林间|花园|园林|花径",
+        r"公园|森林|林间|园林|花径",
         "用近远植被的层次围出主读区域，人物与背景枝叶错位，保留可辨认的环境纵深。",
         "从植被间可利用的侧向环境光塑形，人物受光侧清楚，背景植被形成较暗的深浅色层。",
         "选择有方向的环境天光，近远植被的受光面与暗面交替，人物所在层次清楚。",
@@ -56,7 +56,7 @@ _EFFECTS = {
         "沿街景既有的明暗分区形成纵深，人物轮廓在受光与阴影交界附近清楚可辨。",
         1 / 3, False),
     "architecture": (
-        r"鸟居|柱廊|拱廊|长廊|建筑走廊|玻璃大厅|美术馆|寺庙",
+        r"鸟居|柱廊|拱廊|长廊|建筑走廊|寺庙",
         "让现有建筑结构的重复、框景或透视线成为主轴，前后结构连续，人物落在清楚的空间节点。",
         "以有方向的环境光塑造建筑与人物的受光面，保留明暗切面和柔和反射，脸部可辨。",
         "让建筑结构的受光面与阴影区沿透视方向形成明暗节奏，人物轮廓落在清晰的亮暗交界。",
@@ -91,7 +91,72 @@ _EFFECTS = {
         "选择从开敞方向来的侧向环境光，让岩壁和人物产生分明的受光与背光层次。",
         "选择有方向的环境天光，地形受光面与阴影面形成大块明暗，人物轮廓与岩壁错开。",
         2 / 3, True),
+    "bamboo": (
+        r"竹林",
+        "利用竹林中近远竹竿的纵向疏密建立空间节奏，人物落在竹竿较疏的空隙，不让竖线切割轮廓。",
+        "选择已有侧向环境光塑造人物与近竹竿的受光面，较暗的竹林纵深衬出人物轮廓。",
+        "让竹竿受光与暗面层层交错，利用纵向明暗节奏表现竹林深度，人物所在空隙保持清晰。",
+        1 / 3, False),
+    "flower_garden": (
+        r"花园",
+        "用花园近远植被层次围成连贯的空间，人物与植被边界错开；若有花朵入画，仅作为次级色块。",
+        "选已有侧前环境光使人物与花园植被暗面分离；若有花朵，保留其原有色彩，不压过人物受光区域。",
+        "让花园植被受光层和阴影层相间，人物所在层次清楚；若有花朵，让其局部亮色保持次级。",
+        1 / 3, False),
+    "glass_hall": (
+        r"玻璃大厅",
+        "以玻璃大厅可见的玻璃面边界与室内空间层次组织构图，人物轮廓避开接缝，不增加立柱或反光物。",
+        "若现场玻璃面透入环境光，选择侧前方向塑形，使人物暗侧与玻璃亮区错开；不另造窗或灯。",
+        "若玻璃面有透光或反射，利用玻璃与室内的亮暗分隔拉开空间，人物不被大块玻璃亮区吞没。",
+        1 / 3, True),
+    "museum": (
+        r"美术馆|博物馆|展厅",
+        "以美术馆室内连续空间及墙面边界划分近远区域，人物与墙面转折错位；不添加未声明的展品。",
+        "选现场已有侧向环境光照出人物受光面，与墙面暗区错开，墙面层次保持连续，不另造射灯。",
+        "利用墙面与室内纵深的既有明暗分区表现空间体量，人物轮廓在相邻背景明度差中清楚可辨。",
+        2 / 3, True),
+
+    "library": (
+        r"图书馆|藏书室|书房",
+        "以图书馆的室内纵深为主轴；若有成列书架，利用书架前后轮廓围出人物所在的通道，不让书架边线切断人物。",
+        "选现场已有的侧前环境光塑造人物；若书架入画，让书架暗面衬托人物轮廓，不增加阅读灯或窗光。",
+        "从现场已有亮区建立图书馆的近远明暗；若有成列书架，让书架亮面与阴影沿通道逐层减弱，人物不被暗面吞没。",
+        1 / 3, False),
+    "cafe": (
+        r"咖啡馆|咖啡厅",
+        "保留咖啡馆的室内空间关系；若桌面入画，利用其近边与后方空间建立层次，桌面边缘避开人物关键部位。",
+        "选现场已有的侧向环境光照出人物的受光面与暗侧；若桌面入画，桌面反光不压住人物主要受光面。",
+        "用现场已有的亮区和阴影分开咖啡馆近远空间；若桌面入画，让桌面与人物轮廓保有明暗差。",
+        2 / 3, False),
+    "greenhouse": (
+        r"花房|温室|植物园",
+        "以可见植被的疏密和花房自身空间建立近远层次，人物轮廓落在植被较疏的区域。",
+        "选现场已有侧向环境光，人物受光面与植被暗面错开；不假定玻璃顶或新增光源。",
+        "按现有环境光分出植被受光层和阴影层，人物处于清楚的明暗分界，远层植被留有层次。",
+        1 / 3, False),
+    "lake": (
+        r"湖边|湖畔|湖岸",
+        "沿湖岸轮廓组织近岸与开阔湖面的层次，让人物与湖岸线错开，湖面留有连续空间。",
+        "选开敞侧的环境光塑造人物受光面，人物暗侧与湖面亮区错位，不假定水面倒影。",
+        "用湖面与近岸的明度差划分空间，人物轮廓避开湖面的高亮区，岸线保持连续。",
+        2 / 3, False),
+    "grassland": (
+        r"草原|草甸",
+        "让近处草地纹理与远处连续草地形成尺度差，人物所在位置避开地平线切线，保留开放空间。",
+        "以斜侧环境光塑造人物轮廓，让近处草地的明暗方向与人物受光一致，远处草地不抢主体。",
+        "让草地的近远纹理和明暗尺度逐层变化，人物与草地邻接区域保持清楚的明度差。",
+        1 / 3, False),
+    "desert": (
+        r"沙漠|戈壁|荒漠",
+        "利用近处地形纹理、远处地形连续轮廓建立尺度，人物避开地形边缘的切线；不增加沙丘或岩石。",
+        "选择开敞方向来的斜侧环境光，人物受光面与地形暗部错开，清楚表现真实地面纹理。",
+        "使现有地形亮暗面形成清楚的大块层次，人物轮廓与地形分界错位，地面不失去细节。",
+        2 / 3, True),
+
 }
+
+# Exact R12 source-owned proposals remain recognizable for lifecycle retirement.
+_LEGACY_EFFECTS = {'night': ('以近处人物与远处灯光的大小和亮暗差建立夜景纵深，远层亮点避开人物头部轮廓。', '利用夜间环境亮区形成侧前方光线，面颊受光侧可辨，背光面保留深色层次，远处灯光不与脸部重合。', '以夜间环境亮区映出人物轮廓，近远亮点有层次，远处灯光不淹没主体。'), 'night_shop': ('利用店门附近已有亮区与外部暗区建立空间；若有其他灯点，让它们与人物头部轮廓错开。', '选现场已有的店铺或夜间亮区作为受光来源，面颊和阴影侧保留层次；没有可用亮源时不补造灯具。', '利用已有店门附近亮区与外部暗区的明暗分隔人物轮廓；若无明确亮源，不假定远处灯点或日光。'), 'rainstreet': ('利用雨后街景中可见的地面反射与通道方向组织纵深，人物与反光亮区错位。', '雨后环境的开敞天光从侧面塑形，人物与暗处街景分开，地面反射作为低处光亮层次。', '开敞天光与地面环境反射形成上下层次，人物轮廓避开地面亮形。')}
 
 # The named-anchor target comes from the actual proposed layout, not focal
 # length or an assumed photograph.  Light variants are qualitative and
@@ -207,6 +272,9 @@ def weather_evidence(scene):
 _CONTEXT_ROLES = {
     "coast":"main_location", "garden":"main_location", "street":"main_location",
     "snow":"main_location", "mountain":"main_location", "canyon":"main_location",
+    "lake":"main_location", "grassland":"main_location", "desert":"main_location",
+    "library":"main_location", "cafe":"main_location", "greenhouse":"main_location",
+    "bamboo":"main_location", "flower_garden":"main_location", "glass_hall":"spatial_carrier", "museum":"spatial_carrier",
     "roof":"spatial_carrier", "window":"spatial_carrier", "bridge":"spatial_carrier",
     "stairs":"spatial_carrier", "architecture":"spatial_carrier",
 }
@@ -214,6 +282,10 @@ _EXCLUDED_CONTEXTS = {
     "rainstreet":{"地面反光"}, "garden":{"树木"}, "window":{"窗框"},
     "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
     "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
+    "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"},
+    "lake":{"湖面"}, "grassland":{"草地"},
+    "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
+    "glass_hall":{"玻璃面"}, "museum":{"墙面"},
 }
 
 
@@ -234,7 +306,7 @@ def scene_visual_evidence(scene):
     # exclude a required face/surface (e.g. 海边无海水). Withhold that recipe,
     # while retaining independent affirmative clauses and typed exclusions.
     clauses = scoped_clauses(text)
-    complex_clause = re.compile(r"不是|并非|不要|不在|没有|无(?:海|窗|树|街|建筑)|避免|禁止")
+    complex_clause = re.compile(r"不是|并非|不要|不在|没有|无(?:海|窗|树|街|建筑)|避免|禁止|如果|假如|假设|可能|或许|考虑|待定")
     for key, row in _EFFECTS.items():
         if key in ("night","rainstreet"):
             continue
@@ -256,6 +328,7 @@ def scene_visual_evidence(scene):
 
 def context_for(scene):
     """Choose a compatible primary context while retaining other evidence."""
+    from .author_facts import scoped_matches, excluded_carriers
     evidence = scene_visual_evidence(scene)
     text = evidence["scene_text"]
     night = evidence["night"]
@@ -276,14 +349,15 @@ def context_for(scene):
             part = by_kind[key]
             return {"kind":key,"cue":part["cue"],"position":_EFFECTS[key][4],
                     "environment_preferred":False,"components":[part]}
-        clean = _visible(text)
-        if re.search(r"城市|山城|江边|街|天台|观景台|楼宇",clean):
+        if any(hit.state=="affirmed" for hit in scoped_matches(text,r"城市|山城|江边|街|天台|观景台|楼宇",physical_owner=True)):
             row=_EFFECTS["night"]
             return {"kind":"night","cue":night_cue,"position":row[4],"environment_preferred":row[5]}
         return {"kind":"night_unspecified","cue":night_cue,"position":.5,"environment_preferred":False}
     # Shop evidence by itself does not establish an illuminated night store.
     available = [part for part in components if part["kind"] != "night_shop"]
-    from .author_facts import scoped_matches, excluded_carriers
+    from .author_facts import visual_exclusion
+    if visual_exclusion(scene,"flowers"):
+        available = [{**part,"kind":"garden"} if part["kind"]=="flower_garden" else part for part in available]
     rain = any(hit.state=="affirmed" for hit in scoped_matches(text,r"雨后",physical_owner=True))
     if rain and "street" in by_kind and not excluded_carriers(scene.get("fields",{}),scene.get("goal")) & _EXCLUDED_CONTEXTS["rainstreet"]:
         key="rainstreet"; row=_EFFECTS[key]
@@ -315,10 +389,10 @@ def effect_value(path, value):
     if path == "depth":
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
-        known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values())}
+        known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()), *(row[0] for row in _LEGACY_EFFECTS.values())}
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
         return bool(sentences and len(sentences)==len(set(sentences)) and set(sentences)<=known)
-    return (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(
+    return (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
         value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
     ))
 
@@ -337,13 +411,18 @@ def _excluded_owned_effect(scene, path, value):
     Context selection ignores the now forbidden node. Check exact old recipes
     rather than losing the stale-author conflict along with that node.
     """
-    from .author_facts import excluded_carriers
+    from .author_facts import excluded_carriers, visual_exclusion
+    if visual_exclusion(scene,"flowers"):
+        flower=_EFFECTS["flower_garden"]
+        if (path=="depth" and flower[1] in value) or (path=="light" and value in flower[2:4]):
+            return True
     forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
     for kind, targets in _EXCLUDED_CONTEXTS.items():
         if not forbidden & targets:
             continue
         row=_EFFECTS[kind]
-        if path=="depth" and row[1] in value or path=="light" and value in row[2:4]:
+        legacy = _LEGACY_EFFECTS.get(kind, ())
+        if path=="depth" and (row[1] in value or (legacy and legacy[0] in value)) or path=="light" and (value in row[2:4] or value in legacy[1:]):
             return True
     if path=="light":
         if "窗框" in forbidden and value==_STRUCTURAL_LIGHTS["窗框"]:
@@ -378,6 +457,7 @@ def stale_author_fact_effects(scene):
     for path,value in owned:
         wrong_day = (path=="light" and dark and value not in (
             *_EFFECTS["night"][2:4], *_EFFECTS["night_shop"][2:4],
+            *_LEGACY_EFFECTS["night"][1:], *_LEGACY_EFFECTS["night_shop"][1:],
             "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"))
         if excluded or wrong_day or _excluded_owned_effect(scene,path,value):
             issues.append({"severity":"error","code":"SHOT_AUTO_EFFECT_FACT_CONFLICT","path":"fields."+path,

@@ -1,0 +1,149 @@
+"""Bounded product and pair direction through actual delivery and review."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from test_visual_director_flow import call, compile_style
+from ds.visual_director import build_visual_director
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def field(value):
+    return {"value": value, "status": "specified"}
+
+
+def fixture(name):
+    return json.loads((ROOT / "examples" / name).read_text())
+
+
+def product(matte=False):
+    spec = fixture("03-product.json")
+    label = "陶杯"
+    spec["goal"] = "第一眼看陶杯"
+    spec["fields"].update({
+        "product": field("哑光陶杯" if matte else "光滑亮釉陶杯"),
+        "material": field("哑光粗陶" if matte else "光滑亮釉陶器"),
+        "texture": field("细颗粒纹理" if matte else "亮釉细色差"),
+        "light": field("左上方大面积柔光"),
+        "layout": field({"anchors": [{"id":"cup", "label":label, "role":"产品", "box":[.1,.1,.6,.7]}],
+                         "attention":["cup"]}),
+        "visual_priority": field({"anchor":"cup"}),
+    })
+    return spec
+
+
+def pair():
+    spec = fixture("01-portrait.json")
+    spec["goal"] = "第一眼看女性"
+    spec["fields"].update({
+        "interaction": field({"participants":["a","b"], "description":"两人相对站立",
+                              "gaze_targets":{"a":"subject:b","b":"subject:a"}}),
+        "subjects.a.gaze": field({"target":"subject:b"}),
+        "subjects.b.gaze": field({"target":"subject:a"}),
+        "subjects.a.pose": field("半转身站立"),
+        "subjects.b.pose": field("面对对方站立"),
+        "layout": field({"anchors":[
+            {"id":"a","subject":"a","label":"女性","role":"人物","box":[.1,.1,.3,.7]},
+            {"id":"b","subject":"b","label":"男性","role":"人物","box":[.6,.1,.3,.7]}],
+            "attention":["a","b"]}),
+        "visual_priority": field({"anchor":"a"}),
+    })
+    return spec
+
+
+def ready(spec):
+    return [r for r in build_visual_director(spec)["relations"] if r["status"] == "ready"]
+
+
+class OtherDirectorTests(unittest.TestCase):
+    def assert_flow(self, spec, relation_id):
+        before = deepcopy(spec)
+        plan = build_visual_director(spec)
+        relation = next(r for r in plan["relations"] if r["id"] == relation_id)
+        self.assertEqual(relation["status"], "ready")
+        self.assertGreaterEqual(len({x["path"] for x in relation["evidence"]}), 3)
+        for w in relation["evidence"]:
+            self.assertEqual(w["value"], spec["fields"][w["path"][7:-6]]["value"])
+        for style in ("compact", "full", "legacy"):
+            receipt = compile_style(spec, style)
+            self.assertEqual(receipt["director_plan"], plan)
+            self.assertEqual(receipt["prompt"].count(relation["cue"]), 1)
+            self.assertEqual(receipt["actual_image"], "not_inspected")
+            with tempfile.TemporaryDirectory() as folder:
+                handoff = Path(folder)/"handoff.json"
+                handoff.write_text(json.dumps(receipt,ensure_ascii=False))
+                review = call("frame-review", "-", "--handoff", str(handoff), data=spec)
+                row = next(r for r in review["requirements"] if r["id"] == "director:" + relation_id)
+                self.assertTrue(row["required"] and row["evidence_required"])
+                self.assertEqual(row["expected"]["cue"], relation["cue"])
+                self.assertTrue(review["handoff_admission"]["prompt_replayed"])
+        self.assertEqual(spec, before)
+        return relation
+
+    def test_distinct_product_surface_and_light(self):
+        polished = self.assert_flow(product(), "product.surface-light")
+        matte = self.assert_flow(product(True), "product.surface-light")
+        self.assertIn("高光", polished["cue"])
+        self.assertIn("颗粒", matte["cue"])
+        self.assertNotIn("高光", matte["cue"])
+        self.assertNotRegex(polished["cue"] + matte["cue"], "人脸|人物|眼神")
+
+    def test_product_missing_or_competing_witness(self):
+        for key in ("material", "light", "layout"):
+            candidate = product()
+            del candidate["fields"][key]
+            self.assertFalse(ready(candidate))
+        candidate = product()
+        candidate["fields"]["material"] = field("不是亮釉")
+        self.assertFalse(ready(candidate))
+        candidate = product()
+        candidate["fields"]["negative"] = field("不要高光")
+        self.assertFalse(ready(candidate))
+        candidate = product()
+        candidate["fields"]["layout"]["value"]["anchors"].append(
+            {"id":"bg", "label":"灰台", "role":"背景", "box":[0,0,1,1]})
+        candidate["fields"]["visual_priority"] = field({"anchor":"bg"})
+        self.assertFalse(ready(candidate))
+
+    def test_mutual_gaze_with_explicit_owner(self):
+        relation = self.assert_flow(pair(), "actors.mutual-gaze")
+        self.assertIn("视线", relation["cue"])
+        self.assertNotRegex(relation["cue"], "锐利|触唇|发丝|慵懒")
+
+    def test_shared_gaze_requires_a_bound_visible_object(self):
+        spec = pair()
+        spec["goal"] = "第一眼看木盒"
+        layout = spec["fields"]["layout"]["value"]
+        layout["anchors"].append({"id":"box", "label":"木盒", "role":"道具", "box":[.45,.6,.1,.1]})
+        layout["attention"] = ["box","a","b"]
+        layout["controls"] = {"bindings":{"box":"object:parcel"}}
+        spec["fields"]["visual_priority"] = field({"anchor":"box"})
+        spec["fields"]["interaction"] = field({"participants":["a","b"],"description":"两人观察木盒",
+                                              "gaze_targets":{"a":"object:parcel","b":"object:parcel"}})
+        for actor in ("a","b"):
+            spec["fields"][f"subjects.{actor}.gaze"] = field({"target":"object:parcel"})
+        relation = self.assert_flow(spec, "actors.shared-object-gaze")
+        self.assertIn("木盒",relation["cue"])
+        del layout["controls"]
+        self.assertFalse(ready(spec))
+
+    def test_pair_never_guesses_relation(self):
+        candidate = pair()
+        candidate["fields"]["subjects.b.gaze"] = field({"target":"camera:lens"})
+        self.assertFalse(ready(candidate))
+        candidate = pair()
+        candidate["fields"]["interaction"] = field({"participants":["a","b"],"description":"两人独立站立"})
+        self.assertFalse(ready(candidate))
+        candidate = pair()
+        candidate["fields"]["framing"] = field({"description":"双人中景", "excluded":["subject:b.eyes"]})
+        self.assertFalse(ready(candidate))
+        candidate = pair()
+        del candidate["fields"]["layout"]
+        self.assertFalse(ready(candidate))
+
+
+if __name__ == "__main__":
+    unittest.main()

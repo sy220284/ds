@@ -243,6 +243,7 @@ _CARRIERS = {
     "桥": r"石桥|古桥|拱桥|木桥|廊桥|桥身",
     "栏杆": r"栏杆", "楼梯": r"楼梯|旋梯|台阶",
     "拱门": r"拱门|门洞|拱廊", "柱廊": r"柱廊|长廊|建筑走廊",
+    "书架": r"书架", "桌面": r"桌面", "植被": r"植被", "湖面": r"湖面|湖水", "草地": r"草地", "竹竿": r"竹竿|竹子", "玻璃面": r"玻璃面|玻璃", "墙面": r"墙面|墙壁",
 }
 _TARGET = "|".join(f"(?:{v})" for v in _CARRIERS.values())
 _TARGET_LIST = r"(?:"+_TARGET+r")(?:(?:、|和|与|及|以及)(?:"+_TARGET+r"))*"
@@ -410,3 +411,151 @@ def excluded_local_objects(fields: dict, goal: object) -> set[str]:
                 if isinstance(item,str) and item in _HELD_OBJECT_KEYS:
                     keys.add(_HELD_OBJECT_KEYS[item])
     return keys
+
+# Visible author facts for the portrait relationship planner. These predicates
+# intentionally describe complete local physical clauses, not mentions in a
+# photograph, a request about a different person, or a possible future pose.
+_VISUAL_TOUCH = r"(?:(?:左手|右手|双手|手部|手)(?:指尖|食指|手指)?|(?:左|右)?(?:指尖|食指|手指))(?:轻轻|轻|自然)?(?:触碰|触摸|触着|触|抵着|抵|贴着|贴|放在)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
+_VISUAL_MOTION = r"(?:头发|发丝|长发|发梢)(?:轻轻|微微|自然)?(?:随风|被风)?(?:扬起|飘动|飞扬|飘逸|吹动|拂动)|(?:风|微风)(?:轻轻)?(?:吹动|吹起|拂动)(?:头发|发丝|长发|发梢)"
+_VISUAL_ORNAMENT = r"(?:佩戴|戴着|戴|头戴)?(?:精致|雕花|金属|古典|小巧|银色|金色|华丽|简单|细小|的){0,8}(?:发饰|头饰|发簪|发夹|发卡|头花)"
+_VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(?:中|里)?)(?:有|的)?|(?:有|一簇|一束|一朵))?(?:虚化|模糊|高饱和|鲜红|红色|白色|的){0,8}(?:繁花|花朵|花瓣|花卉|花枝|鲜花|花束)"
+_VISUAL_POSITIVE = {"touch":_VISUAL_TOUCH,"wind":_VISUAL_MOTION,
+                    "metal":_VISUAL_ORNAMENT,"flowers":_VISUAL_FLOWERS}
+_VISUAL_EXCLUSION = {
+    "touch": _VISUAL_TOUCH + r"|触唇|触碰下唇|触碰嘴唇|指尖触唇|触摸嘴唇|(?:指尖|食指|手指|手)(?:与|和)(?:下唇|嘴唇|唇部)接触",
+    "wind": _VISUAL_MOTION + r"|风|风动|风吹头发|风吹发丝|风吹动头发|风吹动发丝|吹动发丝|吹动头发|头发飘动|发丝飘动|头发飞扬|发丝飞扬|头发随风飘动",
+    "metal": _VISUAL_ORNAMENT + r"|金属发饰|头饰|发饰|发簪|发夹|发卡|头花|金属饰品|饰品|首饰|配饰",
+    "flowers": _VISUAL_FLOWERS + r"|花|繁花|花朵|花瓣|花卉|花枝|鲜花|花束",
+}
+_VISUAL_AXIS = {"touch":("hand_gesture","action"),"wind":("hair","hair_style"),
+                "metal":("ornament",),"flowers":("scene",)}
+_VISUAL_LABEL = re.compile(r"^(?:排除项|排除|负面提示|手势|动作|发型|头发|发饰|饰品|场景)[：:]\s*")
+_VISUAL_OWNER = re.compile(r"^(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体)(?:正在)?")
+_VISUAL_BLOCK = re.compile(r"如果|假如|假设|将来|之后|可能|或许|考虑|计划|想象|示意|待定")
+_VISUAL_NEG_PREFIX = r"(?:不要|不许|禁止|避免|排除|不得|别|勿|不能|不|无|没有)(?:任何|所有|再|出现|使用|添加|显示|拍到|拍摄|展示|看见|露出|让|保留|表现|佩戴|戴着|戴)*"
+_VISUAL_NEG_SUFFIX = r"(?:不入画|不要入画|不出现|不要出现|不可见|不显示|出画|在画外)"
+
+
+def _visual_clauses(text):
+    for start, clause, uncertain in scoped_clauses(text):
+        if (not uncertain and clause == text[start:start+len(clause)]
+                and not _VISUAL_BLOCK.search(clause)):
+            yield clause.strip()
+
+
+def _visual_phrase(phrase, owner=None, *, generic_owner=False):
+    """Return an exact local predicate only for its declared owner."""
+    phrase = _VISUAL_LABEL.sub("",phrase)
+    if owner:
+        for name in (owner.rstrip("."), owner.removeprefix("subjects.").rstrip(".")):
+            if name and phrase.startswith((name+":",name+"：")):
+                return phrase[len(name)+1:].strip()
+    if generic_owner:
+        return _VISUAL_OWNER.sub("",phrase)
+    return phrase
+
+
+def visual_positive(text, key):
+    """Actual whole-clause physical witness, not merely a matching noun."""
+    if key not in _VISUAL_POSITIVE:
+        return False
+    pattern=_VISUAL_POSITIVE[key]
+    if key=="metal":
+        pattern+=r"|(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
+    return any(re.fullmatch(pattern,_visual_phrase(word,generic_owner=key!="flowers"))
+               for word in _visual_clauses(text))
+
+
+def _visual_negative_word(word,key,*,typed=False):
+    if key == "flowers" and re.search(r"佩戴|戴着|头戴",word):
+        return False
+    names = r"(?:"+_VISUAL_EXCLUSION[key]+r")"
+    names += r"(?:(?:、|以及|和|与|及)"+names+r")*"
+    return bool(re.fullmatch(_VISUAL_NEG_PREFIX+names+r"(?:入画|出现|可见|显示|拍到)?",word)
+                or re.fullmatch(names+_VISUAL_NEG_SUFFIX,word)
+                or (typed and re.fullmatch(names,word))
+                or (key=="wind" and re.fullmatch(r"(?:头发|发丝|长发|发梢)(?:不飘动|不扬起|不飞扬|静止|纹丝不动)",word))
+                or (key=="touch" and re.fullmatch(r"(?:指尖|食指|手指|手)(?:不要|不)(?:轻)?(?:触碰|触摸|触|贴|抵|接触)(?:下唇|嘴唇|唇部|唇)",word)))
+
+
+def visual_exclusion_words(fields, goal, key, owner=None):
+    """Exact exclusion witnesses, preserving negative text and actor scope."""
+    if key not in _VISUAL_EXCLUSION:
+        return []
+    from .actor_applicability import actor_owners
+    owners = actor_owners(fields)
+    personal = key != "flowers"
+    generic = personal and len(owners)==1
+    result=[]
+    paths=[("goal",goal),("negative",field_text(fields,"negative")),("framing",field_text(fields,"framing"))]
+    if owner and personal:
+        paths.extend((owner.rstrip(".")+"."+axis,field_text(fields,owner.rstrip(".")+"."+axis))
+                     for axis in _VISUAL_AXIS[key])
+    for path,text in paths:
+        for raw in _visual_clauses(text):
+            labelled = bool(re.match(r"^(?:排除项|排除|负面提示)[：:]",raw))
+            phrase = _visual_phrase(raw,owner,generic_owner=generic)
+            explicit_owner = phrase != _visual_phrase(raw)
+            if personal and not generic and not explicit_owner and not path.startswith((owner or "unknown-owner").rstrip(".")+"."):
+                continue
+            if _visual_negative_word(phrase,key,typed=path=="negative" or labelled):
+                result.append((path,raw))
+    return result
+
+
+def _visual_same_scope(key, positive, negative):
+    if key!="touch":
+        return True
+    def side(text):
+        hits=set(re.findall(r"左手|右手|双手",text))
+        return next(iter(hits)) if len(hits)==1 and "双手" not in hits else None
+    a,b=side(positive),side(negative)
+    return a is None or b is None or a==b
+
+
+def visual_exclusion(scene,key,owner=None):
+    """Shared portrait suggestion gate; actor owner must be resolved."""
+    from .actor_applicability import actor_owners
+    fields=scene.get("fields",{})
+    owners=actor_owners(fields)
+    if owner is None and len(owners)==1:
+        owner=next(iter(owners.values()))
+    words=visual_exclusion_words(fields,scene.get("goal"),key,owner)
+    if key=="touch" and owner:
+        positive=field_text(fields,owner.rstrip(".")+".hand_gesture")
+        return any(_visual_same_scope(key,positive,negative) for _,negative in words)
+    return bool(words)
+
+
+def visual_fact_conflicts(fields,goal,prefixes):
+    """Hard explicit positive and negative require author resolution.
+
+    Defaults are proposals, not author claims. Unbound multi-person clauses
+    cannot conflict with an arbitrary actor's personal attributes.
+    """
+    result=[]
+    for key,axes in _VISUAL_AXIS.items():
+        owners = [None] if key=="flowers" else prefixes
+        for owner in owners:
+            negatives=visual_exclusion_words(fields,goal,key,owner)
+            if not negatives:
+                continue
+            positives=[]
+            for axis in axes:
+                path=axis if owner is None else owner.rstrip(".")+"."+axis
+                if not str(fields.get(path,{}).get("source","")).startswith("default:"):
+                    positives.extend((path,word) for word in _visual_clauses(field_text(fields,path))
+                                     if re.fullmatch(_VISUAL_POSITIVE[key],_visual_phrase(word,generic_owner=key!="flowers")))
+            # Bare goals only resolve to a personal owner in a solo frame.
+            for word in _visual_clauses(goal):
+                phrase=_visual_phrase(word,owner,generic_owner=owner is not None and len(prefixes)==1)
+                if owner is not None and len(prefixes)!=1 and phrase==_visual_phrase(word):
+                    continue
+                if re.fullmatch(_VISUAL_POSITIVE[key],phrase):
+                    positives.append((axes[0] if owner is None else owner.rstrip(".")+"."+axes[0],word))
+            matching=next(((path,positive,negative) for path,positive in positives for _,negative in negatives
+                           if _visual_same_scope(key,positive,negative)),None)
+            if matching:
+                path,positive,negative=matching
+                result.append({"code":"request_conflict","path":path,"message":"同一可见属性同时明确要求与排除，请选择一个；不会自动删除作者字段。","values":[positive,negative]})
+    return result

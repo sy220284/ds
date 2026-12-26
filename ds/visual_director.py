@@ -12,7 +12,7 @@ from typing import Any
 
 from .actor_applicability import scene_actor_ids, stored_actor_path
 from .author_facts import (excluded_carriers, excluded_local_objects, goal_primary_targets, night_evidence,
-                           scoped_clauses, scoped_matches)
+                           scoped_clauses, scoped_matches, visual_exclusion, visual_positive)
 from .frame_coordination import goal_primary_resolution, priority_claims
 from .frame_visibility import excluded_anchor_ids, motion_part_visible, project_frame
 from .scene_visual_effects import effect_value
@@ -92,6 +92,8 @@ def _affirmed(text: object, pattern: str) -> bool:
 
 
 def _forbidden(scene: dict, key: str) -> bool:
+    if key in ("touch", "wind", "metal", "flowers") and visual_exclusion(scene,key):
+        return True
     pattern = _FORBIDDEN[key]
     negative = _text(_value(scene, "negative"))
     for text, typed in ((negative, True), (scene.get("goal"), False),
@@ -167,17 +169,138 @@ def _empty() -> dict:
             "primary": None, "relations": [], "counts": {"ready": 0, "conditional": 0}}
 
 
+_PRODUCT_GLOSS = r"亮釉|光滑(?:陶|釉|表面)|镜面|光泽表面"
+_PRODUCT_MATTE = r"哑光|磨砂|无釉粗陶"
+_PRODUCT_LIGHT = r"柔光|漫射光|侧光|斜侧光|硬光|单一主光"
+_OTHER_SURFACE = r"背景|台面|地面|墙面|桌面|衬布|倒影"
+_SURFACE_NEGATIVE = r"不(?:要|许|可|应|能|得|用|是|保留|显示|出现|呈现)|避免|禁止|无高光|无反光"
+
+
+def _product_relations(scene, visible, head, field, add):
+    # A product anchor is not any vaguely named nonperson region. Require
+    # product role and the literal object label in the actual product field.
+    label = head.get("label", "")
+    if (head.get("subject") or head.get("role") not in {"产品", "物品", "商品"}
+            or label in {"产品", "物品", "商品", "主体"} or not label
+            or not field("product", re.escape(label))):
+        return
+    surface = field("product")
+    material = field("material")
+    light = field("light", _PRODUCT_LIGHT)
+    if not material or not light or not surface:
+        return
+    material_text = _text(material["value"])
+    product_text = _text(surface["value"])
+    # No ownership transfer from a background surface or reflection.
+    if any(re.search(_OTHER_SURFACE + "|" + _SURFACE_NEGATIVE, text)
+           for text in (material_text, product_text)):
+        return
+    negative = _text(_value(scene, "negative"))
+    framing = _text(_value(visible, "framing"))
+    goal = scene.get("goal", "")
+    if not isinstance(goal, str):
+        goal = ""
+    for text in (negative, framing, goal):
+        if text and re.search(r"高光|反光|反射|颗粒|纹理|质感|表面|釉面|" + re.escape(label),
+                              text) and (text == negative or re.search(_SURFACE_NEGATIVE + r"|不入画|不可见|出画", text)):
+            return
+    glossy = all(_affirmed(text, _PRODUCT_GLOSS) for text in (material_text, product_text))
+    matte = all(_affirmed(text, _PRODUCT_MATTE) for text in (material_text, product_text))
+    # Mixed finishes require more specific subregion ownership; do not choose
+    # between them or treat a whole object as a uniformly glossy surface.
+    if glossy == matte or any(_affirmed(text, _PRODUCT_MATTE if glossy else _PRODUCT_GLOSS)
+                              for text in (material_text, product_text)):
+        return
+    witnesses = [surface, material, light, field("layout"), field("visual_priority")]
+    if glossy:
+        cue = "用已有光线在产品光滑表面形成可辨的高光与明暗转折，不让亮区吞没产品轮廓。"
+        observation = "指出实际产品表面高光、明暗交界和可辨轮廓，核对它们与已有光线一致。"
+    else:
+        texture = field("texture", r"颗粒|微纹理|粗糙|细纹")
+        if not texture or re.search(_OTHER_SURFACE + "|" + _SURFACE_NEGATIVE, _text(texture["value"])):
+            return
+        witnesses.append(texture)
+        detail = "纹理颗粒" if _affirmed(_text(texture["value"]), "颗粒") else "纹理"
+        cue = f"让已有光线的明暗层次表现产品哑光表面与原有{detail}，不磨平表面，不改变产品轮廓。"
+        observation = f"指出实际产品表面的{detail}、明暗层次与可辨轮廓，核对哑光质感仍可读。"
+    add("product.surface-light", "light_material", witnesses, cue, observation)
+
+
+def _pair_relations(scene, visible, owners, anchors, head, field, add):
+    # Only explicitly typed gaze of two separately declared visible actors.
+    # Free prose or adjacent figures cannot authorize a new interaction.
+    if not all(any(row.get("subject") == actor and row.get("role") in
+                   {"人物", "主体", "面部", "眼睛", "头肩"} for row in anchors.values())
+               for actor in owners):
+        return
+    interaction = field("interaction")
+    if not interaction:
+        return
+    relation = _obj(interaction["value"])
+    targets = _obj(relation.get("gaze_targets"))
+    if set(relation.get("participants", [])) != owners or set(targets) != owners:
+        return
+    a, b = sorted(owners)
+    mutual = targets == {a: "subject:" + b, b: "subject:" + a}
+    target = targets.get(a)
+    shared_object = (isinstance(target, str) and target.startswith("object:")
+                     and targets.get(b) == target)
+    if mutual:
+        if head.get("subject") not in owners or head.get("role") not in {"人物", "主体", "面部", "眼睛", "头肩"}:
+            return
+        if not _PORTRAIT_PRIMARY.fullmatch(head["label"]):
+            return
+    elif shared_object:
+        layout = _obj(_value(visible, "layout"))
+        bindings = _obj(_obj(layout.get("controls")).get("bindings"))
+        # The primary object anchor itself binds the exact typed gaze target;
+        # an identical label elsewhere is not sufficient ownership.
+        if head.get("subject") or bindings.get(head["id"]) != target:
+            return
+    else:
+        return
+    if any(not motion_part_visible(s, actor, part) for s in (scene, visible)
+           for actor in owners for part in ("left_eye", "right_eye")):
+        return
+    witnesses = [interaction, field("layout"), field("visual_priority")]
+    for actor in (a, b):
+        gaze = field(stored_actor_path(scene["fields"], f"subjects.{actor}.gaze"))
+        if not gaze or _obj(gaze["value"]).get("target") != targets[actor]:
+            return
+        blocking = _obj(_obj(scene.get("production")).get("blocking"))
+        extra = _obj(_obj(_obj(blocking.get("actors")).get(actor)).get("gaze")).get("target")
+        if extra is not None and extra != targets[actor]:
+            return
+        witnesses.append(gaze)
+    for text in (_text(_value(scene, "negative")), _text(_value(scene, "framing")),
+                 _text(_value(scene, "interaction")), scene.get("goal", "")):
+        if isinstance(text, str) and re.search(r"不(?:要|许|能|可|得)?(?:对视|互看|看对方|看向对方)|避免对视|禁止对视|无眼神交流", text):
+            return
+    if mutual:
+        add("actors.mutual-gaze", "interaction", witnesses,
+            "保留两位人物已声明的相互视线关系，让眼睛方向各自可读，保持原有第一阅读点，不把另一位人物变成无关背景。",
+            "分别指出两位人物实际视线的方向与所指对象，核对相互注视关系和声明的第一阅读点。")
+    else:
+        label = head["label"]
+        add("actors.shared-object-gaze", "interaction", witnesses,
+            f"保留两位人物各自指向{label}的已声明视线，使共同观察对象和两位人物的视线方向均可辨。",
+            f"分别指出两位人物实际视线方向并核对是否都指向可见的{label}，以及物件第一阅读点是否保持。")
+
+
 def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> dict:
     """Bounded deterministic relationship plan, sharing the frame's actual projection."""
     result = _empty()
-    if scene.get("profile") != "portrait" or not isinstance(scene.get("fields"), dict):
+    if not isinstance(scene.get("fields"), dict):
         return result
     owners = scene_actor_ids(scene)
-    if len(owners) != 1:
+    profile = scene.get("profile")
+    portrait = profile == "portrait" and len(owners) == 1
+    product = profile == "product" and not owners
+    pair = profile in {"portrait", "scene"} and len(owners) == 2
+    if not (portrait or product or pair):
         return result
-    actor = next(iter(owners))
     visible = project_frame(scene)[0] if visible_scene is None else visible_scene
-    if actor not in scene_actor_ids(visible):
+    if not owners <= scene_actor_ids(visible):
         return result
     review = _obj(_obj(scene.get("provenance")).get("intent_review"))
     # A stale or pending source receipt is not enough to turn literal prose
@@ -251,6 +374,17 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     head = anchors.get(candidates[0]) if candidates else None
     if head:
         result["primary"] = head["label"]
+    if product or pair:
+        # No portrait-style inferred focal centre. These families need an
+        # explicitly visible first read with its own source receipt.
+        if head and field("layout"):
+            if product:
+                _product_relations(scene, visible, head, field, add)
+            else:
+                _pair_relations(scene, visible, owners, anchors, head, field, add)
+        return result
+
+    actor = next(iter(owners))
     actor_primary = _portrait_primary(head, actor)
 
     axes = frame_axes(_value(visible, "framing"))
@@ -268,6 +402,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     gaze = sharp or focus
     pose = subj("pose", _RELAX) if close and part("shoulders") and not _forbidden(scene, "pose") else None
     gesture = subj("hand_gesture", _TOUCH) if face and part("mouth") and not _forbidden(scene, "touch") else None
+    if gesture and not visual_positive(_text(gesture["value"]), "touch"):
+        gesture = None
     if gesture:
         hand_text = _text(gesture["value"])
         left, right = bool(re.search("左手", hand_text)), bool(re.search("右手", hand_text))
@@ -287,6 +423,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             cue, "观察眼神或面部的清晰性、已声明的姿态或触唇动作是否各自可辨，并说明它们的视觉主次。")
 
     hair = subj("hair", _HAIR_MOTION) or subj("hair_style", _HAIR_MOTION)
+    if hair and not visual_positive(_text(hair["value"]), "wind"):
+        hair = None
     asym = field("composition", _ASYM) if not _forbidden(scene, "asym") else None
     if (actor_primary and close and part("hair") and hair and not _forbidden(scene, "hair")
             and not _forbidden(scene, "wind") and not _affirmed(_text(hair["value"]), _HAIR_STILL)
@@ -306,6 +444,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     if light and effect_value("light", light["value"]):
         light = None
     ornament = subj("ornament", _METAL) if part("accessories") and not _forbidden(scene, "metal") else None
+    if ornament and not visual_positive(_text(ornament["value"]), "metal"):
+        ornament = None
     cloth = (subj("garment_material", _CLOTH) or subj("clothing", _CLOTH)
              or subj("clothing_detail", _CLOTH) or subj("garment_pattern", _CLOTH))
     if not part("clothing") or _forbidden(scene, "cloth"):
@@ -332,6 +472,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     cool = field("palette", _COOL) or field("grading", _COOL)
     mono = any(_affirmed(_text(_value(visible, p)), _MONO) for p in ("style", "palette", "grading"))
     flowers = field("scene", _FLOWERS) if not _forbidden(scene, "flowers") else None
+    if flowers and not visual_positive(_text(flowers["value"]), "flowers"):
+        flowers = None
     if flowers and not (_affirmed(_text(flowers["value"]), _EDGE)
                         and not excluded_carriers(scene.get("fields", {}), scene.get("goal")) & {"树木"}):
         flowers = None

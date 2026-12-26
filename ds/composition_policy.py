@@ -662,7 +662,11 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
                 target = context["position"]
     from .portrait_motion import pose_kind, local_object_capture
     from .directions import direction_shot_prior
-    prior = direction_shot_prior(direction_id)
+    author_primary = [row["policy"]["author_primary"] for row in pool
+                      if (row.get("policy") or {}).get("author_primary")]
+    # The direction is a soft preference, never evidence that an authored
+    # first reader is a different target or that it is visible.
+    prior = None if author_primary else direction_shot_prior(direction_id)
     # A head turn alone is not a full-body movement. Prefer facial reading
     # only if no authored action/contact or explicit full-frame intent exists.
     body_action = any(_value(fields,prefix+axis) is not None for axis in
@@ -682,6 +686,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         preferred = "waist" if _value(fields,prefix+"head_pose") or policy["facts"]["gaze"] else "face"
     elif prior and role == "ordinary_portrait" and not authored_frame and not face_read and not context_requires_environment:
         preferred = prior["family"]
+    if author_primary and role == "ordinary_portrait" and not authored_frame:
+        kinds = {row["kind"] for row in author_primary if row["status"] == "resolved"}
+        if kinds == {"face"}:
+            preferred = "face"
+        elif "subject" in kinds and "environment" not in kinds:
+            preferred = "waist"
     placement_preference = (prior["placement"] if prior and direction is None
                             and not _value(fields,"composition") and policy["exact_scale"] is None else None)
     if placement_preference == "center":
@@ -706,6 +716,9 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         landmark_plan = (row.get("policy") or {}).get("landmark_plan")
         scene_read = ("conditional" if landmark_plan.get("primary_status")=="conditional_unbound_author_target"
                       else "environment" if landmark_plan["primary"] == "landmark" else "subject") if landmark_plan else None
+        primary = (row.get("policy") or {}).get("author_primary")
+        if primary:
+            scene_read = primary.get("kind") if primary["status"] == "resolved" else "conditional"
         intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
         hierarchy=25 if preferred and (family==preferred or family=="scale") else 10 if preferred else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))
@@ -754,8 +767,14 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
                 "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject"),
                             "preferred_family":preferred,"direction_prior":prior,
-                            "author_frame_preserved":authored_frame}}
-    remaining=list(pool);chosen=[];out=[]
+                            "author_frame_preserved":authored_frame,
+                            **({"author_primary":primary} if primary else {})}}
+    # If an exact authored target can be bound, never fill the requested
+    # count with unbound alternatives merely for shot-family novelty.
+    # The normal partial-count result is more truthful in that case.
+    resolved_pool = [row for row in pool
+                     if (row.get("policy") or {}).get("author_primary", {}).get("status") == "resolved"]
+    remaining=list(resolved_pool or pool);chosen=[];out=[]
     while remaining and len(out)<count:
         used={features(r)[0] for r in chosen}
         fresh=[r for r in remaining if features(r)[0] not in used] or remaining
@@ -768,7 +787,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
             spread = 0
             if chosen and direction is None and policy["exact_scale"] is None:
                 spread = 12 / (1 + positions.count(round(x, 3)) ** 2)
-            return explain(row)["score"] + novelty + spread
+            primary = (row.get("policy") or {}).get("author_primary", {})
+            # A candidate with an actual bound first reader outranks one
+            # in which the same authored target is unresolved. The latter
+            # remains a conditional preview, not an aesthetic success.
+            return (int(primary.get("status") == "resolved"),
+                    explain(row)["score"] + novelty + spread)
         best = max(fresh, key=key)
         remaining.remove(best)
         chosen.append(best)
