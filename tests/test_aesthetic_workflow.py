@@ -41,7 +41,8 @@ class AestheticWorkflowTests(unittest.TestCase):
         catalog = load_asset_catalog()
         moods = list_assets(catalog, dimension="mood")
         aesthetics = list_assets(catalog, dimension="aesthetics")
-        self.assertEqual(len(moods), 16)
+        self.assertEqual(len(moods), 17)
+        self.assertIn("mature-mood-melancholic-poised", {row["id"] for row in moods})
         self.assertEqual(len(aesthetics), 20)
         for record in moods + aesthetics:
             with self.subTest(asset=record["id"]):
