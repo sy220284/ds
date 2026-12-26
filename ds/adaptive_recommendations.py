@@ -50,7 +50,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     records=load_methods()
     if query is not None:
         from .intent_search import discover_choices
-        discovered=discover_choices(query,kind='method',dimension=dimension,limit=MAX_CANDIDATES)
+        discovered=discover_choices(query,kind='method',dimension=dimension,limit=len(records) if atlas else MAX_CANDIDATES)
         choices=discovered['results'];total=discovered['total']
         suggestions=discovered['suggestions']
     else:
@@ -69,8 +69,28 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
             # Only reorder the actual registered inventory. No new candidates
             # or relaxed constraints; keep search bounded by the same limits.
             options.sort(key=lambda row:role_preference(row['id'],policy))
-        choices=options[:MAX_CANDIDATES];total=len(options);suggestions=[]
+        choices=options if atlas else options[:MAX_CANDIDATES];total=len(options);suggestions=[]
     available=[]; disabled=[]; nodes=attempts=0; binding_required=0
+    static_evaluated=static_disabled=0
+    if atlas:
+        from .atlas_recommendation import static_method_blockers
+        feasible=[]
+        # The declared roster/visibility checks are independent of the
+        # parameter budget. For a composed prefix use the actual intermediate
+        # scene; final whole-scheme admission still compares to its origin.
+        for row in choices:
+            static_evaluated+=1
+            reasons=static_method_blockers(scene,records[row['id']])
+            if reasons:
+                static_disabled+=1
+                disabled.append({**row,'status':'disabled','reasons':reasons,'recommended':None,
+                                 'parameters':{},'catalog_baseline':None,'subject':None,
+                                 'atlas':{'canonical_status':'not_evaluated','status':'disabled',
+                                          'actual_image':'not_inspected','classification':policy,
+                                          'validation':None,'scope':'parameter_independent_static_evidence'}})
+            else:
+                feasible.append(row)
+        choices=feasible[:MAX_CANDIDATES]
     for row in choices:
         method=records[row['id']]
         scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
@@ -117,7 +137,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
     ready=[r for r in available if r['status']=='ready']
     if atlas:
-        base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices) else 'disabled',
+        base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled else 'disabled',
                              ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
     def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas') if k in row}
     from .adaptive_bindings import catalog_coverage
@@ -130,8 +150,9 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
             'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
                        'order':(base['atlas']['ranking_order'] if atlas else ['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id']),
                        'note':'首选是当前已验证候选中的规格偏好，不是实图审美最优。'},
-            'unexamined':max(0,total-len(choices)), 'suggestions':suggestions,
+            'unexamined':max(0,total-len(choices)-static_disabled), 'suggestions':suggestions,
             'search':{'evaluated':len(choices),'max_candidates':MAX_CANDIDATES,'nodes':nodes,'complete_attempts':attempts,
+                      **({'static_evaluated':static_evaluated,'static_disabled':static_disabled} if atlas else {}),
                       'max_nodes':MAX_CANDIDATES*MAX_QUERY_NODES,'max_complete_attempts':MAX_CANDIDATES*MAX_QUERY_ATTEMPTS,'bounded':True},
             'note':'默认结果不显示已证明不适用项；disabled 保留原因。未检索项不代表禁用。仅验证已知规格，不验证实图。'}
 

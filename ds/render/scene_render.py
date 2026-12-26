@@ -281,6 +281,11 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
                 visual = "f/" + visual
         text = _join_clauses([part for part in (text, *supplements) if part])
         visual_text = text if visual is None else _join_model_clauses([visual, *supplements])
+        if path != "goal" and isinstance(value,str):
+            from ..adaptive_bindings import project_registered_binding_text
+            projected = project_registered_binding_text(dict(scene),path,value,item.get("source"))
+            if projected != value:
+                visual_text = _join_model_clauses([visible_value(projected), *supplements])
         result.append({"path": path, "label": label, "text": text})
 
         if path == "light" and type(value) is dict and "lights" in value:

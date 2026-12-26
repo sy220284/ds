@@ -6,6 +6,8 @@ arbitrary scene prose to infer actors, objects or geometry.
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from .actor_applicability import ACTOR_CHOICES as ACTOR_CHOICES, method_requirements, scene_actor_ids
 
 # Reviewed defaults that describe geometry/readability or chosen colour, not
@@ -56,6 +58,10 @@ _OBJECT_SLOTS={
     'atl-04-75612c4f7aa2':{'vertex_subject','opposite_pair'},
     'atl-04-82cdb3b49e65':{'anchor'},
     'atl-04-05aa77ec19ba':{'line_feature','destination'},
+    'atl-04-7d2bebc94d76':{'diagonal_element'},
+    'atl-04-f67358ac8452':{'frame_element'},
+    'atl-03-8690c920810d':{'container_cue'},
+    'atl-11-2efd18f84e4f':{'object'},
     'atl-09-6af9411c6431':{'prop','detail'},
     'atl-10-9e6897e37d8e':{'anchor'},
     'atl-11-6477a78b0b25':{'prop'},
@@ -65,6 +71,202 @@ _OBJECT_SLOTS={
     'ds-spatial-oblique-projection':{'carrier'},
     'ds-spatial-isometric-projection':{'carrier'},
 }
+
+@dataclass(frozen=True)
+class SlotSpec:
+    """Role of a scene-grounded string slot, never an inferred object."""
+    role: str = "entity"
+    distinct_from: tuple[str, ...] = ()
+
+
+_SLOT_CONTRACTS = {
+    "atl-04-05aa77ec19ba": {
+        "line_feature": SlotSpec("line", ("destination",)),
+        "destination": SlotSpec("target", ("line_feature",)),
+    },
+    "atl-04-7d2bebc94d76": {"diagonal_element": SlotSpec("line")},
+    "atl-04-f67358ac8452": {"frame_element": SlotSpec("opening")},
+    "atl-03-8690c920810d": {"container_cue": SlotSpec("opening")},
+}
+_LINE_ROLES = frozenset(("引导线", "主引导线", "边线", "透视线", "对角线", "斜边", "主斜线", "路径边线"))
+_OPENING_ROLES = frozenset(("框景", "内框", "外框", "框中框", "开口", "门框", "窗框", "画窗", "遮挡框", "门洞"))
+
+
+def slot_spec(method_id, key):
+    if key not in _OBJECT_SLOTS.get(method_id, ()):
+        return None
+    return _SLOT_CONTRACTS.get(method_id, {}).get(key, SlotSpec())
+
+
+def _carrier_role(row):
+    if row.get("subject") or row.get("kind") == "declared_subject":
+        return "actor"
+    binding = row.get("binding") or ""
+    if binding.startswith(("subject:", "reflection:subject:")):
+        return "actor"
+    role = row.get("role")
+    if role in _LINE_ROLES:
+        return "line"
+    if role in _OPENING_ROLES:
+        return "opening"
+    return "entity"
+
+
+def _role_compatible(spec, row):
+    role = _carrier_role(row)
+    if spec.role == "line":
+        return role == "line"
+    if spec.role == "opening":
+        return role == "opening"
+    if spec.role == "target":
+        return role not in ("line", "opening")
+    return True
+
+
+def _identity(row):
+    return row.get("binding") or row["reference"]
+
+
+def _matches(inventory, value):
+    matches = [o for o in inventory if value in (o.get("id"), o.get("label"), o.get("value"),
+                                                  o.get("reference"), o.get("binding"))]
+    if isinstance(value, str) and value.startswith(("anchor:", "subject:", "object:", "reflection:")):
+        matches = [o for o in matches if value in (o.get("reference"), o.get("binding"))]
+    return matches
+
+
+def slot_evidence(scene, method_id, params, inventory=None):
+    """Return typed role conflicts and unresolved witnessed identities.
+
+    Role comes from the declared anchor, not from a persuasive-looking label.
+    Anonymous legacy strings remain proposals, never strict physical witnesses.
+    """
+    inventory = _binding_inventory(scene) if inventory is None else inventory
+    visible = [row for row in inventory if not row["hidden"]]
+    blockers, reviews, resolved = [], [], {}
+    for key in sorted(_OBJECT_SLOTS.get(method_id, ())):
+        if key not in params:
+            continue
+        spec = slot_spec(method_id, key)
+        matches = _matches(visible, params[key])
+        identities = {_identity(o) for o in matches}
+        if len(identities) != 1:
+            reviews.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED", key,
+                                   "该槽位尚未唯一绑定已声明可见实体；请确认真实引用。", method_id=method_id))
+            continue
+        identity = next(iter(identities))
+        resolved[key] = identity
+        if not any(_role_compatible(spec, row) for row in matches):
+            roles={_carrier_role(row) for row in matches}
+            wrong = ((spec.role in ("line","opening") and roles=={"actor"})
+                     or (spec.role=="target" and roles <= {"line","opening"}))
+            target = blockers if wrong else reviews
+            target.append(_reason("ATLAS_BINDING_ROLE_CONFLICT" if wrong else "ATLAS_BINDING_ROLE_REQUIRED", key,
+                                  "已绑定的实体尚不具有此槽位所需的已证结构职责；请确认载体或目标。", method_id=method_id,
+                                  required_role=spec.role, reference=identity))
+    checked = set()
+    for key, identity in resolved.items():
+        for other in slot_spec(method_id, key).distinct_from:
+            pair = frozenset((key, other))
+            if other in resolved and resolved[other] == identity and pair not in checked:
+                checked.add(pair)
+                blockers.append(_reason("ATLAS_BINDING_SELF_REFERENCE", key, "载体与目标不能是同一实体。",
+                                        method_id=method_id, related_path="params."+other, reference=identity))
+    if method_id=="atl-04-05aa77ec19ba" and "destination" in resolved:
+        from .visual_method_witness import lead_priority_review
+        if conflict := lead_priority_review(scene,resolved["destination"],visible):
+            reviews.append(_reason("ATLAS_PRIORITY_TARGET_REVIEW","destination",
+                                   "引导线终点不同于已有第一阅读点；保留原焦点，或由作者同步修订阅读顺序。",
+                                   method_id=method_id, **conflict))
+    return blockers, reviews
+
+
+def project_bound_method(scene, result):
+    """Render a *known exact* ID as its actual visual label, preserving the
+    original selection in the recommendation receipt. Free-text recipes and
+    unresolved explicit namespaced references cannot leak as prose.
+    """
+    keys = _OBJECT_SLOTS.get(result.get("id"), set())
+    if not keys:
+        return result
+    params = result["parameters"]
+    pending = {key: params[key] for key in keys & params.keys()
+               if isinstance(params[key], str) and params[key].startswith(("anchor:", "subject:", "object:", "reflection:"))}
+    if not pending:
+        return result
+    inventory = [row for row in _binding_inventory(scene) if not row["hidden"]]
+    readable = dict(params)
+    for key, ref in pending.items():
+        matches = _matches(inventory, ref)
+        if len({_identity(o) for o in matches}) != 1:
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED", "明确的实体引用尚未唯一绑定在画实体。",
+                                 path="params."+key, reference=ref)
+        exact = next((o for o in matches if o["reference"] == ref and o["label"] != ref), None)
+        # Bare subject reference may share an identity with a role-qualified
+        # layout anchor. Use an explicit cast label first, then that anchor.
+        candidates = list(dict.fromkeys(o["label"] for o in matches if o["label"] != ref
+                                        and not o["label"].startswith(("anchor:", "subject:", "object:", "reflection:"))))
+        if exact and exact["label"] in candidates:
+            readable[key] = exact["label"]
+        elif len(candidates) == 1:
+            readable[key] = candidates[0]
+        elif ref.startswith("subject:") and len(scene_actor_ids(scene)) == 1:
+            readable[key] = "人物"
+        else:
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_BINDING_LABEL_REQUIRED", "明确引用缺少唯一可读称呼；请先声明标签。",
+                                 path="params."+key, reference=ref)
+        # Unique ref does not imply unique model-facing label. Two distinct
+        # anchors called 石栏 cannot be distinguished once IDs are removed.
+        aliases={_identity(o) for o in _matches(inventory,readable[key])}
+        if len(aliases)>1:
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_BINDING_LABEL_REQUIRED", "多个不同实体共用称呼；请明确区分可读标签。",
+                                 path="params."+key, reference=ref, label=readable[key])
+    if readable == params:
+        return result
+    from .methods import render_method
+    return render_method(result["id"], readable)
+
+
+def registered_binding_matches(path, text, source):
+    """Recover only source-qualified canonical recipes containing raw refs."""
+    if not isinstance(text,str) or not isinstance(source,str) or not any(
+            marker in text for marker in ("anchor:", "subject:", "object:", "reflection:")):
+        return []
+    from .linked_method_contract import _matches
+    from .methods import _get
+    candidates=[]
+    for tok in source.split(" + "):
+        if not tok.startswith("method:"):
+            continue
+        identity=tok.removeprefix("method:")
+        if identity not in _OBJECT_SLOTS or _get(identity)["target"] != path:
+            continue
+        matches, complete = _matches(identity,text,parameters=True)
+        if complete:
+            for start,stop,params in matches:
+                if any(isinstance(params.get(k),str) and params[k].startswith(
+                        ("anchor:","subject:","object:","reflection:")) for k in _OBJECT_SLOTS[identity]):
+                    row=(start,stop,identity,params)
+                    if row not in candidates:candidates.append(row)
+    candidates.sort(key=lambda row:row[0])
+    if any(a[1]>b[0] for a,b in zip(candidates,candidates[1:])):
+        return []
+    return candidates
+
+
+def project_registered_binding_text(scene, path, text, source):
+    """Presentation-only round-trip of old raw binding text. The source
+    SceneSpec and fingerprint retain the exact original instruction.
+    """
+    from .methods import render_method
+    for start,stop,identity,params in reversed(registered_binding_matches(path,text,source)):
+        result=project_bound_method(scene,render_method(identity,params))
+        text=text[:start]+result["instruction"]+text[stop:]
+    return text
+
 
 # The historical standard-lens recipe has unconditional human body wording.
 # It is renderable on an actorless scene but is not a scene-confirmed product
@@ -123,7 +325,8 @@ def _binding_inventory(scene):
         invisible=identity in excluded or bound in excluded_refs or bound in {'subject:'+a for a in hidden}
         options.append({'kind':'layout_anchor','id':identity,'label':row['label'],'value':row['label'],
                         'source':f'fields.layout.value.anchors.{i}.label','layer':row.get('layer'),
-                        'subject':row.get('subject'),'binding':bound,'reference':ref,'hidden':invisible})
+                        'subject':row.get('subject'),'binding':bound,'reference':ref,'hidden':invisible,
+                        'role':row.get('role'),'box':row.get('box')})
     for identity,row in sorted(blocking.get('objects',{}).items()):
         ref='object:'+identity
         options.append({'kind':'declared_object','id':identity,'label':row['label'],'value':row['label'],
@@ -142,8 +345,12 @@ def _binding_inventory(scene):
 
 
 def binding_options(scene,method,key):
-    if scene is None or key not in _OBJECT_SLOTS.get(method['id'],set()):return []
-    return [{k:v for k,v in option.items() if k!='hidden'} for option in _binding_inventory(scene) if not option['hidden']][:24]
+    spec = slot_spec(method["id"], key)
+    if scene is None or spec is None:return []
+    # Keep the documented inventory shape for existing untyped slots; typed
+    # slots expose the role evidence used by Atlas, not interchangeable nouns.
+    return [{k:v for k,v in option.items() if k!='hidden' and (spec.role!='entity' or k not in ('role','box'))}
+            for option in _binding_inventory(scene) if not option['hidden'] and _role_compatible(spec, option)][:24]
 
 
 def hidden_binding_conflicts(scene,method,selected):
