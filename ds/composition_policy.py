@@ -371,6 +371,21 @@ def _visible_body(scene, family):
             and anchors[0]["box"][3] >= .45)
 
 
+def _passive_hold_gaze(scene, policy, family):
+    """A held cup/book/etc need not consume the person's line of sight.
+
+    Restrict the default to a verified nearby passive hold with no authored
+    action. Reading or operating a phone is not a passive hold. Author gaze,
+    eye state and other explicit constraints are checked by the usual gate.
+    """
+    from .portrait_motion import local_object_capture
+    prefix=policy["prefix"]
+    return bool(family in ("waist","threequarter") and policy["role"]=="action" and prefix
+                and _value(scene["fields"],prefix+"hand_gesture") is not None
+                and _value(scene["fields"],prefix+"action") is None
+                and local_object_capture(scene,policy["owner"]))
+
+
 def _incompatible(scene, policy, family):
     """Dependencies invalidate soft defaults only, not explicit author values."""
     f=policy["facts"];prefix=policy["prefix"];fields=_map(scene.get("fields"));production=_map(scene.get("production"))
@@ -380,13 +395,14 @@ def _incompatible(scene, policy, family):
             result.update({prefix+axis:why for axis in axes})
     near = family in _NEAR_FAMILIES or family is None
     body = _visible_body(scene, family)
+    passive_gaze = _passive_hold_gaze(scene,policy,family)
     if policy["role"] not in _VISIBLE_ROLES or not (near or body):
         paths(_SOFT_ACTOR,"role_or_crop_not_visible_portrait")
         result["texture"]="role_or_crop_not_visible_portrait"
     elif policy["role"] not in ("ordinary_portrait","emotion_close") or not near:
         # Authored movement/frame scale suppresses invented momentary acting,
         # not identity-neutral appearance or a bag restriction on visible body.
-        paths(("expression","physiology","gaze","pose","hair_style"),"action_or_wide_crop")
+        paths(("expression","physiology","pose","hair_style")+(() if passive_gaze else ("gaze",)),"action_or_wide_crop")
         result["texture"]="action_or_wide_crop"
     if not prefix:return result
     authored=lambda axis: prefix+axis in fields and not _is_new_source(fields[prefix+axis])
@@ -400,7 +416,7 @@ def _incompatible(scene, policy, family):
     if _withheld(policy,"gaze") or authored("gaze") or authored("head_pose"):
         paths(("gaze",),"author_gaze_or_orientation")
     if _withheld(policy,"hands") or _withheld(policy,"action"):
-        paths(("hand_gesture","pose","expression","physiology","gaze"),"author_action_or_contact")
+        paths(("hand_gesture","pose","expression","physiology")+(() if passive_gaze else ("gaze",)),"author_action_or_contact")
     if _withheld(policy,"ornament") or authored("ornament"):
         paths(("ornament",),"author_accessory_context")
     hair=_map(fields.get(prefix+"hair"))
@@ -408,7 +424,7 @@ def _incompatible(scene, policy, family):
         paths(("hair_style",),"author_hair_context")
     if _withheld(policy,"skin") or any(authored(k) for k in ("skin_tone","skin_detail","skin_region")):
         paths(("skin_finish",),"author_skin_context")
-    if family=="face":paths(("pose","hand_gesture","ornament"),"face_crop_no_body_default")
+    if family=="face":paths(("pose","hand_gesture","ornament","hair_style"),"face_crop_no_body_default")
     if f["monochrome"] or f["palette"]:result["palette"]="author_color_context"
     if f["light"]:result["light"]="author_light_context"
     if f["text"]:result["production.delivery.text"]="author_text_context"
@@ -440,7 +456,7 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
         else:
             result.update({path:"author_role_or_visibility_changed" for path in ("light","palette","texture")})
     if role=="emotion_close" or _candidate_family(scene)=="face":
-        paths(("pose","hand_gesture","ornament"),"author_face_crop")
+        paths(("pose","hand_gesture","ornament","hair_style"),"author_face_crop")
     if prefix and _visible_body(scene, _candidate_family(scene)):
         row = fields.get(prefix+"skin_finish", {})
         if _is_new_source(row) and row.get("value") == _DEFAULT_VALUES["skin_finish"]:
@@ -453,6 +469,9 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
         paths(("expression","physiology"),"author_expression_or_physiology")
     if affirmative_actor_goal(scene,"gaze") or authored("head_pose"):
         paths(("gaze",),"author_gaze_or_orientation")
+    if prefix and any(r["fact"]=="gaze" and r["state"]=="affirmed" and r["token"] in ("玩手机","看手机","看书","阅读")
+           and r["path"] in ("goal",prefix+"action",prefix+"hand_gesture") for r in policy["evidence"]):
+        paths(("gaze",),"author_attention_activity")
     if f["hands"] or authored("hand_gesture"):
         paths(("hand_gesture",),"author_hand_contact")
     if authored("action") or any(authored(a) for a in ("body_balance","body_orientation","head_pose","footwork")):
@@ -540,6 +559,11 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             else:
                 value = _WIDE_SKIN if axis == "skin_finish" and body else deepcopy(_DEFAULT_VALUES[axis])
                 actor(axis,value)
+        if not unresolved_text and _passive_hold_gaze(scene,policy,family):
+            gaze=deepcopy(_DEFAULT_VALUES["gaze"])
+            if candidate_shot and candidate_shot.endswith("-left"):
+                gaze["target"]="offscreen:right"
+            actor("gaze",gaze)
         receipt["applied"] = list(additions)
         if additions: receipt["status"] = "applied"
         return additions,None,receipt
@@ -552,7 +576,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
                 receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
             elif axis == "gaze" and (_withheld(policy,"gaze") or _withheld(policy,"eyes")):
                 receipt["skipped"].append({"path":prefix+"gaze","reason":"author_gaze_or_eye_context"})
-            elif family=="face" and axis in ("pose","hand_gesture","ornament"):
+            elif family=="face" and axis in ("pose","hand_gesture","ornament","hair_style"):
                 receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
             else:
                 value=deepcopy(_DEFAULT_VALUES[axis])
@@ -594,7 +618,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
                 preferred = "envfull"
             if target == .5 and direction is None and policy["exact_scale"] is None:
                 target = context["position"]
-    from .portrait_motion import pose_kind
+    from .portrait_motion import pose_kind, local_object_capture
     from .directions import direction_shot_prior
     prior = direction_shot_prior(direction_id)
     # A head turn alone is not a full-body movement. Prefer facial reading
@@ -610,7 +634,9 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
                  and not body_action and not body_cues and not policy["facts"]["hands"]
                  and not policy["facts"]["back"])
     authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None
-    if face_read and not authored_frame:
+    if role=="action" and not authored_frame and any(row["id"].split("/")[-1].startswith(("waist-","threequarter-")) for row in pool) and local_object_capture(scene,policy["owner"]):
+        preferred = "waist"
+    elif face_read and not authored_frame:
         preferred = "waist" if _value(fields,prefix+"head_pose") or policy["facts"]["gaze"] else "face"
     elif prior and role == "ordinary_portrait" and not authored_frame and not face_read:
         preferred = prior["family"]
