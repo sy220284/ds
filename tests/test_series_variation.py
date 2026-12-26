@@ -119,7 +119,7 @@ class SeriesVariationTests(unittest.TestCase):
         base = load_base()
         code, out = plan(base, [beat()], None)
         self.assertEqual(code, 0, out)
-        self.assertEqual(out['series_plan_version'], 3)
+        self.assertEqual(out['series_plan_version'], 4)
         self.assertEqual(out['baseline'], base)
         self.assertEqual(set(out), {'series_plan_version', 'policy', 'baseline', 'baseline_sha256',
                                     'scenes', 'shots', 'audit', 'coordination_status', 'delivery_status', 'prompt_scope'})

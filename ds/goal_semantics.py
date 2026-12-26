@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
-from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes
+from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes, is_environment_full
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
 # view may contain a whole subject; their wording alone cannot prove otherwise.
@@ -43,13 +43,15 @@ _TWO_VISIBLE = re.compile(r"(?:两个主体|两位人物|两名人物|两个人|
 
 def _shot(value: str) -> str:
     term = re.sub(r"^(?:单人|双人|人物|拍摄)", "", value)
+    if term == "头肩近景":
+        return term
     return _SHOT_CLASS_WORD.get(TYPED_SHOTS.get(term), term)
 
 
 def _framing_value(entry: dict) -> str | None:
     value = control_value("framing", entry)
     if value is not None:
-        return value
+        return _shot(value)
     raw = entry.get("value")
     if entry.get("status") not in ("specified", "inherited", "variable"):
         return None
@@ -128,6 +130,8 @@ def _conflicts(claim, entry: dict) -> bool:
         return wanted != actual
     if path == "framing":
         left, right = exact_frame_axes(wanted), frame_axes(entry.get("value"))
+        if left and right and left.body and right.body and left.body != right.body:
+            return True
         # Preserve independent explicit distance and visible body scopes
         # when either control actually states both. Maintain legacy
         # compatibility for standalone, ambiguous distance wording.
@@ -195,6 +199,8 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         return issues
     seen = set()
     claims = goal_claims(scene, pieces=pieces)
+    from .figure_scale import full_figure
+    from .global_layout_controls import layout_for_global_prompt
 
     def add(code, path, text, start, end, detail):
         key = (code, path, start, end)
@@ -212,8 +218,6 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     bodies = {axis.body for _,axis in frame_claims if axis.body}
     distances = {axis.distance for _,axis in frame_claims if axis.distance}
     if bodies and distances:
-        from .figure_scale import full_figure
-        from .global_layout_controls import layout_for_global_prompt
         record=fields.get("framing",{})
         current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
         body = current.body if current else None
@@ -234,10 +238,33 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                 add("GOAL_LITERAL_CONFLICT","framing",claim.token,claim.start,claim.end,
                     "目标中的明确人物可见范围或镜头景别与当前规格冲突或缺少对应证明；请明示保留的两个独立轴。")
 
+    # The newly admitted standalone near and middle distance must not be
+    # lost at delivery even if the body crop itself is still compatible.
+    for claim, axis in frame_claims:
+        if axis.body or axis.distance not in ("近景", "中景"):
+            continue
+        record = fields.get("framing", {})
+        current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
+        if not current or current.distance != axis.distance or current.distance_conflict:
+            add("GOAL_LITERAL_CONFLICT","framing",claim.token,claim.start,claim.end,
+                "目标明确镜头景别；当前规格缺少相应的近景或中景声明。")
+    # A literal environment-wide view is not satisfied by a dominant
+    # full figure (or a close crop). Do not infer an author percentage;
+    # flag only clear subject-dominant contradiction, preserving exact
+    # authored scale controls and the existing candidate's stronger prior.
+    for claim, axis in frame_claims:
+        if not is_environment_full(claim.value):
+            continue
+        record = fields.get("framing", {})
+        current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
+        anchors = layout_for_global_prompt(scene).get("anchors", [])
+        if (not current or current.distance != axis.distance or current.distance_conflict or current.body_conflict
+                or current.body in ("half", "three_quarter", "head", "head_shoulders")
+                or any(full_figure(a) and a["box"][3] > .5 for a in anchors)):
+            add("GOAL_LITERAL_CONFLICT", "framing", claim.token, claim.start, claim.end,
+                "目标明确要求环境全景；当前景别或人物占据画面大部分高度的布局与环境取景冲突。")
     # Compare standalone, unquoted instructions to the final geometry.
     # A multi-person frame does not establish which figure a bare claim names.
-    from .figure_scale import full_figure
-    from .global_layout_controls import layout_for_global_prompt
 
     heights=figure_height_claims(scene,pieces=pieces) if len(_owners(scene))==1 else []
     for evidence in heights:
@@ -256,7 +283,16 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
         from .portrait_motion import check_geometry
-        check_geometry(scene, framing, layout_for_global_prompt(scene).get("anchors", []), pieces, add)
+        actual_anchors = layout_for_global_prompt(scene).get("anchors", [])
+        # A distance-only author declaration is not a body declaration.
+        # But an actual protected sole actor crop can prove which action
+        # endpoints are outside the chosen layout for the visibility guard.
+        if framing in ("近景", "中景"):
+            actor_anchors = [a for a in actual_anchors if a.get("subject") and a.get("keep", True)]
+            if len(actor_anchors) == 1:
+                framing = {"人物上半身":"半身", "人物大腿以上":"七分身", "面部":"面部特写"}.get(
+                    actor_anchors[0].get("role"), framing)
+        check_geometry(scene, "面部特写" if framing == "头肩近景" else framing, actual_anchors, pieces, add)
         if framing in ("七分身", "半身", "面部特写"):
             for start, text in pieces:
                 if (start in definite_heights

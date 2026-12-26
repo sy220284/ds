@@ -19,10 +19,11 @@ TYPED_SHOTS = {
 # how much of the person is visible and how far the scene is framed. Keep the
 # exact finite grammar here rather than asking each consumer to substring-match
 # a prose description (which might mention a skirt or in-frame photograph).
-FULL_WITH_DISTANCE = r"(?:全身(?:远景|全景)|(?:远景|全景)全身)"
+FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
+HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
-SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)"
-_DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "中景":"中景", "近景":"近景",
+SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|环境全景|全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)"
+_DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚)(?:完整)?(?:入画|可见|出现)")
 _FRAME_KEYS = ("shot","shot_size","shot_scale","scale","kind","setting","description","distance_class","size","景别")
@@ -43,6 +44,10 @@ def exact_frame_axes(value: object) -> FrameAxes | None:
     text = re.sub(r"^"+SHOT_PREFIX, "", value.strip(), count=1)
     if re.fullmatch(FULL_WITH_DISTANCE, text):
         return FrameAxes("full", "远景" if "远景" in text else "全景")
+    if re.fullmatch(HALF_WITH_DISTANCE, text):
+        return FrameAxes("half", "近景" if "近景" in text else "中景")
+    if text == "头肩近景":
+        return FrameAxes("head_shoulders", "近景")
     if text in _DISTANCE_ALIASES:
         return FrameAxes(distance=_DISTANCE_ALIASES[text])
     if text in TYPED_SHOTS:
@@ -102,32 +107,68 @@ def frame_axes(value: object) -> FrameAxes | None:
     return _combine(facts)
 
 
-def joined_full_distance(left: object, right: object) -> str | None:
-    """Merge only the witnessed full-figure/distance pairs this planner offers."""
+def joined_frame_axes(left: object, right: object) -> str | None:
+    """Merge only compatible, supported visible-body/distance combinations."""
     a, b = exact_frame_axes(left), exact_frame_axes(right)
     if not a or not b or (a.body and b.body and a.body != b.body) or (
             a.distance and b.distance and a.distance != b.distance):
         return None
     body, distance = a.body or b.body, a.distance or b.distance
-    return "全身" + distance if body == "full" and distance in ("远景", "全景") else None
+    if is_environment_full(left) or is_environment_full(right):
+        if distance == "全景" and body in (None, "full"):
+            return "全身环境全景" if body == "full" else "环境全景"
+        return None
+    if body == "full" and distance in ("远景", "全景"):
+        return "全身" + distance
+    if body == "half" and distance in ("近景", "中景"):
+        return "半身" + distance
+    if a == b:
+        return str(left)
+    return None
 
 
 def canonical_frame(value: str) -> str:
     axes = exact_frame_axes(value)
     if axes and axes.body == "full" and axes.distance in ("远景", "全景"):
-        return "全身" + axes.distance
+        return "全身环境全景" if is_environment_full(value) else "全身" + axes.distance
+    if axes and axes.body == "half" and axes.distance in ("近景", "中景"):
+        return "半身" + axes.distance
     return value
 
 
+def is_environment_full(value):
+    return isinstance(value,str) and re.fullmatch(SHOT_PREFIX + r"(?:环境全景(?:全身)?|全身环境全景)", value.strip()) is not None
+
+
 def candidate_frame(value: str) -> str:
-    """A full-figure distance choice selects the existing intact distant box."""
+    """Map only witnessed exact controls to existing candidate geometry."""
+    if not isinstance(value, str) or not re.fullmatch(SHOT_CLAUSE, value):
+        return None
+    # A single-person candidate cannot implement a dual-actor prefix.
+    if value.startswith("双人"):
+        return None
     axes = exact_frame_axes(value)
-    return axes.distance if axes and axes.body == "full" and axes.distance else value
+    if not axes:
+        return None
+    if axes.body == "full" and axes.distance in ("远景", "全景"):
+        return axes.distance
+    if axes.body == "half" and axes.distance in ("近景", "中景"):
+        return "半身"
+    if axes.body and not axes.distance:
+        return {"full":"全身", "half":"半身", "three_quarter":"七分身", "head":"面部特写"}[axes.body]
+    if not axes.body and axes.distance in ("远景", "全景"):
+        return axes.distance
+    # Distance alone does not prescribe the body's visibility: these are
+    # existing compatible candidate geometries, not equivalence aliases.
+    if not axes.body and axes.distance in ("近景", "中景"):
+        return "半身" if axes.distance == "近景" else "七分身"
+    return None
 
 
 # Existing final geometry/visibility readers can recognize intact figures even
 # when a separate distance axis was authored, without losing the public prose.
-TYPED_SHOTS.update(dict.fromkeys(("全身远景", "远景全身", "全身全景", "全景全身"), "full"))
+TYPED_SHOTS.update(dict.fromkeys(("全身远景", "远景全身", "全身全景", "全景全身", "环境全景全身", "全身环境全景"), "full"))
+TYPED_SHOTS.update(dict.fromkeys(("半身近景", "近景半身", "半身中景", "中景半身"), "half"))
 
 
 

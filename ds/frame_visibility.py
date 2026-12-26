@@ -123,14 +123,14 @@ def _token(raw, owners=()):
     return None
 
 
-def project_part_labels(value, scene):
+def project_part_labels(value, scene, *, names=None):
     """Translate only declared, typed framing-list body parts, never free prose."""
     if not isinstance(value, dict):
         return value
     owners = {subject[0] for path in _obj(scene.get('fields')) if (subject := _subject(path))}
     from .person_labels import actor_display_names
 
-    names = actor_display_names(scene, fallback="人物")
+    names = actor_display_names(scene, fallback="人物") if names is None else names
 
     def label(raw):
         owner = _token(raw, owners)

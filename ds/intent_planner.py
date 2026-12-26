@@ -17,7 +17,7 @@ from typing import Any
 
 from .appearance_controls import appearance_lock_owner
 from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ
-from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_full_distance
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -699,7 +699,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if path in fields and fields[path]['value'] != value:
             if path == 'camera.angle' and (fields[path]['value'], value) in (('低机位', '仰拍'), ('高机位','俯拍')):
                 row['value'] = fields[path]['value'] + value
-            elif path == 'framing' and (joined := joined_full_distance(fields[path]['value'], value)):
+            elif path == 'framing' and (joined := joined_frame_axes(fields[path]['value'], value)):
                 row['value'] = joined
             elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):

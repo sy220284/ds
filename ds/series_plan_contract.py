@@ -7,7 +7,7 @@ from .flow_contract import scene_digest
 
 from .render.render_service import HISTORICAL_PROMPT_STYLES, PROMPT_STYLES, canonical_prompt_style
 
-SERIES_PLAN_VERSION = 3
+SERIES_PLAN_VERSION = 4
 _COMMON = {"scenes", "shots", "audit"}
 _LEGACY_OPTIONAL = {"variation", "prompt_scope", "delivery_status"}
 _CURRENT_REQUIRED = _COMMON | {"series_plan_version", "policy", "baseline",
@@ -22,7 +22,7 @@ def is_series_plan(series: Any) -> bool:
     if "series_plan_version" not in series:
         return not set(series) - (_COMMON | _LEGACY_OPTIONAL)
     return (type(series["series_plan_version"]) is int
-            and series["series_plan_version"] in (2, SERIES_PLAN_VERSION)
+            and series["series_plan_version"] in (2, 3, SERIES_PLAN_VERSION)
             and _CURRENT_REQUIRED <= series.keys()
             and not set(series) - (_CURRENT_REQUIRED | {"variation"}))
 
@@ -39,9 +39,11 @@ def replay_policy(delivery: bool, require_coordination: bool, prompt_style: str,
 def stored_contract(series: dict) -> tuple[dict | None, dict | None]:
     """Read policy/baseline, not the saved audit; old plans have neither."""
     if not is_series_plan(series):
-        raise ValueError("需要有效的旧系列或 v2/v3 series-plan 输出。")
+        raise ValueError("需要有效的旧系列或 v2/v4 series-plan 输出。")
     if "series_plan_version" not in series:
         return None, None
+    if series["series_plan_version"] == 3:
+        raise ValueError("旧统一提示词系列 v3 不能按当前投影复核；请从原基准重新运行 series-plan。")
     if "variation" in series and type(series["variation"]) is not dict:
         raise ValueError("系列变化预算必须为明确的对象；请重新运行 series-plan。")
     baseline, policy = series["baseline"], series["policy"]
@@ -51,7 +53,7 @@ def stored_contract(series: dict) -> tuple[dict | None, dict | None]:
         raise ValueError("系列交付策略缺失或无效；请重新运行 series-plan。")
     historical = series["series_plan_version"] == 2
     if not historical and policy["prompt_style"] != "unified":
-        raise ValueError("v3 系列交付策略须使用统一提示词样式。")
+        raise ValueError("当前系列交付策略须使用统一提示词样式。")
     return baseline, replay_policy(**policy, historical=historical)
 
 

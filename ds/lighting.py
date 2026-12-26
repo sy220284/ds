@@ -444,7 +444,7 @@ def _clauses(parts: list[str]) -> str:
     return result
 
 
-def _visual(value: dict, *, compact: bool = False, subject_labels: dict | None = None, visual_only: bool = False) -> str:
+def _visual(value: dict, *, compact: bool = False, subject_labels: dict | None = None, visual_only: bool = False, generated_direction_ids: frozenset[str] = frozenset()) -> str:
     parts = [value["description"]] if "description" in value else []
     names = light_source_labels(value)
     for light in _ordered(value["lights"]):
@@ -457,10 +457,14 @@ def _visual(value: dict, *, compact: bool = False, subject_labels: dict | None =
                 label = '、'.join(subject_labels.get(identity, f"主体 {identity}") for identity in target['ids'])
         section = [f"照向{label}"]
         if "azimuth_deg" in light:
-            direction, height = _direction_parts(light['azimuth_deg'], light['elevation_deg'])
-            section.append(f"由{direction}照入")
-            if height:
-                section.append(f"光源{height}")
+            # The synthetic display name already exactly represents both
+            # qualitative direction facts. Keep authored titles untouched:
+            # their prose does not prove a physical direction.
+            if light["id"] not in generated_direction_ids:
+                direction, height = _direction_parts(light['azimuth_deg'], light['elevation_deg'])
+                section.append(f"由{direction}照入")
+                if height:
+                    section.append(f"光源{height}")
         elif light["role"] == "practical":
             section.append("发光体在画内可见")
         if "modifier" in light:
@@ -557,12 +561,13 @@ def format_light_visual(value: Any) -> str:
     return _visual(value)
 
 
-def format_light_compact(value: Any, *, subject_labels: dict | None = None, visual_only: bool = False) -> str:
+def format_light_compact(value: Any, *, subject_labels: dict | None = None, visual_only: bool = False, generated_direction_ids: frozenset[str] = frozenset()) -> str:
     """Render visible direction, color reference and relative illumination intent once."""
     if not is_typed_light(value):
         return _legacy_format(value)
     _checked(value)
-    return _visual(value, compact=True, subject_labels=subject_labels, visual_only=visual_only)
+    return _visual(value, compact=True, subject_labels=subject_labels, visual_only=visual_only,
+                   generated_direction_ids=generated_direction_ids)
 
 
 def compact_light_label(light: dict) -> str:

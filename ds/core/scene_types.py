@@ -167,7 +167,7 @@ class HandoffPolicy(TypedDict):
 class HandoffReceipt(TypedDict):
     """Stable receipt envelope; flexible domain artifacts remain open."""
 
-    handoff_version: Literal[1, 2]
+    handoff_version: Literal[1, 3]
     ok: bool
     status: Literal["admitted", "blocked"]
     prompt_scope: Literal["draft_preview", "specification_preview", "delivery_admitted", "blocked"]

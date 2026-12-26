@@ -14,7 +14,7 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_semantics import candidate_frame, exact_frame_axes
+from .shot_semantics import candidate_frame, is_environment_full
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -394,11 +394,13 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     for path in ("layout", "framing", "composition"):
         if path in fields:
             value = fields[path].get("value")
+            if (expand and path == "framing" and isinstance(value, str)
+                    and re.fullmatch(r"(?:单人|人物|拍摄)?头肩近景", value)):
+                raise WorkflowError("shot_scope_required", "已明确头肩近景；当前自动候选仅支持面部特写、半身等，不可把头肩裁成孤立面部。请手动声明头肩范围及布局，或明确改选兼容景别。", "framing")
             if expand and isinstance(value, str) and (
-                    (path == "framing" and (value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景")
-                                            or (axes := exact_frame_axes(value)) is not None and axes.body == "full" and axes.distance))
+                    (path == "framing" and candidate_frame(value) is not None)
                     or (path == "composition" and (value in CENTER or value in METHODS))):
-                pinned[path] = ("七分身" if value == "膝上景" else candidate_frame(value)) if path == "framing" else value
+                pinned[path] = candidate_frame(value) if path == "framing" else value
                 continue
             if expand and path == "composition" and value == "环境人像":
                 pinned["environment_portrait"] = value
@@ -452,6 +454,12 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
+    if expand and is_environment_full(fields.get("framing",{}).get("value")):
+        if policy["exact_scale"] is not None and policy["exact_scale"] > .5:
+            raise WorkflowError("shot_environment_scale", "环境全景与人物占据画面大部分高度的指定尺度冲突；请明确保留环境全景还是人物主导的画面。", "layout")
+        for shot, params in list(shots.items()):
+            if shot.startswith("environment-"):
+                shots[shot] = (*params[:3], "全景", *params[4:])
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"
@@ -528,6 +536,15 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             for issue in (row.get("details") or {}).get("issues", []):
                 if issue["code"].startswith("PORTRAIT_"):
                     raise WorkflowError(issue["code"], issue["message"], "layout", details={"excluded":excluded})
+        if expand and pinned.get("framing") in ("半身","七分身") and any(
+                row["reason"] == "shot_action" for row in excluded):
+            # Do not invent a locally held object or hand contact to satisfy
+            # a crop. Tell the author what evidence could make it eligible.
+            reading = any(r["state"] == "affirmed" and r["token"] in ("阅读", "看书") for r in policy["evidence"])
+            remedy = ("若为阅读，请明确书本及其与人物的关系（不一定手持），并保留必要可见范围。"
+                      if reading else "请明确动作及接触部位的必要可见范围，或改选完整人物景别。")
+            raise WorkflowError("shot_unavailable", "当前裁切缺少明确动作可见性证明。"+remedy,
+                                "framing", details={"excluded":excluded})
         raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查所选 ID、简报和历史。",
                             "select", details={"excluded": excluded})
     return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"delivery_status":"needs_confirmation"} if pending_intent else {}), **({"policy":policy} if expand else {})}

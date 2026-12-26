@@ -38,7 +38,7 @@ class CompactV3Tests(unittest.TestCase):
                 scene = fixture(name)
                 full = compile_cli(scene, 'full')
                 compact = compile_cli(scene)
-                self.assertEqual(compact['prompt_projection']['version'], 4)
+                self.assertEqual(compact['prompt_projection']['version'], 5)
                 self.assertEqual(compact['prompt_style'], 'unified')
                 self.assertEqual(compact['prompt'], full['prompt'])
                 self.assertEqual(compact['prompt_projection'], full['prompt_projection'])

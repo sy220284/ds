@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+from decimal import Decimal
 from .core.numeric import finite_number
 from typing import Any, TypeGuard
 
@@ -96,6 +97,36 @@ def _size(height: float) -> str:
     return "占据画面大部分高度"
 
 
+def _percent(value: int | float) -> str:
+    """Render the exact JSON numeric value as a frame percentage, without rounding."""
+    text = format(Decimal(str(value)) * 100, "f")
+    return (text.rstrip("0").rstrip(".") if "." in text else text) + "%"
+
+
+def _box_literal(label: str, box: list) -> str:
+    x, y, w, h = map(_percent, box)
+    return (f"{label}的外接范围：距左画边为画宽的{x}，距上画边为画高的{y}，"
+            f"占画宽{w}、画高{h}")
+
+
+def _anchor_name(label: str, owner_name: str) -> str:
+    # Ownership is explicitly bound by the anchor. Insert the owner qualifier
+    # within a simple authored possessive, rather than inventing a role alias.
+    if label.startswith(owner_name):
+        return label
+    for part in ("的脸", "的面部", "的头部", "的左手", "的右手", "的手"):
+        if label.endswith(part) and label.count("的") == 1:
+            return label[:-len(part)] + f"（{owner_name}）" + part
+    return f"{owner_name}的{label}"
+
+
+def _region_size(w: float, h: float) -> str:
+    # Describe occupied space, not an unidentified region's physical scale.
+    if max(w,h) < .25:
+        return "集中于小片画面"
+    return f"横向{_size(w).replace('高度', '宽度')}、纵向{_size(h)}"
+
+
 def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked: bool = False, tight_face: bool = False) -> str:
     box = item["box"]
     _,_,w,h = box
@@ -128,8 +159,13 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
         # A tiny face inside a remote figure is not a headshot.
     elif role == "地标完整可辨":
         flags.append("地标完整轮廓"+_size(h)+"，保持可辨")
+    elif role == "动作焦点":
+        flags.append("交互动作集中于小片画面" if max(w,h) < .25 else _region_size(w,h))
+    elif role == "人物" and item.get("subject") and str(item.get("label", "")).endswith(("的脸", "的面部")):
+        # Authored facial subregion; not proven hairline-to-chin measurement or closeup.
+        flags.append("脸部作为人物局部入画，不改变原定景别")
     else:
-        flags.append(f"横向{_size(w).replace('高度', '宽度')}、纵向{_size(h)}")
+        flags.append(_region_size(w,h))
     if item.get("keep", True) and not full_figure(item) and role not in ("地标完整可辨",):
         flags.append("保留该轮廓")
     elif not item.get("keep", True):
@@ -146,6 +182,17 @@ def _hard_literal(result: dict, path: str, value: Any, phrase: str, source: Any,
     _record(result["trace"], path, value, phrase, source=source,
             precision="exact_internal" if controlled else "literal_required",
             reason="author_exact_constraint", **extra)
+
+
+def _relation_tolerance(relation: dict) -> str:
+    amount = _percent(relation["tolerance"])
+    # Match the code's separate normalized axes; do not use real-world lengths.
+    return {
+        "left_of": f"左右顺序允许的边缘交叠不超过画宽的{amount}",
+        "no_overlap": f"允许的最窄轮廓交叠不超过对应画宽或画高的{amount}",
+        "occludes": f"相交范围横向与纵向分别须大于画宽、画高的{amount}",
+        "touch": f"边缘接触允许的最短间隙或最小交叠不超过{amount}（横向按画宽、纵向按画高归一后计算）",
+    }[relation["kind"]]
 
 
 def project_geometry(scene: dict, *, visible_scene: dict | None = None,
@@ -175,8 +222,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
         label=a.get("label") or a.get("role") or "可见元素"
         if multiple and a.get("subject") in actor_names:
             owner_name = actor_names[a["subject"]]
-            if not label.startswith(owner_name):
-                label=f"{owner_name}的{label}"
+            label=_anchor_name(label, owner_name)
         names[identity]=label
     count = Counter(names.values())
     names = {i: f"{name}（{i}）" if count[name]>1 else name for i,name in names.items()}
@@ -211,7 +257,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
             _record(result["trace"],path,group,hold_cue(group),source="visible_hold",
                     precision="conditional",reason="unknown_joint_extent")
         if hard_layout and _box(original.get("box")):
-            _hard_literal(result,path,original["box"],f"{names[identity]}的归一化框位为{original['box']}",source,
+            _hard_literal(result,path,original["box"],_box_literal(names[identity],original["box"]),source,
                           controlled=exact_layout_control)
     if layout.get("safe") and isinstance(layout["safe"],dict):
         safe=layout["safe"]
@@ -220,8 +266,12 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
             cue=f"{sides}方留边，必保元素不得侵入"
             result["details"].append(cue)
             _record(result["trace"],f"{_BASE}.safe",authored.get("safe",safe),cue,source=source)
-            if hard_layout:
-                _hard_literal(result,f"{_BASE}.safe",authored.get("safe",safe),f"精确安全边距：{authored.get('safe',safe)}",source,controlled=exact_layout_control)
+        if hard_layout:
+            raw_safe = authored.get("safe", safe)
+            terms = [f"{_SIDES[k]}边至少留出画{'宽' if k in ('left','right') else '高'}的{_percent(raw_safe[k])}"
+                     for k in _SIDES if _number(raw_safe.get(k))]
+            if terms:
+                _hard_literal(result,f"{_BASE}.safe",raw_safe,"安全留边："+"，".join(terms),source,controlled=exact_layout_control)
     source_reserves={a.get("id"):(i,a) for i,a in enumerate(authored.get("reserved",[])) if isinstance(a,dict)}
     for region in layout.get("reserved",[]):
         if not isinstance(region,dict) or not _box(region.get("box")) or region.get("id") not in source_reserves:
@@ -232,7 +282,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
         result["details"].append(cue)
         _record(result["trace"],path,original["box"],cue,source=source)
         if hard_layout:
-            _hard_literal(result,path,original["box"],f"{region.get('label','预留区')}的精确框位为{original['box']}",source,controlled=exact_layout_control)
+            _hard_literal(result,path,original["box"],_box_literal(region.get("label","预留区"),original["box"]),source,controlled=exact_layout_control)
     # Existing typed relation renderer preserves ownership and no-overlap semantics.
     relation_text=format_spatial_relations({**layout,"anchors":[{**a,"label":names[a["id"]]} for a in anchors],"attention":[]})
     if relation_text:
@@ -242,7 +292,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
                 _record(result["trace"],f"{_BASE}.relations.{index}",rel,relation_text,source=source)
                 if hard_layout and "tolerance" in rel:
                     _hard_literal(result,f"{_BASE}.relations.{index}.tolerance",rel["tolerance"],
-                                  f"{names.get(rel.get('a'),'元素')}与{names.get(rel.get('b'),'元素')}的关系容差为{rel['tolerance']}",source,
+                                  f"{names.get(rel.get('a'),'元素')}与{names.get(rel.get('b'),'元素')}的{_relation_tolerance(rel)}",source,
                                   controlled=exact_layout_control)
     # Typed guides are planning evidence, not proof of rendered architecture.
     # Their method-specific parameter wording is the separate method projection.

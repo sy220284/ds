@@ -8,6 +8,8 @@ from .compact_prompt import _rows
 from .director_projection import director_prompt_row
 from ..unified_mode import dimension_coverage
 
+PROMPT_PROJECTION_VERSION = 5
+
 
 def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = False) -> dict[str, Any]:
     if not compiled.get("ok") or not isinstance(compiled.get("prompt"), str):
@@ -19,7 +21,7 @@ def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = 
         return dict(compiled)
     trace: list[dict] = []
     rows, omissions = _rows(compiled, compact=True, semantic_trace=trace,
-                            exact_layout_control=exact_layout_control)
+                            exact_layout_control=exact_layout_control, professional=True)
     output = "\n".join(rows)
     if row := director_prompt_row(compiled.get("director_plan"), output):
         rows.append(row)
@@ -31,7 +33,7 @@ def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = 
         "prompt": output,
         "prompt_style": "unified",
         "prompt_projection": {
-            "version": 4,
+            "version": PROMPT_PROJECTION_VERSION,
             "full_characters": len(compiled["prompt"]),
             "compact_characters": len(output),
             "omitted": omissions,

@@ -100,7 +100,7 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     """
     from .compiler import compile_scene
     from .frame_coordination import require_coordination
-    from .render.handoff_receipt import _source_sha256, handoff_receipt
+    from .render.handoff_receipt import HANDOFF_VERSION, _source_sha256, handoff_receipt
     from .render.render_service import prepare_render_prompt
 
     def reject(code, message, path="handoff"):
@@ -108,7 +108,7 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
 
     policy = _obj(_obj(handoff).get("policy"))
     if (type(handoff) is not dict or type(handoff.get("handoff_version")) is not int
-            or handoff["handoff_version"] not in (1, 2) or type(handoff.get("ok")) is not bool
+            or handoff["handoff_version"] not in (1, 2, HANDOFF_VERSION) or type(handoff.get("ok")) is not bool
             or handoff.get("backend_called") is not False or handoff.get("actual_image") != "not_inspected"
             or handoff.get("source_hash_basis") != "canonical_input_json_utf8"
             or set(policy) != {"delivery", "require_coordination", "layout_control"}
@@ -117,6 +117,8 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
             or any(type(key) is not str or type(value) is not str
                    for key, value in policy["layout_control"].items())):
         reject("INVALID", "需要有效的 compile --handoff JSON 及其绑定策略。")
+    if handoff["handoff_version"] == 2:
+        reject("STALE_VERSION", "旧统一提示词回执无法按当前投影复核；请从原场景重新 compile --handoff。", "handoff.handoff_version")
     if handoff.get("source_scene_sha256") != _source_sha256(source):
         reject("SOURCE_MISMATCH", "交付回执不对应当前场景；请重新编译。", "handoff.source_scene_sha256")
 

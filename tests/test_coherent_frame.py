@@ -285,7 +285,7 @@ class DeliveryRegressions(unittest.TestCase):
         self.assertIn("较弱",result["prompt"])
         self.assertTrue(any(row["reason"]=="review_metadata" for row in result["prompt_projection"]["omitted"]))
         unified = prepare_render_prompt(full, "unified", None)
-        self.assertEqual(unified["prompt_projection"]["version"],4)
+        self.assertEqual(unified["prompt_projection"]["version"],5)
         for unwanted in ("复核：","灯位参数："):
             self.assertNotIn(unwanted,unified["prompt"])
         for expected in ("参考色温","光照强度比","较弱"):

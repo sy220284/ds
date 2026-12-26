@@ -40,7 +40,7 @@ class UnifiedReplayTests(unittest.TestCase):
     def test_new_handoffs_have_one_style_and_one_prompt(self):
         scene = read("scene")
         baseline = compile_receipt(scene)
-        self.assertEqual((baseline["handoff_version"], baseline["prompt_style"]), (2, "unified"))
+        self.assertEqual((baseline["handoff_version"], baseline["prompt_style"]), (3, "unified"))
         for style in ALIASES:
             self.assertEqual(compile_receipt(scene, style), baseline)
         replay = frame_review_plan(scene, handoff=baseline)
@@ -60,6 +60,26 @@ class UnifiedReplayTests(unittest.TestCase):
         receipt["prompt_projection"]["semantic_trace"].append({"path": "fields.camera.angle", "value": 999})
         with self.assertRaises(FrameReviewError):
             frame_review_plan(scene, handoff=receipt)
+
+    def test_stale_unified_versions_require_explicit_recompile(self):
+        scene = read("scene")
+        handoff = compile_receipt(scene)
+        self.assertEqual(handoff["prompt_projection"]["version"], 5)
+        handoff["handoff_version"] = 2
+        handoff["prompt_projection"]["version"] = 4
+        with self.assertRaises(FrameReviewError) as caught:
+            frame_review_plan(scene, handoff=handoff)
+        self.assertEqual(caught.exception.code, "FRAME_REVIEW_HANDOFF_STALE_VERSION")
+        series = plan_series(scene, beats(scene), delivery=True)
+        series["series_plan_version"] = 3
+        with self.assertRaises(SeriesReceiptError) as caught:
+            series_review_plan(series)
+        self.assertIn("重新运行 series-plan", str(caught.exception))
+        comparison = build_comparison(scene, "camera.angle", "轻微俯拍")
+        comparison["schema_version"] = 3
+        result = verify_comparison(comparison)
+        self.assertFalse(result["ok"])
+        self.assertIn("重新 create", result["issues"][0]["message"])
 
     def test_raw_compile_cannot_be_labeled_unified_handoff(self):
         from ds.compiler import compile_scene
@@ -88,7 +108,7 @@ class UnifiedReplayTests(unittest.TestCase):
     def test_series_new_canonical_policy_and_historic_replay(self):
         base = make_series()["scenes"][0]
         baseline = plan_series(base, beats(base, n=2), delivery=True)
-        self.assertEqual(baseline["series_plan_version"], 3)
+        self.assertEqual(baseline["series_plan_version"], 4)
         self.assertEqual(baseline["policy"]["prompt_style"], "unified")
         for style in ALIASES:
             self.assertEqual(plan_series(base, beats(base, n=2), delivery=True, prompt_style=style), baseline)
@@ -114,7 +134,7 @@ class UnifiedReplayTests(unittest.TestCase):
     def test_comparison_new_canonical_policy_and_historic_replay(self):
         scene = read("scene")
         baseline = build_comparison(scene, "camera.angle", "轻微俯拍")
-        self.assertEqual(baseline["schema_version"], 3)
+        self.assertEqual(baseline["schema_version"], 4)
         self.assertEqual(baseline["policy"]["prompt_style"], "unified")
         for style in ALIASES:
             self.assertEqual(build_comparison(scene, "camera.angle", "轻微俯拍", prompt_style=style), baseline)

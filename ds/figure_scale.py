@@ -62,12 +62,13 @@ _PARTIAL_SHOT = re.compile(
 def _partial_alias(value):
     if not isinstance(value, str):
         return False
-    from .shot_semantics import TYPED_SHOTS
+    from .shot_semantics import TYPED_SHOTS, exact_frame_axes
     from .wardrobe_facts import _SHOTS
     from .scene_templates import _FULL_FIGURE_INCOMPATIBLE
 
     text = value.strip().casefold()
-    shot = TYPED_SHOTS.get(text)
+    axis = exact_frame_axes(text)
+    shot = ("head" if axis.body == "head_shoulders" else axis.body) if axis else TYPED_SHOTS.get(text)
     if shot is not None:
         return shot in ("head", "half", "three_quarter")
     return (text in _SHOTS or
@@ -107,7 +108,7 @@ _EXACT_CROP = re.compile(
 
 def _framing_crop(value):
     """A single established endpoint crop class, separate from shot distance."""
-    from .shot_semantics import TYPED_SHOTS
+    from .shot_semantics import TYPED_SHOTS, exact_frame_axes
     found = set()
     def check(text):
         if not isinstance(text, str):
@@ -116,6 +117,10 @@ def _framing_crop(value):
             clause = clause.strip()
             if (shot := TYPED_SHOTS.get(clause.casefold())) is not None and shot in _CROP_ENDPOINTS:
                 found.add("face" if clause in ("面部特写","脸部特写","face_close_up") else shot)
+                continue
+            # Compound/prefixed body declarations share the endpoint axis.
+            if (axis := exact_frame_axes(clause)) and axis.body in _CROP_ENDPOINTS:
+                found.add("face" if re.fullmatch(r"(?:单人|双人|人物|拍摄)?(?:面部特写|脸部特写)", clause) else axis.body)
                 continue
             match = _EXACT_CROP.fullmatch(clause)
             if match:

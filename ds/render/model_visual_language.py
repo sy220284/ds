@@ -43,6 +43,14 @@ def model_actor_names(scene):
                 and garment_counts[label] == 1 and label not in candidates.values()):
             candidates[identity] = label
     counts = Counter(candidates.values())
+    for identity, label in candidates.items():
+        if counts[label] == 1 and not explicit_actor_id(scene, identity):
+            names[identity] = label
+    return names
+
+
+def explicit_actor_id(scene, identity):
+    """Preserve a literal stable-owner bridge in authored visible prose."""
     def strings(value):
         if isinstance(value, str):
             yield value
@@ -54,31 +62,39 @@ def model_actor_names(scene):
                 yield from strings(v)
     # If the author's literal prose actually refers to a stable machine token,
     # preserve the bridge. Never rewrite quoted labels, appearance or prose.
+    fields = scene.get("fields", {})
     texts = [scene.get("goal", ""), *[s for row in fields.values()
              for s in strings(row.get("value")) if isinstance(row, dict)]]
-    def explicit_id(identity):
-        phrase = re.compile(r"(?:主体|人物)\s*" + re.escape(identity) + r"(?![a-zA-Z0-9_-])")
-        for t in texts:
-            if not isinstance(t, str):
-                continue
-            visible = dict(_unquoted_characters(t))
-            if phrase.search("".join(visible.get(i, " ") for i in range(len(t)))):
-                return True
-        return False
-    for identity, label in candidates.items():
-        if counts[label] == 1 and not explicit_id(identity):
-            names[identity] = label
-    return names
-
+    phrase = re.compile(r"(?:主体|人物)\s*" + re.escape(identity) + r"(?![a-zA-Z0-9_-])")
+    for t in texts:
+        if not isinstance(t, str):
+            continue
+        visible = dict(_unquoted_characters(t))
+        if phrase.search("".join(visible.get(i, " ") for i in range(len(t)))):
+            return True
+    return False
 
 _SAFE_STYLE = ("真实生活抓拍", "真实生活摄影", "自然纪实摄影", "自然写实摄影", "轻后期")
 _PUNCT = "，,；;。"
 _COMPLEX = re.compile(r"不|未|无|勿|别|禁止|没有|先|再|随后|然后|之后|依次|分别|仅|只|但|然而|却|而非|否则|是否|或者|还是|[?？!！]")
 _QUOTES = "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"
+# A comma-separated phrase is not proof of a positive assertion if the
+# surrounding text introduces an excluded/conditional list or a dependent
+# clause. Keep this conservative rule confined to current projection so old
+# compact handoffs retain their exact saved rendering.
+_STYLE_SCOPE = re.compile(
+    r"[:：]|避免|排除|拒绝|杜绝|禁用|忌|剔除|去掉|去除|舍弃|排斥|省略|取消|反对|"
+    r"参照|对照|假设|如果|若|倘|除非|否则|因为|因此|所以|因而|由此|从而|以便|"
+    r"进而|故而|故此|致使|导致|为此|以此|继而|同时|反之|相反|反而"
+)
 
 
 def _simple(text):
     return isinstance(text, str) and bool(text) and not _COMPLEX.search(text) and not any(ch in text for ch in _QUOTES)
+
+
+def _simple_style(text):
+    return _simple(text) and not _STYLE_SCOPE.search(text)
 
 
 def _remove_exact_clause(text, phrase):
@@ -95,9 +111,13 @@ def _remove_exact_clause(text, phrase):
     return result, m[2]
 
 
-def dedup_style(display, second):
+def dedup_style(display, second, *, professional=False):
     """Only exact, unqualified shared style phrases; preserve other clauses."""
     if not isinstance(display, str) or not isinstance(second, str) or any(ch in display+second for ch in _QUOTES):
+        return second, []
+    if professional and not _simple_style(display):
+        # Negation, sequencing or qualification may govern a comma list.
+        # No positive shared premise is established by this display alone.
         return second, []
     removed = []
     for phrase in _SAFE_STYLE:
@@ -107,13 +127,14 @@ def dedup_style(display, second):
             match = re.match(re.escape(phrase) + r"(?=$|[，,；;。])", second)
             if match:
                 tail = second[match.end():].lstrip(_PUNCT).lstrip()
-                if not tail.startswith(("但","然而","却","而非","随后","然后","因此","所以","否则")):
+                if (not tail.startswith(("但","然而","却","而非","随后","然后","因此","所以","否则"))
+                        and not (professional and (_STYLE_SCOPE.match(tail) or _COMPLEX.match(tail)))):
                     removed.append(phrase)
                     second = tail
     return second, removed
 
 
-def compact_goal(goal, fields, model, rendered, names):
+def compact_goal(goal, fields, model, rendered, names, *, professional=False):
     """Exact same-actor expressions and duplicate style, with an omission receipt."""
     omissions = []
     if len(names) == 1 and str(fields.get("layout", {}).get("source","")).startswith("shot:"):
@@ -140,6 +161,7 @@ def compact_goal(goal, fields, model, rendered, names):
                 omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":removed,"represented_by":[path]})
     for phrase in _SAFE_STYLE:
         hosts = [path for path in ("style","aesthetics") if isinstance(fields.get(path, {}).get("value"), str)
+                 and (not professional or (_simple_style(fields[path]["value"]) and _simple_style(goal)))
                  and re.search(r"(^|[，,；;。])" + re.escape(phrase) + r"(?=$|[，,；;。])", fields[path]["value"]) and phrase in rendered]
         if hosts and re.search(r"(?:^|[\n；，。])(?:保持)?(?:风格与审美|风格与媒介|审美目标)：[^\n]*" + re.escape(phrase), rendered):
             goal, removed = _remove_exact_clause(goal, phrase)

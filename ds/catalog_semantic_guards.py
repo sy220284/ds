@@ -13,7 +13,7 @@ from typing import Any
 from .actor_applicability import scene_actor_ids
 from .coherence import _active, _clauses, _descriptions
 from .frame_visibility import _scopes, _token, _owners, field_frame_visible
-from .shot_semantics import TYPED_SHOTS as _TYPED_SHOTS
+from .shot_semantics import TYPED_SHOTS as _TYPED_SHOTS, exact_frame_axes
 
 _FULL = "atl-02-3daa593fc128"
 _HEAD = "atl-02-d75a4d2a92ee"
@@ -86,6 +86,8 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
     for clause in clauses:
         if found := _AUTHORED_SHOT.fullmatch(clause):
             mark(_TYPED_SHOTS[found["shot"]], "framing")
+        elif (axis := exact_frame_axes(clause)) and axis.body and axis.distance:
+            mark("head" if axis.body == "head_shoulders" else axis.body, "framing")
     sources = _sources(entry)
     registered = False
     for first, second in zip(clauses, clauses[1:]):
