@@ -646,9 +646,14 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
         for row in results:
             for key in ("correction", "target_to_observed_ratio", "correction_scale", "correction_target"):
                 row.get("measurement", {}).pop(key, None)
-    from .portrait_review import correction_for, geometry_duplicate_ids
+    from .portrait_review import correction_for, geometry_duplicate_ids, rounded_geometry_goals
     duplicate_ids = geometry_duplicate_ids(results) if "correction_prompt" in feedback else set()
-    portrait_feedback = correction_for(results, ignore_failures=duplicate_ids)
+    bound_observations = ("artifact_contract" not in plan or
+                          plan["media_read"] and image_digest == plan["artifact"]["sha256"])
+    rounded_goals = (rounded_geometry_goals(scene, results)
+                     if bound_observations and not feedback and not invalid_figures and
+                     not joint_issues and not uncertain_occlusions else {})
+    portrait_feedback = correction_for(results, ignore_failures=duplicate_ids, rounded_goals=rounded_goals)
     if duplicate_ids and "correction_prompt" in feedback:
         feedback["correction_prompt"] += " 同一锚点已声明仅位置/尺度失败，与数值纠偏一起复核；完成后重新验证完整可见和接触端点。"
     if portrait_feedback and "correction_prompt" in feedback:
