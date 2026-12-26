@@ -92,3 +92,20 @@ ds compile scene.json --prompt-style compact > prompt.txt
 ### 创作目标改动提示
 
 直接调用 merge 或 revise 的默认 JSON 仍是一份可复用的 SceneSpec。merge 默认只采用叠加字段，不把不同的 overlay.goal 当成作者授权：忽略时 raw 输出在 stderr 提示 overlay_goal_ignored，--receipt 中 receipt.goal.ignored_overlay_goal 为 true。原目标仍可按实际字段进行精确文字同步；无法证明同步时拒绝相应编辑。确需采用提交的目标时显式使用 merge --replace-goal（必须提供 overlay.goal）；--preserve-goal 与其互斥，拒绝不同叠加目标及隐式目标同步。成功编辑实际改变 goal 时，raw CLI 在 stderr 输出短提示 goal_changed；两类提示均不回显长原文、不破坏 stdout JSON 或成功退出码。--receipt 提供结构化原目标、新目标、授权来源及忽略标记，不重复提示。无忽略且目标未变时不额外提示，失败时保留原结构化错误。
+
+### 成熟艺术提示词（显式 opt-in）
+
+普通简报和快速创作入口的行为不变。已经写明构图、光线、神情、衣装、材质与后期的完整提示词，可以使用：
+
+```bash
+ds plan --mature --text '一位女生，暗色摄影背景，头肩近景，非对称构图，眼神凌厉直视镜头，指尖轻触下唇，侧上方伦勃朗光，强明暗对比，电影感肖像' --out plan.json --json
+ds apply-plan plan.json --candidate literal --out scene.json
+ds validate scene.json --strict --json
+ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json
+```
+
+也支持请求 JSON 中显式设置 `"mode": "mature"`（必须使用 `text` 原文）。计划保存完整请求，`apply-plan` 按原模式重建和核对，仍遵守原有保护字段、冲突和意图确认门禁。
+
+`mature_coverage` 逐段记录原文范围、已归类字段、精确相关目录项、待确认与未支持文字。目录匹配是可继续查询的建议，不代表使用了手法的默认参数，也不是真实渲染或图片验收。没有明确光位角度、参考身份或物理地点时不猜测。只有明确要求绑定身份参考且未提供时，才阻止这一绑定；普通模糊的面部约束保留待确认。其它未知文字保留在原文，严格交付前可按实际需求修正或明确接受保留文字。明确互斥要求不得靠确认绕过。
+
+近距离人物特写不擅自等同于只裁脸部；触唇动作保留可见接触处，不擅自指定左右手。原文裙摆等可能出画的服装细节需要根据实际取景确认。影调、锐利眼神、发丝动势或非对称构图等已明确的视觉强度保留，而不是替换成统一的柔和默认风格。当前为有限、可核实的中文视觉短语规则，不是任意自然语言的自动理解。

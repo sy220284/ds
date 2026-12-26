@@ -13,6 +13,7 @@ def register_plan_parsers(sub, scene_input, json_flag) -> None:
     plan = sub("plan", "离线需求计划：只预览候选与缺口，不自动应用素材或模板。")
     plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
     plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
+    plan.add_argument("--mature", action="store_true", help="成熟艺术提示词：保留原句、归类已明确控制、给出精确目录匹配；不自动应用手法参数")
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
     plan.add_argument("--goal-mode", choices=("preserve","replace"), help="已有场景的新目标必须明确保留或替换；不会自动覆盖")
     plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
@@ -89,6 +90,12 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
             if bool(ns.request) == bool(ns.text):
                 raise command_error("plan_request_required", "选择 REQUEST 文件或 --text 需求之一。")
             request = read_json(ns.request) if ns.request else {"text": ns.text}
+            if getattr(ns, "mature", False):
+                if type(request) is str:
+                    request = {"text":request}
+                if type(request) is not dict or request.get("mode", "mature") != "mature":
+                    raise command_error("plan_mode_conflict", "文件与 --mature 不同；成熟简报须提供 text。")
+                request = dict(request, mode="mature")
             if ns.detail_level:
                 if type(request) is str:
                     request = {"text": request}
