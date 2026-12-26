@@ -98,6 +98,31 @@ class VisibleLookReviewTests(unittest.TestCase):
         self.assertIn("production.look.subjects.a.garments.coat.material", paths)
         self.assertEqual(s["production"]["look"]["subjects"]["a"]["garments"][0]["colors"]["袖口"], "blue")
 
+    def test_projected_region_only_items_are_not_confused_with_items_losing_last_leaf(self):
+        from ds.wardrobe_facts import visible_wardrobe
+        scene = {"fields":{"framing":f({"description":"半身","shot":"half_body",
+                                       "excluded":["subject:a.cuffs"]}),
+                           "subjects.a.appearance":f("女生")},
+                 "production":{"look":{"subjects":{"a":{"garments":[
+                     {"id":"regional","region":"上身"},
+                     {"id":"kindonly","region":"上身","kind":"garment"},
+                     {"id":"hiddenleaf","region":"上身","colors":{"袖口":"blue"}},
+                     {"id":"visibleleaf","region":"上身","colors":{"袖口":"blue"},"material":"棉"},
+                     {"id":"hiddenitem","region":"脚部"}]}},
+                     "palette":{"blue":{"color":"蓝色","region":"袖口","role":"accent"}}}}}
+        before = json.dumps(scene, ensure_ascii=False, sort_keys=True)
+        look, omitted = visible_wardrobe(scene)
+        items = {item["id"]:item for item in look["subjects"]["a"]["garments"]}
+        self.assertEqual(set(items), {"regional","kindonly","visibleleaf"})
+        self.assertEqual(items["regional"], {"id":"regional","region":"上身"})
+        self.assertEqual(items["kindonly"], {"id":"kindonly","region":"上身","kind":"garment"})
+        self.assertEqual(items["visibleleaf"], {"id":"visibleleaf","region":"上身","material":"棉"})
+        omitted_by_path = {row["path"]:row["reason"] for row in omitted}
+        self.assertEqual(omitted_by_path["production.look.subjects.a.garments.hiddenleaf"], "no_visible_item_detail")
+        self.assertEqual(omitted_by_path["production.look.subjects.a.garments.hiddenitem"], "outside_authored_shot")
+        self.assertNotIn("palette",look)
+        self.assertEqual(json.dumps(scene, ensure_ascii=False, sort_keys=True), before)
+
     def test_item_with_only_hidden_leaf_does_not_render_empty_contract(self):
         s = create_portraits("女生在海边，半身")["options"][0]["scene"]
         # Explicit limited scope may leave a torso item but none of its

@@ -132,15 +132,21 @@ def visible_wardrobe(scene):
                     omitted.append({'path':path,'reason':reason})
                     continue
                 if bucket=='garments':
+                    projected_leaf_removed=False
                     for attribute, regions in (('colors', _REGION_PARTS), ('construction', _CONSTRUCTION_PARTS)):
                         choices = item.get(attribute, {})
                         for key in list(choices):
                             if subregion_hidden(regions.get(key, set())):
                                 omitted.append({'path':path+'.'+attribute+'.'+key,'reason':'item_subregion_excluded'})
                                 choices.pop(key)
+                                projected_leaf_removed=True
                         if attribute in item and not choices:
                             item.pop(attribute)
-                    if not set(item)-{'id','region','kind'}:
+                    # Drop an emptied author detail only if this frame has
+                    # actually removed a leaf. Region-only legacy adapter
+                    # records were already region-only; preserve their
+                    # original visibility behavior without inventing detail.
+                    if projected_leaf_removed and not set(item)-{'id','region','kind'}:
                         omitted.append({'path':path,'reason':'no_visible_item_detail'})
                         continue
                 kept.append(item)
