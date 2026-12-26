@@ -29,7 +29,7 @@ class VisualRefinement(unittest.TestCase):
 
     def test_face_crop_prompt_uses_face_not_body_scale(self):
         row = self.create("女生在窗边，面部特写，合上双眼")
-        self.assertIn("脸部占画面大半高度", row["prompt"])
+        self.assertIn("面部占画高57%–67%", row["prompt"])
         self.assertNotIn("62%", row["prompt"])
         self.assertAlmostEqual(row["policy"]["planned_geometry"]["box"][3], .62)
         self.assertIn("从发际线到下颌", row["prompt"])

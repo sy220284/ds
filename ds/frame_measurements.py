@@ -22,17 +22,12 @@ def _error(message,path):
     return FrameReviewError('FRAME_REVIEW_INVALID_MEASUREMENT',message,path)
 
 
-def requirements(policy,anchors):
+def requirements(policy,anchors,*,scene=None):
     if policy is None:return []
     if policy == "figures":
         from .figure_scale import full_figure
-        targets = {key: {"height_fraction": min(.02, row["box"][3] * .15),
-                         "center_x": .03, "center_y": .03}
-                   for key, row in anchors.items() if full_figure(row)}
-        from .portrait_motion import LABELS
-        for key in targets:
-            if anchors[key].get("label") in LABELS.values():
-                targets[key]["width_fraction"] = min(.02, anchors[key]["box"][2] * .15)
+        from .planned_visual_geometry import figure_metrics
+        targets = {key: figure_metrics(row) for key,row in anchors.items() if full_figure(row)}
         if not targets:
             raise _error("需要可见且必保的全身锚点，明确填写 subject 和 role=人物全身。", "measurements")
         policy = {"anchors": targets}
@@ -46,13 +41,26 @@ def requirements(policy,anchors):
         if type(metrics) is not dict or not metrics or not set(metrics)<=set(METRICS):
             raise _error('为选中的 height_fraction、width_fraction、center_x、center_y 或 area_fraction 填写容差。',path)
         anchor=anchors[anchor_id];box=anchor['box']
-        for metric,tolerance in sorted(metrics.items()):
+        for metric,configured in sorted(metrics.items()):
+            from .planned_visual_geometry import author_face_bounds
+            bounds=author_face_bounds(scene,anchor) if metric=="height_fraction" else None
+            tolerance=configured
+            if type(configured) is dict:
+                claimed=configured.get("hard_bounds")
+                if (set(configured)!={"hard_bounds","tolerance"} or
+                    type(claimed) is not list or len(claimed)!=2 or not all(_number(x) for x in claimed) or
+                    bounds is None or claimed != bounds):
+                    raise _error('hard_bounds 仅能与当前明确作者面部占高原文区间一致，不可任意声明或放宽。',path+'.'+metric)
+                tolerance=configured["tolerance"]
             if not _number(tolerance):raise _error('容差须为0至1的有限数值，例如0.02表示2个百分点。',path+'.'+metric)
-            label,calculate=METRICS[metric]
+            label,calculate=METRICS[metric];target=calculate(box)
+            if bounds is not None and not bounds[0]-1e-12 <= target <= bounds[1]+1e-12:
+                raise _error('面部量化目标超出明确作者区间，先调整画面规格。',path+'.'+metric)
             rows.append({'id':f'layout.measure:{quote(anchor_id,safe="-_.")}:{metric}',
                          'kind':'anchor_measurement','label':f"{anchor['label']}·{label}",
-                         'expected':{'anchor':anchor_id,'metric':metric,'target':calculate(box),'tolerance':tolerance,
-                                     'unit':'fraction_of_frame','box':list(box)},
+                         'expected':{'anchor':anchor_id,'metric':metric,'target':target,'tolerance':tolerance,
+                                     'unit':'fraction_of_frame','box':list(box),
+                                     **({'hard_bounds':bounds} if bounds is not None else {})},
                          'source':'fields.layout.value.anchors','required':True})
     return rows
 
@@ -69,20 +77,32 @@ def validate_item(item,requirement,path):
         raise _error('量化检查不能只勾选通过/失败；请填写 measured，未测量时填 state=unknown。',path+'.measured')
 
 
+def acceptance_bounds(expected):
+    """Hard author interval intersects the existing quantitative tolerance."""
+    lower=max(0.,expected["target"]-expected["tolerance"])
+    upper=min(1.,expected["target"]+expected["tolerance"])
+    if "hard_bounds" in expected:
+        a,b=expected["hard_bounds"]
+        lower,upper=max(lower,a),min(upper,b)
+    return lower,upper
+
+
 def evaluate(item,requirement):
     if not item or requirement['kind']!='anchor_measurement':return None
     state=item['state']
     result={'state':state,'evidence':'manual_numeric_observation','media_read':False}
     if 'measured' not in item:return result
     expected=requirement['expected'];value=item['measured'];error=abs(value-expected['target'])
-    within=error<=expected['tolerance']+1e-12
+    lower,upper=acceptance_bounds(expected)
+    within=lower-1e-12<=value<=upper+1e-12
+    if "hard_bounds" in expected:
+        result.update({"hard_bounds":expected["hard_bounds"],"acceptance_interval":[lower,upper]})
     # Explicit fail is never promoted; unknown remains unknown even with a number.
     # A declared rounding interval may straddle a boundary. Do not
     # silently widen aesthetic tolerance or classify that uncertainty as pass.
     resolution = item.get('resolution', 0.)
     if resolution:
         lo, hi = interval(value, resolution)
-        lower, upper = expected['target']-expected['tolerance'], expected['target']+expected['tolerance']
         inside = lo >= lower-_EPS and hi <= upper+_EPS
         outside = hi < lower-_EPS or lo > upper+_EPS
         within = inside
@@ -405,9 +425,8 @@ def _figure_scale(results, geometry, corrected, figure_anchors=None):
             if row.get("state")=="pass" and measurement.get("within_tolerance"):
                 low, high = max(low,1.), min(high,1.)
             else:
-                target, tolerance = expected["target"], expected["tolerance"]
-                lower = max(0., target-tolerance)
-                upper = target+tolerance
+                target = expected["target"]
+                lower,upper=acceptance_bounds(expected)
                 low = max(low, (lower/actual)**(1/power))
                 high = min(high, (upper/actual)**(1/power))
                 if "correction" in measurement and (ideal is None or metric=="height_fraction" or (

@@ -136,7 +136,15 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
         from .atlas_scene_plan import visual_height_cue
         from .goal_claims import figure_height_claims
         figure_cue = (f"占画高{h*100:.4g}%" if any(c.height is not None for c in figure_height_claims(scene)) else visual_height_cue(h))
-        declared = f"完整人物{figure_cue}；{landmark['label']}完整轮廓{visual_height_cue(landmark['box'][3])}，地标不缩成远处小点。"
+        landmark_cue=visual_height_cue(landmark["box"][3])
+        from .planned_visual_geometry import is_auto_photo, anchor_metrics, numeric_height_band
+        if is_auto_photo(scene):
+            if not any(c.height is not None for c in figure_height_claims(scene)):
+                if (metrics:=anchor_metrics(anchor,scene)) and (band:=numeric_height_band(anchor,metrics)):
+                    figure_cue="占画高"+band
+            if (metrics:=anchor_metrics(landmark,scene)) and (band:=numeric_height_band(landmark,metrics)):
+                landmark_cue="占画高"+band
+        declared = f"完整人物{figure_cue}；{landmark['label']}完整轮廓{landmark_cue}，地标不缩成远处小点。"
         add(identify("shot.landmark",landmark["id"]),"shot_landmark_evidence",
             "人物与地标的相对画面高度符合规划，各自可辨且完整；指出实测或可见尺度依据。",
             {"landmark":landmark["label"],"figure_box":anchor["box"],"landmark_box":landmark["box"],"declared":declared},

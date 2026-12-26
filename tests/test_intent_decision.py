@@ -70,14 +70,16 @@ class IntentDecisionRankingTests(unittest.TestCase):
 class IntentDecisionProjectionTests(unittest.TestCase):
     def test_automatic_geometry_translates_layout_and_keeps_exact_box(self):
         row = create_portraits("一位女生，场景：雨后街角，全身")["options"][0]
-        self.assertNotRegex(row["prompt"], r"\d[%％]")
+        self.assertRegex(row["prompt"], r"人物从头到脚占画高\d+%–\d+%")
+        self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertIn("完整", row["prompt"])
         self.assertEqual(len(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"]), 4)
         self.assertIn("planned_geometry", row["policy"])
 
-    def test_automatic_half_portrait_has_no_generated_percent_or_gaze_dup(self):
+    def test_automatic_half_portrait_has_single_height_band_and_no_gaze_dup(self):
         row = create_portraits("一位女生，场景：雨后街角")["options"][0]
-        self.assertNotRegex(row["prompt"], r"\d[%％]")
+        self.assertIn("上半身可见轮廓占画高77%–83%",row["prompt"])
+        self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertNotIn("视线自然落在画外明确方向", row["prompt"])
         self.assertIn("视线：", row["prompt"])
 

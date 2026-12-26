@@ -270,7 +270,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 "scope":"planned_regions_not_measured_pixels"}
         # The existing frame-review --measure contract can consume this
         # configuration. Never infer or fill measured image values.
-        if full_figure(anchor) or (anchor["role"] == "面部" and anchor.get("keep", True)
+        from .planned_visual_geometry import is_auto_photo, photo_measurements
+        if is_auto_photo(scene):
+            measurement_policy=photo_measurements(scene,scene["fields"]["layout"]["value"]["anchors"])
+            if measurement_policy["anchors"]:
+                receipt["review_measurements"] = measurement_policy
+        elif full_figure(anchor) or (anchor["role"] == "面部" and anchor.get("keep", True)
                                   and shot.startswith("face-")):
             tolerance = min(.02, anchor["box"][3] * .15) if full_figure(anchor) else .05
             receipt["review_measurements"] = {"anchors": {anchor["id"]: {

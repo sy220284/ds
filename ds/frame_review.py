@@ -324,7 +324,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
     from .frame_measurements import requirements as numeric_requirements
-    numeric = numeric_requirements(measurements, visual_anchors)
+    numeric = numeric_requirements(measurements, visual_anchors, scene=source_scene)
     for row in numeric:
         requirements[row["id"]] = row
     from .held_geometry import add_group_requirements
@@ -456,6 +456,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
                 "message": (
                     joint_issues[identity] if identity in joint_issues else
                     numerical["invalid_observation"] if numerical is not None and "invalid_observation" in numerical
+                    else f"{requirement['label']}：作者区间{numerical['hard_bounds'][0]:.2%}–{numerical['hard_bounds'][1]:.2%}，本计划接受区间{numerical['acceptance_interval'][0]:.2%}–{numerical['acceptance_interval'][1]:.2%}，手工观测{numerical['measured']:.2%}。"
+                    if numerical is not None and "hard_bounds" in numerical and not numerical.get("within_tolerance") and state=="fail"
                     else f"{requirement['label']}：目标 {numerical['target']:.2%}，手工观测 {numerical['measured']:.2%}，"
                     f"允许偏差 ±{numerical['tolerance']*100:g} 个百分点，实际偏差 {numerical['absolute_error']*100:g} 个百分点。"
                     if numerical is not None and numerical.get("within_tolerance") is False and state == "fail"
