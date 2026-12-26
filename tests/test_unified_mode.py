@@ -171,3 +171,80 @@ class UnifiedModeTests(unittest.TestCase):
                 rc,out=cli('apply-plan','-','--scene',str(f),'--candidate','literal',data=p)
                 self.assertEqual(rc,0,out)
                 self.assertEqual(out,c['scene'])
+
+
+class DerivedDimensionLedgerTests(unittest.TestCase):
+    def test_visible_cast_values_and_locks_are_not_mislabeled_unknown(self):
+        from test_identity_contract import authored
+        from test_compiler import field
+        s = authored()
+        s["detail_level"] = "unified"
+        s["fields"]["interaction"] = field("两位分别站立")
+        for path in ("subjects.a.appearance", "subjects.a.hair"):
+            s["fields"].pop(path)
+        rc, out = cli("compile", "-", "--delivery", "--handoff", data=s)
+        self.assertEqual(rc, 0, out)
+        rows = {d["dimension"]: d for d in out["prompt_projection"]["dimension_coverage"]["dimensions"]}
+        appearance = next(r for r in rows["appearance"]["records"] if r["path"] == "subjects.a.appearance")
+        hair = next(r for r in rows["hair"]["records"] if r["path"] == "subjects.a.hair")
+        self.assertEqual(appearance["state"], "active")
+        self.assertTrue(appearance["locked"])
+        self.assertIn("production.cast.a.face", appearance["derived_from"])
+        self.assertEqual(hair["state"], "active")
+        self.assertIn("production.cast.a.hair", hair["derived_from"])
+        self.assertIn("深棕长发", out["prompt"])
+        self.assertNotIn("production.cast.a.hair", out["prompt"])
+
+    def test_structured_visible_wardrobe_counts_as_present_without_inventing_field(self):
+        from test_wardrobe_items import scene, request, WardrobeItemTests
+        s = scene()
+        s["detail_level"] = "unified"
+        for path in ("subjects.a.clothing", "material", "texture"):
+            s["fields"].pop(path, None)
+        rc, after = WardrobeItemTests().cli("apply", s, request())
+        self.assertEqual(rc, 0, after)
+        rc, out = cli("compile", "-", "--delivery", data=after)
+        self.assertEqual(rc, 0, out)
+        rows = {d["dimension"]: d for d in out["prompt_projection"]["dimension_coverage"]["dimensions"]}
+        for axis in ("clothing", "material", "texture"):
+            self.assertEqual(rows[axis]["state"], "active", rows[axis])
+            self.assertTrue(rows[axis]["records"][0]["derived_from"])
+        self.assertNotIn("subjects.a.clothing", out["scene"]["fields"])
+
+    def test_derived_identity_stays_out_of_frame_and_never_leaks(self):
+        from test_identity_contract import authored
+        from test_compiler import field
+        s = authored()
+        s["detail_level"] = "unified"
+        s["fields"]["interaction"] = field("画外有人，另一位站在原地")
+        for path in ("subjects.a.appearance", "subjects.a.hair"):
+            s["fields"].pop(path)
+        s["fields"]["framing"] = field({"subject_visibility":{"a":{"mode":"offscreen"}}})
+        rc, out = cli("compile", "-", data=s)
+        self.assertEqual(rc, 0, out)
+        rows = {d["dimension"]: d for d in out["prompt_projection"]["dimension_coverage"]["dimensions"]}
+        for axis in ("appearance", "hair"):
+            record = next(r for r in rows[axis]["records"] if r["path"] == "subjects.a."+axis)
+            self.assertEqual(record["state"], "out_of_frame")
+            self.assertNotIn("derived_from", record)
+        self.assertNotIn("深棕长发", out["prompt"])
+
+    def test_wardrobe_material_does_not_supply_product_material(self):
+        from test_wardrobe_items import scene, request, WardrobeItemTests
+        from test_compiler import field
+        s = scene()
+        s["detail_level"] = "unified"
+        s["profile"] = "product"
+        s["fields"]["product"] = field("白瓷杯")
+        for path in ("material", "texture"):
+            s["fields"].pop(path, None)
+        rc, after = WardrobeItemTests().cli("apply", s, request())
+        self.assertEqual(rc, 0, after)
+        rc, out = cli("compile", "-", data=after)
+        self.assertEqual(rc, 0, out)
+        rows = {d["dimension"]: d for d in out["prompt_projection"]["dimension_coverage"]["dimensions"]}
+        self.assertEqual(rows["product"]["state"], "active")
+        self.assertEqual(rows["clothing"]["state"], "active")
+        for axis in ("material", "texture"):
+            self.assertEqual(rows[axis]["state"], "unknown")
+            self.assertNotIn("derived_from", rows[axis]["records"][0])

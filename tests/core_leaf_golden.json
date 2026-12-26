@@ -21,15 +21,15 @@
     "01-portrait.json": {
       "full": {
         "exit": 0,
-        "sha256": "e76880e19089a4746722bedd04d5104833118df90558e9a0cbf5146451af7a14"
+        "sha256": "d0a1bc1abb60b966b1c761b2d6455469a6ba3c9c92687dbc305b6bc7461ccc2e"
       },
       "compact": {
         "exit": 0,
-        "sha256": "e76880e19089a4746722bedd04d5104833118df90558e9a0cbf5146451af7a14"
+        "sha256": "d0a1bc1abb60b966b1c761b2d6455469a6ba3c9c92687dbc305b6bc7461ccc2e"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "e76880e19089a4746722bedd04d5104833118df90558e9a0cbf5146451af7a14"
+        "sha256": "d0a1bc1abb60b966b1c761b2d6455469a6ba3c9c92687dbc305b6bc7461ccc2e"
       }
     },
     "02-scene.json": {
@@ -63,29 +63,29 @@
     "07-layout.json": {
       "full": {
         "exit": 0,
-        "sha256": "f69c877aebb3508cafb89c7b6fa786629ae55d2590cefdddbd429c3881b6f461"
+        "sha256": "cf5a7114b6f7c5217fea53345d52871591e1808781e09c2ccd5c229a642c0f16"
       },
       "compact": {
         "exit": 0,
-        "sha256": "f69c877aebb3508cafb89c7b6fa786629ae55d2590cefdddbd429c3881b6f461"
+        "sha256": "cf5a7114b6f7c5217fea53345d52871591e1808781e09c2ccd5c229a642c0f16"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "f69c877aebb3508cafb89c7b6fa786629ae55d2590cefdddbd429c3881b6f461"
+        "sha256": "cf5a7114b6f7c5217fea53345d52871591e1808781e09c2ccd5c229a642c0f16"
       }
     },
     "09-camera-light.json": {
       "full": {
         "exit": 0,
-        "sha256": "1a6259cdbe34d389b5c15b366d5f6481d831700d3d50ca09dbd0947e352d4663"
+        "sha256": "1d8b375884d8beb4de9752a08596c11bc670dbbea9f9103919eae88951c9b446"
       },
       "compact": {
         "exit": 0,
-        "sha256": "1a6259cdbe34d389b5c15b366d5f6481d831700d3d50ca09dbd0947e352d4663"
+        "sha256": "1d8b375884d8beb4de9752a08596c11bc670dbbea9f9103919eae88951c9b446"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "1a6259cdbe34d389b5c15b366d5f6481d831700d3d50ca09dbd0947e352d4663"
+        "sha256": "1d8b375884d8beb4de9752a08596c11bc670dbbea9f9103919eae88951c9b446"
       }
     },
     "16-aesthetic-epic.json": {
@@ -105,15 +105,15 @@
     "16-layered-composition-scene.json": {
       "full": {
         "exit": 0,
-        "sha256": "c236c2175689044d25b6b02df0e4d1dbb5bd102dec7879a93becb5135f4cf789"
+        "sha256": "5ff5095cf445905e8673a97209cf81f4db9f02a88893f34c2176e24cfa465614"
       },
       "compact": {
         "exit": 0,
-        "sha256": "c236c2175689044d25b6b02df0e4d1dbb5bd102dec7879a93becb5135f4cf789"
+        "sha256": "5ff5095cf445905e8673a97209cf81f4db9f02a88893f34c2176e24cfa465614"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "c236c2175689044d25b6b02df0e4d1dbb5bd102dec7879a93becb5135f4cf789"
+        "sha256": "5ff5095cf445905e8673a97209cf81f4db9f02a88893f34c2176e24cfa465614"
       }
     }
   },
