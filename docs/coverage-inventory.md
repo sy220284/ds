@@ -96,15 +96,15 @@ python -m ds wardrobe preview --help
 同轮用 `revise`、`merge` 等保留契约；不同提示词用 `round` 清理旧锁及旧 continuity。
 仅在已有独立画面明确需要对照基准时使用 `audit-series --baseline`；不新增组图、分镜或视频功能。
 
-## 362 条手法适用范围复核
+## 366 条手法适用范围复核
 
 `ds method schema ID --json` 返回 `applicability`；`ds assets coverage --json` 返回 `method_scope_summary`。复核清单位于 `ds/review_data/scope_reviews.json`，按 33 个批次记录正文判断、例外和批次数量；数量与内置目录不一致时盘点会直接报过期，避免新条目悄悄继承旧结论。
 
-本轮 362 条均已复核（含 7 项新增相机观感参考），`unreviewed=0`：
+本轮 366 条均已复核（含 7 项相机观感参考和 4 项区域成像与双端层次），`unreviewed=0`：
 
 | 范围 | 数量 | 判定边界 |
 |---|---:|---|
-| `single_frame` | 339 | 一个完整静态画面或一次成像结果；长曝光、频闪、静帧动作仍属于此类 |
+| `single_frame` | 343 | 一个完整静态画面或一次成像结果；长曝光、频闪、静帧动作仍属于此类 |
 | `cross_frame_reference` | 4 | 需要前后帧、反切、切点或多个时间位置对照 |
 | `motion_design_still` | 14 | 服务镜头/画幅运动设计，但只交付一个阶段或终点关键帧 |
 | `multi_capture_composite` | 3 | 焦点堆栈、双重曝光、曝光融合，依赖多次采集或图层合成 |

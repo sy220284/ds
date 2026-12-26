@@ -30,7 +30,7 @@ _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
           "wardrobe_color", "look_visual", "look_palette", "look_accessory"}
 
 
-def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
+def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=(), covered_contact_sources=()):
     """Extend generated solo photo checklists with observable current facts."""
     fields = scene["fields"]
     if not str(fields.get("layout",{}).get("source","")).startswith("shot:") or nonphotographic_medium(fields):
@@ -60,7 +60,7 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
         return not far or axis=="action"
     seen_sources=set()
     for witness in motion_witnesses(scene):
-        if witness["actor"] != actor:
+        if witness["actor"] != actor or "fields." + witness["source"] in covered_contact_sources:
             continue
         for axis, cue in witness["axes"].items():
             if not visible_axis(axis):
@@ -78,7 +78,8 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
         val=row.get("value")
         default = str(row.get("source","")).startswith("default:")
         visible_default = row.get("source")==SOURCE and axis in ("gaze","expression","pose") and owned_default_value(path,val)
-        if (path in seen_sources or axis == "gaze" and "fields." + path in gaze_field_sources or row.get("status") not in _ACTIVE or
+        if (path in seen_sources or "fields." + path in covered_contact_sources
+                or axis == "gaze" and "fields." + path in gaze_field_sources or row.get("status") not in _ACTIVE or
                 default and not visible_default or not visible_axis(axis) or val in (None,"",{},[])):
             continue
         add(identify("portrait.motion",actor,"default" if default else "author",axis),"portrait_motion",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+import re
 
 from .action_stages import _stage_claims, stage_text
 from .blocking_contract import _label, _PHASES, _WEIGHTS, _DIRECTIONS, _LIDS, _MOUTH, _canonical_existing_target
@@ -14,6 +15,56 @@ from .person_labels import actor_display_names
 from .flow_contract import intent_review
 from .intent_planner import _owners, _parse_text
 from .prompt_goal import _goal_clauses
+
+
+_LOWER_LIP_TOUCH = re.compile(
+    r"(?:一只手的)?(?:手指|指尖)(?:轻轻|轻)?(?:接触|触碰|触及|触|放在|贴在)"
+    r"(?:自己的)?(?:下嘴唇|下唇)(?:上)?"
+)
+
+
+def lower_lip_touch_checks(source, projected, add, identity, uncovered):
+    """Exact authored, side-neutral lip gesture: manual contact, not inferred anatomy."""
+    from .author_facts import scoped_clauses
+    from .frame_visibility import _subject, _owners as frame_owners, _scopes, _token, _covers, motion_part_visible
+    owners = frame_owners(source)
+    scopes = _scopes(source)
+    framing = source["fields"].get("framing", {}).get("value")
+    framing = framing if isinstance(framing, dict) else {}
+    tokens = [token for raw in _lists(framing, "visible") if (token := _token(raw, owners))]
+    covered = set()
+    for path, row in projected["fields"].items():
+        owner = _subject(path)
+        value = row.get("value")
+        if (not owner or owner[1] != "hand_gesture"
+                or row.get("status") not in {"specified", "inherited", "variable"}
+                or str(row.get("source", "")).startswith("default:") or not isinstance(value, str)
+                or not any(not question and _LOWER_LIP_TOUCH.fullmatch(clause.strip())
+                           for _, clause, question in scoped_clauses(value))):
+            continue
+        actor, _ = owner
+        scope = scopes.get(actor, {})
+        parts = {part for who, part in tokens if who == actor and part}
+        if scope.get("mode") == "partial":
+            parts.update(scope.get("parts", []))
+
+        def visible(part):
+            # A generic face framing label alone is not enough: require an
+            # explicit visible part/group and honor source-side exclusions.
+            return _covers(parts, part) and motion_part_visible(source, actor, part)
+
+        if not field_frame_visible(source, path):
+            continue
+        where = "fields." + path
+        if not (visible("mouth") and any(visible(part) for part in ("left_hand", "right_hand"))):
+            uncovered.append({"path": where, "reason": "明确触唇动作仍在当前画面规格，但未确认唇部与至少一只手实际可见；不能仅凭手势描述验收接触。"})
+            continue
+        add(identity("portrait.contact", actor, "lower_lip"), "contact",
+            "核对可见指尖实际轻触下唇、手指位置与接触点；无法辨别时填待确认，不推断左右手",
+            {"subject": actor, "declared": value, "target": "lower_lip", "contact": "fingertip_touch"},
+            where, evidence_required=True)
+        covered.add(where)
+    return covered
 
 
 def blocking_checks(source, projected, add, identity, uncovered):
