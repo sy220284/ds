@@ -4,7 +4,7 @@ No media access and no inference from a qualitative pass checkbox.
 """
 from math import isfinite
 from urllib.parse import quote
-from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds, union_covers_box)
+from .joint_geometry import (BOX_METRICS, complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds, union_covers_box)
 
 METRICS = {'height_fraction': ('高度占画高',lambda b:b[3]),
            'width_fraction': ('宽度占画宽',lambda b:b[2]),
@@ -308,17 +308,30 @@ def observed_occlusion_uncertainties(requirements, records, invalid_figures):
             resolutions.setdefault(anchor,{})[metric]=item.get("resolution",0.)
     issues={}
     for target, rows in _required_occlusions(requirements).items():
+        # A complete measured subset may already cover the required target;
+        # unrelated missing/partial measurements must not erase its evidence.
         names={row["expected"]["a"] for row in rows}
-        all_names=names|{target}
-        if not all_names<=axes.keys() or not all(complete_box(axes[a]) is not None for a in all_names):
+        if target not in axes or complete_box(axes[target]) is None:
             continue
-        if not any(any(resolutions[a].values()) for a in all_names):
+        names={a for a in names if a in axes and complete_box(axes[a]) is not None}
+        if not names:
             continue
-        bounds={a:rounded_box_bounds(axes[a],resolutions[a]) for a in all_names}
-        if bounds[target][1] is None or union_covers_box(bounds[target][1],
-                [bounds[a][0] for a in sorted(names) if bounds[a][0] is not None]):
+        bounds={a:rounded_box_bounds(axes[a],resolutions[a]) for a in names|{target}}
+        target_outer,target_inner=bounds[target]
+        if target_outer is None:
+            continue
+        # Ignore disjoint measured occluders and resolutions of non-box axes.
+        # Only rounding on an actual potential coverage witness is pertinent.
+        names={a for a in names if bounds[a][0] is not None
+               and min(overlap(target_outer,bounds[a][0]))>0}
+        if not names or not any(any(resolutions[a].get(key,0.) for key in BOX_METRICS)
+                                for a in names|{target}):
+            continue
+        if target_inner is None or union_covers_box(target_inner,
+                [bounds[a][0] for a in sorted(names)]):
             for row in rows:
-                issues[row["id"]]="舍入区间不能排除整个必保锚点被遮挡；请复测，不按名义值判定可见。"
+                if row["expected"]["a"] in names:
+                    issues[row["id"]]="舍入区间不能排除整个必保锚点被遮挡；请复测，不按名义值判定可见。"
     return issues
 
 

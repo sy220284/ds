@@ -107,7 +107,7 @@ def scene_schema() -> dict[str, Any]:
         "physiology": physiology_schema(),
         "frame_visibility": visibility_schema(),
         "special_value_types": {
-            "scene": "visible prose, nonempty array of visible text, or descriptive object with optional typed controls",
+            "scene": "visible prose, nonempty array of visible text, or descriptive object with optional typed controls; description, if present, is nonempty visible text or an array of such text",
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
             "camera.lens_mm": "positive actual physical focal length in mm",
             "camera.equivalent_focal_mm": "optional positive 35mm equivalent focal-length view intention in mm; never an actual focal length",

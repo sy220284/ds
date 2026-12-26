@@ -125,6 +125,66 @@ class R12NumericGeometry(unittest.TestCase):
                     self.assertTrue(all(row["state"]=="pass" for row in rels),rels)
                     self.assertTrue(r["production_ready"],r["issues"])
 
+    def test_rounding_subset_of_measured_occluders_not_hidden_by_unmeasured_relation(self):
+        # There are two authored occluders; only the figure and target wall
+        # have complete measured boxes. The panel has no measurement policy.
+        config={"anchors":{a:{m:.25 for m in METRICS} for a in ("figure","wall")}}
+        for keep, attention, cx, width, expected in (
+            (True,False,(.35,.01),(.30,.01),"unknown"),
+            (False,True,(.35,.01),(.30,.01),"unknown"),
+            (False,False,(.35,.01),(.30,.01),"pass"),
+            (True,False,(.35,.001),(.34,.001),"fail"),
+            (True,False,(.27,.001),(.23,.001),"pass"),
+        ):
+            with self.subTest(keep=keep,attention=attention,expected=expected):
+                s=occlusion(keep,attention)
+                p=frame_review_plan(s,measurements=config)
+                receipt=observations(p,{"figure":{"center_x":cx,"width_fraction":width}})
+                review=review_frame(s,receipt,measurements=config)
+                self.assertEqual(review["production_ready"],expected=="pass")
+                row=next(r for r in review["results"] if r["id"]=="layout.relation:occludes:figure:wall")
+                self.assertEqual(row["state"],expected)
+                if expected=="unknown":
+                    self.assertIn("舍入",row["geometry_evidence"])
+                    panel=next(r for r in review["results"] if r["id"]=="layout.relation:occludes:panel:wall")
+                    self.assertEqual(panel["state"],"pass")
+                    self.assertNotIn("geometry_evidence",panel)
+
+        # A partially measured third box also cannot conceal the subset's
+        # uncertainty and is never completed from planning geometry.
+        s=occlusion()
+        config["anchors"]["panel"]={"center_x":.25}
+        p=frame_review_plan(s,measurements=config)
+        receipt=observations(p,{"figure":{"center_x":(.35,.01),"width_fraction":(.30,.01)},
+                                "panel":{"center_x":(.5,.01)}})
+        review=review_frame(s,receipt,measurements=config)
+        self.assertFalse(review["production_ready"])
+        row=next(r for r in review["results"] if r["id"]=="layout.relation:occludes:figure:wall")
+        self.assertEqual(row["state"],"unknown")
+
+        # A partial measured occluder alone doesn't authorize guessing its
+        # other axes, nor turn a different complete non-cover into uncertainty.
+        receipt=observations(p,{"figure":{"center_x":.25,"width_fraction":.23},
+                                "panel":{"center_x":(.5,.01)}})
+        review=review_frame(s,receipt,measurements=config)
+        self.assertTrue(review["production_ready"])
+
+    def test_rounding_subset_cli_strict_blocks_without_unmeasured_box_inference(self):
+        s=occlusion()
+        config={"anchors":{a:{m:.25 for m in METRICS} for a in ("figure","wall")}}
+        p=frame_review_plan(s,measurements=config)
+        receipt=observations(p,{"figure":{"center_x":(.35,.01),"width_fraction":(.30,.01)}})
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp); measure=root/"measure.json"; obs=root/"obs.json"
+            measure.write_text(json.dumps(config));obs.write_text(json.dumps(receipt))
+            code,review=self.cli(s,"frame-review","-","--measure",str(measure),
+                                 "--observed",str(obs),"--strict-production")
+            self.assertEqual(code,2,review.get("status"))
+            self.assertFalse(review["production_ready"])
+            self.assertFalse(review["media_read"])
+            row=next(r for r in review["results"] if r["id"]=="layout.relation:occludes:figure:wall")
+            self.assertEqual(row["state"],"unknown")
+
     def test_artifact_bound_cli_rejects_full_union_not_partial(self):
         s=occlusion()
         config={"anchors":{a:{m:.1 for m in METRICS} for a in ("figure","panel","wall")}}

@@ -40,7 +40,7 @@ class IngressTests(unittest.TestCase):
         path=pack/'catalog.json'
         good=json.loads(path.read_text())
         for group,key,value in [('categories','name',None),('entries','aliases',[14]),('entries','dimensions',3),
-                                ('categories','aliases',[14]),('categories','dimensions',3)]:
+                                ('categories','aliases',[14]),('categories','dimensions',3),('entries','aliases',[chr(0xd800)])]:
             with self.subTest(group=group,key=key):
                 bad=copy.deepcopy(good)
                 if value is None: bad[group][0].pop(key)
@@ -143,3 +143,64 @@ class IngressTests(unittest.TestCase):
         self.assertEqual(rc,0,out)
         for text in ('全彩照片','纯黑白摄影','不要出现额外文字'):
             self.assertIn(text,out['prompt'])
+
+    def test_color_mode_exclusion_is_not_saturation_or_any_color_exclusion(self):
+        for positive, negative, conflict in (
+            ('全彩照片','全画面高饱和多彩配色',False),
+            ('全画面高饱和多彩配色','全彩照片',False),
+            ('全画面高饱和多彩配色','全画面高饱和多彩配色',True),
+            ('全画面高饱和多彩配色','全画面高饱和配色',True),
+            ('全画面高饱和配色','全画面高饱和多彩配色',False),
+            ({'scope':'background','color_mode':'full_color'},'全彩照片',False),
+            ('全画面高饱和多彩配色','全画面不得出现任何彩色',True),
+            ({'scope':'whole_frame','color_mode':'full_color'},'全画面高饱和多彩配色',False),
+        ):
+            with self.subTest(positive=positive,negative=negative):
+                self.scene['fields']['palette']=field(positive)
+                self.scene['fields']['negative']=field(negative)
+                self.write_scene()
+                for command, option in [('validate','--strict'),('compile','--delivery')]:
+                    rc,out=cli(command,self.scene_path,option)
+                    self.assertEqual(rc!=0,conflict,out)
+                    if conflict:
+                        self.assertIn('COHERENCE_COLOR_CONFLICT',{r['code'] for r in out['issues']})
+
+    def test_absolute_color_ban_distinct_from_full_color_mode_for_registered_recipes(self):
+        from ds.methods import render_method
+        for identity,params,has_color in (
+            ('atl-06-c3ca280ef77e',{},True),
+            ('ds-aesthetic-colour-treatment',{},True),
+            ('ds-aesthetic-colour-treatment',{'strength_pct':0},False),
+            ('ds-post-local-colour-mist',{'region':'背景空隙','tint':'低饱和暗红'},True),
+            ('ds-post-local-colour-mist',{'region':'背景空隙','tint':'中性灰'},False),
+        ):
+            for negative,conflict in [('全画面不得出现任何彩色',has_color),('全彩照片',False)]:
+                with self.subTest(identity=identity,negative=negative,params=params):
+                    original=self.scene['fields'].copy()
+                    item=render_method(identity,params)
+                    self.scene['fields'][item['target']]={**field(item['instruction']),'source':'method:'+identity}
+                    self.scene['fields']['negative']=field(negative)
+                    self.write_scene()
+                    for command,option in [('validate','--strict'),('compile','--delivery')]:
+                        rc,out=cli(command,self.scene_path,option)
+                        self.assertEqual(rc!=0,conflict,out)
+                        if conflict:
+                            self.assertTrue(any(r['code']=='COHERENCE_COLOR_CONFLICT' and identity in r['message']
+                                                for r in out['issues']))
+                    self.scene['fields']=original
+
+    def test_explicit_scene_description_type(self):
+        for description in ([1,2,3],3,{'x':1},['窗边',False]):
+            with self.subTest(description=description):
+                self.scene['fields']['scene']=field({'description':description})
+                self.write_scene()
+                for command,option in [('validate','--strict'),('compile','--delivery')]:
+                    rc,out=cli(command,self.scene_path,option)
+                    self.assertNotEqual(rc,0,out)
+                    self.assertIn('INVALID_VALUE',{r['code'] for r in out['issues']})
+        for value in ({'description':['窗边','木桌']},{'description':'窗边','controls':{'atmospheric_media':[{'medium':'mist','region':'远景'}]}},
+                      {'coordinates':{'x':1,'y':2}}):
+            self.scene['fields']['scene']=field(value)
+            self.write_scene()
+            rc,out=cli('compile',self.scene_path,'--delivery')
+            self.assertEqual(rc,0,out)

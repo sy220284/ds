@@ -493,6 +493,16 @@ def verify_catalog(path: str | Path) -> dict:
     return _load(_resolved_catalog(path), verify=True)
 
 
+def _searchable_text(value: object) -> bool:
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeError:
+        return False
+    return True
+
+
 def _load(path: Path, *, verify: bool) -> dict:
     data = _read_json(path)
     if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
@@ -506,12 +516,12 @@ def _load(path: Path, *, verify: bool) -> dict:
     for group in ("categories", "entries"):
         for i, item in enumerate(data[group]):
             prefix = f"{group}[{i}]"
-            if not isinstance(item.get("name"), str) or not item["name"].strip():
-                raise CatalogError(f"{prefix}.name 须为非空字符串")
+            if not _searchable_text(item.get("name")):
+                raise CatalogError(f"{prefix}.name 须为非空 UTF-8 字符串")
             for key in ("aliases", "dimensions"):
                 if key in item and (not isinstance(item[key], list)
-                                    or any(not isinstance(v, str) or not v.strip() for v in item[key])):
-                    raise CatalogError(f"{prefix}.{key} 须为字符串数组")
+                                    or any(not _searchable_text(v) for v in item[key])):
+                    raise CatalogError(f"{prefix}.{key} 须为 UTF-8 字符串数组")
     inventory = {}
     for item in data["files"]:
         name = _relative(item.get("path"))
