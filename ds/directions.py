@@ -110,6 +110,31 @@ for _identity, (_label, _style, _aesthetics, _palette, _mood, _grading, _light) 
         },
     }
 
+
+# A direction owns expressive decisions, not a time, weather, physical
+# emitter, visible crowd or first-read target. Keep the original exact rows
+# for migration/switch ownership only. Never silently rewrite authored or
+# protected rows when opening an older scene.
+_SCENE_SAFE_FIELDS = {
+    "noir-neon": {
+        "style": "黑色电影摄影，深色大形、清晰轮廓和有限高亮色块建立鲜明对比；保留既有光源的阴影软硬",
+        "palette": "深靛与炭黑的明暗基调，品红或青绿作为小面积色调强调，保留既有物色；不把色调解释为新增光源",
+        "light": "依据已声明的光源与时段安排明暗和有限亮区；只有既有光源能形成且作者未排除硬边阴影时才保留硬边；已有明确色光才在实际受光面表现其光色，已有反射面才保留可解释反光",
+    },
+    "epic-widescreen": {
+        "style": "宽银幕史诗摄影，用画内既有形体的轮廓、明暗节奏和可见尺度对照建立气势",
+        "aesthetics": "尊重已指定的首读对象、人物尺度与裁切，以可见形体的大小、方向和明暗对比强化主次；不为气势改变景别或新增群体",
+        "grading": "中长调、完整黑白场和柔和高光滚降；在已有可见远层时逐渐降低其反差",
+        "light": "沿用已声明时段与可解释主光，以清楚的受光切面和暗部层次建立厚重体积感；有明确介质和光源才表现体积光",
+    },
+}
+_LEGACY_SCENE_FIELDS = {
+    identity: {path: deepcopy(_DIRECTIONS[identity]["fields"][path]) for path in replacements}
+    for identity, replacements in _SCENE_SAFE_FIELDS.items()
+}
+for _identity, _replacements in _SCENE_SAFE_FIELDS.items():
+    _DIRECTIONS[_identity]["fields"].update(_replacements)
+
 # Only directions with explicit medium semantics are upgraded; photo presets
 # and ambiguous mixed styles retain their original author-facing values.
 for _identity in ("graphic-high-chroma", "eastern-ink-space", "flat-memphis",
@@ -224,6 +249,27 @@ def _wide_ratio(value):
     match = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", value) if isinstance(value,str) else None
     return bool(match and int(match[1]) / int(match[2]) >= 1.5)
 
+def _direction_value_matches(identity, path, value):
+    if value == _DIRECTIONS[identity]["fields"].get(path):
+        return True
+    legacy = _LEGACY_SCENE_FIELDS.get(identity, {})
+    return path in legacy and value == legacy[path]
+
+
+def _legacy_scene_claims(fields):
+    """Exact source and old value identify outdated generated scene claims.
+
+    A free label or a user-modified value is not permission to retire it.
+    Other authored facts belong to their own scene validation contracts.
+    """
+    for identity, legacy in _LEGACY_SCENE_FIELDS.items():
+        for path, value in legacy.items():
+            row = fields.get(path, {})
+            if (isinstance(row, dict) and row.get("source") == f"direction:{identity}"
+                    and row.get("status") in ("specified", "inherited", "variable")
+                    and row.get("value") == value):
+                yield path
+
 
 def _selected_direction(fields: dict) -> str | None:
     """A free source label or a stale value is not direction ownership."""
@@ -233,7 +279,7 @@ def _selected_direction(fields: dict) -> str | None:
         return None
     identity = source.removeprefix("direction:")
     if (identity in _DIRECTIONS and style.get("status") in ("specified", "inherited", "variable")
-            and style.get("value") == _DIRECTIONS[identity]["fields"]["style"]):
+            and _direction_value_matches(identity, "style", style.get("value"))):
         return identity
     return None
 
@@ -257,6 +303,9 @@ def direction_format_issues(scene):
     issues = []
     def add(code, path, message):
         issues.append({"severity":"error","code":code,"path":path,"message":message})
+    for path in _legacy_scene_claims(fields):
+        add("DIRECTION_LEGACY_SCENE_CLAIM", path,
+            "旧方向默认值包含未经场景绑定的时段、光源或首读尺度。请明确 switch-direction 重新选择方向，或 revise 保留真实作者事实；不自动重写。")
     if _portrait_direction_unavailable(scene, identity):
         add("DIRECTION_PORTRAIT_REQUIRED","style","轻写实三维电影肖像须有既有人物；不会为无人场景新增人物。")
     ratio = fields.get("aspect_ratio",{}).get("value")
@@ -354,7 +403,7 @@ def switch_direction(scene: dict[str, Any], identity: str) -> dict:
     previous = _selected_direction(scene["fields"])
     if previous is None:
         raise WorkflowError("direction_switch_source","仅能显式切换有来源且样式仍匹配的已选方向；自定义风格请明确修订。","style")
-    if previous == identity:
+    if previous == identity and not list(_legacy_scene_claims(scene["fields"])):
         return {"status":"unchanged","scene":deepcopy(scene),"from":previous,"to":identity,
                 "retired":[],"review_required":[]}
     source = f"direction:{previous}"
@@ -369,8 +418,16 @@ def switch_direction(scene: dict[str, Any], identity: str) -> dict:
             continue  # A style change is not permission to undo current geometry.
         row = fields.get(path,{})
         old = write["value"]
+        if write["mode"] == "default_if_missing":
+            # The previous exact generated version is equally owned, but
+            # compare against that version's own fixed value when retiring.
+            exact_value = _direction_value_matches(previous, path, row.get("value"))
+            if exact_value:
+                old = row["value"]
+        else:
+            exact_value = row.get("value") == old
         exact = (row.get("source") == source and row.get("status") == "specified"
-                 and row.get("value") == old)
+                 and exact_value)
         if write["mode"] == "merge_projection":
             # A projection may have been added into an author-owned focus.
             # Legacy records lack leaf-level ownership: only retire an exact,

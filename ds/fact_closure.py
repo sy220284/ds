@@ -80,7 +80,8 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     unique = len(prefixes)==1
     prefix = prefixes[0] if unique else ""
     from .semantic_vocabulary import vocabulary_conflicts
-    result=vocabulary_conflicts(fields,goal,prefixes)
+    from .author_facts import visual_fact_conflicts
+    result=vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
     seen={(r["path"],*r["values"]) for r in result}
     def add(path,a,b,message):
         key=(path,a,b)
