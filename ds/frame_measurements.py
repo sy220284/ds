@@ -4,7 +4,7 @@ No media access and no inference from a qualitative pass checkbox.
 """
 from math import isfinite
 from urllib.parse import quote
-from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds)
+from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds, union_covers_box)
 
 METRICS = {'height_fraction': ('高度占画高',lambda b:b[3]),
            'width_fraction': ('宽度占画宽',lambda b:b[2]),
@@ -124,8 +124,12 @@ def evaluate(item,requirement):
         else:
             action = f"{'缩小' if value > target else '增大'}至{target:.2%}"
             if value > 0 and metric in ("height_fraction", "width_fraction"):
-                result["target_to_observed_ratio"] = target/value
-                action += f"（按实测的{target/value:.1%}调整）"
+                ratio = target/value
+                if not isfinite(ratio*100):
+                    result["correction_unavailable"] = "outside_numeric_range"
+                    return result
+                result["target_to_observed_ratio"] = ratio
+                action += f"（按实测的{ratio:.1%}调整）"
         result["correction"] = f"{requirement['label']}：{action}。"
     return result
 
@@ -170,6 +174,30 @@ def _exact_boxes(requirements, records):
     return {a:box for a,values in axes.items() if a not in rounded and (box:=complete_box(values)) is not None}
 
 
+def _required_occlusions(requirements):
+    hard = {r["expected"]["anchor"] for r in requirements if r["kind"]=="anchor" and r["required"]}
+    groups = {}
+    for row in requirements:
+        expected = row["expected"]
+        if row["kind"]=="spatial_relation" and expected["kind"]=="occludes" and expected["b"] in hard:
+            groups.setdefault(expected["b"], []).append(row)
+    return groups
+
+
+def _coverage_issues(requirements, occluder_boxes, target_boxes, *, corrected=None):
+    """Only supplied complete rectangles can prove total occlusion."""
+    issues = {}
+    for target, rows in _required_occlusions(requirements).items():
+        names = {row["expected"]["a"] for row in rows}
+        if corrected is not None and not ({target} | names) & corrected:
+            continue
+        if target in target_boxes and union_covers_box(target_boxes[target],
+                [occluder_boxes[a] for a in sorted(names) if a in occluder_boxes]):
+            for row in rows:
+                issues[row["id"]] = "已声明遮挡关系的实测外接框并集覆盖整个必保锚点；请复核并为它保留可见位置。"
+    return issues
+
+
 def _joint_issues(requirements, boxes, *, corrected=None):
     """Report a proven violation; corrections require complete affected boxes."""
     hard = {r["expected"]["anchor"] for r in requirements if r["kind"] == "anchor" and r["required"]}
@@ -208,6 +236,7 @@ def _joint_issues(requirements, boxes, *, corrected=None):
                     failed=min(overlap(box,expected["box"]))>1e-9
                 if failed:
                     issues[r["id"]]=f"必保锚点 {name} 的外接框侵入声明的留边或留空。"
+    issues.update(_coverage_issues(requirements, boxes, boxes, corrected=corrected))
     return issues
 
 
@@ -237,6 +266,9 @@ def observed_joint_issues(requirements, records, invalid_figures):
         monotone=[r for r in requirements if r["kind"]!="spatial_relation" or
                   r["expected"]["kind"] in ("left_of","no_overlap")]
         issues.update(_joint_issues(monotone,inner))
+        # Guaranteed inner occluders cover every possible target only when
+        # their union covers its outer envelope.
+        issues.update(_coverage_issues(requirements,inner,outer))
         for r in requirements:
             exp=r["expected"]
             if r["kind"]!="spatial_relation" or exp["kind"] not in ("touch","occludes") or not {exp["a"],exp["b"]}<=outer.keys():
@@ -255,6 +287,38 @@ def observed_joint_issues(requirements, records, invalid_figures):
             anchor=exp["anchor"]
             if reason:=actual_group_problem(exp,item["group_box"],all_axes.get(anchor,{}),resolutions.get(anchor,{})):
                 issues[r["id"]]=reason
+    return issues
+
+
+def observed_occlusion_uncertainties(requirements, records, invalid_figures):
+    """Rounded observations may permit both full and partial coverage.
+
+    Outer occluders and inner target are conservative envelopes; if they
+    cannot rule out coverage, do not turn an ambiguous number into a pass.
+    Absent geometry still belongs to the existing manual review workflow.
+    """
+    axes, resolutions = {}, {}
+    for row in requirements:
+        item=records.get(row["id"],{})
+        if row["kind"]!="anchor_measurement" or item.get("state") not in ("pass","fail") or "measured" not in item:
+            continue
+        anchor,metric=row["expected"]["anchor"],row["expected"]["metric"]
+        if anchor not in invalid_figures:
+            axes.setdefault(anchor,{})[metric]=item["measured"]
+            resolutions.setdefault(anchor,{})[metric]=item.get("resolution",0.)
+    issues={}
+    for target, rows in _required_occlusions(requirements).items():
+        names={row["expected"]["a"] for row in rows}
+        all_names=names|{target}
+        if not all_names<=axes.keys() or not all(complete_box(axes[a]) is not None for a in all_names):
+            continue
+        if not any(any(resolutions[a].values()) for a in all_names):
+            continue
+        bounds={a:rounded_box_bounds(axes[a],resolutions[a]) for a in all_names}
+        if bounds[target][1] is None or union_covers_box(bounds[target][1],
+                [bounds[a][0] for a in sorted(names) if bounds[a][0] is not None]):
+            for row in rows:
+                issues[row["id"]]="舍入区间不能排除整个必保锚点被遮挡；请复测，不按名义值判定可见。"
     return issues
 
 
@@ -390,6 +454,9 @@ def _figure_scale(results, geometry, corrected, figure_anchors=None):
     an inferred measurement to the receipt. Generic boxes do not need equal
     width and height factors.
     """
+    if any(row.get("measurement",{}).get("correction_unavailable") for row in results):
+        anchor = next(row["expected"]["anchor"] for row in results if row.get("measurement",{}).get("correction_unavailable"))
+        return _review_problem(anchor)
     by_anchor = {}
     for row in results:
         if row["kind"] != "anchor_measurement":
@@ -441,9 +508,17 @@ def _figure_scale(results, geometry, corrected, figure_anchors=None):
         if high<=0 or low>high+_EPS:
             return _review_problem(anchor)
         scale = min(high,max(low,ideal))
+        if not isfinite(scale*100):
+            return _review_problem(anchor)
         for metric, row in axes.items():
             measurement = row["measurement"]
-            size = measurement["measured"]*scale**_SCALE_POWERS[metric]
+            # Multiply in stages so the representable final area need not
+            # require a separately representable squared scale.
+            size = measurement["measured"] * scale
+            if _SCALE_POWERS[metric] == 2:
+                size *= scale
+            if not isfinite(size):
+                return _review_problem(anchor)
             geometry[anchor][metric] = size
             if "correction" in measurement:
                 changes.append((row, size, scale))

@@ -129,7 +129,7 @@ def fit_group_at_scale(box, pivot, desired, center_bands, safe, preferred_scale,
         lead= safe.get(sides[0],0.);trail=1-safe.get(sides[1],0.)
         cl,ch=center_bands[axis]
         off=box[axis]-pivot[axis];end=off+box[axis+2]
-        if not off<=0<=end or cl>ch or trail<=lead or ch<lead or cl>trail:
+        if not off<=0<=end or end<=off or cl>ch or trail<=lead or ch<lead or cl>trail:
             return None
         maximum=min(maximum,(trail-lead)/(end-off))
         if off<0: maximum=min(maximum,(ch-lead)/-off)
@@ -169,3 +169,41 @@ def rounded_box_bounds(metrics, resolutions):
         x,right=edges[0];y,bottom=edges[1]
         return (x,y,right-x,bottom-y) if right>x and bottom>y else None
     return box(outside),box(inside)
+
+
+def union_covers_edges(target, occluders, eps=1e-9):
+    """Exact rectangular union coverage on edge coordinates, not pixel masks."""
+    b = target
+    if b[2] <= b[0] or b[3] <= b[1] or not occluders:
+        return False
+    clipped = []
+    for a in occluders:
+        x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+        if x1 > x0 and y1 > y0:
+            clipped.append((x0, y0, x1, y1))
+    # Every vertical strip has an unchanged covering set. Merge intervals
+    # before checking it, so overlap between occluders is never counted twice.
+    if not clipped:
+        return False
+    edges = sorted({b[0], b[2], *(x for row in clipped for x in (row[0], row[2]))})
+    for left, right in zip(edges, edges[1:]):
+        if right - left <= eps:
+            continue
+        intervals = sorted((y0, y1) for x0, y0, x1, y1 in clipped if x0 <= left and right <= x1)
+        covered = b[1]
+        for start, end in intervals:
+            if start > covered + eps:
+                break
+            covered = max(covered, end)
+        if covered < b[3] - eps:
+            return False
+    return True
+
+
+
+def union_covers_box(target, occluders):
+    """Apply the authored spatial rectangle coverage rule to measured boxes."""
+    def edges(box):
+        x, y, w, h = box
+        return x, y, x+w, y+h
+    return union_covers_edges(edges(target), [edges(box) for box in occluders])

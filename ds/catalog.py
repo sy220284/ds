@@ -502,6 +502,16 @@ def _load(path: Path, *, verify: bool) -> dict:
     for key in ("categories", "entries", "assets", "examples", "references", "sources", "files"):
         if not isinstance(data.get(key), list) or not all(isinstance(v, dict) for v in data[key]):
             raise CatalogError(f"无效的目录列表：{key}")
+    # Validate searchable fields for both search and show at JSON ingress.
+    for group in ("categories", "entries"):
+        for i, item in enumerate(data[group]):
+            prefix = f"{group}[{i}]"
+            if not isinstance(item.get("name"), str) or not item["name"].strip():
+                raise CatalogError(f"{prefix}.name 须为非空字符串")
+            for key in ("aliases", "dimensions"):
+                if key in item and (not isinstance(item[key], list)
+                                    or any(not isinstance(v, str) or not v.strip() for v in item[key])):
+                    raise CatalogError(f"{prefix}.{key} 须为字符串数组")
     inventory = {}
     for item in data["files"]:
         name = _relative(item.get("path"))
