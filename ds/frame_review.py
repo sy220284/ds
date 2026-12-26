@@ -40,7 +40,7 @@ def frame_review_schema() -> dict[str, Any]:
         "media_read": False,
         "states": list(_STATES),
         "observation": {"required": ["plan_id", "items"], "optional": ["frame_id"],
-                        "item_required": ["id", "state"], "item_optional": ["note", "measured (explicit quantitative criteria only)"]},
+                        "item_required": ["id", "state"], "item_optional": ["note", "measured (explicit quantitative criteria only)", "resolution (declared rounding step)"]},
         "measurements": {"optional": True, "example": {"anchors": {"tpl-stair-person": {"height_fraction": 0.02}}},
                          "metrics": ["height_fraction", "width_fraction", "center_x", "center_y", "area_fraction"],
                          "unit": "fraction of frame; tolerance is absolute difference"},
@@ -370,7 +370,7 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
     records = {}
     for index, item in enumerate(raw_items):
         path = f"observations.items.{index}"
-        if type(item) is not dict or not {"id", "state"} <= item.keys() or item.keys() - {"id", "state", "note", "measured"}:
+        if type(item) is not dict or not {"id", "state"} <= item.keys() or item.keys() - {"id", "state", "note", "measured", "resolution"}:
             raise FrameReviewError("FRAME_REVIEW_INVALID_ITEM", "观察项须包含 id、state，可附 note。", path)
         identity, state = item["id"], item["state"]
         if type(identity) is not str or identity not in lookup:
@@ -396,8 +396,9 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
     plan = frame_review_plan(scene, measurements=measurements)
     records, frame_id = _observation(observations, plan)
-    from .frame_measurements import impossible_figures
+    from .frame_measurements import impossible_figures, observed_joint_issues
     invalid_figures = impossible_figures(plan["requirements"], records)
+    joint_issues = observed_joint_issues(plan["requirements"], records, invalid_figures)
     counts = {state: 0 for state in (*_STATES, "missing")}
     results = []
     issues = []
@@ -416,6 +417,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
             if invalid_figures:
                 for key in ("correction", "target_to_observed_ratio", "delta_percentage_points"):
                     numerical.pop(key, None)
+        if identity in joint_issues:
+            state = "fail"
         if state == "pass" and requirement.get("evidence_required") and not record.get("note"):
             state = "unknown"
         counts[state] += 1
@@ -425,6 +428,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
             result["note"] = record["note"]
         if numerical is not None:
             result["measurement"] = numerical
+        if identity in joint_issues:
+            result["geometry_evidence"] = joint_issues[identity]
         results.append(result)
         if state in {"fail", "unknown"}:
             issues.append({
@@ -433,6 +438,7 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
                          "FRAME_REVIEW_UNKNOWN" if record else "FRAME_REVIEW_MISSING"),
                 "path": requirement["source"], "requirement_id": identity,
                 "message": (
+                    joint_issues[identity] if identity in joint_issues else
                     numerical["invalid_observation"] if numerical is not None and "invalid_observation" in numerical
                     else f"{requirement['label']}：目标 {numerical['target']:.2%}，手工观测 {numerical['measured']:.2%}，"
                     f"允许偏差 ±{numerical['tolerance']*100:g} 个百分点，实际偏差 {numerical['absolute_error']*100:g} 个百分点。"
@@ -458,8 +464,11 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         for row in results:
             for key in ("correction", "target_to_observed_ratio", "correction_scale", "correction_target"):
                 row.get("measurement", {}).pop(key, None)
-    from .portrait_review import correction_for
-    portrait_feedback = correction_for(results)
+    from .portrait_review import correction_for, geometry_duplicate_ids
+    duplicate_ids = geometry_duplicate_ids(results) if "correction_prompt" in feedback else set()
+    portrait_feedback = correction_for(results, ignore_failures=duplicate_ids)
+    if duplicate_ids and "correction_prompt" in feedback:
+        feedback["correction_prompt"] += " 同一锚点的定性失败与数值纠偏一起复核；若非位置或尺度问题，先确认完整可见和接触端点再执行。"
     if portrait_feedback and "correction_prompt" in feedback:
         # Existing geometric repair protects original pose/appearance. If a
         # portrait criterion failed, that blanket instruction can preserve an

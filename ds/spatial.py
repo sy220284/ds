@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Collection
-from math import hypot
 from typing import Any
 
 __all__ = ["format_spatial_relations", "spatial_anchor_ids", "validate_spatial_relations"]
@@ -83,19 +82,12 @@ def _geometry(
     a, b = _edges(first), _edges(second)
     if a is None or b is None:
         return None
-    lapx = min(a[2], b[2]) - max(a[0], b[0])
-    lapy = min(a[3], b[3]) - max(a[1], b[1])
-    eps_tol = tolerance + _EPS
-    if kind == "left_of" and a[2] > b[0] + eps_tol:
-        problem = "a 的右边缘应位于 b 的左边缘之前。"
-    elif kind == "no_overlap" and lapx > eps_tol and lapy > eps_tol:
-        problem = "两锚点框重叠超出容差。"
-    elif kind == "touch" and (
-        hypot(max(0., -lapx), max(0., -lapy)) > eps_tol or min(lapx, lapy) > eps_tol
-    ):
-        problem = "两锚点框应边缘相接，不能明显隔开或深度叠压。"
-    elif kind == "occludes" and min(lapx, lapy) <= eps_tol:
-        problem = "遮挡设计需要前后锚点框有重合区域。"
+    from .joint_geometry import spatial_problem
+    if spatial_problem(kind, first["box"], second["box"], tolerance):
+        problem = {"left_of": "a 的右边缘应位于 b 的左边缘之前。",
+                   "no_overlap": "两锚点框重叠超出容差。",
+                   "touch": "两锚点框应边缘相接，不能明显隔开或深度叠压。",
+                   "occludes": "遮挡设计需要前后锚点框有重合区域。"}[kind]
     else:
         if kind == "occludes" and second.get("keep", True) and (
             a[0] <= b[0] + _EPS and a[1] <= b[1] + _EPS

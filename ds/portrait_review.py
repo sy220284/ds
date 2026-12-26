@@ -201,10 +201,18 @@ def add_shot_visual_facts(scene, add, identify, already_covered):
             label+"；无实际依据时填待确认",{"declared":row["value"]},source,evidence_required=True)
 
 
-def correction_for(results):
+def geometry_duplicate_ids(results):
+    """Anchor geometry duplicate only; semantic/visibility failures remain distinct."""
+    correcting = {r["expected"]["anchor"] for r in results if r["kind"]=="anchor_measurement"
+                  and "correction" in r.get("measurement",{})}
+    return {r["id"] for r in results if r["kind"]=="anchor" and
+            r.get("state")=="fail" and r["expected"]["anchor"] in correcting}
+
+
+def correction_for(results, *, ignore_failures=()):
     """Repair only observed portrait failures, with all verified passes protected."""
     relevant=[r for r in results if r["kind"] in _KINDS]
-    failed=[r for r in relevant if r["state"]=="fail" and r.get("note")]
+    failed=[r for r in relevant if r["state"]=="fail" and r.get("note") and r["id"] not in ignore_failures]
     if not failed:
         return {}
     preserve=[r for r in results if r["state"]=="pass"]

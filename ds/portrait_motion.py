@@ -420,6 +420,8 @@ def check_geometry(scene, framing, anchors, pieces, add):
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
+    parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
+             and a.get("role") in ("人物上半身", "人物大腿以上")]
     if framing in ("七分身","半身","面部特写"):
         if actor_facts(fields) & {"backstep","stride","jump","jump_prepare","landing","foot","low","stretch"}:
             add("PORTRAIT_CROP", "framing", scene["goal"], 0, len(scene["goal"]),
@@ -450,10 +452,13 @@ def check_geometry(scene, framing, anchors, pieces, add):
     if len(_head_counts(scene)) > 1:
         add("PORTRAIT_PROPORTION", "appearance", scene["goal"], 0, len(scene["goal"]),
             "明确的目标与人物外貌含多个不同头身比，请统一人物比例。")
+    from .joint_geometry import containment_problem
     for start, text, lo, hi in face_claims(scene):
         reason = None
         if not 0 < lo <= hi <= 1:
             reason = "请给出有效且递增的画高百分比。"
+        elif len(parts) == 1 and containment_problem(parts[0]["box"], lo):
+            reason = "必保半身或七分身框无法包含所指定的脸或头部画高，请调整比例或景别。"
         elif len(faces) == 1 and not text.startswith("头部"):
             if not lo-.005 <= faces[0]["box"][3] <= hi+.005:
                 reason = "面部画高与面部框不一致，请统一目标和布局。"
