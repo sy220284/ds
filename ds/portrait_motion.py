@@ -84,17 +84,6 @@ def crop_compatible(value, scale, *, local_object=False):
 
 
 _CHIN_REST = re.compile(r"(左手|右手|一手|单手|双手)托腮")
-_CONTACT_CROP_LABELS = {"左手":{"left_hand"},"右手":{"right_hand"},
-    "双手":{"left_hand","right_hand"},"手部":{"left_hand","right_hand"},
-    "手":{"left_hand","right_hand"},"脸":{"face"},"面部":{"face"},
-    "头部":{"face"},"头":{"face"},"脸部":{"face"},"面颊":{"face"},"脸颊":{"face"},"腮部":{"face"}}
-_CONTACT_TARGET = "|".join(sorted(_CONTACT_CROP_LABELS,key=len,reverse=True))
-_CONTACT_LIST = r"(?:" + _CONTACT_TARGET + r")(?:(?:、|和|与|及|以及)(?:" + _CONTACT_TARGET + r"))*"
-_CONTACT_EXCLUSION = re.compile(
-    r"(?:(?:不要|禁止|避免|排除|不许|不得|别|勿|无)(?:再|出现|拍到|拍摄|拍|显示|让)?\s*"
-    r"(?P<a>"+_CONTACT_LIST+r")(?:入画|进入画面|出现在画面(?:中|里)?|出现|可见)?|"
-    r"(?P<b>"+_CONTACT_LIST+r")(?:(?:不要|禁止|不得|不许|不)(?:入画|出现|显示|可见|拍到)|出画|在画外))"
-)
 
 
 def chin_rest_gesture(scene, owner):
@@ -107,42 +96,17 @@ def chin_rest_gesture(scene, owner):
 
 
 def _contact_hidden_parts(scene, owner):
-    """Reuse explicit endpoint evidence for both cheek and held-object crops."""
-    from .frame_visibility import _owners, _lists, _token, _scopes, _covers, _expand
-    fields=scene.get("fields",{})
-    scope=_scopes(scene).get(owner,{})
-    if scope.get("mode")=="offscreen":
-        return {"left_hand","right_hand","face"}
-    hidden=set()
-    raw=fields.get("framing",{})
-    value=raw.get("value")
-    framing=value if raw.get("status") in ("specified","inherited","variable") and isinstance(value,dict) else {}
-    for token in _lists(framing,"excluded"):
-        decoded=_token(token,_owners(scene))
-        if decoded and decoded[0]==owner and decoded[1]:
-            hidden.update(_expand([decoded[1]]))
-    if scope.get("mode")=="partial":
-        for part in ("left_hand","right_hand","face"):
-            if not _covers(scope.get("parts",[]),part):
-                hidden.add(part)
-    # Raw negative phrases are scoped only for a unique physical actor.
-    # Never use a quotation, an unresolved question, or an unrelated detail
-    # such as "不要右手太亮" as a declaration that the hand is outside frame.
-    if _owners(scene)=={owner}:
-        from .author_facts import field_text, scoped_clauses
-        for text,negative_field in ((field_text(fields,"negative"),True),(scene.get("goal"),False)):
-            for _,clause,question in scoped_clauses(text):
-                if question:continue
-                clause=clause.strip()
-                labelled=bool(re.match(r"^(?:排除项|排除|负面提示)[:：]",clause))
-                clause=re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*","",clause)
-                exclusion=_CONTACT_EXCLUSION.fullmatch(clause)
-                token=(exclusion["a"] or exclusion["b"]) if exclusion else None
-                if token is None and (negative_field or labelled) and re.fullmatch(_CONTACT_LIST,clause):
-                    token=clause
-                if token:
-                    for label in re.split(r"以及|、|和|与|及",token):
-                        hidden.update(_CONTACT_CROP_LABELS[label])
+    """Reuse shared typed and exact body-exclusion evidence."""
+    from .frame_visibility import explicit_body_part_exclusions, motion_part_visible, _scopes, _covers
+    excluded = explicit_body_part_exclusions(scene, owner)
+    scope = _scopes(scene).get(owner, {})
+    hidden = {part for part in ("left_hand", "right_hand")
+              if not motion_part_visible(scene, owner, part, explicit_excluded=excluded)}
+    # A cheek contact does not require every face child (e.g. two eyes).
+    # Preserve the existing contact endpoint, not a whole-face requirement.
+    if ("face" in excluded or scope.get("mode") == "offscreen" or
+            scope.get("mode") == "partial" and not _covers(scope.get("parts", []), "face")):
+        hidden.add("face")
     return hidden
 
 
@@ -242,6 +206,40 @@ def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     return y, height*breadth/ratio, height
 
 
+_WALK = r"(?:走路|行走|步行|迈步|跨步|漫步|散步)"
+_RUN = r"(?:奔跑|跑步|跑动)"
+_YAWN = r"(?:打哈欠|哈欠(?:打到一半)?|打了个哈欠)"
+_HEAD_TURN = r"(?:回头|回眸|回望|转头)"
+
+
+def _scoped_motion_cue(scene, pattern, states=("affirmed",)):
+    """Only source-scoped evidence from the current actor's author text.
+
+    Independently negated actions cannot erase another action's witness.
+    Questions and quotations do not establish a current positive condition.
+    """
+    from .author_facts import field_text, scoped_matches
+    return (any(span.state in states for span in scoped_matches(scene.get("goal"), pattern, physical_owner=True))
+            or any(("uncertain" if span.state == "uncertain" else "negated") in states
+                   for span in scoped_matches(field_text(scene["fields"], "negative"), pattern, physical_owner=True)))
+
+
+def _negative_motion_pattern(first, family):
+    # Use the corresponding action family, but separate distinct walking,
+    # running and facial actions even when their coarse silhouette matches.
+    if re.fullmatch(_WALK, first):
+        return _WALK
+    if re.fullmatch(_RUN, first):
+        return _RUN
+    if re.fullmatch(_YAWN, first):
+        return _YAWN
+    if re.fullmatch(_HEAD_TURN, first):
+        return _HEAD_TURN
+    if family in ("face", "stride", "upper"):
+        return re.escape(first)
+    return next((pattern for key, pattern in KINDS if key == family), re.escape(first))
+
+
 def motion_witness(path, value, scene):
     """Shared, scoped current-phase interpretation, never inferred pixels.
 
@@ -260,35 +258,41 @@ def motion_witness(path, value, scene):
             or scene.get("production", {}).get("blocking")
             or not path.endswith((".action", ".pose", ".expression", ".hand_gesture"))):
         return None
-    if any(re.search("不要|避免|禁止|并非|不许", piece) and
-           any(re.search(pattern, piece) for _, pattern in KINDS)
-           for _, piece in goal_pieces(scene)):
-        return None
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     first = next((part for part in parts if kind(part)), "")
     k = kind(first)
+    if not first or _scoped_motion_cue(scene, _negative_motion_pattern(first, k), ("negated",)):
+        return None
     prefix = path.rsplit(".",1)[0]
     owner = prefix.split(".",1)[1] if prefix.startswith("subjects.") else "main"
     axes = {}
     phase = None
-    def add(axis, text):
+    from .frame_visibility import explicit_body_part_exclusions, motion_part_visible
+    from .visual_locks import direct_lock_owner
+    excluded = explicit_body_part_exclusions(scene, owner)
+    def visible(part):
+        return motion_part_visible(scene, owner, part, explicit_excluded=excluded)
+    def add(axis, text, endpoints=()):
         # Explicit blank/not-applicable is also an author control; never
         # replace it. The source action's own local field may be elaborated.
         other = prefix+"."+axis
-        if other == path or other not in fields or str(fields[other].get("source","")).startswith("default:"):
+        row = fields.get(other, {})
+        if direct_lock_owner(scene, other) or any(not visible(p) for p in endpoints):
+            return
+        if (other == path or other not in fields or
+                row.get("status") in ("specified","inherited","variable") and str(row.get("source","")).startswith("default:")):
             axes[axis] = text
 
     if "哈欠打到一半" in parts:
-        if re.search("口罩|捂嘴|闭嘴", scene.get("goal","")):
+        if _scoped_motion_cue(scene, r"口罩|捂嘴|闭嘴"):
             return None
         phase = "yawn_mid"
-        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大")
-        authored_lids = any(re.search("闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", piece)
-                            for _, piece in goal_pieces(scene))
+        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大", ("mouth",))
+        authored_lids = _scoped_motion_cue(scene, r"闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", ("affirmed","negated","uncertain"))
         if not authored_lids and "眼" not in value:
-            add("eyelids","上眼睑自然下落至半闭，仍可见部分虹膜")
+            add("eyelids","上眼睑自然下落至半闭，仍可见部分虹膜", ("eyes",))
     elif k == "backstep" and all(part == first or kind(part) == "foot" for part in parts):
-        if re.search("脚跟先|重心前|停步",scene.get("goal","")):
+        if _scoped_motion_cue(scene, r"脚跟先|重心前|停步"):
             return None
         phase = "backstep_contact"
         # The rear and front feet have different duties. Do not overwrite
@@ -303,7 +307,7 @@ def motion_witness(path, value, scene):
             add("body_balance","重心向后转移，由前方支撑脚过渡至后撤脚，身体未腾空")
         add("body_orientation","躯干朝向与后撤方向相反，身体后撤而非向前迈步")
     elif k == "stretch" and value == first:
-        if re.search("对称|同步|双臂平行|双手交握", scene.get("goal", "")):
+        if _scoped_motion_cue(scene, r"对称|同步|双臂平行|双手交握"):
             return None
         phase = "stretch"
         add("hand_gesture","双臂伸展的高度略错开")
@@ -324,7 +328,12 @@ def motion_witness(path, value, scene):
     elif first in ("奔跑","跑步","跑动"):
         phase = "running_stride"
         add("footwork","前后腿错开")
-        add("hand_gesture","手臂与对侧腿同步前摆")
+        add("hand_gesture","手臂与对侧腿同步前摆", ("arms","hands"))
+    elif re.fullmatch(_WALK, first):
+        phase = "walking"
+        # The author established walking, not a named leading side or a
+        # contact/flight instant. Keep a compatible support relationship.
+        add("footwork", "双腿动作与行进方向协调，足部支撑关系清楚", ("feet",))
     elif first == "系鞋带":
         phase = "tie_shoelace"
         add("body_orientation","上身俯向鞋面")
@@ -363,6 +372,14 @@ def motion_witness(path, value, scene):
         if own[0].get("role")=="面部":
             axes.pop("body_orientation",None)
             axes.pop("hand_gesture",None)
+    # Derived cues never put an explicitly hidden body endpoint back into
+    # model text or review. The original field remains untouched.
+    endpoints = {"footwork": ("feet",), "body_balance": ("torso",),
+                 "body_orientation": ("torso",), "hand_gesture": ("hands",),
+                 "mouth_expression": ("mouth",), "eyelids": ("eyes",)}
+    for axis in list(axes):
+        if any(not visible(part) for part in endpoints.get(axis, ())):
+            axes.pop(axis)
     if not phase or not axes:
         return None
     return {"actor":owner,"source":path,"phase":phase,"axes":axes,
@@ -386,6 +403,65 @@ def motion_witnesses(scene):
 def shot_cue(path, value, scene):
     witness = motion_witness(path,value,scene)
     return witness["prompt"] if witness else None
+
+
+def check_motion_endpoints(scene, add):
+    """Hard guard for current, visible, authored lower-limb action endpoints.
+
+    Use the same scoped visibility evidence as contact proposals and the
+    witness projection. Preserve legitimate offscreen history; an explicitly
+    retained visible action cannot simultaneously exclude its needed support.
+    This check also applies without a generated layout or named shot.
+    """
+    from .frame_visibility import (_subject, _scopes, field_frame_visible,
+                                   explicit_body_part_exclusions, motion_part_visible)
+    # Only phases that need the distinct visible foot endpoints are hard
+    # here. A generic upper-body account of walking/sitting without a whole
+    # figure anchor does not in itself claim a particular visible footfall.
+    lower = {"backstep", "jump", "jump_prepare", "landing", "foot"}
+    scopes = _scopes(scene)
+    for path, row in scene.get("fields", {}).items():
+        owner = _subject(path)
+        if (not owner or owner[1] not in ("action", "pose", "hand_gesture", "footwork")
+                or row.get("status") not in ("specified", "inherited", "variable")
+                or str(row.get("source", "")).startswith("default:")
+                or not isinstance(row.get("value"), str)):
+            continue
+        actor = owner[0]
+        mode = scopes.get(actor, {}).get("mode")
+        # Explicit subject projection may keep offscreen historical fields
+        # in source, but a retained current visible action cannot contradict
+        # the required motion endpoints.
+        if mode == "offscreen" or mode == "partial" and not field_frame_visible(scene, path):
+            continue
+        parts = [p.strip() for p in re.split(r"[，,；;。]", row["value"]) if p.strip()]
+        req = set()
+        if not field_frame_visible(scene, path) and owner[1] != "footwork":
+            continue
+        if any(kind(part) in lower for part in parts):
+            req.update(("left_foot", "right_foot"))
+        if any(part in ("系鞋带", "双手触地") for part in parts):
+            req.update(("left_hand", "right_hand"))
+        # An explicit footwork field establishes a physical endpoint. Only
+        # a named side requires that side; otherwise at least one must be
+        # visible, without assigning a landing leg for the author.
+        needs_some_foot = False
+        if owner[1] == "footwork":
+            for label, part in (("左", "left_foot"), ("右", "right_foot")):
+                if re.search(label + r"(?:脚|足|腿)", row["value"]):
+                    req.add(part)
+            needs_some_foot = not req
+        elif "系鞋带" in parts:
+            needs_some_foot = True
+        if not req and not needs_some_foot:
+            continue
+        excluded = explicit_body_part_exclusions(scene, actor)
+        def visible(p):
+            return motion_part_visible(scene, actor, p, explicit_excluded=excluded)
+        hidden = any(not visible(p) for p in req)
+        if hidden or needs_some_foot and not any(visible(p) for p in ("left_foot", "right_foot")):
+            add("PORTRAIT_MOTION_ENDPOINT", path, scene["goal"], 0, len(scene["goal"]),
+                "当前可见动作与必需的支撑或接触部位出画要求冲突，请使对应端点入画，或明确改写动作和取景。")
 
 
 def check_chin_rest_contact(scene, add):

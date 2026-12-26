@@ -63,3 +63,18 @@ ds frame-review scene.json --measure measure.json --observed observed.json --jso
 自定义 `--measure` 和 `--measure-figures` 使用相同的实测合法性检查：不论容差多宽，可见锚点宽高或面积不能为零；已提供的宽/高与中心不能让框越界，面积须与宽高一致（考虑手工取整）。不可成立的观察返回 `measurement_review`，不生成误导的修正提示。姿态全身框也检查宽度。自定义配置可直接使用 `--previous BEFORE --observed AFTER` 复查误差；已达标的指标保留，不把脸部近景或一般锚点当作站姿人物修正。
 
 复核输出 `spec_ready` 区分规格严格交付检查；`ready` 仍仅表示配置的手工检查，`production_ready` 表示两者皆满足，不代表已经生成、读取或分析图像文件。
+
+### 严格成品就绪与交付回执
+
+`spec_ready` 按与 `compile --delivery --require-coordination` 相同的严格规格门槛复核；即使观察项全部通过，也不能解除尚待解决的协调性阻断或覆盖缺项。旧的 `ok`、`ready`、默认观察退出码仍只反映已配置的人工观察。需要自动化判断严格规格及观察条件是否都满足时，加 `--strict-production`，提交观察时按 `production_ready` 返回 0/2；导出检查单本身仍可供诊断。
+
+如果已保存单图编译回执，可显式绑定：
+
+```bash
+ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json
+ds frame-review scene.json --handoff handoff.json --measure-figures --json > review-plan.json
+# 人工观察记录须使用这个计划 ID；前后两轮也须对应同一回执与量化配置。
+ds frame-review scene.json --handoff handoff.json --measure-figures --observed observed.json --strict-production --json
+```
+
+当前的回执绑定核对原规格摘要、保存的准入策略，并重编译核对提示词样式、正文及诊断。保存的较宽松协调策略不能降低严格生产门槛；草稿、已阻断回执不能升级为正式交付。单图回执不包含可供重放的生成端能力配置，出现已保存的 backend 预检时，提示词仍可比对，但严格状态保持未就绪并报告需重新核实预检。没有提供回执时，已有人工计划 ID 不变，仍直接核对当前规格。所有情况都不读取图像、不调用生成端、不证明实际像素质量或文件交付。

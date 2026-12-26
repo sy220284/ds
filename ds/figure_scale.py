@@ -90,7 +90,7 @@ def typed_partial_shot(value):
 
 def figure_scope_conflicts(scene):
     """Whole-figure targets cannot coexist with an affirmative partial crop."""
-    from .frame_visibility import _scopes, _lists, _token, _owners
+    from .frame_visibility import _scopes, explicit_body_part_exclusions
 
     fields = scene["fields"]
     layout = fields.get("layout", {})
@@ -105,11 +105,11 @@ def figure_scope_conflicts(scene):
     scopes = _scopes(scene)
     # A whole-body height target needs the body's lower endpoint. A back
     # view, covered hands, or hidden facial features are not body crops.
-    essential = {"feet", "left_foot", "right_foot", "torso"}
-    excluded = {owner[0] for token in _lists(value if isinstance(value, dict) else {}, "excluded")
-                if (owner := _token(token, _owners(scene))) and owner[1] in essential}
+    essential = {"head", "feet", "left_foot", "right_foot", "left_knee", "right_knee", "torso"}
     owners = {path.split(".")[1] if path.startswith("subjects.") else "main"
               for path in fields if path.startswith(("subjects.", "character."))}
+    hidden_parts = {actor: explicit_body_part_exclusions(scene, actor) for actor in owners}
+    excluded = {actor for actor, parts in hidden_parts.items() if parts & essential}
     prose = value.get("description") if isinstance(value, dict) else value
     # An unowned global shot label may describe the near subject while a
     # separate distant actor remains a complete figure. Only attribute the
@@ -122,10 +122,19 @@ def figure_scope_conflicts(scene):
     controls = layout["value"].get("controls", {})
     bindings = controls.get("bindings", {}) if isinstance(controls, dict) else {}
     for index, anchor in enumerate(layout["value"].get("anchors", [])):
-        if not full_figure(anchor):
-            continue
-        actor = anchor["subject"]
+        actor = anchor.get("subject")
         mode = scopes.get(actor, {}).get("mode")
+        if not full_figure(anchor):
+            # A named close crop protects its actual silhouette, not all
+            # anatomy: eyes, an unrelated hand or legs may still be hidden.
+            required = ({"head", "face"} if anchor.get("role") == "面部" else
+                        {"head", "torso"} if anchor.get("role") in ("人物上半身", "人物大腿以上") else set())
+            if (actor in owners and mode != "offscreen" and anchor.get("keep", True)
+                    and required & hidden_parts[actor]):
+                issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
+                               "path": f"fields.layout.value.anchors.{index}",
+                               "message": "人物裁切锚点与其必保的面部或躯干出画要求冲突，请调整出画要求或重新选择取景锚点。"})
+            continue
         # Whole-subject offscreen is a projection. Canonical visibility
         # checks explicit contradictions; historical anchors are omitted
         # without deleting author layout, references or locks.
@@ -141,7 +150,7 @@ def figure_scope_conflicts(scene):
         if mode == "partial" or actor in excluded or actor == partial_owner:
             issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
                            "path": f"fields.layout.value.anchors.{index}",
-                           "message": "全身必保锚点与同一主体的局部取景或出画要求冲突，请修订取景或锚点。"})
+                           "message": "全身必保锚点与同一主体的局部取景或出画要求冲突，请调整出画要求，或改为允许相应裁切的景别并重新选择锚点。"})
     return issues
 
 
