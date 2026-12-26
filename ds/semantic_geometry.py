@@ -266,11 +266,17 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
             if claim.height is not None:
                 _hard_literal(result,"goal",claim.height,claim.text,"goal",
                               controlled=exact_layout_control,span=[claim.start,claim.end])
-    if any(a.get("role")=="面部" for a in anchors):
+    if actors or not authored.get("anchors"):
         for start, phrase, lo, hi in face_claims(scene):
-            if not phrase.startswith("头部"):
-                _hard_literal(result,"goal",[lo,hi],phrase,"goal",
-                              controlled=exact_layout_control,span=[start,start+len(phrase)])
+            # A face anchor describes only hairline-to-chin. A head includes
+            # a different outer silhouette; even a structured face region
+            # cannot satisfy a head-size claim without its own head geometry.
+            role="头部" if phrase.startswith("头部") else "面部"
+            targets=[a for a in actors if a.get("role")==role and a.get("keep", True)]
+            covered=(exact_layout_control and len(targets)==1
+                     and lo-1e-9<=targets[0]["box"][3]<=hi+1e-9)
+            _hard_literal(result,"goal",[lo,hi],phrase,"goal",controlled=covered,
+                          span=[start,start+len(phrase)], scope=role)
     return result
 
 
@@ -296,6 +302,17 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
     report = camera_report(fields)
     dof = report["depth_of_field"]
     equivalent=report["focal_length_35mm_eq"]
+    claims=goal_claims(scene)
+    # Deduplicate only equivalent, same-path focal values. Keep every source
+    # witness in trace, not every spelling in the model prompt. A disagreement
+    # is a conflict for upstream validation, never silently coalesced.
+    lens_phrases: dict[str | float, str] = {}
+    for claim in claims:
+        if claim.path=="camera.lens_mm":
+            phrase=claim.phrase
+            if phrase.strip().replace(".", "", 1).isdigit():
+                phrase=f"镜头实际焦距{claim.value:g}毫米" if isinstance(claim.value,float) else phrase
+            lens_phrases.setdefault(claim.value,phrase)
     for path in ("camera.sensor","camera.lens_mm","camera.aperture","camera.orientation",
                  "camera.focus_distance_m","camera.circle_of_confusion_mm"):
         row = _entry(fields,path)
@@ -316,7 +333,7 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
         elif path=="camera.lens_mm" and _number(exact) and exact>0:
             if equivalent is not None:
                 cue=_lens_class(equivalent)+"镜头视角（按有效感光范围）"
-            literal=f"镜头实际焦距{exact}毫米"
+            literal=lens_phrases.get(exact, f"镜头实际焦距{exact}毫米")
         elif path=="camera.aperture" and _number(exact) and exact>0:
             cue=("大光圈" if exact<=2.8 else "中等光圈" if exact<=8 else "小光圈")
             literal=f"光圈f/{exact}"
@@ -363,8 +380,9 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                 reason="no_supported_qualitative_dof",precision="exact_internal")
     # The authored exact focal value, if expressed in original goal, remains
     # literal even when the field source is later inherited or refined.
-    for claim in goal_claims(scene):
+    for claim in claims:
         if claim.path=="camera.lens_mm" or (claim.path=="camera.angle" and any(ch.isdigit() for ch in claim.phrase)):
-            _hard_literal(result,"goal",claim.value,claim.phrase,"goal",controlled=exact_camera_control,
-                          span=[claim.start,claim.end])
+            phrase=lens_phrases[claim.value] if claim.path=="camera.lens_mm" else claim.phrase
+            _hard_literal(result,"goal",claim.value,phrase,"goal",controlled=exact_camera_control,
+                          span=[claim.start,claim.end], author_phrase=claim.phrase, scope=claim.path)
     return result

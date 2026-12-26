@@ -151,3 +151,64 @@ def test_hard_face_range_is_not_a_body_ratio():
     s['goal']='面部占画高53%–57%'
     r=project_geometry(s)
     assert any('53%' in text and '57%' in text for text in r['required_literals'])
+
+
+def test_exact_lens_goal_and_field_share_one_literal_but_two_witnesses():
+    s=scene([])
+    s['goal']='85mm镜头'
+    s['fields']['camera.lens_mm']=entry(85,'intent:literal',locked=True)
+    s['fields']['camera.orientation']=entry({'pitch_deg':0},'intent:literal',locked=True)
+    s['fields']['camera.focus_distance_m']=entry(2,'intent:literal')
+    r=project_optics(s)
+    assert r['required_literals'].count('85mm镜头')==1
+    assert len([p for p in r['required_literals'] if '85' in p])==1
+    assert any('保持水平' in p for p in r['required_literals'])
+    assert any('2米' in p for p in r['required_literals'])
+    assert any(t['path']=='fields.camera.lens_mm.value' and t['value']==85 for t in r['trace'])
+    assert any(t['path']=='goal' and t['value']==85 and t['precision']=='literal_required' for t in r['trace'])
+    controlled=project_optics(s,exact_camera_control=True)
+    assert not controlled['required_literals']
+    assert any(t['path']=='goal' and t['value']==85 for t in controlled['trace'])
+
+
+def test_different_exact_lens_values_are_not_silently_coalesced():
+    s=scene([])
+    s['goal']='85mm镜头'
+    s['fields']['camera.lens_mm']=entry(50,'intent:literal')
+    r=project_optics(s)
+    assert '85mm镜头' in r['required_literals']
+    assert any('50毫米' in p for p in r['required_literals'])
+
+
+def test_head_and_face_explicit_ratios_are_different_scopes():
+    s=scene([anchor([.3,.1,.4,.55],'面部')], '面部特写')
+    s['goal']='头部占画高70%，面部占画高55%'
+    r=project_geometry(s)
+    assert '头部占画高70%' in r['required_literals']
+    assert '面部占画高55%' in r['required_literals']
+    assert any(t['path']=='goal' and t['value']==[.7,.7] and t['cue']=='头部占画高70%' for t in r['trace'])
+    assert any(t['path']=='goal' and t['value']==[.55,.55] and t['cue']=='面部占画高55%' for t in r['trace'])
+    controlled=project_geometry(s,exact_layout_control=True)
+    assert '头部占画高70%' in controlled['required_literals']  # face box cannot enforce head extent
+    assert '面部占画高55%' not in controlled['required_literals']
+    assert any(t['path']=='goal' and t['cue']=='头部占画高70%' for t in controlled['trace'])
+
+
+def test_head_literal_with_full_figure_does_not_change_body_ratio():
+    s=scene([anchor([.3,.1,.4,.75])], '全身')
+    s['goal']='头部占画高10%，人物占画高75%'
+    r=project_geometry(s)
+    assert r['required_literals']==['人物占画高75%','头部占画高10%']
+    assert '面部占画高' not in prose(r)
+    controlled=project_geometry(s,exact_layout_control=True)
+    assert controlled['required_literals']==['头部占画高10%']
+
+
+def test_head_literal_without_measured_head_geometry_is_not_claimed_covered():
+    s=scene([])
+    del s['fields']['layout']
+    s['goal']='头部占画高10%'
+    assert project_geometry(s,exact_layout_control=True)['required_literals']==['头部占画高10%']
+    s=scene([anchor([.3,.2,.3,.10],'头部')], '全身')
+    s['goal']='头部占画高10%'
+    assert not project_geometry(s,exact_layout_control=True)['required_literals']
