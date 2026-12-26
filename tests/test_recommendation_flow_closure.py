@@ -100,7 +100,13 @@ class RecommendationFlowClosureTests(unittest.TestCase):
         from ds.atlas_recommendation import _author_guard
         from ds.workflow import revise_scene
         source = json.loads(self.source.read_text())
-        self.assertEqual(source['fields']['layout']['source'], 'shot:portrait-center:auto')
+        # The first candidate is context-ranked, not necessarily centered.
+        # Derive its expected automatic provenance from the actual saved
+        # candidate identity rather than freezing an unrelated ranking choice.
+        created = json.loads((self.path / 'created.json').read_text())
+        selected_id = created['options'][0]['id']
+        self.assertEqual(source['fields']['layout']['source'],
+                         f"shot:{selected_id.rsplit('/', 1)[-1]}:auto")
         after = json.loads(json.dumps(source))
         after['fields']['composition'] = {'status':'specified','value':'新的真实构图设计','source':'method:'+METHOD}
         selection = {'selections':[{'id':METHOD,'params':PARAMS}]}

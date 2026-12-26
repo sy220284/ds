@@ -165,6 +165,20 @@ def field_text(fields, path: str) -> str:
     return value if isinstance(value,str) else ""
 
 
+# First-read phrases are frame-level requests, not physical scene evidence.
+# Longest verb comes first so 看到 is not parsed as 看 + 到...
+FIRST_READ = re.compile(r"^(?:先看|第一眼(?:看到|看|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
+
+
+def goal_primary_targets(goal: object) -> list[str]:
+    """Exact affirmative first-read targets; no entity creation or guessing."""
+    targets = []
+    for _, clause, uncertain in scoped_clauses(goal):
+        if not uncertain and (match := FIRST_READ.fullmatch(clause.strip())):
+            targets.append(match[1].strip())
+    return list(dict.fromkeys(targets))
+
+
 # Only visual exclusions with a finite identifiable target. Do not turn a
 # location name, wish about brightness, or a negative verb about an actor into
 # an exclusion of unrelated objects. Alias groups describe the same visual
@@ -202,6 +216,17 @@ def excluded_carriers(fields, goal=None) -> frozenset[str]:
                 for member in re.split(r"以及|、|和|与|及",token):
                     excluded.update(key for key, values in _CARRIERS.items() if re.fullmatch(values, member))
     return frozenset(excluded)
+
+
+def excluded_primary_targets(fields, goal, targets):
+    """Compare exact target labels with the same authored carrier exclusions.
+
+    Never infer that an unknown target, or a mere mention of a carrier in a
+    longer description, is the excluded physical carrier.
+    """
+    excluded = excluded_carriers(fields, goal)
+    return [target for target in targets if any(
+        re.fullmatch(_CARRIERS[key], target) for key in excluded)]
 
 
 def remove_excluded_carriers(text: str, fields, goal=None) -> str:

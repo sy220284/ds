@@ -97,6 +97,20 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
         layout = joint_landmark_layout(anchor, landmarks, ratio, family, environment_first=policy["role"]=="environment_establishing",
                                  open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
+    unbound_primary = []
+    if expand and defer_focal:
+        from .frame_coordination import goal_primary_resolution
+        claims,unbound_primary = goal_primary_resolution(brief.get("goal"),{a["id"]:a for a in layout["anchors"]})
+        if unbound_primary and layout.get("attention"):
+            # The author's primary is explicit but its geometry is unknown.
+            # Preserve fit/keep/relative constraints; don't create a second
+            # automatic first reader or a new object.
+            layout["attention"] = []
+        elif len(claims)==1 and layout.get("attention"):
+            # Author's known primary beats the automatic role/crop reading
+            # order. Keep all other anchors, boxes and safety constraints.
+            primary = claims[0]
+            layout["attention"] = [primary, *(key for key in layout["attention"] if key!=primary)]
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
@@ -138,12 +152,24 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
         elif h <= .4:
-            writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
+            destination = next((a["label"] for a in layout["anchors"] if a.get("role") == "地标完整可辨"
+                                and layout.get("attention", [])[:1] == [a["id"]]), "人物")
+            # General environmental lines aren't asserted as a separate
+            # first-reader when the layout already chose a landmark.
+            if unbound_primary:
+                writes["composition"] += "。人物脚底贴合地面"
+            elif destination != "人物":
+                writes["composition"] += f"。利用可见环境线条引向{destination}，人物脚底贴合地面"
+            else:
+                writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
         else:
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if expand and defer_focal and atlas_implicit_direction and len(landmarks)<2 and "composition" not in fields and not atlas_unresolved_text and not capture and not nonphotographic_medium(fields):
+    if (expand and defer_focal and len(landmarks)<2 and not capture and not unbound_primary
+            and "composition" not in fields and not nonphotographic_medium(fields)):
+        # Grounded proposal only; unresolved author text still requires
+        # admission. Keep multi-landmark layouts and safe local capture.
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
             writes["composition"] = picked
     for path in ("framing", "composition"):
@@ -209,12 +235,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if atlas_implicit_direction or (defer_focal and not nonphotographic_medium(scene["fields"])):
             from .scene_visual_effects import propose_scene_effects
             effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], classify_scene(scene))
-            # A selected visual direction already owns its light. Scene-grounded
-            # depth may supplement compatible photography, never replace it.
-            if not atlas_implicit_direction and "light" in effects:
-                del effects["light"]
-                effect_receipt["applied"].remove("light")
-                effect_receipt["skipped"].append("light")
+            # The effect proposer itself checks exact baseline ownership and
+            # locks. In particular the generic natural-snapshot light is
+            # replaceable whether this direction was implicit or selected.
             if effects:
                 candidate = deepcopy(scene)
                 candidate["fields"].update(effects)
@@ -270,9 +293,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         from .held_geometry import planning_group
         if group := planning_group(scene, anchor):
             receipt["joint_geometry"] = group
-        if any(a["id"] == "landmark" for a in scene["fields"]["layout"]["value"]["anchors"]):
+        if any(a.get("role") == "地标完整可辨" for a in scene["fields"]["layout"]["value"]["anchors"]):
             current_layout = scene["fields"]["layout"]["value"]
-            receipt["landmark_plan"] = {"primary":current_layout["attention"][0],
+            receipt["landmark_plan"] = {"primary":next(iter(current_layout.get("attention",[])),None),
+                **({"primary_status":"conditional_unbound_author_target","unbound":unbound_primary} if unbound_primary else {}),
                 "anchors":deepcopy(current_layout["anchors"]), "relations":deepcopy(current_layout["relations"]),
                 "scope":"planned_regions_not_measured_pixels"}
         # The existing frame-review --measure contract can consume this
@@ -399,7 +423,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .atlas_scene_plan import eligible_landmarks
     landmark = eligible_landmarks(base, policy) if expand and defer_focal else ()
     from .scene_visual_effects import context_for
-    context = context_for(base) if expand and defer_focal and atlas_implicit_direction else None
+    context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
