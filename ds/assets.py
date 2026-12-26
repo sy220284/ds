@@ -601,7 +601,7 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
                 raise AssetError("asset_requirement", "填空素材不能替换现有作者内容。", at,
                                  field=path, actual_status=old["status"])
     framing = _obj(_usable(_obj(fields.get("framing"))))
-    from .frame_visibility import _lists, excluded_anchor_ids
+    from .frame_visibility import _lists, excluded_anchor_ids, motion_part_visible
     from .global_layout_controls import _bindings, _structure
     visibility = {x for x in _lists(framing, "visible") if type(x) is str}
     excluded = {x for x in _lists(framing, "excluded") if type(x) is str}
@@ -622,7 +622,7 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
         # Unlike the existing conjunctive anchor contract, alternatives
         # allow a contact with an unspecified side. Only explicit visible
         # tokens (or their actual known body aliases) qualify, not shot prose.
-        from .frame_visibility import _token, _covers, motion_part_visible
+        from .frame_visibility import _token, _covers
         # An arbitrarily named layout anchor is not body ownership proof.
         # For body parts use only typed framing tokens or actual bindings;
         # non-body IDs retain the existing exact-anchor semantics.
@@ -652,7 +652,6 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
         # endpoint. Do not impose this new-write gate on old retained fields,
         # identity axes, or an unclassified/unknown shot.
         from .actor_applicability import actor_path_parts
-        from .frame_visibility import motion_part_visible
         for template in (record["target"], *record.get("patches",{})):
             path = _concrete(template, env, fields, at)
             owner = actor_path_parts(path)
@@ -975,8 +974,7 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
                 if not local_control_visible(scene,actor,path.rsplit(".",1)[1]):
                     raise AssetError("asset_requirements","该局部动态需要相应面部部位可见；请调整取景或另选素材。",path)
             if path.endswith(".eyelids") and isinstance(chosen,dict) and "asymmetry" in chosen:
-                from .frame_visibility import motion_part_visible
-                match = _SUBJECT.fullmatch(path)
+                        match = _SUBJECT.fullmatch(path)
                 actor = match[1] if match else "main"
                 if not all(motion_part_visible(scene,actor,part) for part in ("left_eye","right_eye")):
                     raise AssetError("asset_requirements","眼睑不对称比较需要双眼可见；请改选单眼适用的眼睑状态。",path)
