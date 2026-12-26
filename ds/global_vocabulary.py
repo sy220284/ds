@@ -5,6 +5,7 @@ the shared registry. Typed controls derive witnesses from their actual values;
 a title, stale source ID, or an incidental object mention proves nothing.
 """
 from typing import Any
+import re
 
 GLOBAL_TERMS = {
     'camera.angle': {
@@ -62,11 +63,23 @@ GLOBAL_TERMS = {
         'glass_greenhouse': ('玻璃温室', '玻璃花房'),
         'canyon_floor': ('峡谷', '峡谷谷底'),
         'lake_shore': ('湖岸', '湖边', '湖畔'),
+        'arcade': ('拱廊',),
+        'stairs': ('楼梯',),
+        'greenhouse': ('温室', '花房'),
         'arch_portal': ('拱门','拱口'),
+        'arcade_roof': ('顶面','廊顶','顶棚'),
+        'arcade_opening': ('侧向开口','侧面开口'),
+        'stair_tread': ('阶面','梯段','梯级'),
+        'stair_opening': ('内侧开口','内侧弧形开口'),
         'stair_railing': ('栏杆','栏线'),
-        'glass_enclosure': ('玻璃','玻璃面','玻璃顶面'),
+        'glass_enclosure': ('玻璃','玻璃面','玻璃顶面','玻璃外壳'),
+        'glass_frame': ('框架','框架接缝'),
+        'greenhouse_vegetation': ('植物','植被','植被层'),
         'rock_wall': ('岩壁','岩面'),
-        'lake_water': ('湖面','湖水'),
+        'lake_water': ('湖面','湖水','水面','水域'),
+        'lake_opposite_bank': ('对岸','远岸'),
+        'lake_near_bank': ('近岸',),
+        'canyon_floor_component': ('谷底','谷底地面'),
     },
     'focus': {
         'near_eye': ('近侧眼对焦','近眼合焦','眼部对焦'),
@@ -88,6 +101,9 @@ GLOBAL_PARENTS = {
     ('framing','foot_detail'): ('detail',),
     ('framing','face_detail'): ('detail',),
     ('framing','collar_detail'): ('detail',),
+    ('scene','covered_arcade'): ('arcade',),
+    ('scene','spiral_stair'): ('stairs',),
+    ('scene','glass_greenhouse'): ('greenhouse',),
 }
 GLOBAL_EXCLUSIVE = {
     'camera.angle': (('up','down'),('up','level'),('down','level'),('direct_selfie','mirror_selfie')),
@@ -229,15 +245,15 @@ for identity,key,reason in (
 # Exact structures present in the five selected R15 scene values. A site name
 # alone does not prove these components.
 R15_SCENE_COMPONENTS = {
-    'scene-covered-arcade': 'arch_portal',
-    'scene-spiral-stair': 'stair_railing',
-    'scene-glass-greenhouse': 'glass_enclosure',
-    'scene-canyon-floor': 'rock_wall',
-    'scene-lake-shore': 'lake_water',
+    'scene-covered-arcade': ('arch_portal','arcade_roof','arcade_opening'),
+    'scene-spiral-stair': ('stair_railing','stair_tread','stair_opening'),
+    'scene-glass-greenhouse': ('glass_enclosure','glass_frame','greenhouse_vegetation'),
+    'scene-canyon-floor': ('rock_wall','canyon_floor_component'),
+    'scene-lake-shore': ('lake_water','lake_opposite_bank','lake_near_bank'),
 }
-for identity, component in R15_SCENE_COMPONENTS.items():
+for identity, components in R15_SCENE_COMPONENTS.items():
     family, reason, facts = GLOBAL_REVIEW[identity]
-    GLOBAL_REVIEW[identity] = (family, reason, (*facts, ('scene', component)))
+    GLOBAL_REVIEW[identity] = (family, reason, (*facts, *(('scene', component) for component in components)))
 
 for identity,reason in {
 'negative-no-layout-icons':'禁止后贴角标边框和拼接，不排除现实物理边界。',
@@ -302,6 +318,29 @@ for identity,reason in {
 }.items():_review(identity,'surface_or_reference',reason)
 
 GLOBAL_ASSET_FACTS={identity:facts for identity,(_,_,facts) in GLOBAL_REVIEW.items()}
+
+def r15_scene_exclusions(word: str, *, typed: bool=False) -> tuple[str, ...]:
+    """Exact physical nouns, never a component modified by a new owner/detail."""
+    # Legacy literal vocabulary already handles ordinary positive and
+    # negative single terms. Add bounded exclusion syntax for the new scene
+    # facts, including explicit offscreen and homogeneous noun lists.
+    names = {phrase:key for key,aliases in GLOBAL_TERMS["scene"].items()
+             for phrase in aliases}
+    word = re.sub(r"^(?:场景|排除项|排除|负面提示)[：:]","",word)
+    match = re.fullmatch(r"(?:不要|不许|禁止|避免|排除|不得|别|勿|不能|无|没有)(?:任何|所有|出现|有|添加|保留|拍到|显示)*(.*)",word)
+    if match:
+        body=match[1]
+    elif match := re.fullmatch(r"(.+?)(?:不入画|不出现|不可见|在画外)",word):
+        body=match[1]
+    elif typed:
+        body=word
+    else:
+        return ()
+    tokens=re.split(r"、|以及|和|与|及",body)
+    if not tokens or not all(token in names for token in tokens):
+        return ()
+    return tuple(names[token] for token in tokens)
+
 GLOBAL_RETIRED={'palette-neutral-monochrome':('precision-palette-graded-achromatic','同一全幅无局部色灰阶效果；采用明确whole_frame/color_mode，保留明度和材料层次。')}
 GLOBAL_FIELD_AXES={axis:axis for axis in (
 'camera.angle','camera.orientation','camera.lens_mm','camera.aperture','camera.sensor',

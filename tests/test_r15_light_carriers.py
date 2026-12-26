@@ -68,3 +68,76 @@ class FilteredPatches(unittest.TestCase):
                 self.assertNotEqual(rc,0,report)
         rc,report=cli("recommend","-","--method",METHOD,data=scene())
         self.assertEqual((rc,report["status"]),(0,"conditional"),report)
+
+    def test_method_owned_light_requires_one_whole_canonical_value(self):
+        rc, after = self.apply(scene())
+        self.assertEqual(rc, 0, after)
+        canonical = after["fields"]["light"]["value"]
+        for name, value, source in (
+            ("structured", {"description": "作者光线"}, "method:"+METHOD),
+            ("structured canonical", {"description": canonical}, "method:"+METHOD),
+            ("trailing", canonical+"；在上部增加光束和第二光源", "method:"+METHOD),
+            ("leading", "室内另加一盏灯；"+canonical, "method:"+METHOD),
+            ("forged chain", canonical, "author + method:"+METHOD),
+            ("removed source", canonical, "author"),
+            ("whitespace", canonical, "method:"+METHOD+" "),
+        ):
+            with self.subTest(name=name):
+                invalid = deepcopy(after)
+                invalid["fields"]["light"] = field(value, source=source)
+                rc, result = cli("compile", "-", "--delivery", "--handoff", data=invalid)
+                self.assertNotEqual(rc, 0, result)
+                rc, result = cli("frame-review", "-", data=invalid)
+                self.assertNotEqual(rc, 0, result)
+
+    def test_explicit_frame_excluded_object_binding_not_ready(self):
+        s = scene()
+        s["production"] = {"blocking":{"objects":{"leaf":{"kind":"prop",
+             "label":"窗前疏密不均的叶幕"}},"actors":{}}}
+        s["fields"]["layout"]["value"]["controls"] = {"bindings":{"leaf-screen":"object:leaf"}}
+        s["fields"]["framing"] = field({"visible":["object:leaf"]})
+        rc, report = self.recommend(s)
+        self.assertEqual((rc, report["status"]), (0, "ready"), report)
+        rc, after = self.apply(s)
+        self.assertEqual(rc, 0, after)
+        after["fields"]["framing"] = field({"excluded":["object:leaf"]})
+        rc, result = cli("compile", "-", "--delivery", data=after)
+        self.assertNotEqual(rc, 0, result)
+
+    def test_explicit_negative_carrier_or_effect_is_not_ready(self):
+        for negative in ("不出现窗前疏密不均的叶幕", "不要斑驳投光",
+                         "不出现局部亮斑与相连的暗块"):
+            with self.subTest(negative=negative):
+                s = scene()
+                s["fields"]["negative"] = field(negative)
+                rc, report = self.recommend(s)
+                self.assertEqual(rc, 0, report)
+                self.assertNotEqual(report["status"], "ready", report)
+                rc, report = self.apply(s)
+                self.assertNotEqual(rc, 0, report)
+                rc, after = self.apply(scene())
+                self.assertEqual(rc, 0, after)
+                after["fields"]["negative"] = field(negative)
+                rc, report = cli("compile", "-", "--delivery", data=after)
+                self.assertNotEqual(rc, 0, report)
+
+    def test_conditional_candidates_are_retained_selectable_anchor_references(self):
+        s = scene()
+        # An extra well-typed but non-retained occluder is not an admissible choice.
+        s["fields"]["layout"]["value"]["anchors"].append({
+            "id": "unused-filter", "label": "不保留的窗格", "role": "疏孔遮光体",
+            "box": [.4,.2,.1,.1], "keep": False})
+        rc, report = cli("recommend", "-", "--method", METHOD, data=s)
+        self.assertEqual((rc, report["status"]), (0, "conditional"), report)
+        # The method report exposes its adaptive selector parameters.
+        parameters = report["parameters"]
+        selected = {}
+        for key, reference in PARAMS.items():
+            options = parameters[key]["binding_options"]
+            self.assertEqual([row["value"] for row in options], [reference], options)
+            self.assertEqual(options[0]["reference"], reference)
+            selected[key] = options[0]["value"]
+        rc, report = self.recommend(s, selected)
+        self.assertEqual((rc, report["status"]), (0, "ready"), report)
+        rc, after = self.apply(s, selected)
+        self.assertEqual(rc, 0, after)

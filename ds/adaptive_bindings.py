@@ -205,6 +205,34 @@ def slot_evidence(scene, method_id, params, inventory=None):
     return blockers, reviews
 
 
+def _filtered_patch_negative_conflicts(scene, params, inventory):
+    """Recognize only explicit, complete bans of these exact carrier labels/effect."""
+    from .coherence import _clauses, _descriptions
+    fields = scene.get("fields", {})
+    banned = set()
+    for path in ("negative", "framing", "goal"):
+        entry = fields.get(path, {})
+        value = scene.get("goal") if path == "goal" else (
+            entry.get("value") if entry.get("status") in {"specified", "inherited", "variable"} else None)
+        for text in _descriptions(value):
+            banned.update(_clauses(text))
+    def excluded(label):
+        return any(prefix + label in banned for prefix in
+                   ("不出现", "不要出现", "禁止出现", "不得出现", "不展示", "不要", "禁止")) or any(
+                       label + suffix in banned for suffix in ("不入画", "不得入画"))
+    issues = []
+    for key in sorted(_OBJECT_SLOTS[FILTERED_PATCHES] & params.keys()):
+        matches = _matches(inventory, params[key])
+        for label in sorted({row["label"] for row in matches}):
+            if excluded(label):
+                issues.append(_reason("LIGHT_CARRIER_EXPLICIT_EXCLUSION", key,
+                    "作者明确禁止显示此光路载体；不能同时要求其在画。", label=label))
+    if any(excluded(effect) for effect in ("斑驳投光", "局部亮斑", "局部亮斑与相连的暗块")):
+        issues.append(_reason("LIGHT_CARRIER_EXPLICIT_EXCLUSION", "light",
+            "作者明确禁止该斑驳受光效果；不能同时选择此方法。"))
+    return issues
+
+
 def actual_slot_blockers(scene, method_id, params, inventory=None):
     """Exact shared admission facts; never infer people/objects from free prose.
 
@@ -229,6 +257,7 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
         issues.extend(hard)
         issues.extend(pending)
         issues.extend(hidden_binding_conflicts(scene,{"id":method_id},params))
+        issues.extend(_filtered_patch_negative_conflicts(scene, params, inventory))
         active = scene.get("fields",{}).get("light",{})
         if active.get("status") in {"specified","inherited","variable"} and active.get("source") != "method:"+method_id:
             issues.append(_reason("LIGHT_CARRIER_AUTHOR_LIGHT","light",
@@ -340,22 +369,47 @@ def registered_binding_matches(path, text, source):
     return candidates
 
 
+def validate_filtered_patch_value(scene, value, source):
+    """A carrier-bound light recipe exclusively owns its complete text.
+
+    It cannot safely combine with another light recipe: the three anchors are
+    the sole declared transport path, and the template excludes extra sources.
+    Legacy user prose is not interpreted. A registered raw-ID recipe is not
+    ordinary user prose even if its source marker has been lost.
+    """
+    from .linked_method_contract import _matches
+    from .core.domain_errors import OperationError
+    token = "method:" + FILTERED_PATCHES
+    owned = isinstance(source, str) and token in {part.strip() for part in source.split(" + ")}
+    text = value.get("description") if isinstance(value, dict) else value
+    if not owned:
+        if not isinstance(text, str) or "anchor:" not in text:
+            return
+        matches, _ = _matches(FILTERED_PATCHES, text, parameters=True)
+        if not any(any(isinstance(v, str) and v.startswith("anchor:") for v in params.values())
+                   for _, _, params in matches):
+            return
+    if source != token or not isinstance(value, str):
+        raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED",
+            "载体光路方法须独占完整光线文字及对应来源；不能以结构对象、混合来源或无来源文字代替。",
+            path="light")
+    matches, complete = _matches(FILTERED_PATCHES, value, parameters=True)
+    if not complete or len(matches) != 1 or matches[0][:2] != (0, len(value)):
+        raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED",
+            "光路方法缺少唯一完整的绑定参数，或混入了其他光线文字。", path="light")
+    params = matches[0][2]
+    if issues := actual_slot_blockers(scene, FILTERED_PATCHES, params):
+        issue = issues[0]
+        raise OperationError(issue["code"], issue["message"], path=issue["path"])
+
+
 def project_registered_binding_text(scene, path, text, source):
     """Presentation-only round-trip of old raw binding text. The source
     SceneSpec and fingerprint retain the exact original instruction.
     """
     from .methods import render_method
-    if path == "light" and isinstance(source,str) and "method:"+FILTERED_PATCHES in source.split(" + "):
-        from .linked_method_contract import _matches
-        from .core.domain_errors import OperationError
-        matches, complete = _matches(FILTERED_PATCHES,text,parameters=True)
-        if not complete or len(matches) != 1:
-            raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED","光路方法缺少唯一完整的绑定参数。",path=path)
-        for _,_,params in matches:
-            issues = actual_slot_blockers(scene,FILTERED_PATCHES,params)
-            if issues:
-                issue = issues[0]
-                raise OperationError(issue["code"],issue["message"],path=issue["path"])
+    if path == "light":
+        validate_filtered_patch_value(scene, text, source)
     for start,stop,identity,params in reversed(registered_binding_matches(path,text,source)):
         result=project_bound_method(scene,render_method(identity,params))
         text=text[:start]+result["instruction"]+text[stop:]
@@ -446,8 +500,24 @@ def binding_options(scene,method,key):
     if scene is None or spec is None:return []
     # Keep the documented inventory shape for existing untyped slots; typed
     # slots expose the role evidence used by Atlas, not interchangeable nouns.
+    inventory = _binding_inventory(scene)
+    visible = [option for option in inventory if not option["hidden"]]
+    options = [option for option in visible if _role_compatible(spec, option)]
+    if method["id"] == FILTERED_PATCHES:
+        # This new method deliberately accepts exact anchor references only.
+        # The selector value must therefore be the reference, not the label.
+        # Filter independently unusable candidates with the same admission and
+        # model-facing label constraints used by actual method application.
+        options = [
+            {**option, "value": option["reference"]}
+            for option in options
+            if option["kind"] == "layout_anchor"
+            and not actual_slot_blockers(scene, FILTERED_PATCHES, {key: option["reference"]}, inventory)
+            and not option["label"].startswith(("anchor:", "subject:", "object:", "reflection:"))
+            and len({_identity(row) for row in _matches(visible, option["label"])}) == 1
+        ]
     return [{k:v for k,v in option.items() if k!='hidden' and (spec.role!='entity' or k not in ('role','box'))}
-            for option in _binding_inventory(scene) if not option['hidden'] and _role_compatible(spec, option)][:24]
+            for option in options][:24]
 
 
 def hidden_binding_conflicts(scene,method,selected):

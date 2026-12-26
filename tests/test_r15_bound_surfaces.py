@@ -158,5 +158,60 @@ class BoundSurfacesR15(unittest.TestCase):
                 self.assertEqual(rc, 2, error)
 
 
+class BoundSurfaceAuthorIdentity(unittest.TestCase):
+    def test_exact_primary_material_contradiction_not_authorized(self):
+        for label, selected in (
+            ("透明玻璃瓶", PAIRS[0]),
+            ("无釉哑光陶瓷瓶", PAIRS[0]),
+            ("透明玻璃瓶", PAIRS[1]),
+            ("有釉陶瓷瓶", PAIRS[1]),
+            ("金属瓶", PAIRS[0]),
+            ("塑料瓶", PAIRS[1]),
+            ("木质瓶", PAIRS[0]),
+            ("石质瓶", PAIRS[1]),
+        ):
+            for where in ("all", "goal", "product", "blocking"):
+                with self.subTest(label=label, where=where):
+                    scene=scene_for(label) if where=="all" else scene_for("瓶")
+                    other=scene_for(label)
+                    if where=="goal":scene["goal"]=other["goal"]
+                    elif where=="product":scene["fields"]["product"]=other["fields"]["product"]
+                    elif where=="blocking":scene["production"]["blocking"]["objects"]["bottle"]["label"]=label
+                    rc,result=compose(scene,*selected[:2])
+                    self.assertEqual(rc,2,result)
+                    self.assertEqual(result["error"]["code"],"asset_invalid_output")
+
+    def test_exact_owner_material_predicate_and_separate_layer(self):
+        for material in ("金属","塑料","木质","石质"):
+            scene=scene_for("主瓶")
+            scene["goal"]=f"主瓶的材质为{material}，独立拍摄"
+            rc,result=compose(scene,*PAIRS[0][:2])
+            self.assertEqual(rc,2,result)
+            scene["goal"]=f"主瓶的瓶盖材质为{material}，主瓶独立拍摄"
+            rc,result=compose(scene,*PAIRS[0][:2])
+            self.assertEqual(rc,0,result)
+
+    def test_explicit_excluded_material_on_same_primary_object(self):
+        scene=scene_for("瓶")
+        scene["goal"]="一只瓶，不要磨砂玻璃瓶"
+        rc,result=compose(scene,*PAIRS[0][:2])
+        self.assertEqual(rc,2,result)
+        scene["goal"]="一只瓶，不要磨砂玻璃瓶盖"
+        rc,result=compose(scene,*PAIRS[0][:2])
+        self.assertEqual(rc,0,result)
+
+    def test_unknown_and_separate_material_still_allow_explicit_confirmation(self):
+        for label in ("瓶", "玻璃瓶", "陶瓷图案玻璃瓶", "金属图案玻璃瓶", "塑料标签玻璃瓶", "木质装饰玻璃瓶", "石纹玻璃瓶"):
+            scene=scene_for(label)
+            rc,result=compose(scene,*PAIRS[0][:2])
+            self.assertEqual(rc,0,result)
+        scene=scene_for("瓶")
+        scene["production"]["blocking"]["objects"]["cap"]={"kind":"prop","label":"透明玻璃瓶盖"}
+        scene["fields"]["framing"]["value"]["visible"].append("object:cap")
+        scene["fields"]["product"]["value"]="一只瓶，另有透明玻璃瓶盖、独立金属支架、木质石纹装饰"
+        rc,result=compose(scene,*PAIRS[0][:2])
+        self.assertEqual(rc,0,result)
+
+
 if __name__ == "__main__":
     unittest.main()

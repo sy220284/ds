@@ -106,3 +106,53 @@ class SceneAssets(unittest.TestCase):
                 self.assertNotIn(effect, plain["prompt"])
             generic = cli("create", f"一位女生，{crop}，场景：温室")["options"][0]
             self.assertNotIn("玻璃顶面", generic["prompt"])
+
+    def test_secondary_components_and_exact_scope(self):
+        cases = (
+            ("scene-lake-shore", "湖岸", "不要水面", "不要湖面反光"),
+            ("scene-lake-shore", "湖岸", "水面不入画", "不要湖面反光"),
+            ("scene-lake-shore", "湖岸", "不要水面、对岸", "不要湖面反光"),
+            ("scene-covered-arcade", "有顶拱廊", "无拱口", "不要拱门上的雕花"),
+            ("scene-lake-shore", "湖岸", "不要对岸", "不要对岸的灯"),
+            ("scene-glass-greenhouse", "玻璃温室", "不要植物", "商品不要玻璃瓶"),
+            ("scene-glass-greenhouse", "玻璃温室", "不要框架", "植物不要遮挡框架"),
+            ("scene-covered-arcade", "有顶拱廊", "不要顶面", "不要拱门上的雕花"),
+            ("scene-covered-arcade", "有顶拱廊", "不要拱廊", "不要顶面上的灯"),
+            ("scene-spiral-stair", "旋梯", "不要阶面", "不要栏杆上的装饰"),
+        )
+        for identity, place, blocked, allowed in cases:
+            for path in ("goal", "negative"):
+                with self.subTest(identity=identity, path=path, blocked=blocked):
+                    spec=base();spec["goal"]=place
+                    if path=="goal":spec["goal"]+="，"+blocked
+                    else:spec["fields"][path]={"status":"specified","value":blocked}
+                    cli("assets","apply","-",identity,data=spec,success=False)
+            spec=base();spec["goal"]=place+"，"+allowed
+            selected=cli("assets","apply","-",identity,data=spec)
+            cli("compile","-","--delivery",data=selected)
+
+    def test_location_specialization_and_nested_author_location(self):
+        for goal,identity in (
+                ("楼梯", "scene-spiral-stair"),
+                ("在植物园的玻璃温室", "scene-glass-greenhouse"),
+                ("图书馆里的旋梯", "scene-spiral-stair"),
+                ("城堡内的有顶拱廊", "scene-covered-arcade"),
+                ("公园中的湖岸", "scene-lake-shore"),
+                ("公园内的峡谷", "scene-canyon-floor"),
+                ("玻璃花房", "scene-glass-greenhouse"),
+                ("湖畔","scene-lake-shore")):
+            spec=base();spec["goal"]=goal
+            selected=cli("assets","apply","-",identity,data=spec)
+            self.assertEqual(selected["goal"],goal)
+            self.assertIn(goal,cli("compile","-","--delivery",data=selected)["prompt"])
+        for goal,identity in (
+                ("图书馆的玻璃温室","scene-canyon-floor"),
+                ("植物园","scene-glass-greenhouse"),
+                ("图书馆和玻璃温室","scene-glass-greenhouse"),
+                ("图书馆","scene-spiral-stair"),
+                ("图书馆的旋梯，博物馆的旋梯","scene-spiral-stair"),
+                ("图书馆里的旋梯，公园","scene-spiral-stair"),
+                ("图书馆和旋梯","scene-spiral-stair"),
+                ("图书馆的旋梯","scene-covered-arcade")):
+            spec=base();spec["goal"]=goal
+            cli("assets","apply","-",identity,data=spec,success=False)

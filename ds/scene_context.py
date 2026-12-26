@@ -192,11 +192,39 @@ def _location_evidence(text: object) -> set[str]:
         "咖啡馆": r"咖啡馆|咖啡厅",
         "湖岸": r"湖岸|湖边|湖畔",
         "旋梯": r"螺旋楼梯|旋梯",
+        "温室": r"玻璃温室|玻璃花房|温室",
     }
     lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
     pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
     return {lookup.get(span.text, span.text) for span in scoped_matches(text,pattern,physical_owner=True)
             if span.state=="affirmed"}
+
+
+def _r15_enclosing_place(goal: str, source: str, proposed: set[str]) -> set[str]:
+    """An exact unquoted, affirmative enclosing-place relation, not geography."""
+    from .author_facts import scoped_matches
+    child_patterns = {
+        "asset:scene-covered-arcade": r"(?:有顶|有顶连续)?拱廊",
+        "asset:scene-spiral-stair": r"旋梯|螺旋楼梯|楼梯",
+        "asset:scene-glass-greenhouse": r"玻璃温室|玻璃花房|温室",
+        "asset:scene-canyon-floor": r"峡谷(?:谷底)?",
+        "asset:scene-lake-shore": r"湖岸|湖边|湖畔",
+    }
+    child=child_patterns.get(source)
+    if not child:return set()
+    # The enclosing entity must itself be a recognized setting, in an
+    # explicit grammatical relationship with the selected physical site.
+    # A vague adjacency, multiple separate settings or mere conjunction
+    # doesn't authorize a relocation.
+    parent = r"图书馆|博物馆|美术馆|展厅|商场|车站|地铁站|植物园|公园|城堡|教堂|校园|古镇|庭院|工作室|游乐园|山谷"
+    pattern = r"(?:"+parent+r")(?:的|里(?:面)?的?|内(?:部)?的?|中(?:间)?的?)(?:"+child+r")"
+    owners=set()
+    for span in scoped_matches(goal,pattern,physical_owner=True):
+        if span.state!="affirmed":continue
+        locations=_location_evidence(span.text)
+        if locations & proposed:
+            owners.update(locations-proposed)
+    return owners if len(owners)==1 else set()
 
 
 def scene_replacement_review(before: dict, after: dict, *, goal_decision: str | None = None,
@@ -222,6 +250,13 @@ def scene_replacement_review(before: dict, after: dict, *, goal_decision: str | 
         if catalog and current.get("source") in {"asset:"+key for key in R15_SCENE_COMPONENTS}:
             desired=_location_evidence(before["goal"])
             proposed=_location_evidence(current.get("value"))
+            # A reviewed selected subtype refines a generic location.
+            # An explicit enclosing place remains an authored goal fact;
+            # do not accept two unrelated site names as proof of containment.
+            source = current.get("source")
+            if source == "asset:scene-spiral-stair":
+                proposed.add("楼梯")
+            proposed.update(_r15_enclosing_place(before["goal"], source, proposed))
             if desired and not desired <= proposed:
                 return {"related_path":"scene","next_action":"confirm_or_replace_goal"}
         return None

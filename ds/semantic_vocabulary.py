@@ -19,7 +19,7 @@ from .wardrobe_precision_vocabulary import (PRECISION_TERMS, PRECISION_PARENTS, 
     literal_palette_color, qualified_garment_color)
 from .mouth_vocabulary import MOUTH_TERMS,MOUTH_PARENTS,MOUTH_ASSET_FACTS,typed_mouth_facts
 from .performance_vocabulary import PERFORMANCE_TERMS,PERFORMANCE_PARENTS,PERFORMANCE_FACTS
-from .global_vocabulary import GLOBAL_TERMS,GLOBAL_PARENTS,GLOBAL_LABELS,GLOBAL_FIELD_AXES,GLOBAL_ASSET_FACTS,GLOBAL_ASSET_DIGESTS,GLOBAL_EXCLUSIVE,global_typed_facts
+from .global_vocabulary import GLOBAL_TERMS,GLOBAL_PARENTS,GLOBAL_LABELS,GLOBAL_FIELD_AXES,GLOBAL_ASSET_FACTS,GLOBAL_ASSET_DIGESTS,GLOBAL_EXCLUSIVE,global_typed_facts,r15_scene_exclusions
 
 # Canonical keys use the destination field family, not the discovery category.
 # Keep separate concepts for hair length, hairstyle and hair color; overlapping
@@ -656,6 +656,8 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     facts=list(extra);unique=len(prefixes)==1
     for path,text,is_negative in (('goal',goal,False),('negative',field_text(fields,'negative'),True)):
         for word in _words(text):
+            for key in r15_scene_exclusions(word,typed=is_negative):
+                facts.append(Proposition("scene",key,"",False,path,word))
             if (f:=_literal(word,negative=is_negative)) and (unique or f[0] in _GLOBAL):
                 owner='' if f[0] in _GLOBAL else prefixes[0]
                 facts.append(Proposition(f[0],f[1],owner,f[2],path,word))

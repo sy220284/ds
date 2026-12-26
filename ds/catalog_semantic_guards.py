@@ -108,14 +108,17 @@ def _visual_recipe_conflicts(scene, visible):
     from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE
     from .linked_method_contract import _matches
     from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
-    from .adaptive_bindings import project_registered_binding_text
+    from .adaptive_bindings import project_registered_binding_text, validate_filtered_patch_value
     from .core.domain_errors import OperationError
     issues = []
     for path, row in scene["fields"].items():
-        if not _active(row) or not isinstance(row.get("value"),str):
+        if not _active(row):
             continue
         try:
-            project_registered_binding_text(scene, path, row["value"], row.get("source"))
+            if isinstance(row.get("value"),str):
+                project_registered_binding_text(scene, path, row["value"], row.get("source"))
+            elif path == "light":
+                validate_filtered_patch_value(scene, row.get("value"), row.get("source"))
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"], path,error["message"],("fields.layout.value","framing")))
@@ -162,6 +165,11 @@ def validate_catalog_semantics(scene: dict, *, strict: bool = False) -> list[dic
     owners = scene_actor_ids(scene)
     visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
     issues = _visual_recipe_conflicts(scene, visible)
+    from .bound_surface_identity import primary_surface_conflicts
+    for owner, path, witness in primary_surface_conflicts(scene):
+        issues.append(_issue("BOUND_SURFACE_AUTHOR_MATERIAL_CONFLICT", "material",
+                             f"物件 {owner} 的主要表面材质与作者原有说明「{witness}」冲突；请保留原材质，或明确修订该物件。",
+                             (path,)))
 
     # Global, unowned shot dimensions are independent of actor count. Named
     # actor-specific wording remains outside the exact frame-axis grammar.
