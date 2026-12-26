@@ -372,6 +372,21 @@ def admit_report(scene,report,policy,selection,*,preset=False):
             static_selection=selection or ({'selections':[{'id':identity,'params':report.get('selected',{})}]} if identity else None)
             if static_selection:
                 blockers,_=_method_evidence(scene,static_selection,policy,preset=preset)
+                # Triangle's stock strings are replaceable actor examples,
+                # not an unconditional human prerequisite for nonhuman
+                # geometry. Keep a pending *catalog default* conditional;
+                # explicitly chosen human examples remain hard blockers.
+                if not preset and identity == "atl-04-75612c4f7aa2":
+                    pending_paths = {r.get("path") for r in _reasons(report)
+                                     if r.get("code") == "CATALOG_BINDING_REQUIRED"}
+                    sources = (report.get("recommended") or {}).get("sources", {})
+                    replaceable = [r for r in blockers
+                                   if r.get("code") in {"ATLAS_VISIBLE_ACTOR_REQUIRED", "ATLAS_VISIBLE_FACE_REQUIRED"}
+                                   and r.get("path") in pending_paths
+                                   and sources.get(r["path"].removeprefix("params.")) == "catalog_default"]
+                    if replaceable:
+                        report["reasons"] = [*_reasons(report), *[r for r in replaceable if r not in _reasons(report)]]
+                        blockers = [r for r in blockers if r not in replaceable]
                 if blockers:
                     info['status']=report['status']='disabled'
                     report['reasons']=[*_reasons(report),*blockers]
