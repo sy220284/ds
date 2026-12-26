@@ -110,13 +110,13 @@ def _box_literal(label: str, box: list) -> str:
 
 
 def _anchor_name(label: str, owner_name: str) -> str:
-    # Ownership is explicitly bound by the anchor. Insert the owner qualifier
-    # within a simple authored possessive, rather than inventing a role alias.
+    # Ownership is explicitly bound by the anchor. Keep the complete authored
+    # label intact and add the owner qualifier outside a possessive label.
     if label.startswith(owner_name):
         return label
     for part in ("的脸", "的面部", "的头部", "的左手", "的右手", "的手"):
         if label.endswith(part) and label.count("的") == 1:
-            return label[:-len(part)] + f"（{owner_name}）" + part
+            return label + f"（{owner_name}）"
     return f"{owner_name}的{label}"
 
 

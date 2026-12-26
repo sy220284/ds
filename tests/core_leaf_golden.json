@@ -63,15 +63,15 @@
     "07-layout.json": {
       "full": {
         "exit": 0,
-        "sha256": "26795d93c882c6e302409f78256cc7a07045b2c530121736ea4d6c0ee1b68975"
+        "sha256": "d4ac1ee5755736b2014b429595f10b87fc2016893ae9348b50313edefd40f241"
       },
       "compact": {
         "exit": 0,
-        "sha256": "26795d93c882c6e302409f78256cc7a07045b2c530121736ea4d6c0ee1b68975"
+        "sha256": "d4ac1ee5755736b2014b429595f10b87fc2016893ae9348b50313edefd40f241"
       },
       "legacy": {
         "exit": 0,
-        "sha256": "26795d93c882c6e302409f78256cc7a07045b2c530121736ea4d6c0ee1b68975"
+        "sha256": "d4ac1ee5755736b2014b429595f10b87fc2016893ae9348b50313edefd40f241"
       }
     },
     "09-camera-light.json": {

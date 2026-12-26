@@ -48,16 +48,20 @@ class ProfessionalGeometryTests(unittest.TestCase):
             if filename=="07-layout.json":
                 self.assertIn("36.6%",prompt)
                 self.assertIn("19.4%",prompt)
-                self.assertIn("接伞者",prompt)
-                self.assertIn("递伞者",prompt)
+                self.assertIn("接伞者的脸（女性）",prompt)
+                self.assertIn("递伞者的脸（男性）",prompt)
                 self.assertNotIn("女性的接伞者的脸",prompt)
             else:
                 self.assertIn("14.85%",prompt)
                 self.assertIn("12%",prompt)
             trace=data["prompt_projection"]["semantic_trace"]
             authored=json.loads(source.read_text())["fields"]["layout"]["value"]
-            self.assertEqual([t["value"] for t in trace if t["precision"]=="literal_required" and ".anchors." in t["path"]],
+            literal_boxes = [t for t in trace if t["precision"]=="literal_required" and ".anchors." in t["path"]]
+            self.assertEqual([t["value"] for t in literal_boxes],
                              [a["box"] for a in authored["anchors"]])
+            for t, a in zip(literal_boxes, authored["anchors"], strict=True):
+                self.assertIn(a["label"], t["cue"])
+                self.assertIn(t["cue"], prompt)
 
 
     def test_actual_cli_preflight_keeps_exact_requirements_until_backend_execution(self):
