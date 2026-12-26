@@ -25,7 +25,9 @@ _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
           "anchor", "visible", "excluded", "subject_visibility", "must_show",
           "reserved", "safe_margin", "spatial_relation", "outline_clearance",
           "accepted_goal_visual", "blocking_support", "blocking_contact", "blocking_action_stage",
-          "blocking_phase", "blocking_shared_hold", "blocking_gaze", "contact", "reference_edit"}
+          "blocking_phase", "blocking_shared_hold", "blocking_gaze", "contact", "reference_edit",
+          "attention_order", "aesthetic_attainment", "event_coherence", "gaze",
+          "wardrobe_color", "look_visual", "look_palette", "look_accessory"}
 
 
 def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
@@ -215,6 +217,14 @@ def correction_for(results):
     def target(row):
         expected = row["expected"]
         value = expected.get("declared", expected.get("reference", {}).get("prose"))
+        if row["kind"] == "attention_order" and expected.get("labels"):
+            value = "第一阅读点为" + expected["labels"][0]
+            if len(expected["labels"]) > 1:
+                value += "，其后依次为" + "、".join(expected["labels"][1:])
+        elif row["kind"] == "aesthetic_attainment" and value is None:
+            authored = expected.get("aesthetics")
+            if isinstance(authored, str) and authored:
+                value = authored + "；" + row["label"].split("；", 1)[0]
         if value is None:
             # Structured geometric or reference labels describe the visible
             # relation. Avoid injecting reviewer instructions or raw IDs.

@@ -30,8 +30,9 @@ def blocking_checks(source, projected, add, identity, uncovered):
                 continue
             if _contact_part_visible(source, actor, side + "_hand") and _contact_target_visible(source, target, excluded):
                 label = f"{name}的{'左' if side == 'left' else '右'}手接触{_label(target, objects, names)}"
-                add(identity("blocking.hand", actor, side), "contact", label,
-                    {"subject": actor, "hand": side, "target": target}, prefix + ".hands." + side)
+                add(identity("blocking.hand", actor, side), "contact", label + "；核对可见接触",
+                    {"subject": actor, "hand": side, "target": target}, prefix + ".hands." + side,
+                    evidence_required=True)
         for part, row in sorted(detailed.items()):
             if not _contact_part_visible(source, actor, part) or not _contact_target_visible(source, row["target"], excluded):
                 continue

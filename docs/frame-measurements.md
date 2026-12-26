@@ -56,7 +56,7 @@ ds frame-review scene.json --measure measure.json --observed observed.json --jso
 
 没有测量时填 `state:"unknown"`，可不填 measured；不会通过。量化项的 `pass/fail` 要提供 measured；人工明确 `fail` 不会被合格数值反转成 pass。即使 unknown 附了数字，仍保留待确认。选入的量化项均是必须项，不接受 not_applicable。
 
-未指定 `--measure` 时，旧计划指纹、旧观察记录、旧提示词保持原样。量化参数不写回场景，也不改变人物构图。`media_read=false` 始终保留；结果来源明确标记 `manual_numeric_observation`。
+未指定 `--measure` 时，旧计划指纹、旧观察记录、旧提示词保持原样。量化参数不写回场景，也不改变人物构图。未显式绑定本地图像文件时保留 `media_read=false`；结果来源明确标记 `manual_numeric_observation`。
 
 ## 统一复核与修正
 
@@ -77,4 +77,23 @@ ds frame-review scene.json --handoff handoff.json --measure-figures --json > rev
 ds frame-review scene.json --handoff handoff.json --measure-figures --observed observed.json --strict-production --json
 ```
 
-当前的回执绑定核对原规格摘要、保存的准入策略，并重编译核对提示词样式、正文及诊断。保存的较宽松协调策略不能降低严格生产门槛；草稿、已阻断回执不能升级为正式交付。单图回执不包含可供重放的生成端能力配置，出现已保存的 backend 预检时，提示词仍可比对，但严格状态保持未就绪并报告需重新核实预检。没有提供回执时，已有人工计划 ID 不变，仍直接核对当前规格。所有情况都不读取图像、不调用生成端、不证明实际像素质量或文件交付。
+当前的回执绑定核对原规格摘要、保存的准入策略，并重编译核对提示词样式、正文及诊断。保存的较宽松协调策略不能降低严格生产门槛；草稿、已阻断回执不能升级为正式交付。单图回执不包含可供重放的生成端能力配置，出现已保存的 backend 预检时，提示词仍可比对，但严格状态保持未就绪并报告需重新核实预检。没有提供回执时，已有人工计划 ID 不变，仍直接核对当前规格。未显式绑定本地图像文件时不读取图像。所有情况都不调用生成端、不证明实际像素质量或生成来源。
+
+### 可见造型与接触证据
+
+正式造型记录中的可见材质、织纹、衣装细节、局部色、配饰、发丝响应和色板分别生成路径明确的必要观察项；简单手部接触也必须附有实际可见的文字依据。不是图像化学成分鉴定：只能判断表面光泽、纹理等可见表现，不能判断时填 unknown。已明确出画的局部或人物不会作为当前镜头需要展示的目标；无法从可见响应核对的环境风声明保留未覆盖，不得仅以 pass 代替证据。注意力顺序、整体审美一致性及局部造型失败可提出局部修正目标，但修正提示不保证生成端实际执行。
+
+### 可选单图文件绑定
+
+仅在明确提供本地文件时才读取图片容器（可选依赖 `ds-visual-workflow[review]`）。先导出绑定策略，或在图片已经存在时直接导出同一计划：
+
+```bash
+ds frame-review scene.json --handoff handoff.json --artifact-aspect exact --json > plan.json
+ds frame-review scene.json --handoff handoff.json --artifact-image frame.png --artifact-aspect exact --json > plan-with-file.json
+# 人工查看该图，记录 plan_id、items，以及 artifact.sha256 为 artifact_sha256。
+ds frame-review scene.json --handoff handoff.json --artifact-image frame.png --artifact-aspect exact --observed observed.json --strict-production --json
+```
+
+默认画幅策略 exact；只有预先选定并沿用 `nearest-pixel` 才允许画幅比例短边最接近的整数像素（最多半个短边像素误差），明确要求的宽/高像素始终严格匹配。策略参与计划指纹，文件摘要参与各轮观察记录。前后两轮对照附 `--previous BEFORE.json --previous-artifact-image BEFORE.png`，各自核对文件摘要。换图不能沿用旧图摘要。文件元数据按实际显示方向核对尺寸、容器格式、透明和单帧要求；批量文件使用 series-review。
+
+`manual_production_ready` 仍反映规格和配置观察项；文件模式的 `artifact_delivery_ready` 和 `production_ready` 另需实际容器及摘要检查均通过。旧无文件模式继续保留人工就绪含义，`artifact_delivery_ready=false`。文件模式 `media_read=true` 仅指容器及字节摘要被读取，不代表算法识别人物、像素质量、模型生成来源或人工备注的真实性；`pixel_analysis=false`、`backend_called=false` 保留。

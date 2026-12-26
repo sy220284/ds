@@ -43,7 +43,8 @@ def make_review_scene():
 
 def receipt(plan, **updates):
     return {'plan_id': plan['plan_id'], 'items': [
-        {'id': row['id'], 'state': updates.get(row['id'], 'pass')}
+        {'id': row['id'], 'state': updates.get(row['id'], 'pass'),
+         **({'note': '合成测试观测：仅验证准入合同'} if row.get('evidence_required') else {})}
         for row in plan['requirements']
     ]}
 

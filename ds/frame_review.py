@@ -41,6 +41,10 @@ def frame_review_schema() -> dict[str, Any]:
         "states": list(_STATES),
         "observation": {"required": ["plan_id", "items"], "optional": ["frame_id"],
                         "item_required": ["id", "state"], "item_optional": ["note", "measured (explicit quantitative criteria only)"]},
+        "artifact_binding": {"optional": True, "handoff_required": True,
+                             "aspect_policy": ["exact", "nearest-pixel"],
+                             "observation_required": ["artifact_sha256"],
+                             "scope": "local_container_metadata_and_manual_observation_not_pixel_analysis"},
         "measurements": {"optional": True, "example": {"anchors": {"tpl-stair-person": {"height_fraction": 0.02}}},
                          "metrics": ["height_fraction", "width_fraction", "center_x", "center_y", "area_fraction"],
                          "unit": "fraction of frame; tolerance is absolute difference"},
@@ -163,7 +167,8 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     return info, issues
 
 
-def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = None) -> dict[str, Any]:
+def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = None,
+                      artifact_image: Any = None, artifact_aspect: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
     from .validation.scene_validation import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
@@ -177,6 +182,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     # Fingerprint the authoring source; review only the facts present in the same
     # frame projection used for prompt and structured conditioning.
     source_scene = scene
+    from .frame_artifact import artifact_contract, inspect_frame_artifact
+    file_contract = artifact_contract(handoff, artifact_image, artifact_aspect)
     from .frame_visibility import project_frame
     scene, _ = project_frame(scene)
     fields = scene["fields"]
@@ -332,18 +339,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     accepted_goal_checks(source_scene, strict, visual_anchors, add, _id, uncovered_evidence)
     reference_checks(source_scene, scene, visual_anchors, add, _id, uncovered_evidence)
 
-    look = _obj(production.get("look"))
-    palette = _obj(look.get("palette"))
-    for subject, owner in _obj(look.get("subjects")).items():
-        for garment in _arr(owner.get("garments")):
-            garment_id = garment["id"]
-            for region, palette_id in _obj(garment.get("colors")).items():
-                color = palette[palette_id]["color"]
-                add(_id("wardrobe.color", subject, garment_id, region), "wardrobe_color",
-                    f"{subject}的{garment['region']}·{region}服装色",
-                    {"subject": subject, "garment": garment_id, "region": region,
-                     "palette_id": palette_id, "color": color},
-                    f"production.look.subjects.{subject}.garments", required=False)
+    from .look_review import look_checks
+    look_checks(scene, add, _id, uncovered_evidence)
 
 
     # Fixed identity facts are not satisfied just because an unrelated text or
@@ -433,10 +430,20 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
         # explicitly bound to a handoff cannot be reused under a different one.
         if handoff_info is not None:
             identity_input.append(handoff_info["receipt_sha256"])
+        # Same author plan and acquisition policy support comparing rounds.
+        # Each observation separately binds the particular image bytes.
+        if file_contract is not None:
+            identity_input.append(file_contract)
         identity = sha256(_compact_json(identity_input)).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
-    return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
+    artifact, artifact_issues = (inspect_frame_artifact(source_scene, artifact_image, file_contract)
+                                 if file_contract is not None else (None, []))
+    return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity,
+            "media_read": bool(artifact and artifact["status"] == "inspected"),
+            "pixel_analysis": False, "backend_called": False,
+            **({"artifact_contract": file_contract, "artifact": artifact,
+                "artifact_issues": artifact_issues} if file_contract is not None else {}),
             "requirements": rows, "coverage": coverage,
             "admission_policy": {"delivery": True, "require_coordination": True},
             "coordination_status": admission["coordination_status"],
@@ -447,9 +454,16 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
             **({"handoff_admission": handoff_info} if handoff_info is not None else {})}
 
 
-def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
-    if type(node) is not dict or not {"plan_id", "items"} <= node.keys() or node.keys() - {"plan_id", "items", "frame_id"}:
-        raise FrameReviewError("FRAME_REVIEW_INVALID_RECEIPT", "观察记录须包含 plan_id 和 items，可附 frame_id。", "observations")
+def _observation(node: Any, plan: dict) -> tuple[dict, str | None, str | None]:
+    allowed = {"plan_id", "items", "frame_id"}
+    if "artifact_contract" in plan:
+        allowed.add("artifact_sha256")
+    if type(node) is not dict or not {"plan_id", "items"} <= node.keys() or node.keys() - allowed:
+        raise FrameReviewError("FRAME_REVIEW_INVALID_RECEIPT", "观察记录须包含 plan_id 和 items，可附 frame_id；绑定本地图像时须附 artifact_sha256。", "observations")
+    image_digest = node.get("artifact_sha256")
+    if "artifact_contract" in plan and (not isinstance(image_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", image_digest)):
+        raise FrameReviewError("FRAME_REVIEW_ARTIFACT_INVALID_DIGEST",
+                               "绑定本地图像须填写观察时从计划取得的 artifact_sha256。", "observations.artifact_sha256")
     if node["plan_id"] != plan["plan_id"]:
         raise FrameReviewError("FRAME_REVIEW_STALE_PLAN", "观察记录不对应当前场景及检查项；请先重新导出计划。", "observations.plan_id")
     if "frame_id" in node and not _text(node["frame_id"], 160):
@@ -480,13 +494,15 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
         from .frame_measurements import validate_item
         validate_item(item, lookup[identity], path)
         records[identity] = dict(item)
-    return records, node.get("frame_id")
+    return records, node.get("frame_id"), image_digest
 
 
-def review_frame(scene: Any, observations: Any, *, measurements: Any = None, handoff: Any = None) -> dict[str, Any]:
+def review_frame(scene: Any, observations: Any, *, measurements: Any = None, handoff: Any = None,
+                 artifact_image: Any = None, artifact_aspect: Any = None) -> dict[str, Any]:
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
-    plan = frame_review_plan(scene, measurements=measurements, handoff=handoff)
-    records, frame_id = _observation(observations, plan)
+    plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
+                             artifact_image=artifact_image, artifact_aspect=artifact_aspect)
+    records, frame_id, image_digest = _observation(observations, plan)
     from .frame_measurements import impossible_figures
     invalid_figures = impossible_figures(plan["requirements"], records)
     counts = {state: 0 for state in (*_STATES, "missing")}
@@ -559,9 +575,30 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
         feedback.pop("correction_actions", None)
         portrait_feedback["portrait_correction"]["geometry_recheck_required"] = True
         portrait_feedback["portrait_correction"]["prompt"] += "\n完成上述局部修正后重新测量框位；本轮暂不执行可能与动作修正冲突的尺度编辑。"
+    manual = plan["spec_ready"] and status == "passed" and plan["coverage"]["coverage_complete"]
+    artifact_mode = "artifact_contract" in plan
+    artifact_binding = "not_requested"
+    artifact_issues = list(plan.get("artifact_issues", []))
+    if artifact_mode:
+        if not plan["media_read"]:
+            artifact_binding = "not_inspected"
+            artifact_issues.append({"severity": "error", "code": "FRAME_REVIEW_ARTIFACT_NOT_PROVIDED",
+                                    "path": "artifact_image", "message": "请提供实际图像文件再核对摘要和元数据。"})
+        elif image_digest != plan["artifact"]["sha256"]:
+            artifact_binding = "stale_artifact"
+            artifact_issues.append({"severity": "error", "code": "FRAME_REVIEW_ARTIFACT_STALE_DIGEST",
+                                    "path": "observations.artifact_sha256",
+                                    "message": "文件内容与观察时绑定的摘要不同，请查看当前图像后重交。"})
+        else:
+            artifact_binding = "local_digest_match"
+    artifact_ready = bool(artifact_binding == "local_digest_match" and not artifact_issues and manual)
     return {**plan, **feedback, **portrait_feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
-            "production_ready": plan["spec_ready"] and status == "passed" and plan["coverage"]["coverage_complete"],
-            "production_ready_scope": "strict_delivery_coordination_and_configured_manual_checks_only",
+            "manual_production_ready": manual, "artifact_delivery_ready": artifact_ready,
+            "observation_binding": artifact_binding,
+            **({"artifact_issues": artifact_issues} if artifact_mode else {}),
+            "production_ready": artifact_ready if artifact_mode else manual,
+            "production_ready_scope": ("strict_delivery_coordination_local_container_metadata_and_configured_manual_checks_only"
+                                       if artifact_mode else "strict_delivery_coordination_and_configured_manual_checks_only"),
             "backend_called": False,
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
