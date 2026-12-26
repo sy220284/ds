@@ -259,6 +259,9 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
     frame_review.add_argument("--handoff", metavar="JSON", help="绑定 compile --handoff 的来源、提示词和准入策略")
+    frame_review.add_argument("--artifact-image", metavar="FILE", help="显式绑定本地图像文件，核对摘要和容器元数据，不分析像素")
+    frame_review.add_argument("--artifact-aspect", choices=("exact", "nearest-pixel"), help="文件画幅策略，默认 exact；可预先声明允许短边最近像素取整")
+    frame_review.add_argument("--previous-artifact-image", metavar="FILE", help="实际图像对照时上一轮的本地文件")
     frame_review.add_argument("--strict-production", action="store_true", help="提交观察时以 production_ready 决定退出码，保留原 ready 状态")
     frame_review.add_argument("--previous", metavar="JSON", help="上一轮同一计划的观测记录，比较定性状态及可选量化误差")
     measurement = frame_review.add_mutually_exclusive_group()
@@ -1029,17 +1032,27 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         if ns.previous is not None and ns.observed is None:
             raise _CommandError("review_previous", "--previous 需配合 --observed；量化对照另外指定 --measure-figures 或 --measure。")
+        artifact_mode = ns.artifact_image is not None or ns.artifact_aspect is not None
+        if (ns.previous_artifact_image is not None and (ns.previous is None or ns.artifact_image is None)
+                or artifact_mode and ns.previous is not None and (ns.artifact_image is None or ns.previous_artifact_image is None)):
+            raise _CommandError("review_previous_artifact", "图像绑定的前后轮对照须同时提供 --artifact-image 和 --previous-artifact-image。")
         if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous, ns.handoff)) > 1:
             raise _CommandError("stdin_conflict", "场景、交付回执、观察记录、量化配置至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
         handoff = _read_object(ns.handoff) if ns.handoff is not None else None
         if ns.observed is None:
-            return frame_review_plan(_read_object(ns.scene), measurements=measurements, handoff=handoff)
+            return frame_review_plan(_read_object(ns.scene), measurements=measurements, handoff=handoff,
+                                     artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         scene, observations = _read_pair(ns.scene, ns.observed)
-        result = review_frame(scene, observations, measurements=measurements, handoff=handoff)
+        result = review_frame(scene, observations, measurements=measurements, handoff=handoff,
+                              artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         if ns.previous is not None:
             from ..frame_review import compare_observations
-            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements, handoff=handoff)
+            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements, handoff=handoff,
+                                    artifact_image=ns.previous_artifact_image, artifact_aspect=ns.artifact_aspect)
+            if artifact_mode and any(row.get("observation_binding") != "local_digest_match" or row.get("artifact_issues")
+                                     for row in (previous, result)):
+                raise _CommandError("review_previous_artifact_unverified", "前后轮必须各自核对文件摘要及容器元数据后才比较。")
             result["qualitative_comparison"] = compare_observations(previous, result)
             if measurements:
                 from ..frame_measurements import compare_figures

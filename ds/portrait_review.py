@@ -25,7 +25,9 @@ _KINDS = {"portrait_motion","portrait_anatomy","portrait_appearance",
           "anchor", "visible", "excluded", "subject_visibility", "must_show",
           "reserved", "safe_margin", "spatial_relation", "outline_clearance",
           "accepted_goal_visual", "blocking_support", "blocking_contact", "blocking_action_stage",
-          "blocking_phase", "blocking_shared_hold", "blocking_gaze", "contact", "reference_edit"}
+          "blocking_phase", "blocking_shared_hold", "blocking_gaze", "contact", "reference_edit",
+          "attention_order", "aesthetic_attainment", "event_coherence", "gaze",
+          "wardrobe_color", "look_visual", "look_palette", "look_accessory"}
 
 
 def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
@@ -136,7 +138,15 @@ def add_portrait_checks(scene, anchors, add, identify, gaze_field_sources=()):
         from .atlas_scene_plan import visual_height_cue
         from .goal_claims import figure_height_claims
         figure_cue = (f"占画高{h*100:.4g}%" if any(c.height is not None for c in figure_height_claims(scene)) else visual_height_cue(h))
-        declared = f"完整人物{figure_cue}；{landmark['label']}完整轮廓{visual_height_cue(landmark['box'][3])}，地标不缩成远处小点。"
+        landmark_cue=visual_height_cue(landmark["box"][3])
+        from .planned_visual_geometry import is_auto_photo, anchor_metrics, numeric_height_band
+        if is_auto_photo(scene):
+            if not any(c.height is not None for c in figure_height_claims(scene)):
+                if (metrics:=anchor_metrics(anchor,scene)) and (band:=numeric_height_band(anchor,metrics)):
+                    figure_cue="占画高"+band
+            if (metrics:=anchor_metrics(landmark,scene)) and (band:=numeric_height_band(landmark,metrics)):
+                landmark_cue="占画高"+band
+        declared = f"完整人物{figure_cue}；{landmark['label']}完整轮廓{landmark_cue}，地标不缩成远处小点。"
         add(identify("shot.landmark",landmark["id"]),"shot_landmark_evidence",
             "人物与地标的相对画面高度符合规划，各自可辨且完整；指出实测或可见尺度依据。",
             {"landmark":landmark["label"],"figure_box":anchor["box"],"landmark_box":landmark["box"],"declared":declared},
@@ -223,6 +233,14 @@ def correction_for(results, *, ignore_failures=()):
     def target(row):
         expected = row["expected"]
         value = expected.get("declared", expected.get("reference", {}).get("prose"))
+        if row["kind"] == "attention_order" and expected.get("labels"):
+            value = "第一阅读点为" + expected["labels"][0]
+            if len(expected["labels"]) > 1:
+                value += "，其后依次为" + "、".join(expected["labels"][1:])
+        elif row["kind"] == "aesthetic_attainment" and value is None:
+            authored = expected.get("aesthetics")
+            if isinstance(authored, str) and authored:
+                value = authored + "；" + row["label"].split("；", 1)[0]
         if value is None:
             # Structured geometric or reference labels describe the visible
             # relation. Avoid injecting reviewer instructions or raw IDs.
