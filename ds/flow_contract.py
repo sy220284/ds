@@ -474,6 +474,15 @@ def choose_recommendation(report, scene, *, identity=None, number=None, source_p
     if (not isinstance(rows, list) or len(rows)>12 or not all(isinstance(row,dict) for row in rows)
             or (identity is None)==(number is None)):
         raise OperationError("recommendation_report", "推荐报告格式错误。")
+    # A saved scheme report is untrusted input. Check the step records before
+    # the conditional-selection error can construct its binding guidance from
+    # the last step. Malformed steps must not crash or produce a bogus command.
+    if "steps" in report:
+        steps = report["steps"]
+        if (type(steps) is not list or not all(type(step) is dict
+                and isinstance(step.get("method_id"), str) and step["method_id"].strip()
+                for step in steps)):
+            raise OperationError("recommendation_report", "推荐组合步骤格式错误；重新运行 recommend --out。")
     row = (next((r for r in rows if r.get("id")==identity), None) if identity is not None
            else rows[number-1] if 1 <= number <= len(rows) else None)
     if row is not None and (not isinstance(row.get("reasons", []), list)

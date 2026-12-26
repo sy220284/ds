@@ -111,6 +111,22 @@ class VisualDirectorTests(unittest.TestCase):
         self.assertNotIn("高饱和", unbound["cue"])
         self.assertNotIn("点色强度", unbound["cue"])
 
+    def test_authored_loose_hair_shape_relation_without_inventing_wind(self):
+        for phrase in ("浓密凌乱飘逸长发", "凌乱飘逸长发", "浓密凌乱飘逸的长发自然垂落"):
+            spec = scene(**{"subjects.a.hair":phrase})
+            row = next(r for r in self.ready(spec) if r["id"] == "portrait.hair-rhythm")
+            self.assertIn("疏密",row["cue"])
+            self.assertNotRegex(row["cue"],r"随风|风吹|动势")
+            self.assertTrue(any(w["value"] == phrase for w in row["evidence"]))
+            self.assertIn("发丝",row["observation"])
+        for phrase in ("‘浓密凌乱飘逸长发’", "浓密凌乱飘逸长发？", "不要浓密凌乱飘逸长发",
+                       "浓密凌乱飘逸长发图案", "如果浓密凌乱飘逸长发", "普通长发",
+                       "浓密凌乱飘逸长发；头发静止"):
+            self.assertFalse(any(r["id"] == "portrait.hair-rhythm" for r in
+                                 self.ready(scene(**{"subjects.a.hair":phrase}))), phrase)
+        spec=scene(**{"subjects.a.hair":"浓密凌乱飘逸长发"},negative="不要发丝；不要风吹头发")
+        self.assertFalse(any(r["id"] == "portrait.hair-rhythm" for r in self.ready(spec)))
+
     def test_negative_crop_and_masking(self):
         hidden = scene(framing={"description":"面部特写", "excluded":["subject:a.eyes", "subject:a.hands", "subject:a.hair", "subject:a.clothing", "subject:a.accessories"]})
         self.assertFalse(any(r["kind"] in {"focus_gesture", "motion_composition", "light_material"} for r in self.ready(hidden)))

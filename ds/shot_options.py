@@ -143,7 +143,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
-            writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
+            from .default_visual_vetoes import exact_default_vetoes
+            if "spots" not in exact_default_vetoes(prepared):
+                writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
             if expand and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
                 writes["composition"] += ("；头顶留少量空间，面部大小随半身取景自然变化" if defer_focal else "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化")
         elif pose in motion.LABELS:

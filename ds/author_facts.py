@@ -423,6 +423,8 @@ _VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(
 _VISUAL_POSITIVE = {
     "touch":_VISUAL_TOUCH,
     "wind":r"(?:"+_VISUAL_MOTION+r")(?:并保持自然弧度)?",
+    # Flowing or tousled hair is a visible shape, not proof of actual wind.
+    "hair_shape":r"(?:浓密)?(?:(?:凌乱|散乱)(?:飘逸)?|飘逸)(?:的)?(?:长发|黑发)(?:自然垂落)?",
     "metal":r"(?:"+_VISUAL_ORNAMENT+r")(?:带有细密浮雕)?|"+_VISUAL_GENERIC_ORNAMENT,
     "flowers":r"(?:"+_VISUAL_FLOWERS+r")(?:形成淡淡的色块)?",
 }

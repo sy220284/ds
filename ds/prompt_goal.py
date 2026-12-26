@@ -105,6 +105,13 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                         else f"character.{path}" if aliases and not owners else "")
             if path and represented.get(path) == value:
                 paths = [path]
+            elif (path and mature_scene({"fields":declared_fields})
+                  and fields.get(path, {}).get("source") == MATURE_SOURCE
+                  and path in literals.get(value, [])):
+                # A mature exact literal can append another independent
+                # clause to a labelled field. The exact current rendered
+                # component still proves the original labelled slice.
+                paths = [path]
             elif (label[0] == 'appearance' and path in represented
                     and fields[path].get("source") == "intent:literal + default:person"):
                 from .person_defaults import complete_identity

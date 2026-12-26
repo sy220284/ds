@@ -77,6 +77,13 @@ _RULES = [
     (r"层次丰富写意|现场感|光影美学|精致光影|高细节", "aesthetics", None),
 ]
 _COMPILED = [(re.compile(pattern), path, catalog_id) for pattern, path, catalog_id in _RULES]
+# New exact surface literals. These are not catalogue selections, nor
+# licence to reinterpret earlier saved previews under a different grammar.
+_CURRENT_RULES = [
+    (re.compile(r"(?:丝绸|丝缎|绸缎)(?:刺绣)?衣料"), "@garment_material", None),
+    (re.compile(r"(?:红花|红色花朵|鲜红花朵)位于画面边缘并虚化"), "scene", None),
+    (re.compile(r"低饱和冷(?:色)?调"), "palette", None),
+]
 _IDENTITY_SHOT = re.compile(
     r"(?P<person>(?:一位|一名|一个)(?:[一-龥]{0,12})古风(?:少女|女子))"
     r"以(?P<shot>近距离人物特写)呈现"
@@ -125,8 +132,8 @@ def _field_value(path: str, phrase: str) -> str:
     return phrase
 
 
-def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) -> dict:
-    from .intent_planner import _parse_text, _record, _subject_path, _recognition_view
+def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False, historical: bool = False) -> dict:
+    from .intent_planner import _parse_text, _record, _subject_path, _recognition_view, _clauses, _label
     from .person_defaults import complete_identity
 
     view = _recognition_view(text)
@@ -135,10 +142,26 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
     pending = []
     states = {}
     previous = ""
+    routed_starts = set()
+    rules = _COMPILED if historical else [*_COMPILED, *_CURRENT_RULES]
+    negative_scopes = []
+    if not historical:
+        # Preserve the ordinary grammar's explicit negative-list ownership.
+        # A mature synonym inside such a comma list is not an affirmative
+        # request merely because it matches an otherwise positive rule.
+        cursor = 0
+        for clause in _clauses(text):
+            offset = text.find(clause, cursor)
+            if offset < 0:
+                continue
+            cursor = offset + len(clause)
+            label = _label(_recognition_view(clause))
+            if label and label[0] == "negative":
+                negative_scopes.append((offset, cursor))
     for start, end, phrase, question in _source_tokens(text):
         # The original text may contain quoted or parenthetical wording;
         # no mature routing may claim authority over a masked literal.
-        if view[start:end] != phrase or question:
+        if view[start:end] != phrase or question or any(a <= start < end <= b for a,b in negative_scopes):
             previous = ""
             continue
         matches = []
@@ -178,7 +201,7 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
         elif _HIDE_HAND.fullmatch(phrase) or re.fullmatch(_NO_HAIR_ORNAMENT, phrase):
             matches.append((start,end,phrase,"negative",None))
         else:
-            for pattern, axis, catalog_id in _COMPILED:
+            for pattern, axis, catalog_id in rules:
                 if pattern.fullmatch(phrase) and (not axis.startswith("@") or len(owners) == 1):
                     matches.append((start,end,phrase,axis,catalog_id))
                     break
@@ -187,6 +210,8 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
             # spans or an explicit unresolved decision. The ordinary parser
             # gets only remaining source, without swallowing this into scene.
             masked[start:end] = " " * (end-start)
+            if not historical:
+                routed_starts.add(start)
         if matches:
             previous = matches[-1][3]
             routed.extend(matches)
@@ -195,13 +220,15 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
 
     # The ordinary bounded grammar remains authoritative for explicit
     # labels, ratios, location/identity, and negative/unknown expressions.
-    parsed = _parse_text("".join(masked), owners)
+    parsed = _parse_text("".join(masked), owners, routed_starts=frozenset(routed_starts))
     parsed["unresolved"].extend(pending)
     # Keep ordinary parser evidence exact, and never silently replace a
     # conflicting authored field. Multiple mature descriptors are compatible
     # for additive surface/visual channels, not for hard framing or viewpoint.
     additive = {"scene","composition","light","focus","style","grading","palette","post","mood","aesthetics",
                 "appearance","hair","ornament","clothing","clothing_detail","garment_pattern","negative"}
+    if not historical:
+        additive.add("garment_material")
     route_values = {}
     mature_identity = set()
     for start, end, phrase, axis, catalog_id in routed:

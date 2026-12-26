@@ -235,6 +235,10 @@ def classify_scene(scene: dict) -> dict:
             for row in rows:row["state"]="uncertain"
         evidence.extend(rows)
     goal = scene.get("goal", "")
+    from .default_visual_vetoes import exact_default_vetoes
+    vetoes = exact_default_vetoes(scene)
+    if "expression" in vetoes:
+        evidence.append({"fact":"expression","path":vetoes["expression"].source,"state":"negated","token":vetoes["expression"].text})
     if isinstance(goal,str):
         for row in _cue_rows(goal,"goal"):
             if row["fact"] == "text" and row not in evidence:
@@ -490,7 +494,8 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
         paths(("gaze","expression","physiology"),"author_eye_state")
     if f["mask"]:
         paths(("expression","physiology","skin_finish","hair_style","ornament"),"author_face_coverage")
-    if f["expression"] or any(authored(a) for a in ("expression","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression")):
+    from .default_visual_vetoes import exact_default_vetoes
+    if "expression" in exact_default_vetoes(scene) or f["expression"] or any(authored(a) for a in ("expression","physiology","mouth_expression","brow_expression","cheek_expression","jaw_expression")):
         paths(("expression","physiology"),"author_expression_or_physiology")
     if affirmative_actor_goal(scene,"gaze") or authored("head_pose"):
         paths(("gaze",),"author_gaze_or_orientation")

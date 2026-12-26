@@ -526,7 +526,9 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             cue, "观察眼神或面部的清晰性、已声明的姿态或触唇动作是否各自可辨，并说明它们的视觉主次。")
 
     hair = subj("hair", _HAIR_MOTION) or subj("hair_style", _HAIR_MOTION)
-    if hair and not visual_positive(_text(hair["value"]), "wind"):
+    moving_hair = bool(hair and visual_positive(_text(hair["value"]), "wind"))
+    shaped_hair = bool(hair and visual_positive(_text(hair["value"]), "hair_shape"))
+    if not (moving_hair or shaped_hair):
         hair = None
     asym = field("composition", _ASYM) if not _forbidden(scene, "asym") else None
     if (actor_primary and close and part("hair") and hair and not _forbidden(scene, "hair")
@@ -534,14 +536,20 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             and subj("hair_style", _HAIR_STILL) is None and subj("hair", _HAIR_STILL) is None
             and (asym or gesture or pose)):
         secondary = "眼神" if sharp else "面部" if focus else None
-        cue = ("保留发丝原有的动势，让发丝与不对称构图形成有节奏的疏密。"
-               if asym else "让原有发丝动势与人物姿态相互呼应，保持自然的不规则节奏。")
+        if moving_hair:
+            cue = ("保留发丝原有的动势，让发丝与不对称构图形成有节奏的疏密。"
+                   if asym else "让原有发丝动势与人物姿态相互呼应，保持自然的不规则节奏。")
+            observation = "指出实际可见的发丝动势与构图或动作之间的节奏，并核对已声明的关键可见部位。"
+        else:
+            cue = ("发丝保留原有形态，让发丝轮廓与不对称构图形成有节奏的疏密。"
+                   if asym else "发丝保留原有形态，与人物姿态相互呼应，形成自然的轮廓节奏。")
+            observation = "指出实际可见的发丝轮廓与构图或动作之间的疏密节奏，并核对已声明的关键可见部位。"
         if secondary:
             cue += "发丝不遮住" + secondary + "。"
         if gesture:
             cue += "触唇接触点与周围轮廓清楚可辨。"
         add("portrait.hair-rhythm", "motion_composition", [hair, asym, gesture, pose, gaze],
-            cue, "指出实际可见的发丝动势与构图或动作之间的节奏，并核对已声明的关键可见部位。")
+            cue, observation)
 
     light = field("light", _SIDE_LIGHT)
     if light and effect_value("light", light["value"]):

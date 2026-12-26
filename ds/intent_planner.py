@@ -529,12 +529,22 @@ def _standalone_control_axes(text: str) -> set[str]:
     return set()
 
 
-def _clauses(text: str) -> list[str]:
+def _clauses(text: str, *, routed_starts: frozenset[int] = frozenset()) -> list[str]:
     view = _recognition_view(text)
     result = []
     start, pending, owner = 0, None, None
     for match in [*re.finditer(r'[，,；;。!?！？\n]', view), None]:
         end = match.start() if match else len(text)
+        # A mature route consumes a whole source token before ordinary
+        # parsing. Its blank mask must be a grammar boundary, never a comma
+        # continuation of an explicit field. Keep genuine source slices.
+        if any(start <= position < end for position in routed_starts):
+            if pending is not None:
+                result.extend(_split_inline_controls(text[pending:start-1].strip()))
+                pending, owner = None, None
+            if match:
+                start = match.end()
+            continue
         piece = text[start:end].strip()
         masked = view[start:end].strip()
         key = _LABEL_PREFIX.match(masked)
@@ -668,9 +678,9 @@ def _count(clauses: list[str]) -> tuple[int | None, bool]:
     return (1 if generic_person else None), False
 
 
-def _parse_text(text: str, owners: list[str]) -> dict:
+def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset()) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
-    clauses = _clauses(text)
+    clauses = _clauses(text, routed_starts=routed_starts)
     from .goal_claims import figure_height_claims
     from .portrait_motion import kind, HEADS, face_claims
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
@@ -1490,7 +1500,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         from .mature_prompt import parse_mature
         identity_refs = (base or {}).get("refs", request.get("refs",[]))
         has_identity_ref = isinstance(identity_refs,list) and any(isinstance(ref,dict) and ref.get("role")=="identity" for ref in identity_refs)
-        parsed = parse_mature(text,owners,identity_ref=has_identity_ref)
+        parsed = parse_mature(text,owners,identity_ref=has_identity_ref,historical=_historical)
     else:
         parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
     conflicts.extend(parsed['conflicts']); fatal |= bool(parsed['conflicts'])

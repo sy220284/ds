@@ -202,6 +202,9 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
     identity_cue = single or (group[0] if group and len(prefixes) > 1 else "")
     single_goal = goal if isinstance(goal, str) and len(prefixes) == 1 else ""
     identity_evidence = _identity_evidence(single_goal)
+    from .default_visual_vetoes import exact_default_vetoes
+    tied_hair_veto = exact_default_vetoes(scene, declared_prefixes=prefixes).get("hair")
+    tied_hair = tied_hair_veto.literal if tied_hair_veto else None
     age_unclear = any(axis=="age" and span.state != "affirmed" for axis,span in identity_evidence)
     gender_unclear = any(axis=="gender" and span.state != "affirmed" for axis,span in identity_evidence)
     hair_excludes_default = any(axis=="hair" and span.state != "affirmed" and span.text in ("披肩散发","披肩长发")
@@ -234,7 +237,7 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
         style = style or _HAIR.search(single)
         if (hair not in fields and "hair" not in bound and "hair" not in actor
                 and not any(prefix + key in fields for key in ("hair_style", "hair_topology"))
-                and (style is not None or not hair_excludes_default)):
-            result[hair] = {"status": "specified", "value": style[0] if style else HAIR,
-                            "source": "brief:hair" if style else SOURCE}
+                and (style is not None or tied_hair is not None or not hair_excludes_default)):
+            result[hair] = {"status": "specified", "value": style[0] if style else tied_hair or HAIR,
+                            "source": "brief:hair" if style or tied_hair else SOURCE}
     return result
