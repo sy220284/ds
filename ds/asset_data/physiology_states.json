@@ -476,7 +476,7 @@
     },
     {
       "id": "phys-swallow-throat-crest",
-      "name": "吞咽峰值的颈前短凸",
+      "name": "颈前短凸与短浅影（吞咽形态）",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -509,7 +509,7 @@
     },
     {
       "id": "phys-swallow-throat-release",
-      "name": "吞咽回落时颈下浅褶",
+      "name": "颈前下段浅弧褶（吞咽形态）",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -542,7 +542,7 @@
     },
     {
       "id": "phys-swallow-after-sip",
-      "name": "咽下液体时颌下小收束",
+      "name": "颌下到颈前小收束（吞咽形态）",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -577,7 +577,7 @@
     },
     {
       "id": "phys-swallow-tight-jaw",
-      "name": "吞咽起始的短条颌侧张力",
+      "name": "颌下内侧短收束线（吞咽形态）",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -603,39 +603,6 @@
         "颈部"
       ],
       "description": "提示小范围张力，不改变嘴形、牙齿或下颌轮廓。",
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-visible-physiology-v1"
-      }
-    },
-    {
-      "id": "phys-redness-wake-eye-corners",
-      "name": "初醒近内眼角淡红细络",
-      "target": "subjects.{subject}.physiology",
-      "value": {
-        "channels": {
-          "eye_redness": {
-            "region": "近内眼角的眼白",
-            "cue": "近内眼角外侧一点眼白有极少短细淡红纹，离开角点后仍是原来的眼白色",
-            "strength": "subtle",
-            "parts": [
-              [
-                "left_eye",
-                "right_eye"
-              ]
-            ]
-          }
-        }
-      },
-      "tags": [
-        "生理状态",
-        "眼白泛红",
-        "可见生理线索",
-        "eye_redness",
-        "刚醒",
-        "眼角"
-      ],
-      "description": "把色差限定在眼白；不设置眼睑开合和泪膜。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-visible-physiology-v1"
@@ -711,13 +678,13 @@
     },
     {
       "id": "phys-redness-inner-corner",
-      "name": "内侧眼白一条极淡红丝",
+      "name": "内眼角极少短浅红络",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
           "eye_redness": {
-            "region": "虹膜内侧至内眼角之间",
-            "cue": "一条浅红细线从眼白内侧边缘延伸很短一截，末端在原白色里淡掉",
+            "region": "近内眼角的眼白边缘",
+            "cue": "近内眼角眼白保留一至数条极短的浅红细纹，末端渐淡，其他眼白与虹膜维持原状态",
             "strength": "subtle",
             "parts": [
               [
@@ -736,7 +703,7 @@
         "细节特写",
         "眼角"
       ],
-      "description": "微标记适合近景，不加泛白层或光效。",
+      "description": "只在实际入画的内眼角眼白添加浅红细络；不扩大红区、不推断刚醒或疲劳。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-visible-physiology-v1"
@@ -882,14 +849,14 @@
       }
     },
     {
-      "id": "phys-pupil-dim-relaxed",
-      "name": "弱光下双瞳自然偏大",
+      "id": "phys-pupil-wide",
+      "name": "双眼偏宽圆瞳，保留虹膜环",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
           "pupil": {
             "region": "双眼虹膜中心",
-            "cue": "两只同样受光的眼睛瞳孔圆而偏宽，各自虹膜仍是一圈可见的完整纹理",
+            "cue": "双瞳圆而略宽至偏宽，虹膜仍可辨；保留既有照明、虹膜色和目光方向",
             "strength": "moderate",
             "parts": [
               [
@@ -907,11 +874,10 @@
         "瞳孔",
         "可见生理线索",
         "pupil",
-        "弱光",
-        "低照度",
+        "偏宽",
         "眼部近景"
       ],
-      "description": "双眼受光不明确时宜用居中自然选项；不调整场景亮度。",
+      "description": "宽圆瞳的可见形态；面部暗侧也使用同一状态。可按可见幅度调整 strength，不由光线推断瞳孔或反向改变光。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-visible-physiology-v1"
@@ -919,7 +885,7 @@
     },
     {
       "id": "phys-pupil-bright-small",
-      "name": "明亮处的小而自然的圆瞳",
+      "name": "小圆瞳，虹膜环清楚",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -955,7 +921,7 @@
     },
     {
       "id": "phys-pupil-mid-balanced",
-      "name": "均匀照明下的中等圆瞳",
+      "name": "大小接近的中等圆瞳",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -990,42 +956,6 @@
       }
     },
     {
-      "id": "phys-pupil-backlight-shade",
-      "name": "逆光面部暗侧略宽瞳孔",
-      "target": "subjects.{subject}.physiology",
-      "value": {
-        "channels": {
-          "pupil": {
-            "region": "背光面部的双眼虹膜中心",
-            "cue": "面部暗侧仍可辨两只略宽的圆瞳，瞳孔缘和暗侧虹膜之间保留微弱分界",
-            "strength": "subtle",
-            "parts": [
-              [
-                "left_eye"
-              ],
-              [
-                "right_eye"
-              ]
-            ]
-          }
-        }
-      },
-      "tags": [
-        "生理状态",
-        "瞳孔",
-        "可见生理线索",
-        "pupil",
-        "逆光",
-        "面部暗侧",
-        "弱光"
-      ],
-      "description": "只在面部确实背光时选择，不因明亮背景而强制缩瞳。",
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-visible-physiology-v1"
-      }
-    },
-    {
       "id": "phys-tremor-cold-lower-lip",
       "name": "下唇中央短段轻颤",
       "target": "subjects.{subject}.physiology",
@@ -1053,40 +983,6 @@
         "唇周"
       ],
       "description": "以局部唇缘变化读出，不画运动符号或改变基础唇形。",
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-visible-physiology-v1"
-      }
-    },
-    {
-      "id": "phys-tremor-cold-knuckles",
-      "name": "手指并拢处的细微颤动",
-      "target": "subjects.{subject}.physiology",
-      "value": {
-        "channels": {
-          "tremor": {
-            "region": "可见手指末端",
-            "cue": "相邻指尖末端有很小的高低变化，只有一两处可见边缘稍失硬度，指节仍清楚",
-            "strength": "subtle",
-            "parts": [
-              [
-                "left_hand",
-                "right_hand"
-              ]
-            ]
-          }
-        }
-      },
-      "tags": [
-        "生理状态",
-        "微颤",
-        "可见生理线索",
-        "tremor",
-        "冷颤",
-        "手部",
-        "冷风"
-      ],
-      "description": "沿用原有手势，手不在画面内时不宜用。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-visible-physiology-v1"
@@ -1127,14 +1023,14 @@
       }
     },
     {
-      "id": "phys-tremor-release-fingertip",
-      "name": "指尖仅留微弱残颤",
+      "id": "phys-tremor-fingertip-edge",
+      "name": "可见指尖极短微软边",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
           "tremor": {
-            "region": "一个可见指尖",
-            "cue": "一个指尖侧缘略软，与同手其余指尖相比只差一丝清晰度；指腹和指甲形状完整",
+            "region": "一个或相邻少数可见指尖",
+            "cue": "一个或相邻少数指尖的极短边缘略软，指腹、指甲、指节与其余手指轮廓清楚",
             "strength": "subtle",
             "parts": [
               [
@@ -1147,14 +1043,13 @@
       },
       "tags": [
         "生理状态",
-        "微颤",
+        "指尖微颤",
         "可见生理线索",
         "tremor",
-        "释然",
-        "余颤",
-        "手部"
+        "手部",
+        "静帧"
       ],
-      "description": "适合手部镜头中的轻微收束，不改变其他指尖和整只手。",
+      "description": "静帧仅描述边缘细微变化，可调整 region 为一指或相邻少数指尖；不推断冷、释然、真实速度或频率。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-visible-physiology-v1"
@@ -1229,7 +1124,7 @@
     },
     {
       "id": "phys-goosebumps-wet-forearm",
-      "name": "湿前臂上的小粒毛囊",
+      "name": "前臂外缘小粒毛囊",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {
@@ -1431,7 +1326,7 @@
     },
     {
       "id": "phys-under-eye-wake-puff",
-      "name": "初醒下眼睑贴边浅浮",
+      "name": "下眼睑贴边浅软隆起",
       "target": "subjects.{subject}.physiology",
       "value": {
         "channels": {

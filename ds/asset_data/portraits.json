@@ -702,22 +702,6 @@
       }
     },
     {
-      "id": "expr-one-brow-lift",
-      "name": "单侧眉尾先抬",
-      "target": "subjects.{subject}.brow_expression",
-      "value": "人物自身右侧眉尾提高一点，另一边额头不跟抬，反应留出轻微时差。",
-      "tags": [
-        "brow_expression",
-        "面部动态",
-        "眉尾",
-        "动作时差"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
       "id": "pose-free-hand-brace",
       "name": "主体做事时空手稳住支面",
       "target": "subjects.{subject}.pose",

@@ -231,7 +231,7 @@
           "label": "根号阶数"
         }
       },
-      "template": "根号矩形：在指定画区居中放入{orientation}长短边比 √{root_order} 的矩形；{division}，切分时沿长边等分 {root_order} 份，子矩形旋转后保持同类比例。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
+      "template": "根号矩形：在指定画区居中放入{orientation}长短边比 √{root_order} 的矩形；{division}。以{primary}建立第一重量，由{secondary}回应其他分区，外框余量作为环境或留白，而非自动裁切掉。",
       "checks": [
         "以同一张完整画面组织主体和环境；不要绘制分格线或拼版。",
         "构图引导是设计意图；成图后检查主体大小、留白与实际落点。"

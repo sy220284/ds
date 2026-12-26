@@ -45,7 +45,7 @@
       "前景物体放大而非整幅均匀拉伸；人物脸部没有被推到变形最强处。"
     ],
     "writes": {
-      "camera.lens_mm": {
+      "camera.equivalent_focal_mm": {
         "param": "focal_mm"
       }
     },
@@ -95,7 +95,7 @@
       "场所不用靠文字才能认出；背景硬线未穿过头脸。"
     ],
     "writes": {
-      "camera.lens_mm": {
+      "camera.equivalent_focal_mm": {
         "param": "focal_mm"
       }
     }
@@ -133,7 +133,7 @@
       "被摄者没有广角脸部夸张；背景仍能回答人物在哪里。"
     ],
     "writes": {
-      "camera.lens_mm": {
+      "camera.equivalent_focal_mm": {
         "param": "focal_mm"
       }
     }
@@ -189,7 +189,7 @@
       "眼睛是第一清晰面；脸部比例稳定，近处鼻尖不异常膨大。"
     ],
     "writes": {
-      "camera.lens_mm": {
+      "camera.equivalent_focal_mm": {
         "param": "focal_mm"
       }
     }
@@ -237,7 +237,7 @@
       "压缩感来自退远后的观察位置；背景放大但没有遮掉主体脸部。"
     ],
     "writes": {
-      "camera.lens_mm": {
+      "camera.equivalent_focal_mm": {
         "param": "focal_mm"
       }
     }

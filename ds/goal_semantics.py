@@ -124,7 +124,7 @@ def _conflicts(claim, entry: dict) -> bool:
             return False
         w, h = map(int, wanted.split(":"))
         return ("横幅" in claim.token and w <= h) or ("竖幅" in claim.token and w >= h)
-    if path == "camera.lens_mm":
+    if path in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         return wanted != actual
     if path == "framing":
         left, right = exact_frame_axes(wanted), frame_axes(entry.get("value"))

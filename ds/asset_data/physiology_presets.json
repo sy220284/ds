@@ -58,7 +58,7 @@
           "subject": "{subject}"
         },
         {
-          "id": "phys-tremor-cold-knuckles",
+          "id": "phys-tremor-fingertip-edge",
           "subject": "{subject}"
         },
         {
@@ -89,7 +89,7 @@
       },
       "selections": [
         {
-          "id": "phys-redness-wake-eye-corners",
+          "id": "phys-redness-inner-corner",
           "subject": "{subject}"
         },
         {
@@ -202,7 +202,7 @@
           "subject": "{subject}"
         },
         {
-          "id": "phys-tremor-release-fingertip",
+          "id": "phys-tremor-fingertip-edge",
           "subject": "{subject}"
         }
       ],
@@ -307,7 +307,7 @@
           "subject": "{subject}"
         },
         {
-          "id": "phys-tremor-release-fingertip",
+          "id": "phys-tremor-fingertip-edge",
           "subject": "{subject}"
         }
       ],
@@ -365,8 +365,11 @@
       },
       "selections": [
         {
-          "id": "brow-motion-right-inner-up",
-          "subject": "{subject}"
+          "id": "brow-motion-inner-up",
+          "subject": "{subject}",
+          "bindings": {
+            "side": "right"
+          }
         },
         {
           "id": "mouth-motion-subtle-closed-smile",
@@ -398,8 +401,11 @@
       },
       "selections": [
         {
-          "id": "brow-motion-released",
-          "subject": "{subject}"
+          "id": "brow-motion-natural-rest",
+          "subject": "{subject}",
+          "bindings": {
+            "phase": "releasing"
+          }
         },
         {
           "id": "mouth-motion-press-light",

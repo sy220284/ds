@@ -20,7 +20,7 @@ _PRIORITY = {
         "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
         "expression", "gaze", "mouth_expression", "interaction", "composition", "framing", "aspect_ratio",
         "layout", "depth", "occlusion", "light", "palette", "material", "texture", "style",
-        "aesthetics", "camera.angle", "camera.lens_mm",
+        "aesthetics", "camera.angle", "camera.lens_mm", "camera.equivalent_focal_mm",
     ))
 }
 

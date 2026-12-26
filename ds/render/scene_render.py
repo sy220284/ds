@@ -187,6 +187,10 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
             supplements = format_look_controls(path, original, fields) + format_global_scene(
                 path, original, fields, object_labels=duty_objects)
+            if path=="palette":
+                from ..palette_relations import split_palette_relations,format_palette_relations
+                value,_=split_palette_relations(value)
+                supplements+=format_palette_relations(dict(scene),original)
         if path.endswith((".action", ".pose", ".expression", ".hand_gesture")):
             from ..portrait_motion import shot_cue
             if cue := shot_cue(path, value, scene):
@@ -220,16 +224,32 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             facial := face_prompt_parts(path.rsplit(".", 1)[1], value, item.get("source", ""))
         ) is not None:
             phrases, other = facial
+            axis=path.rsplit(".",1)[1]
+            if axis in ("brow_expression","cheek_expression","jaw_expression"):
+                from ..method_parameter_receipts import trusted_method_render
+                from ..local_facial_controls import method_local_value
+                if receipt := trusted_method_render(scene,path):
+                    replay,_=receipt
+                    if method_local_value(replay)==value:
+                        # The original method recipe already expresses this
+                        # exact typed state plus its finer local evidence.
+                        phrases,other=[replay["instruction"]],{}
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
             # The actual visible scene contains its canonical mouth entry. Keep
             # complete trace prose but do not emit duplicate typed mouth facts.
             if path.endswith('.expression'):
-                mouth=fields.get(path.rsplit('.',1)[0]+'.mouth_expression')
+                from ..expression_families import without_covered_local_facts
+                prefix=path.rsplit('.',1)[0]+'.'
+                local={axis:fields[prefix+axis]['value'] for axis in
+                       ('brow_expression','cheek_expression','jaw_expression')
+                       if _active(fields.get(prefix+axis))}
+                reduced=without_covered_local_facts(value,item.get('source',''),local)
+                mouth=fields.get(prefix+'mouth_expression')
                 if _active(mouth):
-                    reduced=without_covered_mouth_facts(value,mouth.get('value'))
-                    if reduced!=value:
-                        parts=face_prompt_parts('expression',reduced,item.get('source',''))
-                        phrases,other=parts if parts is not None else ([],reduced)
+                    reduced=without_covered_mouth_facts(reduced,mouth.get('value'))
+                if reduced!=value:
+                    parts=face_prompt_parts('expression',reduced,item.get('source',''))
+                    phrases,other=parts if parts is not None else ([],reduced)
             visual = _join_model_clauses(phrases + [visible_value(other)])
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
             from ..physiology import format_physiology

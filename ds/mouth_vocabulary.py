@@ -22,6 +22,18 @@ MOUTH_TERMS={
   'both_corners':('双侧嘴角上扬','两侧嘴角微微上扬','双侧嘴角'),
  }
 }
+# A full aperture / smile-shape declaration is a mouth control, not the
+# shorter emotional keyword contained inside it. Keep the literal spelling.
+# Bare affect words such as 微笑/浅笑 remain a general expression choice.
+_EXPLICIT_KEYS = ('closed','pressed','open_any','parted','open','closed_smile',
+                  'open_smile','broad_teeth','one_corner','left_corner','right_corner',
+                  'both_corners','emerging','held','fading')
+MOUTH_LITERAL_PHRASES = frozenset(phrase for key in _EXPLICIT_KEYS
+                                  for phrase in MOUTH_TERMS['mouth_expression'][key])
+import re as _re
+MOUTH_LITERAL_PATTERN = _re.compile('(?:'+'|'.join(_re.escape(p) for p in
+    sorted(MOUTH_LITERAL_PHRASES,key=lambda v:(-len(v),v)))+')')
+
 MOUTH_PARENTS={('mouth_expression',k):v for k,v in {
  'pressed':('closed',),'parted':('open_any',),'open':('open_any',),
  'subtle':('smile',),'clear':('smile',),'broad':('smile',),

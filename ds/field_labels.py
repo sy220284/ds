@@ -12,7 +12,8 @@ INTENT_LABELS = {
     '重心':'body_balance', '身体重心':'body_balance', '重心与支撑':'body_balance',
     '身体朝向':'body_orientation', '躯干朝向':'body_orientation', '头颈':'head_pose',
     '脚步':'footwork', '步态':'footwork', '腿部动作':'footwork',
-    '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth', '排除项':'negative', '排除':'negative', '负面提示':'negative',
+    '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '实际焦距':'camera.lens_mm', '物理焦距':'camera.lens_mm',
+    '等效焦距':'camera.equivalent_focal_mm', '全画幅等效焦距':'camera.equivalent_focal_mm', '全画幅等效':'camera.equivalent_focal_mm', '35mm等效焦距':'camera.equivalent_focal_mm', '35毫米等效焦距':'camera.equivalent_focal_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth', '排除项':'negative', '排除':'negative', '负面提示':'negative',
     '笑容':'mouth_expression', '嘴部状态':'mouth_expression', '口部状态':'mouth_expression', '嘴角':'mouth_expression',
     '唇态':'mouth_expression', '嘴唇动态':'mouth_expression', '眼睑':'eyelids', '眼皮':'eyelids', '眼睑开合':'eyelids',
 }

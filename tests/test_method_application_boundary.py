@@ -45,7 +45,7 @@ if mode == "parameter":
     assert report["status"] == "ready", report["reasons"]
     assert report["recommended"]["parameters"] == {"length": "齐肩"}
 elif mode == "dimension":
-    report = recommend_methods(portrait, dimension="镜头")
+    report = recommend_methods(portrait, dimension="等效焦距")
     assert report["status"] == "matches"
     assert report["preferred"] is not None
 elif mode == "scheme":

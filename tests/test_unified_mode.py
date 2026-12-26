@@ -35,9 +35,9 @@ class UnifiedModeTests(unittest.TestCase):
         c = p['candidates'][0]
         self.assertTrue(c['ready'], c['next'])
         axes = c['validation']['dimension_coverage']
-        self.assertEqual(axes['evaluated'], 90)
+        self.assertEqual(axes['evaluated'], 91)
         self.assertEqual({r['dimension'] for r in axes['dimensions']}, set(ASSET_DIMENSIONS))
-        self.assertEqual(sum(axes['counts'].values()), 90)
+        self.assertEqual(sum(axes['counts'].values()), 91)
         self.assertNotIn('subjects.a.clothing', c['scene']['fields'])
         rc,scene=cli('apply-plan','-','--candidate','literal',data=p)
         self.assertEqual(rc,0,scene)
@@ -48,7 +48,7 @@ class UnifiedModeTests(unittest.TestCase):
         rc, out = cli('draft', '-', data=brief)
         self.assertEqual(rc, 0, out)
         self.assertEqual(out['scene']['detail_level'], 'unified')
-        self.assertEqual(out['dimension_coverage']['evaluated'], 90)
+        self.assertEqual(out['dimension_coverage']['evaluated'], 91)
         rc,p = cli('plan','--mature','--text',TEXT)
         self.assertEqual(rc,0,p)
         self.assertEqual(p['constraints']['detail_level'],'unified')
@@ -57,7 +57,7 @@ class UnifiedModeTests(unittest.TestCase):
             rc,p = cli('create','女生在雨后街角回头微笑','--out',saved,'--verbose')
             self.assertEqual(rc,0,p)
             self.assertEqual(p['options'][0]['scene']['detail_level'],'unified')
-            self.assertEqual(p['options'][0]['dimension_coverage']['evaluated'],90)
+            self.assertEqual(p['options'][0]['dimension_coverage']['evaluated'],91)
             rc,scene=cli('choose',saved,'--number','1')
             self.assertEqual(rc,0,scene)
             self.assertEqual(scene,p['options'][0]['scene'])
@@ -141,7 +141,7 @@ class UnifiedModeTests(unittest.TestCase):
             reports.append(out)
         self.assertEqual(reports,[reports[0]]*4)
         self.assertEqual(reports[0]['scene']['detail_level'],'unified')
-        self.assertEqual(reports[0]['dimension_coverage']['evaluated'],90)
+        self.assertEqual(reports[0]['dimension_coverage']['evaluated'],91)
         self.assertEqual(reports[0]['scene']['fields']['subjects.a.appearance'],brief['fields']['subjects.a.appearance'])
 
     def test_new_plan_with_legacy_base_has_ledger_without_migration(self):
@@ -162,7 +162,7 @@ class UnifiedModeTests(unittest.TestCase):
                 self.assertEqual(c['scene']['fields']['subjects.a.appearance'],old['fields']['subjects.a.appearance'])
                 self.assertEqual(c['scene'].get('detail_level'),level)
                 axes=c['validation']['dimension_coverage']
-                self.assertEqual(axes['evaluated'],90)
+                self.assertEqual(axes['evaluated'],91)
                 self.assertEqual(axes['admission_policy'],level or 'professional')
                 self.assertEqual({r['dimension'] for r in axes['dimensions']},set(ASSET_DIMENSIONS))
                 direct=validate_scene(c['scene'],strict=True)

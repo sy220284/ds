@@ -38,7 +38,7 @@ class BeatTransactionTests(unittest.TestCase):
         output = plan_series(source, spec, delivery=True)
         self.assertTrue(compile_scene(output['scenes'][0],delivery=True)['ok'])
         self.assertEqual(output['scenes'][0]['fields']['depth']['value'],changes['depth'])
-        self.assertEqual(output['scenes'][0]['fields']['camera.lens_mm']['value'],50)
+        self.assertEqual(output['scenes'][0]['fields']['camera.equivalent_focal_mm']['value'],50)
         self.assertEqual(source,before)
 
     def test_unrepaired_linked_and_write_overlap_still_rejected(self):
@@ -46,7 +46,7 @@ class BeatTransactionTests(unittest.TestCase):
                        'overlap':'远景只叠在主体侧后方','focal_mm':180,'camera_distance_m':25})
         before = deepcopy(source)
         beat = {'id':'a','purpose':'阅读肖像','selections':[{'id':STANDARD,'params':L50}]}
-        for changes, code in (({},'invalid_scene_output'),({'camera.lens_mm':85},'beat_write_overlap')):
+        for changes, code in (({},'invalid_scene_output'),({'camera.equivalent_focal_mm':85},'beat_write_overlap')):
             with self.subTest(changes=changes), self.assertRaises(OperationError) as exc:
                 plan_series(source, {'beats':[{**beat,'changes':changes}]}, delivery=True)
             self.assertEqual(exc.exception.data['error']['code'],code)

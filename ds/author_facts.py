@@ -38,6 +38,52 @@ LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|"+PHONE_US
 # not a named footfall, contact side or phase.
 WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
+# The same finite target vocabulary serves parsing, exact projection and
+# goal/field conflict checks. A landing predicate needs an explicit gaze
+# noun: "落在窗外" alone could describe light, fabric or an object.
+GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
+                         "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
+                         "海面","海水","天空")
+_GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
+GAZE_LANDING_CLAUSE = r"(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:" + _GAZE_LOCATION_TARGET + r")"
+_GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
+_OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
+                      "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
+                      "上方":"offscreen:up","下方":"offscreen:down"}
+
+def gaze_landing_target(value):
+    if isinstance(value,str) and (match := _GAZE_LANDING.fullmatch(value)):
+        target = match["target"]
+        if target in ("镜头","相机"):
+            return None if match["outside"] else "camera:lens"
+        return _OFFSCREEN_TARGETS.get(target,target) if match["outside"] else target
+    return None
+
+
+def gaze_landing_terms():
+    """Exact synonyms, preserving ordinary direction vs explicit offscreen."""
+    groups={}
+    def add(key, phrase):groups.setdefault(key,set()).add(phrase)
+    sides={"左侧":"left","左边":"left","左方":"left","右侧":"right","右边":"right","右方":"right"}
+    for target in GAZE_LOCATION_TARGETS:
+        key="camera" if target in ("镜头","相机") else sides.get(target,target)
+        for prefix in ("看向","望向","看着","注视","看"):
+            add(key,prefix+target)
+        for noun in ("视线","目光"):
+            for verb in ("落在","落向","停在"):
+                add(key,noun+verb+target)
+                if target in _OFFSCREEN_TARGETS:
+                    offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
+                    add(offscreen,noun+verb+"画外"+target)
+        if target in _OFFSCREEN_TARGETS:
+            offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
+            for prefix in ("看向","望向","看着","注视"):
+                add(offscreen,prefix+"画外"+target)
+    return {key:tuple(sorted(phrases)) for key,phrases in groups.items()}
+
+
+from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
+
 # A deliberately bounded proposition lexicon, distinct from broad cue search.
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
@@ -46,6 +92,8 @@ _PREDICATES = (
     ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
     ("action", re.compile(WALK_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
+    ("mouth_expression", MOUTH_LITERAL_PATTERN),
+    ("gaze", re.compile(GAZE_LANDING_CLAUSE)),
     ("gaze", re.compile(r"望向(?:海面|海水|远方|远处|窗外|天空|前方|左侧|右侧|左边|右边|左方|右方)")),
 )
 

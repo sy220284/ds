@@ -20,6 +20,13 @@ _PROMPT_ENUM_LABELS = {
 
 def prompt_values(method_id, values):
     """Translate only registered enum parameters for prose, not scaffold inputs."""
+    if method_id == "ratio-root-rectangle":
+        # Outer-only is an explicit choice, not a conditional tutorial for
+        # the opposite selection. Preserve exact number only for actual split.
+        division=values["division"]
+        if division=="沿长边分成同类子矩形":
+            division=f"沿长边等分 {values['root_order']} 份，子矩形旋转后保持同类比例"
+        return {**values,"division":division}
     row = _PROMPT_ENUM_LABELS.get(method_id)
     if row is None:
         return values

@@ -9,7 +9,7 @@ from functools import lru_cache
 import json
 import hashlib
 import re
-from .author_facts import scoped_clauses, field_text
+from .author_facts import scoped_clauses, field_text, gaze_landing_terms
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 from .body_vocabulary import (BODY_FIELDS,BODY_TERMS,BODY_PARENTS,BODY_ASSET_FACTS,
@@ -42,6 +42,10 @@ _PARENTS = {
  ('time_of_day','early_morning'):('morning',),('time_of_day','dawn'):('morning',),('weather','rain'):('rainy_weather',),('time_of_day','solar_noon'):('midday',),('time_of_day','late_night'):('night',),
  ('atmosphere','thin_mist'):('fog',),
 }
+# Target-directed gaze variants share one bounded vocabulary. Explicit
+# offscreen and ordinary relative directions are not collapsed together.
+for _gaze_key,_phrases in gaze_landing_terms().items():
+    _TERMS["gaze"][_gaze_key] = tuple(dict.fromkeys((*_TERMS["gaze"].get(_gaze_key,()),*_phrases)))
 _TERMS.update(attire=ATTIRE_TERMS,garment_material=MATERIAL_TERMS)
 _TERMS.update(APPEARANCE_TERMS)
 _TERMS.update(MOUTH_TERMS)
@@ -121,19 +125,20 @@ _ASSET_FACTS.update(GLOBAL_ASSET_FACTS)
 
 # Frozen semantic witness content; future changed entries need re-review.
 _REVIEWED_ASSET_DIGESTS = {
-    "brow-motion-even-raise": "52aee9d28885ee8c3712d13cf58d30d542afc9879a9e67c58915c4427c3c19f7",
-    "brow-motion-inner-in": "0c4d1ed56fe47c0b8ac069c0ff108823d3d50a48d4d4a966644ee152b54396eb",
-    "brow-motion-inner-up": "f32f844f38f97853518608fb8607dfa9a499820382669d3eee346d4d2f7fdb40",
-    "brow-motion-left-tail-up": "f190a779449648200f41001e08910ad20f6801374586a55ac9c78a815d7f4085",
-    "brow-motion-natural-rest": "08cfc84b80e1d534a6ba01d280cee6a4bfd7fb5e369fdd3e929d05f52ae57eab",
-    "brow-motion-released": "dc482038fbe238e0a47438e3f77fe15a66387e2866b4fa27618e4e1331f34620",
-    "brow-motion-right-inner-up": "5f5d403e4fa6ee546ba9269e2ffaf6695e00119ce27be2d0b5249f286ca895cb",
-    "cheek-motion-high-lift": "5ca8a5ce8e713245f0c8c16ef9fd233411461274fad761b46d288674ebca7bf8",
-    "cheek-motion-one-side-lift": "80f805c76d3e9e03b645c8844a2b87b18a5e522986374323d6bf869e7ea31d54",
-    "cheek-motion-release": "6e648371eab71187985676834aeb7630b2e8877fe3907eab2a0199a3744caae2",
-    "cheek-motion-resting": "f08333b71f82903c2e0227987099f765547b34d0bcc21f1609c6b7f564517c0c",
-    "cheek-motion-slight-puff": "1d59cca829327ecdc50eda599ee9800e21fa1f0f94b46f1fd96800b1a3f307c0",
-    "cheek-motion-small-lift": "a0afae8030ca60f78a0b1db6044566d5efb657e3b475d54623d98ba1f7aca956",
+    "jaw-motion-drop": "5f6c90eaec63219fcdb23d98ef0d1aee13b82c25e0482e4409a19f0c571dea01",
+    "cheek-motion-lift": "69aaf074f450ee00f942bb2d1f1d581465c5c46a253f62f0dd4057bf8079a37f",
+    "brow-motion-tail-up": "e51a5323e9e5cbc8b3c939169d1229ff4464cd0fc5ce341af4f620da563423ba",
+    "jaw-motion-brace": "ee414098e7a8b8fd671b69c57ec3500fbfa60047e803fca6059a512d47a65574",
+    "jaw-motion-tuck": "16aeb048ff7134b4b1e5f6e91c4e9f0dfa7b2d3c4ebbc28d843399f900f0507e",
+    "cheek-motion-puff": "11b0520ff222eb719f179c10da3c112da479a1f8afbd191a6a05e618fab4f77f",
+    "brow-motion-even-raise": "2a84f2d939d343bfea589ee821ebd43df7d981d848758182240121e3ff6fb191",
+    "brow-motion-inner-in": "1bfc94208720675580af6c547057c366e592c214280ffe541304e3f96bf9d8e4",
+    "brow-motion-inner-up": "09a575bd5ce8f610e04120b0fec77eca521b919a8c106ca73a01589efe617369",
+    "brow-motion-natural-rest": "9024e0d1fab5f47312664a2d2c3cebce8e8003c8fbed7b812292dc042293fd80",
+    "cheek-motion-resting": "ba8fa6b7509150c2bd86cab4335c580dadea004e884af7b6090eaacf82cf1870",
+    "phys-tremor-fingertip-edge": "34e17538cae5c8ca0a14116231915ad86b49906d482c9161645c00d6025f6232",
+    "phys-pupil-wide": "52408a99b94993e93a17fc627c61fe77a661bcfa834b02bd3fb8e561faaa2374",
+    "phys-redness-inner-corner": "3662f9bd57a53f237243a62e419423242f4d05b43d9296651c632b7824d6dc2f",
     "emotion-appreciative": "b90d3446687651b2aa46c4192babc0095f29ecec9d8df39848cd17829dd56bd5",
     "emotion-assured": "3f25aab41d6079ed904f14914aba0efc2cff8f9c6de80abeb70f5f74f43a7e5d",
     "emotion-backlight-squint": "c5306634053b4e62302c7fa04afeb765851d23cf06d2018c4c16a2b9f8cbf26d",
@@ -149,8 +154,7 @@ _REVIEWED_ASSET_DIGESTS = {
     "emotion-coax-playful-face": "ebe6bbd500453f2b7854447854d8b047df43cf3bd84118abbe0c41183aee9100",
     "emotion-coax-protest": "0d6fc508f8b1425fe7d04ac981b8973e7395de915ebb7f595e96bb13fc716a08",
     "emotion-coax-smile-under": "18e52c66b33fd7189fa9cf92d1d61e6ee18b7783ebfe0bb71ed2057483f4793a",
-    "emotion-coax-soft-ask": "15ff61e1776acebb3d669dbac9401f47b695a5c6f16634d19f822d64dc4c52ec",
-    "emotion-curious": "b8561fb159baaa271e5b67c75c8b6e4aac1975bcf2087cc13ceedb17ea7264fc",
+    "emotion-curious": "846f21b132dbba06ec6eb04fa1420e4aca0e602e003588587f7cc47dd75be414",
     "emotion-deliberate-poker": "3ace8c161bd1e72a6ef094dad118c83d650d1568d2e5c81a9377e22d643c1a68",
     "emotion-delighted": "3403d60ad9a1c6d4c17ed8a53eb63fd767bd3c84f0cb61892fb7184908b753b5",
     "emotion-evaluating-neutral": "4bfd9465131ef1a9ad8f8a1a5308b942622edcbae714eee6ba9228c215cc26d0",
@@ -166,7 +170,7 @@ _REVIEWED_ASSET_DIGESTS = {
     "emotion-listening-neutral": "5cfda23d5a4826477722b530d07439d2f3e50f18c9644654c2d24787059fd41d",
     "emotion-neutral-wait": "5bedae372aa79ef9991ea208868aa494ac4592b4dbf170d169d100a36217c374",
     "emotion-playful": "506b6834d69a73bbaea0e196d8ada9ef30c8990fc0402c70d2bd92f55901c274",
-    "emotion-pleasant-surprise": "5bd028b78e77441615d0fc1f98c420e9bcbb737e6e5caaf06b62659d52d4ad9e",
+    "emotion-pleasant-surprise": "11789ea89684351ee64a732647faf012d334cd688b8087212303fa9080da7190",
     "emotion-relieved": "02a0f76d7a976c23a88d2d0c928eaf8115961c3f655550c0d6f713850ed7b2fc",
     "emotion-reserved-doubt": "cadeed20d209417f1287f327fd770430fd3916ad944bec0f77978cac1a7f2285",
     "emotion-reserved-warmth": "5f126b6156e8db43bcaa83ae1b29f135354a772ff1b64b46b0c8f4c1170340fd",
@@ -190,7 +194,6 @@ _REVIEWED_ASSET_DIGESTS = {
     "emotion-social-understanding": "0c48a48ae83b34cfcce7eeb144f0a2f20e56ea3b262304d84b25e74a7e39a5f7",
     "emotion-suppressed-concern": "75371476ac838d5dbf7e29abba58c00be1dac64e8a1431e82dd05ee16089da88",
     "emotion-suppressed-laugh": "0fe295d0d9e5e6968429b93280cb6ecdf1008ba3422556a4575174c6cbf2fd30",
-    "emotion-surprise-softens": "ef3dd8b4d6503c5fad84fab137103c1a99e95cf4772afe339ffef7d5c711ff14",
     "emotion-tearful-smile": "f85727dcaf44db06f785efb240df54bb16b966b29eb13ef0f020b00474d06119",
     "emotion-tension-uncoils": "1b182c04e8a4e430fbe0e5598a0e921d7d7c31407d07d928eff967d17c58ef40",
     "emotion-thought-drifts": "a819f68e33f72ff67702f17f6bfbfe7da45c4c3edd3cc1ecfdddd6e769dad639",
@@ -199,13 +202,7 @@ _REVIEWED_ASSET_DIGESTS = {
     "emotion-tsun-proud-front": "49102bd94c835ecc50e3f5d465be574090890f14c6ebf6907fd9ce257b39a349",
     "emotion-tsun-smile-escapes": "cf6e35982eeec28d55ed4a56746b5673d27f92423cf22bea27332484f3f2403c",
     "emotion-unspoken": "49c9bf3b8b112cb3cb7f50d07796db51034bcdae51fdf2560420a36f4d77eff1",
-    "expr-one-brow-lift": "d51db938ccd4c01e8fc777c2d90de62b14a83ef5a47aa1cfa63821a349ff0e31",
-    "jaw-motion-release-brace": "4f756bec6a103fe3fb30c0ffdcc5052e5d4e1690612344b929572f05d087d513",
-    "jaw-motion-settled": "ef76cbb9127618f9250426b78b6a239c815bf4fec7e08c7c150c4ba6a9d47cba",
-    "jaw-motion-short-brace": "854070674d601d7ae9ce77ad679be932b6645d7f77ce27800bbdd018b31031c0",
-    "jaw-motion-slight-drop": "9be359f237d70bc30804725733ed6844db1e132264ec64472402f00a4ad786da",
-    "jaw-motion-soft-rest": "790f4b091d45dd6ee259d7bc5bbb6a47953f62c52043e016f5ee3a64b8b20c37",
-    "jaw-motion-tiny-tuck": "aa1db41009afc7af32761b48470c9f1b60c8fb402a58ec95f65afed95bf00ba6",
+    "jaw-motion-soft-rest": "03e1c33793c40ba3c72ae7411b2f3d6d321f474a15b8c12a9893a69effec734f",
     "phys-breath-even-rest": "ed15378b6a4365d3527273e77e3306531a4266ad947ef33975c3813e1f829972",
     "phys-breath-held-throat": "64bf997ea5ac7e2ee51546a103a3c5c5b160c11530bc21bbb7443fde1136e5f7",
     "phys-breath-quiet-inhale": "66d6b3e1fdfc9d263265f84cae8d6dd5815647af94db19ef9a45007bde9d70eb",
@@ -224,13 +221,9 @@ _REVIEWED_ASSET_DIGESTS = {
     "phys-pallor-jaw-fade": "a896528351496c2166c1e817a477daf82e274a2bbaf95e70f7e4839534eee846",
     "phys-pallor-lip-line": "687b4bd7cefb05038fe6dac9b67fca8562e97b49852aea167450e9a32be1cfca",
     "phys-pallor-nose-blanch": "2a3bc1384fe51abf021acccf3340c56900d1efa08e4eaad65c0915331162044a",
-    "phys-pupil-backlight-shade": "b504676ffef4bc9a8a0263ac6a94a18c8b81fde5aa5687ffb0e0942a3254f065",
     "phys-pupil-bright-small": "38950f55745383989e64c45574ff638d5b3dcfadecf252b5b470ae1c233c6b69",
-    "phys-pupil-dim-relaxed": "730d32d919c98751417edaa240aa4d6a84f8413d7c577675521fb5f9f74f3211",
     "phys-pupil-mid-balanced": "c2934660af24ddce70d5b55f2e1040b99866075e53a6da74f435afc2d47caf16",
     "phys-redness-fatigue-lower-conjunctiva": "2b74e5e83263b01889fe5bfe237f85d4623b90851a81fb0f3ae3f685c9beaed0",
-    "phys-redness-inner-corner": "a170ca1896c8ae2bd611fec5bd9a36ff36234361dafa87f460f2358354290aca",
-    "phys-redness-wake-eye-corners": "083e6f1bd2f024d778831dc29703adf05f05dd446c9a4bf246f6e4090005c1bd",
     "phys-redness-wind-outer-edge": "d1d980d2fd821ec023ff80dab67be27a652c961cfff0a2ab9718fa76791af75b",
     "phys-swallow-after-sip": "171527f6c8dd47dcbe69fe22da02bb585d3652b3979e92c108dfb7aacbce0882",
     "phys-swallow-throat-crest": "440b2897d40440ea319dd0c59f23f3872d8a368cd0c22ab6dccc19ca8b27acef",
@@ -246,9 +239,7 @@ _REVIEWED_ASSET_DIGESTS = {
     "phys-tear-well-not-fall": "2662f7740936d9b8bcfa6772f86062cde790d9fc7d3c5aaf71e87676f01ec512",
     "phys-tear-wind-waterline": "af852684df03cb5f0dd1c49dd390fa37c613fda2fa858f19cc873bb1e06522fa",
     "phys-tremor-adrenaline-finger": "6b720245c4e9eabefe4bde8dfb2891161616f90670c7878f27e5bf634e37927b",
-    "phys-tremor-cold-knuckles": "13bb9b2aecbfa4442f12f226ac6c420ca903031506212c6a57c01046e9d47e18",
     "phys-tremor-cold-lower-lip": "c07f0baa56dd711db0e3c614afd3ea3cd4a6aff49e513e4f69199b50c28a390f",
-    "phys-tremor-release-fingertip": "3a7bbf9278fc9703a21486f3c04add7cb815bbc2b6d05a588ba2a77ccfd64462",
     "phys-under-eye-dry-fine-line": "8c0596b44d00eb86e127c0167ff8759043a045933819f8d2b1cda7a82a292108",
     "phys-under-eye-fatigue-hollow": "10a4cacff8febddac0f0c984fcdc704af2a5dc3c5b1548b6c6bb641f3d1464ed",
     "phys-under-eye-sleep-fold": "aca03c87827bc3473fdd47cb5dc4b9167fc82ee77bd343eb33231b043325b740",
@@ -492,8 +483,9 @@ def _literal(word, axis=None, negative=False):
         text=body.strip()
     if axis is None:text=_OWNER.sub('',text)
     explicit_axis=axis is not None
-    for prefix in _NEG:
-        if text.startswith(prefix):negative=True;text=text[len(prefix):];break
+    if text != "不露齿闭唇笑":
+        for prefix in _NEG:
+            if text.startswith(prefix):negative=True;text=text[len(prefix):];break
     if negative and text.startswith("任何"):text=text[2:]
     # A bounded constructive verb can precede a hairstyle, but not a noun
     # describing the background or another unowned object.
@@ -545,7 +537,12 @@ def _compound_facts(word,axis=None):
 def _key(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
 
 def _asset_digest(row):
-    return hashlib.sha256(_key([row['target'],row['value']]).encode()).hexdigest()
+    payload=[row['target'],row['value']]
+    if row.get('binding_defaults'):
+        from .assets import _BIND_ENUMS
+        payload.extend([row['bindings'],row['binding_defaults'],
+                        {k:_BIND_ENUMS[row['bindings'][k]] for k in row['binding_defaults']}])
+    return hashlib.sha256(_key(payload).encode()).hexdigest()
 
 
 def _reviewed_asset_digests():
@@ -561,9 +558,25 @@ def _reviewed_values():
         if not (facts:=_ASSET_FACTS.get(row['id'])) or _asset_digest(row)!=_REVIEWED_ASSET_DIGESTS.get(row['id']):continue
         axis=_field_attr(row['target'])
         index.setdefault((axis,_key(row['value'])),set()).update(facts)
+        # Finite reviewed optional enum variants are exact values, not prose
+        # inference. The default and slot declaration participate in the digest.
+        defaults=row.get('binding_defaults',{})
+        if defaults and set(defaults)==set(row.get('bindings',{})):
+            from itertools import product
+            from .assets import _BIND_ENUMS,_subst
+            slots=list(defaults)
+            domains=[_BIND_ENUMS[row['bindings'][k]] for k in slots]
+            for choices in product(*(list(d) for d in domains)):
+                env=dict(zip(slots,choices))
+                env.update({k+"_label":d[choice] for k,d,choice in zip(slots,domains,choices)})
+                value=_subst(row['value'],env,row['id'])
+                index.setdefault((axis,_key(value)),set()).update(facts)
         if axis=="physiology":
             for channel,record in row['value']['channels'].items():
                 index.setdefault((axis+"."+channel,_key(record)),set()).update(facts)
+                # Width/strength/region edits preserve the precise registered
+                # visual cue claim as long as the cue itself remains exact.
+                index.setdefault((axis+".cue."+channel,_key(record["cue"])),set()).update(facts)
     return index
 
 
@@ -571,6 +584,14 @@ def _field_facts(path,row,owner):
     attr=_field_attr(path);axis=_FIELD_AXIS.get(attr)
     if row.get('status') not in ('specified','inherited','variable'):return
     v=row.get('value')
+    if path=="palette" and isinstance(v,dict) and "palette_relations" in v:
+        from .palette_relations import split_palette_relations
+        base,relations=split_palette_relations(v)
+        if isinstance(relations,dict) and relations.get("warm_cool_zones") is True:
+            yield Proposition("palette","warm_cool",owner,True,path,str(relations))
+        # Actual base survives; a former exact prose palette is stored in
+        # description when sparse relationships are introduced.
+        v=base.get("description") if set(base)=={"description"} else base
     if axis=='body':
         for a,key in sorted(body_value_facts(attr,v)):
             yield Proposition(a,key,owner,True,path,str(v))
@@ -587,6 +608,9 @@ def _field_facts(path,row,owner):
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
     if isinstance(v,dict):
+        from .local_facial_controls import local_state_facts
+        for a,k in local_state_facts(attr,v):
+            yield Proposition(a,k,owner,True,path,str(v))
         if axis=='gaze_expression' and v.get('attention') in ('soft','focused','relaxed','sharp'):
             yield Proposition(axis,v['attention'],owner,True,path,str(v))
         if axis=='garment_color':
@@ -603,12 +627,17 @@ def _field_facts(path,row,owner):
             yield Proposition('eyelids',state,owner,True,path,str(v.get('description',state)))
         target=v.get('target') if axis=='gaze' else None
         if isinstance(target,str):
-            mapped={'camera:lens':'camera','offscreen:left':'offscreen_left','offscreen:right':'offscreen_right','画外左侧固定点':'offscreen_left'}.get(target)
+            mapped={'camera:lens':'camera','offscreen:left':'offscreen_left','offscreen:right':'offscreen_right',
+                    'offscreen:up':'offscreen_up','offscreen:down':'offscreen_down','画外左侧固定点':'offscreen_left',
+                    '左侧':'left','左边':'left','左方':'left','右侧':'right','右边':'right','右方':'right',
+                    '镜头':'camera','相机':'camera'}.get(target,target if target in _TERMS['gaze'] else None)
             if mapped:yield Proposition(axis,mapped,owner,True,path,str(v.get('description',target)))
         if axis=="physiology" and isinstance(v.get("channels"),dict):
             for channel,record in v["channels"].items():
-                for a,k in sorted(_reviewed_values().get((attr+"."+channel,_key(record)),())):
-                    yield Proposition(a,k,owner,True,path,str(record))
+                facts=set(_reviewed_values().get((attr+"."+channel,_key(record)),()))
+                if isinstance(record,dict) and isinstance(record.get("cue"),str):
+                    facts.update(_reviewed_values().get((attr+".cue."+channel,_key(record["cue"])),()))
+                for a,k in sorted(facts):yield Proposition(a,k,owner,True,path,str(record))
         else:
             for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
                 yield Proposition(a,k,owner,True,path,str(v.get('description',v)))

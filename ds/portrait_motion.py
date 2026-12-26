@@ -701,7 +701,11 @@ def review_notes(scene, height, crop):
     """Report possible optical/detail limits without changing authored controls."""
     fields = scene["fields"]
     notes = []
-    lens = fields.get("camera.lens_mm", {}).get("value")
+    from .optics import camera_report
+    report = camera_report(fields)
+    lens = report["equivalent_focal_intent_mm"]
+    if lens is None:
+        lens = report["focal_length_35mm_eq"]
     angle = str(fields.get("camera.angle", {}).get("value"))
     if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and re.search("仰|俯|低机位|高机位", angle):
         notes.append("广角配合大占幅与倾斜机位，近摄时易夸大近端肢体。检查机距和头脚透视。")

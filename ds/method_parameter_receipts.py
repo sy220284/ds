@@ -91,6 +91,9 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         if path.endswith(".mouth_expression"):
             from .facial_controls import method_mouth_value
             return value == method_mouth_value(replay)
+        if path.endswith((".brow_expression", ".cheek_expression", ".jaw_expression")):
+            from .local_facial_controls import method_local_value
+            return value == method_local_value(replay)
         if isinstance(value, dict):
             value = value.get("description")
         return isinstance(value, str) and value == replay["instruction"]

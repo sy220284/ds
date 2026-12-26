@@ -36,6 +36,9 @@ def _gaze_literal(value: Any) -> str | None:
     from .intent_planner import _GAZE_CLAUSE
     if not isinstance(value, str):
         return None
+    from .author_facts import gaze_landing_target
+    if (landing := gaze_landing_target(value)) is not None:
+        return landing
     if re.fullmatch(_GAZE_CLAUSE, value):
         target = re.sub(r"^(?:看向|望向|看着|注视|对视|看)", "", value)
         return "camera:lens" if target in ("镜头", "相机") else target
@@ -55,7 +58,7 @@ def control_value(path: str, entry: Any) -> str | float | None:
         return None
     value = entry.get("value")
     axis = _actor_axis(path)
-    if axis == "camera.lens_mm":
+    if axis in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         if type(value) not in (int, float):
             return None
         try:
@@ -159,7 +162,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
     """Extract exact global controls and uniquely bound gaze/hair from goal slices."""
     from .intent_planner import (
         _ANGLE_CLAUSE, _FRAME_PAIRS, _HAIR_PHRASE, _LENS_CLAUSE, _RATIO_CLAUSE, _SHOT_CLAUSE,
-        _label, _owners, _ratio_value, _subject_path,
+        _label, _owners, _ratio_value, _subject_path, _equivalent_lens_match,
     )
     from .scene_contract import _ALIAS_RE, _SUBJECT_RE
     fields = scene.get("fields")
@@ -201,8 +204,28 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                 add("framing", text, 0, len(text))
                 continue
 
+        if axis in (None, "camera.equivalent_focal_mm"):
+            lens = _equivalent_lens_match(text, full=False)
+            if lens is None and axis == "camera.equivalent_focal_mm":
+                lens = re.match(_LENS_CLAUSE, text, re.I)
+            if lens and (lens.end() == len(text) or re.fullmatch(
+                r"(?:的|下的)?(?:环境肖像|肖像|人像|静物|风景|画面|取景|拍摄)", text[lens.end():]
+            )):
+                numeric=float(lens[1])
+                if math.isfinite(numeric):
+                    phrase=lens[0][:lens.start(2)] if lens[2] else lens[0]
+                    add("camera.equivalent_focal_mm", numeric, *lens.span(1), phrase=phrase)
+                if lens[2]: add("camera.angle", lens[2], *lens.span(2))
+                continue
+            if axis == "camera.equivalent_focal_mm" and re.fullmatch(r"\d+(?:\.\d+)?", text):
+                numeric=float(text)
+                if math.isfinite(numeric): add("camera.equivalent_focal_mm", numeric, 0, len(text))
+                continue
+
         if axis in (None, "camera.lens_mm", "camera.angle"):
             if axis in (None, "camera.lens_mm"):
+                if _equivalent_lens_match(text):
+                    continue
                 lens = re.match(_LENS_CLAUSE, text, re.I)
                 # "50mm镜头的环境肖像" is a bounded lens specification,
                 # not arbitrary text following a number.
@@ -260,7 +283,7 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
     new = control_value(path, entry)
     if new is None:
         return None
-    if path == "camera.lens_mm":
+    if path in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         # Preserve the original units/angle; only the numeric span changes.
         value = str(int(new)) if new.is_integer() else str(new)
         return value if re.fullmatch(r"\d+(?:\.\d+)?", value) else None
@@ -287,9 +310,11 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
     if _actor_axis(path) == "hair":
         return new
     if _actor_axis(path) == "gaze":
-        prefix = re.match(r"看向|看着|注视|对视|看", old)
+        prefix = re.match(r"(?:视线|目光)(?:落在|落向|停在)|看向|看着|望向|注视|对视|看", old)
         if prefix is None:
             return None
-        value = prefix[0] + ("镜头" if new == "camera:lens" else new)
+        target = {"camera:lens":"镜头","offscreen:left":"画外左侧","offscreen:right":"画外右侧",
+                  "offscreen:up":"画外上方","offscreen:down":"画外下方"}.get(new,new)
+        value = prefix[0] + target
         return value if _gaze_literal(value) == new else None
     return None

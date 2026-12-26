@@ -125,6 +125,7 @@ _DIMENSIONS = {
     "aspect_ratio": "画幅",
     "camera.angle": "机位角度",
     "camera.lens_mm": "焦距",
+    "camera.equivalent_focal_mm": "全画幅等效焦距",
     "camera.distance": "拍摄距离",
     "camera.aperture": "光圈",
     "camera.sensor": "感光面尺寸",
@@ -170,7 +171,7 @@ _VISUAL_SCENE_PATHS = (
 _VISUAL_DETAIL_PATHS = (
     "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "mood", "grading", "focus", "motion", "post",
 )
-_TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
+_TYPED_CAMERA_PATHS = ("camera.equivalent_focal_mm", "camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
 _CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
 _CONSTRAINT_PATHS = ("negative", "continuity")
 _BLOCK_LABELS = {

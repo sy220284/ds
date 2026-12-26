@@ -319,9 +319,37 @@ def _lens_class(mm: float) -> str:
     return "长焦"
 
 
+def _visible_linked_equivalent(fields: dict, value) -> bool:
+    """A validated current method already emits the exact equivalent number.
+
+    Avoid requiring a duplicate literal only when the projected primary
+    field still contains a complete source-qualified recipe and no semantic
+    template can replace its numeric phrase. Keep all source witnesses.
+    """
+    from .linked_method_contract import _matches
+    from .semantic_parameters import _RECIPES
+    from .methods import load_methods
+    methods=load_methods()
+    for path in ("camera.distance","depth"):
+        row=_entry(fields,path)
+        if not row or not isinstance(row.get("source"),str):continue
+        text=row.get("value")
+        if isinstance(text,dict):text=text.get("description")
+        if not isinstance(text,str):continue
+        for token in row["source"].split(" + "):
+            if not token.startswith("method:"):continue
+            identity=token.removeprefix("method:")
+            method=methods.get(identity,{})
+            if identity in _RECIPES or "camera.equivalent_focal_mm" not in method.get("writes",{}):continue
+            matches,complete=_matches(identity,text)
+            if complete and any(writes.get("camera.equivalent_focal_mm")==value for _,_,writes in matches):
+                return True
+    return False
+
+
 def project_optics(scene: dict, *, visible_scene: dict | None = None,
                    exact_camera_control: bool = False) -> dict:
-    """Project only optics supported by active physical parameters."""
+    """Project authored view intention separately from proven physical optics."""
     result: dict = dict(rows=[],trace=[],required_literals=[])
     view = visible_scene if visible_scene is not None else project_frame(scene)[0]
     fields = _dict(view.get("fields"))
@@ -329,11 +357,14 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
     report = camera_report(fields)
     dof = report["depth_of_field"]
     equivalent=report["focal_length_35mm_eq"]
+    view_intent=report["equivalent_focal_intent_mm"]
+    linked_equivalent=(view_intent is not None and _visible_linked_equivalent(fields,view_intent))
     claims=goal_claims(scene)
     # Deduplicate only equivalent, same-path focal values. Keep every source
     # witness in trace, not every spelling in the model prompt. A disagreement
     # is a conflict for upstream validation, never silently coalesced.
     lens_phrases: dict[str | float, str] = {}
+    equivalent_phrases: dict[str | float, str] = {}
     for claim in claims:
         if claim.path=="camera.lens_mm":
             phrase=claim.phrase
@@ -342,7 +373,14 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
             elif not any(term in phrase for term in ("焦距","镜头","焦段")):
                 phrase="镜头实际焦距"+phrase
             lens_phrases.setdefault(claim.value,phrase)
-    for path in ("camera.sensor","camera.lens_mm","camera.aperture","camera.orientation",
+        elif claim.path=="camera.equivalent_focal_mm":
+            phrase=claim.phrase
+            if "等效" not in phrase:
+                phrase="全画幅等效焦距"+phrase
+                if isinstance(claim.value,float) and not any(unit in phrase.lower() for unit in ("mm","毫米")):
+                    phrase+="毫米"
+            equivalent_phrases.setdefault(claim.value,phrase)
+    for path in ("camera.sensor","camera.lens_mm","camera.equivalent_focal_mm","camera.aperture","camera.orientation",
                  "camera.focus_distance_m","camera.circle_of_confusion_mm"):
         row = _entry(fields,path)
         if not row:
@@ -360,9 +398,12 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                 if "name" not in sensor:
                     literal="有效感光范围："+format_camera_field(path,exact)
         elif path=="camera.lens_mm" and _number(exact) and exact>0:
-            if equivalent is not None:
+            if equivalent is not None and report["equivalent_focal_intent_mm"] is None:
                 cue=_lens_class(equivalent)+"镜头视角（按有效感光范围）"
             literal=lens_phrases.get(exact, f"镜头实际焦距{exact}毫米")
+        elif path=="camera.equivalent_focal_mm" and _number(exact) and exact>0:
+            cue=_lens_class(exact)+"镜头视角（全画幅等效）"
+            literal=equivalent_phrases.get(exact,f"全画幅等效焦距{exact:g}毫米")
         elif path=="camera.aperture" and _number(exact) and exact>0:
             cue=("大光圈" if exact<=2.8 else "中等光圈" if exact<=8 else "小光圈")
             literal=f"光圈f/{exact}"
@@ -390,13 +431,15 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
             result["rows"].append(dict(path=path,cue=cue))
         _record(result["trace"],"fields."+path+".value",exact,cue,source=source,
                 precision="semantic" if cue else "exact_internal",
-                reason="known_optical_parameters" if cue else "no_supported_visual_category")
+                reason=("declared_equivalent_view_intention" if path=="camera.equivalent_focal_mm" else
+                        "known_optical_parameters") if cue else "no_supported_visual_category")
         if (path=="camera.sensor" and report["sensor"] and _hard(scene,path,original)
                 and cue != "全画幅有效感光范围"):
             literal="有效感光范围："+format_camera_field(path,exact)
         hard = _hard(scene,path,original)
         if literal and (hard or (path=="camera.lens_mm" and equivalent is None)):
-            _hard_literal(result,"fields."+path+".value",exact,literal,source,controlled=exact_camera_control)
+            _hard_literal(result,"fields."+path+".value",exact,literal,source,
+                          controlled=exact_camera_control or (path=="camera.equivalent_focal_mm" and linked_equivalent))
     focus=report["focus_distance_m"]
     cue=""
     if report["ok"] and dof["status"]=="finite" and focus and (dof["far_m"]-dof["near_m"])/focus<=.1:
@@ -413,8 +456,10 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
     # The authored exact focal value, if expressed in original goal, remains
     # literal even when the field source is later inherited or refined.
     for claim in claims:
-        if claim.path=="camera.lens_mm" or (claim.path=="camera.angle" and any(ch.isdigit() for ch in claim.phrase)):
-            phrase=lens_phrases[claim.value] if claim.path=="camera.lens_mm" else claim.phrase
-            _hard_literal(result,"goal",claim.value,phrase,"goal",controlled=exact_camera_control,
+        if claim.path in ("camera.lens_mm","camera.equivalent_focal_mm") or (claim.path=="camera.angle" and any(ch.isdigit() for ch in claim.phrase)):
+            phrase=(lens_phrases[claim.value] if claim.path=="camera.lens_mm" else
+                    equivalent_phrases[claim.value] if claim.path=="camera.equivalent_focal_mm" else claim.phrase)
+            _hard_literal(result,"goal",claim.value,phrase,"goal",
+                          controlled=exact_camera_control or (claim.path=="camera.equivalent_focal_mm" and linked_equivalent and claim.value==view_intent),
                           span=[claim.start,claim.end], author_phrase=claim.phrase, scope=claim.path)
     return result

@@ -39,9 +39,9 @@ class EarlyMethodReviewTests(unittest.TestCase):
                     self.assertEqual(rendered_digest(render_method(identity,{name:param[limit],**w.get("co_parameters",{})})),
                                      w["render_sha256"])
         pending=[k for k,v in rows.items() if v["audit_state"]=="pending_runtime_contract"]
-        self.assertEqual(len(pending),10)
+        self.assertEqual(pending,[])
         reviewed=[k for k,v in rows.items() if v["audit_state"]=="reviewed"]
-        self.assertEqual(len(reviewed),148+541+575-10)
+        self.assertEqual(len(reviewed),148+541+575)
 
     def test_changed_method_does_not_inherit_review_and_retirements_are_audit_only(self):
         methods=load_methods()

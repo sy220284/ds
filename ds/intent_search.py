@@ -143,6 +143,9 @@ _ASSET_TARGETS = {
     "eyelid-motion-lower-subtle-lift": "eyelids", "natural-gaze-distant-scene": "gaze",
 }
 
+from .physiology_families import PHYSIOLOGY_DISPOSITIONS, physiology_requested_ids
+_ASSET_TARGETS.update({identity:"physiology" for identity in PHYSIOLOGY_DISPOSITIONS})
+
 _NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿", "没有", "没", "未", "尚未")
 _RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "aesthetic": 3, "title": 4, "text": 5, "value": 6}
 
@@ -264,6 +267,15 @@ def dimension_hints(query: str, dimension: str | None = None) -> list[dict]:
         hints.setdefault(axis, dict(dimension=axis, label=label, term=term,
             reason="识别到维度词，不代表已确定具体状态；请补充状态或按维度查看选项。",
             next_command=["ds", "assets", "list", "--dimension", axis, "--json"]))
+    if dimension in (None,'physiology'):
+        from .physiology_families import physiology_requested_channels
+        from .physiology import _CHANNELS
+        channels=physiology_requested_channels(query)
+        if channels:
+            hints.setdefault('physiology',dict(dimension='physiology',label='生理状态',term=query,
+                reason='识别到明确生理通道；先选择实际入画区域和静帧可见幅度，不由语境推断症状。',
+                next_command=['ds','assets','list','--dimension','physiology','--summary','--json']))
+            hints['physiology']['channels']=[{'id':key,'label':_CHANNELS[key]} for key in _CHANNELS if key in channels]
     return list(hints.values())
 
 
@@ -287,6 +299,11 @@ def intent_hits(query: str, kind: str) -> dict:
                                          "candidate_only": True, "order": order})
             if identity == _HEAD_TURN_ID and direction in ("left", "right"):
                 result[identity]["binding_hints"] = {"side": direction}
+    if kind=="asset" and not _negative(q):
+        for order,identity in enumerate(physiology_requested_ids(query)):
+            result.setdefault(identity,{"kind":"intent","term":query,
+                "reason":"明确点名的单帧生理形态候选；仅当所需实际部位可见才推荐，不推断情绪、病理、动作速度或照明。",
+                "candidate_only":True,"order":order})
     return result
 
 
@@ -402,7 +419,7 @@ def collapse_equivalent_choices(rows: list[dict]) -> list[dict]:
     """
     result, seen = [], {}
     descriptive = {'id', 'name', 'tags', 'description', 'match', 'next_command',
-                   'usage', 'context_note', 'provenance', 'equivalent_ids'}
+                   'usage', 'context_note', 'provenance', 'equivalent_ids', 'expression_family', 'parameter_choices', 'default_value'}
     for original in rows:
         row = deepcopy(original)
         signature = None
@@ -457,7 +474,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'requirements', 'bindings', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'expression_family', 'requirements', 'bindings', 'binding_defaults', 'parameter_choices', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status','look_review','physiology_review','wardrobe_review'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -604,6 +621,9 @@ def discover_choices(query: str, *, kind: str | None = None,
     # Stable sort preserves authored relevance order within each catalog.
     results.sort(key=lambda r: (_RANK.get(r['match']['kind'], 9), r['catalog_kind']))
     results = collapse_equivalent_choices(results)
+    if exact_kinds is None:
+        from .expression_families import group_expression_choices
+        results = group_expression_choices(results)
     if axis is None and exact_kinds is None and _group_assembly:
         from .assembly_vocabulary import group_effect_choices
         results = group_effect_choices(results, q, atom_records=atom_by_id, explicit_kind=kind)

@@ -851,7 +851,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         # The look contract already emits one typed scope per descriptive line.
         rows.append(row)
     technical = []
-    optical_paths = {"camera.sensor", "camera.lens_mm", "camera.aperture",
+    optical_paths = {"camera.sensor", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture",
                      "camera.orientation", "camera.focus_distance_m", "camera.circle_of_confusion_mm"}
     if optics is not None:
         technical.extend(row["cue"] for row in optics["rows"])

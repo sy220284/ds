@@ -253,12 +253,12 @@
       "reason": "颈红、额汗、上胸呼吸；需要其既有区域入画，运动暂停不是通用情绪。"
     },
     "asset_preset:preset-phys-cold-pause": {
-      "digest": "1802f92524ae9fa9c922cfcee3ae3056166ebf23452d9e75809ea6a83f0bf30e",
+      "digest": "1e7d396163e74acf0aa7b0c54718261d8b1ea147612c7b5d0cb2943e497407d0",
       "disposition": "preserve_distinct_contract",
       "reason": "鼻红、手指微颤、上臂鸡皮，冷感局部的三个不同通道。"
     },
     "asset_preset:preset-phys-just-woke": {
-      "digest": "f94fdb2922b2775ff785b5c5942637af3e3b94f2f3fa74abbb0ddf90af9b4522",
+      "digest": "1bf5cfa3978a23e4fa4c7e4e6e58ff7e03ccb01063e7ba5980da1bc56c85aba2",
       "disposition": "preserve_distinct_contract",
       "reason": "眼角红、眼下轻肿、轻吸气；不与风湿眼或含泪等同。"
     },
@@ -273,7 +273,7 @@
       "reason": "泪膜未落、喉部吞咽、下唇轻颤；不同于说话前停顿。"
     },
     "asset_preset:preset-phys-pre-speech-pause": {
-      "digest": "88299288765cccb12f18e1ac65a921d10066f07d08b2780e3acb9dbc3ea5677b",
+      "digest": "18e6958dbd9013024ab973c8b49c1ddfccdf9841477b4a6f040bf0875ac444cf",
       "disposition": "preserve_distinct_contract",
       "reason": "呼吸保持、喉部释放、指尖轻颤；非固定嘴形或泪膜。"
     },
@@ -288,7 +288,7 @@
       "reason": "前臂立毛、指关节淡白、释息；不等同初受凉。"
     },
     "asset_preset:preset-phys-tension-ebbs": {
-      "digest": "e34a540bfbd4e8f0a4cf2777eacd08e7b1191b249f46c6ecec52e981c758e39f",
+      "digest": "4418947e02a719418acb533c72cf762560697a153fd197864188105cb47f1bfa",
       "disposition": "preserve_distinct_contract",
       "reason": "内眼角薄液、下颌淡白、指尖微颤；不同于眼眶含泪和喉部停顿。"
     },
@@ -298,12 +298,12 @@
       "reason": "眉内收、唇缝微启、眼角微红；实际眉、嘴、眼部关系。"
     },
     "asset_preset:preset-phys-mixed-smile-through-tears": {
-      "digest": "87ed9fb38b3e93ad6855663a1e6039f70b8b32c677f14876b82129715e793caa",
+      "digest": "2166550586c1f28842a622391555d7bbb6f15d87d1b101397c2f3f0bb6054c34",
       "disposition": "preserve_distinct_contract",
       "reason": "右内眉抬、闭唇浅笑、泪未落；三个部位共同而非单一笑。"
     },
     "asset_preset:preset-phys-mixed-steady-face": {
-      "digest": "0a58010e29578228cd071b068bd25a2b0f177983225a587f89b46211bf1fe3d6",
+      "digest": "98ce2b5a5ca69f9ce4e2979d92f0a13e514e4ca7f39ba03c852244fab8b4ebaa",
       "disposition": "preserve_distinct_contract",
       "reason": "眉放松、抿唇、接触物件的指腹微颤；保持接触条件。"
     },
@@ -478,9 +478,9 @@
       "reason": "无人路径路线+建筑灭点、俯仰约束和端面锚点。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
     },
     "style_preset:layered-tele-landscape": {
-      "digest": "3419de98ae80e2cbeeb080e3820e98bb410c69fc62a635c13478bb82c97a87f1",
+      "digest": "8dfe89329c3d39d04eecb1044d0bada9b589fbe9e7bdda39fbeb486ca671ffe5",
       "disposition": "preserve_distinct_contract",
-      "reason": "无人路径路线+135–200实际焦距、已知感光面以及重叠方式。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
+      "reason": "无人路径路线+135–200等效焦距及重叠方式；真实物理焦距与感光区已知时另核对，不把等效值写成实际焦距。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
     },
     "style_preset:blue-hour-reflection": {
       "digest": "efc25a9ecd8464f3addeba93090e86e576372ad438f2bdaaa0629bd7f114393e",

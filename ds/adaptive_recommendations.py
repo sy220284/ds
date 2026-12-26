@@ -48,7 +48,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                                 'max_methods':MAX_SCHEME_METHODS},
                                *prefix['reasons']]}
     records=load_methods()
-    from .method_family_view import diverse_family_order, family_details
+    from .method_family_view import diverse_family_order, family_details,collapse_equal_camera_looks
     if query is not None:
         from .intent_search import discover_choices
         discovered=discover_choices(query,kind='method',dimension=dimension,limit=len(records) if atlas else MAX_CANDIDATES)
@@ -139,17 +139,20 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
     if query is None:
         available=diverse_family_order(available,records,preserve_status=True)
+    available_total=len(available)
+    available,same_effect_reference_count=collapse_equal_camera_looks(available,records)
     ready=[r for r in available if r['status']=='ready']
     if atlas:
         base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled else 'disabled',
                              ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
-    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas','family') if k in row}
+    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas','family','camera_look_selected_effect','same_effect_reference_ids') if k in row}
     from .adaptive_bindings import catalog_coverage
     unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready
     return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
             'status':'conditional' if unresolved_prefix or (atlas and available and not ready) else 'matches' if available else 'no_available_match',
             **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':available[:limit],
-            'disabled':disabled,'available_total':len(available),'total_matches':total,
+            'disabled':disabled,'available_total':available_total,'available_effect_total':len(available),
+            'same_effect_reference_count':same_effect_reference_count,'total_matches':total,
             'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
             'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
                        'order':(base['atlas']['ranking_order'] if atlas else ['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id']),

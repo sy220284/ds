@@ -127,7 +127,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             run = _token_run(label[1] if label else clause)
             if run and run[1] is None and len(run[0]) <= MAX_CLAUSES:
                 axes = set().union(*(axes for _, _, axes in run[0]))
-                global_axes = {"framing", "aspect_ratio", "camera.lens_mm", "camera.angle", "light", "style"}
+                global_axes = {"framing", "aspect_ratio", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.angle", "light", "style"}
                 if axes <= global_axes and (not label or label[0] in axes):
                     parsed = _parse_text(clause, [])
                     matched = parsed["fields"]

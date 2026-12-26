@@ -79,14 +79,14 @@ class LinkedMethodContextTests(unittest.TestCase):
         self.assertFalse(result['prompt'])
 
     def test_lens_actual_vs_equivalent_and_declared_sensor(self):
-        s=fixture('00-portrait-single.json');s['fields']['camera.sensor']=field({'width_mm':36,'height_mm':24})
+        s=fixture('00-portrait-single.json');s['fields']['camera.sensor']=field({'width_mm':36,'height_mm':24});s['fields']['camera.lens_mm']=field(50)
         s=prepare(s,STANDARD,L50)
         self.assertTrue(compile_scene(s,delivery=True)['ok'])
         code,r=cli('assets','apply','-','precision-lens-actual-85mm',scene=s)
-        row=self.assert_rejected(code,r,'camera.distance','camera.lens_mm')
-        self.assertEqual(row['recipe_value'],50)
-        self.assertEqual(row['authored_value'],85)
-        self.assertAlmostEqual(row['actual_equivalent_mm'],85,places=5)
+        self.assertEqual(code,2,r)
+        self.assertIn('OPTICS_EQUIVALENT_FOCAL_CONFLICT',{e['code'] for e in issue_rows(r)})
+        self.assertEqual(s['fields']['camera.equivalent_focal_mm']['value'],50)
+        self.assertEqual(s['fields']['camera.lens_mm']['value'],50)
         # A smaller explicitly declared effective imaging area can give the
         # same 50mm-equivalent perspective with a shorter *actual* focal.
         code,correct=with_file(('revise','-'),s,'--changes',{'camera.sensor':{'width_mm':17.3,'height_mm':13},'camera.lens_mm':25})
@@ -130,9 +130,14 @@ class LinkedMethodContextTests(unittest.TestCase):
         s=prepare(fixture('00-portrait-single.json'),STANDARD,L50)
         self.assertTrue(compile_scene(s,delivery=True)['ok'])
         code,r=cli('assets','apply','-','precision-lens-actual-85mm',scene=s)
-        row=self.assert_rejected(code,r,'camera.distance','camera.lens_mm')
-        self.assertEqual(row['code'],'METHOD_LINKED_RECIPE_REVIEW_REQUIRED')
-        self.assertNotIn('actual_equivalent_mm',row)
+        self.assertEqual(code,0,r)
+        self.assertEqual(r['fields']['camera.lens_mm']['value'],85)
+        self.assertEqual(r['fields']['camera.equivalent_focal_mm']['value'],50)
+        from ds.optics import camera_report
+        self.assertEqual(camera_report(r['fields'])['equivalence_status'],'unverified_sensor')
+        code,conflict=with_file(('revise','-'),r,'--changes',{'camera.equivalent_focal_mm':85})
+        row=self.assert_rejected(code,conflict,'camera.distance','camera.equivalent_focal_mm')
+        self.assertEqual(row['code'],'METHOD_LINKED_VALUE_CONFLICT')
         # No registered provenance: the tool must never turn arbitrary prose
         # containing a number into a validated method or guess a correction.
         p=fixture('03-product.json')

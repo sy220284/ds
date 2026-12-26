@@ -24,6 +24,7 @@ def scene_schema() -> dict[str, Any]:
     from ..global_look_controls import global_look_controls_schema
     from ..global_scene_controls import global_scene_controls_schema
     from ..camera_look import camera_look_schema
+    from ..palette_relations import palette_relation_schema
 
     return {
         "schema_version": 1,
@@ -79,6 +80,7 @@ def scene_schema() -> dict[str, Any]:
             "look": global_look_controls_schema(),
             "scene": global_scene_controls_schema(),
             "camera_look": camera_look_schema(),
+            "palette_relations": palette_relation_schema(),
         },
         "required": {
             "core": sorted(_CORE_REQUIRED),
@@ -106,7 +108,8 @@ def scene_schema() -> dict[str, Any]:
         "frame_visibility": visibility_schema(),
         "special_value_types": {
             "aspect_ratio": rf"^{_ASPECT_RE.pattern}$",
-            "camera.lens_mm": "positive JSON number in mm",
+            "camera.lens_mm": "positive actual physical focal length in mm",
+            "camera.equivalent_focal_mm": "optional positive 35mm equivalent focal-length view intention in mm; never an actual focal length",
             "camera.aperture": "positive JSON f-number",
             "camera.sensor": "{width_mm,height_mm,name?}; explicit active area in mm",
             "camera.focus_distance_m": "positive number in metres, distinct from focal length",
@@ -116,6 +119,9 @@ def scene_schema() -> dict[str, Any]:
             "subjects.*.gaze_expression": "visible prose or {attention?: soft|focused|relaxed|sharp, phase?: settled|noticing|releasing, description?: text}; independent of gaze target",
             "subjects.*.eyelids": "visible prose or {state?: open|half_open|closed|blinking, asymmetry?: left_higher|right_higher|unspecified for open/half_open, description?: text}",
             "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|open, smile_intensity?: none|subtle|clear|broad, smile_phase?: emerging|held|fading, corner?: both|left|right, teeth_visible?: bool, description?: text}",
+            "subjects.*.brow_expression": "visible prose or {state: rest|inner_up|inner_in|outer_peak_up|tail_up|even_raise, side?: both|left|right|single as applicable, intensity?: subtle|clear, phase?: settled|held|emerging|releasing as applicable, description?: text}",
+            "subjects.*.cheek_expression": "visible prose or {state: rest|lift|puff, side?: both|left|right|single as applicable, intensity?: subtle|clear, phase?: settled|held|emerging|releasing, description?: text}",
+            "subjects.*.jaw_expression": "visible prose or {state: rest|drop|brace|tuck, side?: both|left|right|single only for brace, intensity?: subtle|clear, phase?: settled|held|emerging|releasing, description?: text}",
             "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
             "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
             "mood": "visible emotional reading and evidence; free text or {tone,description?,intensity?}",

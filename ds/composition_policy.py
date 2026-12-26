@@ -178,7 +178,9 @@ def _cue_rows(text, path):
 # Hard author-goal admission is narrower than proposal vetoes: only whole,
 # unquoted affirmative clauses owned by the single declared subject qualify.
 _OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
-_GAZE_TARGET = r"(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|注视|对视|看)(?P<outside>画外)?(?P<target>镜头|相机|左侧|左方|左边|右侧|右方|右边|前方|远方|远处|窗外|上方|下方)"
+from .author_facts import GAZE_LOCATION_TARGETS
+_GAZE_TARGET = (r"(?:(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|望向|注视|对视|看)|(?:视线|目光)(?:落在|落向|停在))"
+                r"(?P<outside>画外)?(?P<target>"+"|".join(GAZE_LOCATION_TARGETS)+r")")
 _HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
 _NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
 _EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
@@ -187,11 +189,12 @@ _EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|
 def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:
     """Finite hard-control evidence from intact goal clauses, never guesses."""
     fields=_map(scene.get("fields"));prefixes=_prefixes(fields);goal=scene.get("goal")
-    if len(prefixes)!=1 or not isinstance(goal,str) or _QUESTION.search(goal):return []
+    if len(prefixes)!=1 or not isinstance(goal,str):return []
     pattern={"eyes":r"(?:"+_EYE_CLOSED+r")", "gaze":_GAZE_TARGET,"hands":_HELD}.get(kind)
     if pattern is None:return []
     results=[]
     for start,text in goal_pieces(scene):
+        if local_question(goal,start,text):continue
         match=re.fullmatch(_OWNER_PREFIX+pattern,text)
         if not match:continue
         row={"start":start,"end":start+len(text),"text":text}

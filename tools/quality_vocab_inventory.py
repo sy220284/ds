@@ -5,7 +5,7 @@ import collections
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from ds.assets import load_asset_catalog
+from ds.assets import load_asset_catalog,_BIND_ENUMS
 from ds.methods import load_methods
 from ds.wardrobe_options import OPTIONS
 from ds.directions import list_directions
@@ -28,6 +28,11 @@ def shape(v):
  return 'text' if isinstance(v,str) else type(v).__name__
 for a in load_asset_catalog()['assets']:
  emit('asset',a['id'],a['target'],a['name'],a['value'],shape=shape(a['value']),tags=a['tags'],description=a.get('description'),requirements=a.get('requirements'),provenance=a.get('provenance'))
+ for slot,default in a.get('binding_defaults',{}).items():
+  choices=_BIND_ENUMS[a['bindings'][slot]]
+  emit('asset_param',a['id']+':'+slot,a['target'],slot,default,shape='enum',domain=choices,asset_id=a['id'])
+  for choice,label in choices.items():emit('asset_enum_choice',a['id']+':'+slot+':'+choice,a['target'],label,choice,shape='choice',asset_id=a['id'])
+
 for mid,m in load_methods().items():
  emit('method',mid,m['target'],m['name'],m['template'],shape='recipe',checks=m.get('checks',[]),effect=m.get('aesthetic_effect'))
  for k,p in m['params'].items():
@@ -61,14 +66,18 @@ for prior,canonical,reason in (
  ('lids-released-half-open','eyelid-motion-natural-open','actual rendered eyelid only covers iris upper edge'),
  ('lids-brief-blink','eyelid-motion-blink-falling','same falling blink'),
  ('lids-one-side-more-open','eyelid-motion-uneven-open','one state with explicit side parameter'),
- ('expr-brow-release','brow-motion-released','same brow release'),
+ ('expr-brow-release','brow-motion-natural-rest','same brow release via phase=releasing'),
  ('expr-inner-brow-check','brow-motion-inner-in','same inward brow motion'),
- ('expr-jaw-tension-release','jaw-motion-release-brace','same jaw release'),
+ ('expr-jaw-tension-release','jaw-motion-soft-rest','same jaw release via phase=releasing'),
 ):
  axis=next((a for prefix,a in (('gaze-','gaze_expression'),('eyelid-','eyelids'),('brow-','brow_expression'),('jaw-','jaw_expression')) if canonical.startswith(prefix)),'mouth_expression')
  emit('retired_registration',prior,axis,prior,canonical,shape='retirement',reason=reason)
+for row in json.loads((Path(__file__).resolve().parents[1]/'ds/review_data/expression_retirements.json').read_text()):
+ emit('retired_registration',row['id'],'expression',row['id'],row['canonical'],shape='retirement',reason=row['reason'],parameters=row['bindings'])
 for prior,(canonical,reason) in BODY_RETIREMENTS.items():emit('retired_registration',prior,'body',prior,canonical,shape='retirement',reason=reason)
 for prior,(canonical,reason) in PRECISION_RETIREMENTS.items():emit('retired_registration',prior,'wardrobe',prior,canonical,shape='retirement',reason=reason)
+from ds.physiology_families import PHYSIOLOGY_RETIREMENTS, PHYSIOLOGY_DISPOSITIONS
+for prior,(canonical,reason) in PHYSIOLOGY_RETIREMENTS.items():emit('retired_registration',prior,'physiology',prior,canonical,shape='retirement',reason=reason)
 emit('retired_registration','palette-neutral-monochrome','palette','palette-neutral-monochrome','precision-palette-graded-achromatic',shape='retirement',reason='同一全幅无局部色灰阶效果，使用明确whole_frame/color_mode')
 for r in load_asset_catalog()['presets']: emit('asset_preset',r['id'],'preset',r['name'],r,shape='structured')
 for r in list_scene_templates():emit('template',r['id'],'template',r['title'],get_scene_template(r['id']),shape='recipe')
@@ -94,10 +103,14 @@ for row in rows:
  kind=row['kind'];identity=row['id']
  if (review:=method_reviews.get((kind,identity))) is not None:
   row.update(review)
+ elif kind in ('asset_param','asset_enum_choice') and row.get('asset_id') in _ASSET_FACTS:
+  aid=row['asset_id'];row['audit_state']='reviewed' if asset_digests.get(aid)==_REVIEWED_ASSET_DIGESTS.get(aid) else 'changed_needs_review'
+  row['review_disposition']='bounded_variable_of_canonical_visible_state_not_pixel_equivalence'
  elif kind=='asset' and identity in _ASSET_FACTS:
   row['audit_state']='reviewed' if asset_digests.get(identity)==_REVIEWED_ASSET_DIGESTS.get(identity) else 'changed_needs_review'
   row['fact_witnesses']=_ASSET_FACTS[identity]
   if identity in PRECISION_DISPOSITIONS:row['review_disposition']=PRECISION_DISPOSITIONS[identity]
+  if identity in PHYSIOLOGY_DISPOSITIONS:row['review_disposition']=PHYSIOLOGY_DISPOSITIONS[identity]
   if identity in BODY_REVIEW_DISPOSITIONS:
    row['review_disposition']=BODY_REVIEW_DISPOSITIONS[identity]
    if body_contracts.get(identity)!=BODY_CONTRACT_DIGESTS.get(identity):row['audit_state']='changed_needs_review'

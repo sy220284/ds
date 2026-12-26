@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .core.scene_contract import FACE_MOTION_AXES as FACE_MOTION_AXES
+from .local_facial_controls import LOCAL_STATES, local_value_problem, local_prompt_parts
 
 FACE_MOTION_ALIASES = {
     "gaze_expression": ("眼神", "眼神状态", "目光质感", "眼神力度"),
@@ -39,6 +40,8 @@ def _text(value: Any) -> bool:
 def face_value_problem(axis: str, value: Any) -> str | None:
     if axis in FACE_MOTION_AXES and isinstance(value, str):
         return None  # Legacy-friendly visible prose; do not infer hidden properties.
+    if axis in LOCAL_STATES:
+        return local_value_problem(axis,value)
     if axis == "gaze_expression":
         if not isinstance(value,dict) or not value or set(value)-_TYPED_KEYS[axis]:
             return "只声明眼神注意力、时相或可见描述；视线目标在 gaze 中声明。"
@@ -88,6 +91,8 @@ def face_prompt_parts(axis: str, value: Any, source: str = "") -> tuple[list[str
     """Translate typed facts, keep author's prose, and return unrelated legacy keys."""
     if not isinstance(value, dict):
         return None
+    if axis in LOCAL_STATES:
+        return local_prompt_parts(axis,value)
     if axis not in _TYPED_KEYS and not (axis == "expression" and (
         _FACT_KEYS & value.keys() or _text(value.get("description"))
     )):

@@ -594,19 +594,24 @@ def project_frame(scene, *, compact_single_subject=False):
     raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
     from .physiology import physiology_channel_visible, physiology_value_problem
+    from .local_facial_controls import LOCAL_STATES,local_control_visible
     hidden_phys=False
     hidden_asymmetry=False
+    hidden_local=False
     for path,row in _obj(scene.get("fields")).items():
-        if not isinstance(path,str) or not path.endswith((".physiology",".eyelids")):continue
+        if not isinstance(path,str) or not path.endswith((".physiology",".eyelids",*(f".{axis}" for axis in LOCAL_STATES))):continue
         owner=_subject(path)
         value=_obj(row).get("value")
+        if (owner and owner[1] in LOCAL_STATES and _obj(row).get("status") in _ACTIVE and
+                isinstance(value,dict) and "state" in value and not local_control_visible(scene,owner[0],owner[1])):
+            hidden_local=True
         if (owner and owner[1]=="eyelids" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
                 and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
             hidden_asymmetry=True
         if owner and owner[1]=="physiology" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
             if any(not physiology_channel_visible(scene,owner[0],channel,part) for channel,part in value["channels"].items()):
                 hidden_phys=True
-    if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry:
+    if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
         return scene, None
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
@@ -617,7 +622,7 @@ def project_frame(scene, *, compact_single_subject=False):
                 framing[key] = list(dict.fromkeys([*framing.get(key, []), *nested.pop(key)]))
         if not nested:
             framing.pop('controls', None)
-        if not scopes and not _lists(framing, "excluded"):
+        if not scopes and not _lists(framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
             return projected, {'version':1,'subject_scopes':{},'omitted':[],
                                'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
@@ -639,7 +644,10 @@ def project_frame(scene, *, compact_single_subject=False):
         row=fields[path]
         from .action_stages import has_field_stage
         value=row.get('value')
-        if (owner[1]=="eyelids" and row.get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
+        if (owner[1] in LOCAL_STATES and row.get("status") in _ACTIVE and isinstance(value,dict) and "state" in value
+                and not local_control_visible(scene,owner[0],owner[1])):
+            deactivate(path)
+        elif (owner[1]=="eyelids" and row.get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
                 and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
             if not _field_axis_visible(scene,path):deactivate(path)
             else:

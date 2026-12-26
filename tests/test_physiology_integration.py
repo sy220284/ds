@@ -95,9 +95,9 @@ class PhysiologyIntegration(unittest.TestCase):
         for item in presets:
             with self.subTest(preset=item["id"]):
                 source=scene
-                if item["id"]=="preset-phys-mixed-unsaid-and-warm":
+                if item["id"] in {"preset-phys-mixed-unsaid-and-warm","preset-phys-mixed-before-speaking"}:
                     # Explicit closed-lip smiling in this fixture cannot be
-                    # overwritten by a no-smile level-mouth preset.
+                    # overwritten by a no-smile or visibly open-mouth preset.
                     with self.assertRaises(AssetError):
                         apply_assets(scene,[{"id":item["id"],"subject":"a"}],catalog)
                     source=deepcopy(scene)

@@ -13,7 +13,7 @@ _CHANNELS = {
     "eye_redness": "眼白泛红",
     "tear_film": "眼表泪膜",
     "pupil": "瞳孔状态",
-    "tremor": "局部颤动",
+    "tremor": "局部微动的静帧线索",
     "goosebumps": "皮肤立毛",
     "pallor": "皮肤泛白",
     "under_eye": "眼下状态",
@@ -44,7 +44,8 @@ def physiology_schema() -> dict[str, Any]:
         "strength_labels": dict(_STRENGTHS),
         "channel_strength_scope": "per_channel",
         "defaults": None,
-        "boundary": "只呈现作者指定的可见线索；不由线索反推年龄、情绪、原因或诊断。",
+        "boundary": "只呈现作者指定的可见线索；不由线索反推年龄、情绪、原因或诊断，也不由单帧断言速度、频率和时间阶段。",
+        "browsing": "ds assets list --dimension physiology --summary --json；11个独立通道内选择区域、强度及静帧形态。无明确生理要求不会主动补入。",
     }
 
 
@@ -89,6 +90,9 @@ def physiology_value_problem(value: Any) -> str | None:
                 return f"channels.{channel}.{key} 须为非空的可见描述文字。"
         if type(row["strength"]) is not str or row["strength"] not in _STRENGTHS:
             return f"channels.{channel}.strength 须为 subtle、moderate 或 strong。"
+        from .physiology_families import physiology_parameter_carrier_problem
+        if problem:=physiology_parameter_carrier_problem(channel,row):
+            return f"channels.{channel}.parts：{problem}"
     return None
 
 
@@ -118,6 +122,8 @@ def physiology_channel_visible(scene: dict, actor: str, channel: str, row: dict)
     if not all(any(motion_part_visible(scene,actor,part,explicit_excluded=excluded) for part in group)
                for group in parts):
         return False
+    from .physiology_families import physiology_contact_conflict
+    if physiology_contact_conflict(scene,actor,channel,row):return False
     if channel in ("pupil","eye_redness"):
         fields=scene.get("fields",{})
         for prefix in (f"subjects.{actor}.","character." if actor=="main" else ""):

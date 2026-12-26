@@ -12,7 +12,7 @@ def portrait(goal=''):
 class PhysiologyScopeTests(unittest.TestCase):
     def test_catalog_all_local_cues_are_bound_to_actual_visible_parts(self):
         rows=[x for x in load_asset_catalog()['assets'] if x['target'].endswith('.physiology')]
-        self.assertEqual(len(rows),47)
+        self.assertEqual(len(rows),44)
         for a in rows:
             self.assertIsNone(physiology_value_problem(a['value']))
             self.assertTrue(all('parts' in c for c in a['value']['channels'].values()),a['id'])

@@ -7,12 +7,13 @@ still image differs from a resting phase.
 PERFORMANCE_TERMS = {
     "brow_expression": {
         "raise":("抬眉","眉毛上抬"), "inner_up":("内眉上抬","内眉尖上抬"),
-        "inner_in":("皱眉","眉头收拢","内眉收拢"), "tail_up":("挑眉","眉尾抬起"),
+        "inner_in":("皱眉","眉头收拢","内眉收拢"), "outer_peak_up":("外眉峰上抬","外眉峰抬起"), "tail_up":("挑眉","眉尾抬起"),
         "left_tail_up":("左眉尾抬起","左侧眉尾抬起"),"right_tail_up":("右眉尾抬起","右侧眉尾抬起"),
         "even_raise":("双眉上抬",),"rest":("眉间放松","眉部放松"),
     },
     "cheek_expression":{
         "lift":("面颊上抬","双颊上抬"),"left_lift":("左侧面颊上抬","左脸颊抬起"),
+        "right_lift":("右侧面颊上抬","右脸颊抬起"),
         "puff":("鼓腮","鼓起脸颊"),"rest":("面颊放松","脸颊放松"),
     },
     "jaw_expression":{
@@ -29,10 +30,10 @@ PERFORMANCE_TERMS = {
     },
 }
 PERFORMANCE_PARENTS = {
-    ("brow_expression","inner_up"):("raise",),("brow_expression","tail_up"):("raise",),
+    ("brow_expression","inner_up"):("raise",),("brow_expression","outer_peak_up"):("raise",),("brow_expression","tail_up"):("raise",),
     ("brow_expression","left_tail_up"):("tail_up",),("brow_expression","right_tail_up"):("tail_up",),
     ("brow_expression","even_raise"):("raise",),
-    ("cheek_expression","left_lift"):("lift",),
+    ("cheek_expression","left_lift"):("lift",),("cheek_expression","right_lift"):("lift",),
     ("physiology","tear_track"):("tear_film",),
     ("physiology","under_eye_dark"):("under_eye",),
     ("physiology","under_eye_line"):("under_eye",),
@@ -42,23 +43,18 @@ _LOCAL={
  "brow-motion-natural-rest":("brow_expression","rest"),
  "brow-motion-inner-up":("brow_expression","inner_up"),
  "brow-motion-inner-in":("brow_expression","inner_in"),
- "brow-motion-left-tail-up":("brow_expression","left_tail_up"),
- "brow-motion-right-inner-up":("brow_expression","inner_up"),
+ "brow-motion-tail-up":("brow_expression","tail_up"),
  "brow-motion-even-raise":("brow_expression","even_raise"),
- "brow-motion-released":("brow_expression","rest"),
- "expr-one-brow-lift":("brow_expression","right_tail_up"),
  "cheek-motion-resting":("cheek_expression","rest"),
- "cheek-motion-small-lift":("cheek_expression","lift"),
- "cheek-motion-high-lift":("cheek_expression","lift"),
- "cheek-motion-one-side-lift":("cheek_expression","left_lift"),
- "cheek-motion-slight-puff":("cheek_expression","puff"),
- "cheek-motion-release":("cheek_expression","rest"),
- "jaw-motion-soft-rest":("jaw_expression","rest"),"jaw-motion-slight-drop":("jaw_expression","drop"),
- "jaw-motion-short-brace":("jaw_expression","brace"),"jaw-motion-release-brace":("jaw_expression","rest"),
- "jaw-motion-tiny-tuck":("jaw_expression","tuck"),"jaw-motion-settled":("jaw_expression","rest"),
+ "cheek-motion-lift":("cheek_expression","lift"),
+ "cheek-motion-puff":("cheek_expression","puff"),
+ "jaw-motion-soft-rest":("jaw_expression","rest"),
+ "jaw-motion-drop":("jaw_expression","drop"),
+ "jaw-motion-brace":("jaw_expression","brace"),
+ "jaw-motion-tuck":("jaw_expression","tuck"),
 }
 PERFORMANCE_FACTS={k:(v,) for k,v in _LOCAL.items()}
-# All 57 compound expression descriptions reviewed. Keys below are additional
+# Compound expression descriptions reviewed, including bounded phase/side variants. Keys below are additional
 # independent facts supported by the actual visible description. Mouth/lid
 # typed facts are emitted by their own guards and never inferred from title.
 b="brow_expression"; c="cheek_expression"; j="jaw_expression"; m="mouth_expression"; g="gaze_expression"; p="physiology"
@@ -86,13 +82,11 @@ _EMOTIONS={
  "suppressed-laugh":((c,"puff"),),
  "unspoken":((j,"drop"),),
  "bitter-smile":((m,"one_corner"),),
- "surprise-softens":(),
  "backlight-squint":((b,"inner_in"),),
  "thought-drifts":((g,"relaxed"),),
  "deliberate-poker":((b,"rest"),),
  "laugh-fades":((m,"fading"),),
  "tension-uncoils":((j,"rest"),),
- "coax-soft-ask":((b,"inner_up"),),
  "coax-protest":(),
  "coax-smile-under":((c,"puff"),(m,"closed_smile")),
  "coax-playful-face":(),
@@ -135,10 +129,10 @@ PERFORMANCE_FACTS.update({"emotion-"+key:tuple(value) for key,value in _EMOTIONS
 _PHYS_GROUPS={
  "flushing":("flush-cold-nose","flush-heat-cheeks","flush-effort-neck","flush-cheek-ear-spread","flush-ear-tip"),
  "sweat":("sweat-run-temples","sweat-heat-hairline","sweat-palm-film","sweat-clavicle-damp-hair","sweat-upper-lip"),
- "eye_redness":("redness-wake-eye-corners","redness-fatigue-lower-conjunctiva","redness-wind-outer-edge","redness-inner-corner"),
+ "eye_redness":("redness-fatigue-lower-conjunctiva","redness-wind-outer-edge","redness-inner-corner"),
  "tear_film":("tear-wind-waterline","tear-relief-inner-pool","tear-well-not-fall"),
  "tear_track":("tear-single-track",),
- "tremor":("tremor-cold-lower-lip","tremor-cold-knuckles","tremor-adrenaline-finger","tremor-release-fingertip"),
+ "tremor":("tremor-cold-lower-lip","tremor-adrenaline-finger","tremor-fingertip-edge"),
  "goosebumps":("goosebumps-cold-upper-arm","goosebumps-wind-neck","goosebumps-wet-forearm","goosebumps-upper-back"),
  "pallor":("pallor-lip-line","pallor-cool-knuckles","pallor-nose-blanch","pallor-jaw-fade"),
  "under_eye":("under-eye-wake-puff","under-eye-sleep-fold"),
@@ -149,7 +143,7 @@ _PHYS_GROUPS={
  # proposition is emitted for their mere existence.
  None:("breath-run-upper-chest","breath-relief-exhale","breath-quiet-inhale","breath-held-throat","breath-even-rest",
        "swallow-throat-crest","swallow-throat-release","swallow-after-sip","swallow-tight-jaw",
-       "pupil-dim-relaxed","pupil-bright-small","pupil-mid-balanced","pupil-backlight-shade"),
+       "pupil-wide","pupil-bright-small","pupil-mid-balanced",),
 }
 PHYSIOLOGY_FACTS={"phys-"+identity:((("physiology",key),) if key else ())
                   for key,ids in _PHYS_GROUPS.items() for identity in ids}

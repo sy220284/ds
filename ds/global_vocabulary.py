@@ -162,7 +162,7 @@ for identity,reason in {
 _review('palette-warm-grey-tone','palette_literal','暖灰中性大面和明暗分离；无足够证据称明确多彩。')
 _review('precision-palette-graded-achromatic','palette_mode','整幅中性灰阶，合并旧纯黑白灰阶入口。')
 for identity,reason in {
-'precision-palette-unequal-area':'只组织已选主辅点色的面积，不选具体色。',
+'precision-palette-unequal-area':'只组织原色板已声明主辅点色，保留明确面积比及固有色，不额外固定70/25/5。',
 'precision-palette-luma-separation':'保留既定色相，优化相邻轮廓明度。',
 
 'precision-palette-bound-accent':'绑定已入画道具，把色板已有点色留在真实边缘。',
@@ -426,12 +426,12 @@ GLOBAL_ASSET_DIGESTS = {
     'precision-light-transmitted-edge': '38dd2756c78d5607343705dedc93694cc98ba769ac13a6594624a0bf0f38c0e7',
     'precision-light-window-bounce': '588a567d3e3774a25091caa3072aace701b4f70748bf45334ab248becdfad4d4',
     'precision-palette-analogous-tide': '3f10f0362bdd474b9ffa47701a3f04414d8a5a39c521c08faab4c67c2bf762a6',
-    'precision-palette-bound-accent': 'cb25f55a8f2d52aabed4202a620fd9a398d8daced724033adbad6fa226b10c96',
-    'precision-palette-color-edge-buffer': '27b1841489ceaa209389d6420bf5aa80977ecc364155de087eec959593868a82',
+    'precision-palette-bound-accent': 'e8c05b04637b5cc674dfd40936ba1040bbd55df4e336b7bb5241186e39589d95',
+    'precision-palette-color-edge-buffer': '0a2f06ff1408e199c301dd77a145a76520fecbdb0dc8427e3cd2f75ac0b5cb66',
     'precision-palette-fluorescent-pinpoint': 'ca0f4e92aceab8ca448839ddcbbc0531ff0a5d451e6427932b90b86ed1577d80',
     'precision-palette-graded-achromatic': '8d4c8339136b8bac5be517be2755c79e15b2cf1ea3dab579a994f27b5e0ae2ac',
     'precision-palette-low-key-earth': 'e0e1776386b8cb79c588094b3dfc0c3b16f574ffe21e37d114b335af73822353',
-    'precision-palette-luma-separation': 'e86c18fad2bca383e053d9f1250faad86f02b27942a69710ed6f9004da4cd4b2',
+    'precision-palette-luma-separation': 'ee88ca56495bf823779a00216430cae88a2790f8b1a8026ee25af4a15e2a4c6d',
     'precision-palette-metal-backdrop': '0d26b653ab700665df80cf3b5b424b405f2c70c75d81bdaa69faf8fe5002518a',
     'precision-palette-opposed-coral-teal': 'e208abe633151b8480ff3d6f53b7b95a7b95a53929fa96c205ad016df53540cd',
     'precision-palette-paired-cool-warm': '7939beec18d10e2284d04aa79ff61805e1504e799fe592359d01400035e5fbab',
@@ -439,10 +439,10 @@ GLOBAL_ASSET_DIGESTS = {
     'precision-palette-spring-clear': 'c62997d939605c3ce2b98b98f9c36d7158049e704aa2d89216876042a52a3cdc',
     'precision-palette-traditional-misty-green': '5ef1df12b0a06fed5b6a994836130ba898474782a36a267867da50f4339383c2',
     'precision-palette-triad-clay-leaf-plum': '68e88141280d06d1f3412f64368cd29d2634888a2ec6acb9ecd1df5f5eff3bb6',
-    'precision-palette-unequal-area': '80097548446d1ab943f333c0c9d60acfa8acba49b8c707c3d90d6b21dc5a9d6e',
+    'precision-palette-unequal-area': 'cbfdd1d8e5b9b99e33690bf39c8837fd1a6661aa362a9e3437033b48f3714b49',
     'precision-palette-vivid-color-blocks': '7b08475e87ecf0d9c828d4e73fd743f8ba48ce1172419cf7656ab020b2716c08',
     'precision-palette-vivid-on-deep': 'ee83955cf3aa8d4f065c55cba2df5047f6505c55f34aeb19a51c630ec3d86239',
-    'precision-palette-warm-cool-zones': 'a8ba70b220f2b9cb644f07d44dd73708f840e400d47ba082c1eea3f943a54bd1',
+    'precision-palette-warm-cool-zones': '4755269b3f972541426df2c36f42dcdd94f3666bc3ef74a20772a3ed76a4353d',
     'precision-palette-wood-backdrop': '94206303bdc44ef8130bcb08dc0d41ba0109bafba5279a44c9af86a9788f6e64',
     'precision-post-edge-hierarchy': '755aa2ead9d873a273d00eddcb659220c17f77c3f70d59514e3651c8117830d0',
     'precision-post-highlight-rolloff': 'f50f257af458de700f9694abf93a96b9f9c36dd7b88b2cf20ef45096e24e8757',
@@ -565,12 +565,12 @@ GLOBAL_RECORD_DIGESTS = {
     'precision-light-transmitted-edge': '58b428c6d4dbcab8e4c6ca1332c9d73a398accb1c4544a873bd7b1c5b913d5e6',
     'precision-light-window-bounce': 'c4dc22bd1dc3afc453ec205583e63771e1dc000952384a9fd05621a601d81bf8',
     'precision-palette-analogous-tide': 'fad67a4de7fd309044a76bec0991778a1de584dd2eb5792ae8308bf6ee0b3f51',
-    'precision-palette-bound-accent': '13c2f9b08a932e796e989587f5af870b51fc2beefd7f531d27adb77d770abfc7',
-    'precision-palette-color-edge-buffer': 'c107c2ff08b27847440decbcfe43db920233c67bee9f28fc57c2ba2c954cfee6',
+    'precision-palette-bound-accent': '55e4abf12a0af13c8eec83ff84adedfeb2509d057ee94d2e6c1c7294817e0684',
+    'precision-palette-color-edge-buffer': '2cec164049ce27f8d39c5e86833bd91ad51dfd43f17211527fc1bb021657a3bf',
     'precision-palette-fluorescent-pinpoint': '90057104e7db573a5ae1d528605a250c6472c218468bc665e6c84cc0038a77f5',
     'precision-palette-graded-achromatic': '7d96a9e8454283c0c2272e148f6d58170c61e45a71d933e28c2ed0e7fa1f70f0',
     'precision-palette-low-key-earth': '100d38199f84b744294f643529d74ca5a63ea921b7aa0742287a339621495dda',
-    'precision-palette-luma-separation': '4b99e312d8527eeb59d3e63a89b18beb66063fbb968bca375e90b3c7e28b3fb3',
+    'precision-palette-luma-separation': '55ea2015836d34e89883d6017e90f1c00591c2a11f80333c9bd4308d32da212f',
     'precision-palette-metal-backdrop': '39014f1f06ee27dcdd2e52f7c9bb21f6f88a1ec2119a1ba4b60d04867277c358',
     'precision-palette-opposed-coral-teal': 'aaeb27f5c25ba7354a6f58a35d244977115a5627b7ce2567b4d4fd1dd5e93ee4',
     'precision-palette-paired-cool-warm': 'd7a075ee245274a7c42c1219d7f16e7d7ef3871ab9a37d3fab7ead96bb66b82b',
@@ -578,10 +578,10 @@ GLOBAL_RECORD_DIGESTS = {
     'precision-palette-spring-clear': 'd8ff32591a73f43e4f74ba6fee35942ee979de44c87379a2a10964fc8845bbbb',
     'precision-palette-traditional-misty-green': '0ddd7cc77e3e423fa0cc668e78322c33ef3eeed6f37a784e9bc7ce11d1e53896',
     'precision-palette-triad-clay-leaf-plum': 'f6863c644befdf77fbbc2f80b9a6851c41a0ebfd3c5d7d1a9a68c89b1b08b74e',
-    'precision-palette-unequal-area': 'dfb9a098bc0a7550ccbf15571146da4885bf6dbe3e5e09aac3d4ca570f1d7795',
+    'precision-palette-unequal-area': '91b8ad61684f951d0a428abd6338e5caa9c26852b8ec3b69297d13e98fbb3339',
     'precision-palette-vivid-color-blocks': '72cc42fa8d6513b053a5cd6afea20ae83745c6f6883015bb3b163fa3e73e98b8',
     'precision-palette-vivid-on-deep': '94968ce1f0dc60f1eabf7a264d89ac5ba0301f2cdf13bee3a2aefd6b54adca77',
-    'precision-palette-warm-cool-zones': '2a0494d6d4beb0a340ca4a3eeb80fc32fe716a3825b4d8eec02895d811158040',
+    'precision-palette-warm-cool-zones': 'fe858876afd6526c90fc600403281963c02fb30c4badf567dc6665b17d364c70',
     'precision-palette-wood-backdrop': 'd89639cab9f6926b3d6cfce921b6d4d0a066fe419460d218f7c60b8e54ff9e7e',
     'precision-post-edge-hierarchy': '5f6f3cf516c2ffc39f3420b8dd6b9cb544425ab9fc2af1bec912faff688dedce',
     'precision-post-highlight-rolloff': '9795d6c8af8c562edf5a5f325983124a517454088a9519874a4e34ee1408a574',
@@ -616,3 +616,27 @@ GLOBAL_RECORD_DIGESTS = {
     'visual-priority-quiet-neighborhood': 'a206f11c4dbe0cbcde765affe8436bf73e7e2abada8115d7089d8648a9aa6a67',
     'visual-priority-scaled-mass': '91679e1656fdf65262bf5d51204627a9f59d399155f9945c3cc47e21dd934782',
 }
+
+
+_LOOK_FAMILY_LABELS={
+    'palette_literal':'色板主辅点色候选',
+    'palette_mode':'整幅色彩模式',
+    'palette_relation':'可组合色彩关系（不替换色板）',
+    'light_source':'光源与受光区域',
+    'light_rig':'结构化布光组合',
+    'post_local':'局部成像修饰',
+}
+
+
+def global_look_choice_metadata(row: dict) -> dict | None:
+    """Expose similar control families without conflating distinct effects."""
+    identity=row.get('id')
+    if row.get('target') not in ('palette','light','post') or identity not in GLOBAL_REVIEW:return None
+    # Search/presentation metadata is not part of the frozen asset content.
+    record={k:v for k,v in row.items() if k not in {'kind','dimension','match','context_note','wardrobe_review'}}
+    if global_record_digest(record)!=GLOBAL_RECORD_DIGESTS.get(identity):return None
+    family,reason,_=GLOBAL_REVIEW[identity]
+    return {'family':family,'label':_LOOK_FAMILY_LABELS.get(family,family),
+            'variant_role':'additive_relation' if family=='palette_relation' else 'distinct_authored_candidate',
+            'distinction':reason,'scope':'reviewed_authored_controls_not_pixels',
+            'actual_image':'not_inspected'}

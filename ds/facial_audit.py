@@ -29,6 +29,9 @@ _SMILE_SYNONYMS = {
     "闭唇浅笑": "闭唇浅笑", "闭唇微笑": "闭唇浅笑",
 }
 _FACT_AXIS = {"asymmetry":"eyelids","attention":"gaze_expression","phase":"gaze_expression","lids": "eyelids", "mouth": "mouth_expression", "teeth_visible": "mouth_expression", "smile_intensity":"mouth_expression", "smile_phase":"mouth_expression", "corner":"mouth_expression"}
+from .local_facial_controls import LOCAL_STATES as _LOCAL_STATES, local_value_problem
+_FACT_AXIS.update({f"{axis}:{key}":axis for axis in _LOCAL_STATES
+                   for key in ("state","side","intensity","phase")})
 _EYE_AXES = {"gaze_expression", "eyelids"}
 _FACE_TARGETS = {"face", "faces", "面部", "人物面部", "脸部", "五官", "面孔"}
 _NEAR_EYE_TARGETS = {"near-eye", "近侧眼"}
@@ -99,6 +102,10 @@ def _face_facts(axis: str, raw: Any) -> dict:
         if axis=="mouth_expression":
             for key in ("smile_intensity","smile_phase","corner"):
                 if isinstance(value.get(key),str):facts[key]=value[key]
+    if axis in _LOCAL_STATES and not local_value_problem(axis,raw):
+        for key in ("state","side","intensity","phase"):
+            if isinstance(value.get(key),str):
+                facts[f"{axis}:{key}"]=value[key]
     if axis == "gaze_expression":
         for key in ("attention","phase"):
             if isinstance(value.get(key),str):facts[key]=value[key]
@@ -247,9 +254,12 @@ def _visibly_distinct_fact(key: str, a: str | bool, b: str | bool) -> bool:
         return bool({a,b}&{"parted","open"}) and "smile" not in (a,b)
     if key == "asymmetry":
         return "unspecified" not in (a,b)
-    if key in ("smile_phase","attention","phase"):
-        # Different instants may result in the same static smile curve.
+    if key in ("smile_phase","attention","phase") or key.endswith((":phase",":intensity")):
+        # Qualitative amplitude or phase alone cannot establish different
+        # still images. State/explicit side can distinguish authored geometry.
         return False
+    if key.endswith(":side"):
+        return "single" not in (a,b)
     if key == "smile_intensity":
         return bool({a,b}&{"none","broad"})
     return True  # Explicit visible-teeth boolean or corner-side declaration.

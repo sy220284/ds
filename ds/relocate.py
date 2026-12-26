@@ -16,7 +16,7 @@ __all__ = ["relocation_requirements", "relocate_scene"]
 
 _CAST_FIELDS = {"appearance", "hair", "clothing", *APPEARANCE_AXES, *WARDROBE_AXES}
 _PRESERVED_FIELDS = {
-    "product", "aspect_ratio", "camera.lens_mm", "camera.aperture", "camera.sensor",
+    "product", "aspect_ratio", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture", "camera.sensor",
     "camera.circle_of_confusion_mm",
 }
 _PRODUCTION_CONTEXT = (

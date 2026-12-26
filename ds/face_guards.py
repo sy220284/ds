@@ -121,7 +121,8 @@ def _direct_targets(fields: dict, prefix: str, actor: str, gaze: Any, gaze_path:
     found = set()
     if exterior(_object(local).get("target")):
         found.add(f"{local_path}.target")
-    if _plain(local) in _CAMERA | _CAMERA_PROSE | _OFFSCREEN:
+    from .goal_claims import _gaze_literal
+    if _plain(local) in _CAMERA | _CAMERA_PROSE | _OFFSCREEN or _gaze_literal(local) is not None:
         found.add(local_path)
     mapping = _object(_object(_active(fields.get("interaction"))).get("gaze_targets"))
     if exterior(mapping.get(actor)):
@@ -159,6 +160,11 @@ def validate_face_guards(fields: Any, production: Any = None) -> list[dict]:
         blocking_path = f"production.blocking.actors.{actor}.gaze"
         gaze = _object(actors.get(actor)).get("gaze")
         facts = _actor_facts(fields, prefix, gaze, blocking_path)
+        from .expression_families import local_composite_conflicts
+        for conflict in local_composite_conflicts(fields,prefix):
+            path=prefix+"."+conflict["axis"]
+            issues.append(_issue("FACE_LOCAL_COMPOSITE_CONFLICT",actor,{path},{prefix+".expression"},
+                                 "综合神情与独立局部可见形态明确冲突，请统一状态。"))
         if facts["closed_eyes"] and (targets := _direct_targets(fields, prefix, actor, gaze, blocking_path, subjects, objects, labels)):
             issues.append(_issue("FACE_GAZE_EYELIDS_CONFLICT", actor, facts["closed_eyes"], targets,
                                  "同一画面声明双眼闭合，又明确注视外部目标；请统一眼睑与视线。"))

@@ -61,13 +61,14 @@ class GoalLiteralAdmissionTests(unittest.TestCase):
         beats = [
             {"id":"baseline","purpose":"安静的肖像","changes":{}},
             {"id":"new","purpose":"85mm镜头的环境肖像","changes":{"camera.lens_mm":85}},
-            {"id":"method","purpose":"55mm镜头的环境肖像",
+            {"id":"method","purpose":"全画幅等效55mm镜头的环境肖像",
              "selections":[{"id":"atl-01-3ebfb6c88887","params":{"focal_mm":55,"background_clue":"屋顶"}}]},
         ]
         code, out = series_cli(source, beats)
         self.assertEqual(code, 0, out)
         self.assertTrue(out["audit"]["ok"])
-        self.assertEqual([s["fields"]["camera.lens_mm"]["value"] for s in out["scenes"]], [50,85,55])
+        self.assertEqual([s["fields"]["camera.lens_mm"]["value"] for s in out["scenes"]], [50,85,50])
+        self.assertEqual(out["scenes"][2]["fields"]["camera.equivalent_focal_mm"]["value"],55)
 
     def test_scope_conflict_detects_unique_actor_face_request_when_outside_frame(self):
         source = fixture()

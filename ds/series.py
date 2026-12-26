@@ -212,12 +212,15 @@ def _frame(scene: dict) -> dict:
     lens_mm = _canonical(_active(fields, "camera.lens_mm"))
     if type(lens_mm) not in (int, float) or lens_mm <= 0:
         lens_mm = None
+    equivalent_mm = _canonical(_active(fields, "camera.equivalent_focal_mm"))
+    if type(equivalent_mm) not in (int, float) or equivalent_mm <= 0:
+        equivalent_mm = None
     orientation = _active(fields, "camera.orientation")
     orientation_invalid = (orientation is not None
                            and bool(validate_camera({"camera.orientation": fields["camera.orientation"]})))
     return {**observed, "orientation": None if orientation_invalid else orientation,
             "orientation_invalid": orientation_invalid, "poses": poses, "actions": actions, "subjects": subject_ids, "geometry": state, "anchors": anchors,
-            "topology":topology,"lens_mm":lens_mm}
+            "topology":topology,"lens_mm":lens_mm,"equivalent_focal_mm":equivalent_mm}
 
 
 def _compare_value(left: _Value | None, right: _Value | None) -> dict | None:
@@ -600,11 +603,16 @@ def _pair(left: dict, right: dict, i: int, j: int) -> dict:
     priorities = ("arrangement","angle","shot","pose","action","layout","orientation")
     suggestions = [axis for axis in priorities if axis in same][:3] if kind in {"exact","near"} else []
     a_mm, b_mm = left["lens_mm"], right["lens_mm"]
+    a_eq, b_eq = left["equivalent_focal_mm"], right["equivalent_focal_mm"]
+    optics={"left_lens_mm":a_mm,"right_lens_mm":b_mm,
+            "changed":None if a_mm is None or b_mm is None else a_mm != b_mm}
+    if a_eq is not None or b_eq is not None:
+        optics["equivalent_focal_intent"]={"left_mm":a_eq,"right_mm":b_eq,
+            "changed":None if a_eq is None or b_eq is None else a_eq != b_eq}
     return {"left":i,"right":j,"kind":kind,"reason":reason,"confidence":confidence,
             "compared_dimensions":compared,"changed_dimensions":changed,
             "suggested_axes":suggestions,"evidence":evidence,"assessment":_assess(kind,evidence),
-            "optics":{"left_lens_mm":a_mm,"right_lens_mm":b_mm,
-                      "changed":None if a_mm is None or b_mm is None else a_mm != b_mm}}
+            "optics":optics}
 
 
 def _error(code: str, message: str, **details: Any) -> dict:
@@ -745,7 +753,8 @@ def audit_series(scenes: Any, baseline: dict | None = None, *, variation: dict |
         per_scene.append({"index":index,"present_dimensions":present,
                           "missing_dimensions":[axis for axis in _AXES if axis not in present],
                           "geometry":frame["geometry"],"subjects_with_poses":sorted(frame["poses"]),
-                          "lens_mm":frame["lens_mm"]})
+                          "lens_mm":frame["lens_mm"],
+                          **({"equivalent_focal_mm":frame["equivalent_focal_mm"]} if frame["equivalent_focal_mm"] is not None else {})})
     result = {"ok":continuity["ok"], "scope":"authored_specification_comparison",
             "scenes":per_scene,"pairs":pairs,"summary":summary,
             "continuity":continuity,"evidence_summary":{kind:assessed[kind] for kind in _ASSESSMENTS},

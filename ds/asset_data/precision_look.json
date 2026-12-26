@@ -344,10 +344,12 @@
     },
     {
       "id": "precision-palette-unequal-area",
-      "name": "主辅点色 70/25/5 面积分工",
+      "name": "主辅点色面积分工",
       "target": "palette",
       "value": {
-        "description": "沿用已选主色、辅色和点色，以约七成连续主色、约四分之一辅色、少量点色组织可见面积；这是构图意图，不是像素配额。"
+        "palette_relations": {
+          "area_balance": true
+        }
       },
       "tags": [
         "palette",
@@ -358,14 +360,16 @@
         "kind": "synthetic",
         "source_id": "curated-precision-look-v1"
       },
-      "description": "选择区域配色和视觉分离原则，不修改制作层的已声明色板、服装部件或照明。"
+      "description": "只组织原色板已声明的主辅点色，明确面积优先；不以固定70/25/5替换已有色板比重，也不额外补新色。"
     },
     {
       "id": "precision-palette-luma-separation",
       "name": "近似色相靠明度而非换色分离",
       "target": "palette",
       "value": {
-        "description": "保留既定色相，在关键轮廓交界处拉开亮暗；前后两块相近颜色不在接边处同时达到相同亮度。"
+        "palette_relations": {
+          "luma_separation": true
+        }
       },
       "tags": [
         "palette",
@@ -383,7 +387,9 @@
       "name": "冷暖分区与中性过渡",
       "target": "palette",
       "value": {
-        "description": "将既定偏冷和偏暖的色分别集中在相邻区域，在主要边界留一段中性色缓冲；不把整幅画蒙成单一滤色。"
+        "palette_relations": {
+          "warm_cool_zones": true
+        }
       },
       "tags": [
         "palette",
@@ -401,7 +407,11 @@
       "name": "点色只落在已绑定道具",
       "target": "palette",
       "value": {
-        "description": "沿用色板中的点色，落到{prop_label}已有的一小处可见边缘或标记；其余对象维持原来的主辅色。"
+        "palette_relations": {
+          "accent": {
+            "prop_id": "{prop}"
+          }
+        }
       },
       "tags": [
         "palette",
@@ -427,7 +437,9 @@
       "name": "相邻高纯度色用色隙分开",
       "target": "palette",
       "value": {
-        "description": "两块高纯度色需要相邻时，用已有的低纯度窄带或留白隔开；接边保持清楚，不把整张图降低饱和度。"
+        "palette_relations": {
+          "edge_buffer": true
+        }
       },
       "tags": [
         "palette",

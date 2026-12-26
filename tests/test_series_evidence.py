@@ -104,7 +104,8 @@ class SeriesEvidenceTests(unittest.TestCase):
     def test_skeleton_rules_are_compared_without_tracking_ids_or_prose_inflation(self):
         from ds.composition_plan import plan_composition
         base = {"fields": {"framing": field({"shot": "全景"}), "camera.angle": field({"vertical": "平视"}),
-                           "composition": field({"arrangement": "框中框"})},
+                           "composition": field({"arrangement": "框中框"}),
+                           "subjects.a.appearance": field("成年人物"), "subjects.a.pose": field("站立")},
                 "goal": "安静的室内", "profile": "scene", "schema_version": 1}
 
         def frame(method, **params):

@@ -200,11 +200,14 @@ def _compatibility_issues(scene: dict, identity: str, params: dict) -> list[dict
         any(mode == "mono" for mode, _ in _color_modes(fields[path], path))
         for path in _COLOR_FIELDS if _value(fields, path) is not None
     )
-    # A baseline with unspecified saturation may still select zero. Other
-    # camera looks are authored color references regardless of ordinal choice.
-    color_conflict = identity != _BASELINE or ("saturation" in params and params["saturation"] != 0)
+    # Only the selected appearance vector has an observable implication.
+    # Manufacturer metadata is a reference for the initial preset, never
+    # an independent hue change. A zero-saturation adjustment preserves an
+    # authored grey frame, regardless of which reference supplied the other
+    # tonal controls. Missing controls are not evidence.
+    color_conflict = "saturation" in params and params["saturation"] != 0
     if explicit_mono and color_conflict:
-        issues.append(_issue("CAMERA_LOOK_COLOR_CONFLICT", "palette", "已有明确整幅灰阶；此彩色相机观感不适用。可沿用灰阶或零彩度调整的中性基准。"))
+        issues.append(_issue("CAMERA_LOOK_COLOR_CONFLICT", "palette", "已有明确整幅灰阶；彩度调整必须为零，其他影调和明确可见局部肤质可独立保留。"))
 
     # Only an explicit valid pair can establish exclusion in a partial
     # advisor request; full canonical render already validates both.
@@ -238,7 +241,7 @@ def _compatibility_issues(scene: dict, identity: str, params: dict) -> list[dict
                 issues.append(_issue("CAMERA_LOOK_PLAN_GRADING_REVIEW_REQUIRED", f"fields.composition.value.plan.layers.{index}",
                                      "已有整幅构图影调层；请先确认二者是否能合并为唯一影调，不重复生成互相覆盖的观感指令。"))
             if rule["id"] == "atl-06-b5a77a947e00" and color_conflict:
-                issues.append(_issue("CAMERA_LOOK_COLOR_CONFLICT", f"fields.composition.value.plan.layers.{index}", "已有整幅黑白明度层；不能叠加彩色相机观感参考。"))
+                issues.append(_issue("CAMERA_LOOK_COLOR_CONFLICT", f"fields.composition.value.plan.layers.{index}", "已有整幅黑白明度层；不能附加非零彩度调整。"))
     return issues
 
 
@@ -252,9 +255,22 @@ def camera_look_context_conflicts(scene: dict, method: dict, selected: dict) -> 
         return []
     proven = {"CAMERA_LOOK_MEDIUM_CONFLICT", "CAMERA_LOOK_COLOR_CONFLICT",
               "CAMERA_LOOK_ACTOR_UNDECLARED", "CAMERA_LOOK_REGION_EXCLUDED"}
+    issues = _compatibility_issues(scene, method["id"], selected)
+    # A selected preset's non-zero initial colour adjustment may not be
+    # silently replaced by the advisor. The user may explicitly choose zero;
+    # doing so makes all manufacturer references with the same vector equally
+    # admissible. This is a default-admission check, not a claim that every
+    # parameter combination of a reference is impossible.
+    if ("saturation" not in selected
+            and method["params"]["saturation"]["default"] != 0):
+        default_check = _compatibility_issues(scene, method["id"],
+                                              {**selected, "saturation": method["params"]["saturation"]["default"]})
+        for issue in default_check:
+            if issue["code"] == "CAMERA_LOOK_COLOR_CONFLICT" and not any(
+                    current["path"] == issue["path"] and current["code"] == issue["code"] for current in issues):
+                issues.append({**issue, "message":"灰阶画面的该观感参考默认彩度非零；请明确选择 saturation=0 保留灰阶，避免自动替换参考档。"})
     return [{k:v for k,v in issue.items() if k != "severity"}
-            for issue in _compatibility_issues(scene, method["id"], selected)
-            if issue["code"] in proven]
+            for issue in issues if issue["code"] in proven]
 
 
 def validate_camera_look(scene: dict) -> list[dict]:
@@ -281,6 +297,53 @@ def validate_camera_look(scene: dict) -> list[dict]:
     return _compatibility_issues(scene, data["method"], data["parameters"])
 
 
+def camera_look_visual_signature(parameters: Any) -> tuple | None:
+    """Exact normalized visible intent, independent of manufacturer labels.
+
+    Local skin-detail zero still declares a region-specific preservation
+    instruction, so a local reference cannot collapse into a global one.
+    This compares authored/rendered control vectors, not resulting pixels.
+    """
+    if type(parameters) is not dict:
+        return None
+    local = {"actor_a", "skin_region", "skin_detail"}
+    keys = set(parameters)
+    if keys not in (set(_GLOBAL), set(_GLOBAL) | local):
+        return None
+    if any(type(parameters[key]) is not int or parameters[key] not in range(-2,3)
+           for key in _GLOBAL):
+        return None
+    vector = tuple(parameters[key] for key in _GLOBAL)
+    if keys == set(_GLOBAL):
+        return ("global", *vector)
+    if (type(parameters["actor_a"]) is not str or not parameters["actor_a"]
+            or type(parameters["skin_region"]) is not str or parameters["skin_region"] not in _SKIN
+            or type(parameters["skin_detail"]) is not int or parameters["skin_detail"] not in range(-2,3)):
+        return None
+    return ("skin_region", *vector, parameters["actor_a"], parameters["skin_region"], parameters["skin_detail"])
+
+
+def camera_look_effect_summary(parameters: Any) -> dict | None:
+    """Human-readable differences among actual normalized intention vectors."""
+    signature=camera_look_visual_signature(parameters)
+    if signature is None:return None
+    effects=[_VISUAL[k][parameters[k]+2] for k in _GLOBAL if parameters[k]!=0]
+    if not effects:effects=["沿用现有全局影调与边缘，不额外套入调色"]
+    local=(None if signature[0]=="global" else {
+        "region":parameters["skin_region"],
+        "effect":_VISUAL["skin_detail"][parameters["skin_detail"]+2],
+        "requires_explicit_actor_region":True})
+    return {"scope":signature[0],"visible_default_or_selected_effects":effects,
+            "local_skin_reference":local,"effect_equivalence":"exact_control_vector_not_pixels",
+            "brand_role":"reference_metadata_not_rendered_instruction","actual_image":"not_inspected"}
+
+
+def camera_look_preset_summary(record: dict) -> dict | None:
+    if "camera_look" not in record:return None
+    values={key:spec["default"] for key,spec in record["params"].items()}
+    return camera_look_effect_summary(values)
+
+
 def merge_camera_look(scene: dict, current: Any, result: dict, overrides: dict | None = None) -> dict:
     """No silent replacement of an authored grade, even when append is requested."""
     from .methods import render_method
@@ -295,8 +358,17 @@ def merge_camera_look(scene: dict, current: Any, result: dict, overrides: dict |
     new = {"method": rendered["id"], "parameters": rendered["parameters"]}
     if current is None:
         candidate = {"camera_look": new}
-    elif isinstance(current, dict) and not set(current) - {"camera_look", "grain"} and current.get("camera_look", new) == new:
-        candidate = {**deepcopy(current), "camera_look": new}
+    elif isinstance(current, dict) and not set(current) - {"camera_look", "grain"}:
+        existing = marker(current)
+        signature = camera_look_visual_signature(new["parameters"])
+        if existing is None:
+            candidate = {**deepcopy(current), "camera_look": new}
+        elif (signature is not None and signature == camera_look_visual_signature(existing.get("parameters"))):
+            # Identical actual controls do not make a second grade. Preserve
+            # the existing registry reference, value, and provenance unchanged.
+            candidate = deepcopy(current)
+        else:
+            raise OperationError("camera_look_grading_review_required", "已有明确的整幅影调或不同观感参数；请先复核并明确 revise 原 grading，不替换或叠加。", path="grading")
     else:
         raise OperationError("camera_look_grading_review_required", "已有明确的整幅影调或其他相机观感；请先复核并明确 revise 原 grading，不替换或叠加。", path="grading")
     if issues := _compatibility_issues(scene, new["method"], new["parameters"]):

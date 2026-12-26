@@ -128,21 +128,35 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                     table.setdefault(side,word)
     for side in sorted(held.keys() & empty.keys()):
         add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物和空手；请明确接触关系。")
-    for word in goal_words:
-        if _CLOSED_GAZE.fullmatch(_OWNER.sub("",word)):
-            add(prefix+"gaze",word,word,"明确闭眼与直接注视镜头互斥；朝镜头方向闭眼可以保留。")
-    gaze=fields.get(prefix+"gaze",{})
-    v=gaze.get("value") if gaze.get("status") in _ACTIVE else None
-    # Direct gaze and eye closure may both survive as exact residual goals.
-    # An admission receipt confirms the prose, not a physical impossibility.
+    # Exact known target-directed gaze can be present solely in a retained
+    # literal goal. Accepting prose cannot make it coexist with closed eyes.
+    from .goal_claims import _gaze_literal, control_value
     def literal(word):
         return _OWNER.sub("",_LABEL.sub("",word))
-    direct_goal=next((w for w in goal_words if re.fullmatch(_CAMERA,literal(w))),None)
-    direct=bool(direct_goal) or (isinstance(v,str) and (v=="camera:lens" or re.fullmatch(_CAMERA,v))) or (isinstance(v,dict) and v.get("target") in ("camera:lens","镜头","相机"))
+    for word in goal_words:
+        phrase=literal(word)
+        if (closure:=re.match(_CLOSED,phrase)) and _gaze_literal(phrase[closure.end():]) is not None:
+            add(prefix+"gaze",word,word,"明确闭眼与注视外部目标互斥；朝向目标但闭眼可以保留。")
+    gaze=fields.get(prefix+"gaze",{})
+    actual=control_value(prefix+"gaze",gaze)
+    if isinstance(gaze.get("value"),dict):
+        from .author_facts import GAZE_LOCATION_TARGETS
+        if actual not in ("camera:lens","offscreen:left","offscreen:right","offscreen:up","offscreen:down",*GAZE_LOCATION_TARGETS):
+            actual=None
+    gaze_goal=next((w for w in goal_words if _gaze_literal(literal(w)) is not None),None)
     closed=next((w for w in goal_words+_clauses(field_text(fields,prefix+"eyelids"))
                  +_clauses(field_text(fields,prefix+"expression")) if re.fullmatch(_CLOSED,literal(w))),None)
-    if direct and closed:
-        add(prefix+"gaze",closed,direct_goal or "camera:lens","已明确双眼闭合，不能同时直接注视镜头。")
+    if not closed:
+        for axis,key in (("eyelids","state"),("expression","lids")):
+            row=fields.get(prefix+axis,{})
+            value=row.get("value")
+            if row.get("status") in _ACTIVE and isinstance(value,dict) and value.get(key)=="closed":
+                closed=value.get("description","双眼闭合")
+                break
+    if (gaze_goal or actual) and closed:
+        add(prefix+"gaze",closed,gaze_goal or actual,"已明确双眼闭合，不能同时注视外部目标。")
+    direct_goal=next((w for w in goal_words if _gaze_literal(literal(w))=="camera:lens"),None)
+    direct=bool(direct_goal) or actual=="camera:lens"
     pose_words=goal_words+_clauses(field_text(fields,prefix+"pose"))+_clauses(field_text(fields,prefix+"head_pose"))
     if direct and any(_BACK.fullmatch(literal(w)) for w in pose_words) and (absent:=next((w for w in pose_words if _FACE_ABSENT.fullmatch(literal(w))),None)):
         # Only a definitely unavailable face plus stated rear view; do not

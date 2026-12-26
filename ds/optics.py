@@ -21,6 +21,7 @@ from typing import Any
 __all__ = ["CAMERA_FIELDS", "camera_report", "camera_schema", "format_camera", "format_camera_field", "validate_camera"]
 
 CAMERA_FIELDS = {
+    "camera.equivalent_focal_mm": "全画幅等效焦距",
     "camera.sensor": "有效感光区域",
     "camera.focus_distance_m": "对焦距离",
     "camera.orientation": "机位旋转",
@@ -28,7 +29,7 @@ CAMERA_FIELDS = {
 }
 _ACTIVE = ("specified", "inherited", "variable")
 _NUMERIC_FIELDS = (
-    "camera.lens_mm", "camera.aperture", "camera.focus_distance_m", "camera.circle_of_confusion_mm",
+    "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture", "camera.focus_distance_m", "camera.circle_of_confusion_mm",
 )
 _AXIS_LIMITS = {"yaw_deg": 180, "pitch_deg": 90, "roll_deg": 180}
 _35MM_DIAGONAL = math.hypot(36, 24)
@@ -77,6 +78,7 @@ def camera_schema() -> dict[str, Any]:
     """Machine-readable contract for the optional camera fields."""
     return {
         "fields": {
+            "camera.equivalent_focal_mm": "positive equivalent view intention in mm; not physical focal length",
             "camera.sensor": {
                 "width_mm": "positive number",
                 "height_mm": "positive number",
@@ -300,6 +302,18 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
         issues.extend(orientation_issues or angle_issues)
 
     focal = _positive_float(_value(fields, "camera.lens_mm"))
+    equivalent_intent = _positive_float(_value(fields, "camera.equivalent_focal_mm"))
+    if focal is not None and equivalent_intent is not None:
+        from .global_scene_controls import optical_estimate_blockers
+        measured_sensor = _sensor_report(sensor)
+        if measured_sensor is not None and "field_of_view" not in optical_estimate_blockers(fields):
+            crop_factor = _positive_float(_35MM_DIAGONAL / measured_sensor["diagonal_mm"])
+            actual_equivalent = _positive_float(focal * crop_factor) if crop_factor is not None else None
+            if actual_equivalent is not None and not _equivalent_matches(actual_equivalent, equivalent_intent):
+                issues.append(_issue(
+                    "OPTICS_EQUIVALENT_FOCAL_CONFLICT", "camera.equivalent_focal_mm",
+                    "声明的实际焦距和有效感光区域给出的等效视角与等效焦距意图不符；请统一两种参数，不会替换实际焦距。",
+                ))
     distance = _positive_float(_value(fields, "camera.focus_distance_m"))
     if focal is not None and distance is not None and distance <= focal / 1000:
         issues.append(_issue(
@@ -307,6 +321,13 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
             "薄透镜的对焦物距须大于实际焦距（比较前已换算为米）。",
         ))
     return sorted(issues, key=lambda issue: (issue["path"], issue["code"]))
+
+
+def _equivalent_matches(derived: float, intended: float) -> bool:
+    # Standard catalog focal-length marks are integer equivalent millimetres.
+    # Fractional author controls deserve a narrower comparison; no value is overwritten.
+    tolerance = .5 if intended.is_integer() else .05
+    return math.isclose(derived, intended, abs_tol=tolerance, rel_tol=0)
 
 
 def _sensor_report(sensor: Any) -> dict | None:
@@ -379,6 +400,7 @@ def camera_report(fields: Any) -> dict[str, Any]:
         fields = {}
     sensor = _sensor_report(_value(fields, "camera.sensor"))
     focal = _positive_float(_value(fields, "camera.lens_mm"))
+    equivalent_intent = _positive_float(_value(fields, "camera.equivalent_focal_mm"))
     aperture = _positive_float(_value(fields, "camera.aperture"))
     focus_m = _positive_float(_value(fields, "camera.focus_distance_m"))
     authored_coc = _value(fields, "camera.circle_of_confusion_mm")
@@ -394,10 +416,31 @@ def camera_report(fields: Any) -> dict[str, Any]:
         if authored_orientation is not _UNSET and not _orientation_issues(authored_orientation)
         else None
     )
-    angle = crop = equivalent = None
+    angle = crop = equivalent = estimated_actual = None
+    estimate_source = None
+    equivalence_status = "not_requested" if equivalent_intent is None else "unverified_sensor"
     notes: list[str] = []
     if "field_of_view" in blockers:
         notes.append(blockers["field_of_view"])
+    if equivalent_intent is not None and "field_of_view" in blockers:
+        equivalence_status = "nonrectilinear_view"
+    if sensor is not None and "field_of_view" not in blockers:
+        crop = _positive_float(_35MM_DIAGONAL / sensor["diagonal_mm"])
+        if equivalent_intent is not None and crop is not None:
+            estimated_actual = _positive_float(equivalent_intent / crop)
+            if estimated_actual is not None:
+                estimate_source = "equivalent_focal_and_declared_effective_sensor"
+                if focal is None:
+                    equivalence_status = "derived_estimate_only"
+                else:
+                    derived = _positive_float(focal * crop)
+                    equivalence_status = ("consistent" if derived is not None and _equivalent_matches(derived, equivalent_intent)
+                                          else "conflict")
+    if equivalent_intent is not None:
+        if equivalence_status == "unverified_sensor":
+            notes.append("已声明全画幅等效视角意图；缺少有效感光区域，不能核对或推导实际焦距。")
+        elif equivalence_status == "derived_estimate_only":
+            notes.append("按已声明有效感光范围换算出实际焦距设计估计；该估计不是作者声明的镜头物理焦距，不据此承诺景深。")
     if sensor is not None and focal is not None and "field_of_view" not in blockers:
         angle = {
             name: 2 * math.degrees(math.atan2(sensor[axis] / 2, focal))
@@ -405,7 +448,6 @@ def camera_report(fields: Any) -> dict[str, Any]:
                 ("horizontal", "width_mm"), ("vertical", "height_mm"), ("diagonal", "diagonal_mm"),
             )
         }
-        crop = _positive_float(_35MM_DIAGONAL / sensor["diagonal_mm"])
         equivalent = _positive_float(focal * crop) if crop is not None else None
         notes.append(f"按有效感光范围估算，画面横向纳入约 {angle['horizontal']:.1f}°，纵向约 {angle['vertical']:.1f}°。")
     aspect = _value(fields, "aspect_ratio")
@@ -434,6 +476,8 @@ def camera_report(fields: Any) -> dict[str, Any]:
         "focal_length_mm": focal, "aperture_f_number": aperture, "focus_distance_m": focus_m,
         "sensor": sensor, "orientation": orientation,
         "fov_deg": angle, "diagonal_crop_factor_35mm": crop, "focal_length_35mm_eq": equivalent,
+        "equivalent_focal_intent_mm": equivalent_intent, "equivalence_status": equivalence_status,
+        "estimated_actual_focal_length_mm": estimated_actual, "actual_focal_estimate_source": estimate_source,
         "depth_of_field": dof, "visual_notes": notes, "assumptions": list(_ASSUMPTIONS),
     }
 
@@ -470,7 +514,7 @@ def format_camera_field(path: str, value: Any) -> str:
             )
             result.append(f"{label}：{description}")
         return "；".join(result)
-    if path in ("camera.focus_distance_m", "camera.circle_of_confusion_mm"):
+    if path in ("camera.equivalent_focal_mm", "camera.focus_distance_m", "camera.circle_of_confusion_mm"):
         if not _positive(value):
             raise ValueError("相机数值须大于零")
         unit = "米" if path == "camera.focus_distance_m" else "mm"

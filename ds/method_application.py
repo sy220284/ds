@@ -63,8 +63,14 @@ def _compose_method_steps(scene: dict[str, Any], selection: dict[str, Any], rend
         overlap = touched & paths
         needs_replay = overlap - ({primary} if choice.get("append", False) and not is_appearance_axis(primary) else set())
         if needs_replay:
-            repeated = False
-            if choice.get("append", False) and isinstance(fields, dict):
+            from .camera_look import is_camera_look_id,marker,camera_look_visual_signature
+            existing=marker(fields.get(primary,{}).get("value")) if primary=="grading" and isinstance(fields,dict) else None
+            signature=camera_look_visual_signature(result["parameters"]) if is_camera_look_id(result["id"]) else None
+            # Two branded references with the very same typed visible vector
+            # are one grade. Normal step admission still checks locks/bindings.
+            repeated=bool(existing and signature is not None
+                          and signature==camera_look_visual_signature(existing.get("parameters")))
+            if not repeated and choice.get("append", False) and isinstance(fields, dict):
                 from .method_replay import replay_registered_append
                 actual_writes = {resolve_method_path(fields, path, subject): value for path, value in result.get("writes", {}).items()}
                 actual_writes[primary] = result["instruction"]
@@ -291,6 +297,16 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                 raise OperationError("method_mouth_contract", "嘴部手法缺少明确结构化状态。", path=path)
             if append and current is not None and current != typed:
                 raise OperationError("method_mouth_overlap", "同一人物的嘴部只保留一个可见状态；请明确替换。", path=path)
+            if current == typed and existing.get("source") == source:
+                continue
+            value = typed
+        elif path == primary and path.endswith((".brow_expression", ".cheek_expression", ".jaw_expression")):
+            from .local_facial_controls import method_local_value
+            typed = method_local_value(result)
+            if typed is None:
+                raise OperationError("method_local_contract", "局部面部方法缺少登记的结构化状态。", path=path)
+            if append and current is not None and current != typed:
+                raise OperationError("method_local_overlap", "同一局部动态只保留一个可见状态；请明确替换。", path=path)
             if current == typed and existing.get("source") == source:
                 continue
             value = typed

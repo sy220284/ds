@@ -8,7 +8,8 @@ class EyelidCanonicalTests(unittest.TestCase):
         for retired in ('lids-released-half-open','lids-brief-blink','lids-one-side-more-open','expr-brow-release','expr-inner-brow-check','expr-jaw-tension-release'):
             self.assertFalse(retired in by,retired)
         self.assertEqual(by['eyelid-motion-uneven-open']['value']['asymmetry'],'unspecified')
-        self.assertEqual(by['expr-one-brow-lift']['target'],'subjects.{subject}.brow_expression')
+        self.assertNotIn('expr-one-brow-lift',by)
+        self.assertEqual(by['brow-motion-tail-up']['target'],'subjects.{subject}.brow_expression')
     def test_no_direction_guess_preserve_explicit_eye_asymmetry(self):
         for side,phrase in (('left_higher','左上睑'),('right_higher','右上睑'),('unspecified','一侧上睑')):
             value={'state':'open','asymmetry':side}

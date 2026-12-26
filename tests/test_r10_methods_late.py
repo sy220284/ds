@@ -20,6 +20,8 @@ class LateMethodConsolidationTests(unittest.TestCase):
     def test_root_rectangles_are_one_recipe_with_exact_root_order(self):
         method=method_schema('ratio-root-rectangle')
         self.assertEqual(method['params']['root_order']['choices'],['3','4','5'])
+        self.assertNotIn('等分',render_method('ratio-root-rectangle')['instruction'])
+        self.assertNotIn('切分时',render_method('ratio-root-rectangle')['instruction'])
         for n in ('3','4','5'):
             result=render_method('ratio-root-rectangle',{'root_order':n,'division':'沿长边分成同类子矩形'})
             self.assertIn('√'+n,result['instruction'])

@@ -100,6 +100,20 @@ def _predicate_place(clause: str, start: int):
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
 _ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
+# Equivalent view is a separate control, even when unit and numeric value
+# match a physical focal length. Prefix and suffix forms retain the same
+# numeric/angle groups as the physical grammar for path-bound source spans.
+_EQUIV_MARKER = r'(?:(?:全画幅|35\s*(?:mm|毫米))\s*)?等效(?:焦距)?'
+_EQUIV_LENS_CLAUSES = (
+    r'(?:使用|采用)?' + _EQUIV_MARKER + r'\s*(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?',
+    r'(?:使用|采用)?(\d+(?:\.\d+)?)\s*(?:mm|毫米)\s*' + _EQUIV_MARKER + r'(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?',
+)
+
+def _equivalent_lens_match(text: str, *, full: bool = True):
+    match = re.fullmatch if full else re.match
+    return next((found for pattern in _EQUIV_LENS_CLAUSES
+                 if (found := match(pattern, text, re.I))), None)
+
 _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
 
 # A complete, finite control grammar shared by comma boundaries and inline
@@ -109,7 +123,9 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
 )
 _LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
-_GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
+from .author_facts import GAZE_LANDING_CLAUSE
+from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
+_GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头|' + GAZE_LANDING_CLAUSE + r')'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
 _WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
@@ -138,6 +154,7 @@ _LOCAL_COLOR_PAIR = re.compile(rf'{_COLOR}{_LOCAL_VISUAL}(?:和|与|搭配){_COL
 _GARMENT_DETAILS = {'领口','袖口','下摆','裙摆','腰线','袖长','裤脚','纽扣','缝线','刺绣','褶皱','版型','图案'}
 _TOKEN_PATTERNS = (
     *((pattern, frozenset(('framing','aspect_ratio'))) for pattern in _FRAME_PAIRS),
+    *((re.compile(pattern, re.I), frozenset(('camera.equivalent_focal_mm',))) for pattern in _EQUIV_LENS_CLAUSES),
     (re.compile(_LENS_CLAUSE, re.I), frozenset(('camera.lens_mm',))),
     (re.compile(_RATIO_CLAUSE), frozenset(('aspect_ratio',))),
     (re.compile(_SHOT_CLAUSE), frozenset(('framing',))),
@@ -145,6 +162,7 @@ _TOKEN_PATTERNS = (
     (re.compile(_LIGHT_CLAUSE), frozenset(('light',))),
     (re.compile(_STYLE_CLAUSE, re.I), frozenset(('style',))),
     (re.compile(_GAZE_CLAUSE), frozenset(('gaze',))),
+    (MOUTH_LITERAL_PATTERN, frozenset(('mouth_expression',))),
     (re.compile(_EXPRESSION_CLAUSE), frozenset(('expression',))),
 )
 
@@ -274,14 +292,16 @@ def _token_run(view: str, start: int = 0) -> tuple[list[tuple[int, int, frozense
             end, axes = max(options, key=lambda item: item[0])
             if 'camera.lens_mm' in axes and re.fullmatch(_LENS_CLAUSE, view[pos:end], re.I)[2]:
                 axes = axes | {'camera.angle'}
+            elif 'camera.equivalent_focal_mm' in axes and (match := _equivalent_lens_match(view[pos:end])) and match[2]:
+                axes = axes | {'camera.angle'}
             tokens.append((pos, end, axes))
             pos = end
             continue
         if not tokens:
             return None
         separated = begin < pos
-        strong = any('aspect_ratio' in axes or 'camera.lens_mm' in axes for _, _, axes in tokens)
-        last_strong = bool(tokens[-1][2] & {'aspect_ratio','camera.lens_mm'})
+        strong = any(axes & {'aspect_ratio','camera.lens_mm','camera.equivalent_focal_mm'} for _, _, axes in tokens)
+        last_strong = bool(tokens[-1][2] & {'aspect_ratio','camera.lens_mm','camera.equivalent_focal_mm'})
         # A directly modifying object makes the last token ambiguous. Earlier
         # complete numeric controls may still be independent, but not a single
         # compound phrase like 半身裙 or 半身竖幅4:5的图案.
@@ -340,7 +360,7 @@ def _hand_boundary(prefix: str) -> bool:
 def _inline_boundary(prefix: str) -> bool:
     label = _label(prefix)
     path, value = label if label else (None, prefix.strip())
-    if path not in (None, 'clothing', 'gaze', 'gaze_expression', 'action', 'expression', 'pose', 'hand_gesture'):
+    if path not in (None, 'clothing', 'gaze', 'gaze_expression', 'action', 'expression', 'mouth_expression', 'pose', 'hand_gesture'):
         return False
     if (_LITERAL_CONTEXT.search(value) or _COMPLEX_NEGATION.search(value)
             or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', value))):
@@ -348,6 +368,8 @@ def _inline_boundary(prefix: str) -> bool:
     if path in (None, 'clothing') and _GARMENT_END.search(value) and (path == 'clothing' or re.search(_WEAR, value)):
         return True
     if path in (None, 'gaze', 'gaze_expression') and re.search(_GAZE_CLAUSE + '$', value):
+        return True
+    if path in (None, 'mouth_expression') and MOUTH_LITERAL_PATTERN.fullmatch(value):
         return True
     if path in (None, 'expression') and re.search('(?:' + _EXPRESSION_CLAUSE + ')$', value):
         return True
@@ -365,6 +387,10 @@ def _split_inline_controls(piece: str) -> list[str]:
     if not piece or len(piece) > MAX_TEXT:
         return [piece] if piece else []
     view = _recognition_view(piece)
+    # Once a complete known literal owns the entire piece, do not restart
+    # the token scan at the inner emotional word (闭唇浅笑 → 闭唇 + 浅笑).
+    if MOUTH_LITERAL_PATTERN.fullmatch(view) or re.fullmatch(GAZE_LANDING_CLAUSE, view):
+        return [piece]
     label = _label(view)
     label_start = _LABEL_PREFIX.match(view)
     # Do not parse a whole foreign/unrecognized explicit key as free prose.
@@ -432,6 +458,10 @@ _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免
 
 
 def _standalone_actor_domains(text: str) -> set[str]:
+    if MOUTH_LITERAL_PATTERN.fullmatch(text):
+        return {"mouth_expression"}
+    if re.fullmatch(GAZE_LANDING_CLAUSE,text):
+        return {"gaze"}
     if re.fullmatch(_HEAD_TURN + "(?:" + _EXPRESSION_CLAUSE + ")", text):
         return {"head_pose", "expression"}
     if re.fullmatch(_HEAD_TURN, text):
@@ -741,9 +771,13 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 put('aspect_ratio',pair[1],clause)
                 positive.append(clause)
                 continue
-            if path == 'camera.lens_mm':
-                if not (lens:=re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?',value,re.I)):
-                    unresolved.append({'text':clause,'reason':'焦距填写数字毫米，例如 焦距：50mm。'}); continue
+            if path in ('camera.lens_mm','camera.equivalent_focal_mm'):
+                equivalent_lens = _equivalent_lens_match(value)
+                if equivalent_lens and path == 'camera.lens_mm':
+                    unresolved.append({'text':clause,'reason':'等效焦距和物理焦距须分开填写；使用 等效焦距：50mm 或 实际焦距：25mm。'}); continue
+                lens = equivalent_lens or re.fullmatch(r'(\d+(?:\.\d+)?)\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?',value,re.I)
+                if not lens:
+                    unresolved.append({'text':clause,'reason':'焦距填写数字毫米，可明确实际焦距或等效焦距。'}); continue
                 value=float(lens[1])
                 if lens[2]: put('camera.angle',lens[2],clause)
             if path == 'aspect_ratio':
@@ -777,12 +811,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             unresolved.append({'text':clause,'reason':'未识别此字段标签；请使用 schema --summary 查找明确字段，原文仍保留。'})
             continue
         run = _token_run(masked)
-        if run and run[1] is not None and any('aspect_ratio' in axes or 'camera.lens_mm' in axes for _, _, axes in run[0]):
+        if run and run[1] is not None and any(axes & {'aspect_ratio','camera.lens_mm','camera.equivalent_focal_mm'} for _, _, axes in run[0]):
             unresolved.append({'text':clause,'reason':'紧接取景或镜头参数的余词未明确归属；请将独立控制和其他意图分开。原文仍保留。'})
             continue
         bound = [(m.end(), axes) for pattern, axes in _TOKEN_PATTERNS
                  if (m := pattern.match(masked)) and _OBJECT_TAIL.match(masked[m.end():])]
-        if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','light'} for _, axes in bound):
+        if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','camera.equivalent_focal_mm','light'} for _, axes in bound):
             unresolved.append({'text':clause,'reason':'控制词可能修饰画内物件，未转换为独立画面参数。原文仍保留。'})
             continue
         physical, embedded, ambiguous, dangling = _embedded_person_view(masked)
@@ -820,13 +854,16 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if _COMPLEX_NEGATION.search(clause):
             unresolved.append({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue
+        identity_prefix = _IDENTITY.match(clause)
+        exact_mouth_literal = bool(MOUTH_LITERAL_PATTERN.fullmatch(clause)
+            or identity_prefix and MOUTH_LITERAL_PATTERN.fullmatch(clause[identity_prefix.end():]))
         if re.match(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)',clause):
             # "无人山谷里的一条溪流" has one negative constraint and a
             # positive environment. Do not send the whole scene to negative.
             negative.append('不出现人物')
             clause=re.sub(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)(?:的)?','',clause).strip()
             if not clause: continue
-        elif _PERSON_EXCLUSION.fullmatch(clause) or _NEGATED.match(clause):
+        elif not exact_mouth_literal and (_PERSON_EXCLUSION.fullmatch(clause) or _NEGATED.match(clause)):
             negative.append(clause); continue
         if embedded:
             # Keep the full scene description, but only the unmasked physical
@@ -843,7 +880,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         positive_clause = _SIGNAL_NEGATION.sub('',clause).strip()
         # These established visual/material nouns are not negative operators.
         # All other unmatched negative scope stays unparsed, not guessed away.
-        if _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('',positive_clause)):
+        if not exact_mouth_literal and _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('',positive_clause)):
             unresolved.append({'text':clause,'reason':'否定范围尚未明确；原句保留，不将其中的动作转为正向字段。'})
             continue
         negative.extend(inline_negatives)
@@ -1043,7 +1080,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('aspect_ratio',pair[1],clause); known=True
         elif re.fullmatch(_RATIO_CLAUSE,clause):
             put('aspect_ratio',_ratio_value(clause),clause); known=True
-        if m := re.fullmatch(_LENS_CLAUSE,clause,re.I):
+        if m := _equivalent_lens_match(clause):
+            put('camera.equivalent_focal_mm',float(m[1]),clause); known=True
+            if m[2]: put('camera.angle',m[2],clause)
+        elif m := re.fullmatch(_LENS_CLAUSE,clause,re.I):
             put('camera.lens_mm',float(m[1]),clause); known=True
             if m[2]: put('camera.angle',m[2],clause)
         if re.fullmatch(_ANGLE_CLAUSE,clause):
@@ -1270,6 +1310,11 @@ def _choices(positive: list[str], scene: dict, count: int) -> list[dict]:
             if identity=='action-step-stop-turn' and (seated or not stepping): continue
             target=row.get('target','')
             if target.startswith('subjects.') and count!=1: continue
+            from .physiology_families import physiology_auto_candidate, physiology_row_is_option
+            if kind=='asset' and physiology_row_is_option(row):
+                from .actor_applicability import scene_actor_ids
+                owners=scene_actor_ids(scene)
+                if len(owners)!=1 or not physiology_auto_candidate(scene,next(iter(owners)),row,clause):continue
             item={'id':identity,'kind':kind,'target':target,'reason':row.get('match',{}).get('reason','目录匹配'),
                   'applied':False,'eligible':False,'next_command':row.get('next_command',[])}
             if kind=='template':
