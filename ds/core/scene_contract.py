@@ -260,4 +260,4 @@ def is_profile(value: object) -> TypeGuard[Profile]:
 
 
 def is_detail_level(value: object) -> TypeGuard[DetailLevel]:
-    return type(value) is str and value in ("core", "professional")
+    return type(value) is str and value in ("core", "professional", "unified")

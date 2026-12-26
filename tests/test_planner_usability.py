@@ -81,13 +81,12 @@ class PlannerUsabilityTests(unittest.TestCase):
     def test_core_default_keeps_optional_details_without_demanding_them(self):
         text='一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影'
         p,f=self.fields(text)
-        self.assertEqual(p['constraints']['detail_level'],'core')
+        self.assertEqual(p['constraints']['detail_level'],'unified')
         self.assertTrue(p['candidates'][0]['ready'],p['candidates'][0]['next'])
         self.assertNotIn('subjects.a.physiology',f)
         self.assertNotIn('subjects.a.clothing',f)
         professional=plan_intent({'text':text,'detail_level':'professional'})
-        self.assertFalse(professional['candidates'][0]['ready'])
-        self.assertIn('subjects.a.clothing',[x['path'] for x in professional['candidates'][0]['next']])
+        self.assertEqual(p,professional)
 
     def test_product_and_landscape_only_ask_for_missing_picture_decisions(self):
         for text in (

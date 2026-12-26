@@ -67,7 +67,7 @@ def guide() -> dict:
     return {
         "title": "新手从这里开始：先描述画面，再按需精修",
         "scope": "single_frame_prompt_only",
-        "note": "素材可以丰富，单次提示词不必填满全部维度。新自然简报使用 core 验收；已有专业场景不降级。只生成提示词，不生成图片。",
+        "note": "素材可以丰富，单次提示词不必填满全部维度。新简报统一全维度评估；已有专业场景不降级。只生成提示词，不生成图片。",
         "steps": [
             {"title": "1 描述并预览", "commands": [
                 "ds plan --text '一位成年女生在海边回眸，右三分构图，左侧留白，全身，竖幅3:4，自然摄影' --out plan.json"],
@@ -81,8 +81,8 @@ def guide() -> dict:
              "next": "先读计划中的待答项，再用最终投送命令核对交付和协调；保留源 scene.json。规则通过不代表画面已经生成；成图仍需另验。"},
         ],
         "detail_levels": {
-            "core": "单幅基本信息：主体/场景、构图、景别、比例、媒介。动作神态、光色等按需求填写，不虚构默认值。",
-            "professional": "需要完整交付规范时，plan --detail-level professional；保留每项专业控制与校验。",
+            "unified": "单一创作模式：全维度判断适用性，尊重显式要求；未知的画面细节不虚构。",
+            "legacy_compatibility": "已有 core / professional 规格按记录的验收约束保留。",
             "specialist": "精确光学、人体细节、物理接触等继续用原专业命令；不自动加入每次工作流。",
         },
         "quick_portrait": {
