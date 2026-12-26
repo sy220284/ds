@@ -128,6 +128,20 @@ _DIRECTIONS["polaroid-framed"]["format"] = {"presentation":"white_print_border"}
 _DIRECTIONS["polaroid-memento"]["format"] = {"presentation":"image_only"}
 
 
+# A stylized but physically plausible CG portrait is an explicit medium,
+# not an assertion that a particular rendering engine or camera produced it.
+# Do not fix palette, grading or light: these are independent author choices.
+_DIRECTIONS["cinematic-realistic-cg"] = {
+    "label": "轻写实三维电影肖像",
+    "fixed_paths": ("style",),
+    "fields": {
+        "style": {"scope": "whole_frame", "render_medium": "3d",
+                  "description": "轻写实三维电影人像，摄影式空间和清楚五官，保留真实比例、微表面粗糙度及局部透光；不等同于实拍摄影"},
+        "aesthetics": "用原有主光和形体起伏建立真实体积，可见眼睛与已声明手势保持清楚，现有材质各有物理可解释的反光与纹理；不统一磨皮或泛光、不新增装饰物",
+    },
+}
+
+
 # Composition priors are soft editorial preferences, not source facts.
 # Each is grounded in the direction's existing visual-language contract.
 _SHOT_PRIORS = {

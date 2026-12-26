@@ -35,6 +35,10 @@ _PORTABLE={
 
 # Choice-specific exemplars needing explicit confirmation when not selected.
 _ENUM_EXEMPLARS={
+    # A regional effect needs the user's explicit placement; alternate enum
+    # values do not constitute evidence that a specific edge has free space.
+    'ds-post-film-edge-leak':{'region':{'画边可见空隙','画面左边缘','画面右边缘','画面上边缘','画面下边缘'}},
+    'ds-post-local-colour-mist':{'region':{'背景空隙','画面左边缘','画面右边缘','前景非主体空隙'}},
     'atl-01-61d1e85d673f':{'overlap':{'远景贴在主体脚边的后方'}},
     'atl-05-4d25c7c404fb':{'falloff_profile':{'脚下最亮，亮度沿主体逐步衰减'}},
     'atl-05-6abebc6447ca':{'split_edge':{'鼻梁投影边界清楚'}},

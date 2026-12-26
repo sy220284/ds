@@ -246,6 +246,62 @@ def _clauses(text: str) -> Iterator[str]:
         yield clause
 
 
+# Exact active recipe prefixes. Their source/prose must agree before acting
+# on color or exclusion semantics. This does not parse arbitrary authored post
+# prose or claim a measured optical artifact.
+_POST_EFFECTS = {
+    "ds-post-film-edge-leak": re.compile(
+        r"局部成像漏光：(?:画边可见空隙|画面[左右上下]边缘)，色倾向(?P<tint>中性白|暖橙红|低饱和玫红|浅暖黄)，"
+        r"由边缘侵入宽度参考约画幅[0-9]+%，(?:微弱|轻度|明显但不遮挡主体)"),
+    "ds-post-local-colour-mist": re.compile(
+        r"局部彩雾叠景：(?:背景空隙|画面[左右]边缘|前景非主体空隙)，色倾向(?P<tint>中性灰|低饱和暗红|灰蓝|浅暖灰)，"
+        r"参考占幅约[0-9]+%，(?:轻薄|薄而有层次|较明显但仍可辨背景)"),
+    "ds-post-retro-edge-falloff": re.compile(
+        r"复古成像边缘衰减：(?:微弱|轻微|明显但保留边缘关系)，由画边向内的渐变带参考宽度约画幅[0-9]+%，"
+        r"(?P<tint>不引入色偏|边缘偏冷青|边缘偏暖褐)"),
+}
+_NEUTRAL_POST = {"中性白", "中性灰", "不引入色偏"}
+_POST_EXCLUSION_PREFIX = r"(?:不要|禁止|避免|排除|不得|不许|无|不添加|不使用|不做|不加)?(?:任何|局部)?"
+_POST_EXCLUSIONS = {
+    "ds-post-film-edge-leak": r"(?:漏光|成像漏光)",
+    "ds-post-local-colour-mist": r"(?:彩雾|雾感|雾色|成像雾感|彩色雾感)",
+    "ds-post-retro-edge-falloff": r"(?:暗角|边缘衰减|复古成像边缘衰减)",
+}
+
+
+def _registered_post_effects(entry: Any) -> set[tuple[str, str]]:
+    if not _active(entry) or not _text(entry.get("source")):
+        return set()
+    sources = {item.strip() for item in entry["source"].split(" + ")}
+    clauses = [part for text in _descriptions(entry["value"]) for part in _clauses(text)]
+    return {(identity, match["tint"])
+            for identity, pattern in _POST_EFFECTS.items() if f"method:{identity}" in sources
+            for clause in clauses if (match := pattern.fullmatch(clause))}
+
+
+def _check_post_exclusions(fields: dict) -> list[dict[str, Any]]:
+    effects = _registered_post_effects(fields.get("post"))
+    negative = fields.get("negative")
+    if not effects or not _active(negative):
+        return []
+    # A negative-field atom is an exclusion; do not confuse a question,
+    # quoted title, or a longer request limiting just a local consequence
+    # (e.g. "不要漏光遮住眼睛") with a ban on the effect itself.
+    from .author_facts import scoped_clauses
+    forbidden = [clause.strip() for text in _descriptions(negative["value"])
+                 for _, clause, uncertain in scoped_clauses(text) if not uncertain]
+    issues = []
+    for method, tint in sorted(effects):
+        pattern = _POST_EXCLUSIONS[method]
+        if method == "ds-post-local-colour-mist" and tint == "低饱和暗红":
+            pattern = r"(?:" + pattern + r"|红雾|暗红雾感|红朦雾感)"
+        if any(re.fullmatch(_POST_EXCLUSION_PREFIX + pattern, clause) for clause in forbidden):
+            issues.append(_issue("COHERENCE_POST_EXCLUSION_CONFLICT", "post",
+                                 "已应用成像效果与作者明确排除项冲突；请保留排除项并移除该手法：" + method,
+                                 ("post", "negative")))
+    return issues
+
+
 def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
     value = entry["value"]
     found: set[tuple[str, str]] = set()
@@ -272,6 +328,11 @@ def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
             for begin, follow in zip(descriptions, descriptions[1:])
         ):
             found.add(("chroma", _GRADING_RULE))
+        # Explicit non-neutral regional effects conflict with whole-frame
+        # no-colour declarations; neutral alternatives remain independent.
+        if path == "post":
+            found.update(("chroma", method) for method, tint in _registered_post_effects(entry)
+                         if tint not in _NEUTRAL_POST)
         if path == "palette" and f"method:{_GRAY_RULE}" in parts and any(
             part.startswith("去掉可见色相，让暗区落在约") and "灰度" in part for part in descriptions
         ):
@@ -387,6 +448,7 @@ def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
         return [_issue("COHERENCE_INVALID_FIELDS", "fields", "一致性检查需要 SceneSpec 的字段对象。")]
     issues = _check_fixed(fields, policy)
     issues.extend(_check_color(fields))
+    issues.extend(_check_post_exclusions(fields))
     issues.extend(_check_medium(fields))
     issues.extend(_check_placement(fields))
 
