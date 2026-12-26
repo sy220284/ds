@@ -190,6 +190,8 @@ def _location_evidence(text: object) -> set[str]:
         "街道": r"街道|街角|步行街",
         "屋顶": r"屋顶|天台|楼顶",
         "咖啡馆": r"咖啡馆|咖啡厅",
+        "湖岸": r"湖岸|湖边|湖畔",
+        "旋梯": r"螺旋楼梯|旋梯",
     }
     lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
     pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
@@ -209,8 +211,19 @@ def scene_replacement_review(before: dict, after: dict, *, goal_decision: str | 
     """
     old=before["fields"].get("scene",{})
     current=after["fields"].get("scene",{})
-    if (old.get("status") not in _ACTIVE or old.get("value")==current.get("value")
-            or (goal_decision and goal_decision==after["goal"])):
+    if old.get("value")==current.get("value") or (goal_decision and goal_decision==after["goal"]):
+        return None
+    if old.get("status") not in _ACTIVE:
+        # These reviewed scene selections establish complete physical settings.
+        # Filling a blank scene is not permission to silently move a stated
+        # author location. Limit this admission to the exact new scene rows;
+        # a generic free-text/unknown scene edit has a separate contract.
+        from .global_vocabulary import R15_SCENE_COMPONENTS
+        if catalog and current.get("source") in {"asset:"+key for key in R15_SCENE_COMPONENTS}:
+            desired=_location_evidence(before["goal"])
+            proposed=_location_evidence(current.get("value"))
+            if desired and not desired <= proposed:
+                return {"related_path":"scene","next_action":"confirm_or_replace_goal"}
         return None
     old_value=old.get("value")
     new_value=current.get("value") if current.get("status") in _ACTIVE else None

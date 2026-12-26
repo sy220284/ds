@@ -281,6 +281,21 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
         add(_id("scene.light_interaction", str(index)), "light_interaction",
             f"{light_route['receiver']}的可见光效", light_route,
             f"fields.scene.value.controls.light_interactions.{index}")
+    # This carrier-bound light selection does not require a portrait or an
+    # authored atmospheric medium. Export its distinct evidence checks for
+    # every profile; the checked scene has already validated the exact IDs.
+    from .adaptive_bindings import FILTERED_PATCHES, registered_binding_matches, project_bound_method
+    from .methods import render_method
+    light = fields.get("light", {})
+    if light.get("status") in _ACTIVE:
+        for _, _, method_id, params in registered_binding_matches("light",light.get("value"),light.get("source")):
+            if method_id != FILTERED_PATCHES:
+                continue
+            rendered = project_bound_method(scene,render_method(method_id,params))
+            for index, check in enumerate(rendered["checks"]):
+                add(_id("light.filtered_patches",str(index)),"shot_light_evidence",check,
+                    {"method":method_id,"parameters":params,"declared":rendered["instruction"]},
+                    "fields.light",evidence_required=True)
     for index, story in enumerate(_arr(scene_controls.get("story_relations"))):
         label = anchors[story["cue_anchor"]]["label"]
         add(_id("scene.story_relation", str(index)), "story_relation",

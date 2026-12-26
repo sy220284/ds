@@ -2059,6 +2059,99 @@
       }
     },
     {
+      "id": "scene-covered-arcade",
+      "name": "有顶拱廊",
+      "target": "scene",
+      "value": "有顶拱廊的连续拱口沿通行方向依次缩小，顶面与拱口内缘相接；侧向开口与廊内通路形成交错的空实层次。",
+      "tags": [
+        "scene",
+        "建筑",
+        "拱廊",
+        "地标",
+        "旅行"
+      ],
+      "description": "连续拱口连接顶面，侧向开口与通路分隔；不同于书架通道或无顶柱列，不绑定光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-r15-scene-geometry-v1"
+      }
+    },
+    {
+      "id": "scene-spiral-stair",
+      "name": "旋梯",
+      "target": "scene",
+      "value": "旋梯的连续阶面绕内侧弧形开口转折上升，内缘栏线随阶面延伸；近梯段与上方梯段之间留有清楚的垂直间距。",
+      "tags": [
+        "scene",
+        "建筑",
+        "楼梯",
+        "螺旋楼梯",
+        "旅行"
+      ],
+      "description": "阶面绕内侧开口上升，栏线随阶道弯曲且具垂直间隔；没有指定人物、旋向或机位。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-r15-scene-geometry-v1"
+      }
+    },
+    {
+      "id": "scene-glass-greenhouse",
+      "name": "玻璃温室",
+      "target": "scene",
+      "value": "玻璃温室的玻璃顶面与侧面形成连续外壳，可见的框架接缝分隔玻璃面；内部植被层与通行空区相邻，玻璃外缘与室内实体保持可辨的前后关系。",
+      "tags": [
+        "scene",
+        "建筑",
+        "温室",
+        "玻璃",
+        "植物园",
+        "旅行"
+      ],
+      "description": "明确选择玻璃外壳、框架和内部植被通行空区；不把一般温室解释成玻璃建筑，不声明天气、反光或光源。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-r15-scene-geometry-v1"
+      }
+    },
+    {
+      "id": "scene-canyon-floor",
+      "name": "峡谷谷底",
+      "target": "scene",
+      "value": "峡谷谷底的通行地面位于两侧岩壁之间，近处岩壁轮廓逐层向远处错开；谷底的转折把两侧高起岩面联成连续的狭长空间。",
+      "tags": [
+        "scene",
+        "自然",
+        "峡谷",
+        "岩壁",
+        "地貌",
+        "旅行"
+      ],
+      "description": "两侧高起岩壁夹持谷底的狭长空间；与开敞海岸、一般坡地不同，不预设岩石颜色、河流或天气。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-r15-scene-geometry-v1"
+      }
+    },
+    {
+      "id": "scene-lake-shore",
+      "name": "湖岸",
+      "target": "scene",
+      "value": "湖岸边界由近处陆地向中景水面延伸，水面连贯至对岸；远处陆地轮廓与近岸形成两道不重合的边界，中间保留可辨的开阔水域。",
+      "tags": [
+        "scene",
+        "自然",
+        "湖岸",
+        "湖畔",
+        "水域",
+        "旅行"
+      ],
+      "description": "近岸与对岸围出湖面，水陆边界双层；不同于海岸石阶及海天线，不预设倒影、浪花或天气。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-r15-scene-geometry-v1"
+      }
+    },
+    {
       "id": "action-map-fold",
       "name": "沿原折痕折地图",
       "target": "subjects.{subject}.action",

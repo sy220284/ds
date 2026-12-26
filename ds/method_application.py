@@ -233,7 +233,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
-    from .adaptive_bindings import project_bound_method, actual_slot_blockers, TRIANGLE
+    from .adaptive_bindings import project_bound_method, actual_slot_blockers, TRIANGLE, FILTERED_PATCHES
     selected_result = result
     if blockers := actual_slot_blockers(original, result["id"], result["parameters"]):
         reason = blockers[0]
@@ -245,7 +245,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # otherwise replacing an anchor with another of the same display label
     # would silently rebind the previous selection. Emit readable labels only
     # when compiling the current scene, never as the source identity.
-    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba"):
+    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba", FILTERED_PATCHES):
         result = selected_result
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
