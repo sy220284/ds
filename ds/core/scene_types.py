@@ -141,6 +141,7 @@ class CompileResult(Assessment):
     scene: SceneSpec | None
     goal_projection: NotRequired[GoalProjection]
     frame_projection: NotRequired[JSONObject]
+    director_plan: NotRequired[dict[str, object]]
     # The render service may attach this to the same legacy-style dict.
     # Core compile_scene does not populate it.
     render_preflight: NotRequired[object]
@@ -188,5 +189,6 @@ class HandoffReceipt(TypedDict):
     prompt_projection: NotRequired[object]
     goal_projection: NotRequired[object]
     frame_projection: NotRequired[object]
+    director_plan: NotRequired[object]
     render_preflight: NotRequired[object]
     error: NotRequired[dict[str, object]]
