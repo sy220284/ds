@@ -168,6 +168,7 @@ def correction_group_problem(results, geometry, corrected):
                                             "candidate_height":fit["scale"]*source["height_fraction"],
                                             "candidate_center":fit["center"],"candidate_group_box":fit["union_box"],
                                             "status":"proposal_requires_acceptance_and_remeasurement",
+                                            "note":"这是已测联合框的可行边界，若接触画边或指定留边边界须另行留裕并复测，不是直接出图保证。",
                                             "scope":"proposed_bound_from_manual_union_not_applied"}
             return result
     return None

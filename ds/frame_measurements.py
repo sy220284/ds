@@ -4,7 +4,7 @@ No media access and no inference from a qualitative pass checkbox.
 """
 from math import isfinite
 from urllib.parse import quote
-from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap)
+from .joint_geometry import (complete_box, interval, margins_problem, overlap, physical_problem, spatial_problem, outline_gap, rounded_box_bounds)
 
 METRICS = {'height_fraction': ('高度占画高',lambda b:b[3]),
            'width_fraction': ('宽度占画宽',lambda b:b[2]),
@@ -192,15 +192,44 @@ def _joint_issues(requirements, boxes, *, corrected=None):
 
 
 def observed_joint_issues(requirements, records, invalid_figures):
-    """A qualitative pass cannot override contradictory complete measured boxes."""
+    """Qualitative pass cannot override proven measured contradictions."""
     boxes=_exact_boxes(requirements,records)
     issues=_joint_issues(requirements,{a:b for a,b in boxes.items() if a not in invalid_figures})
     from .held_geometry import actual_group_problem
-    axes={}
+    axes, all_axes, resolutions = {}, {}, {}
     for r in requirements:
         item=records.get(r["id"],{})
-        if r["kind"]=="anchor_measurement" and item.get("state") in ("pass","fail") and "measured" in item and not item.get("resolution"):
-            exp=r["expected"];axes.setdefault(exp["anchor"],{})[exp["metric"]]=item["measured"]
+        if r["kind"]=="anchor_measurement" and item.get("state") in ("pass","fail") and "measured" in item:
+            exp=r["expected"];anchor,metric=exp["anchor"],exp["metric"]
+            all_axes.setdefault(anchor,{})[metric]=item["measured"]
+            resolutions.setdefault(anchor,{})[metric]=item.get("resolution",0.)
+            if not item.get("resolution"):
+                axes.setdefault(anchor,{})[metric]=item["measured"]
+    if any(any(values.values()) for values in resolutions.values()):
+        outer,inner={},{}
+        for anchor,metrics in all_axes.items():
+            if anchor in invalid_figures:
+                continue
+            out,inside=rounded_box_bounds(metrics,resolutions[anchor])
+            if out is not None:outer[anchor]=out
+            if inside is not None:inner[anchor]=inside
+        # Inner boxes are contained in *every* possible actual rectangle.
+        # Their positive overlap, intrusion, reversed order or too-small
+        # clearance proves a violation despite uncertain edge rounding.
+        monotone=[r for r in requirements if r["kind"]!="spatial_relation" or
+                  r["expected"]["kind"] in ("left_of","no_overlap")]
+        issues.update(_joint_issues(monotone,inner))
+        for r in requirements:
+            exp=r["expected"]
+            if r["kind"]!="spatial_relation" or exp["kind"] not in ("touch","occludes") or not {exp["a"],exp["b"]}<=outer.keys():
+                continue
+            a,b=exp["a"],exp["b"];tol=exp.get("tolerance",0.)+1e-9
+            lap=overlap(outer[a],outer[b])
+            if exp["kind"]=="occludes" and min(lap)<=tol:
+                issues[r["id"]]="即使考虑舍入区间，外接框也没有足够的重叠区域。"
+            elif exp["kind"]=="touch" and (outline_gap(outer[a],outer[b])>tol or
+                    a in inner and b in inner and min(overlap(inner[a],inner[b]))>tol):
+                issues[r["id"]]="考虑舍入仍不能满足接触框关系。"
     for r in requirements:
         item=records.get(r["id"],{})
         exp=r["expected"]
@@ -217,6 +246,9 @@ def joint_correction_problem(results, geometry, corrected):
     # Unknown/rounded inputs cannot establish exact multi-box correction.
     rounded={r["expected"]["anchor"] for r in results if r["kind"]=="anchor_measurement" and
              r.get("measurement",{}).get("resolution")}
+    if corrected & rounded:
+        return {"measurement_review":{a:"已通过的尺度或位置含舍入区间；精确纠偏须复测，不用名义值保证边缘安全。"
+                                      for a in sorted(corrected & rounded)}}
     boxes={a:box for a,values in geometry.items() if a not in rounded and (box:=complete_box(values)) is not None}
     # All relation endpoints, including failed qualitative checks, are
     # authored constraints. No permission to move a previously passed axis.

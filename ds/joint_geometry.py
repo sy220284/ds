@@ -149,3 +149,23 @@ def fit_group_at_scale(box, pivot, desired, center_bands, safe, preferred_scale,
         centers.append(min(hi,max(lo,desired[axis])))
     return {"scale":scale,"center":centers,"max_scale":maximum,
             "union_box":list(transformed_box(box,pivot=pivot,center=centers,scale=scale))}
+
+
+def rounded_box_bounds(metrics, resolutions):
+    """Outer union & inner guaranteed intersection of all rounded boxes.
+
+    Empty inner rectangles prove nothing. The outer box may extend beyond
+    the frame; it is an uncertainty envelope rather than a measured box.
+    """
+    if not all(key in metrics for key in BOX_METRICS):
+        return None,None
+    outside,inside=[],[]
+    for center,size in (("center_x","width_fraction"),("center_y","height_fraction")):
+        cl,ch=interval(metrics[center],resolutions.get(center,0.))
+        sl,sh=interval(metrics[size],resolutions.get(size,0.))
+        outside.append((cl-sh/2,ch+sh/2))
+        inside.append((ch-sl/2,cl+sl/2))
+    def box(edges):
+        x,right=edges[0];y,bottom=edges[1]
+        return (x,y,right-x,bottom-y) if right>x and bottom>y else None
+    return box(outside),box(inside)

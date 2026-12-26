@@ -101,6 +101,33 @@ class JointGeometryTests(unittest.TestCase):
         with self.assertRaises(FrameReviewError):
             review_frame(scene,receipt,measurements=config)
 
+    def test_rounded_protected_axis_does_not_authorize_exact_edge_shift(self):
+        scene=scene_for("女生在天台，全身")
+        scene["fields"]["layout"]["value"]["anchors"][0]["box"][1]=0
+        plan=frame_review_plan(scene,measurements="figures")
+        receipt=observations(plan,{"figure":{"height_fraction":(.84,.001),"center_y":.51}})
+        review=review_frame(scene,receipt,measurements="figures")
+        self.assertIn("measurement_review",review)
+        self.assertNotIn("correction_prompt",review)
+
+    def test_rounded_pair_only_proven_overlap_fails(self):
+        scene=scene_for("女生在天台，全身")
+        layout=scene["fields"]["layout"]["value"]
+        layout["anchors"] = [{"id":"figure","label":"人物全身","role":"人物全身","subject":"a","box":[.1,.1,.2,.7],"keep":True},
+                             {"id":"prop","label":"柱子","role":"建筑结构","box":[.32,.1,.2,.7],"keep":True}]
+        layout["relations"]=[{"kind":"no_overlap","a":"figure","b":"prop"}]
+        config={"anchors":{k: {m:.03 for m in ("height_fraction","width_fraction","center_x","center_y")} for k in ("figure","prop")}}
+        plan=frame_review_plan(scene,measurements=config)
+        r=observations(plan,{"figure":{"center_x":(.22,.0001)},"prop":{"center_x":(.40,.0001)}})
+        review=review_frame(scene,r,measurements=config)
+        relation=lambda report:next(x for x in report["results"] if x["id"]=="layout.relation:no_overlap:figure:prop")
+        self.assertEqual(relation(review)["state"],"fail")
+        self.assertNotIn("joint_replan",review)
+        # Near touching: the declared rounding intervals include a disjoint
+        # situation as well; no proven contradiction with manual observation.
+        r=observations(plan,{"figure":{"center_x":(.21,.001)},"prop":{"center_x":(.4099,.001)}})
+        self.assertEqual(relation(review_frame(scene,r,measurements=config))["state"],"pass")
+
     def test_joint_observed_overlap_fails_even_if_each_axis_passes(self):
         scene = scene_for("女生在天台，全身")
         layout = scene["fields"]["layout"]["value"]
