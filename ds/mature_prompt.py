@@ -1,0 +1,313 @@
+"""Opt-in literal routing for dense, finished single-frame art briefs.
+
+The bounded grammar classifies whole clauses, not arbitrary keyword hits.
+Unknown or conditional wording remains in the goal and requires review; a
+catalog match is a suggestion, never permission to apply recipe defaults.
+"""
+from __future__ import annotations
+
+from collections import Counter
+import re
+
+from .core.literal_text import _unquoted_characters
+
+MATURE_SOURCE = "intent:literal + mature"
+
+def mature_scene(scene: dict) -> bool:
+    return any(row.get("source") in (MATURE_SOURCE, "default:mature:portrait")
+               for row in scene.get("fields", {}).values() if isinstance(row,dict))
+
+# (whole-clause pattern, destination, exact catalog equivalent if proven).
+# Values are literal rather than defaults from a method's parameter schema.
+_RULES = [
+    (r"电影感(?:肖像|人像|摄影)", "style", "atl-12-a13fcf090379"),
+    (r"(?i:3d摄影|3d渲染)|专业人像摄影质感", "style", None),
+    (r"(?:暗色|深色|黑色|浅色|纯色|简洁|虚化|模糊|柔和|中性)?(?:摄影|花卉|纯色|棚拍)?背景", "scene", None),
+    (r"繁花元素作为虚化点缀出现在画面边缘|(?:花瓣|花卉|繁花)(?:虚化|朦胧)(?:点缀)?(?:于|在)?画面边缘", "scene", None),
+    (r"(?:头肩近景|胸上近景|半身|全身|七分身|面部特写|脸部特写|大特写|近景|远景)", "framing", None),
+    (r"(?:近距离)?人物特写(?:呈现)?", "framing", "atl-02-d75a4d2a92ee"),
+    (r"非对称(?:夸张视角|构图|布局)|不对称构图", "composition", "atl-23-725c9f8d4f6d"),
+    (r"居中构图|中心构图|对称构图|三分线构图", "composition", None),
+    (r"强透视构图|夸张透视构图|强烈透视构图", "composition", None),
+    (r"正面镜头|镜头正面", "camera.angle", None),
+    (r"(?:双眼|眼神|目光)(?:锐利有神|锐利|凌厉有神|凌厉|坚定有神)", "@gaze_expression", None),
+    (r"直视镜头|看向镜头|注视镜头|对视镜头", "@gaze", "atl-22-0f5621eff52b"),
+    (r"她?姿态(?:慵懒|自然|松弛|优雅)|慵懒姿态", "@pose", None),
+    (r"(?:左手|右手)?(?:食指|指尖|手指)(?:轻轻|轻)?(?:放在(?:下)?嘴唇上|轻触(?:下)?(?:嘴唇|唇)|触碰(?:下)?(?:嘴唇|唇))", "@hand_gesture", None),
+    (r"(?:浓密)?(?:凌乱|散乱)?(?:飘逸|飘动)?(?:的)?(?:长发|黑发)(?:自然垂落)?(?:、发丝随风扬起)?|发丝肌理真实、根根分明|发丝随风扬起", "@hair", None),
+    (r"肌肤白皙如玉|肤色白皙|肌肤白皙", "@skin_tone", None),
+    (r"真实皮肤肌理自然可见|真实自然的皮肤纹理|自然皮肤肌理", "@skin_finish", "ds-27-skin-finish"),
+    (r"五官精致清晰|五官清晰", "@appearance", None),
+    (r"气质(?:忧郁|慵懒|优雅|清冷|疏离)(?:、(?:忧郁|慵懒|优雅|清冷|疏离))*", "mood", None),
+    (r"典雅高级情绪氛围|纯欲氛围", "mood", None),
+    (r"头戴华丽精致发饰|头戴精致发饰|金属雕花[、与和]宝石(?:和|与|、)流苏发饰|(?:金属雕花|宝石|流苏)发饰", "@ornament", None),
+    (r"(?:身着|身穿|穿着)(?:层叠垂坠的)?(?:华丽)?(?:古风服饰|古风衣装|古风衣袍)", "@clothing", None),
+    (r"衣料褶皱繁复清晰|衣料褶皱清晰", "@clothing_detail", None),
+    (r"(?:侧上方)?伦勃朗(?:式)?光(?:从画面一侧强烈照亮面部与肩颈)?", "light", "atl-05-c808a8a8d8cf"),
+    (r"(?:形成)?高反差明暗对比|强明暗对比|高反差布光", "light", None),
+    (r"面部精准对焦|眼部精准对焦|主体超清晰", "focus", None),
+    (r"浅景深(?:背景虚化突出人物主体|背景虚化)?", "focus", "atl-09-c0cf259a2251"),
+    (r"古旧冷调雾感胶片滤镜|冷调胶片滤镜", "grading", None),
+    (r"浅色调与深色调交织|局部通透高光|深色压暗|亮色提亮", "grading", None),
+    (r"低饱和暗调|低饱和配色", "palette", "atl-06-d3ccce0b5d3d"),
+    (r"轻微胶片颗粒|细微胶片颗粒", "post", "precision-post-luminance-grain"),
+    (r"局部锐化", "post", None),
+    (r"层次丰富写意|现场感|光影美学|精致光影|高细节", "aesthetics", None),
+]
+_COMPILED = [(re.compile(pattern), path, catalog_id) for pattern, path, catalog_id in _RULES]
+_IDENTITY_SHOT = re.compile(
+    r"(?P<person>(?:一位|一名|一个)(?:[一-龥]{0,12})古风(?:少女|女子))"
+    r"以(?P<shot>近距离人物特写)呈现"
+)
+_GAP = re.compile(r"(?i:lomo\s*效果|ue渲染|hdr效果)|轻度局部漏光|红朦雾感|小写实[·•.]*")
+_GAZE_PAIR = re.compile(r"(?P<quality>(?:双眼|眼神|目光)(?:锐利有神|锐利|凌厉有神|凌厉|坚定有神))(?P<direction>直视镜头|看向镜头|注视镜头|对视镜头)")
+_HIDE_HAND = re.compile(r"(?:(?:不要|禁止|勿|不)(?:让)?(?:食指|手指|指尖|手部|手)(?:轻)?(?:触碰|接触|贴|入画|可见)(?:下)?(?:嘴唇|唇)?|(?:手部|触唇手指|手指|手)不(?:入画|可见)|不要拍到手|不要拍手)")
+_FACE_LOCK = re.compile(r"(?:参考图)?(?:人物)?面部特征为强制约束|强制保持参考图人物面部特征")
+_VAGUE_ROSTER = re.compile(r"(?:两|二|三|四|五|多|几|数|[2-9])\s*(?:位|名|个)(?:[一-龥]{0,8})少女")
+_SINGLE_ROSTER = re.compile(r"一(?:位|名|个)(?:[一-龥]{0,12})古风(?:少女|女子)")
+
+
+def _source_tokens(text: str):
+    """Yield unquoted punctuation-delimited clauses with exact source offsets."""
+    boundaries = [i + 1 for i, char in _unquoted_characters(text) if char in "，,；;。！？!?\n"]
+    start = 0
+    for stop in [*boundaries, len(text)]:
+        if stop <= start:
+            continue
+        raw = text[start:stop]
+        left = len(raw) - len(raw.lstrip())
+        cleaned = raw.strip().rstrip("，,；;。！？!?\n").rstrip()
+        if cleaned:
+            yield start + left, start + left + len(cleaned), cleaned, raw.rstrip().endswith(("?", "？"))
+        start = stop
+
+
+def mature_roster(text: str, inferred, uncertain):
+    from .author_facts import scoped_matches
+    plural = scoped_matches(text,_VAGUE_ROSTER,physical_owner=True)
+    single = scoped_matches(text,_SINGLE_ROSTER,physical_owner=True)
+    if any(row.state!="negated" for row in plural) or sum(row.state=="affirmed" for row in single)>1:
+        return None, True
+    if inferred is None and not uncertain and any(row.state=="affirmed" for row in single):
+        return 1, False
+    return inferred, uncertain
+
+
+def _field_value(path: str, phrase: str) -> str:
+    if path == "framing" and re.fullmatch(r"(?:近距离)?人物特写(?:呈现)?", phrase):
+        # A close portrait is not automatically a face-only crop.
+        return "近景；" + phrase
+    return phrase
+
+
+def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) -> dict:
+    from .intent_planner import _parse_text, _record, _subject_path, _recognition_view
+    from .person_defaults import complete_identity
+
+    view = _recognition_view(text)
+    masked = list(text)
+    routed = []
+    pending = []
+    states = {}
+    previous = ""
+    for start, end, phrase, question in _source_tokens(text):
+        # The original text may contain quoted or parenthetical wording;
+        # no mature routing may claim authority over a masked literal.
+        if view[start:end] != phrase or question:
+            previous = ""
+            continue
+        matches = []
+        if len(owners) == 1 and (identity := _IDENTITY_SHOT.fullmatch(phrase)):
+            for name, axis, catalog_id in (("person", "@appearance", None), ("shot", "framing", "atl-02-d75a4d2a92ee")):
+                a, b = identity.span(name)
+                matches.append((start+a, start+b, identity[name], axis, catalog_id))
+        elif len(owners) == 1 and (gaze_pair := _GAZE_PAIR.fullmatch(phrase)):
+            for name, axis, catalog_id in (("quality","@gaze_expression",None),("direction","@gaze","atl-22-0f5621eff52b")):
+                a,b = gaze_pair.span(name)
+                matches.append((start+a,start+b,gaze_pair[name],axis,catalog_id))
+        elif _FACE_LOCK.fullmatch(phrase):
+            pending.append({"text": phrase, "reason": ("需核对已声明身份参考的具体面部特征；保留原文。" if identity_ref else "尚未声明可核验的面部身份锚定；保留原文，不创建参考图或身份锁。"), "path": "request", "clause": phrase, "span": [start, end]})
+            states[(start,end)] = "conditional"
+            if "参考图" in phrase and not identity_ref:
+                pending[-1]["path"] = "refs"
+        elif _GAP.fullmatch(phrase):
+            pending.append({"text": phrase, "reason": "尚无精确等价的可用控制；保留原文，不冒充渲染引擎、HDR文件或已登记效果。", "path": "request", "clause": phrase, "span": [start, end]})
+            states[(start,end)] = "unsupported"
+        elif previous == "@ornament" and re.fullmatch(r"金属雕花细节精巧|宝石与流苏点缀", phrase):
+            matches.append((start,end,phrase,"@ornament",None))
+        elif previous == "@clothing_detail" and phrase == "刺绣、裙摆层次、金属饰品高光锐利":
+            # Do not promise a visible skirt in a close portrait. Only the
+            # text's explicitly declared visible material/accessory features.
+            a = phrase.index("、")
+            b = phrase.rindex("、")+1
+            matches.extend([(start,start+a,phrase[:a],"@garment_pattern",None),
+                            (start+b,end,phrase[b:],"@ornament",None)])
+            skirt_start = start+a+1
+            skirt_end = start+b-1
+            pending.append({"text":text[skirt_start:skirt_end], "reason":"近景不保证裙摆入画；保留衣装设定，待确认实际可见范围。", "path":"request", "clause":phrase,"span":[skirt_start,skirt_end]})
+            states[(skirt_start,skirt_end)] = "conditional"
+        elif _HIDE_HAND.fullmatch(phrase):
+            matches.append((start,end,phrase,"negative",None))
+        else:
+            for pattern, axis, catalog_id in _COMPILED:
+                if pattern.fullmatch(phrase) and (not axis.startswith("@") or len(owners) == 1):
+                    matches.append((start,end,phrase,axis,catalog_id))
+                    break
+        if matches or (start,end) in states:
+            # Whole clause is accounted for by these individually evidenced
+            # spans or an explicit unresolved decision. The ordinary parser
+            # gets only remaining source, without swallowing this into scene.
+            masked[start:end] = " " * (end-start)
+        if matches:
+            previous = matches[-1][3]
+            routed.extend(matches)
+        else:
+            previous = ""
+
+    # The ordinary bounded grammar remains authoritative for explicit
+    # labels, ratios, location/identity, and negative/unknown expressions.
+    parsed = _parse_text("".join(masked), owners)
+    parsed["unresolved"].extend(pending)
+    # Keep ordinary parser evidence exact, and never silently replace a
+    # conflicting authored field. Multiple mature descriptors are compatible
+    # for additive surface/visual channels, not for hard framing or viewpoint.
+    additive = {"scene","composition","light","focus","style","grading","palette","post","mood","aesthetics",
+                "appearance","hair","ornament","clothing","clothing_detail","garment_pattern","negative"}
+    route_values = {}
+    mature_identity = set()
+    for start, end, phrase, axis, catalog_id in routed:
+        path = _subject_path(owners[0], axis[1:]) if axis.startswith("@") else axis
+        short = axis.removeprefix("@")
+        value = _field_value(path, phrase)
+        if short == "appearance" and _SINGLE_ROSTER.search(phrase):
+            mature_identity.add(path)
+        old = route_values.get(path)
+        if old and old != value:
+            if short in additive:
+                if path=="composition" and ((re.search(r"非对称|不对称",old) and value=="对称构图") or
+                        (re.search(r"非对称|不对称",value) and old=="对称构图")):
+                    parsed["conflicts"].append({"code":"request_conflict","path":path,
+                        "message":"同一画面同时要求对称与非对称构图，请择一。","values":[old,value]})
+                    states[(start,end)] = "conflict"
+                    continue
+                if value not in old.split("；"):
+                    value = old + "；" + value
+                else:
+                    value = old
+            else:
+                parsed["conflicts"].append({"code":"request_conflict","path":path,
+                    "message":"成熟简报同一控制给出不同值，请明确一个。","values":[old,value]})
+                states[(start,end)] = "conflict"
+                continue
+        route_values[path] = value
+        parsed["evidence"].append({"path":path,"phrase":phrase,"kind":"literal",
+                                    "owner":owners[0].removesuffix(".") if axis.startswith("@") else "frame",
+                                    "span":[start,end]})
+        states[(start,end)] = "matched_method" if catalog_id and not catalog_id.startswith("precision-") else (
+            "matched_asset" if catalog_id else "structured")
+        parsed.setdefault("mature_matches", []).append({"span":[start,end],"path":path,"catalog_id":catalog_id})
+    for path, value in route_values.items():
+        old = parsed["fields"].get(path)
+        short = path.rsplit(".",1)[-1]
+        if old and old["value"] != value:
+            if short in additive and isinstance(old["value"],str):
+                # Do not duplicate common parser's fragment if already exact.
+                if old["value"] not in value.split("；"):
+                    value = old["value"] + "；" + value
+            else:
+                parsed["conflicts"].append({"code":"request_conflict","path":path,
+                    "message":"成熟简报与显式控制冲突，请保留一个明确选择。","values":[old["value"],value]})
+                for row in parsed["mature_matches"]:
+                    if row["path"] == path:
+                        states[tuple(row["span"])] = "conflict"
+                continue
+        original = value
+        if path in mature_identity:
+            value = complete_identity(value, goal=text)
+        row = _record(value)
+        if original != value:
+            row["source"] = "intent:literal + default:person"
+        else:
+            row["source"] = MATURE_SOURCE
+        parsed["fields"][path] = row
+    # Cross-parser polarity: mature directional/contact cues may have been
+    # masked for ordinary parsing, so compare same-owner explicit exclusions.
+    if len(owners) == 1:
+        from .literal_polarity import literal_polarities, polarity_conflict
+        negative = parsed["fields"].get("negative",{}).get("value")
+        exclusions = [f for chunk in re.split(r"[，,；;。\n]",negative if isinstance(negative,str) else "")
+                      for f in literal_polarities(chunk) if not f[2]]
+        gaze_path = _subject_path(owners[0], "gaze")
+        gaze = route_values.get(gaze_path)
+        if gaze:
+            facts = [("gaze","camera:lens",True,"camera:lens")] if gaze in ("直视镜头","对视镜头","看向镜头","注视镜头") else literal_polarities(gaze)
+            if pair := polarity_conflict([*facts,*exclusions],axis="gaze"):
+                parsed["conflicts"].append({"code":"request_conflict","path":gaze_path,"message":"明确正反视线冲突。","values":list(pair)})
+        hand_path = _subject_path(owners[0],"hand_gesture")
+        if route_values.get(hand_path) and isinstance(negative,str) and any(_HIDE_HAND.fullmatch(chunk.strip()) for chunk in re.split(r"[，,；;。\n]",negative)):
+            parsed["conflicts"].append({"code":"request_conflict","path":hand_path,"message":"手指触唇与同一手部排除冲突。","values":[route_values[hand_path],negative]})
+        elif route_values.get(hand_path):
+            parsed["mature_lip_contact"] = True
+    parsed["mature_states"] = states
+    return parsed
+
+
+def coverage_report(text: str, parsed: dict, receipt: dict, candidate: dict | None, *, conflicts: list[dict]) -> dict:
+    """Every nonempty source clause has a disposition and actionable evidence."""
+    source_rows = receipt["spans"]
+    catalog = {tuple(x["span"]):x for x in parsed.get("mature_matches",[])}
+    states = parsed.get("mature_states",{})
+    rows = []
+    blocked_paths = {row["path"] for row in conflicts if "path" in row}
+    # Reuse actual source span boundaries where necessary, without counting
+    # lexical fragments as separate artistic requirements.
+    for start,end,phrase,_ in _source_tokens(text):
+        boundaries = { start,end }
+        for a,b in states:
+            if start <= a < b <= end:
+                boundaries.update((a,b))
+        ends = sorted(boundaries)
+        for a,b in zip(ends,ends[1:]):
+            piece = text[a:b]
+            if not piece.strip(" 、，,；;。!?！？\n"):
+                continue
+            state = states.get((a,b))
+            matched = catalog.get((a,b))
+            overlapping = [r for r in source_rows if r["span"][0]<b and r["span"][1]>a]
+            paths = sorted({p for r in overlapping for p in r["paths"]})
+            # Do not claim a match if validation/ownership dropped its value.
+            if matched and matched["path"] in blocked_paths:
+                state = "conflict"
+            elif state in {"structured","matched_method","matched_asset"} and (
+                    not matched or candidate is None or matched["path"] not in paths):
+                state = "conflict" if parsed["conflicts"] else "retained"
+            if state is None:
+                state = "structured" if overlapping and all(r["state"]=="structured" for r in overlapping) else "retained"
+            row = {"span":[a,b],"text":piece,"state":state,"paths":paths,
+                   "retained_in_goal":bool(candidate and piece in candidate.get("goal",""))}
+            if state.startswith("matched_") and matched:
+                row["catalog_id"] = matched["catalog_id"]
+                row["parameters_bound"] = False
+                row["applied"] = False
+                row["match_scope"] = "visual_technique_not_parameter_or_asset_selection"
+                family = "method schema" if state=="matched_method" else "assets show"
+                row["next_action"] = f"ds {family} {matched['catalog_id']} --json；仅预览，不自动应用默认参数。"
+            else:
+                row["next_action"] = ("保留文字设定并通过现有字段校验。" if state=="structured" else
+                    "核实条件与原文后显式确认，或在对应字段/素材中补充；不猜测。")
+            if state == "retained" and piece in ("以","呈现") and _IDENTITY_SHOT.fullmatch(phrase):
+                row["role"] = "syntactic_connector"
+                row["next_action"] = "语法连接保留，不是需要补库的独立视觉控制。"
+            rows.append(row)
+    return {"scope":"source_clauses_not_image_verification","spans":rows,
+            "counts":dict(Counter(row["state"] for row in rows)),
+            "note":"匹配表示已有等价手法的发现，不代表实际应用参数或成图验收。"}
+
+
+def compound_parts(clause: str):
+    """Known combined grammatical clauses, complete source coverage only."""
+    if match := _IDENTITY_SHOT.fullmatch(clause):
+        return (match["person"], match["shot"])
+    if match := _GAZE_PAIR.fullmatch(clause):
+        return (match["quality"], match["direction"])
+    return ()

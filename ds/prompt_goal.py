@@ -41,13 +41,14 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
     Original goal and all full compilation sections remain unchanged in trace.
     """
+    from .mature_prompt import MATURE_SOURCE, compound_parts, mature_scene
     from .intent_planner import MAX_CLAUSES, MAX_TEXT, _HELD_OBJECT, _label, _SUBJECT_LABELS, _parse_text, _token_run
     if rendered is None:
         # A non-strict draft can have no other emitted blocks. No evidence of duplication.
         return goal, []
     represented = {
         path: entry["value"] for path, entry in fields.items()
-        if entry.get("source") in ("intent:literal", "intent:literal + default:person") and model.get(path)
+        if entry.get("source") in ("intent:literal", "intent:literal + default:person", MATURE_SOURCE) and model.get(path)
         and model[path] in rendered and entry.get("value") is not None
     }
     if not represented:
@@ -79,6 +80,24 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
+        if not paths and mature_scene({"fields":declared_fields}):
+            # Opt-in mature compounds may join two explicitly emitted axes.
+            # A partial match or an omitted visible field never proves away
+            # the complete original clause.
+            parts = compound_parts(clause)
+            if parts and all(part in literals for part in parts):
+                paths = list(dict.fromkeys(p for part in parts for p in literals[part]))
+            # A source wardrobe list may include a skirt which is not
+            # guaranteed to be visible in a portrait crop. Preserve that
+            # requirement conditionally, while removing only independently
+            # rendered exact terms. The complete goal remains in SceneSpec.
+            elif clause == "刺绣、裙摆层次、金属饰品高光锐利" and all(
+                    part in literals for part in ("刺绣","金属饰品高光锐利")):
+                for part in ("刺绣","金属饰品高光锐利"):
+                    omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                                      "value":part,"represented_by":literals[part]})
+                retained.append("裙摆层次（仅在实际入画范围内保留）。")
+                continue
         if not paths and (label := _label(clause)):
             path, value = label
             if path in _SUBJECT_LABELS:

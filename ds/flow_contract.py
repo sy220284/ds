@@ -63,8 +63,13 @@ def _intent_assessment(scene, goal):
     from .intent_planner import plan_intent
     try:
         actors = sorted(scene_actor_ids(scene))
-        plan = plan_intent({"text": goal, "profile": scene["profile"],
-                            "subjects": actors}, _include_choices=False)
+        from .mature_prompt import mature_scene
+        request = {"text": goal, "profile": scene["profile"],"subjects":actors}
+        if mature_scene(scene):
+            request["mode"] = "mature"
+            if "refs" in scene:
+                request["refs"] = scene["refs"]
+        plan = plan_intent(request, _include_choices=False)
         questions = list(dict.fromkeys(q["message"] for q in plan["questions"]))
         receipt = plan.get("fact_receipt")
         residual = tuple((row["state"], row["text"]) for row in receipt["spans"]
@@ -73,6 +78,9 @@ def _intent_assessment(scene, goal):
                     and not plan["conflicts"] and not any(q.get("blocking") for q in plan["questions"]))
         hard = [row for row in plan["conflicts"]
                 if row["code"] in {"request_conflict", "subject_count_conflict"}]
+        if mature_scene(scene):
+            hard.extend({"code":"request_conflict","path": "refs","message":q["message"]}
+                        for q in plan["questions"] if q.get("blocking") and q["path"]=="refs")
         hard.extend(row for row in _unresolved_identity_alternatives(scene, goal, actors)
                     if not any(old["path"] == row["path"] for old in hard))
         eligible = eligible and not hard

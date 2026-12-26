@@ -28,7 +28,7 @@ from .intent_search import discover_choices
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
-_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode'}
+_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode', 'mode'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|青年|少年|人物)'
 _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
@@ -230,6 +230,8 @@ def _normalize_request(request: Any) -> dict:
     text = request.get('text', request.get('goal'))
     if not isinstance(text,str) or not text.strip() or len(text)>MAX_TEXT:
         raise PlanError('plan_invalid_request', f'text/goal 须为 1–{MAX_TEXT} 字的非空文本。')
+    if 'mode' in request and (request['mode'] != 'mature' or 'text' not in request):
+        raise PlanError('plan_invalid_mode','mode 仅接受 mature，且须提供 text 原文。')
     if 'profile' in request and (type(request['profile']) is not str or request['profile'] not in ('portrait','scene','product')):
         raise PlanError('plan_invalid_profile','profile 必须明确选择 portrait、scene 或 product；不填写则由现有规则确定。')
     if 'subjects' in request and type(request['subjects']) is not list:
@@ -1285,9 +1287,17 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
         expected = parsed["fields"].get(path, {}).get("value")
         if not phrase or value is None or value != expected:
             continue
-        hits = list(re.finditer(re.escape(phrase), text))
-        if len(hits) == 1:
-            for i in range(hits[0].start(), hits[0].end()):
+        span = row.get("span")
+        if (isinstance(span, list) and len(span) == 2 and
+                0 <= span[0] < span[1] <= len(text) and text[span[0]:span[1]] == phrase):
+            start, stop = span
+        else:
+            hits = list(re.finditer(re.escape(phrase), text))
+            if len(hits) != 1:
+                continue
+            start, stop = hits[0].span()
+        if start < stop:
+            for i in range(start, stop):
                 paths[i].add(path)
     for row in parsed["unresolved"]:
         if row.get("text"):
@@ -1347,12 +1357,16 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         raise PlanError('plan_goal_mode_requires_scene','goal_mode 用于已有场景；新简报直接写 goal 或 text。')
     text=request.get('text',request.get('goal'))
     natural='text' in request
+    mature=request.get('mode') == 'mature'
     goal_mode = request.get('goal_mode')
     goal_question = base is not None and not natural and text != base['goal'] and goal_mode is None
     clauses=_clauses(text) if natural else []
     if len(clauses) > MAX_CLAUSES:
         raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
     inferred, uncertain_plural = _count(clauses) if natural else (None, False)
+    if mature:
+        from .mature_prompt import mature_roster
+        inferred, uncertain_plural = mature_roster(text,inferred,uncertain_plural)
     ids=request.get('subjects')
     if ids is not None and (not isinstance(ids,list) or any(not isinstance(i,str) or not re.fullmatch(_SUBJECT_ID, i) for i in ids) or len(set(ids))!=len(ids)):
         raise PlanError('plan_invalid_subjects','subjects 使用不重复的小写稳定 ID 数组。')
@@ -1384,7 +1398,13 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         'portrait' if owners or roster_needed else 'product' if _product_context(text) else 'scene'))
     if base is not None and profile!=base['profile']:
         conflicts.append({'code':'profile_conflict','path':'profile','message':'不自动切换已有场景类型。'}); fatal=True
-    parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
+    if mature:
+        from .mature_prompt import parse_mature
+        identity_refs = (base or {}).get("refs", request.get("refs",[]))
+        has_identity_ref = isinstance(identity_refs,list) and any(isinstance(ref,dict) and ref.get("role")=="identity" for ref in identity_refs)
+        parsed = parse_mature(text,owners,identity_ref=has_identity_ref)
+    else:
+        parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
     conflicts.extend(parsed['conflicts']); fatal |= bool(parsed['conflicts'])
     authored=request.get('fields',{})
     if type(authored) is not dict:
@@ -1396,6 +1416,10 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         if path in requested and value.get('value') != requested[path]['value']:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
+    if mature and base is None and parsed.get('mature_lip_contact') and 'occlusion' not in requested:
+        requested['occlusion'] = {'status':'specified','value':'触唇手指及其与下唇接触处清楚可见','source':'derived:mature:lip-contact'}
+    if mature and base is None and profile == 'portrait' and len(owners) == 1 and 'aspect_ratio' not in requested:
+        requested['aspect_ratio'] = {'status':'specified','value':'4:5','source':'default:mature:portrait'}
     if base is None:
         brief={'goal':text, 'profile':profile,'detail_level':detail_level,'fields':requested}
         # Real subjects (even one whose ID is 'character') and the historical
@@ -1549,6 +1573,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
             }
     if fact_receipt is not None:
         result['fact_receipt'] = fact_receipt
+    if mature and fact_receipt is not None:
+        from .mature_prompt import coverage_report
+        result['mature_coverage'] = coverage_report(text,parsed,fact_receipt,candidate,conflicts=conflicts)
     result['next_commands'] = _plan_next_commands(result)
     return result
 
@@ -1603,6 +1630,7 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
             **({'fact_receipt':deepcopy(plan['fact_receipt'])} if 'fact_receipt' in plan else {}),
+            **({'mature_coverage':deepcopy(plan['mature_coverage'])} if 'mature_coverage' in plan else {}),
             'conflicts':deepcopy(plan['conflicts']),'questions':deepcopy(plan['questions']),
             'choices':[{'id':c['id'],'kind':c['kind'],'target':c['target']}
                        for c in plan['choices'][:5]],

@@ -526,13 +526,15 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     if goal:
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
+    from ..mature_prompt import mature_scene
+    brief_source = quick_shot_source or mature_scene(compiled["scene"])
     def goal_caption(text):
         # Auto-create uses goal as the author's complete brief, not necessarily
         # the first visual reading point. A neutral residual keeps exact prose
         # without silently assigning it the same role as layout.attention.
         # The explicit first-read language and old manual authored contracts
         # retain their established caption.
-        if quick_shot_source and text:
+        if brief_source and text:
             from ..frame_coordination import _LEAD
             from ..prompt_goal import _goal_clauses
             clauses = _goal_clauses(text)
@@ -543,7 +545,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     def quick_goal_rows(text):
         if not text:
             return []
-        if goal_caption(text) != "视觉焦点" or not quick_shot_source:
+        if goal_caption(text) != "视觉焦点" or not brief_source:
             return [goal_caption(text) + "：" + _tidy_prose_boundaries(text)]
         # Separate a leading explicit focal sequence from unrelated residual
         # prose while preserving literal connectors and clause order.
@@ -860,7 +862,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if compact and reduced:
             reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names)
             goal_omissions.extend(extra_omissions)
-        if goal_omissions or quick_shot_source:
+        if goal_omissions or brief_source:
             rows = quick_goal_rows(reduced) + rest
             omissions.extend(goal_omissions)
     return rows, omissions if compact else goal_omissions
