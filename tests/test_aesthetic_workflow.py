@@ -41,7 +41,8 @@ class AestheticWorkflowTests(unittest.TestCase):
         catalog = load_asset_catalog()
         moods = list_assets(catalog, dimension="mood")
         aesthetics = list_assets(catalog, dimension="aesthetics")
-        self.assertEqual(len(moods), 16)
+        self.assertEqual(len(moods), 17)
+        self.assertIn("mature-mood-melancholic-poised", {row["id"] for row in moods})
         self.assertEqual(len(aesthetics), 20)
         for record in moods + aesthetics:
             with self.subTest(asset=record["id"]):
@@ -52,7 +53,7 @@ class AestheticWorkflowTests(unittest.TestCase):
     def test_expanded_directions_seed_mood_and_grading_without_replacing_authored_light(self):
         directions = {row["id"]: row for row in list_directions()}
         self.assertTrue(AESTHETIC_DIRECTIONS <= directions.keys())
-        self.assertEqual(len(directions), 24)
+        self.assertEqual(len(directions), 25)
         for identity in sorted(AESTHETIC_DIRECTIONS):
             with self.subTest(direction=identity):
                 brief = {"direction": identity, "fields": {"light": field("保留作者指定的窗光")}}
@@ -66,8 +67,8 @@ class AestheticWorkflowTests(unittest.TestCase):
     def test_all_methods_have_acceptance_checks_and_aesthetic_metadata_is_validated(self):
         methods = load_methods()
         self.assertTrue(all(record.get("checks") for record in methods.values()))
-        # 合流后的技法总数：意图线与审美线并集（2026-12-24 新增 7 项相机观感后 362）。
-        self.assertEqual(len(methods), 362)
+        # 合流后的技法总数：意图线与审美线并集（2026-12-24 新增 7 项相机观感后 362；2026-12-26 增补 4 项区域成像与双端层次）。
+        self.assertEqual(len(methods), 366)
         for identity in ("ds-aesthetic-tonal-scale", "ds-impact-low-angle-colossus",
                          "ds-impact-volumetric-cathedral", "ds-impact-one-anomaly"):
             result = render_method(identity)

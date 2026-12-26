@@ -235,6 +235,11 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             raise OperationError("locked_field", f"rule cannot change locked field {path}", path=path)
         if existing.get("status") == "not_applicable":
             raise OperationError("not_applicable", f"rule cannot fill an inapplicable field {path}", path=path)
+        if path == primary == "post":
+            from .post_method_contract import require_post_region, require_post_append_compatible
+            require_post_region(result, overrides)
+            if append:
+                require_post_append_compatible(existing, result)
         source = f'method:{result["id"]}'
         current = existing.get("value")
         if path == primary == "grading" and is_camera_look_id(result["id"]):

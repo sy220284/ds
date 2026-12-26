@@ -109,3 +109,9 @@ ds compile scene.json --delivery --require-coordination --prompt-style compact -
 `mature_coverage` 逐段记录原文范围、已归类字段、精确相关目录项、待确认与未支持文字。目录匹配是可继续查询的建议，不代表使用了手法的默认参数，也不是真实渲染或图片验收。没有明确光位角度、参考身份或物理地点时不猜测。只有明确要求绑定身份参考且未提供时，才阻止这一绑定；普通模糊的面部约束保留待确认。其它未知文字保留在原文，严格交付前可按实际需求修正或明确接受保留文字。明确互斥要求不得靠确认绕过。
 
 近距离人物特写不擅自等同于只裁脸部；触唇动作保留可见接触处，不擅自指定左右手。原文裙摆等可能出画的服装细节需要根据实际取景确认。影调、锐利眼神、发丝动势或非对称构图等已明确的视觉强度保留，而不是替换成统一的柔和默认风格。当前为有限、可核实的中文视觉短语规则，不是任意自然语言的自动理解。
+
+成熟提示词的 `mature_coverage.spans[].catalog_options` 是逐原文证据的真实目录发现。每项包含 `catalog_kind`（method/asset/wardrobe/direction）、`relation`（exact/conditional/analogical）、`source_field` 与目录目标、`next_action`（查询）、`selection_command`（显式选择或预览）以及绑定提示。所有建议的 `applied`、`parameters_bound` 为 false；即使原文已写入场景字段，也不代表目录手法或素材被应用。不兼容的已有文字、锁、身份约束仍按原有规则处理；无需为了选择素材替换已经可以编译的原文。
+
+- 古风配饰、叠领衣装和局部刺绣须确认真实主体、项目与实际入画 region/location，将对应 ID 放入 wardrobe 计划的 options，先 preview 再确认。近景不凭裙摆描述猜测它必须入画。
+- 红雾、漏光只表示局部成像观感：先看方法 schema，填写实际允许区域与参数，再用 recommend 检查。原文区域可作为未绑定提示，未声明区域绝不代填模板默认值。
+- LOMO、HDR、UE 只提供可选视觉类比，不是实际设备、曝光文件、校准滤镜或渲染引擎。无法确定的原文继续留在待确认中。
