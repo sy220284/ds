@@ -164,7 +164,7 @@ PART_GROUPS={
     'pw-detail-gathered-sleeve':(('left_cuff','right_cuff'),),'pw-detail-flush-button':(('torso','clothing'),),
     'pw-pattern-cuff-border':(('left_cuff','right_cuff'),),'pw-pattern-offset-diamond':(('torso','clothing'),),
     'pw-pattern-sparse-bias-motif':(('legs','clothing'),),'pw-ornament-thin-brow-frame':(('left_eye','right_eye','face'),),
-    'pw-ornament-flat-silver-ear-clip':(('face',),),'pw-ornament-silver-pin':(('torso','clothing'),),
+    'pw-ornament-flat-silver-ear-clip':(('left_ear',),),'pw-ornament-silver-pin':(('torso','clothing'),),
 }
 
 
@@ -174,7 +174,7 @@ def asset_digest(row):
 
 
 def _parts_visible(scene,actor,identity,axis):
-    from .frame_visibility import motion_part_visible, explicit_body_part_exclusions, _scopes, _overlaps
+    from .frame_visibility import motion_part_visible, explicit_body_part_exclusions, _scopes, _overlaps, ear_part_visible
     excluded=explicit_body_part_exclusions(scene,actor)
     if _scopes(scene).get(actor,{}).get('mode')=='offscreen':return False
     carrier='accessories' if axis=='ornament' else 'clothing'
@@ -185,14 +185,57 @@ def _parts_visible(scene,actor,identity,axis):
         anatomical=tuple(part for part in group if part!='clothing')
         # Whole clothing in a partial scope is a carrier permission, not a
         # proof that an explicitly hidden anatomical endpoint is visible.
-        if anatomical and any(motion_part_visible(scene,actor,part,explicit_excluded=excluded) for part in anatomical):
+        if anatomical and any(ear_part_visible(scene,actor,part) if part in {'left_ear','right_ear'}
+                              else motion_part_visible(scene,actor,part,explicit_excluded=excluded)
+                              for part in anatomical):
             continue
         if scope.get('mode')=='partial' and carrier in scope.get('parts',[]) and anatomical and any(
-            not any(_overlaps([part],hidden) for hidden in excluded) for part in anatomical
+            part not in {'left_ear','right_ear'} and not any(_overlaps([part],hidden) for hidden in excluded) for part in anatomical
         ):
             continue
         return False
     return True
+
+
+def garment_collar_carrier(scene):
+    """Require an actual upper garment rather than a generic product/portrait.
+
+    Only current product identity, actor clothing or a visible typed garment
+    can establish this carrier. Never use the incoming stock framing prose,
+    general goal, or an unrelated scene's garment-like object description.
+    """
+    from .actor_applicability import scene_actor_ids, stored_actor_path
+    from .author_facts import field_text, scoped_matches, scoped_clauses
+    from .frame_visibility import motion_part_visible
+    from .wardrobe_facts import visible_wardrobe
+    fields = scene['fields']
+    def affirmative(text, pattern):
+        return any(span.state=='affirmed' for span in scoped_matches(text,pattern,physical_owner=True))
+    def collared(text):
+        # Familiar collared upper garments have the named collar carrier.
+        # Other upper garments need an explicitly named collar.
+        if affirmative(text,r"无领|无衣领|没有衣领|没有领口"):
+            return False
+        return (affirmative(text,r"衬衫|衬衣|西装") or
+                (affirmative(text,r"上衣|外套|夹克|衣装|衣服|衣物|服装|连衣裙|风衣|大衣")
+                 and affirmative(text,r"衣领|领口|翻领|立领|方领|圆领|领肩")))
+    product=field_text(fields,'product')
+    first=next((clause for _,clause,question in scoped_clauses(product) if not question),"")
+    if collared(product) and affirmative(first,r"衬衫|衬衣|西装|上衣|外套|夹克|衣装|衣服|衣物|服装|连衣裙|风衣|大衣"):
+        return True
+    look,_ = visible_wardrobe(scene)
+    for actor in scene_actor_ids(scene):
+        if not (motion_part_visible(scene,actor,'neck') and
+                any(motion_part_visible(scene,actor,side) for side in ('left_shoulder','right_shoulder'))):
+            continue
+        if collared(field_text(fields,stored_actor_path(fields,f'subjects.{actor}.clothing'))):
+            return True
+        wardrobe=look.get('subjects',{}).get(actor,{})
+        for item in wardrobe.get('garments',[]):
+            if item.get('kind','garment')=='garment' and (
+                item.get('construction',{}).get('collar') or collared(item.get('cut',''))):
+                return True
+    return False
 
 
 def precision_asset_visible(scene, actor, record):

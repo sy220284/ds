@@ -29,7 +29,7 @@ def timeline_schema() -> dict[str, Any]:
             "instant": "nonnegative authored number; starts at 0 and strictly increases",
             "baseline": "optional prior sequence snapshot, not a reset or inferred previous shot",
         },
-        "props": "object prop_id -> {holder: declared subject ID or null, state?: text}",
+        "props": "object prop_id -> {holder: declared subject ID or null, state?: text}; in_hand/手持 requires a holder even without blocking",
         "actors": "object declared subject ID -> {phase?: text, state?: text}",
         "transitions": "sequence only; array of {type:'transfer',prop,from: holder ID or null,to: holder ID or null}",
         "time": "optional authored text; no time-of-day inference",
@@ -141,6 +141,12 @@ def validate_timeline(scene: Any) -> list[dict[str, str]]:
             continue
         issues.extend(_unknown(record, {"holder", "state"}, path))
         is_holder(record["holder"], f"{path}.holder")
+        # These two exact states require a holder even for a timeline-only
+        # prop. No blocking, visibility or contact evidence is needed to
+        # disprove an explicitly null holder.
+        if record["holder"] is None and record.get("state") in ("in_hand", "手持"):
+            add("PRODUCTION_HOLDER_CONTACT_CONFLICT", f"{path}.holder",
+                "道具已声明手持，但同时声明无人持有；请填写实际持有者。")
         if "state" in record and not _text(record["state"]):
             add("TIMELINE_TEXT_INVALID", f"{path}.state", "道具状态须为非空的简短作者说明。")
 

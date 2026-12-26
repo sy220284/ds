@@ -100,7 +100,13 @@ def refresh_intent_review(before, after, *, synchronized=False, explicit_purpose
     review = intent_review(before)
     had_review = valid_intent_review(review)
     changed = before["goal"] != after["goal"]
-    if not changed and (not had_review or review["goal"] == after["goal"]):
+    if not changed and had_review and review["goal"] == after["goal"]:
+        # Independent rounds may remove old transaction provenance, but they
+        # cannot erase the pending/accepted state bound to this exact goal.
+        provenance = after.setdefault("provenance", {"original_goal": before["goal"]})
+        provenance["intent_review"] = deepcopy(review)
+        return
+    if not changed and not had_review and not explicit_purpose:
         return
     if not had_review:
         owned = any("intent:literal" in str(row.get("source", "")).split(" + ")
@@ -108,7 +114,8 @@ def refresh_intent_review(before, after, *, synchronized=False, explicit_purpose
         if not owned and not explicit_purpose:
             return
     questions, residual, eligible, hard, has_fact = _intent_assessment(after, after["goal"])
-    if not had_review and (not (questions or hard) or (not owned and not has_fact and not hard)):
+    if not had_review and (not (questions or hard) or (not owned and not has_fact and not hard)
+                           or (not changed and not hard)):
         return
     exact = False
     if (had_review and synchronized and eligible and review["state"] == "accepted"
@@ -187,6 +194,16 @@ def intent_delivery_issue(scene, *, delivery=False):
                          "message":"成熟提示词的明确媒介、可见范围或接触要求互斥；请修订后交付。"}]
     review = intent_review(scene)
     if not review or not valid_intent_review(review):
+        if delivery:
+            # A handcrafted or old specification need not carry a review
+            # receipt. Its exact mutually exclusive single-actor identity
+            # choices are still hard facts, not an optional prose review.
+            from .actor_applicability import scene_actor_ids
+            hard = _unresolved_identity_alternatives(scene, scene["goal"], sorted(scene_actor_ids(scene)))
+            if hard:
+                return [{"severity": "error", "code": "INTENT_HARD_CONFLICT", "path": "goal",
+                         "related_path": hard[0]["path"], "conflicts": hard,
+                         "message": "原文含明确互斥身份；请先修订 goal 和相关字段。"}]
         return []
     if review["state"] == "accepted" and review["goal"] == scene.get("goal"):
         if delivery:

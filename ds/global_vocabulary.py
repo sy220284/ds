@@ -128,7 +128,7 @@ _review('framing-hand-detail-join','frame_interaction','仅手与道具近景接
 _review('shot-environment-long','frame_extent','全身完整远景；小比例主体是明确设计意图。',(f,'full_body'),(f,'long'))
 _review('shot-narrative-detail','frame_interaction','局部关键物与接触手，脸出画；不同于头部特写。',(f,'hand_detail'))
 _review('precision-frame-ground-contact','frame_extent','脚和承托面的局部特写，保留接触端点。',(f,'foot_detail'))
-_review('precision-frame-collar-construction','frame_extent','领肩结构近景，脸可作为参照但非焦点。',(f,'collar_detail'),(f,'close'))
+_review('precision-frame-collar-construction','frame_extent','领肩结构近景，须有既有明确领肩衣装载体（含无人服装商品）；脸可作为参照但非焦点。',(f,'collar_detail'),(f,'close'))
 _review('frame-selfie-direct-no-phone','frame_selfie','直摄手机及反射均裁除，单人保留背景。',(a,'direct_selfie'))
 _review('frame-selfie-direct-secondary-reflection','frame_selfie','直摄主体，必须保留反射里的拍摄手机。',(a,'direct_selfie'))
 _review('frame-selfie-mirror-phone-visible','frame_selfie','镜面主取景，反射手机完整可辨。',(a,'mirror_selfie'))
@@ -554,7 +554,7 @@ GLOBAL_RECORD_DIGESTS = {
     'precision-focus-plane-070m': 'b9dd38cf7d70ee4c057957f0a2d5ccb97ee79572b212c5d7fc451161442109a1',
     'precision-focus-plane-3m': 'bb16861feaf85fa16d78d007c8525d0bad4f48b0b7f4dc554574217ff0d7b52c',
     'precision-focus-through-clear-glass': '3aba6eab98b97ae996646303ac6fba4a58f03cfad0bafe086b766162d736b064',
-    'precision-frame-collar-construction': '8e2afb1f05a54e0fc061bf4eb64f743feb004104745f866afb6c8746eb103370',
+    'precision-frame-collar-construction': '6a9518dd13b40350d9a570a992367bee953924da98be65bc49d83f15f990e8f5',
     'precision-frame-ground-contact': 'c1192359ab5c7c3139e9c357df8ff94b58b25fd10d0fe57def9dc5fbf9608214',
     'precision-lens-actual-35mm': 'a9d58529b303e797496fd6a3f1fe0b7148e7be24bb5c642dfc1cf3f636bf953c',
     'precision-lens-actual-85mm': '00c803de88789eed12a9c2dc9c992d49f3a895a8e3f927422dad324aca60ae3b',

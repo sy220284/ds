@@ -17,6 +17,7 @@ _TOKEN = re.compile(rf'(?:subject:({_ACTOR})|subjects\.({_ACTOR})|character)(?:\
 _PARTS = {
     'face':'面部', 'eyes':'双眼', 'left_eye':'左眼', 'right_eye':'右眼',
     'brows':'眉部', 'nose':'鼻部', 'mouth':'唇部', 'hair':'头发',
+    'ears':'双耳', 'left_ear':'左耳', 'right_ear':'右耳',
     'neck':'颈部', 'shoulders':'肩部', 'torso':'躯干',
     'arms':'双臂', 'left_arm':'左臂', 'right_arm':'右臂',
     'hands':'双手', 'left_hand':'左手', 'right_hand':'右手',
@@ -35,7 +36,8 @@ _LEG_CROP_PARTS = {
 }
 _GROUPS = {
     **_LEG_CROP_PARTS,
-    'head': {'face','hair'},
+    'head': {'face','hair','ears'},
+    'ears': {'left_ear','right_ear'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
     'arms': {'left_arm','right_arm'}, 'feet': {'left_foot','right_foot'},
@@ -164,7 +166,7 @@ def _covers(parts, required):
     # Only bilateral groups are exhausted by their two named children.
     # Cuffs do not imply an entire outfit; listed face features do not imply
     # the rest of the face merely because no finer schema keys exist for it.
-    if required in {'eyes', 'hands', 'arms', 'feet', 'cuffs', 'legs'}:
+    if required in {'eyes', 'ears', 'hands', 'arms', 'feet', 'cuffs', 'legs'}:
         return _GROUPS[required] <= expanded
     return False
 
@@ -367,6 +369,7 @@ _BODY_CROP_LABELS = {
     "脸": {"face"}, "面部": {"face"}, "脸部": {"face"}, "面颊": {"face"},
     "脸颊": {"face"}, "腮部": {"face"}, "头": {"head"}, "头部": {"head"},
     "双眼": {"eyes"}, "眼睛": {"eyes"}, "左眼": {"left_eye"}, "右眼": {"right_eye"},
+    "双耳": {"ears"}, "耳部": {"ears"}, "左耳": {"left_ear"}, "右耳": {"right_ear"},
     "嘴": {"mouth"}, "嘴部": {"mouth"}, "嘴唇": {"mouth"}, "唇部": {"mouth"},
     "颈部": {"neck"}, "肩部": {"shoulders"},
 }
@@ -428,6 +431,20 @@ def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
     return (subject_part_visible(scene, actor, part)
             and not any(_overlaps([part], excluded) for excluded in hidden))
+
+
+def ear_part_visible(scene, actor, part):
+    """Exact left/right ear carrier; legacy face scope includes ear accessories."""
+    if part not in {'left_ear','right_ear'}:
+        raise ValueError('expected a specific ear')
+    hidden=explicit_body_part_exclusions(scene,actor)
+    if 'face' in hidden or 'accessories' in hidden or _covers(hidden,part):
+        return False
+    scope=_scopes(scene).get(actor,{})
+    if scope.get('mode')=='offscreen':
+        return False
+    return (scope.get('mode')!='partial' or _covers(scope.get('parts',[]),part)
+            or bool({'face','accessories'} & set(scope.get('parts',[]))))
 
 
 def reference_part_visible(scene, actor, part):
@@ -611,8 +628,37 @@ def project_frame(scene, *, compact_single_subject=False):
         if owner and owner[1]=="physiology" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
             if any(not physiology_channel_visible(scene,owner[0],channel,part) for channel,part in value["channels"].items()):
                 hidden_phys=True
+    def precision_only(projected, *, normalized=False):
+        # Exact reviewed local garment/accessory carriers can also be
+        # excluded by an unambiguous authored body-crop clause. Keep all
+        # original prose unchanged and project only those verified values;
+        # a generic accessory/identity description is not such a witness.
+        from .wardrobe_precision_vocabulary import precision_field_visible
+        dropped=[path for path,row in _obj(scene.get('fields')).items()
+                 if (owner:=_subject(path)) and _obj(row).get('status') in _ACTIVE
+                 and precision_field_visible(scene,owner[0],owner[1],row.get('value')) is False]
+        if not dropped and not normalized:
+            return scene,None
+        if projected is scene:
+            projected=deepcopy(scene)
+        fields=projected['fields']
+        omissions=[]
+        for path in dropped:
+            omissions.append({'path':'fields.'+path,'reason':'outside_declared_frame_scope','value':deepcopy(fields[path])})
+            fields[path]={'status':'not_applicable','value':None}
+        continuity=_value(fields,'continuity')
+        if isinstance(continuity,dict):
+            for key in ('locked_fields','varied_fields'):
+                if isinstance(continuity.get(key),list):
+                    original=continuity[key]
+                    kept=[path for path in original if path not in dropped]
+                    if kept!=original:
+                        omissions.append({'path':'fields.continuity.value.'+key,'reason':'outside_declared_frame_scope','value':deepcopy(original)})
+                        continuity[key]=kept
+        return projected, {'version':1,'subject_scopes':{},'omitted':omissions,
+                           'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
     if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
-        return scene, None
+        return precision_only(scene)
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
         framing = fields['framing']['value']
@@ -623,8 +669,7 @@ def project_frame(scene, *, compact_single_subject=False):
         if not nested:
             framing.pop('controls', None)
         if not scopes and not _lists(framing, "excluded") and not hidden_phys and not hidden_asymmetry and not hidden_local:
-            return projected, {'version':1,'subject_scopes':{},'omitted':[],
-                               'source_scene_preserved':True,'global_prose':'preserved_without_inference'}
+            return precision_only(projected, normalized=True)
     restricted={a:s for a,s in scopes.items() if s.get('mode')!='full'}
     hidden={a for a,s in restricted.items() if s['mode']=='offscreen'}
     def omit(path,value,reason='outside_declared_frame_scope'):

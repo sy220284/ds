@@ -242,10 +242,11 @@ def _validate_gaze(controls: dict, anchors: dict, bindings: dict, fields: dict, 
             issues.append(_issue("GAZE_DUPLICATE", f"{path}.actor", "同一主体的同一帧只需一条布局视线。"))
         else:
             actors.add(actor)
-        from .figure_scale import full_figure
+        from .figure_scale import is_eye_region_anchor, eye_region_visible
         origin_box = anchors.get(origin, {})
         if (not origin or bindings.get(origin) not in {f"subject:{actor}", f"reflection:subject:{actor}"}
-                or (origin_box.get("subject") and full_figure(origin_box))):
+                or not is_eye_region_anchor(origin_box)
+                or not eye_region_visible({"fields": fields}, actor, origin_box)):
             issues.append(_issue("GAZE_ORIGIN", f"{path}.origin", "起点须引用绑定该人物的眼部布局锚点。"))
         target_ok = target == _CAMERA or target in _OFFSCREEN or _known_target(target, subjects, objects, bindings)
         if not target_ok:

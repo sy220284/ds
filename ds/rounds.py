@@ -194,4 +194,17 @@ def start_round(
             record["status"] = "specified"
         record["locked"] = True
     reconcile_default_lifecycle(scene, result, explicit_paths=(*lock, *(changes or {})))
+    from .flow_contract import refresh_intent_review
+    from .method_parameter_receipts import preserve_unchanged_parameter_receipts
+    refresh_intent_review(scene, result, explicit_purpose=True)
+    # Starting an independent prompt removes old goal history only when
+    # author intent actually changes. Repeating the exact blocked goal is
+    # not permission to forget an unresolved, still-present old fragment.
+    if result["goal"] == scene["goal"]:
+        from .scene_context import provenance_issues
+        if any(row["code"] == "GOAL_STALE_VALUE" for row in provenance_issues(scene)):
+            prior = scene["provenance"]
+            provenance = result.setdefault("provenance", {"original_goal": prior["original_goal"]})
+            provenance["goal_review"] = deepcopy(prior["goal_review"])
+    preserve_unchanged_parameter_receipts(scene, result)
     return result
