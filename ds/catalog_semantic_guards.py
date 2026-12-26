@@ -108,11 +108,21 @@ def _visual_recipe_conflicts(scene, visible):
     from .adaptive_bindings import slot_evidence
     from .linked_method_contract import _matches
     from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
+    from .adaptive_bindings import project_registered_binding_text
+    from .core.domain_errors import OperationError
+    issues = []
+    for path, row in scene["fields"].items():
+        if not _active(row) or not isinstance(row.get("value"),str):
+            continue
+        try:
+            project_registered_binding_text(scene, path, row["value"], row.get("source"))
+        except OperationError as exc:
+            error=exc.data["error"]
+            issues.append(_issue(error["code"], path,error["message"],("fields.layout.value","framing")))
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):
-        return []
-    issues = []
+        return issues
     sources = _sources(composition)
     for identity in ("atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
                      "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY):

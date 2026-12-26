@@ -106,6 +106,31 @@ class VisualMethodWitness(unittest.TestCase):
         good = self.rec(s, EYE_THIRDS, {"subject_line": "右侧纵向三分线", "minor_clue": "窗框"})
         self.assertEqual(good["status"], "ready", good)
 
+    def test_atlas_prefilters_all_finite_matches_before_bounded_dry_run(self):
+        s=scene()
+        s["fields"]["framing"]=field("远景")
+        rc, report=cli("recommend","-","--atlas","--dimension","composition","--limit","12",data=s)
+        self.assertEqual(rc,0,report)
+        search=report["search"]
+        self.assertIn("static_evaluated",search)
+        self.assertEqual(search["static_evaluated"],report["total_matches"])
+        self.assertGreater(search["static_disabled"],0)
+        self.assertEqual(search["evaluated"]+search["static_disabled"]+report["unexamined"],report["total_matches"])
+        self.assertLessEqual(search["evaluated"],search["max_candidates"])
+        rejected=next(item for item in report["disabled"] if item["id"]==EMPTY_SHOT)
+        self.assertEqual(rejected["status"],"disabled")
+        self.assertIsNone(rejected["recommended"])
+        self.assertIn("ATLAS_EMPTY_SHOT_ACTOR_CONFLICT",codes(rejected))
+
+        # Retain a positive actorless empty-shot candidate as conditional
+        # until its true text binding is supplied, not statically excluded.
+        land=fixture("02-scene.json")
+        land["fields"].pop("composition",None)
+        rc, report=cli("recommend","-","--atlas","--query",EMPTY_SHOT,data=land)
+        self.assertEqual(rc,0,report)
+        self.assertEqual(report["search"]["static_disabled"],0)
+        self.assertEqual(report["search"]["evaluated"],1)
+
     def test_declared_visible_anchor_blocks_empty_shot_even_without_named_crop(self):
         s = scene()
         s["fields"]["framing"] = field("远景")
@@ -119,6 +144,57 @@ class VisualMethodWitness(unittest.TestCase):
         land["fields"].pop("composition", None)
         r = self.rec(land, EMPTY_SHOT, params)
         self.assertEqual(r["status"], "ready", r)
+
+    def test_generic_anchor_role_is_review_not_hard_conflict(self):
+        # A previously mature bound route uses a real pre-validated pathway
+        # anchor with a non-specialized label for its layout role. Lack of a
+        # specific role is not a proven contradiction for strict old scenes.
+        from test_art_routes import archive, space_request, ref
+        from ds.art_routes import recommend_route
+        prior=archive("S2")
+        request=space_request(ref("anchor:aisle"),ref("anchor:lamp-table"),
+                              ref("anchor:aisle"),ref("anchor:lamp-table"),ref("anchor:arches"),"中景主体")
+        self.assertEqual(recommend_route(prior,"empty-space-reading-path",request)["status"],"ready")
+        s=scene()
+        s["fields"]["layout"]["value"]["anchors"][1]["role"]="近参照"
+        r=self.rec(s,LEADS,{"line_feature":"anchor:gate","destination":"anchor:figure"})
+        self.assertEqual(r["status"],"conditional",r)
+        self.assertIn("ATLAS_BINDING_ROLE_REQUIRED",codes(r))
+
+    def test_unresolved_namespaced_binding_is_not_rendered_as_model_language(self):
+        s=scene()
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/"params.json"
+            path.write_text(json.dumps({"line_feature":"anchor:unknown","destination":"anchor:figure"}))
+            rc,out=cli("method","apply","-",LEADS,"--params",path,data=s)
+            self.assertEqual(rc,2,out)
+            self.assertEqual(out["error"]["code"],"ATLAS_VISIBLE_BINDING_REQUIRED")
+
+    def test_distinct_bound_ids_cannot_collapse_to_ambiguous_model_label(self):
+        s=scene()
+        s["fields"]["layout"]["value"]["anchors"][1]["label"] = "石栏"
+        s["fields"]["layout"]["value"]["anchors"].append({"id":"end","role":"主体","label":"石栏","box":[.6,.2,.2,.4]})
+        r=self.rec(s,LEADS,{"line_feature":"anchor:gate","destination":"anchor:end"})
+        self.assertNotEqual(r["status"],"ready",r)
+        self.assertIn("ATLAS_BINDING_LABEL_REQUIRED",codes(r))
+
+    def test_legacy_bound_text_projects_known_labels_without_mutating_source(self):
+        from ds.methods import render_method
+        s=scene()
+        raw=render_method(LEADS,{"line_feature":"anchor:gate","destination":"subject:a"})["instruction"]
+        s["fields"]["composition"]=field(raw,source="method:"+LEADS)
+        for style in ("full","compact","legacy"):
+            with self.subTest(style=style):
+                rc,out=cli("compile","-","--delivery","--require-coordination","--prompt-style",style,data=s)
+                self.assertEqual(rc,0,out)
+                self.assertEqual(out["scene"],s)
+                self.assertIn("朱红立柱的透视线",out["prompt"])
+                self.assertNotIn("anchor:gate",out["prompt"])
+                self.assertNotIn("subject:a",out["prompt"])
+        s["fields"]["composition"]=field(raw.replace("anchor:gate","anchor:missing"),source="method:"+LEADS)
+        rc,out=cli("compile","-","--delivery","--require-coordination",data=s)
+        self.assertEqual(rc,2,out)
+        self.assertTrue(any(i["code"]=="ATLAS_VISIBLE_BINDING_REQUIRED" for i in out["issues"]),out)
 
     def test_persisted_registered_prose_cannot_bypass_known_slot_or_geometry_conflicts(self):
         from ds.methods import render_method

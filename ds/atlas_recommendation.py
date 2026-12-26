@@ -104,6 +104,33 @@ def _why(code,path,message,**details):
     return {'code':code,'path':path,'message':message,**details}
 
 
+def static_method_blockers(scene, method):
+    """Cheap parameter-independent proofs used before the dry-run budget.
+
+    Do not classify an enum default, author-owned value, missing slot or
+    unsupported inferred light as impossible; the parameter advisor can
+    search those cases. Never equate a passed prefilter with ready.
+    """
+    from .actor_applicability import actor_count_matches, method_requirements
+    from .visual_method_witness import EMPTY_SHOT, visible_actors
+    roster=scene_actor_ids(scene)
+    requirements=method_requirements(method)
+    minimum=requirements.get('base_min_actors',requirements['min_actors'])
+    if not actor_count_matches(roster,{'min_actors':minimum,'max_actors':requirements.get('max_actors',64)}):
+        return [_why('method_actor_count','fields','当前声明主体数量不满足该手法。',
+                     min_actors=minimum,actual_actors=len(roster))]
+    mid=method['id']
+    if mid==EMPTY_SHOT and visible_actors(scene):
+        return [_why('ATLAS_EMPTY_SHOT_ACTOR_CONFLICT','fields.framing.value',
+                     '空镜不容纳当前可见人物；选择含人物的环境远景，或明确修订本镜及作者目标。',
+                     method_id=mid,subjects=sorted(visible_actors(scene)))]
+    if mid==_EYE_THIRDS and not any(subject_part_visible(scene,a,p) for a in roster for p in ('eyes','left_eye','right_eye')):
+        return [_why('ATLAS_VISIBLE_EYES_REQUIRED','fields.framing.value',
+                     '此登记手法明确需要可见主体眼位。',method_id=mid)]
+    return []
+
+
+
 def _value(scene,path):
     row=scene['fields'].get(path,{})
     return row.get('value') if row.get('status') in _ACTIVE else None
@@ -307,10 +334,11 @@ def _annotate_parameter_evidence(report):
         if row is None:continue
         code=reason.get('code')
         if code not in {'ATLAS_BINDING_ROLE_CONFLICT','ATLAS_BINDING_SELF_REFERENCE',
-                        'ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_GEOMETRY_REFRAME_REQUIRED'}:continue
+                        'ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_ROLE_REQUIRED',
+                        'ATLAS_BINDING_LABEL_REQUIRED','ATLAS_GEOMETRY_REFRAME_REQUIRED'}:continue
         row['reasons'] = list(row.get('reasons',[])) + [reason]
         row['status'] = 'disabled' if code in {'ATLAS_BINDING_ROLE_CONFLICT','ATLAS_BINDING_SELF_REFERENCE'} else 'conditional'
-        if code=='ATLAS_VISIBLE_BINDING_REQUIRED':row['binding_required']=True
+        if code in {'ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_ROLE_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED'}:row['binding_required']=True
 
 
 def admit_report(scene,report,policy,selection,*,preset=False):

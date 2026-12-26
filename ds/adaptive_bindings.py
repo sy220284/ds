@@ -157,9 +157,13 @@ def slot_evidence(scene, method_id, params, inventory=None):
         identity = next(iter(identities))
         resolved[key] = identity
         if not any(_role_compatible(spec, row) for row in matches):
-            blockers.append(_reason("ATLAS_BINDING_ROLE_CONFLICT", key,
-                                    "已绑定的实体不具有此槽位要求的结构职责；请确认载体或目标。", method_id=method_id,
-                                    required_role=spec.role, reference=identity))
+            roles={_carrier_role(row) for row in matches}
+            wrong = ((spec.role in ("line","opening") and roles=={"actor"})
+                     or (spec.role=="target" and roles <= {"line","opening"}))
+            target = blockers if wrong else reviews
+            target.append(_reason("ATLAS_BINDING_ROLE_CONFLICT" if wrong else "ATLAS_BINDING_ROLE_REQUIRED", key,
+                                  "已绑定的实体尚不具有此槽位所需的已证结构职责；请确认载体或目标。", method_id=method_id,
+                                  required_role=spec.role, reference=identity))
     checked = set()
     for key, identity in resolved.items():
         for other in slot_spec(method_id, key).distinct_from:
@@ -174,7 +178,7 @@ def slot_evidence(scene, method_id, params, inventory=None):
 def project_bound_method(scene, result):
     """Render a *known exact* ID as its actual visual label, preserving the
     original selection in the recommendation receipt. Free-text recipes and
-    unresolved legacy references are not silently rewritten.
+    unresolved explicit namespaced references cannot leak as prose.
     """
     keys = _OBJECT_SLOTS.get(result.get("id"), set())
     if not keys:
@@ -189,7 +193,9 @@ def project_bound_method(scene, result):
     for key, ref in pending.items():
         matches = _matches(inventory, ref)
         if len({_identity(o) for o in matches}) != 1:
-            continue
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED", "明确的实体引用尚未唯一绑定在画实体。",
+                                 path="params."+key, reference=ref)
         exact = next((o for o in matches if o["reference"] == ref and o["label"] != ref), None)
         # Bare subject reference may share an identity with a role-qualified
         # layout anchor. Use an explicit cast label first, then that anchor.
@@ -201,10 +207,59 @@ def project_bound_method(scene, result):
             readable[key] = candidates[0]
         elif ref.startswith("subject:") and len(scene_actor_ids(scene)) == 1:
             readable[key] = "人物"
+        else:
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_BINDING_LABEL_REQUIRED", "明确引用缺少唯一可读称呼；请先声明标签。",
+                                 path="params."+key, reference=ref)
+        # Unique ref does not imply unique model-facing label. Two distinct
+        # anchors called 石栏 cannot be distinguished once IDs are removed.
+        aliases={_identity(o) for o in _matches(inventory,readable[key])}
+        if len(aliases)>1:
+            from .core.domain_errors import OperationError
+            raise OperationError("ATLAS_BINDING_LABEL_REQUIRED", "多个不同实体共用称呼；请明确区分可读标签。",
+                                 path="params."+key, reference=ref, label=readable[key])
     if readable == params:
         return result
     from .methods import render_method
     return render_method(result["id"], readable)
+
+
+def registered_binding_matches(path, text, source):
+    """Recover only source-qualified canonical recipes containing raw refs."""
+    if not isinstance(text,str) or not isinstance(source,str) or not any(
+            marker in text for marker in ("anchor:", "subject:", "object:", "reflection:")):
+        return []
+    from .linked_method_contract import _matches
+    from .methods import _get
+    candidates=[]
+    for tok in source.split(" + "):
+        if not tok.startswith("method:"):
+            continue
+        identity=tok.removeprefix("method:")
+        if identity not in _OBJECT_SLOTS or _get(identity)["target"] != path:
+            continue
+        matches, complete = _matches(identity,text,parameters=True)
+        if complete:
+            for start,stop,params in matches:
+                if any(isinstance(params.get(k),str) and params[k].startswith(
+                        ("anchor:","subject:","object:","reflection:")) for k in _OBJECT_SLOTS[identity]):
+                    row=(start,stop,identity,params)
+                    if row not in candidates:candidates.append(row)
+    candidates.sort(key=lambda row:row[0])
+    if any(a[1]>b[0] for a,b in zip(candidates,candidates[1:])):
+        return []
+    return candidates
+
+
+def project_registered_binding_text(scene, path, text, source):
+    """Presentation-only round-trip of old raw binding text. The source
+    SceneSpec and fingerprint retain the exact original instruction.
+    """
+    from .methods import render_method
+    for start,stop,identity,params in reversed(registered_binding_matches(path,text,source)):
+        result=project_bound_method(scene,render_method(identity,params))
+        text=text[:start]+result["instruction"]+text[stop:]
+    return text
 
 
 # The historical standard-lens recipe has unconditional human body wording.
