@@ -25,7 +25,7 @@ SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
 SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|环境全景|全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
-_FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚)(?:完整)?(?:入画|可见|出现)")
+_FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整)?(?:入画|可见|出现)")
 _FRAME_KEYS = ("shot","shot_size","shot_scale","scale","kind","setting","description","distance_class","size","景别")
 
 
@@ -35,6 +35,12 @@ class FrameAxes:
     distance: str | None = None
     body_conflict: bool = False
     distance_conflict: bool = False
+
+
+def directional_frame(text: object):
+    if isinstance(text, str):
+        return re.fullmatch(r"(横幅|竖幅)\s*(" + SHOT_CLAUSE + r")", text.strip())
+    return None
 
 
 def exact_frame_axes(value: object) -> FrameAxes | None:
@@ -122,6 +128,8 @@ def joined_frame_axes(left: object, right: object) -> str | None:
         return "全身" + distance
     if body == "half" and distance in ("近景", "中景"):
         return "半身" + distance
+    if body == "head_shoulders" and distance == "近景":
+        return "头肩近景"
     if a == b:
         return str(left)
     return None

@@ -165,6 +165,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         _label, _owners, _ratio_value, _subject_path, _equivalent_lens_match,
     )
     from .scene_contract import _ALIAS_RE, _SUBJECT_RE
+    from .shot_semantics import directional_frame
     fields = scene.get("fields")
     if not isinstance(fields, dict) or any(not isinstance(path, str) for path in fields):
         return []
@@ -194,11 +195,15 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         if axis in (None, "framing", "aspect_ratio"):
             pair = next((match for pattern in _FRAME_PAIRS if (match := pattern.fullmatch(text))), None)
             if pair:
-                add("framing", pair["shot"], *pair.span("shot"))
+                oriented = directional_frame(pair["shot"])
+                add("framing", oriented[2] if oriented else pair["shot"], *pair.span("shot"))
                 add("aspect_ratio", _ratio_value(pair["ratio"]), *pair.span("ratio"))
                 continue
             if axis in (None, "aspect_ratio") and re.fullmatch(_RATIO_CLAUSE, text):
                 add("aspect_ratio", _ratio_value(text), 0, len(text))
+                continue
+            if axis in (None, "framing") and (oriented := directional_frame(text)):
+                add("framing", oriented[2], 0, len(text))
                 continue
             if axis in (None, "framing") and re.fullmatch(_SHOT_CLAUSE, text):
                 add("framing", text, 0, len(text))

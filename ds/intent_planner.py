@@ -17,7 +17,7 @@ from typing import Any
 
 from .appearance_controls import appearance_lock_owner
 from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ
-from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -119,8 +119,8 @@ _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|�
 # A complete, finite control grammar shared by comma boundaries and inline
 # segmentation. A ratio/shot pair is matched before either of its components.
 _FRAME_PAIRS = (
-    re.compile(rf'(?P<shot>{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
-    re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
+    re.compile(rf'(?P<shot>(?:横幅|竖幅)?{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
+    re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>(?:横幅|竖幅)?{_SHOT_CLAUSE})'),
 )
 _LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
 from .author_facts import GAZE_LANDING_CLAUSE
@@ -157,7 +157,7 @@ _TOKEN_PATTERNS = (
     *((re.compile(pattern, re.I), frozenset(('camera.equivalent_focal_mm',))) for pattern in _EQUIV_LENS_CLAUSES),
     (re.compile(_LENS_CLAUSE, re.I), frozenset(('camera.lens_mm',))),
     (re.compile(_RATIO_CLAUSE), frozenset(('aspect_ratio',))),
-    (re.compile(_SHOT_CLAUSE), frozenset(('framing',))),
+    (re.compile(r"(?:横幅|竖幅)?" + _SHOT_CLAUSE), frozenset(('framing',))),
     (re.compile(_ANGLE_CLAUSE), frozenset(('camera.angle',))),
     (re.compile(_LIGHT_CLAUSE), frozenset(('light',))),
     (re.compile(_STYLE_CLAUSE, re.I), frozenset(('style',))),
@@ -678,6 +678,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
     clause, covered, actor_only = '', set(), set()
+    shot_directions = set()
     def cover(phrase):
         # Coverage describes text actually copied/recognized, never a whole
         # clause merely because one signal within it happened to match.
@@ -694,6 +695,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                                   'message':'横幅/竖幅与明确宽高比不一致，请选定一个。','values':[phrase,value]})
                 return
         if path == 'framing' and isinstance(value, str):
+            if oriented := directional_frame(value):
+                shot_directions.add(oriented[1])
+                value = oriented[2]
             value = canonical_frame(value)
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
@@ -1094,7 +1098,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if m[2]: put('camera.angle',m[2],clause)
         if re.fullmatch(_ANGLE_CLAUSE,clause):
             put('camera.angle',clause,clause); known=True
-        if re.fullmatch(_SHOT_CLAUSE,clause):
+        if directional_frame(clause) or re.fullmatch(_SHOT_CLAUSE,clause):
             put('framing',clause,clause); known=True
         if re.fullmatch(_STYLE_CLAUSE,clause):
             put('style',clause,clause); known=True
@@ -1253,6 +1257,14 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 conflicts.append({'code':'request_conflict','path':path,
                                   'message':'同一主体同一画面给出明确正反指令，请选定一个。原文未修改。',
                                   'values':list(pair)})
+    ratio = fields.get('aspect_ratio', {}).get('value')
+    match = re.fullmatch(r'([1-9]\d{0,5}):([1-9]\d{0,5})', str(ratio))
+    if len(shot_directions) > 1 or (match and (
+            ('横幅' in shot_directions and int(match[1]) <= int(match[2])) or
+            ('竖幅' in shot_directions and int(match[1]) >= int(match[2])))):
+        conflicts.append({'code':'request_conflict','path':'aspect_ratio',
+                          'message':'横幅/竖幅景别与明确宽高比不一致，请统一画幅方向。',
+                          'values':sorted(shot_directions)+[ratio]})
     from .fact_closure import bounded_fact_conflicts
     conflicts.extend(bounded_fact_conflicts(fields,text,[_subject_path(owner,'appearance').removesuffix('appearance') for owner in owners]))
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}

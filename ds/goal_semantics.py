@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
-from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes, is_environment_full
+from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes, is_environment_full, directional_frame
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
 # view may contain a whole subject; their wording alone cannot prove otherwise.
@@ -49,6 +49,15 @@ def _shot(value: str) -> str:
 
 
 def _framing_value(entry: dict) -> str | None:
+    if entry.get("status") in ("specified", "inherited", "variable"):
+        axes = frame_axes(entry.get("value"))
+        if axes and not axes.body_conflict and not axes.distance_conflict:
+            if axes.body == "head_shoulders":
+                return "头肩近景"
+            if axes.body in _SHOT_CLASS_WORD:
+                return _SHOT_CLASS_WORD[axes.body]
+            if axes.distance:
+                return axes.distance
     value = control_value("framing", entry)
     if value is not None:
         return _shot(value)
@@ -215,6 +224,16 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     # the current declaration; don't silently discard distance at _shot().
     frame_claims = [(claim, axis) for claim in claims if claim.path == "framing"
                     and (axis := exact_frame_axes(claim.value)) is not None]
+    ratio = fields.get("aspect_ratio", {}).get("value")
+    matched_ratio = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", str(ratio))
+    directed_claims = [(claim, directional_frame(claim.token)) for claim, _ in frame_claims]
+    directions = {match[1] for _, match in directed_claims if match}
+    for claim, matching in directed_claims:
+        if matching and (len(directions) > 1 or not matched_ratio or
+                ("横幅" in directions and int(matched_ratio[1]) <= int(matched_ratio[2])) or
+                ("竖幅" in directions and int(matched_ratio[1]) >= int(matched_ratio[2]))):
+            add("GOAL_LITERAL_CONFLICT", "aspect_ratio", claim.token, claim.start, claim.end,
+                "目标明确横幅或竖幅景别，与当前画幅方向不一致；请统一取景与宽高比。")
     bodies = {axis.body for _,axis in frame_claims if axis.body}
     distances = {axis.distance for _,axis in frame_claims if axis.distance}
     if bodies and distances:
@@ -260,7 +279,11 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         anchors = layout_for_global_prompt(scene).get("anchors", [])
         if (not current or current.distance != axis.distance or current.distance_conflict or current.body_conflict
                 or current.body in ("half", "three_quarter", "head", "head_shoulders")
-                or any(full_figure(a) and a["box"][3] > .5 for a in anchors)):
+                or any(full_figure(a) and a["box"][3] > .5 for a in anchors)
+                or (len(_owners(scene)) == 1 and
+                    len(actor_anchors := [a for a in anchors if a.get("subject") and a.get("keep", True)]) == 1
+                    and (actor_anchors[0].get("role") in ("人物上半身", "人物大腿以上", "面部")
+                         or actor_anchors[0]["box"][3] > .5))):
             add("GOAL_LITERAL_CONFLICT", "framing", claim.token, claim.start, claim.end,
                 "目标明确要求环境全景；当前景别或人物占据画面大部分高度的布局与环境取景冲突。")
     # Compare standalone, unquoted instructions to the final geometry.
@@ -292,6 +315,16 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             if len(actor_anchors) == 1:
                 framing = {"人物上半身":"半身", "人物大腿以上":"七分身", "面部":"面部特写"}.get(
                     actor_anchors[0].get("role"), framing)
+        protected = [a for a in actual_anchors if a.get("subject") and a.get("keep", True)]
+        if len(protected) == 1:
+            crop = {"人物上半身":"half", "人物大腿以上":"three_quarter", "面部":"head"}.get(protected[0].get("role"))
+            if full_figure(protected[0]):
+                crop = "full"
+            for claim, axis in frame_claims:
+                if crop and axis.body and (axis.body in ("full","half","three_quarter") and crop != axis.body
+                        or axis.body == "head_shoulders" and crop == "head"):
+                    add("GOAL_LITERAL_CONFLICT", "layout", claim.token, claim.start, claim.end,
+                        "目标明确人物裁切范围，而唯一必保人物锚点使用另一裁切；请重新声明相符的人物范围及锚点。")
         check_geometry(scene, "面部特写" if framing == "头肩近景" else framing, actual_anchors, pieces, add)
         if framing in ("七分身", "半身", "面部特写"):
             for start, text in pieces:

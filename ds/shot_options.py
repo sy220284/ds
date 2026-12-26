@@ -454,6 +454,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
+    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写"):
+        raise WorkflowError("shot_crop_scale", "指定完整人物画高需要从头到脚完整入画，当前人物裁切与该尺度冲突；请改选全身景别或明确局部尺寸。", "layout")
     if expand and is_environment_full(fields.get("framing",{}).get("value")):
         if policy["exact_scale"] is not None and policy["exact_scale"] > .5:
             raise WorkflowError("shot_environment_scale", "环境全景与人物占据画面大部分高度的指定尺度冲突；请明确保留环境全景还是人物主导的画面。", "layout")
