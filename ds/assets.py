@@ -974,7 +974,8 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
                 if not local_control_visible(scene,actor,path.rsplit(".",1)[1]):
                     raise AssetError("asset_requirements","该局部动态需要相应面部部位可见；请调整取景或另选素材。",path)
             if path.endswith(".eyelids") and isinstance(chosen,dict) and "asymmetry" in chosen:
-                        match = _SUBJECT.fullmatch(path)
+                from .frame_visibility import motion_part_visible
+                match = _SUBJECT.fullmatch(path)
                 actor = match[1] if match else "main"
                 if not all(motion_part_visible(scene,actor,part) for part in ("left_eye","right_eye")):
                     raise AssetError("asset_requirements","眼睑不对称比较需要双眼可见；请改选单眼适用的眼睑状态。",path)
