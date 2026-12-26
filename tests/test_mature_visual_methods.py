@@ -60,6 +60,73 @@ class MatureVisualMethodsTests(unittest.TestCase):
         self.assertEqual(rc, 0, unbound)
         self.assertNotEqual(unbound["status"], "ready", unbound)
 
+    def test_direct_apply_compose_and_recommend_need_a_specific_region(self):
+        scene = fixture("00-portrait-single.json")
+        for identity, region in ((LEAK, "画面左边缘"), (MIST, "背景空隙")):
+            with self.subTest(identity=identity):
+                rc, blocked = cli("method", "apply", "-", identity, data=scene)
+                self.assertEqual(rc, 2, blocked)
+                self.assertEqual(blocked["error"]["code"], "method_region_required")
+                with tempfile.TemporaryDirectory() as d:
+                    p = Path(d) / "params.json"
+                    p.write_text(json.dumps({"region": region}, ensure_ascii=False))
+                    rc, applied = cli("method", "apply", "-", identity, "--params", p, data=scene)
+                    self.assertEqual(rc, 0, applied)
+                    p.write_text(json.dumps({"selections": [{"id": identity}]}))
+                    rc, blocked = cli("method", "compose", "-", "--selections", p, data=scene)
+                    self.assertEqual(rc, 2, blocked)
+                rc, strict = cli("compile", "-", "--delivery", "--require-coordination", data=applied)
+                self.assertEqual(rc, 0, strict)
+        rc, placeholder = with_method(scene, LEAK, {"region": "画边可见空隙"})
+        self.assertEqual(rc, 0, placeholder)
+        self.assertNotEqual(placeholder["status"], "ready", placeholder)
+        # Hand-edited older scenes do not smuggle the generic default past compile.
+        old = deepcopy(scene)
+        old["fields"]["post"] = field(render_method(LEAK)["instruction"], source="method:" + LEAK)
+        rc, refused = cli("compile", "-", "--delivery", "--require-coordination", data=old)
+        self.assertEqual(rc, 2, refused)
+
+    def test_regional_recipe_append_deduplicates_and_refuses_same_region_conflicts(self):
+        scene = fixture("00-portrait-single.json")
+        first = {"id": MIST, "params": {"region": "背景空隙", "tint": "中性灰"}}
+        second = {"id": MIST, "params": {"region": "背景空隙", "tint": "低饱和暗红"}, "append": True}
+        def compose(steps):
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "selections.json"
+                p.write_text(json.dumps({"selections": steps}, ensure_ascii=False))
+                return cli("method", "compose", "-", "--selections", p, data=scene)
+        rc, blocked = compose([first, second])
+        self.assertEqual(rc, 2, blocked)
+        self.assertEqual(blocked["error"]["code"], "method_append_conflict")
+        rc, same = compose([first, {**first, "append": True}])
+        self.assertEqual(rc, 0, same)
+        self.assertEqual(same["fields"]["post"]["value"].count("局部彩雾叠景："), 1)
+        second["params"]["region"] = "画面左边缘"
+        rc, two = compose([first, second])
+        self.assertEqual(rc, 0, two)
+        self.assertEqual(two["fields"]["post"]["value"].count("局部彩雾叠景："), 2)
+        rc, same_again = compose([first, second, {**first, "append": True}])
+        self.assertEqual(rc, 0, same_again)
+        self.assertEqual(same_again, two)
+        rc, strict = cli("compile", "-", "--delivery", "--require-coordination", data=two)
+        self.assertEqual(rc, 0, strict)
+        # Other two recipes obey the same rule in their regional/global owner.
+        for identity, initial, conflict in (
+            (LEAK, {"region": "画面左边缘", "tint": "中性白"}, {"region": "画面左边缘", "tint": "浅暖黄"}),
+            (RETRO, {"falloff": "轻微"}, {"falloff": "明显但保留边缘关系"}),
+        ):
+            with self.subTest(identity=identity):
+                rc, blocked = compose([{"id": identity, "params": initial},
+                                       {"id": identity, "params": conflict, "append": True}])
+                self.assertEqual(rc, 2, blocked)
+        # Existing conflicting full registered recipe strings cannot compile.
+        corrupt = deepcopy(scene)
+        second["params"]["region"] = "背景空隙"
+        corrupt["fields"]["post"] = field("；".join(render_method(s["id"], s["params"])["instruction"] for s in [first, second]),
+                                          source=f"method:{MIST} + method:{MIST}")
+        rc, report = cli("compile", "-", "--delivery", "--require-coordination", data=corrupt)
+        self.assertEqual(rc, 2, report)
+
     def test_actual_compose_and_strict_compile_preserve_author_fields(self):
         scene = fixture("00-portrait-single.json")
         original = deepcopy(scene)
@@ -126,6 +193,30 @@ class MatureVisualMethodsTests(unittest.TestCase):
         rc, report = with_method(scene, MIST, {"region": "背景空隙", "tint": "中性灰"})
         self.assertEqual(rc, 0, report)
         self.assertEqual(report["status"], "ready", report)
+
+    def test_exclusion_aliases_and_local_limit_not_confused(self):
+        for negative, ready in (("不要出现红雾", False), ("不要红雾遮住眼睛", True),
+                                ("不要出现漏光", True), ("不要出现彩雾", False)):
+            scene = fixture("00-portrait-single.json")
+            scene["fields"]["negative"] = field(negative)
+            rc, result = with_method(scene, MIST, {"region": "背景空隙", "tint": "低饱和暗红"})
+            self.assertEqual(rc, 0, result)
+            self.assertEqual(result["status"] == "ready", ready, result)
+
+    def test_typed_whole_frame_medium_honors_explicit_exclusions(self):
+        scene = fixture("00-portrait-single.json")
+        for path in ("style", "aesthetics"):
+            scene["fields"].pop(path, None)
+        scene["fields"]["camera.lens_mm"] = field(None, "not_applicable")
+        chosen = apply_direction({"direction": CG, "fields": scene["fields"]})
+        scene["fields"], scene["coherence"] = chosen["fields"], chosen["coherence"]
+        for negative in ("不要三维渲染", "不要3D渲染", "不要出现三维渲染"):
+            scene["fields"]["negative"] = field(negative)
+            rc, blocked = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
+            self.assertEqual(rc, 2, blocked)
+        scene["fields"]["negative"] = field("不要三维渲染造成塑料肤质")
+        rc, allowed = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
+        self.assertEqual(rc, 0, allowed)
 
     def test_discover_analogy_is_candidate_not_backend_claim(self):
         for query, identity in (("HDR效果", LATITUDE), ("LOMO效果", RETRO),
