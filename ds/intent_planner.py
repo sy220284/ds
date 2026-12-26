@@ -16,7 +16,7 @@ import tempfile
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts
+from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_full_distance
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -710,6 +710,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 unresolved.append({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
                 continue
         clause=original
+        if FIRST_READ.fullmatch(clause.strip()):
+            # A reading preference is not permission to add a physical
+            # landmark, new setting, light or person. Preserve original
+            # intent pending the existing layout/confirmation contract.
+            unresolved.append({"text":clause,"reason":"第一阅读目标需与可见画面锚点核对；原文保留，不作为场景事实。"})
+            continue
         covered=set()
         label=_label(clause)
         if label:

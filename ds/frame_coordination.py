@@ -9,8 +9,9 @@ from .global_scene_controls import _field_value
 from .causal_coordination import validate_causal_actions, prop_anchors as _prop_anchors, independent_prop_targets
 from .action_stages import detached_stage_parts
 
+from .author_facts import FIRST_READ as _LEAD, goal_primary_targets, excluded_primary_targets
+
 _ROOT = "fields.scene.value.controls"
-_LEAD = re.compile(r"^(?:先看|第一眼(?:看|看到|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
 
 
 def _obj(value):
@@ -61,16 +62,9 @@ def goal_primary_resolution(goal, anchors):
     Unknown targets remain conditional; don't fabricate an entity or answer a
     quoted/negated/questionable request.
     """
-    from .author_facts import scoped_clauses
     claims=[]; unbound=[]
     actor_anchors=[key for key,row in anchors.items() if row.get("subject")]
-    for _,clause,uncertain in scoped_clauses(goal):
-        if uncertain:
-            continue
-        match=_LEAD.fullmatch(clause.strip())
-        if not match:
-            continue
-        raw=match[1].strip()
+    for raw in goal_primary_targets(goal):
         identity=_exact_anchor(raw,anchors)
         if identity is None and raw in ("人物","主体") and len(actor_anchors)==1:
             identity=actor_anchors[0]
@@ -126,6 +120,14 @@ def validate_frame_coordination(scene):
     # Auto-create carries a complete source brief, including unstructured
     # prose. When an actual first-read phrase resolves to an existing anchor,
     # it is author-owned rather than a second unrelated layout preference.
+    # Excluded carriers are removed before automatic region planning. Their
+    # absence must not downgrade an explicit incompatible first-read target
+    # into merely unbound prose, even if attention is empty or prose accepted.
+    goal_targets = goal_primary_targets(scene.get("goal"))
+    if contradictory := excluded_primary_targets(fields,scene.get("goal"),goal_targets):
+        issue("PRIORITY_CONFLICT","goal",
+              "作者明确第一阅读点已被同帧排除；请保留目标入画，或重新选择首读点。",
+              "error",actual=contradictory)
     layout_source=str(fields.get("layout",{}).get("source",""))
     if layout_source.startswith("shot:") and layout_source.endswith(":auto"):
         goal_claims,unbound_primary=goal_primary_resolution(scene.get("goal"),anchors)
