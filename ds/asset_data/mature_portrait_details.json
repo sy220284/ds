@@ -1,0 +1,159 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "mature-gaze-sharp-alert",
+      "name": "锐利有神的眼神",
+      "target": "subjects.{subject}.gaze_expression",
+      "value": "双眼注视既定方向，眼神锐利、集中而有神，瞳孔边界清楚；不以夸张瞪眼、低垂眼睑或另换落点代替。",
+      "tags": [
+        "gaze_expression",
+        "眼神",
+        "锐利",
+        "有神"
+      ],
+      "description": "只选择眼神表现，不改变视线方向、虹膜色、具体眼型或照明。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      }
+    },
+    {
+      "id": "mature-hair-dense-loose-flow",
+      "name": "浓密散落长发的飘逸层次",
+      "target": "subjects.{subject}.hair_style",
+      "value": "长发发量充足，主发束自然垂落，少量散束错落离开主轮廓，保持凌乱而有序的飘逸动势。",
+      "tags": [
+        "hair_style",
+        "长发",
+        "浓密",
+        "飘逸",
+        "凌乱"
+      ],
+      "description": "不指定中分、刘海、卷度、颜色、精确发长或环境风向；既有风况和发丝受风关系仍须单独明确。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      },
+      "write_policy": "fill_loose_long_hair"
+    },
+    {
+      "id": "mature-hair-distinct-strands",
+      "name": "可见发丝根根分明",
+      "target": "subjects.{subject}.hair",
+      "value": "可见发束保留自然细丝肌理，散丝与主束在受光和遮挡处清楚分离，不画成均匀硬线或整块平滑发片。",
+      "tags": [
+        "hair",
+        "发丝",
+        "肌理",
+        "细节"
+      ],
+      "description": "只描述入画区域发丝纹理，不要求出画发梢；不改变原有发型。既有明确文字原样保留、纹理只追加一次；可变默认或非文字发型须先确认。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      },
+      "write_policy": "append_hair_texture"
+    },
+    {
+      "id": "mature-skin-pale-natural",
+      "name": "白皙而自然的肤色明度",
+      "target": "subjects.{subject}.skin_tone",
+      "value": "可见皮肤基色偏浅且细腻，保留真实部位之间的自然深浅，不以过曝发白或蜡质反光替代肤色。",
+      "tags": [
+        "skin_tone",
+        "肤色",
+        "白皙",
+        "浅肤色"
+      ],
+      "description": "只选择浅明度；不自行设定肤色底调、身份或局部标记。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      },
+      "write_policy": "fill_or_match"
+    },
+    {
+      "id": "mature-skin-real-microtexture",
+      "name": "真实皮肤微纹理",
+      "target": "subjects.{subject}.skin_finish",
+      "value": "在面颊、鼻翼等实际可辨区域保留细微皮肤纹理，受光高光与暗部转折连续，不以磨皮或锐化噪点取代真实肌理。",
+      "tags": [
+        "skin_finish",
+        "肤质",
+        "真实皮肤",
+        "肌理"
+      ],
+      "description": "不限定低光泽或干湿状态，也不增加雀斑、瑕疵；可辨范围仍受景别限制。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      },
+      "write_policy": "fill_or_match"
+    },
+    {
+      "id": "mature-pose-languid-poised",
+      "name": "慵懒而优雅的肩颈姿态",
+      "target": "subjects.{subject}.body_orientation",
+      "value": "肩颈自然松弛，上身保有从容的支撑与清楚轮廓，避免为表现慵懒而塌陷或刻意挺胸。",
+      "tags": [
+        "body_orientation",
+        "慵懒",
+        "优雅",
+        "肩颈"
+      ],
+      "description": "不指定坐卧、重心、方向、具体关节角或视线。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      }
+    },
+    {
+      "id": "mature-contact-fingertip-lower-lip",
+      "name": "指尖轻触自己的下唇",
+      "target": "subjects.{subject}.hand_gesture",
+      "value": "一只手的指尖轻轻接触自己的下嘴唇，接触点清楚，手指与唇部轮廓分离，轻触而非用力按压。",
+      "tags": [
+        "hand_gesture",
+        "指尖",
+        "下唇",
+        "接触"
+      ],
+      "description": "不指定左手或右手，不假定哪根手指或其余手指动作；必须明确让唇部和至少一只手入画。只表达手势，不冒充身体接触 schema 已提供精确下唇端点。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      },
+      "requirements": {
+        "visible_any": [
+          [
+            "{subject}.mouth"
+          ],
+          [
+            "{subject}.left_hand",
+            "{subject}.right_hand"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "mature-mood-melancholic-poised",
+      "name": "清冷疏离、忧郁而优雅",
+      "target": "mood",
+      "value": "氛围清冷、疏离而带忧郁余韵，姿态从容，保持优雅与可见神态张力；不以闭眼、低头、流泪或颓靡取代已指定的眼神和动作。",
+      "tags": [
+        "情绪基调",
+        "清冷",
+        "疏离",
+        "忧郁",
+        "慵懒",
+        "优雅"
+      ],
+      "description": "全局读感，不虚构故事事件，也不更换局部姿势和眼神。",
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-mature-portrait-v1"
+      }
+    }
+  ]
+}

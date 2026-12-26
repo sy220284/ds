@@ -290,3 +290,15 @@ INTENTS.extend([
      [["ds-spatial-value-masses", "按画面明暗大块组织主次，不等于单一光源的曝光测量。"],
       ["atl-24-45661931616b", "只在需要调整主补光时比较相对明暗；具体受光部位仍需绑定。"]]],
 ])
+
+# These are visual analogies, never claims about actual camera or file metadata.
+INTENTS.extend([
+    [["LOMO", "LOMO效果", "LOMO观感"],
+     [["ds-post-retro-edge-falloff", "复古边缘衰减只是候选观感；颗粒与漏光独立选择，不代表某款相机。"]]],
+    [["HDR", "HDR效果", "HDR观感"],
+     [["ds-aesthetic-contrast-latitude", "高反差双端层次仅描述亮暗端的可见质感，不承诺实际HDR文件、显示动态范围或多次曝光。"]]],
+    [["红雾", "暗红雾感", "红朦雾感"],
+     [["ds-post-local-colour-mist", "局部成像雾色是候选；明确所需红色和可用区域，不新增物理雾或染色光。"]]],
+    [["局部漏光", "轻度局部漏光"],
+     [["ds-post-film-edge-leak", "局部成像曝光痕迹；先确认可用画边，不把它当现场灯具。"]]],
+])

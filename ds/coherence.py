@@ -47,7 +47,7 @@ _MEDIUM_NAMES = {"photography": "实拍摄影", "illustration": "手绘插画", 
 _MEDIUM_WORDS = {
     "photography": r"(?:实拍摄影|真实摄影|实拍照片)",
     "illustration": r"(?:手绘插画|手绘绘画|平面插画)",
-    "3d": r"(?:三维渲染|3D渲染)",
+    "3d": r"(?:三维渲染|3D渲染|(?i:CG)(?:渲染|图像)?)",
 }
 _EXCLUSIVE = r"(?:仅(?:采用|使用|保留)?|只(?:用|采用|允许|保留)|只能(?:采用|使用))"
 _MEDIUM_RULES = {
@@ -246,6 +246,58 @@ def _clauses(text: str) -> Iterator[str]:
         yield clause
 
 
+# Local color/exclusion semantics use the same complete, source-qualified
+# recipe evidence as append/region validation. Raw prose is not a witness.
+_NEUTRAL_POST = {"中性白", "中性灰", "不引入色偏"}
+_POST_EXCLUSION_PREFIX = (r"(?:不要|禁止|避免|排除|不得|不许|无|不添加|不使用|不做|不加)?"
+                          r"(?:再)?(?:出现|加入|添加|使用|保留|呈现|生成)?(?:任何|局部)?")
+_POST_EXCLUSIONS = {
+    "ds-post-film-edge-leak": r"(?:漏光|成像漏光)",
+    "ds-post-local-colour-mist": r"(?:彩雾|雾感|雾色|成像雾感|彩色雾感)",
+    "ds-post-retro-edge-falloff": r"(?:暗角|边缘衰减|复古成像边缘衰减)",
+}
+
+
+def _registered_post_effects(entry: Any) -> set[tuple[str, str]]:
+    from .post_method_contract import POST_RECIPES, RETRO, post_recipe_parameters
+    found = set()
+    for identity in POST_RECIPES:
+        params, complete = post_recipe_parameters(entry, identity)
+        if complete:
+            key = "color_shift" if identity == RETRO else "tint"
+            found.update((identity, row[key]) for row in params)
+    return found
+
+
+def _excluded_atoms(fields: dict) -> list[str]:
+    negative = fields.get("negative")
+    if not _active(negative):
+        return []
+    # A negative-field atom is an exclusion; do not confuse a question,
+    # quoted title, or a longer request limiting just a local consequence
+    # (e.g. "不要漏光遮住眼睛") with a ban on the effect itself.
+    from .author_facts import scoped_clauses
+    return [clause.strip() for text in _descriptions(negative["value"])
+            for _, clause, uncertain in scoped_clauses(text) if not uncertain]
+
+
+def _check_post_exclusions(fields: dict) -> list[dict[str, Any]]:
+    effects = _registered_post_effects(fields.get("post"))
+    if not effects:
+        return []
+    forbidden = _excluded_atoms(fields)
+    issues = []
+    for method, tint in sorted(effects):
+        pattern = _POST_EXCLUSIONS[method]
+        if method == "ds-post-local-colour-mist" and tint == "低饱和暗红":
+            pattern = r"(?:" + pattern + r"|红雾|暗红雾感|红朦雾感)"
+        if any(re.fullmatch(_POST_EXCLUSION_PREFIX + pattern, clause) for clause in forbidden):
+            issues.append(_issue("COHERENCE_POST_EXCLUSION_CONFLICT", "post",
+                                 "已应用成像效果与作者明确排除项冲突；请保留排除项并移除该手法：" + method,
+                                 ("post", "negative")))
+    return issues
+
+
 def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
     value = entry["value"]
     found: set[tuple[str, str]] = set()
@@ -272,6 +324,11 @@ def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
             for begin, follow in zip(descriptions, descriptions[1:])
         ):
             found.add(("chroma", _GRADING_RULE))
+        # Explicit non-neutral regional effects conflict with whole-frame
+        # no-colour declarations; neutral alternatives remain independent.
+        if path == "post":
+            found.update(("chroma", method) for method, tint in _registered_post_effects(entry)
+                         if tint not in _NEUTRAL_POST)
         if path == "palette" and f"method:{_GRAY_RULE}" in parts and any(
             part.startswith("去掉可见色相，让暗区落在约") and "灰度" in part for part in descriptions
         ):
@@ -324,12 +381,19 @@ def _check_medium(fields: dict) -> list[dict[str, Any]]:
                 for mode, rule in _MEDIUM_RULES.items():
                     if rule.fullmatch(compact):
                         matches.setdefault(mode, set()).add(path)
+    forbidden = _excluded_atoms(fields)
+    excluded = [_issue("COHERENCE_MEDIUM_EXCLUSION_CONFLICT", "style" if "style" in paths else sorted(paths)[0],
+                       f"已声明整幅{_MEDIUM_NAMES[mode]}与作者明确排除的同一媒介冲突；请保留排除项并改选媒介。",
+                       tuple(sorted(paths | {"negative"})))
+                for mode, paths in matches.items()
+                if any(re.fullmatch(_POST_EXCLUSION_PREFIX + _MEDIUM_WORDS[mode], clause, re.IGNORECASE)
+                       for clause in forbidden)]
     if len(matches) < 2:
-        return []
+        return excluded
     paths = sorted(set().union(*matches.values()))
     origin = "style" if "style" in paths else paths[0]
     values = "、".join(label for mode, label in _MEDIUM_NAMES.items() if mode in matches)
-    return [_issue(
+    return excluded + [_issue(
         "COHERENCE_MEDIUM_CONFLICT", origin,
         f"同一幅成片同时把{values}指定为唯一的整幅制作媒介；请统一媒介，或明确各媒介的局部范围。",
         tuple(paths),
@@ -387,6 +451,16 @@ def validate_coherence(fields: Any, policy: Any = None) -> list[dict[str, Any]]:
         return [_issue("COHERENCE_INVALID_FIELDS", "fields", "一致性检查需要 SceneSpec 的字段对象。")]
     issues = _check_fixed(fields, policy)
     issues.extend(_check_color(fields))
+    issues.extend(_check_post_exclusions(fields))
+    from .post_method_contract import post_recipe_conflicts, unbound_post_regions
+    issues.extend(_issue("COHERENCE_POST_REGION_REQUIRED", "post",
+                         "已有成像配方仅写默认边缘空隙，尚未明确区域；请重新选择实际区域：" + method,
+                         ("post",))
+                  for method in unbound_post_regions(fields.get("post")))
+    issues.extend(_issue("COHERENCE_POST_REGION_CONFLICT", "post",
+                         "同一成像手法在同一区域存在不同参数；请明确替换：" + method + " / " + region,
+                         ("post",))
+                  for method, region in post_recipe_conflicts(fields.get("post")))
     issues.extend(_check_medium(fields))
     issues.extend(_check_placement(fields))
 

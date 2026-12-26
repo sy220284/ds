@@ -327,7 +327,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
         label = "画面无文字" if text["mode"] == "none" else "画面文字内容、字序和换行符合原文"
         add("delivery.text", "visible_text", label, text, "production.delivery.text")
 
-    from .frame_evidence import blocking_checks, accepted_goal_checks, reference_checks
+    from .frame_evidence import blocking_checks, accepted_goal_checks, reference_checks, lower_lip_touch_checks
     from .compiler import compile_scene
     strict = compile_scene(source_scene, delivery=True)
     from .frame_coordination import require_coordination
@@ -336,6 +336,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
                                    if handoff is not None else (None, []))
     uncovered_evidence = []
     blocking_checks(source_scene, scene, add, _id, uncovered_evidence)
+    covered_contact_sources = lower_lip_touch_checks(source_scene, scene, add, _id, uncovered_evidence)
     accepted_goal_checks(source_scene, strict, visual_anchors, add, _id, uncovered_evidence)
     reference_checks(source_scene, scene, visual_anchors, add, _id, uncovered_evidence)
 
@@ -397,7 +398,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     from .portrait_review import add_portrait_checks, add_shot_visual_facts
     gaze_field_sources = {path for row in requirements.values() if row["kind"] == "blocking_gaze"
                           for path in row["expected"].get("authored_sources", [])}
-    add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources)
+    add_portrait_checks(scene, visual_anchors, add, _id, gaze_field_sources, covered_contact_sources)
     add_shot_visual_facts(scene, add, _id, {row["source"] for row in requirements.values()})
 
     from .frame_measurements import requirements as numeric_requirements

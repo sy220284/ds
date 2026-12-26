@@ -10,6 +10,7 @@ from collections import Counter
 import re
 
 from .core.literal_text import _unquoted_characters
+from .mature_catalog import (effect_hint, registry_index, catalog_options, pending_catalog_options)
 
 MATURE_SOURCE = "intent:literal + mature"
 
@@ -38,7 +39,7 @@ _VISIBLE_SKIRT = _AFFIRM + (
 # Values are literal rather than defaults from a method's parameter schema.
 _RULES = [
     (r"电影感(?:肖像|人像|摄影)", "style", "atl-12-a13fcf090379"),
-    (r"(?i:3d摄影|3d渲染)|专业人像摄影质感", "style", None),
+    (r"(?i:3d摄影|3d渲染|轻写实3d摄影)|轻写实三维摄影|专业人像摄影质感", "style", None),
     (r"(?:(?:暗色|深色|黑色|浅色|纯色|中性(?:色|灰)?)(?:摄影|花卉|棚拍|虚化|模糊)?|花卉)背景", "scene", None),
     (r"繁花元素作为虚化点缀出现在画面边缘|(?:花瓣|花卉|繁花)(?:虚化|朦胧)(?:点缀)?(?:于|在)?画面边缘", "scene", None),
     (_HEAD_SHOULDER, "framing", "atl-02-d75a4d2a92ee"),
@@ -59,9 +60,11 @@ _RULES = [
     (r"气质(?:忧郁|慵懒|优雅|清冷|疏离)(?:、(?:忧郁|慵懒|优雅|清冷|疏离))*", "mood", None),
     (r"典雅高级情绪氛围|纯欲氛围", "mood", None),
     (_HAIR_ORNAMENT, "@ornament", None),
-    (_AFFIRM + r"(?:身着|身穿|穿着)?(?:层叠垂坠的)?(?:华丽|精致)?古风(?:服饰|衣装|衣袍|装束)", "@clothing", None),
+    (_AFFIRM + r"(?:身着|身穿|穿着)?(?:层叠垂坠(?:的)?)?(?:华丽|精致)?古风(?:服饰|衣装|衣袍|装束)", "@clothing", None),
     (_AFFIRM + r"古风(?:造型|风格)", "style", None),
     (r"衣料褶皱繁复清晰|衣料褶皱清晰", "@clothing_detail", None),
+    (r"层叠垂坠(?:的)?衣领|层叠叠领|层叠垂坠叠领", "@clothing_detail", None),
+    (r"衣领边缘刺绣|衣缘刺绣", "@garment_pattern", None),
     (r"(?:侧上方)?伦勃朗(?:式)?光(?:从画面一侧强烈照亮面部与肩颈)?", "light", "atl-05-c808a8a8d8cf"),
     (r"(?:形成)?高反差明暗对比|强明暗对比|高反差布光", "light", None),
     (r"面部精准对焦|眼部精准对焦|主体超清晰", "focus", None),
@@ -155,9 +158,10 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
         elif re.fullmatch(r"背景|柔和背景|简洁背景|摄影背景|棚拍背景",phrase):
             pending.append({"text":phrase,"reason":"仅背景类型/观感未提供可见环境或背景载体；请明确背景内容，不造地点。","path":"request","clause":phrase,"span":[start,end]})
             states[(start,end)] = "conditional"
-        elif _GAP.fullmatch(phrase):
-            pending.append({"text": phrase, "reason": "尚无精确等价的可用控制；保留原文，不冒充渲染引擎、HDR文件或已登记效果。", "path": "request", "clause": phrase, "span": [start, end]})
-            states[(start,end)] = "unsupported"
+        elif (effect := effect_hint(phrase)) or _GAP.fullmatch(phrase):
+            reason = (effect[3] + " 可选择目录候选，但不代填参数或宣称已经应用。") if effect else "尚无精确等价的可用控制；保留原文，不冒充渲染引擎、HDR文件或已登记效果。"
+            pending.append({"text": phrase, "reason": reason, "path": "request", "clause": phrase, "span": [start, end]})
+            states[(start,end)] = effect[2] if effect else "unsupported"
         elif previous == "@ornament" and re.fullmatch(r"金属雕花细节精巧|宝石与流苏点缀", phrase):
             matches.append((start,end,phrase,"@ornament",None))
         elif previous == "@clothing_detail" and phrase == "刺绣、裙摆层次、金属饰品高光锐利":
@@ -228,8 +232,7 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
         parsed["evidence"].append({"path":path,"phrase":phrase,"kind":"literal",
                                     "owner":owners[0].removesuffix(".") if axis.startswith("@") else "frame",
                                     "span":[start,end]})
-        states[(start,end)] = "matched_method" if catalog_id and not catalog_id.startswith("precision-") else (
-            "matched_asset" if catalog_id else "structured")
+        states[(start,end)] = "structured"
         parsed.setdefault("mature_matches", []).append({"span":[start,end],"path":path,"catalog_id":catalog_id})
     for path, value in route_values.items():
         old = parsed["fields"].get(path)
@@ -287,7 +290,8 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
     goal = scene.get("goal","")
     negative = field_text(fields,"negative")
     goal_words = [value.strip() for _,value,question in scoped_clauses(goal) if not question]
-    exclusions = [*goal_words, *(value.strip() for _,value,question in scoped_clauses(negative) if not question)]
+    negative_words = [value.strip() for _,value,question in scoped_clauses(negative) if not question]
+    exclusions = [*goal_words,*negative_words]
     issues = []
     def add(path, message, value, excluded):
         issues.append({"code":"request_conflict","path":path,"message":message,"values":[value,excluded]})
@@ -295,10 +299,26 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
     # directly named medium cannot also be explicitly prohibited.
     styles = [value.strip().casefold() for _,value,question in scoped_clauses(field_text(fields,"style")) if not question]
     for phrase in exclusions:
-        if ban := re.fullmatch(r"(?:不要|禁止|不使用|勿|别|不采用)(3d(?:摄影|渲染|效果|风格)?)",phrase,re.I):
+        if ban := re.fullmatch(r"(?:不要|禁止|不使用|勿|别|不采用)(?:出现)?(3d(?:摄影|渲染|效果|风格)?|cg(?:渲染|图像)?|三维渲染)",phrase,re.I):
             forbidden = ban[1].casefold()
-            if any(value in ("3d摄影","3d渲染") and (value==forbidden or forbidden in ("3d","3d效果","3d风格")) for value in styles):
+            mediums = [value.removeprefix("轻写实") for value in styles]
+            if any(value in ("3d摄影","3d渲染","三维摄影") and (value==forbidden or forbidden in ("3d","3d效果","3d风格","cg","cg渲染","cg图像","三维渲染")) for value in mediums):
                 add("style","相同明确媒介观感被同时要求与排除。",field_text(fields,"style"),phrase)
+                break
+    # For source-only retained effects this guard complements registered
+    # recipe validation; confirmed prose may not simply contain both a
+    # complete affirmative effect and an explicit whole-effect exclusion.
+    from .coherence import _POST_EXCLUSION_PREFIX, _POST_EXCLUSIONS
+    for phrase in goal_words:
+        effect = effect_hint(phrase)
+        if effect and effect[0] in _POST_EXCLUSIONS:
+            pattern = _POST_EXCLUSIONS[effect[0]]
+            if effect[0] == "ds-post-local-colour-mist":
+                pattern = r"(?:" + pattern + r"|红雾|暗红雾感|红朦雾感)"
+            banned = next((word for word in exclusions if re.fullmatch(_POST_EXCLUSION_PREFIX + pattern,word)
+                           and (word in negative_words or re.match(r"不要|禁止|避免|排除|不得|不许|无|不添加|不使用|不做|不加",word))),None)
+            if banned:
+                add("post","明确同一成像效果被同时要求与排除。",phrase,banned)
                 break
     axes = frame_axes(fields.get("framing",{}).get("value"))
     visible_skirt = next((phrase for phrase in goal_words + [value.strip() for _,value,question in scoped_clauses(field_text(fields,"occlusion")) if not question]
@@ -342,6 +362,7 @@ def coverage_report(text: str, parsed: dict, receipt: dict, candidate: dict | No
     catalog = {tuple(x["span"]):x for x in parsed.get("mature_matches",[])}
     states = parsed.get("mature_states",{})
     rows = []
+    index = registry_index()
     blocked_paths = {row["path"] for row in conflicts if "path" in row}
     # Reuse actual source span boundaries where necessary, without counting
     # lexical fragments as separate artistic requirements.
@@ -367,15 +388,28 @@ def coverage_report(text: str, parsed: dict, receipt: dict, candidate: dict | No
                 state = "conflict" if parsed["conflicts"] else "retained"
             if state is None:
                 state = "structured" if overlapping and all(r["state"]=="structured" for r in overlapping) else "retained"
+            # A suggestion is tied to the exact accepted literal path, not
+            # to coincidental substring hits or stale catalog source labels.
+            options = []
+            if not conflicts and candidate is not None:
+                if state == "structured" and matched:
+                    options = catalog_options(index,piece,matched["path"],matched["catalog_id"],candidate=candidate)
+                    exact = next((o for o in options if o["relation"]=="exact" and o["catalog_kind"] in ("asset","method")),None)
+                    if exact:
+                        state = "matched_" + exact["catalog_kind"]
+                elif state in {"conditional","analogical","unsupported"}:
+                    options = pending_catalog_options(index,piece)
             row = {"span":[a,b],"text":piece,"state":state,"paths":paths,
                    "retained_in_goal":bool(candidate and piece in candidate.get("goal",""))}
-            if state.startswith("matched_") and matched:
-                row["catalog_id"] = matched["catalog_id"]
+            if options:
+                row["catalog_options"] = options
+                primary = next((o for o in options if state=="matched_"+o["catalog_kind"] and o["relation"]=="exact"),options[0])
+                row["catalog_id"] = primary["catalog_id"]
+                row["catalog_kind"] = primary["catalog_kind"]
                 row["parameters_bound"] = False
                 row["applied"] = False
                 row["match_scope"] = "visual_technique_not_parameter_or_asset_selection"
-                family = "method schema" if state=="matched_method" else "assets show"
-                row["next_action"] = f"ds {family} {matched['catalog_id']} --json；仅预览，不自动应用默认参数。"
+                row["next_action"] = primary["next_action"]+"；仅预览，不自动应用默认参数。"
             else:
                 row["next_action"] = ("保留文字设定并通过现有字段校验。" if state=="structured" else
                     "核实条件与原文后显式确认，或在对应字段/素材中补充；不猜测。")

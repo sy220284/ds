@@ -91,11 +91,11 @@ class CoverageInventoryTests(unittest.TestCase):
 
     def test_all_bundled_method_bodies_have_a_reviewed_scope(self):
         summary = self.report['method_scope_summary']
-        self.assertEqual(summary['total'], 362)
-        self.assertEqual(summary['reviewed'], 362)
+        self.assertEqual(summary['total'], 366)
+        self.assertEqual(summary['reviewed'], 366)
         self.assertEqual(summary['counts']['unreviewed'], 0)
         self.assertEqual(summary['counts'], {
-            'single_frame': 339, 'cross_frame_reference': 4, 'unreviewed': 0,
+            'single_frame': 343, 'cross_frame_reference': 4, 'unreviewed': 0,
             'motion_design_still': 14, 'multi_capture_composite': 3,
             'multi_panel_composition': 2,
         })
@@ -114,7 +114,9 @@ class CoverageInventoryTests(unittest.TestCase):
             with self.subTest(axis=axis):
                 self.assertTrue(self.rows[axis]['capability_routes'])
                 self.assertTrue(self.rows[axis]['structured_paths'])
-        self.assertEqual(self.rows['mood']['primary_assets'], 16)
+        self.assertEqual(self.rows['mood']['primary_assets'], 17)
+        self.assertTrue(any(row['id'] == 'mature-mood-melancholic-poised' and row['target'] == 'mood'
+                            for row in self.catalog['assets']))
         self.assertEqual(self.rows['grading']['primary_assets'], 1)
         self.assertIn('ds wardrobe schema --json', self.rows['clothing']['capability_routes'][0]['commands'])
 

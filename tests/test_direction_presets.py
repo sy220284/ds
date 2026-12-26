@@ -3,7 +3,7 @@
 import json
 import unittest
 from test_method_cli import run
-from test_visual_diversity import AESTHETIC_DIRECTIONS
+from test_visual_diversity import AESTHETIC_DIRECTIONS, MATURE_DIRECTIONS
 
 
 class DirectionPresetTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class DirectionPresetTests(unittest.TestCase):
         self.assertEqual({x["id"] for x in directions},
                          {"natural-snapshot", "natural-raw", "controlled-editorial",
                           "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"}
-                         | AESTHETIC_DIRECTIONS)
+                         | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS)
         brief = {"profile":"portrait", "goal":"先看人手中的书", "subjects":["a"], "direction":"natural-raw"}
         code, result = run("draft", "-", "--json", data=json.dumps(brief))
         self.assertEqual(code, 0, result)
