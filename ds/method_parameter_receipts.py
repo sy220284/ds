@@ -115,6 +115,22 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         return False
 
 
+def valid_gaze_parameter_binding(scene: dict, path: str, receipt: dict) -> bool:
+    """A field lock removes editing authority, not a verified target binding.
+
+    Verify the actual source entry modulo only a newly added true lock.
+    Never restore trusted replay authority on the locked field.
+    """
+    if _matches(scene, path, receipt):
+        return True
+    entry = scene.get("fields", {}).get(path, {})
+    if entry.get("locked") is not True:
+        return False
+    unlocked = {**scene, "fields": {**scene["fields"], path: {
+        k: v for k, v in entry.items() if k != "locked"}}}
+    return _matches(unlocked, path, receipt)
+
+
 def trusted_method_parameter_sources(scene: dict, path: str) -> dict[str, str] | None:
     """A defensive copy for a current exact active recipe; never recover old origins."""
     provenance = scene.get("provenance")

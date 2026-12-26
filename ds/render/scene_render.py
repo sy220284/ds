@@ -161,12 +161,14 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
     gaze_handler = None
     object_labels = {}
     display_labels = {}
+    object_aliases = {}
     if _has_structured_gaze(fields) or subject_labels is not None:
-        from ..relations import gaze_object_labels, gaze_object_display_labels, prepare_gaze_prompt_value
+        from ..relations import gaze_object_labels, gaze_object_display_labels, gaze_object_aliases, prepare_gaze_prompt_value
 
         gaze_handler = prepare_gaze_prompt_value
         object_labels = gaze_object_labels(scene)
         display_labels = gaze_object_display_labels(scene)
+        object_aliases = gaze_object_aliases(scene)
     gaze_subjects = set(identities)
     if any(_ALIAS_RE.fullmatch(path) for path in fields):
         gaze_subjects.add("main")
@@ -344,7 +346,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
         elif path == "continuity":
             model_text[path] = _format_visual_value(_continuity_for_prompt(value)) or None
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
-            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels, subject_labels, display_labels)
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels, subject_labels, display_labels, object_aliases)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
             model_text[path] = visual_text or None

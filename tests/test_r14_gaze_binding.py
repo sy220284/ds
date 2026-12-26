@@ -85,6 +85,50 @@ class GazeIdentityTests(unittest.TestCase):
         self.assertEqual(rc,0,out)
         self.assertEqual(out['fields'][GAZE]['value']['target'],'object:left-cup')
 
+    def test_anchor_alias_is_stable_and_unbound_duplicate_is_not(self):
+        raw=distinguish(props('左侧陶杯'))
+        raw['production']['blocking']['actors']['a']={'gaze':{'target':'object:left-cup'}}
+        self.assertEqual(cli('validate','-',data=raw)[0],0)
+        rc,out=self.with_params(raw,'object:left-cup')
+        self.assertEqual(rc,0,out)
+        self.assertEqual(out['fields'][GAZE]['value']['target'],'object:left-cup')
+        rc,out=self.with_params(distinguish(props()),'左侧陶杯')
+        self.assertEqual(rc,0,out)
+        self.assertEqual(out['fields'][GAZE]['value']['target'],'object:left-cup')
+        ambiguous=distinguish(props())
+        ambiguous['fields']['layout']['value']['anchors'].append(
+            {'id':'unbound','label':'左侧陶杯','role':'另一物','box':[.4,.5,.1,.1]})
+        self.assertEqual(cli('validate','-',data=ambiguous)[0],0)
+        for target in ('object:left-cup','左侧陶杯'):
+            rc,out=self.with_params(ambiguous,target)
+            self.assertEqual(rc,2,out)
+            with TemporaryDirectory() as d:
+                params=Path(d)/'params.json'
+                params.write_text(json.dumps({'target':target},ensure_ascii=False))
+                rc,report=cli('recommend','-','--method',BLINK,'--subject','a','--params',str(params),data=ambiguous)
+                self.assertEqual(rc,0,report)
+                self.assertNotEqual(report['status'],'ready',report)
+
+    def test_lock_keeps_exact_object_binding_while_changed_target_rejected(self):
+        rc,out=self.with_params(distinguish(props()),'object:left-cup')
+        self.assertEqual(rc,0,out)
+        out['fields'][GAZE]['locked']=True
+        rc,compiled=cli('compile','-',data=out)
+        self.assertEqual(rc,0,compiled)
+        self.assertIn('左侧陶杯',compiled['prompt'])
+        out['fields'][GAZE]['value']['target']='object:right-cup'
+        rc,compiled=cli('compile','-',data=out)
+        self.assertEqual(rc,2,compiled)
+
+    def test_explicit_subject_and_camera_are_readable(self):
+        for target, label in (('subject:b','主体 b'),('camera:lens','镜头')):
+            rc,out=self.with_params(distinguish(props()),target)
+            self.assertEqual(rc,0,out)
+            gaze=out['fields'][GAZE]['value']
+            self.assertEqual(gaze['target'],target)
+            self.assertIn(label,gaze['description'])
+            self.assertNotIn(target,gaze['description'])
+
     def test_missing_and_hidden_exact_do_not_bind_an_unrelated_anchor(self):
         raw=distinguish(props())
         raw['fields']['layout']['value']['anchors'][0]['keep']=False

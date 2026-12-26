@@ -107,19 +107,20 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     from .methods import render_method
     from .relations import (
         CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_object_labels, gaze_target_key, gaze_target_label,
-        gaze_object_display_labels, gaze_object_is_hidden,
+        gaze_object_display_labels, gaze_object_is_hidden, gaze_object_aliases,
     )
 
     fields = scene["fields"]
     object_labels = gaze_object_labels(scene)
+    object_aliases = gaze_object_aliases(scene)
     target = explicit_gaze_target(fields, path)
     subjects = scene_actor_ids(scene)
     directive = rule.get("gaze", {})
     mode = directive.get("mode")
 
     def ensure_compatible(requested: str) -> None:
-        if (target is not None and gaze_target_key(requested, subjects, object_labels)
-                != gaze_target_key(target, subjects, object_labels)):
+        if (target is not None and gaze_target_key(requested, subjects, object_labels, object_aliases)
+                != gaze_target_key(target, subjects, object_labels, object_aliases)):
             raise OperationError(
                 "method_gaze_target_conflict",
                 "technique gaze target conflicts with the declared target; revise both declarations first",
@@ -133,7 +134,7 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
         param = directive["param"]
         if overrides is not None and param in overrides:
             requested = overrides[param]
-            key = gaze_target_key(requested, subjects, object_labels)
+            key = gaze_target_key(requested, subjects, object_labels, object_aliases)
             if key is None:
                 raise OperationError("method_gaze_target_unresolved",
                                      "视线目标不存在或称呼不唯一，请明确已登记物件 ID。",
@@ -145,8 +146,10 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
                                          "物件没有可见的直接绑定，不能作为新的注视目标。",
                                          path=path, method_id=rule["id"])
                 target = "object:" + key[1]
+            elif target is None and key[0] in ("subject", "camera"):
+                target = "subject:" + key[1] if key[0] == "subject" else CAMERA_GAZE_TARGET
         if target is not None:
-            key = gaze_target_key(target, subjects, object_labels)
+            key = gaze_target_key(target, subjects, object_labels, object_aliases)
             if key is None:
                 raise OperationError("method_gaze_target_unresolved", "视线目标尚未唯一绑定。",
                                      path=path, method_id=rule["id"])

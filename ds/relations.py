@@ -84,37 +84,50 @@ def gaze_object_labels(scene: Any) -> dict[str, str]:
     return labels
 
 
-def gaze_object_display_labels(scene: Any) -> dict[str, str]:
-    """Project only a distinct registered object label or its visible direct anchor.
+def gaze_object_aliases(scene: Any) -> dict[str, set[str]]:
+    """All visible anchor carriers for labels of directly bound objects.
 
-    A reflection, unrelated anchor or hidden anchor cannot distinguish two props.
-    The underlying registry remains separate so a common literal stays ambiguous.
+    Unbound anchors have their own identity. Reflections and subjects cannot
+    establish a direct object alias even if their labels are identical.
     """
     from .global_layout_controls import _bindings, _declared_entity_tokens, _structure
     from .frame_visibility import excluded_anchor_ids
-    labels = gaze_object_labels(scene)
     fields, _, anchors, _, _, controls = _structure(scene)
     excluded = excluded_anchor_ids(scene)
     hidden_refs = _declared_entity_tokens(fields, "excluded")
+    bindings = _bindings(anchors, controls)
     aliases: dict[str, set[str]] = {}
-    for identity, label in labels.items():
-        aliases.setdefault(label, set()).add("object:" + identity)
-    visible: dict[str, set[str]] = {}
-    for anchor, ref in _bindings(anchors, controls).items():
-        label = anchors[anchor].get("label")
-        if not _text(label):
+    for anchor, row in anchors.items():
+        ref = bindings.get(anchor, "anchor:" + anchor)
+        label = row.get("label")
+        if anchor in excluded or ref in hidden_refs or not _text(label):
             continue
-        label = " ".join(label.split())
-        aliases.setdefault(label, set()).add(ref)
-        if ref.startswith("object:") and anchor not in excluded and ref not in hidden_refs:
-            visible.setdefault(ref, set()).add(label)
+        aliases.setdefault(" ".join(label.split()), set()).add(ref)
+    return {label: refs for label, refs in aliases.items()
+            if any(ref.startswith("object:") for ref in refs)}
+
+
+def gaze_object_display_labels(scene: Any) -> dict[str, str]:
+    """Use an authored unique object name, or a unique visible direct alias.
+
+    A reflection, unrelated anchor or hidden anchor cannot distinguish two props.
+    A unique registered name remains an independent physical declaration,
+    regardless of unbound or reflected representations with that same name.
+    """
+    labels = gaze_object_labels(scene)
+    aliases = gaze_object_aliases(scene)
+    registered: dict[str, set[str]] = {}
+    for identity, label in labels.items():
+        registered.setdefault(label, set()).add("object:" + identity)
     display = {}
     for identity, label in labels.items():
         ref = "object:" + identity
-        if aliases[label] == {ref}:
+        direct = {r for r in aliases.get(label, set()) if r.startswith("object:")}
+        if registered[label] | direct == {ref}:
             display[identity] = label
         else:
-            candidates = sorted(label for label in visible.get(ref, set()) if aliases[label] == {ref})
+            candidates = sorted(alias for alias, refs in aliases.items()
+                                if refs | registered.get(alias, set()) == {ref})
             if len(candidates) == 1:
                 display[identity] = candidates[0]
     return display
@@ -136,7 +149,8 @@ def gaze_object_is_hidden(scene: Any, identity: str) -> bool:
 
 
 def _target(value: Any, subject_ids: set[str],
-            object_labels: dict[str, str] | None = None) -> tuple[Target | None, Problem | None]:
+            object_labels: dict[str, str] | None = None,
+            object_aliases: dict[str, set[str]] | None = None) -> tuple[Target | None, Problem | None]:
     if not _text(value) or value.strip() != value:
         return None, ("INVALID_GAZE_TARGET", "视线目标须为首尾无空白的非空字符串。")
     if value.startswith(_SUBJECT_PREFIX):
@@ -158,9 +172,13 @@ def _target(value: Any, subject_ids: set[str],
     if value in (CAMERA_GAZE_TARGET, _CAMERA_LABEL):
         return ("camera", CAMERA_GAZE_TARGET), None
     if object_labels is not None:
-        matches = [identity for identity, label in object_labels.items() if label == value]
+        registered = {"object:" + identity for identity, label in object_labels.items() if label == value}
+        aliases = (object_aliases or {}).get(value, set())
+        # Canonical registered names are physical object declarations, not
+        # guesses about unbound anchors or a reflected representation.
+        matches = registered | ({ref for ref in aliases if ref.startswith("object:")} if registered else aliases)
         if len(matches) == 1:
-            return ("object", matches[0]), None
+            return ("object", next(iter(matches))[7:]), None
         if len(matches) > 1:
             return None, ("AMBIGUOUS_GAZE_TARGET", "多个不同物件共用此视线目标称呼；请明确 object:<id> 或唯一称呼。")
     return ("literal", value), None
@@ -181,9 +199,10 @@ def _label(target: Target, object_labels: dict[str, str] | None = None, subject_
 
 
 def gaze_target_key(value: Any, subject_ids: set[str],
-                    object_labels: dict[str, str] | None = None) -> Target | None:
+                    object_labels: dict[str, str] | None = None,
+                    object_aliases: dict[str, set[str]] | None = None) -> Target | None:
     """Return a comparable key for an explicit target, not for containing prose."""
-    return _target(value, subject_ids, object_labels)[0]
+    return _target(value, subject_ids, object_labels, object_aliases)[0]
 
 
 def gaze_target_label(value: str, subject_ids: set[str],
@@ -215,7 +234,8 @@ def _portable_path(source: str, base: str) -> str:
 
 def check_gaze_relations(fields: dict, subject_ids: set[str],
                          object_labels: dict[str, str] | None = None,
-                         display_labels: dict[str, str] | None = None) -> list[dict[str, str]]:
+                         display_labels: dict[str, str] | None = None,
+                         object_aliases: dict[str, set[str]] | None = None) -> list[dict[str, str]]:
     """Validate active opt-in declarations and exact incompatible polarity."""
     issues = []
     local: dict[str, tuple[str, Target]] = {}
@@ -238,7 +258,7 @@ def check_gaze_relations(fields: dict, subject_ids: set[str],
                 add("INVALID_GAZE_DESCRIPTION", path, "结构化视线的 description 须为非空文字。")
         elif _local_gaze_target(entry) != CAMERA_GAZE_TARGET:
             continue
-        target, problem = _target(_local_gaze_target(entry), subject_ids, object_labels)
+        target, problem = _target(_local_gaze_target(entry), subject_ids, object_labels, object_aliases)
         if problem:
             add(problem[0], path, problem[1])
         elif target is not None:
@@ -269,7 +289,7 @@ def check_gaze_relations(fields: dict, subject_ids: set[str],
                 if actor not in subject_ids:
                     add("UNDECLARED_SUBJECT", path, f"gaze_targets 指定了未声明的注视主体：{actor}。")
                     continue
-                mapped, problem = _target(value, subject_ids, object_labels)
+                mapped, problem = _target(value, subject_ids, object_labels, object_aliases)
                 if problem:
                     add(problem[0], path, problem[1])
                     continue
@@ -291,7 +311,8 @@ def _caption_key(base: str, remaining: dict) -> str:
 
 def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: set[str],
                               object_labels: dict[str, str] | None = None, subject_labels: dict[str, str] | None = None,
-                              display_labels: dict[str, str] | None = None) -> Any:
+                              display_labels: dict[str, str] | None = None,
+                              object_aliases: dict[str, set[str]] | None = None) -> Any:
     """Return a human-readable projection, preserving the input and old prose.
 
     None means the interaction held only gaze declarations already presented
@@ -303,7 +324,7 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
     if type(value) is not dict:
         return value
     if _local_subject(path) is not None and "target" in value:
-        target, _ = _target(value["target"], subject_ids, object_labels)
+        target, _ = _target(value["target"], subject_ids, object_labels, object_aliases)
         if target is not None:
             remaining = {key: item for key, item in value.items() if key != "target"}
             return {_caption_key("视线目标", remaining): _label(target, projected, subject_labels), **remaining}
@@ -319,13 +340,13 @@ def prepare_gaze_prompt_value(path: str, value: Any, fields: dict, subject_ids: 
         return value
     sentences = []
     for actor in sorted(pairs):
-        target, _ = _target(pairs[actor], subject_ids, object_labels)
+        target, _ = _target(pairs[actor], subject_ids, object_labels, object_aliases)
         if target is None:
             return value
         local_path = f"subjects.{actor}.gaze"
         if actor == "main" and local_path not in fields:
             local_path = "character.gaze"
-        local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids, object_labels)
+        local_target = gaze_target_key(_local_gaze_target(fields.get(local_path)), subject_ids, object_labels, object_aliases)
         if target != local_target:
             actor_label = (subject_labels or {}).get(actor, f"主体 {actor}")
             sentences.append(f"{actor_label} 看向{_label(target, projected, subject_labels)}")

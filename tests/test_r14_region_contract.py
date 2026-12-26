@@ -131,3 +131,72 @@ class RegionContract(unittest.TestCase):
             rc,error=cli("method","apply","-","atl-07-2d8e9bd44287","--params",p,data=s)
             self.assertNotEqual(rc,0)
             self.assertEqual(error["error"]["code"],"method_structured_controls")
+
+    def assert_review(self,s):
+        rc,result=cli("compile","-","--delivery",data=s)
+        self.assertEqual(rc,0,result.get("issues"))
+        self.assertEqual(result["coordination_status"],"needs_review",result.get("issues"))
+        self.assertIn("GLOBAL_LOOK_REGION_REVIEW_REQUIRED",codes(result))
+        self.assertNotIn("GLOBAL_LOOK_COLOR_CONFLICT",codes(result))
+        self.assertNotIn("GLOBAL_LOOK_OPACITY_CONFLICT",codes(result))
+        return result
+
+    def test_exact_placeholder_forms_are_not_region_identity(self):
+        for token in ("待定区域","未知区域","unknown region","unspecified region","未指定","不确定"):
+            with self.subTest(token=token):
+                self.assert_review(scene([color(token,"纯红"),color(token,"纯蓝")]))
+        # A placeholder substring in a concrete named region does not turn it
+        # into a missing selector.
+        rc,result=cli("compile","-","--delivery",data=scene([
+            color("未知区域展牌","纯红"),color("未知区域展牌","纯蓝")]))
+        self.assertNotEqual(rc,0)
+        self.assertIn("GLOBAL_LOOK_COLOR_CONFLICT",codes(result))
+
+    def test_duplicate_display_names_require_review_not_raw_id_projection(self):
+        mats=[material("glass","釉面","玻璃",0,object_id="cup-a"),
+              material("clay","釉面","黑陶",1,object_id="cup-b")]
+        s=scene([{"kind":"object","surface_id":"glass","color":"纯红"},
+                 {"kind":"object","surface_id":"clay","color":"纯蓝"}],mats)
+        s["production"]={"blocking":{"actors":{},"objects":{
+            "cup-a":{"kind":"prop","label":"陶杯"},
+            "cup-b":{"kind":"prop","label":"陶杯"}}}}
+        result=self.assert_review(s)
+        self.assertNotIn("cup-a",result["prompt"])
+        self.assertNotIn("cup-b",result["prompt"])
+        rc,result=cli("compile","-","--delivery","--require-coordination",data=s)
+        self.assertNotEqual(rc,0)
+        self.assertIn("COORDINATION_REVIEW_REQUIRED",codes(result))
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/"params.json"
+            p.write_text(json.dumps({"short":70,"anchor":"杯口中心亮点"},ensure_ascii=False))
+            rc,report=cli("recommend","-","--method",METHOD,"--params",p,data=s)
+            self.assertEqual(rc,0)
+            self.assertEqual(report["status"],"conditional",report.get("reasons"))
+            self.assertIn("GLOBAL_LOOK_REGION_REVIEW_REQUIRED",codes(report))
+        s["production"]["blocking"]["objects"]["cup-b"]["label"]="右侧黑陶杯"
+        rc,result=cli("compile","-","--delivery","--require-coordination",data=s)
+        self.assertEqual(rc,0,result.get("issues"))
+        self.assertIn("右侧黑陶杯",result["prompt"])
+        self.assertIn("陶杯",result["prompt"])
+
+    def test_partial_owner_and_layer_do_not_prove_distinction_or_conflict(self):
+        s=scene([color("釉面","纯红"),color("釉面","纯蓝",object_id="cup-a")])
+        s["production"]={"blocking":{"actors":{},"objects":{"cup-a":{"kind":"prop","label":"左陶杯"}}}}
+        self.assert_review(s)
+        s["fields"]["palette"]["value"]["controls"]["colors"][0]["object_id"]="cup-a"
+        rc,result=cli("compile","-","--delivery",data=s)
+        self.assertNotEqual(rc,0)
+        self.assertIn("GLOBAL_LOOK_COLOR_CONFLICT",codes(result))
+        for first,second in [(None,"unknown"),("unknown","unknown"),(None,"釉面层"),("面釉","待定层")]:
+            with self.subTest(first=first,second=second):
+                m1=material("a","杯面","玻璃",0,**({"layer":first} if first else {}))
+                m2=material("b","杯面","黑陶",1,layer=second)
+                self.assert_review(scene(materials=[m1,m2]))
+
+    def test_exact_bound_surface_is_still_conflict_with_unknown_display_scope(self):
+        s=scene([{"kind":"object","surface_id":"body","color":"纯红"},
+                 {"kind":"object","surface_id":"body","color":"纯蓝"}],
+                [material("body","待定区域","黑陶",1,layer="unknown")])
+        rc,result=cli("compile","-","--delivery",data=s)
+        self.assertNotEqual(rc,0)
+        self.assertIn("GLOBAL_LOOK_COLOR_CONFLICT",codes(result))

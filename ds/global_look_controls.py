@@ -227,44 +227,93 @@ _PURE_HUES = {
        (("red","红"), ("orange","橙"), ("yellow","黄"), ("green","绿"),
         ("cyan","青"), ("blue","蓝"), ("purple","紫"), ("black","黑"), ("white","白"))},
 }
-_UNRESOLVED_REGION = frozenset({"unknown", "unspecified", "tbd", "未定", "未知", "待定", "不明确", "主体", "物体", "object", "surface", "表面"})
+# Exact placeholder phrases only; a concrete name containing one of these
+# strings (e.g. “未知区域展牌”) remains an authored region. A missing layer
+# is distinct from an expressly unresolved layer; neither proves separation.
+_UNKNOWN = frozenset({"unknown", "unspecified", "tbd", "未定", "未知", "待定",
+                      "不明确", "未指定", "不确定"})
+_UNRESOLVED_REGION = _UNKNOWN | frozenset({"主体", "物体", "object", "surface", "表面"}) | {
+    word + suffix for word in _UNKNOWN for suffix in ("区域", " region", " surface")}
+_UNRESOLVED_LAYER = _UNKNOWN | {
+    word + suffix for word in _UNKNOWN for suffix in ("层", " layer")}
 
 
-def _region_scope(row: dict, *, bound: bool = False) -> tuple[str | None, ...] | None:
-    """A region is an explicit author selector, not a substring alias.
+def _scope_relation(first: dict, second: dict, *, first_bound: bool = False,
+                    second_bound: bool = False) -> str:
+    """Compare exact physical ownership: same, distinct, or unresolved.
 
-    A registered surface inherits the exact owner/region/layer from its
-    material row. Separate explicit layers and owner IDs never collide.
+    The registered surface ID itself is evidence when both palette facts bind
+    that single ID. Otherwise compare the authored region, object and layer,
+    never infer separation just because one selector omitted a qualifier.
     """
-    region = row["region"].strip()
-    if region.casefold() in _UNRESOLVED_REGION:
-        return ("surface", row["id"]) if bound else None
-    return (row.get("object_id"), region, row.get("layer", "").strip())
+    if first_bound and second_bound and first["id"] == second["id"]:
+        return "same"
+    region_a, region_b = first["region"].strip(), second["region"].strip()
+    owner_a, owner_b = first.get("object_id"), second.get("object_id")
+    layer_a, layer_b = first.get("layer", "").strip(), second.get("layer", "").strip()
+    # A known distinct explicit region, owner or layer proves separation.
+    if (region_a.casefold() not in _UNRESOLVED_REGION and region_b.casefold() not in _UNRESOLVED_REGION
+            and region_a != region_b):
+        return "distinct"
+    if owner_a is not None and owner_b is not None and owner_a != owner_b:
+        return "distinct"
+    if (layer_a and layer_b and layer_a.casefold() not in _UNRESOLVED_LAYER
+            and layer_b.casefold() not in _UNRESOLVED_LAYER and layer_a != layer_b):
+        return "distinct"
+    if (region_a.casefold() in _UNRESOLVED_REGION or region_b.casefold() in _UNRESOLVED_REGION
+            or layer_a.casefold() in _UNRESOLVED_LAYER or layer_b.casefold() in _UNRESOLVED_LAYER
+            or owner_a != owner_b or layer_a != layer_b):
+        return "unresolved"
+    return "same"
 
 
-def _physical_issues(active: dict) -> list[dict[str, str]]:
+def _physical_issues(active: dict, object_labels: dict | None = None) -> list[dict[str, str]]:
     errors = []
     surface_rows = active.get("material", {}).get("surfaces", [])
     surfaces = {row["id"]: row for row in surface_rows}
     seen: dict = {}
+    label_counts: dict[str, int] = {}
+    for label in (object_labels or {}).values():
+        name = label.strip().casefold()
+        label_counts[name] = label_counts.get(name, 0) + 1
 
-    def compare(scope: tuple[str | None, ...] | None, value: int | str | None, path: str, code: str, message: str) -> None:
+    def review(path: str, message: str, related: str | None = None) -> None:
+        issue = {**_issue(path, message, "GLOBAL_LOOK_REGION_REVIEW_REQUIRED"), "severity":"warning"}
+        if related:
+            issue["related_path"] = related
+        if issue not in errors:
+            errors.append(issue)
+
+    def compare(row: dict, value: int | str | None, path: str, code: str,
+                message: str, *, bound: bool = False) -> None:
         if value is None:
             return
-        if scope is None:
-            # A broad placeholder is not evidence of contradictory ownership.
-            errors.append({**_issue(path, "尚未明确物件或表面区域，须确认实际归属后再比较。", "GLOBAL_LOOK_REGION_REVIEW_REQUIRED"), "severity":"warning"})
-            return
-        for old_value, old_path in seen.setdefault((code, scope), []):
-            if old_value != value:
+        if (row["region"].strip().casefold() in _UNRESOLVED_REGION
+                or row.get("layer", "").strip().casefold() in _UNRESOLVED_LAYER):
+            review(path, "尚未明确物件或表面区域及层，须确认实际归属后再比较。")
+        # A registered ID is physical evidence but not itself suitable prompt
+        # prose. The exact owner must have a distinguishable declared label;
+        # never invent a spatial qualifier or reveal internal IDs.
+        owner = row.get("object_id")
+        if owner is not None and object_labels is not None:
+            label = object_labels.get(owner, "").strip().casefold()
+            if not label or label in _UNRESOLVED_REGION or label_counts.get(label, 0) != 1:
+                review(path, "已绑定物件缺少唯一可辨称呼；请在物件登记中明确可见区别。")
+        for old_row, old_bound, old_value, old_path in seen.setdefault(code, []):
+            if old_value == value:
+                continue
+            relation = _scope_relation(row, old_row, first_bound=bound, second_bound=old_bound)
+            if relation == "same":
                 errors.append({**_issue(path, message, code), "related_path": old_path})
-        seen[(code, scope)].append((value, path))
+            elif relation == "unresolved":
+                review(path, "同一区域的物件或层归属尚未明确，须确认是否为不同表面。", old_path)
+        seen[code].append((row, bound, value, path))
 
     for index, row in enumerate(surface_rows):
         # Only opposite exact endpoints are proven mutually exclusive. A
         # material name alone cannot establish opacity nor exclude coatings.
         if row.get("opacity") in (0, 1):
-            compare(_region_scope(row), row["opacity"], f"fields.material.value.controls.surfaces.{index}.opacity",
+            compare(row, row["opacity"], f"fields.material.value.controls.surfaces.{index}.opacity",
                     "GLOBAL_LOOK_OPACITY_CONFLICT", "同一物件的同一区域、同一层不能同时完全透光与完全不透光；请区分表层或修订原值。")
     for index, row in enumerate(active.get("palette", {}).get("colors", [])):
         if row["kind"] != "object":
@@ -273,8 +322,9 @@ def _physical_issues(active: dict) -> list[dict[str, str]]:
         if surface is None:
             continue  # unknown reference has its own validation diagnostic
         hue = _PURE_HUES.get(row["color"].strip().casefold())
-        compare(_region_scope(surface, bound="surface_id" in row), hue, f"fields.palette.value.controls.colors.{index}.color",
-                "GLOBAL_LOOK_COLOR_CONFLICT", "同一物件的同一区域、同一层不能同时为两个不同的纯固有色；请区分色面或明确混合色。")
+        compare(surface, hue, f"fields.palette.value.controls.colors.{index}.color",
+                "GLOBAL_LOOK_COLOR_CONFLICT", "同一物件的同一区域、同一层不能同时为两个不同的纯固有色；请区分色面或明确混合色。",
+                bound="surface_id" in row)
     return errors
 
 
@@ -333,7 +383,9 @@ def validate_global_look(fields: Any, *, scene: dict | None = None) -> list[dict
                         if item["kind"] in adjustments:
                             errors.append(_issue(f"{p}.adjustments.{j}.kind", "同一局部的同一后期操作只写一次。", "GLOBAL_LOOK_CONFLICT"))
                         adjustments.add(item["kind"])
-    return errors + (_physical_issues(active) if not errors else [])
+    labels = {identity: row["label"] for identity, row in objects.items()
+              if isinstance(row, dict) and _text(row.get("label"))} if scene is not None else None
+    return errors + (_physical_issues(active, labels) if not errors else [])
 
 
 def _row_prose(row: dict, mapping: dict) -> list[str]:

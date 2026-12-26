@@ -424,10 +424,10 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
 
                 issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
             if _has_structured_gaze(fields):
-                from ..relations import check_gaze_relations, gaze_object_labels, gaze_object_display_labels
+                from ..relations import check_gaze_relations, gaze_object_labels, gaze_object_display_labels, gaze_object_aliases
 
-                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene), gaze_object_display_labels(scene)))
-                from ..method_parameter_receipts import KEY, valid_method_parameter_receipts, trusted_method_parameter_sources
+                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene), gaze_object_display_labels(scene), gaze_object_aliases(scene)))
+                from ..method_parameter_receipts import KEY, valid_method_parameter_receipts, valid_gaze_parameter_binding
                 receipts = scene.get("provenance", {}).get(KEY) if isinstance(scene.get("provenance"), dict) else None
                 if valid_method_parameter_receipts(receipts):
                     for path, receipt in receipts.items():
@@ -435,7 +435,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                                 and isinstance(receipt["parameters"].get("target"), str)
                                 and receipt["parameters"]["target"].startswith("object:")
                                 and path in fields and fields[path].get("source") == "method:" + receipt["method_id"]
-                                and trusted_method_parameter_sources(scene, path) is None):
+                                and not valid_gaze_parameter_binding(scene, path, receipt)):
                             issues.append(_issue("STALE_GAZE_BINDING", path, "视线方法的物件引用或描述已改变；请重新明确选择并应用该方法。"))
 
 
