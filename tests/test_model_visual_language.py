@@ -34,11 +34,35 @@ class ModelVisualLanguage(unittest.TestCase):
         self.assertNotIn("神情 b：", prompt)
         self.assertIn("神情（男性）", prompt)
         self.assertIn("视线（女性）", prompt)
-        self.assertNotIn("背景低两档", prompt)
+        # Unknown-provenance prose is deliberately conservative; its contrast
+        # must survive just like explicit author/locked instructions.
+        self.assertIn("背景低两档", prompt)
         self.assertNotIn("人物关系优先于背景装饰", prompt)
-        self.assertIn("背景暗部", prompt)
         self.assertIn("交接雨伞", prompt)
-        self.assertIn("背景低两档", self.compile(s, "full")["prompt"])
+        for style in ("full", "legacy"):
+            self.assertEqual(self.compile(s, style)["prompt"], prompt)
+
+    def test_author_light_ratio_and_automatic_contrast_are_distinct(self):
+        s = self.base()
+        original = "左前方柔光照向两人，脸最亮，背景低两档"
+        for origin, locked, abstract in (("author", False, False),
+                                         ("default:atlas-quality-v1", True, False),
+                                         ("default:atlas-quality-v1", False, True)):
+            with self.subTest(origin=origin, locked=locked):
+                s["fields"]["light"] = {"status": "specified", "value": original,
+                                          "source": origin, "locked": locked}
+                out = self.compile(s)
+                self.assertEqual(out["scene"], s)
+                if abstract:
+                    self.assertNotIn("背景低两档", out["prompt"])
+                    self.assertIn("背景暗部", out["prompt"])
+                    self.assertTrue(any(row.get("path") == "fields.light.value"
+                                        and row.get("reason") == "visible_design_projection"
+                                        for row in out["prompt_projection"]["omitted"]))
+                else:
+                    self.assertIn(original, out["prompt"])
+                for style in ("full", "legacy"):
+                    self.assertEqual(self.compile(s, style)["prompt"], out["prompt"])
 
     def test_unique_actor_typed_gaze_label_without_free_text_rewrite(self):
         s = self.base()

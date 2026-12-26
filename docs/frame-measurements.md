@@ -71,7 +71,7 @@ ds frame-review scene.json --measure measure.json --observed observed.json --jso
 如果已保存单图编译回执，可显式绑定：
 
 ```bash
-ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json
+ds compile scene.json --delivery --require-coordination --handoff --json > handoff.json
 ds frame-review scene.json --handoff handoff.json --measure-figures --json > review-plan.json
 # 人工观察记录须使用这个计划 ID；前后两轮也须对应同一回执与量化配置。
 ds frame-review scene.json --handoff handoff.json --measure-figures --observed observed.json --strict-production --json

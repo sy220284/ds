@@ -9,6 +9,7 @@ from ds.render_preflight import preflight_render
 from ds.light_study import build_light_study, LightStudyError
 from ds.scene_context import revise_goal_context
 from ds.compact_prompt import compact_prompt
+from ds.render.render_service import prepare_render_prompt
 from ds.composition_plan import plan_composition
 from ds.series import audit_series
 
@@ -28,6 +29,12 @@ class CoherentFrameTests(unittest.TestCase):
         top = deepcopy(scene)
         top["fields"]["framing"] = field({"shot":"中景","excluded":["anchor:sign"]})
         self.assertEqual(compile_scene(scene)["prompt"], compile_scene(top)["prompt"])
+        nested_render = prepare_render_prompt(compile_scene(scene), "unified", None)
+        top_render = prepare_render_prompt(compile_scene(top), "unified", None)
+        self.assertEqual(nested_render["prompt"], top_render["prompt"])
+        self.assertIn("需出画", nested_render["prompt"])
+        self.assertIn("广告牌", nested_render["prompt"])
+        self.assertNotIn("广告牌的归一化框位", nested_render["prompt"])
         self.assertEqual(frame_review_plan(scene)["requirements"], frame_review_plan(top)["requirements"])
         self.assertNotIn("layout.anchor:sign", [i["id"] for i in frame_review_plan(scene)["requirements"]])
 
@@ -42,6 +49,11 @@ class CoherentFrameTests(unittest.TestCase):
         self.assertNotIn("face", [r["id"] for r in result["layout_preflight"]["handoff"]["regions"]])
         self.assertNotIn("layout.anchor:face", [r["id"] for r in frame_review_plan(scene)["requirements"]])
         self.assertIn("face", [r["id"] for r in scene["fields"]["layout"]["value"]["anchors"]])
+        unified = prepare_render_prompt(compile_scene(scene), "unified", None)
+        self.assertIn("人物本镜在画外，不入画", unified["prompt"])
+        self.assertNotIn("人物脸部", unified["prompt"])
+        self.assertFalse(any(row["path"] == "fields.layout.value.anchors.0.box"
+                             for row in unified["prompt_projection"]["semantic_trace"]))
 
     def test_structured_goal_reconciliation(self):
         scene = portrait()
@@ -66,6 +78,15 @@ class CoherentFrameTests(unittest.TestCase):
         small["fields"]["layout"]["value"]["anchors"][0]["box"] = [.25,.27,.1,.16]
         large["fields"]["layout"]["value"]["anchors"][0]["box"] = [.125,.17,.35,.36]
         self.assertNotEqual(compact_prompt(compile_scene(small))["prompt"], compact_prompt(compile_scene(large))["prompt"])
+        a = prepare_render_prompt(compile_scene(small), "unified", None)
+        b = prepare_render_prompt(compile_scene(large), "unified", None)
+        self.assertNotEqual(a["prompt"], b["prompt"])
+        for rendered, authored in ((a,small), (b,large)):
+            box = authored["fields"]["layout"]["value"]["anchors"][0]["box"]
+            self.assertTrue(any(row["path"] == "fields.layout.value.anchors.0.box"
+                                and row["precision"] == "literal_required" and row["value"] == box
+                                and row["cue"] in rendered["prompt"]
+                                for row in rendered["prompt_projection"]["semantic_trace"]))
 
     def test_series_anchor_rename_is_not_real_composition_change(self):
         scene = portrait()
@@ -263,6 +284,13 @@ class DeliveryRegressions(unittest.TestCase):
         self.assertIn("光照强度比",result["prompt"])
         self.assertIn("较弱",result["prompt"])
         self.assertTrue(any(row["reason"]=="review_metadata" for row in result["prompt_projection"]["omitted"]))
+        unified = prepare_render_prompt(full, "unified", None)
+        self.assertEqual(unified["prompt_projection"]["version"],4)
+        for unwanted in ("复核：","灯位参数："):
+            self.assertNotIn(unwanted,unified["prompt"])
+        for expected in ("参考色温","光照强度比","较弱"):
+            self.assertIn(expected,unified["prompt"])
+        self.assertTrue(any(row["reason"]=="review_metadata" for row in unified["prompt_projection"]["omitted"]))
 
     def test_mechanical_pass_without_visible_evidence_is_unknown(self):
         from ds.frame_review import review_frame

@@ -70,7 +70,13 @@ class IntentDecisionRankingTests(unittest.TestCase):
 class IntentDecisionProjectionTests(unittest.TestCase):
     def test_automatic_geometry_translates_layout_and_keeps_exact_box(self):
         row = create_portraits("一位女生，场景：雨后街角，全身")["options"][0]
-        self.assertRegex(row["prompt"], r"人物从头到脚占画高\d+%–\d+%")
+        self.assertEqual(row["prompt"].count("完整人物轮廓占据画面大部分高度"),1)
+        self.assertIn("从头到脚入画",row["prompt"])
+        self.assertNotRegex(row["prompt"], r"画高\s*\d+%")
+        box=row["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"]
+        self.assertAlmostEqual(box[3],.84)
+        self.assertAlmostEqual(box[0]+box[2]/2,1/3)
+        self.assertEqual(row["policy"]["planned_geometry"]["box"],box)
         self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertIn("完整", row["prompt"])
         self.assertEqual(len(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"]), 4)
@@ -78,10 +84,16 @@ class IntentDecisionProjectionTests(unittest.TestCase):
 
     def test_automatic_half_portrait_has_single_height_band_and_no_gaze_dup(self):
         row = create_portraits("一位女生，场景：雨后街角")["options"][0]
-        self.assertIn("上半身可见轮廓占画高77%–83%",row["prompt"])
+        self.assertEqual(row["prompt"].count("半身可见轮廓占据画面大部分高度"),1)
+        self.assertNotRegex(row["prompt"], r"画高\s*\d+%")
+        anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
+        self.assertEqual(anchor["role"],"人物上半身")
+        self.assertAlmostEqual(anchor["box"][3],.80)
+        self.assertAlmostEqual(anchor["box"][0]+anchor["box"][2]/2,1/3)
+        self.assertEqual(row["policy"]["planned_geometry"]["box"],anchor["box"])
         self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertNotIn("视线自然落在画外明确方向", row["prompt"])
-        self.assertIn("视线：", row["prompt"])
+        self.assertEqual(row["prompt"].count("视线："),1)
 
     def test_explicit_scale_remains_only_explicit_numeric_instruction(self):
         row = create_portraits("一位女生，场景：海边，人物占画高5%")["options"][0]

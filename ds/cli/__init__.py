@@ -288,8 +288,8 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
     compile_.add_argument("--require-coordination", action="store_true", help="withhold prompt while frame coordination needs review")
-    compile_.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
-                          help="layered full prompt, shorter layered prompt, or legacy grouping")
+    compile_.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
+                          help="unified prompt; full/compact/legacy are compatibility aliases")
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
     layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
@@ -360,8 +360,8 @@ def _make_parser() -> argparse.ArgumentParser:
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
     series_plan.add_argument("--require-coordination", action="store_true",
                              help="withhold the entire series if any shot needs coordination review")
-    series_plan.add_argument("--prompt-style", choices=("full", "compact", "legacy"), default="full",
-                             help="layered full, layered compact, or legacy for every shot")
+    series_plan.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
+                             help="unified prompt for every shot; full/compact/legacy are compatibility aliases")
     series_plan.add_argument("--backend", metavar="JSON",
                              help="refuse all prompts if any shot fails renderer preflight")
     series_plan.add_argument("--asset-catalog", metavar="JSON",

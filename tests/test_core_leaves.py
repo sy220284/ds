@@ -181,7 +181,7 @@ class CoreLeafTests(unittest.TestCase):
 class CoreLeafGoldenTests(unittest.TestCase):
     def test_public_cli_goldens_and_api_parity(self):
         from ds.compiler import compile_scene, scene_schema
-        from ds.compact_prompt import compact_prompt, layered_prompt
+        from ds.render.render_service import prepare_render_prompt
 
         golden = json.loads((ROOT / "tests" / "core_leaf_golden.json").read_text(encoding="utf-8"))
         env = os.environ.copy()
@@ -199,15 +199,15 @@ class CoreLeafGoldenTests(unittest.TestCase):
             return json.loads(result.stdout)
 
         self.assertEqual(run(("schema", "--json"), golden["schema"]), scene_schema())
-        project = {"full": layered_prompt, "compact": compact_prompt, "legacy": lambda result: result}
         for filename, styles in golden["scenes"].items():
             path = f"examples/{filename}"
             scene = json.loads((ROOT / path).read_text(encoding="utf-8"))
             for style, expected in styles.items():
                 with self.subTest(scene=filename, style=style):
                     actual = run(("compile", path, "--delivery", "--prompt-style", style, "--json"), expected)
-                    api = project[style](compile_scene(scene, delivery=True))
+                    api = prepare_render_prompt(compile_scene(scene, delivery=True), style, None)
                     self.assertEqual(actual, api)
+                    self.assertEqual(actual["prompt_style"], "unified")
         handoff = run(("compile", "examples/00-portrait-single.json", "--delivery", "--require-coordination",
                        "--prompt-style", "compact", "--handoff", "--json"), golden["handoff"])
         self.assertEqual(handoff["prompt_scope"], "delivery_admitted")

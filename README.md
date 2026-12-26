@@ -164,15 +164,15 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 ## 送进生图模型前
 
-`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。默认输出分层的完整提示词；需要旧版合段方式时用 `--prompt-style legacy`。使用 `compile SCENE --delivery --require-coordination --prompt-style compact --json` 作为新生图流程。短版保留首读焦点、相对尺度、可见光效、保持项和交付规格；精确框位和灯位设置保留在原规格/投送数据与省略记录。
+`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。新建规格统一使用单一全维度创作策略，编译统一输出专业画面语言；旧 `full/compact/legacy` 参数仅作为兼容别名，不再改变新提示词。使用 `compile SCENE --delivery --require-coordination --json` 作为新生图流程。所有适用的可见维度保留；数值经来源与语义校验转换为可执行画面语言。精确控制在规格和语义记录中保留；明确且不能等价表达的作者精度要求仍保留必要字面值。历史回执依据其原版本重放。
 
 ### 只导出投送凭据（可选）
 
 ```sh
-ds compile scene.json --delivery --require-coordination --prompt-style compact --handoff --json > handoff.json
+ds compile scene.json --delivery --require-coordination --handoff --json > handoff.json
 ```
 
-`--handoff` 需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`prompt_scope`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
+`--handoff` 需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`prompt_scope`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录、91 维适用性审查、精确参数语义追踪和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
 
 `status=admitted` 和 `ok=true` 仅表示通过本次请求的编译策略。正式投送只使用 `ok=true` 且 `prompt_scope=delivery_admitted` 的提示词（需 `--delivery`）。`draft_preview` 表示作者原文仍待确认，`specification_preview` 表示尚未请求严格交付门禁，两者都只供查看；`blocked` 不返回提示词。旧凭据没有该新增字段，应从原场景重新编译确认，不从旧 status 推断投送权限。严格通过仍不证明成图或模型效果。投送时明确选择并独立传递参考图；有结构化布局要求时还要传递 `render_preflight.layout_preflight.handoff`。`author_constraints`、`coverage`、各 projection 和诊断是作者与适配器的备查信息，不要再拼入提示词（其中可能有原规格中被明确省略的画外信息）。声明的参考路径不表示 CLI 已读取或传输图片。门禁、长度限制或后端预检失败时仍 exit 2，不提供可投送的 prompt。完整编译 JSON 默认保持原样。
 

@@ -8,6 +8,7 @@ import re
 from typing import Any, NamedTuple
 
 from .compiler import compile_scene
+from .render.render_service import prepare_render_prompt
 from .validation.scene_validation import validate_scene
 from .delivery_contract import expected_manifest
 from .workflow import WorkflowError
@@ -192,12 +193,14 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
             result = compile_scene(shot, delivery=True)
             if not result["ok"]:
                 raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体与底稿规格冲突。", f"shots.{shot_id}", details={"issues": result["issues"]})
-            shots.append({"shot_id": shot_id, "label": label, "scene": shot, "prompt": result["prompt"],
+            rendered = prepare_render_prompt(result, "unified", None)
+            shots.append({"shot_id": shot_id, "label": label, "scene": shot, "prompt": rendered["prompt"],
+                          "prompt_style": rendered["prompt_style"],
                           "manifest": expected_manifest(shot), "issues": result["issues"],
                           "review_cue": "对照整体明暗区间、主体分离与暗部可读性；参数通过不代表成图通过。"})
         width, height = _aspect(scene["fields"]["aspect_ratio"]["value"])
         return {
-            "schema_version": 1, "kind": "ds-portrait-tonality-study", "recipe": "portrait-tonality-study",
+            "schema_version": 2, "kind": "ds-portrait-tonality-study", "recipe": "portrait-tonality-study",
             "subject_id": subject_id, "source_aspect_ratio": f"{width}:{height}",
             "variation_field": "fields.grading", "shots": shots,
             "budget": {"planned_images": len(shots), "actual_generated_images": 0, "actual_model_calls": 0, "actual_cost": None},
@@ -217,12 +220,13 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
                 "LIGHT_STUDY_SCENE", "布光变体与底稿规格冲突。", f"shots.{variant.shot_id}",
                 details={"issues": result["issues"]},
             )
+        rendered = prepare_render_prompt(result, "unified", None)
         shots.append({
             "shot_id": variant.shot_id, "label": variant.label, "scene": shot,
-            "prompt": result["prompt"], "manifest": expected_manifest(shot), "issues": result["issues"],
+            "prompt": rendered["prompt"], "prompt_style": rendered["prompt_style"], "manifest": expected_manifest(shot), "issues": result["issues"],
         })
     return {
-        "schema_version": 1, "kind": "ds-portrait-light-study", "recipe": _RECIPE,
+        "schema_version": 2, "kind": "ds-portrait-light-study", "recipe": _RECIPE,
         "subject_id": subject_id, "source_aspect_ratio": f"{width}:{height}",
         "variation_field": "fields.light", "shots": shots,
         "budget": {

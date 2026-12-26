@@ -76,8 +76,8 @@ class CompareAdmissionTests(unittest.TestCase):
         for style in ("legacy", "full", "compact"):
             rc, b = create(json.dumps(scene()), "--prompt-style", style)
             self.assertEqual(rc, 0, b)
-            self.assertEqual(b["policy"], {"delivery": True, "require_coordination": False, "prompt_style": style})
-            self.assertEqual(b["schema_version"], 2)
+            self.assertEqual(b["policy"], {"delivery": True, "require_coordination": False, "prompt_style": "unified"})
+            self.assertEqual(b["schema_version"], 3)
             for v in b["variants"].values():
                 rc, h = run("ds", "compile", "-", "--handoff", "--delivery", "--json",
                             "--prompt-style", style, text=json.dumps(v["scene"]))

@@ -1,4 +1,7 @@
-"""Compact v3: semantic image language, literal authored facts and exact audit trace."""
+"""Unified projection: semantic image language, literal authored facts and exact audit trace.
+
+Historical rendering remains an internal replay contract, covered separately.
+"""
 import json
 import re
 from pathlib import Path
@@ -18,7 +21,7 @@ def f(value, **metadata):
     return {'status': 'specified', 'value': value, **metadata}
 
 
-def compile_cli(scene, style='compact', *, receipt=False):
+def compile_cli(scene, style='unified', *, receipt=False):
     args = ['compile', '-', '--delivery', '--prompt-style', style, '--json']
     if receipt:
         args.append('--handoff')
@@ -29,25 +32,37 @@ def compile_cli(scene, style='compact', *, receipt=False):
 
 
 class CompactV3Tests(unittest.TestCase):
-    def test_ordinary_examples_shorter_without_deleting_author_visual_values(self):
+    def test_ordinary_examples_unified_without_deleting_author_visual_values(self):
         for name in ('01-portrait.json', '02-scene.json', '03-product.json'):
             with self.subTest(name=name):
                 scene = fixture(name)
                 full = compile_cli(scene, 'full')
                 compact = compile_cli(scene)
-                self.assertEqual(compact['prompt_projection']['version'], 3)
-                self.assertLess(len(compact['prompt']), len(full['prompt']))
+                self.assertEqual(compact['prompt_projection']['version'], 4)
+                self.assertEqual(compact['prompt_style'], 'unified')
+                self.assertEqual(compact['prompt'], full['prompt'])
+                self.assertEqual(compact['prompt_projection'], full['prompt_projection'])
                 for path, row in scene['fields'].items():
                     if isinstance(row['value'], str):
                         if path == "aesthetics" and "人物关系优先于背景装饰" in row["value"]:
                             self.assertIn("人物与其交互物件清晰可辨", compact["prompt"])
                             self.assertTrue(any(omission["path"] == "fields.aesthetics.value" and omission["reason"] == "visible_design_projection" for omission in compact["prompt_projection"]["omitted"]))
                         else:
-                            self.assertIn(row['value'], compact['prompt'], path)
+                            self.assertEqual(compact['prompt'].count(row['value']), 1, path)
                 self.assertEqual(compact['scene'], full['scene'])
                 self.assertEqual(compact['sections'], full['sections'])
                 self.assertEqual(compact['prompt_blocks'], full['prompt_blocks'])
                 self.assertNotIn('保持不变：', compact['prompt'])
+                # Previous compact-v3 output must still be exact and concise
+                # when replaying a historical receipt; new rendering is not
+                # artificially bounded to that obsolete mode's length.
+                from ds.compiler import compile_scene
+                from ds.render.render_service import prepare_render_prompt
+                compiled = compile_scene(scene, delivery=True)
+                old_full = prepare_render_prompt(compiled, 'full', None, historical=True)
+                old_compact = prepare_render_prompt(compiled, 'compact', None, historical=True)
+                self.assertEqual(old_compact['prompt_projection']['version'], 3)
+                self.assertLess(len(old_compact['prompt']), len(old_full['prompt']))
 
     def test_control_geometry_coordinates_and_weights_are_trace_not_prompt(self):
         scene = fixture('02-scene.json')
@@ -74,7 +89,7 @@ class CompactV3Tests(unittest.TestCase):
         self.assertIn('平行', prompt)
         self.assertIn('叶片与窗框', prompt)
         self.assertIn('不相切', prompt)
-        self.assertIn('归一化区域', full['prompt'])
+        self.assertEqual(prompt, full['prompt'])
         omissions = {row['path']: row['value'] for row in compact['prompt_projection']['omitted']}
         self.assertEqual(omissions['fields.layout.value.controls.geometry.0.box'], cross['box'])
         self.assertEqual(omissions['fields.layout.value.controls.geometry.0.at'], cross['at'])
@@ -101,8 +116,7 @@ class CompactV3Tests(unittest.TestCase):
         self.assertIn('9000 K', text)
         self.assertIn('环境光参考色温 6000 K', text)
         self.assertIn('保持光线', text)
-        self.assertIn('灯位参数：', full['prompt'])
-        self.assertIn('-2 EV', full['prompt'])
+        self.assertEqual(text, full['prompt'])
         omissions = {row['path']: row['value'] for row in compact['prompt_projection']['omitted']}
         self.assertEqual(omissions['fields.light.value.lights.1.relative_ev'], -2)
         self.assertEqual(omissions['fields.light.value.lights.0.size_m'], 1.2)
@@ -137,7 +151,7 @@ class CompactV3Tests(unittest.TestCase):
         self.assertEqual(prompt.count('保持不变：'), 1)
         self.assertIn('保持外貌：' + scene['fields']['subjects.a.appearance']['value'], prompt)
         self.assertIn('保持服装：' + scene['fields']['subjects.b.clothing']['value'], prompt)
-        self.assertIn('保持不变：', full['prompt'])
+        self.assertEqual(prompt, full['prompt'])
         omissions = {row['path']: row['value'] for row in compact['prompt_projection']['omitted']}
         self.assertEqual(omissions['fields.continuity.value.locked_fields'], ['subjects.a.appearance', 'subjects.b.clothing'])
         self.assertEqual(omissions['fields.continuity.value.varied_fields'], ['composition'])
@@ -156,7 +170,8 @@ class CompactV3Tests(unittest.TestCase):
         self.assertEqual(compact['prompt'].count('主体 a'), 1)
         self.assertIn('人物：外貌：', compact['prompt'])
         self.assertIn('照向人物', compact['prompt'])
-        self.assertIn('照向主体 a', full['prompt'])
+        self.assertNotIn('照向主体 a', full['prompt'])
+        self.assertEqual(compact['prompt'], full['prompt'])
         self.assertTrue(any(row['path'] == 'fields.light.value.lights.0.azimuth_deg' for row in compact['prompt_projection']['omitted']))
 
     def test_hidden_lock_is_trace_only_and_offscreen_light_target_not_reintroduced(self):
@@ -187,8 +202,11 @@ class CompactV3Tests(unittest.TestCase):
         self.assertEqual(result['prompt'].count('0.03 mm'), 1)
         self.assertIn('85 mm', result['prompt'])
         self.assertIn('f/5.6', result['prompt'])
+        self.assertNotIn('弥散圈标准0.03毫米', result['prompt'])
+        self.assertIn('镜头实际焦距85毫米', result['prompt'])
         self.assertTrue(any(row['path'] == 'fields.camera.circle_of_confusion_mm.value' and row['value'] == .03
-                            for row in result['prompt_projection']['omitted']))
+                            and row['precision'] == 'exact_internal'
+                            for row in result['prompt_projection']['semantic_trace']))
 
 
 if __name__ == '__main__':

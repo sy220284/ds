@@ -10,7 +10,7 @@ python -m ds method schema pattern-wave --json
 printf '%s' '{"elements":"已有花藤和窗框阴影","cycles":3,"amplitude":0.25}' > /tmp/pattern-params.json
 python -m ds method render pattern-wave --params /tmp/pattern-params.json --json
 python -m ds method apply examples/02-scene.json pattern-wave --params /tmp/pattern-params.json --json > /tmp/pattern-scene.json
-python -m ds compile /tmp/pattern-scene.json --prompt-style full --json
+python -m ds compile /tmp/pattern-scene.json --json
 ```
 
 显式 `method apply` 会按旧行为替换未锁定的目标文字字段；`--append` 是明确叠加。不要叠加互相矛盾的构图骨架。锁定字段仍受既有保护。

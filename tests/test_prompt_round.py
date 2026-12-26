@@ -69,9 +69,10 @@ class PromptRoundTests(unittest.TestCase):
             self.assertEqual({k for k,v in result["fields"].items() if v.get("locked")},{"palette"})
             code,prompt=self.do(result,"compile","-","--json")
             self.assertEqual(code,0,prompt)
-            lock_lines=[line for line in prompt["prompt"].splitlines() if "保持不变：" in line]
-            self.assertEqual(len(lock_lines),1,lock_lines)
-            self.assertIn("配色",lock_lines[0])
+            # Unified output renders the lock at the relevant visual field.
+            lock_lines=[line for line in prompt["prompt"].splitlines() if line.startswith("保持")]
+            self.assertEqual(lock_lines, ["保持配色：中性灰"])
+            self.assertEqual(prompt["scene"], result)
             code, next_scene=self.do(result,"round","-","--goal","不沿用前轮配色锁","--json")
             self.assertEqual(code,0,next_scene)
             self.assertNotIn("locked",next_scene["fields"]["palette"])

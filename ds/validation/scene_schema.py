@@ -55,8 +55,11 @@ def scene_schema() -> dict[str, Any]:
             "validates_reference_subjects": True,
         },
         "profiles": list(_PROFILES),
-        "detail_levels": {"core": "Only composition-critical inputs; authored optional values are preserved and validated", "professional": "Original full explicit coverage (default)"},
-        "provenance": {"original_goal": "Original request retained on revision; never rendered", "goal_review": "Exact prior palette fragments awaiting explicit goal correction", "intent_review": "Pending or explicitly accepted original prose; delivery requires matching accepted goal"},
+        "detail_levels": {"unified": "Canonical new authoring policy: assess all advertised dimensions; require actual applicable constraints, never invent unspecified values",
+                          "core": "Legacy saved basic admission",
+                          "professional": "Legacy saved full explicit admission (also older SceneSpecs with no level)"},
+        "default_detail_level_for_new_authoring": "unified",
+        "provenance": {"original_goal": "Original request retained on revision; never rendered", "goal_review": "Exact prior palette fragments awaiting explicit goal correction", "intent_review": "Pending or explicitly accepted original prose; delivery requires matching accepted goal", "method_parameter_receipts": "Internal exact active-method selection origins; never rendered"},
         # Only `draft` uses this placeholder policy when no subjects are supplied.
         # A supplied SceneSpec is never rewritten by validation or compilation.
         "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},

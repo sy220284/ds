@@ -5,8 +5,9 @@ from typing import Any
 
 from .flow_contract import scene_digest
 
-SERIES_PLAN_VERSION = 2
-PROMPT_STYLES = ("full", "compact", "legacy")
+from .render.render_service import HISTORICAL_PROMPT_STYLES, PROMPT_STYLES, canonical_prompt_style
+
+SERIES_PLAN_VERSION = 3
 _COMMON = {"scenes", "shots", "audit"}
 _LEGACY_OPTIONAL = {"variation", "prompt_scope", "delivery_status"}
 _CURRENT_REQUIRED = _COMMON | {"series_plan_version", "policy", "baseline",
@@ -21,24 +22,24 @@ def is_series_plan(series: Any) -> bool:
     if "series_plan_version" not in series:
         return not set(series) - (_COMMON | _LEGACY_OPTIONAL)
     return (type(series["series_plan_version"]) is int
-            and series["series_plan_version"] == SERIES_PLAN_VERSION
+            and series["series_plan_version"] in (2, SERIES_PLAN_VERSION)
             and _CURRENT_REQUIRED <= series.keys()
             and not set(series) - (_CURRENT_REQUIRED | {"variation"}))
 
 
 def replay_policy(delivery: bool, require_coordination: bool, prompt_style: str,
-                  backend: dict | None) -> dict:
+                  backend: dict | None, *, historical: bool = False) -> dict:
     if (type(delivery) is not bool or type(require_coordination) is not bool
-            or prompt_style not in PROMPT_STYLES or (backend is not None and type(backend) is not dict)):
+            or prompt_style not in (HISTORICAL_PROMPT_STYLES if historical else PROMPT_STYLES) or (backend is not None and type(backend) is not dict)):
         raise ValueError("系列交付策略无效：须为布尔门禁、有效提示词样式与可选生成端档案。")
     return {"delivery": delivery, "require_coordination": require_coordination,
-            "prompt_style": prompt_style, "backend": backend}
+            "prompt_style": prompt_style if historical else canonical_prompt_style(prompt_style), "backend": backend}
 
 
 def stored_contract(series: dict) -> tuple[dict | None, dict | None]:
     """Read policy/baseline, not the saved audit; old plans have neither."""
     if not is_series_plan(series):
-        raise ValueError("需要有效的旧系列或 v2 series-plan 输出。")
+        raise ValueError("需要有效的旧系列或 v2/v3 series-plan 输出。")
     if "series_plan_version" not in series:
         return None, None
     if "variation" in series and type(series["variation"]) is not dict:
@@ -48,7 +49,10 @@ def stored_contract(series: dict) -> tuple[dict | None, dict | None]:
         raise ValueError("系列基准摘要不一致；请保存原基准并重新运行 series-plan。")
     if type(policy) is not dict or set(policy) != {"delivery", "require_coordination", "prompt_style", "backend"}:
         raise ValueError("系列交付策略缺失或无效；请重新运行 series-plan。")
-    return baseline, replay_policy(**policy)
+    historical = series["series_plan_version"] == 2
+    if not historical and policy["prompt_style"] != "unified":
+        raise ValueError("v3 系列交付策略须使用统一提示词样式。")
+    return baseline, replay_policy(**policy, historical=historical)
 
 
 def prompt_scope(delivery: bool, pending: bool) -> str:

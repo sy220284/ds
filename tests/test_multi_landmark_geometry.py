@@ -13,7 +13,12 @@ class MultiLandmarkGeometryTests(unittest.TestCase):
         self.assertEqual([a["label"] for a in layout["anchors"] if a["role"]=="地标完整可辨"], ["教堂","钟楼"])
         self.assertEqual(len(layout["relations"]),3)
         self.assertTrue(all(r["kind"]=="no_overlap" for r in layout["relations"]))
-        self.assertIn("教堂（",row["prompt"]); self.assertIn("钟楼（",row["prompt"])
+        self.assertIn("教堂：画面偏左",row["prompt"])
+        self.assertIn("钟楼：画面偏右",row["prompt"])
+        self.assertEqual(row["prompt"].count("地标完整轮廓"),2)
+        for relation in layout["relations"]:
+            labels={a["id"]:a["label"] for a in layout["anchors"]}
+            self.assertIn(f'{labels[relation["a"]]}和{labels[relation["b"]]}轮廓不重叠',row["prompt"])
         self.assertIn("landmark-2",row["policy"]["review_measurements"]["anchors"])
         ids={r["id"] for r in frame_review_plan(row["scene"])["requirements"]}
         self.assertIn("shot.landmark:landmark",ids);self.assertIn("shot.landmark:landmark-2",ids)

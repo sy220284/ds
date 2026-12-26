@@ -77,10 +77,16 @@ def _allow_na(path: str, schema: dict, profile: str) -> bool:
     return path in required["all_profiles"]["or_not_applicable"]
 
 
+def _draft_dimensions(scene: dict, coverage: dict) -> dict:
+    from .unified_mode import dimension_coverage
+    return dimension_coverage(scene, coverage["required"], coverage["missing"])
+
+
 def build_draft(
     brief: Any,
     *,
     delivery_validator: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None,
+    _historical: bool = False,
 ) -> dict[str, Any]:
     """Build an editable SceneSpec and a readiness list from a structured brief.
 
@@ -113,8 +119,10 @@ def build_draft(
     }
     if "provenance" in brief:
         scene["provenance"] = deepcopy(brief["provenance"])
-    if "detail_level" in brief:
-        scene["detail_level"] = brief["detail_level"]
+    from .unified_mode import draft_mode
+    level = draft_mode(brief, historical=_historical)
+    if "detail_level" in brief or level != "professional":
+        scene["detail_level"] = level
     if "refs" in brief:
         scene["refs"] = deepcopy(brief["refs"])
     if "coherence" in brief:
@@ -244,4 +252,5 @@ def build_draft(
         "readiness": "delivery" if delivery_validator is not None else "strict",
         "coordination_status": review.get("coordination_status", editable["coordination_status"]),
         "next": actions, "coverage": coverage, "scaffolded": sorted(scaffolded, key=_path_key),
+        **({"dimension_coverage": _draft_dimensions(scene, coverage)} if level == "unified" else {}),
     }

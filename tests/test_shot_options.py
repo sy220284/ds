@@ -5,7 +5,7 @@ from pathlib import Path
 import unittest
 
 from ds.compact_prompt import compact_prompt
-from ds.compiler import compile_scene
+from ds.compiler import compile_scene, validate_scene
 from ds.figure_scale import full_figure, literal_scale
 from ds.frame_review import frame_review_plan, review_frame, FrameReviewError
 from ds.shot_options import shot_options
@@ -27,7 +27,20 @@ class Shots(unittest.TestCase):
         ids = {item["id"] for item in preview["options"]}
         self.assertIn(WIDE, ids)
         self.assertIn("eastern-ink-space/center-low", ids)
-        self.assertTrue(any(row["reason"] == "shot_incomplete" for row in preview["excluded"]))
+        # The new unified admission policy does not invent required material
+        # or texture for these candidates. Verify every admitted choice through
+        # the actual delivery validator rather than just its presence.
+        self.assertEqual(len(ids), 9)
+        self.assertEqual(preview["excluded"], [])
+        for choice in sorted(ids):
+            candidate = shot_options(self.brief, select=choice)
+            self.assertEqual(candidate["detail_level"], "unified")
+            checked = validate_scene(candidate, delivery=True)
+            self.assertTrue(checked["ok"], checked["issues"])
+        # An existing versioned scene keeps the prior professional gate.
+        historical = shot_options({**self.brief, "schema_version": 1})
+        self.assertTrue(any(row["reason"] == "shot_incomplete" for row in historical["excluded"]))
+        self.assertTrue(all(row["reason"] == "shot_incomplete" for row in historical["excluded"]))
         scene = shot_options(self.brief, select=WIDE, closed=True)
         self.assertEqual(self.brief, before)
         fields = scene["fields"]

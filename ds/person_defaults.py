@@ -121,6 +121,10 @@ def discard_default_hair[T](fields: dict[str, T], scene: Mapping[str, object]) -
         record = fields[path]
         if not isinstance(actor, dict) or not isinstance(record, dict) or record.get("locked") or (isinstance(fixed, dict) and path in fixed):
             continue
+        if (scene.get("detail_level") == "unified" and axis in reference_identity_axes(scene).get(owner, set())
+                and record.get("source") == SOURCE):
+            fields.pop(path)
+            continue
         if axis == "hair" and "hair" in actor and record.get("source") == SOURCE:
             fields.pop(path)
         if axis == "appearance" and ("face" in actor or "body" in actor):
@@ -150,6 +154,40 @@ def discard_default_hair[T](fields: dict[str, T], scene: Mapping[str, object]) -
             del fields[key]
 
 
+def reference_identity_axes(scene: Mapping[str, object]) -> dict[str, set[str]]:
+    """Resolve only declared per-actor identity/body/hair reference ownership.
+
+    An unscoped identity reference defers both baseline axes. A binding with
+    declared parts only owns the specified identity features; a hair-only
+    binding never freezes another actor or the rest of the face.
+    """
+    from .production import references_for_delivery
+    from .identity_contract import _SCOPES
+    production = scene.get("production")
+    bindings = production.get("reference_bindings", []) if isinstance(production, dict) else []
+    result: dict[str, set[str]] = {}
+    if not isinstance(bindings, list):
+        bindings = []
+    for ref in references_for_delivery(dict(scene)):
+        if not isinstance(ref, dict) or not isinstance(ref.get("subject"), str):
+            continue
+        role = ref.get("role")
+        if role not in ("identity", "body", "hair"):
+            continue
+        owner = ref["subject"]
+        matched = [b for b in bindings if isinstance(b, dict) and b.get("ref_id") == ref.get("id")
+                   and b.get("subject", owner) == owner and isinstance(b.get("parts"), list)]
+        scope = set(_SCOPES[role])
+        if matched:
+            scope = {part for b in matched for part in b["parts"] if isinstance(part, str)} & scope
+        axes = result.setdefault(owner, set())
+        if scope.intersection({"face", "eyes", "nose", "mouth", "skin", "body", "marks", "hands"}):
+            axes.add("appearance")
+        if "hair" in scope:
+            axes.add("hair")
+    return result
+
+
 def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: dict[str, object]) -> SceneFields:
     """Only supply omitted fields. Unknown and N/A are deliberate author choices."""
     result: dict[str, FieldRecord] = {}
@@ -174,14 +212,16 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
     refs = references_for_delivery(scene)
     identities = [ref.get("subject") for ref in refs if isinstance(ref, dict)
                   and ref.get("role") == "identity"] if isinstance(refs, list) else []
+    scoped = reference_identity_axes(scene) if scene.get("detail_level") == "unified" else {}
     for prefix in sorted(prefixes):
         appearance, hair = prefix + "appearance", prefix + "hair"
         owner = prefix.split(".")[1] if prefix.startswith("subjects.") else "main"
         actor = cast.get(owner) if isinstance(cast, dict) else None
         actor = actor if isinstance(actor, dict) else {}
-        if owner in identities:
+        if scene.get("detail_level") != "unified" and owner in identities:
             continue
-        if appearance not in fields and not ("face" in actor or "body" in actor):
+        bound = scoped.get(owner, set())
+        if appearance not in fields and "appearance" not in bound and not ("face" in actor or "body" in actor):
             age = _AGE.search(identity_cue)
             gender = _GENDER.search(identity_cue)
             age_value = age[0] if age else "" if age_unclear else f"{AGE}岁"
@@ -192,7 +232,7 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
         description = item.get("value") if isinstance(item, dict) else None
         style = _HAIR.search(_positive_cues(description)) if isinstance(description, str) else None
         style = style or _HAIR.search(single)
-        if (hair not in fields and "hair" not in actor
+        if (hair not in fields and "hair" not in bound and "hair" not in actor
                 and not any(prefix + key in fields for key in ("hair_style", "hair_topology"))
                 and (style is not None or not hair_excludes_default)):
             result[hair] = {"status": "specified", "value": style[0] if style else HAIR,

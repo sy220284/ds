@@ -157,14 +157,15 @@ class ProjectionReadabilityTests(unittest.TestCase):
                 output = result["prompt"]
                 for term in ("黄铜包角的哑光氧化边", "纸边绒毛", "特意借用 35mm 照片的颗粒与侧逆光"):
                     self.assertIn(term, output)
-                if style == "legacy":
-                    self.assertNotIn("需入画：（）", output)
-                    self.assertIn("需出画：（face、near-eye）", output)
-                    self.assertEqual(result["scene"]["fields"]["framing"]["value"]["visible"], [])
+                self.assertNotIn("需入画：（）", output)
+                self.assertIn("需出画：（面部、近侧眼）", output)
+                self.assertEqual(result["scene"], scene)
+                self.assertEqual(result["scene"]["fields"]["framing"]["value"]["visible"], [])
+                self.assertEqual(result["scene"]["fields"]["framing"]["value"]["excluded"], ["face","near-eye"])
+                if style == "full":
+                    canonical = output
                 else:
-                    self.assertNotIn("需入画：（）", output)
-                    self.assertIn("需出画：（面部、近侧眼）", output)
-                    self.assertEqual(result["scene"]["fields"]["framing"]["value"]["excluded"], ["face","near-eye"])
+                    self.assertEqual(output, canonical)
 
 
 if __name__ == "__main__":

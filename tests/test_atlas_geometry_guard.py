@@ -74,10 +74,18 @@ class AtlasGeometryGuard(unittest.TestCase):
                 s["fields"]["layout"]["value"]["anchors"][0].update(label="旅行者",role=role)
                 rc,out=strict(s)
                 self.assertEqual(rc,0,out)
-                self.assertIn("头顶和脚底分别",out["prompt"])
+                self.assertIn("旅行者：轮廓中心靠左侧三分线",out["prompt"])
+                self.assertIn("完整人物为极小尺度落点，从头到脚入画",out["prompt"])
+                box=s["fields"]["layout"]["value"]["anchors"][0]["box"]
+                self.assertTrue(any(t["path"]=="fields.layout.value.anchors.0.box" and t["value"]==box
+                                    for t in out["prompt_projection"]["semantic_trace"]))
                 rc,plan=cli("frame-review","-","--measure-figures",scene=s)
                 self.assertEqual(rc,0,plan)
-                self.assertEqual(sum(r["kind"]=="anchor_measurement" for r in plan["requirements"]),3)
+                measurements=[r["expected"] for r in plan["requirements"] if r["kind"]=="anchor_measurement"]
+                self.assertEqual(len(measurements),3)
+                self.assertEqual({r["anchor"] for r in measurements},{"figure"})
+                self.assertEqual({r["metric"]:r["target"] for r in measurements},
+                    {"center_x":box[0]+box[2]/2,"center_y":box[1]+box[3]/2,"height_fraction":box[3]})
 
     def test_offscreen_project_preserve_source_and_locked_identity(self):
         for framing in (
@@ -144,7 +152,7 @@ class AtlasGeometryGuard(unittest.TestCase):
         s["fields"]["layout"]["value"]["anchors"][0].update(label="人物双手",role="双手")
         rc,out=strict(s)
         self.assertEqual(rc,0,out)
-        self.assertNotIn("头顶和脚底分别",out["prompt"])
+        self.assertNotIn("从头到脚入画",next(line for line in out["prompt"].splitlines() if line.startswith("布局与保护：")))
         rc,review=cli("frame-review","-","--measure-figures",scene=s)
         self.assertEqual(rc,2,review)
         self.assertEqual(review["error"]["code"],"FRAME_REVIEW_INVALID_MEASUREMENT")
@@ -158,7 +166,10 @@ class AtlasGeometryGuard(unittest.TestCase):
         s["fields"]["layout"]["value"]["anchors"].append({"id":"hand-b","subject":"b","label":"人物 b 的双手","role":"双手","keep":True,"box":[.7,.4,.15,.13]})
         rc,out=strict(s)
         self.assertEqual(rc,0,out)
-        self.assertIn("头顶和脚底分别",out["prompt"])
+        layout=next(line for line in out["prompt"].splitlines() if line.startswith("布局与保护："))
+        self.assertEqual(layout.count("从头到脚入画"),1)
+        self.assertIn("双手",layout)
+        self.assertNotIn("从头到脚入画",layout.split("双手",1)[1])
         rc,review=cli("frame-review","-","--measure-figures",scene=s)
         self.assertEqual(rc,0,review)
         self.assertEqual({r["expected"]["anchor"] for r in review["requirements"] if r["kind"]=="anchor_measurement"},{"figure"})
@@ -181,7 +192,13 @@ class AtlasGeometryGuard(unittest.TestCase):
         rc,out=strict(scene)
         self.assertEqual(rc,0,out)
         self.assertEqual(out["scene"],scene)
-        self.assertIn("人物仅占画高12%",out["prompt"])
+        layout=next(line for line in out["prompt"].splitlines() if line.startswith("布局与保护："))
+        self.assertIn("主体 a的远处完整单人：",layout)
+        self.assertIn("完整人物为极小尺度落点，从头到脚入画",layout)
+        self.assertIn("主体 b的前景近侧人物胸部以上：",layout)
+        self.assertNotIn("从头到脚入画",layout.split("主体 b的前景近侧人物胸部以上：",1)[1])
+        self.assertTrue(any(t["path"]=="fields.layout.value.anchors.0.box" and t["value"]==[.15,.44,.035,.12]
+                            for t in out["prompt_projection"]["semantic_trace"]))
         rc,review=cli("frame-review","-","--measure-figures",scene=scene)
         self.assertEqual(rc,0,review)
         self.assertEqual({r["expected"]["anchor"] for r in review["requirements"] if r["kind"]=="anchor_measurement"},{"figure"})

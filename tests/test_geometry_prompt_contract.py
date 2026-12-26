@@ -23,7 +23,9 @@ def compact(scene):
 class GeometryPromptContractTests(unittest.TestCase):
     def test_rain_range_and_joint_object_condition(self):
         row=create(RAIN)
-        self.assertIn("占画高74%–78%",line(row))
+        self.assertIn("完整人物轮廓占据画面大部分高度",line(row))
+        self.assertIn("从头到脚入画",line(row))
+        self.assertNotRegex(line(row),r"画高\s*\d+%")
         self.assertIn("持物手",line(row))
         self.assertIn("整把伞",line(row))
         self.assertEqual(row["prompt"].count("整把伞"),1)
@@ -56,10 +58,22 @@ class GeometryPromptContractTests(unittest.TestCase):
     def test_landmark_separate_ranges_and_remote_priority(self):
         row=create("女生站在海边灯塔旁的观景台，日落逆光，横幅16:9，远景")
         text=line(row)
-        self.assertIn("人物从头到脚占画高36%–40%",text)
-        self.assertIn("地标完整轮廓占画高44%–52%",text)
+        self.assertIn("人物全身：画面偏右，完整人物偏小",text)
+        self.assertIn("从头到脚入画",text)
+        self.assertIn("灯塔：轮廓中心靠左侧三分线",text)
+        self.assertIn("地标完整轮廓中等尺度，保持可辨",text)
+        self.assertIn("人物全身和灯塔轮廓不重叠",text)
+        self.assertNotRegex(text,r"画高\s*\d+%")
         self.assertIn("不为脸部细节拉近",text)
         config=row["policy"]["review_measurements"]
+        anchors={a["id"]:a for a in row["scene"]["fields"]["layout"]["value"]["anchors"]}
+        for anchor_id,expected in (("figure",(.36,.40)),("landmark",(.44,.52))):
+            h=anchors[anchor_id]["box"][3]
+            tol=config["anchors"][anchor_id]["height_fraction"]
+            self.assertAlmostEqual(h-tol,expected[0])
+            self.assertAlmostEqual(h+tol,expected[1])
+        self.assertEqual(anchors["figure"]["layer"],"midground")
+        self.assertEqual(anchors["landmark"]["layer"],"background")
         plan=frame_review_plan(row["scene"],measurements=config)
         for r in plan["requirements"]:
             if r["kind"]=="anchor_measurement":
@@ -82,11 +96,20 @@ class GeometryPromptContractTests(unittest.TestCase):
 
     def test_face_and_half_ranges_are_visible_crop_not_full_figure(self):
         face=create("女生在窗边，面部特写，合上双眼")
-        self.assertIn("面部占画高57%–67%",line(face))
-        self.assertIn("从发际线到下颌",line(face))
-        self.assertNotIn("人物从头到脚",line(face))
+        self.assertIn("面部轮廓中等至较大尺度（从发际线到下颌，不含头部外侧发丝）",line(face))
+        self.assertIn("紧取面部特写，肩部至多在下边缘少量入画",line(face))
+        self.assertNotIn("从头到脚",line(face))
+        self.assertNotRegex(line(face),r"画高\s*\d+%")
         half=create("一位女生，场景：雨后街角，半身")
-        self.assertIn("上半身可见轮廓占画高77%–83%",line(half))
+        self.assertIn("半身可见轮廓占据画面大部分高度，保留头顶与上半身",line(half))
+        self.assertNotRegex(line(half),r"画高\s*\d+%")
+        for row,role,expected in ((face,"面部",(.57,.67)),(half,"人物上半身",(.77,.83))):
+            anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
+            self.assertEqual(anchor["role"],role)
+            self.assertEqual(anchor["box"],row["policy"]["planned_geometry"]["box"])
+            tol=row["policy"]["review_measurements"]["anchors"]["figure"]["height_fraction"]
+            self.assertAlmostEqual(anchor["box"][3]-tol,expected[0])
+            self.assertAlmostEqual(anchor["box"][3]+tol,expected[1])
         self.assertNotIn("从头到脚",line(half))
         self.assertIn("figure",half["policy"]["review_measurements"]["anchors"])
 

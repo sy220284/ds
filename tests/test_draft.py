@@ -38,7 +38,7 @@ class DraftTests(unittest.TestCase):
         self.assertFalse(compile_scene(draft)["ok"])
         self.assertEqual(draft["refs"], brief["refs"])
         self.assertEqual(draft["fields"]["subjects.a.appearance"], brief["fields"]["subjects.a.appearance"])
-        self.assertEqual(draft["fields"]["subjects.a.gaze"], UNKNOWN)
+        self.assertNotIn("subjects.a.gaze", draft["fields"])
         self.assertEqual(draft["fields"]["subjects.b.appearance"]["value"], "20岁女性")
         self.assertEqual(draft["fields"]["interaction"], UNKNOWN)
         self.assertEqual(draft["fields"]["subjects.a.action"], UNKNOWN)
@@ -46,13 +46,15 @@ class DraftTests(unittest.TestCase):
         self.assertNotIn("subjects.b.action", draft["fields"])
         self.assertNotIn("layout", draft["fields"])
         tasks = {item["path"]: item for item in plan["next"]}
-        self.assertEqual(tasks["subjects.a.gaze"]["action"], "fill_or_mark_not_applicable")
+        self.assertNotIn("subjects.a.gaze", tasks)
+        self.assertEqual(next(r for r in plan["dimension_coverage"]["dimensions"] if r["dimension"] == "gaze")["state"], "unknown")
         self.assertNotIn("subjects.b.appearance", tasks)
         self.assertFalse(tasks["subjects.a.action"]["required"])
         self.assertEqual(tasks["subjects.a.action"]["action"], "fill_optional")
         priorities = [item["required"] for item in plan["next"]]
         self.assertEqual(priorities, sorted(priorities, reverse=True))
-        revised = revise_scene(draft, {"subjects.a.gaze":{"target":"伞柄"}})
+        prepared = build_draft({**draft, "prepare": ["subjects.a.gaze"]})["scene"]
+        revised = revise_scene(prepared, {"subjects.a.gaze":{"target":"伞柄"}})
         self.assertEqual(revised["fields"]["subjects.a.gaze"], supplied({"target":"伞柄"}))
         self.assertEqual(brief,old)
 
@@ -97,7 +99,7 @@ class DraftTests(unittest.TestCase):
         },"prepare":["subjects.01.smile"]})
         self.assertNotIn("subjects",out["coverage"]["missing"])
         self.assertEqual(out["scene"]["fields"]["subjects.01.smile"],UNKNOWN)
-        self.assertEqual(out["scene"]["fields"]["subjects.01.pose"],UNKNOWN)
+        self.assertNotIn("subjects.01.pose",out["scene"]["fields"])
 
     def test_delivery_validator_marks_pending_optional_as_a_single_required_task(self):
         class Delivery:

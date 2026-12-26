@@ -80,12 +80,54 @@ class IdentityOwnership(unittest.TestCase):
                     self.assertTrue({prefix+'appearance',prefix+'hair'} <= set(out['coverage']['missing']))
                     self.assertIsNone(out['prompt'])
 
+    def test_unified_identity_owner_hair_pending_even_after_appearance_resolved(self):
+        for binding in (False, True):
+            for missing in (True, False):
+                with self.subTest(binding=binding, missing=missing):
+                    base = scene()
+                    base['detail_level'] = 'unified'
+                    base['refs'] = [{'id': 'portrait', 'role': 'identity'}]
+                    if binding:
+                        base['production'] = {'reference_bindings': [
+                            {'ref_id': 'portrait', 'subject': 'a', 'parts': ['face', 'hair']}]}
+                    else:
+                        base['refs'][0]['subject'] = 'a'
+                    path = 'subjects.a.hair'
+                    if missing:
+                        del base['fields'][path]
+                    else:
+                        base['fields'][path] = field(None, 'unknown')
+                    code, out = run('compile', '-', '--delivery', '--json', data=json.dumps(base))
+                    self.assertEqual(code, 2, out)
+                    self.assertIn(path, out['coverage']['missing'])
+                    self.assertIsNone(out['prompt'])
+
     def test_only_bound_subject_stays_pending_in_draft(self):
         draft = build_draft({'profile':'portrait','goal':'棚拍','subjects':['a','b'],
                              'refs':[{'id':'ref','role':'identity'}], 'production':{'reference_bindings':[{'ref_id':'ref','subject':'a','parts':['face','hair']}]}})['scene']
         for axis,value in [('appearance','20岁女性'),('hair','披肩散发')]:
             self.assertEqual(draft['fields']['subjects.a.'+axis]['status'],'unknown')
             self.assertEqual(draft['fields']['subjects.b.'+axis]['value'],value)
+
+
+    def test_unified_face_only_reference_does_not_force_unbound_hair(self):
+        base = scene()
+        base["detail_level"] = "unified"
+        base["refs"] = [{"id":"portrait","role":"identity","subject":"a"}]
+        base["production"] = {"reference_bindings":[{"ref_id":"portrait","subject":"a","parts":["face"]}]}
+        base["fields"].pop("subjects.a.hair")
+        code,out = run("compile","-","--delivery","--json",data=json.dumps(base))
+        self.assertEqual(code,0,out)
+        self.assertNotIn("subjects.a.hair",out["coverage"]["missing"])
+        self.assertEqual(out["scene"]["fields"]["subjects.a.hair"]["source"],"default:person")
+
+    def test_adding_reference_retires_only_unlocked_system_hair(self):
+        base = build_draft({"profile":"portrait","goal":"棚拍","subjects":["a"]})["scene"]
+        self.assertEqual(base["fields"]["subjects.a.hair"]["source"],"default:person")
+        base["refs"] = [{"id":"portrait","role":"identity","subject":"a"}]
+        from ds.compiler import validate_scene
+        check = validate_scene(base,delivery=True)
+        self.assertIn("subjects.a.hair",check["coverage"]["missing"])
 
 
 class ActionContactFacts(unittest.TestCase):

@@ -142,6 +142,37 @@ def _conflicts(claim, entry: dict) -> bool:
     return False
 
 
+def literal_proportion_scope_hidden(scene: dict, actor: str, scope: str) -> bool:
+    """Only explicit incompatible frame scope can disprove a visible ratio.
+
+    Whole-person scale needs the full silhouette endpoints, not visible hands
+    or every feature. A head extent and a face extent are distinct: excluding
+    a single facial feature does not hide either silhouette.
+    """
+    from .frame_visibility import _lists, _owners, _scopes, _token, subject_part_visible
+
+    spec = _scopes(scene).get(actor, {})
+    mode = spec.get("mode")
+    if mode == "offscreen":
+        return True
+    entry = scene.get("fields", {}).get("framing", {})
+    raw = entry.get("value") if entry.get("status") in ("specified","inherited","variable") else None
+    framing = raw if isinstance(raw,dict) else {}
+    excluded = {part for token in _lists(framing,"excluded")
+                if (decoded := _token(token,_owners(scene))) and decoded[0]==actor
+                and (part := decoded[1]) is not None}
+    if scope == "whole":
+        return mode=="partial" or bool(excluded & {
+            "head","torso","feet","left_foot","right_foot","legs","left_leg","right_leg"})
+    if scope == "face":
+        return bool(excluded & {"head","face"}) or (mode=="partial" and
+                not subject_part_visible(scene,actor,"face"))
+    if scope == "head":
+        return "head" in excluded or (mode=="partial" and not any(
+            subject_part_visible(scene,actor,part) for part in ("head","hair",*_FACE_PARTS)))
+    return False
+
+
 def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     """Check only complete recognized goal controls against validated facts.
 
@@ -320,6 +351,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
 
     if len(actors) == 1:
         actor = actors[0]
+        # Positive, standalone ratios carry the same visibility requirement as
+        # an explicit "visible" clause, even without a protected layout anchor.
+        # A multi-actor bare ratio does not identify which actor was intended.
+        from .portrait_motion import face_claims
+        for evidence in heights:
+            if (evidence.height is not None and 0 < evidence.height <= 1
+                    and literal_proportion_scope_hidden(scene,actor,"whole")):
+                scope_issue(evidence.text,evidence.start,evidence.end)
+        for start, text, lo, hi in face_claims(scene):
+            if (0 < lo <= hi <= 1 and
+                    literal_proportion_scope_hidden(scene,actor,"head" if text.startswith("头部") else "face")):
+                scope_issue(text,start,start+len(text))
         for start, piece in pieces:
             if match := _VISIBLE.fullmatch(piece):
                 part_words = re.split(r"和|与|及|、", match["parts"])

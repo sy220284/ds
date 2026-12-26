@@ -55,7 +55,7 @@ class HandoffReceiptTests(unittest.TestCase):
         self.assertEqual(code, 0, original)
         code, receipt = self.compile(s)
         self.assertEqual(code, 0, receipt)
-        self.assertEqual(receipt['handoff_version'], 1)
+        self.assertEqual(receipt['handoff_version'], 2)
         self.assertEqual(receipt['status'], 'admitted')
         self.assertTrue(receipt['ok'])
         self.assertEqual(receipt['prompt'], original['prompt'])

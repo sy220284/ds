@@ -90,7 +90,9 @@ class BodyMechanicsRound5(unittest.TestCase):
         stage.update(action='luggage_lift',phase='clearance')
         code,out=run('compile','-','--json',data=json.dumps(scene))
         self.assertEqual(code,0,out)
-        actor_line=next(l for l in out['prompt'].splitlines() if l.startswith('动作与接触 a：'))
+        actor_line=next(l for l in out['prompt'].splitlines() if l.startswith('动作与接触（女性）：'))
+        self.assertIn('右手',actor_line)
+        self.assertEqual(out['scene'],scene)
         self.assertNotIn('左手接触',actor_line)
         # The cap can have its own ID; no guessed part ownership is necessary.
         hands.update(left='object:jar',right='object:cap')
