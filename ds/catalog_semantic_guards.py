@@ -100,13 +100,51 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
     return paths, affirmative, registered
 
 
+def _visual_recipe_conflicts(scene, visible):
+    """Only intact source-qualified registered prose can imply a recipe.
+    The same known geometry/role predicates used for Atlas also reject old
+    persisted hard contradictions; unknown legacy prose remains editable.
+    """
+    from .adaptive_bindings import slot_evidence
+    from .linked_method_contract import _matches
+    from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
+    composition = _current(scene["fields"], "composition")
+    text = composition.get("value")
+    if not isinstance(text, str):
+        return []
+    issues = []
+    sources = _sources(composition)
+    for identity in ("atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
+                     "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY):
+        if "method:"+identity not in sources:
+            continue
+        matches, complete = _matches(identity, text, parameters=True)
+        if not complete:
+            continue
+        for _, _, params in matches:
+            related = ("fields.layout.value", "framing")
+            if identity == EYE_THIRDS and eye_line_conflict(scene, params.get("subject_line")):
+                issues.append(_issue("ATLAS_GEOMETRY_REFRAME_REQUIRED", "composition",
+                    "指定眼位不在已声明面部框内；请选择相容三分线或明确重新构图。", related))
+            elif identity == _EMPTY:
+                actors = sorted({a.get("subject") for a in _anchors(scene) if a.get("subject") in visible})
+                if actors:
+                    issues.append(_issue("FRAME_EMPTY_SHOT_ACTOR_CONFLICT", "composition",
+                        "空镜与当前明确可见人物锚点冲突；请选择含人物构图或明确修订本镜。", related))
+            else:
+                blockers, _ = slot_evidence(scene, identity, params)
+                for blocker in blockers:
+                    issues.append(_issue(blocker["code"], "composition", blocker["message"], related))
+    return issues
+
+
 def validate_catalog_semantics(scene: dict) -> list[dict]:
     """Check only the normalized scene after typed visibility has been validated."""
     fields = scene["fields"]
     scopes = _scopes(scene)
     owners = scene_actor_ids(scene)
     visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
-    issues = []
+    issues = _visual_recipe_conflicts(scene, visible)
 
     for actor in sorted(visible):
         prefix = "character" if actor == "main" and any(path.startswith("character.") for path in fields) else "subjects."+actor
@@ -155,7 +193,7 @@ def validate_catalog_semantics(scene: dict) -> list[dict]:
             for token in mapping["visible"]:
                 if (owner := _token(token, _owners(scene))) and owner[0] == actor:
                     affirmative.add(prefix+".visible")
-    if affirmative:
+    if affirmative and not any(i["code"] == "FRAME_EMPTY_SHOT_ACTOR_CONFLICT" for i in issues):
         issues.append(_issue("FRAME_EMPTY_SHOT_ACTOR_CONFLICT", "composition",
             f"空镜手法要求行动主角不入画，但人物 {actor} 被明确要求入画；请选择含人物的构图，或在 framing 明确出画并更新旧景别／构图说明。",
             affirmative))

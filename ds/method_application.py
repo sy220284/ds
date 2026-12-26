@@ -193,6 +193,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
+    from .adaptive_bindings import project_bound_method
+    result = project_bound_method(original, result)
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
     needs_subject = any("{subject}" in path for path in paths)

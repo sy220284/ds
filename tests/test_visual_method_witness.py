@@ -1,0 +1,169 @@
+"""Scene-grounded Atlas methods must not contradict their own witnesses."""
+from copy import deepcopy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from test_adaptive_parameters import cli, fixture
+from test_atlas_recommendation import with_method
+
+LEADS = "atl-04-05aa77ec19ba"
+DIAGONAL = "atl-04-7d2bebc94d76"
+FRAME = "atl-04-f67358ac8452"
+EYE_THIRDS = "atl-04-cf9e3946d821"
+EMPTY_SHOT = "atl-11-50e36abc7cc1"
+LOW_LIGHT = "atl-05-4d25c7c404fb"
+BUTTERFLY = "atl-05-1d520a8d7878"
+
+
+def field(value, **properties):
+    return {"status": "specified", "value": value, **properties}
+
+
+def scene():
+    s = fixture("00-portrait-single.json")
+    s["goal"] = "一位女生站在朱红色长廊"
+    s["fields"]["scene"] = field("朱红色长廊")
+    s["fields"].pop("composition", None)
+    s["fields"]["framing"] = field("全身")
+    s["fields"]["layout"] = field({"anchors": [
+        {"id": "figure", "label": "人物全身", "role": "人物全身", "subject": "a",
+         "box": [.4, .2, .2, .64], "keep": True},
+        {"id": "gate", "label": "朱红立柱的透视线", "role": "引导线", "layer": "foreground",
+         "box": [.04, .35, .1, .55]},
+        {"id": "opening", "label": "入口门框", "role": "框景", "layer": "foreground",
+         "box": [.05, .05, .25, .8]},
+    ]})
+    return s
+
+
+def codes(report):
+    return {r["code"] for r in report.get("reasons", [])}
+
+
+class VisualMethodWitness(unittest.TestCase):
+    def rec(self, s, identity, params=None):
+        rc, r = with_method(s, identity, params)
+        self.assertEqual(rc, 0, r)
+        return r
+
+    def choose(self, s, r, identity):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d)/"scene.json"
+            p.write_text(json.dumps(s, ensure_ascii=False))
+            return cli("choose", "-", "--id", identity, "--scene", p, data=r)
+
+    def test_leading_line_role_options_and_ref_projection(self):
+        s = scene()
+        missing = self.rec(s, LEADS)
+        lead_options = missing["parameters"]["line_feature"]["binding_options"]
+        target_options = missing["parameters"]["destination"]["binding_options"]
+        self.assertIn("gate", {o["id"] for o in lead_options})
+        self.assertNotIn("figure", {o["id"] for o in lead_options})
+        self.assertNotIn("gate", {o["id"] for o in target_options})
+        self.assertTrue(any(o["id"] == "figure" for o in target_options))
+        ready = self.rec(s, LEADS, {"line_feature": "anchor:gate", "destination": "anchor:figure"})
+        self.assertEqual(ready["status"], "ready", ready)
+        self.assertEqual(ready["recommended"]["parameters"]["line_feature"], "anchor:gate")
+        rc, after = self.choose(s, ready, LEADS)
+        self.assertEqual(rc, 0, after)
+        rc, out = cli("compile", "-", "--delivery", "--require-coordination", "--prompt-style", "compact", data=after)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("朱红立柱的透视线", out["prompt"])
+        self.assertIn("人物全身", out["prompt"])
+        self.assertNotIn("anchor:gate", out["prompt"])
+        self.assertNotIn("anchor:figure", out["prompt"])
+
+    def test_self_reference_alias_and_role_reversal_rejected(self):
+        s = scene()
+        for first, second in (("人物全身", "人物全身"), ("anchor:figure", "subject:a"),
+                              ("人物全身", "朱红立柱的透视线")):
+            with self.subTest(first=first, second=second):
+                r = self.rec(s, LEADS, {"line_feature": first, "destination": second})
+                self.assertNotEqual(r["status"], "ready", r)
+                self.assertTrue({"ATLAS_BINDING_ROLE_CONFLICT", "ATLAS_BINDING_SELF_REFERENCE"} & codes(r), r)
+                self.assertNotEqual(self.choose(s, r, LEADS)[0], 0)
+
+    def test_unknown_carrier_not_assumed_and_extra_slots_exposed(self):
+        s = scene()
+        unknown = self.rec(s, LEADS, {"line_feature": "不存在的玻璃地板边线", "destination": "人物全身"})
+        self.assertEqual(unknown["status"], "conditional", unknown)
+        self.assertIn("ATLAS_VISIBLE_BINDING_REQUIRED", codes(unknown))
+        for identity, slot, anchor in ((DIAGONAL, "diagonal_element", "gate"), (FRAME, "frame_element", "opening")):
+            r = self.rec(s, identity)
+            self.assertIn(anchor, {o["id"] for o in r["parameters"][slot].get("binding_options", [])})
+            self.assertNotIn("figure", {o["id"] for o in r["parameters"][slot]["binding_options"]})
+
+    def test_eyes_outside_face_box_cannot_be_admitted(self):
+        s = scene()
+        s["fields"]["framing"] = field("面部特写")
+        s["fields"]["layout"] = field({"anchors":[
+            {"id":"figure","label":"面部","role":"面部","subject":"a","box":[.388,.12,.558,.62],"keep":True}]})
+        bad = self.rec(s, EYE_THIRDS, {"subject_line": "左侧纵向三分线", "minor_clue": "窗框"})
+        self.assertNotEqual(bad["status"], "ready", bad)
+        self.assertIn("ATLAS_GEOMETRY_REFRAME_REQUIRED", codes(bad))
+        good = self.rec(s, EYE_THIRDS, {"subject_line": "右侧纵向三分线", "minor_clue": "窗框"})
+        self.assertEqual(good["status"], "ready", good)
+
+    def test_declared_visible_anchor_blocks_empty_shot_even_without_named_crop(self):
+        s = scene()
+        s["fields"]["framing"] = field("远景")
+        params = {"place":"朱红色长廊", "trace":"地面石纹"}
+        r = self.rec(s, EMPTY_SHOT, params)
+        self.assertNotEqual(r["status"], "ready", r)
+        self.assertTrue({"ATLAS_EMPTY_SHOT_ACTOR_CONFLICT","FRAME_EMPTY_SHOT_ACTOR_CONFLICT"} & codes(r), r)
+        rc, after = self.choose(s, r, EMPTY_SHOT)
+        self.assertNotEqual(rc, 0, after)
+        land = fixture("02-scene.json")
+        land["fields"].pop("composition", None)
+        r = self.rec(land, EMPTY_SHOT, params)
+        self.assertEqual(r["status"], "ready", r)
+
+    def test_persisted_registered_prose_cannot_bypass_known_slot_or_geometry_conflicts(self):
+        from ds.methods import render_method
+        # A previous scene may contain a canonical registered method without a
+        # recommendation report; strict compilation must still use the hard
+        # evidence in its own current layout.
+        cases = []
+        s = scene()
+        cases.append((deepcopy(s), LEADS, {"line_feature": "人物全身", "destination": "人物全身"},
+                      "ATLAS_BINDING_ROLE_CONFLICT"))
+        s["fields"]["framing"] = field("远景")
+        cases.append((deepcopy(s), EMPTY_SHOT, {"place": "朱红色长廊", "trace": "地面石纹"},
+                      "FRAME_EMPTY_SHOT_ACTOR_CONFLICT"))
+        s["fields"]["framing"] = field("面部特写")
+        s["fields"]["layout"] = field({"anchors":[
+            {"id":"figure","label":"面部","role":"面部","subject":"a","box":[.388,.12,.558,.62],"keep":True}]})
+        cases.append((s, EYE_THIRDS, {"subject_line":"左侧纵向三分线","minor_clue":"窗框"},
+                      "ATLAS_GEOMETRY_REFRAME_REQUIRED"))
+        for s, mid, params, code in cases:
+            with self.subTest(mid=mid):
+                s["fields"]["composition"] = field(render_method(mid, params)["instruction"], source="method:"+mid)
+                rc, out = cli("compile", "-", "--delivery", "--require-coordination", data=s)
+                self.assertEqual(rc, 2, out)
+                self.assertTrue(any(i["code"]==code for i in out["issues"]), out)
+
+    def test_sunlight_is_not_replaceable_by_invented_practical_or_studio_light(self):
+        # Reproduce the residual accepted light from the actual corridor flow.
+        rc, r = cli("create", "女生在朱红色鸟居长廊中漫步，斜射阳光穿过立柱，竖幅4:5", "--count", "1", "--accept-prose")
+        self.assertEqual(rc, 0, r)
+        s = r["options"][0]["scene"]
+        for mid in (LOW_LIGHT, BUTTERFLY):
+            with self.subTest(mid=mid):
+                report = self.rec(s, mid)
+                self.assertNotEqual(report["status"], "ready", report)
+                self.assertTrue({"ATLAS_LIGHT_SOURCE_REVIEW","ATLAS_AUTHOR_FIELD_REVIEW"} & codes(report))
+        # No assertion that the lamp was in any image; an explicitly declared
+        # sole lamp in the source gives the corresponding practical a witness.
+        s = scene()
+        s["goal"] = "一位女生在室内暖黄矮台灯旁"
+        s["fields"]["scene"] = field("室内暖黄矮台灯旁")
+        s["fields"].pop("light", None)
+        s["fields"]["composition"] = field("人物居中")
+        r = self.rec(s, LOW_LIGHT)
+        self.assertEqual(r["status"], "ready", r)
+
+
+if __name__ == "__main__":
+    unittest.main()

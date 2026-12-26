@@ -410,7 +410,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             # thing even when all sampled candidates failed.
             if sparse or set(selected)==set(params):blocked=bool(last)
             if not blocked:reasons.append(_reason('NO_WITNESS','有界检索未找到完整可行方案；请补充或调整未选择参数。','params'))
-    from .adaptive_bindings import binding_options, string_slots
+    from .adaptive_bindings import binding_options, string_slots, slot_spec
     rows={}; total_nodes=nodes;total_attempts=attempts
     for name,spec in params.items():
         dom=domains[name]
@@ -468,7 +468,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
                 row['status']='conditional'
         else:
             row['input']='explicit_text_or_catalog_default'
-            if name in string_slots(method):
+            if name in string_slots(method) or slot_spec(method['id'],name) is not None:
                 row['binding_options']=binding_options(scene,method,name) if roster is not None else []
                 row['binding_required']=name not in selected and (witness is None or witness.get('sources',{}).get(name)!='scene_authored')
                 row['reasons'].extend(r for r in reasons if r['path']==f'params.{name}' and r not in row['reasons'])

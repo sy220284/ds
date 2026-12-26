@@ -43,8 +43,6 @@ _ANGLE_PARTS = {
     _BACK:(('shoulders',),('torso',)),
 }
 _MIRROR_LABELS = {'镜子','镜面','平面镜','墙镜','梳妆镜','穿衣镜','化妆镜'}
-_EXTRA_STRUCTURE_SLOTS = {_DIAGONAL:{'diagonal_element'},'atl-04-f67358ac8452':{'frame_element'},
-                          _CONTAINER:{'container_cue'},_BACK:{'object'}}
 # These templates describe an explicitly existing geometric arrangement, not
 # permission to invent it. Use the validated composition plan for proof.
 _PLAN_REQUIRED = {_EMPTY,_SYMMETRY,'atl-04-25b87dc425d3','atl-04-3a64a5e9f41e'}
@@ -187,7 +185,8 @@ def _angle_evidence(scene,actors,inventory,mid,params,policy):
 
 def _method_evidence(scene,selection,policy,*,preset=False):
     """Finite explicit method contracts, not inference of a new geometry."""
-    from .adaptive_bindings import _OBJECT_SLOTS, _binding_inventory
+    from .adaptive_bindings import slot_evidence, _binding_inventory
+    from .visual_method_witness import EMPTY_SHOT, visible_actors, eye_line_conflict, light_source_review
     from .method_optics import _CAPTURES, _FOCAL_PLANES
     from .scene_context import nonphotographic_medium, _PHOTO, _NONPHOTO
     actors=scene_actor_ids(scene)
@@ -221,6 +220,18 @@ def _method_evidence(scene,selection,policy,*,preset=False):
             reviews.append(_why('ATLAS_EYE_OWNER_REQUIRED','fields.layout.value.attention','多个可见人物，未归属的眼位不能作为唯一首读；请选择已有主体的绑定方案。',method_id=mid,subjects=sorted(eyes)))
         elif mid==_EYE_THIRDS and ((policy or {}).get('role') in {'back_view','detail_insert','environment_establishing'} or (policy or {}).get('facts',{}).get('eyes')):
             reviews.append(_why('ATLAS_VISIBLE_EYES_REQUIRED','fields.framing.value','当前镜头职责不能自动确认眼部首读；请明确可见眼位和目标后重选。',method_id=mid))
+        if mid == EMPTY_SHOT and visible_actors(scene):
+            blockers.append(_why('ATLAS_EMPTY_SHOT_ACTOR_CONFLICT','fields.framing.value',
+                                 '空镜不容纳当前可见人物；选择含人物的环境远景，或明确修订本镜及作者目标。',
+                                 method_id=mid,subjects=sorted(visible_actors(scene))))
+        if mid == _EYE_THIRDS and (conflict := eye_line_conflict(scene,params.get('subject_line'))):
+            reviews.append(_why('ATLAS_GEOMETRY_REFRAME_REQUIRED','params.subject_line',
+                                '指定眼位线不在已声明面部框范围内；选择相容三分线，或先以 revise 明确联合调整布局。',
+                                method_id=mid, **conflict))
+        if not preset and (evidence := light_source_review(scene,mid,params,inventory)):
+            reviews.append(_why('ATLAS_LIGHT_SOURCE_REVIEW','fields.light',
+                                '尚未确认与现有场景及原主光相容的实际光源；不要按示例新增灯具，先明确光源。',
+                                method_id=mid, **evidence))
         # A preset has passed canonical route-specific slot/structure checks.
         # Other methods need their own actual authored geometry evidence; do
         # not guess a sky, symmetry pair, or support from a template default.
@@ -231,13 +242,9 @@ def _method_evidence(scene,selection,policy,*,preset=False):
                 reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.layout.value','该手法须有现有已绑定的轴/成对结构、空域或重复组；请用构图几何计划确认，不按示例默认制造形状或场景。',method_id=mid))
             if mid==_DIAGONAL and params.get('figure_relation')!='停在斜线的远端' and not known:
                 reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
-            for key in sorted(_OBJECT_SLOTS.get(mid,set())|_EXTRA_STRUCTURE_SLOTS.get(mid,set())):
-                if key not in params:continue
-                value=params[key]
-                matching=[o for o in inventory if value in (o.get('value'),o.get('id'),o.get('reference'),o.get('label'),o.get('binding'))]
-                identities={o.get('binding') or o.get('reference') for o in matching}
-                if len(identities)!=1:
-                    reviews.append(_why('ATLAS_VISIBLE_BINDING_REQUIRED','params.'+key,'该场景槽位尚未唯一绑定已声明可见实体/锚点；请确认真实引用。',method_id=mid))
+            slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
+            blockers.extend(slot_blockers)
+            reviews.extend(slot_reviews)
     return blockers,reviews
 
 
@@ -289,6 +296,23 @@ def method_selection(identity,report,*,bundle=False):
     return {'selections':[record]}
 
 
+def _annotate_parameter_evidence(report):
+    parameters=report.get('parameters',{})
+    for reason in report.get('reasons',[]):
+        path=reason.get('path','')
+        if not path.startswith('params.'):
+            continue
+        key=path.removeprefix('params.')
+        row=parameters.get(key)
+        if row is None:continue
+        code=reason.get('code')
+        if code not in {'ATLAS_BINDING_ROLE_CONFLICT','ATLAS_BINDING_SELF_REFERENCE',
+                        'ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_GEOMETRY_REFRAME_REQUIRED'}:continue
+        row['reasons'] = list(row.get('reasons',[])) + [reason]
+        row['status'] = 'disabled' if code in {'ATLAS_BINDING_ROLE_CONFLICT','ATLAS_BINDING_SELF_REFERENCE'} else 'conditional'
+        if code=='ATLAS_VISIBLE_BINDING_REQUIRED':row['binding_required']=True
+
+
 def admit_report(scene,report,policy,selection,*,preset=False):
     """Enrich a report in place only within the opt-in call's private result."""
     canonical=report['status']
@@ -312,6 +336,7 @@ def admit_report(scene,report,policy,selection,*,preset=False):
                     report['recommended']=None
                     report.pop('whole_scheme',None)
                     if 'next_command' in report:report['next_command']=None
+        _annotate_parameter_evidence(report)
         return report
     if not selection:
         # Defensive: a catalog-only ready/no witness is never authorization.
@@ -348,6 +373,7 @@ def admit_report(scene,report,policy,selection,*,preset=False):
         report['recommended']=None
         report.pop('whole_scheme',None)
         if 'next_command' in report:report['next_command']=None
+    _annotate_parameter_evidence(report)
     return report
 
 
