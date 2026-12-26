@@ -6,7 +6,7 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
-from .author_facts import (LOCAL_SMALL_OBJECT, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, local_object_key,
+from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
                            excluded_local_objects, held_object_conflicts, visible_text)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
@@ -125,11 +125,11 @@ def chin_rest_crop_conflict(scene, owner, gesture):
 
 
 def local_object_capture(scene, owner):
-    """Exact small handheld activity, not a guess from an arbitrary noun.
+    """Exact local object activity, not a guess from an arbitrary noun.
 
     A full-body action, unknown gesture, structured blocking/reference, or
     explicitly hidden hand cannot prove local capture. This is a proposal of
-    a crop that preserves the hands and object, not an inferred hand position.
+    a compatible crop, not evidence of a particular hand/object attachment.
     """
     fields=scene.get("fields",{})
     production=scene.get("production",{})
@@ -165,6 +165,21 @@ def local_object_capture(scene, owner):
     return "，".join(actions)
 
 
+_HOLD_PROTECTION="持物手与物件完整入画"
+_READ_PROTECTION="书本与阅读关系完整入画"
+_PHONE_PROTECTION="手机与使用关系完整入画"
+_CAPTURE_PROTECTIONS=(_HOLD_PROTECTION,_READ_PROTECTION,_PHONE_PROTECTION)
+
+
+def local_capture_protections(capture):
+    """Separate witnessed attachment from mere object-directed use."""
+    parts=capture.split("，") if capture else []
+    return tuple(cue for cue,pattern in ((_HOLD_PROTECTION,HELD_SMALL_RELATION),
+                                          (_READ_PROTECTION,re.compile(BOOK_READING)),
+                                          (_PHONE_PROTECTION,re.compile(PHONE_USE)))
+                 if any(pattern.fullmatch(part) for part in parts))
+
+
 def local_capture_protection_issues(scene):
     """Revalidate the generated local-object visibility witness at delivery.
 
@@ -179,16 +194,13 @@ def local_capture_protection_issues(scene):
             or not isinstance(value:=row.get("value"),str)):
         return []
     prose=visible_text(value)
-    hold="持物手与物件完整入画，裁边留出余量" in prose
-    read="书本与阅读关系完整入画，裁边留出余量" in prose
-    if not (hold or read):
+    declared={cue for cue in _CAPTURE_PROTECTIONS
+              if cue+"，裁边留出余量" in prose or cue+"；" in prose}
+    if not declared:
         return []
     owners=_owners(scene)
     capture=local_object_capture(scene,next(iter(owners))) if len(owners)==1 else None
-    parts=capture.split("，") if capture else []
-    has_read=any(re.fullmatch(BOOK_READING,part) for part in parts)
-    has_hold=any(not re.fullmatch(BOOK_READING,part) for part in parts)
-    if capture and (not hold or has_hold) and (not read or has_read):
+    if declared <= set(local_capture_protections(capture)):
         return []
     return [{"severity":"error","code":"PORTRAIT_LOCAL_CAPTURE_CONFLICT","path":"fields.composition",
              "related_path":"framing",

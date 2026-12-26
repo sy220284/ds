@@ -6,7 +6,7 @@ body and union-box observations instead of inventing a prop anchor.
 """
 import re
 
-from .author_facts import LOCAL_SMALL_OBJECT
+from .author_facts import HELD_SMALL_RELATION
 from .joint_geometry import EPS, interval, margins_problem, transformed_box
 
 _ACTIVE = {"specified","inherited","variable"}
@@ -30,7 +30,9 @@ def held_members(scene, owner):
         if row.get("status") not in _ACTIVE or str(row.get("source","")).startswith("default:"):
             continue
         text=row.get("value")
-        if isinstance(text,str) and (_UMBRELLA.fullmatch(text) or LOCAL_SMALL_OBJECT.fullmatch(text)) and text not in found:
+        # Local capture suitability does not establish a hold. Reading or
+        # using a phone can happen with the object supported by a surface.
+        if isinstance(text,str) and (_UMBRELLA.fullmatch(text) or HELD_SMALL_RELATION.fullmatch(text)) and text not in found:
             found.append(text)
     return found
 

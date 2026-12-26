@@ -38,13 +38,15 @@ class VisualHeldObjectFollowup(unittest.TestCase):
                 report=create_portraits(text,count=5)
                 first=report['options'][0]
                 self.assertTrue(first['id'].split('/')[-1].startswith(('waist-','threequarter-')))
-                self.assertIn('手',first['prompt'])
-                self.assertIn('物件',first['prompt'])
                 self.assertNotIn('不持道具',first['prompt'])
                 self.assertTrue(any(o['id'].split('/')[-1].startswith('portrait-') for o in report['options']))
                 if '玩手机' in text:
+                    self.assertIn('手机与使用关系完整入画',first['prompt'])
+                    self.assertNotIn('持物手',first['prompt'])
+                    self.assertNotIn('joint_geometry',first['policy'])
                     self.assertNotIn('看向画外',first['prompt'])
                 else:
+                    self.assertIn('持物手与物件完整入画',first['prompt'])
                     self.assertIn('不直视镜头',first['prompt'])
 
     def test_explicit_full_and_large_prop_not_replaced_by_local_crop(self):

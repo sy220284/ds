@@ -15,7 +15,6 @@ from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
 from .shot_semantics import candidate_frame, exact_frame_axes
-from .author_facts import BOOK_READING
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -134,12 +133,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 raise WorkflowError("shot_action","明确托腮接触点与作者出画要求冲突，请先修订取景或手势。","framing")
             writes["composition"] += f"，保留{gesture}时手与面颊的接触处入画"
         # A visible crop must never be used as a full-body measurement.
-        if capture:
-            # Reading establishes a visible book relationship, not a
-            # particular holding technique (the book may rest on a surface).
-            protection = ("书本与阅读关系完整入画" if re.fullmatch(BOOK_READING,capture)
-                          else "持物手与物件完整入画")
-            writes["composition"] += f"，{protection}，裁边留出余量"
+        if protection := motion.local_capture_protections(capture):
+            # Reading/use does not assert attachment to a hand. A separate
+            # explicit hold may prove that additional visible requirement.
+            writes["composition"] += "，"+"；".join(protection)+"，裁边留出余量"
         if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale, local_object=bool(capture)))
                for p, r in fields.items()):
