@@ -15,6 +15,8 @@ _LANDMARK = re.compile(r"灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰")
 # are a framing budget, not a real aspect ratio for a particular building.
 _WIDE_LANDMARKS = {"城堡", "雪山", "山峰", "教堂"}
 _UNCERTAIN = re.compile(r"不是|并非|不要|不在|没有|禁止|避免|不出现|不拍|不显示|不见|不含|不包括|排除|去掉|去除|避开|是否|或者|还是|[?？]|无(?:灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰)|照片|画作|海报|屏幕|倒影|模型")
+_ENVELOPES={"灯塔":.34, "钟楼":.36, "塔楼":.38, "教堂":.85,
+            "城堡":1.15, "雪山":1.45, "山峰":.90}
 _FULL = {"全身", "全景", "远景", "环境大远景"}
 _CONTEXT_ROLES = {"ordinary_portrait", "full_figure", "environment_full_figure", "environment_establishing", "action"}
 
@@ -36,18 +38,28 @@ def scene_carriers(fields, *, goal=None):
     return "" if _UNCERTAIN.search(visible) else remove_excluded_carriers(visible, fields, goal)
 
 
+def landmarks_for(fields, *, goal=None):
+    """Distinct affirmative named types, in source order, not an inventory count."""
+    return tuple(dict.fromkeys(_LANDMARK.findall(scene_carriers(fields,goal=goal))))
+
+
 def landmark_for(fields, *, goal=None):
-    matches = set(_LANDMARK.findall(scene_carriers(fields,goal=goal)))
-    return next(iter(matches)) if len(matches) == 1 else None
+    matches = landmarks_for(fields,goal=goal)
+    return matches[0] if len(matches)==1 else None
 
 
-def eligible_landmark(scene, policy):
+def eligible_landmarks(scene, policy):
     if (policy["role"] not in _CONTEXT_ROLES or policy["blocked"] or
             scene.get("refs") or scene.get("production", {}).get("cast") or
             scene.get("production", {}).get("reference_edits") or
             scene.get("fields", {}).get("visual_priority", {}).get("status") in ("specified","inherited","variable")):
-        return None
-    return landmark_for(scene.get("fields", {}),goal=scene.get("goal"))
+        return ()
+    return landmarks_for(scene.get("fields", {}),goal=scene.get("goal"))
+
+
+def eligible_landmark(scene, policy):
+    matches=eligible_landmarks(scene,policy)
+    return matches[0] if len(matches)==1 else None
 
 
 def geometry_parameters(params, family, ratio, landmark, exact):
@@ -85,8 +97,7 @@ def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False,
     # Narrower canvases reduce the proposed landmark height when necessary;
     # never squeeze its horizontal geometry to fit. The budget is not an
     # actual measured width/height of a specific tower or mountain.
-    envelope = {"灯塔":.34, "钟楼":.36, "塔楼":.38, "教堂":.85,
-                "城堡":1.15, "雪山":1.45, "山峰":.90}[landmark]
+    envelope = _ENVELOPES[landmark]
     height = .30 if open_space else {"landmark":.70, "envfull":.58}.get(family,.48)
     if landmark in _WIDE_LANDMARKS:
         height *= .80
@@ -104,6 +115,51 @@ def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False,
     return {"anchors":[anchor, other],
             "attention":[primary, "figure" if primary == "landmark" else "landmark"],
             "relations":[{"kind":"no_overlap","a":"figure","b":"landmark"}]}
+
+
+def joint_landmark_layout(anchor, landmarks, ratio, family, *, environment_first=False, open_space=False):
+    """Bounded two-carrier screen budget, preserving disjoint readable boxes.
+
+    Unknown real physical proportions are not measured. The conservative
+    screen envelopes are the existing planning estimates, never observations.
+    """
+    if len(landmarks)==1:
+        return landmark_layout(anchor,landmarks[0],ratio,family,
+                               environment_first=environment_first,open_space=open_space)
+    if len(landmarks)!=2:
+        raise WorkflowError("shot_landmark_space","现有自动布局仅能同时明确两类地标；三类及以上需作者提供布局。","layout")
+    x,y,w,h=anchor["box"]
+    gap,margin=.035,.045
+    available=(x-gap-margin,1-margin-(x+w)-gap)
+    height_budget=.30 if open_space else {"landmark":.70,"envfull":.58}.get(family,.48)
+    choices=[]
+    # Keep source order as deterministic tie breaker. Both left/right orders
+    # are checked so a broader carrier can occupy the broader available side.
+    for order in ((0,1),(1,0)):
+        placement=[]
+        for side,i in enumerate(order):
+            name=landmarks[i];envelope=_ENVELOPES[name]
+            height=min(height_budget*(.8 if name in _WIDE_LANDMARKS else 1.),available[side]*ratio/envelope)
+            if height<.22:
+                break
+            width=height*envelope/ratio
+            left=margin if side==0 else x+w+gap
+            box=[left+(available[side]-width)/2,.08 if family=="landmark" else .16,width,height]
+            placement.append((i,{"id":"landmark" if i==0 else f"landmark-{i+1}",
+                                 "label":name,"role":"地标完整可辨","box":box,"layer":"background","keep":True}))
+        if len(placement)==2:
+            score=min(a["box"][3] for _,a in placement)
+            choices.append((score,placement))
+    if not choices:
+        raise WorkflowError("shot_landmark_space","当前人物与两类地标在该画幅无共同可辨空间，请放宽人物占比、调整画幅或明确布局。","layout")
+    _,best=max(choices,key=lambda c:c[0])
+    other=[a for _,a in sorted(best)]
+    planned=[{**anchor,"layer":"midground"},*other]
+    ids=[a["id"] for a in planned]
+    first_landmark=environment_first or family in ("landmark","environment","wide","high") or h<=.25
+    return {"anchors":planned,"safe":{"left":margin,"right":margin},
+            "attention":[*ids[1:],ids[0]] if first_landmark else ids,
+            "relations":[{"kind":"no_overlap","a":a,"b":b} for i,a in enumerate(ids) for b in ids[i+1:]]}
 
 
 
@@ -124,10 +180,10 @@ def validate_atlas_scene_plan(scene):
     if requires_carrier(name) and (not structural_carrier(fields,name,goal=scene.get("goal")) or method_for_frame(fields,goal=scene.get("goal")) is None):
         issues.append({"severity":"error","code":"SHOT_STRUCTURE_REQUIRED","path":"fields.composition",
                        "message":"当前镜头的实际场景载体或位置不再满足所选构图。请明确可见结构并重新取景。"})
-    for anchor in value.get("anchors",[]):
-        if anchor.get("id") == "landmark" and anchor.get("role") == "地标完整可辨" and anchor.get("label") != landmark_for(fields,goal=scene.get("goal")):
-            issues.append({"severity":"error","code":"SHOT_LANDMARK_CARRIER_CHANGED","path":"fields.layout.value.anchors",
-                           "message":"自动规划的必保地标已不在唯一明确的场景载体中，请重新规划或明确更改布局。"})
+    planned = [anchor.get("label") for anchor in value.get("anchors",[]) if anchor.get("role")=="地标完整可辨"]
+    if planned and set(planned)!=set(landmarks_for(fields,goal=scene.get("goal"))):
+        issues.append({"severity":"error","code":"SHOT_LANDMARK_CARRIER_CHANGED","path":"fields.layout.value.anchors",
+                       "message":"自动规划的必保地标已不在明确的场景载体中，请重新规划或明确更改布局。"})
     return issues
 
 

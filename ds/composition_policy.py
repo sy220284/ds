@@ -609,8 +609,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     target = gaze_column(direction)
     preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     if contextual:
-        from .atlas_scene_plan import eligible_landmark
-        landmark = eligible_landmark(scene, policy)
+        from .atlas_scene_plan import eligible_landmarks
+        landmark = eligible_landmarks(scene, policy)
         if landmark and role in ("ordinary_portrait", "full_figure", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
             preferred = "envfull"
         from .scene_visual_effects import context_for
