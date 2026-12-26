@@ -210,13 +210,18 @@ class MatureVisualMethodsTests(unittest.TestCase):
         scene["fields"]["camera.lens_mm"] = field(None, "not_applicable")
         chosen = apply_direction({"direction": CG, "fields": scene["fields"]})
         scene["fields"], scene["coherence"] = chosen["fields"], chosen["coherence"]
-        for negative in ("不要三维渲染", "不要3D渲染", "不要出现三维渲染"):
-            scene["fields"]["negative"] = field(negative)
-            rc, blocked = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
-            self.assertEqual(rc, 2, blocked)
-        scene["fields"]["negative"] = field("不要三维渲染造成塑料肤质")
-        rc, allowed = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
-        self.assertEqual(rc, 0, allowed)
+        for negative in ("不要三维渲染", "不要3D渲染", "不要出现三维渲染",
+                         "禁止CG", "不要cg渲染", "不要出现Cg图像"):
+            with self.subTest(negative=negative):
+                scene["fields"]["negative"] = field(negative)
+                rc, blocked = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
+                self.assertEqual(rc, 2, blocked)
+        for negative in ("不要三维渲染造成塑料肤质", "不要CG造成塑料肤质",
+                         "不要CG图像遮住面部", "不要CGA文字"):
+            with self.subTest(negative=negative):
+                scene["fields"]["negative"] = field(negative)
+                rc, allowed = cli("compile", "-", "--delivery", "--require-coordination", data=scene)
+                self.assertEqual(rc, 0, allowed)
 
     def test_discover_analogy_is_candidate_not_backend_claim(self):
         for query, identity in (("HDR效果", LATITUDE), ("LOMO效果", RETRO),

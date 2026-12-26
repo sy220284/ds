@@ -47,7 +47,7 @@ _MEDIUM_NAMES = {"photography": "实拍摄影", "illustration": "手绘插画", 
 _MEDIUM_WORDS = {
     "photography": r"(?:实拍摄影|真实摄影|实拍照片)",
     "illustration": r"(?:手绘插画|手绘绘画|平面插画)",
-    "3d": r"(?:三维渲染|3D渲染)",
+    "3d": r"(?:三维渲染|3D渲染|(?i:CG)(?:渲染|图像)?)",
 }
 _EXCLUSIVE = r"(?:仅(?:采用|使用|保留)?|只(?:用|采用|允许|保留)|只能(?:采用|使用))"
 _MEDIUM_RULES = {
