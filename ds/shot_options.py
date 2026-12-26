@@ -152,16 +152,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
         elif h <= .4:
-            destination = next((a["label"] for a in layout["anchors"] if a.get("role") == "地标完整可辨"
-                                and layout.get("attention", [])[:1] == [a["id"]]), "人物")
-            # General environmental lines aren't asserted as a separate
-            # first-reader when the layout already chose a landmark.
-            if unbound_primary:
-                writes["composition"] += "。人物脚底贴合地面"
-            elif destination != "人物":
-                writes["composition"] += f"。利用可见环境线条引向{destination}，人物脚底贴合地面"
-            else:
-                writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
+            from .shot_language import environment_line_detail
+            writes["composition"] += environment_line_detail(layout,unbound_primary=unbound_primary)
         else:
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:

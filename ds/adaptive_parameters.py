@@ -232,7 +232,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
             return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene', **({'related_path':i['related_path']} if i['code'].startswith('METHOD_LINKED_') and 'related_path' in i else {})} for i in exc.data['issues'] if i['severity']=='error'],None
         conditional=code in {'method_subject_required','method_gaze_target_unresolved',
                              'camera_look_grading_review_required','camera_look_binding_required',
-                             'atlas_reframe_required'}
+                             'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)
@@ -410,7 +410,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             # thing even when all sampled candidates failed.
             if sparse or set(selected)==set(params):blocked=bool(last)
             if not blocked:reasons.append(_reason('NO_WITNESS','有界检索未找到完整可行方案；请补充或调整未选择参数。','params'))
-    from .adaptive_bindings import binding_options, string_slots
+    from .adaptive_bindings import binding_options, string_slots, slot_spec
     rows={}; total_nodes=nodes;total_attempts=attempts
     for name,spec in params.items():
         dom=domains[name]
@@ -468,7 +468,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
                 row['status']='conditional'
         else:
             row['input']='explicit_text_or_catalog_default'
-            if name in string_slots(method):
+            if name in string_slots(method) or slot_spec(method['id'],name) is not None:
                 row['binding_options']=binding_options(scene,method,name) if roster is not None else []
                 row['binding_required']=name not in selected and (witness is None or witness.get('sources',{}).get(name)!='scene_authored')
                 row['reasons'].extend(r for r in reasons if r['path']==f'params.{name}' and r not in row['reasons'])

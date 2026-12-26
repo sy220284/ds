@@ -15,6 +15,9 @@ def register_style_preset_parser(sub,scene_input,json_flag):
     scene_input(rec)
     rec.add_argument("--preset",required=True,metavar="ID")
     rec.add_argument("--bindings","--request",dest="bindings",metavar="JSON")
+    rec.add_argument("--atlas",action="store_true",help="复核镜头职责和严格交付")
+    rec.add_argument("--out",metavar="OUT",help="保存可重放推荐报告，随后 choose")
+    rec.add_argument("--summary",action="store_true",help="简洁推荐对比")
     apply=actions.add_parser("apply",help="明确应用已就绪的共同见证并编译")
     json_flag(apply)
     apply.add_argument("scene",nargs="?",metavar="SCENE")
@@ -52,4 +55,17 @@ def dispatch_style_preset(ns,read_object,read_pair):
         scene,request=read_pair(ns.scene,ns.bindings) if ns.bindings else (read_object(ns.scene),{})
         return apply_style_preset(scene,ns.preset,request)
     scene,request=read_pair(ns.scene,ns.bindings) if ns.bindings else (read_object(ns.scene),{})
-    return recommend_style_preset(scene,ns.preset,request)
+    report=recommend_style_preset(scene,ns.preset,request)
+    if ns.atlas:
+        from .atlas_recommendation import atlas_scheme
+        report=atlas_scheme(scene,report,preset=True)
+    if ns.out or ns.summary or ns.atlas:
+        from .flow_contract import seal_recommendations, recommendation_report_summary, recommendation_summary
+        report=seal_recommendations(scene,report,source_path=ns.scene)
+        if ns.out:
+            from .intent_planner import write_new_json
+            write_new_json(ns.out,report)
+            return recommendation_report_summary(report,ns.out,ns.scene)
+        if ns.summary:
+            return recommendation_summary(report)
+    return report

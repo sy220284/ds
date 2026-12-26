@@ -455,7 +455,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             if not visibility_issues:
                 from ..catalog_semantic_guards import validate_catalog_semantics
 
-                issues.extend(validate_catalog_semantics(checked_scene))
+                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}))
                 from ..directions import direction_format_issues
                 issues.extend(direction_format_issues(checked_scene))
             if (strict or delivery) and not any(row["severity"] == "error" for row in issues):

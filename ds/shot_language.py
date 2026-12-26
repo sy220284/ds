@@ -61,6 +61,20 @@ def requires_carrier(name):
     return isinstance(name, str) and METHODS.get(name) in _CARRIER_PATTERNS
 
 
+def environment_line_detail(layout, *, unbound_primary=False):
+    """The exact generated suffix follows the already chosen reading point.
+    Shared with ownership retirement/admission, not a new carrier inference.
+    """
+    destination = next((a["label"] for a in layout["anchors"] if a.get("role") == "地标完整可辨"
+                        and layout.get("attention", [])[:1] == [a["id"]]), "人物")
+    if unbound_primary:
+        return "。人物脚底贴合地面"
+    if destination != "人物":
+        return f"。利用可见环境线条引向{destination}，人物脚底贴合地面"
+    return "。用环境线条引向人物，脚底贴合地面"
+
+
+
 def automatic_method(fields, family, x, *, goal=None):
     """Select a distinct, evidenced spatial design, not mere x-position."""
     if family in ("face", "scale", "high", "wide"):
