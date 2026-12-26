@@ -37,7 +37,7 @@ def _gaze_literal(value: Any) -> str | None:
     if not isinstance(value, str):
         return None
     if re.fullmatch(_GAZE_CLAUSE, value):
-        target = re.sub(r"^(?:看向|看着|注视|对视|看)", "", value)
+        target = re.sub(r"^(?:看向|望向|看着|注视|对视|看)", "", value)
         return "camera:lens" if target in ("镜头", "相机") else target
     # Exact independent polarity literals also provide source evidence for
     # the four explicit directions, including on pre-dense-parser drafts.

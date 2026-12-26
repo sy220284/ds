@@ -16,7 +16,8 @@ import tempfile
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .author_facts import SHORT_HANDHELD
+from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_full_distance
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -80,8 +81,24 @@ _SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。
 _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:(?:深夜|凌晨|半夜|午夜|雨夜|夜里|夜间|夜晚|清晨|傍晚|雨后)的?)?(?:' + _ENVIRONMENT.pattern + r')(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?')
+# Additional exact adjective+noun compounds for a physical place prefix.
+# Every token here belongs to the locative, not arbitrary prose before a
+# known predicate. Match only from an already established actor boundary.
+_PLACE_BODY = (
+    r"(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
+    + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?"
+)
+_DECORATED_LOCATION = re.compile(r"(?:在|位于|于)" + _PLACE_BODY)
+_LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
+
+
+def _predicate_place(clause: str, start: int):
+    matches = [m for pattern in (_EXACT_LOCATION, _DECORATED_LOCATION)
+               if (m := pattern.match(clause, start))]
+    return max(matches, key=lambda m: m.end(), default=None)
+
+
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
-_SHOT_CLAUSE = r'(?:单人|双人|人物|拍摄)?(?:全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)'
 _ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 _STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
@@ -93,7 +110,7 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
 )
 _LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
-_GAZE_CLAUSE = r'(?:(?:看向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
+_GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头)'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
 _WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
@@ -638,10 +655,14 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 conflicts.append({'code':'request_conflict','path':path,
                                   'message':'横幅/竖幅与明确宽高比不一致，请选定一个。','values':[phrase,value]})
                 return
+        if path == 'framing' and isinstance(value, str):
+            value = canonical_frame(value)
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
             if path == 'camera.angle' and (fields[path]['value'], value) in (('低机位', '仰拍'), ('高机位','俯拍')):
                 row['value'] = fields[path]['value'] + value
+            elif path == 'framing' and (joined := joined_full_distance(fields[path]['value'], value)):
+                row['value'] = joined
             elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):
                     row['value']=fields[path]['value']+'；'+value
@@ -768,6 +789,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             positive.append(clause)
             person("action", clause, clause, append=True)
             continue
+        if re.fullmatch(r"(?:未知|不明|未定|不确定|待定)(?:的)?(?:手势|动作|姿势|姿态|视线|光线|物件|道具|主体|位置|景别)",clause):
+            # Epistemic uncertainty (不明手势) does not mean "exclude the
+            # unknown hand gesture". Preserve it as an unanswered axis.
+            unresolved.append({'text':clause,'reason':'该项尚未明确；原文保留，不转换为排除项。'})
+            continue
         if _COMPLEX_NEGATION.search(clause):
             unresolved.append({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue
@@ -842,7 +868,65 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if _SKIN_FINISH_CONTROL.fullmatch(clause):
                 person("skin_finish", clause, clause)
                 continue
-            location = _EXACT_LOCATION.search(clause)
+            # The same finite predicate lexicon is used irrespective of an
+            # independent comma, a proven unique subject prefix, or a bounded
+            # physical place prefix. Unknown tails stay in the residual rather
+            # than being swallowed by a scene copy just because a place matched.
+            # Common subject-predicate variants retain exact owner evidence.
+            # A finite place before the sole actor also establishes the
+            # subject/predicate boundary, without letting the place own verbs.
+            leading_actor = _IDENTITY.search(clause)
+            if (leading_actor and leading_actor.start() > 0
+                    and _LEADING_PLACE.fullmatch(clause[:leading_actor.start()])
+                    and "scene" not in labelled):
+                place = clause[:leading_actor.start()]
+                identify_physical_person(leading_actor.group())
+                put("scene",place,place,append=True)
+                start=leading_actor.end()
+                tail=clause[start:]
+                if (predicate:=actor_predicate(clause,start,owners[0])) and predicate.axis not in labelled:
+                    person(predicate.axis,predicate.text,predicate.text,
+                           append=predicate.axis in ("action","hand_gesture"))
+                elif tail:
+                    unresolved.append({"text":tail,"clause":clause,"span":[start,len(clause)],
+                                       "reason":"主体位置后的复合动作尚未明确；保留原文，不复制到场景。"})
+                continue
+            identity_match = _IDENTITY.match(clause)
+            prefix_end = identity_match.end() if identity_match else 0
+            # An established static seat can coexist with a finite local
+            # hand/object action. The pose may not consume the predicate.
+            if (seat:=SEATED_SUPPORT_PREFIX.match(clause,prefix_end)) and seat.end() < len(clause):
+                held=actor_predicate(clause,seat.end(),owners[0])
+                if (held and held.axis in ("hand_gesture","action")
+                        and held.axis not in labelled and "pose" not in labelled):
+                    if identity_match:identify_physical_person(identity_match.group())
+                    person("pose",seat.group(),seat.group())
+                    if LOCAL_SMALL_OBJECT.fullmatch(held.text):
+                        person(held.axis,held.text,held.text,append=True)
+                    else:
+                        unresolved.append({"text":held.text,"clause":clause,"span":[seat.end(),len(clause)],
+                                           "reason":"坐姿后的非局部动作尚未明确可同时成立；先确认动作。"})
+                    if "scene" not in labelled:put("scene",seat.group()[1:],seat.group()[1:],append=True)
+                    continue
+            if identity_match:
+                progressive = re.match(r"正在|在(?=[^在])", clause[prefix_end:])
+                if progressive and actor_predicate(clause, prefix_end+progressive.end(), owners[0]):
+                    prefix_end += progressive.end()
+            predicate = actor_predicate(clause, prefix_end, owners[0])
+            place = None
+            if not predicate and (loc := _predicate_place(clause, prefix_end)):
+                if candidate := actor_predicate(clause, loc.end(), owners[0]):
+                    predicate, place = candidate, loc.group()
+            if predicate and predicate.axis not in labelled and (not place or "scene" not in labelled):
+                if identity_match:
+                    identify_physical_person(clause[:identity_match.end()])
+                    cover(clause[:prefix_end])
+                person(predicate.axis, predicate.text, predicate.text,
+                       append=predicate.axis in ("action", "hand_gesture"))
+                if place:
+                    put("scene", place, place, append=True)
+                continue
+            location = _predicate_place(clause, prefix_end) or _EXACT_LOCATION.search(clause)
             token = clause
             if re.fullmatch(r"(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
                 person("body_orientation", clause, clause)
@@ -1006,7 +1090,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 person('physiology',clause,clause); known=True
         # Environment recognition copies the user's text, not catalogue props,
         # and never creates blocking IDs or support/contact relationships.
-        location = _EXACT_LOCATION.search(clause)
+        identity_prefix = _IDENTITY.match(clause) if len(owners) == 1 else None
+        location = (_predicate_place(clause, identity_prefix.end() if identity_prefix else 0)
+                    if len(owners) == 1 else None) or _EXACT_LOCATION.search(clause)
         if not location and len(owners) == 1:
             location = re.search(r'(?:在|位于)(?:(?:雨后的?|清晨的?|傍晚的?)?(?:窗边|街角))(?=微笑|浅笑|大笑|回头|回眸|$)', clause)
         if len(owners) == 1 and re.fullmatch(r'(?:雨后的?|清晨的?|傍晚的?)?(?:街角|窗边)', clause):
@@ -1069,6 +1155,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if phrase in text:
                 evidence.append({'path':'negative','phrase':phrase,'kind':'literal','owner':'frame'})
     if len(owners)==1:
+        prefix=_subject_path(owners[0],"hand_gesture").removesuffix("hand_gesture")
+        for explicit,excluded in held_object_conflicts(fields,text,prefix):
+            conflicts.append({"code":"request_conflict","path":prefix+"hand_gesture",
+                              "message":"同一主体同一物件同时要求持有与不持有，请明确一个。",
+                              "values":[explicit.text,excluded.text]})
         # Only an already resolved unique subject can share scope with an
         # unqualified exact negative instruction. Do not compare across actors.
         from .literal_polarity import literal_polarities, polarity_conflict

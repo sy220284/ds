@@ -449,7 +449,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             issues.extend(visibility_issues)
             if not any(row["severity"] == "error" for row in issues):
                 from ..figure_scale import figure_scope_conflicts
-                issues.extend(figure_scope_conflicts(checked_scene))
+                issues.extend(figure_scope_conflicts({**checked_scene, "goal": scene.get("goal")}))
                 from ..atlas_scene_plan import validate_atlas_scene_plan
                 issues.extend(validate_atlas_scene_plan({**checked_scene, "goal": scene.get("goal")}))
             if not visibility_issues:

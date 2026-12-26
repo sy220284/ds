@@ -84,7 +84,10 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         explore=["natural-snapshot"]
     implicit=bool(explore==["natural-snapshot"] and direction is None)
     if implicit:defaults["direction"]=explore[0]
-    args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,atlas_unresolved_text=bool(plan["questions"]))
+    from .author_facts import residual_blocks_local_capture
+    args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,
+              atlas_unresolved_text=bool(plan["questions"]),
+              atlas_capture_blocked=residual_blocks_local_capture(plan["questions"]))
     preview = shot_options(scene, avoid=avoid, **args)
     options = []
     for row, explanation in rank_candidates(preview["options"],count,scene,contextual=implicit,direction_id=None if implicit else (explore[0] if explore else None)):

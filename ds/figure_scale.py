@@ -88,28 +88,89 @@ def typed_partial_shot(value):
                for key in ("shot", "shot_size", "shot_scale", "scale", "distance_class", "size", "景别", "kind", "setting"))
 
 
+# Literal crop endpoints need no layout anchor. Only exact author shot terms,
+# not a general camera distance or a substring in a clothing/scene phrase.
+_CROP_ENDPOINTS = {
+    "full": {"head", "torso", "feet", "left_foot", "right_foot", "left_knee", "right_knee"},
+    "head": {"head"},
+    "face": {"head", "face"},
+    "half": {"head", "torso"},
+    "three_quarter": {"head", "torso"},
+}
+_EXACT_CROP = re.compile(
+    r"(?:(?:景别|裁切)[:：]\s*)?(?:只拍|只取|仅拍|仅取)?(?:横幅|竖幅)?"
+    r"(?:单人|人物|拍摄)?(?P<crop>从头到脚(?:完整)?(?:入画|可见|出现)|"
+    r"全身(?:人像|肖像)?|面部特写|脸部特写|头肩特写|头肩近景|"
+    r"半身(?:人像|肖像)?|上半身|七分身|膝上景|膝盖以上)"
+)
+
+
+def _framing_crop(value):
+    """A single established endpoint crop class, separate from shot distance."""
+    from .shot_semantics import TYPED_SHOTS
+    found = set()
+    def check(text):
+        if not isinstance(text, str):
+            return
+        for clause in re.split(r"[，,。；;！!]", _affirmative_view(text)):
+            clause = clause.strip()
+            if (shot := TYPED_SHOTS.get(clause.casefold())) is not None and shot in _CROP_ENDPOINTS:
+                found.add("face" if clause in ("面部特写","脸部特写","face_close_up") else shot)
+                continue
+            match = _EXACT_CROP.fullmatch(clause)
+            if match:
+                token = match["crop"]
+                found.add("full" if token.startswith(("全身","从头到脚")) else
+                          "face" if token in ("面部特写","脸部特写") else
+                          "head" if token in ("头肩特写","头肩近景") else
+                          "three_quarter" if token in ("七分身","膝上景","膝盖以上") else "half")
+    if isinstance(value, dict):
+        controls = value.get("controls")
+        for container in (value, controls if isinstance(controls, dict) else {}):
+            for key in ("shot", "shot_size", "shot_scale", "scale", "size", "景别", "kind", "setting"):
+                check(container.get(key))
+        check(value.get("description"))
+    else:
+        check(value)
+    return next(iter(found)) if len(found) == 1 else None
+
+
+def _scope_supports_crop(scope, crop):
+    """Exclusive visible parts must support the named crop, not invent it."""
+    from .frame_visibility import _covers
+    if scope.get("mode") != "partial":
+        return True
+    parts = scope.get("parts", [])
+    if crop == "face":
+        return _covers(parts, "face")
+    head = _covers(parts, "face") or _covers(parts, "hair")
+    if crop == "head":
+        return head
+    if crop in ("half", "three_quarter"):
+        return head and _covers(parts, "torso")
+    return crop != "full"
+
+
 def figure_scope_conflicts(scene):
     """Whole-figure targets cannot coexist with an affirmative partial crop."""
-    from .frame_visibility import _scopes, _lists, _token, _owners
+    from .frame_visibility import _scopes, explicit_body_part_exclusions
 
     fields = scene["fields"]
     layout = fields.get("layout", {})
     framing = fields.get("framing", {})
-    if layout.get("status") not in ("specified", "inherited", "variable"):
-        return []
     if framing.get("status") not in ("specified", "inherited", "variable"):
         return []
-    if not isinstance(layout.get("value"), dict):
-        return []
+    layout_value = layout.get("value") if layout.get("status") in ("specified", "inherited", "variable") else None
+    layout_value = layout_value if isinstance(layout_value, dict) else {}
     value = framing.get("value")
     scopes = _scopes(scene)
     # A whole-body height target needs the body's lower endpoint. A back
     # view, covered hands, or hidden facial features are not body crops.
-    essential = {"feet", "left_foot", "right_foot", "torso"}
-    excluded = {owner[0] for token in _lists(value if isinstance(value, dict) else {}, "excluded")
-                if (owner := _token(token, _owners(scene))) and owner[1] in essential}
+    essential = _CROP_ENDPOINTS["full"]
     owners = {path.split(".")[1] if path.startswith("subjects.") else "main"
               for path in fields if path.startswith(("subjects.", "character."))}
+    hidden_parts = {actor: explicit_body_part_exclusions(scene, actor) for actor in owners}
+    excluded = {actor for actor, parts in hidden_parts.items() if parts & essential}
     prose = value.get("description") if isinstance(value, dict) else value
     # An unowned global shot label may describe the near subject while a
     # separate distant actor remains a complete figure. Only attribute the
@@ -119,13 +180,22 @@ def figure_scope_conflicts(scene):
                      and (typed_partial_shot(value) or explicit_partial_shot(prose)) else None)
     issues = []
     full_actors = set()
-    controls = layout["value"].get("controls", {})
+    controls = layout_value.get("controls", {})
     bindings = controls.get("bindings", {}) if isinstance(controls, dict) else {}
-    for index, anchor in enumerate(layout["value"].get("anchors", [])):
-        if not full_figure(anchor):
-            continue
-        actor = anchor["subject"]
+    for index, anchor in enumerate(layout_value.get("anchors", [])):
+        actor = anchor.get("subject")
         mode = scopes.get(actor, {}).get("mode")
+        if not full_figure(anchor):
+            # A named close crop protects its actual silhouette, not all
+            # anatomy: eyes, an unrelated hand or legs may still be hidden.
+            crop = {"面部": "face", "人物上半身": "half", "人物大腿以上": "three_quarter"}.get(anchor.get("role"))
+            if (actor in owners and mode != "offscreen" and anchor.get("keep", True)
+                    and crop is not None and (_CROP_ENDPOINTS[crop] & hidden_parts[actor] or
+                        not _scope_supports_crop(scopes.get(actor, {}), crop))):
+                issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
+                               "path": f"fields.layout.value.anchors.{index}",
+                               "message": "人物裁切锚点与其必保的面部或躯干出画要求冲突，请调整出画要求或重新选择取景锚点。"})
+            continue
         # Whole-subject offscreen is a projection. Canonical visibility
         # checks explicit contradictions; historical anchors are omitted
         # without deleting author layout, references or locks.
@@ -141,7 +211,30 @@ def figure_scope_conflicts(scene):
         if mode == "partial" or actor in excluded or actor == partial_owner:
             issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
                            "path": f"fields.layout.value.anchors.{index}",
-                           "message": "全身必保锚点与同一主体的局部取景或出画要求冲突，请修订取景或锚点。"})
+                           "message": "全身必保锚点与同一主体的局部取景或出画要求冲突，请调整出画要求，或改为允许相应裁切的景别并重新选择锚点。"})
+    # A current explicit crop remains authoritative when there is no
+    # layout, or its layout does not contain a matching body anchor.
+    # Unowned crops and raw exclusions must not be guessed for another
+    # actor. Preserve the anchor-origin diagnostic when already present.
+    if len(visible_owners) == 1 and (crop := _framing_crop(value)) is not None:
+        actor = next(iter(visible_owners))
+        if (not any(i["code"] == "FIGURE_SCOPE_CONFLICT" for i in issues)
+                and (_CROP_ENDPOINTS[crop] & hidden_parts[actor] or
+                     not _scope_supports_crop(scopes.get(actor, {}), crop))):
+            issues.append({"code": "FIGURE_SCOPE_CONFLICT", "severity": "error",
+                           "path": "fields.framing",
+                           "message": "明确景别需保护的身体端点与出画要求冲突，请调整出画要求或改为相容的景别。"})
+    # A new crop diagnostic must not erase the existing precise contact
+    # diagnostic when strict validation stops before the goal guard. Reuse
+    # the same checker, not a second chin-rest interpretation.
+    if any(row["code"] == "FIGURE_SCOPE_CONFLICT" for row in issues):
+        from .portrait_motion import check_chin_rest_contact
+        def contact_issue(code, path, text, start, end, message):
+            issues.append({"code": code, "severity": "error", "path": "goal",
+                           "related_path": path, "source_span": [start, end],
+                           "source_text": text, "message": message})
+        if isinstance(scene.get("goal"), str):
+            check_chin_rest_contact(scene, contact_issue)
     return issues
 
 
