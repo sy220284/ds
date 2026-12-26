@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "goal": "合成人物在虚构工作室看木盒",
+  "profile": "portrait",
+  "fields": {
+    "scene": {
+      "value": "窗边旧木桌",
+      "status": "specified"
+    },
+    "composition": {
+      "value": "桌沿从画面左下引向主体",
+      "status": "specified"
+    },
+    "framing": {
+      "value": "中景",
+      "status": "specified"
+    },
+    "aspect_ratio": {
+      "value": "3:2",
+      "status": "specified"
+    },
+    "palette": {
+      "value": [
+        "暖棕",
+        "冷灰"
+      ],
+      "status": "specified"
+    },
+    "style": {
+      "value": "自然纪实",
+      "status": "specified"
+    },
+    "light": {
+      "value": {
+        "direction": "从主体画面左侧照入",
+        "quality": "柔光"
+      },
+      "status": "specified"
+    },
+    "aesthetics": {
+      "value": "保留可见的真实使用痕迹",
+      "status": "specified"
+    },
+    "material": {
+      "value": "旧木",
+      "status": "specified"
+    },
+    "texture": {
+      "value": "沿桌边可见木纹",
+      "status": "specified"
+    },
+    "camera.lens_mm": {
+      "value": 50,
+      "status": "specified"
+    },
+    "camera.angle": {
+      "value": "与主体视线齐平",
+      "status": "specified"
+    },
+    "subjects.a.appearance": {
+      "value": "虚构成年人物；圆脸",
+      "status": "specified",
+      "locked": true
+    },
+    "subjects.a.hair": {
+      "value": "深棕长卷发",
+      "status": "specified"
+    },
+    "subjects.a.clothing": {
+      "value": "灰色棉外套",
+      "status": "specified"
+    },
+    "subjects.a.pose": {
+      "value": "左手搭在窗台，重心落在右腿",
+      "status": "specified"
+    },
+    "subjects.a.expression": {
+      "value": "嘴角略微抬起",
+      "status": "specified"
+    },
+    "subjects.a.gaze": {
+      "value": "看向右手的杯口",
+      "status": "specified"
+    }
+  }
+}

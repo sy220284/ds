@@ -27,13 +27,14 @@ def source(goal=FIXED_GOAL):
 
 def historical_conflict_packet(version):
     """Reconstruct the exact old packet, not a mismatched prompt/digest."""
-    packet = build_comparison(source("阅读人像。"), "light", RIGHT)
+    packet = build_comparison(source("阅读人像。"), "light", RIGHT,
+                              prompt_style="legacy", _historical_version=2)
     for name, row in packet["variants"].items():
         row["scene"]["goal"] = FIXED_GOAL
         compiled = compile_scene(row["scene"], delivery=True)
         assert compiled["ok"], compiled["issues"]
         receipt = handoff_receipt(compiled, row["scene"], prompt_style="legacy",
-                                  delivery=True, require_coordination=False)
+                                  delivery=True, require_coordination=False, historical=True)
         packet["variants"][name] = {"scene": row["scene"], **{key: receipt[key] for key in (
             "prompt", "issues", "prompt_style", "source_scene_sha256", "source_hash_basis", "coordination_status")}}
     if version == 1:
@@ -153,7 +154,7 @@ class HandoffScopeTests(unittest.TestCase):
             with self.subTest(expected=expected_scope):
                 rc, receipt = run("ds", "compile", "-", "--handoff", "--json", *flags, text=json.dumps(scene))
                 self.assertEqual(rc, code, receipt)
-                self.assertEqual(receipt["handoff_version"], 1)
+                self.assertEqual(receipt["handoff_version"], 2)
                 self.assertEqual(receipt["prompt_scope"], expected_scope)
                 self.assertEqual(receipt["status"], "admitted" if rc == 0 else "blocked")
                 self.assertEqual(receipt["ok"], rc == 0)

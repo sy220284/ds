@@ -1,4 +1,4 @@
-"""Test opt-in renderer checks and concise prompts at the real CLI boundary."""
+"""Test opt-in renderer checks and unified prompts at the real CLI boundary."""
 import json
 import tempfile
 import unittest
@@ -41,7 +41,7 @@ class HandoffCLITests(unittest.TestCase):
             self.assertIn("2049×1366",report["prompt"])
             self.assertEqual(report["render_preflight"]["status"],"declared_exact")
 
-    def test_compact_is_explicit_and_keeps_delivery_and_original_spec(self):
+    def test_compact_compatibility_alias_keeps_delivery_and_original_spec(self):
         raw=case()
         raw["fields"]["framing"]["value"]={"shot":"双人中景","description":"两张脸和交接的手完整入画"}
         scene=json.dumps(raw,ensure_ascii=False)
@@ -49,7 +49,9 @@ class HandoffCLITests(unittest.TestCase):
         self.assertEqual(code,0,base)
         code, out=run("compile","-","--prompt-style","compact","--json",data=scene)
         self.assertEqual(code,0,out)
-        self.assertLess(len(out["prompt"]),len(base["prompt"]))
+        self.assertEqual(out["prompt_style"],"unified")
+        self.assertEqual(out["prompt"],base["prompt"])
+        self.assertEqual(out["prompt_projection"],base["prompt_projection"])
         self.assertEqual(out["scene"],base["scene"])
         self.assertEqual(out["sections"],base["sections"])
         self.assertIn("2049×1366",out["prompt"])
@@ -58,17 +60,41 @@ class HandoffCLITests(unittest.TestCase):
         self.assertNotIn("shot：",out["prompt"])
         self.assertNotIn("左上角为原点",out["prompt"])
 
-    def test_default_layered_prompt_keeps_spatial_detail_and_legacy_is_explicit(self):
-        scene=json.dumps(case(),ensure_ascii=False)
+    def test_unified_prompt_keeps_spatial_detail_and_legacy_is_compatibility_alias(self):
+        authored=case()
+        scene=json.dumps(authored,ensure_ascii=False)
         code, full=run("compile","-","--json",data=scene)
         self.assertEqual(code,0,full)
-        self.assertIn("左上角为原点",full["prompt"])
-        for prefix in ("场景", "构图", "光线", "配色", "材质"):
+        self.assertEqual(full["prompt_style"],"unified")
+        self.assertNotIn("左上角为原点",full["prompt"])
+        self.assertIn("布局与保护：",full["prompt"])
+        self.assertIn("两手与伞柄交接处",full["prompt"])
+        self.assertIn("下方湿石地留白",full["prompt"])
+        self.assertIn("必保元素不得侵入",full["prompt"])
+        self.assertNotRegex(full["prompt"],r"人物 [ab](?:的|：)")
+        exact={row["path"]:row for row in full["prompt_projection"]["semantic_trace"]
+               if row["precision"]=="literal_required"}
+        layout=authored["fields"]["layout"]["value"]
+        # Manual geometry is a hard constraint, unlike automatic estimates.
+        # Keep exact original box values and the actual visible literal cue.
+        for i, anchor in enumerate(layout["anchors"]):
+            record=exact[f"fields.layout.value.anchors.{i}.box"]
+            self.assertEqual(record["value"],anchor["box"])
+            self.assertIn(anchor["label"],record["cue"])
+            self.assertIn(record["cue"],full["prompt"])
+        self.assertEqual(exact["fields.layout.value.safe"]["value"],layout["safe"])
+        self.assertEqual(exact["fields.layout.value.reserved.0.box"]["value"],layout["reserved"][0]["box"])
+        for prefix in ("场景", "构图", "光线", "配色", "材质与纹理"):
             self.assertTrue(any(line.startswith(prefix+"：") for line in full["prompt"].splitlines()),
                             (prefix,full["prompt"]))
         code, old=run("compile","-","--prompt-style","legacy","--json",data=scene)
         self.assertEqual(code,0,old)
-        self.assertTrue(old["prompt"].startswith("画面："))
-        self.assertEqual(full["scene"],old["scene"])
-        self.assertEqual(full["sections"],old["sections"])
-        self.assertNotEqual(full["prompt"],old["prompt"])
+        self.assertEqual(old,full)
+        # The old grouped renderer remains accessible to historical receipt
+        # replay only, not a distinct new user-facing prompt mode.
+        from ds.compiler import compile_scene
+        from ds.render.render_service import prepare_render_prompt
+        historic=prepare_render_prompt(compile_scene(authored), "legacy", None, historical=True)
+        self.assertTrue(historic["prompt"].startswith("画面："))
+        self.assertNotEqual(historic["prompt"],full["prompt"])
+        self.assertEqual(historic["scene"],full["scene"])

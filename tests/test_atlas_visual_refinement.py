@@ -24,16 +24,35 @@ class VisualRefinement(unittest.TestCase):
         f = row["scene"]["fields"]
         self.assertEqual(f["composition"]["value"], "大面积海天留白")
         self.assertAlmostEqual(f["layout"]["value"]["anchors"][0]["box"][3], .05)
-        self.assertIn("人物仅占画高5%", row["prompt"])
+        self.assertIn("人物只占画高5%", row["prompt"])
+        self.assertEqual(row["prompt"].count("5%"),1)
+        self.assertIn("完整人物为极小尺度落点，从头到脚入画",row["prompt"])
+        self.assertIn("人物只占画高5%",row["scene"]["goal"])
+        proc=run_cli("compile","-","--delivery","--require-coordination","--json",
+                     data=json.dumps(row["scene"],ensure_ascii=False))
+        self.assertEqual(proc.returncode,0,proc.stdout)
+        out=json.loads(proc.stdout)
+        self.assertEqual(out["prompt"].count("5%"),1)
+        self.assertTrue(any(t["path"]=="goal" and t["value"]==.05 and t["scope"]=="whole"
+                            and t["cue"]=="人物只占画高5%" for t in out["prompt_projection"]["semantic_trace"]))
         self.assertIn("大面积海天留白", row["prompt"])
 
     def test_face_crop_prompt_uses_face_not_body_scale(self):
         row = self.create("女生在窗边，面部特写，合上双眼")
-        self.assertIn("面部占画高57%–67%", row["prompt"])
+        layout=next(line for line in row["prompt"].splitlines() if line.startswith("布局与保护："))
+        self.assertIn("面部轮廓中等至较大尺度（从发际线到下颌，不含头部外侧发丝）",layout)
+        self.assertIn("紧取面部特写",layout)
+        self.assertNotRegex(layout,r"画高\s*\d+%")
+        self.assertNotIn("从头到脚入画",layout)
         self.assertNotIn("62%", row["prompt"])
         self.assertAlmostEqual(row["policy"]["planned_geometry"]["box"][3], .62)
-        self.assertIn("从发际线到下颌", row["prompt"])
-        self.assertIn("胸部不入画", row["prompt"])
+        anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
+        self.assertEqual(anchor["role"],"面部")
+        self.assertEqual(row["policy"]["planned_geometry"]["box"],anchor["box"])
+        tol=row["policy"]["review_measurements"]["anchors"]["figure"]["height_fraction"]
+        self.assertAlmostEqual(anchor["box"][3]-tol,.57)
+        self.assertAlmostEqual(anchor["box"][3]+tol,.67)
+        self.assertIn("肩部至多在下边缘少量入画",layout)
         self.assertNotIn("人物占画高62%", row["prompt"])
         self.assertIn("合上双眼", row["prompt"])
 
@@ -78,3 +97,4 @@ class VisualRefinement(unittest.TestCase):
         prompt = json.loads(r.stdout)["prompt"]
         self.assertIn("胸部留少量画面", prompt)
         self.assertNotIn("胸部不入画", prompt)
+        self.assertNotIn("肩部至多在下边缘少量入画", prompt)

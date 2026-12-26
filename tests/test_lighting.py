@@ -201,7 +201,7 @@ class LightingCLITests(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         return json.loads(result.stdout)
 
-    def test_compiler_and_report_keep_visual_before_numeric_settings(self):
+    def test_compiler_projects_visual_terms_and_report_retains_numeric_settings(self):
         compilation = self.run_cli("compile", "-")
         report = self.run_cli("lighting-report", "-")
         self.assertTrue(compilation["ok"])
@@ -213,7 +213,40 @@ class LightingCLITests(unittest.TestCase):
         self.assertIn("6200 K", blocks["camera"])
         self.assertIn("2.8 m", blocks["camera"])
         self.assertEqual(compilation["prompt"].count("6200 K"), 1)
-        self.assertIn(report["settings"], compilation["prompt"])
+        self.assertIn(report["settings"], blocks["camera"])
+        self.assertNotIn(report["settings"], compilation["prompt"])
+        for cue in ("画面左前方", "画面右后方", "阴影边缘柔和", "比北窗主光明显较弱",
+                    "照向道具「奶油白信封」", "参考色温 6200 K", "少量柔暖"):
+            self.assertIn(cue, compilation["prompt"])
+        for exact_setup in ("方位 -55°", "仰角 +20°", "2.8 m", "1.2 m", "-1.5 EV"):
+            self.assertIn(exact_setup, report["settings"])
+            self.assertNotIn(exact_setup, compilation["prompt"])
+        trace = {r["path"]: r for r in compilation["prompt_projection"]["semantic_trace"]}
+        for index, light in enumerate(report["rig"]["lights"]):
+            for key in ("azimuth_deg", "elevation_deg", "distance_m", "size_m", "relative_ev"):
+                if key in light:
+                    record = trace[f"fields.light.value.lights.{index}.{key}"]
+                    self.assertEqual(record["value"], light[key])
+                    self.assertEqual(record["precision"], "exact_internal")
+        for style in ("compact", "full", "legacy"):
+            alias = self.run_cli("compile", "-", "--prompt-style", style)
+            self.assertEqual(alias["prompt"], compilation["prompt"])
+            self.assertEqual(alias["scene"], self.scene)
+
+    def test_locked_typed_setup_keeps_exact_source_and_lock_even_when_visualized(self):
+        field = self.scene["fields"]["light"]
+        field.update(source="author", locked=True)
+        compilation = self.run_cli("compile", "-")
+        self.assertEqual(compilation["scene"], self.scene)
+        self.assertIn("保持光线：", compilation["prompt"])
+        self.assertNotIn("-1.5 EV", compilation["prompt"])
+        trace = {r["path"]: r for r in compilation["prompt_projection"]["semantic_trace"]}
+        record = trace["fields.light.value.lights.2.relative_ev"]
+        self.assertEqual(record["value"], -1.5)
+        self.assertEqual(record["source"], "author")
+        self.assertTrue(record["locked"])
+        self.assertEqual(record["precision"], "exact_internal")
+        self.assertIn("-1.5 EV", self.run_cli("lighting-report", "-")["settings"])
 
     def test_missing_reference_and_subject_do_not_yield_partial_prompt(self):
         target = self.scene["fields"]["light"]["value"]

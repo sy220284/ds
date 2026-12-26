@@ -176,14 +176,33 @@ class AtlasScenePlanningTests(unittest.TestCase):
     def test_landmark_scale_is_model_readable_and_reviewable(self):
         report = create_portraits("女生在灯塔海边，全身，横幅16:9",count=3)
         options = report["options"]
-        self.assertRegex(options[0]["prompt"],r"人物从头到脚占画高\d+%–\d+%")
-        self.assertRegex(options[0]["prompt"],r"地标完整轮廓占画高\d+%–\d+%")
+        prompt=options[0]["prompt"]
+        self.assertIn("完整人物与周围空间同时可见，从头到脚入画",prompt)
+        self.assertIn("灯塔：画面偏左，地标完整轮廓中等至较大尺度，保持可辨",prompt)
+        self.assertIn("人物全身和灯塔轮廓不重叠",prompt)
+        self.assertNotRegex(prompt,r"画高\s*\d+%")
         self.assertNotIn("身体中线距左边",options[0]["prompt"])
         for row in options:
-            review = frame_review_plan(row["scene"])
+            config=row["policy"]["review_measurements"]
+            review = frame_review_plan(row["scene"],measurements=config)
+            anchors={a["id"]:a for a in row["scene"]["fields"]["layout"]["value"]["anchors"]}
+            self.assertEqual(row["policy"]["planned_geometry"]["box"],anchors["figure"]["box"])
+            self.assertEqual(anchors["figure"]["role"],"人物全身")
+            self.assertEqual(anchors["landmark"]["role"],"地标完整可辨")
+            measured=[r["expected"] for r in review["requirements"] if r["kind"]=="anchor_measurement"]
+            self.assertEqual({r["anchor"] for r in measured},{"figure","landmark"})
+            for expected in measured:
+                self.assertEqual(expected["box"],anchors[expected["anchor"]]["box"])
+                self.assertEqual(expected["tolerance"],config["anchors"][expected["anchor"]][expected["metric"]])
+                if expected["metric"]=="height_fraction":
+                    self.assertEqual(expected["target"],anchors[expected["anchor"]]["box"][3])
             criterion = next(c for c in review["requirements"] if c["kind"]=="shot_landmark_evidence")
             self.assertTrue(criterion["required"] and criterion["evidence_required"])
             self.assertEqual(criterion["expected"]["landmark"],"灯塔")
             self.assertIn("landmark",row["policy"]["review_measurements"]["anchors"])
         exact=create_portraits("女生在灯塔海边，人物只占画高5%")["options"][0]
         self.assertEqual(exact["prompt"].count("5%"),1)
+        self.assertIn("人物只占画高5%",exact["scene"]["goal"])
+        self.assertAlmostEqual(exact["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"][3],.05)
+        self.assertTrue(any("5%" in span["text"] and "layout" in span["paths"]
+                            and span["state"]=="literal_present" for span in exact["fact_projection"]["spans"]))

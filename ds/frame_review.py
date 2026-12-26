@@ -109,7 +109,7 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
 
     policy = _obj(_obj(handoff).get("policy"))
     if (type(handoff) is not dict or type(handoff.get("handoff_version")) is not int
-            or handoff["handoff_version"] != 1 or type(handoff.get("ok")) is not bool
+            or handoff["handoff_version"] not in (1, 2) or type(handoff.get("ok")) is not bool
             or handoff.get("backend_called") is not False or handoff.get("actual_image") != "not_inspected"
             or handoff.get("source_hash_basis") != "canonical_input_json_utf8"
             or set(policy) != {"delivery", "require_coordination", "layout_control"}
@@ -148,18 +148,26 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     scope = ("draft_preview" if intent_delivery_issue(source) else
              "delivery_admitted" if policy["delivery"] else "specification_preview")
     style = handoff.get("prompt_style")
+    historical = handoff["handoff_version"] == 1
+    valid_styles = {"full", "layered", "compact", "legacy"} if historical else {"unified"}
     if (not saved["ok"] or handoff.get("status") != "admitted" or "error" in handoff
             or handoff.get("prompt_scope") != scope or type(style) is not str
-            or style not in {"full", "layered", "compact", "legacy"}):
+            or style not in valid_styles):
         reject("REPLAY_MISMATCH", "保存的回执准入状态或样式与当前场景不符；请重新编译。")
     style = "full" if style == "layered" else style
-    rendered = prepare_render_prompt(saved, style, None)
+    rendered = prepare_render_prompt(saved, style, None, layout_policy=policy["layout_control"],
+                                     historical=historical)
     if (handoff.get("prompt") != rendered.get("prompt")
             or handoff.get("prompt_style") != rendered.get("prompt_style", style)
             or handoff.get("coordination_status") != rendered.get("coordination_status")
             or handoff.get("issues") != rendered.get("issues")
             or handoff.get("director_plan") != rendered.get("director_plan")):
         reject("REPLAY_MISMATCH", "保存的提示词或诊断与当前场景和策略重编译结果不符。")
+    if not historical:
+        expected_projection = {key: value for key, value in rendered["prompt_projection"].items()
+                               if key != "lines"}
+        if handoff.get("prompt_projection") != expected_projection:
+            reject("REPLAY_MISMATCH", "保存的统一提示词投影与精确语义记录不一致。", "handoff.prompt_projection")
     info["prompt_replayed"] = True
     if scope != "delivery_admitted":
         issue("NOT_ADMITTED", "保存的回执仅用于预览；须重新使用 --delivery 导出正式回执。")

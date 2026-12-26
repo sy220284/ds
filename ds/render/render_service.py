@@ -6,10 +6,25 @@ from typing import Any
 from ..core.domain_errors import OperationError
 from ..core.scene_types import CompileResult
 
+HISTORICAL_PROMPT_STYLES = ("full", "compact", "legacy")
+PROMPT_STYLES = ("unified", *HISTORICAL_PROMPT_STYLES)
+
+
+def canonical_prompt_style(style: str) -> str:
+    if style not in PROMPT_STYLES:
+        raise ValueError("未知提示词样式。")
+    return "unified"
+
 
 def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style: str,
                            backend: dict[str, Any] | None, *, beat_index: int | None = None,
-                           layout_policy: dict[str, str] | None = None) -> CompileResult | dict[str, Any]:
+                           layout_policy: dict[str, str] | None = None,
+                           historical: bool = False) -> CompileResult | dict[str, Any]:
+    if historical:
+        if prompt_style not in HISTORICAL_PROMPT_STYLES:
+            raise ValueError("历史回执的提示词样式无效。")
+    else:
+        canonical_prompt_style(prompt_style)
     if not compiled.get("ok"):
         return compiled
     preflight = None
@@ -25,7 +40,14 @@ def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style
             error = OperationError("render_preflight_blocked", message, **position)
             error.data["preflight"] = preflight
             raise error
-    if isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
+    if not historical:
+        from .unified_prompt import unified_prompt
+
+        # This offline preflight never proves actual acceptance of exact
+        # authored coordinates by a backend. Keep precise hard literals even
+        # when structured conditioning is declared, and replay the same text.
+        compiled = unified_prompt(compiled, exact_layout_control=False)
+    elif isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
         if prompt_style == "compact":
             from .compact_prompt import compact_prompt
 

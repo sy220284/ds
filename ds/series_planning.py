@@ -17,7 +17,7 @@ from .validation.scene_validation import checked_scene
 
 
 def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = False,
-                 prompt_style: str = "full", backend: dict[str, Any] | None = None,
+                 prompt_style: str = "unified", backend: dict[str, Any] | None = None,
                  asset_catalog_path: str | None = None, require_coordination: bool = False) -> dict[str, Any]:
     from .compiler import compile_scene
     from .methods import render_method
@@ -33,6 +33,7 @@ def plan_series(base: dict[str, Any], spec: dict[str, Any], *, delivery: bool = 
 
     try:
         policy = replay_policy(delivery, require_coordination, prompt_style, deepcopy(backend))
+        prompt_style = policy["prompt_style"]
     except ValueError as exc:
         raise OperationError("invalid_series_policy", str(exc)) from exc
 

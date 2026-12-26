@@ -6,7 +6,7 @@
 ds shot-options docs/bridge-shot-brief.json --closed-set --json
 ds shot-options docs/bridge-shot-brief.json --closed-set \
   --select graphic-high-chroma/wide-left --json > wide.json
-ds compile wide.json --delivery --require-coordination --prompt-style compact --json --handoff
+ds compile wide.json --delivery --require-coordination --json --handoff
 ds shot-options docs/bridge-shot-brief.json --closed-set --avoid wide.json --json
 ```
 

@@ -9,6 +9,7 @@ from ds.adaptive_parameters import recommend_parameters
 from ds.compiler import compile_scene
 from ds.core.domain_errors import OperationError
 from ds.method_application import apply_method, compose_methods
+from ds.method_parameter_receipts import trusted_method_parameter_sources, unchanged_except_receipts
 from ds.methods import MethodError, method_schema, render_method
 from ds.workflow import WorkflowError
 from ds.wardrobe_items import preview_wardrobe
@@ -57,7 +58,16 @@ class RealOwnerTests(unittest.TestCase):
         self.assertEqual(report['recommended']['preview']['changed_fields'],['character.pose'])
         requested={'selections':[{'id':POSE,'subject':'main','params':params}]}
         expected=compose_methods(base,requested,render_method)
-        self.assertEqual(expected,apply_method(base,rule,subject='main',append=False))
+        # A rendered default and explicit parameters with the same values
+        # write the exact same owner/field, but differ in authorship receipts.
+        default=apply_method(base,rule,subject='main',append=False)
+        self.assertTrue(unchanged_except_receipts(default, expected))
+        self.assertEqual(default['fields'],expected['fields'])
+        self.assertEqual(trusted_method_parameter_sources(default,'character.pose'),
+                         {key:'catalog_default' for key in params})
+        self.assertEqual(trusted_method_parameter_sources(expected,'character.pose'),
+                         {key:'explicit' for key in params})
+        self.assertEqual(expected,apply_method(base,render_method(POSE,params),subject='main',append=False))
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'params.json'; p.write_text(json.dumps(params),encoding='utf8')
             rc,actual=run('method','apply','-',POSE,'--subject','main','--params',str(p),'--json',data=json.dumps(base))

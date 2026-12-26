@@ -1,0 +1,225 @@
+{
+  "schema_version": 2,
+  "kind": "ds-offline-one-factor",
+  "policy": {
+    "delivery": true,
+    "prompt_style": "legacy",
+    "require_coordination": false
+  },
+  "factor": {
+    "field": "camera.angle",
+    "pointer": "",
+    "before": "与主体视线齐平",
+    "after": "轻微俯拍"
+  },
+  "variants": {
+    "a": {
+      "scene": {
+        "schema_version": 1,
+        "goal": "合成人物在虚构工作室看木盒",
+        "profile": "portrait",
+        "fields": {
+          "scene": {
+            "value": "窗边旧木桌",
+            "status": "specified"
+          },
+          "composition": {
+            "value": "桌沿从画面左下引向主体",
+            "status": "specified"
+          },
+          "framing": {
+            "value": "中景",
+            "status": "specified"
+          },
+          "aspect_ratio": {
+            "value": "3:2",
+            "status": "specified"
+          },
+          "palette": {
+            "value": [
+              "暖棕",
+              "冷灰"
+            ],
+            "status": "specified"
+          },
+          "style": {
+            "value": "自然纪实",
+            "status": "specified"
+          },
+          "light": {
+            "value": {
+              "direction": "从主体画面左侧照入",
+              "quality": "柔光"
+            },
+            "status": "specified"
+          },
+          "aesthetics": {
+            "value": "保留可见的真实使用痕迹",
+            "status": "specified"
+          },
+          "material": {
+            "value": "旧木",
+            "status": "specified"
+          },
+          "texture": {
+            "value": "沿桌边可见木纹",
+            "status": "specified"
+          },
+          "camera.lens_mm": {
+            "value": 50,
+            "status": "specified"
+          },
+          "camera.angle": {
+            "value": "与主体视线齐平",
+            "status": "specified"
+          },
+          "subjects.a.appearance": {
+            "value": "虚构成年人物；圆脸",
+            "status": "specified",
+            "locked": true
+          },
+          "subjects.a.hair": {
+            "value": "深棕长卷发",
+            "status": "specified"
+          },
+          "subjects.a.clothing": {
+            "value": "灰色棉外套",
+            "status": "specified"
+          },
+          "subjects.a.pose": {
+            "value": "左手搭在窗台，重心落在右腿",
+            "status": "specified"
+          },
+          "subjects.a.expression": {
+            "value": "嘴角略微抬起",
+            "status": "specified"
+          },
+          "subjects.a.gaze": {
+            "value": "看向右手的杯口",
+            "status": "specified"
+          }
+        }
+      },
+      "prompt": "画面：窗边旧木桌；方向：合成人物在虚构工作室看木盒；构图：桌沿从画面左下引向主体；景别与裁切：中景\n人物：a：虚构成年人物；圆脸；深棕长卷发；服装：灰色棉外套；姿态与重心：左手搭在窗台，重心落在右腿；神态：嘴角略微抬起；视线：看向右手的杯口\n光色与质感：光线：方向：从主体画面左侧照入；光质：柔光；配色：暖棕、冷灰；材质：旧木；表面质感：沿桌边可见木纹；表现风格：自然纪实；审美目标：保留可见的真实使用痕迹\n拍摄参数：画幅：3:2；机位：与主体视线齐平；焦距：50 mm\n限制：保持不变：a 的外貌",
+      "issues": [],
+      "prompt_style": "legacy",
+      "source_scene_sha256": "e8abd4fdb05602c73f1096956c0dd50899ea0eea2a6f0b73fe599fbccdc460d4",
+      "source_hash_basis": "canonical_input_json_utf8",
+      "coordination_status": "ready"
+    },
+    "b": {
+      "scene": {
+        "schema_version": 1,
+        "goal": "合成人物在虚构工作室看木盒",
+        "profile": "portrait",
+        "fields": {
+          "scene": {
+            "value": "窗边旧木桌",
+            "status": "specified"
+          },
+          "composition": {
+            "value": "桌沿从画面左下引向主体",
+            "status": "specified"
+          },
+          "framing": {
+            "value": "中景",
+            "status": "specified"
+          },
+          "aspect_ratio": {
+            "value": "3:2",
+            "status": "specified"
+          },
+          "palette": {
+            "value": [
+              "暖棕",
+              "冷灰"
+            ],
+            "status": "specified"
+          },
+          "style": {
+            "value": "自然纪实",
+            "status": "specified"
+          },
+          "light": {
+            "value": {
+              "direction": "从主体画面左侧照入",
+              "quality": "柔光"
+            },
+            "status": "specified"
+          },
+          "aesthetics": {
+            "value": "保留可见的真实使用痕迹",
+            "status": "specified"
+          },
+          "material": {
+            "value": "旧木",
+            "status": "specified"
+          },
+          "texture": {
+            "value": "沿桌边可见木纹",
+            "status": "specified"
+          },
+          "camera.lens_mm": {
+            "value": 50,
+            "status": "specified"
+          },
+          "camera.angle": {
+            "value": "轻微俯拍",
+            "status": "specified"
+          },
+          "subjects.a.appearance": {
+            "value": "虚构成年人物；圆脸",
+            "status": "specified",
+            "locked": true
+          },
+          "subjects.a.hair": {
+            "value": "深棕长卷发",
+            "status": "specified"
+          },
+          "subjects.a.clothing": {
+            "value": "灰色棉外套",
+            "status": "specified"
+          },
+          "subjects.a.pose": {
+            "value": "左手搭在窗台，重心落在右腿",
+            "status": "specified"
+          },
+          "subjects.a.expression": {
+            "value": "嘴角略微抬起",
+            "status": "specified"
+          },
+          "subjects.a.gaze": {
+            "value": "看向右手的杯口",
+            "status": "specified"
+          }
+        }
+      },
+      "prompt": "画面：窗边旧木桌；方向：合成人物在虚构工作室看木盒；构图：桌沿从画面左下引向主体；景别与裁切：中景\n人物：a：虚构成年人物；圆脸；深棕长卷发；服装：灰色棉外套；姿态与重心：左手搭在窗台，重心落在右腿；神态：嘴角略微抬起；视线：看向右手的杯口\n光色与质感：光线：方向：从主体画面左侧照入；光质：柔光；配色：暖棕、冷灰；材质：旧木；表面质感：沿桌边可见木纹；表现风格：自然纪实；审美目标：保留可见的真实使用痕迹\n拍摄参数：画幅：3:2；机位：轻微俯拍；焦距：50 mm\n限制：保持不变：a 的外貌",
+      "issues": [],
+      "prompt_style": "legacy",
+      "source_scene_sha256": "aa269d473a6d09465f0169933e11a89ad6efb13413971ead25f69a47f4749134",
+      "source_hash_basis": "canonical_input_json_utf8",
+      "coordination_status": "ready"
+    }
+  },
+  "budget": {
+    "planned_images": 2,
+    "actual_generated_images": 0,
+    "actual_model_calls": 0,
+    "actual_cost": null
+  },
+  "assessment": {
+    "cli_specification": "passed",
+    "structural_one_factor": "passed",
+    "generator_compliance": "not_tested",
+    "actual_image_quality": "not_inspected",
+    "semantic_one_factor": "author_review_required"
+  },
+  "external_review": [
+    "生成前确认这个字段或叶节点只表达一个变化；复合自然语言由作者复核。",
+    "人工选择同一生成模型版本、设置、身份参考与随机种子（若支持），每个版本独立生成一张；本工具不发送请求。",
+    "实际成图比较目标变化是否出现、身份与场景是否保持，以及未指定细节是否漂移。",
+    "用实际回执记录模型调用、成本与尺寸；同种子也不保证跨模型或多次生成完全一致。",
+    "如需扩大样本量，先另定预算；当前两张只是首轮计划，并非已生成或模型端费用上限。"
+  ]
+}

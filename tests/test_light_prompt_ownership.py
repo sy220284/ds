@@ -1,4 +1,4 @@
-"""All prompt modes must retain source identity and authored color reference."""
+"""Unified prompt and replay retain light source identity and authored color references."""
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -36,6 +36,13 @@ def scene(labels=("左后狭缝灯", "右前窗口")):
 def compile_cli(s, style):
     return run("compile", "-", "--prompt-style", style, "--json", data=json.dumps(s))
 
+def historical_full(s):
+    from ds.compiler import compile_scene
+    from ds.render.render_service import prepare_render_prompt
+    compiled = compile_scene(s, strict=True)
+    assert compiled["ok"], compiled["issues"]
+    return prepare_render_prompt(compiled, "full", None, historical=True)
+
 class LightPromptOwnership(unittest.TestCase):
     def test_ambient_kelvin_changes_compact_even_without_ambient_prose(self):
         a, b = scene(), scene()
@@ -60,21 +67,32 @@ class LightPromptOwnership(unittest.TestCase):
         self.assertNotIn(" EV", prompt)
         full_code, full = compile_cli(scene(), "full")
         self.assertEqual(full_code, 0, full)
-        self.assertIn("档位参照：主光 左后狭缝灯", full["prompt"])
-        self.assertIn("相对档位 -2 EV", full["prompt"])
-        omitted = {row["path"] for row in result["prompt_projection"]["omitted"]}
+        self.assertEqual(full, result)
+        old_full = historical_full(scene())
+        self.assertIn("档位参照：主光 左后狭缝灯", old_full["prompt"])
+        self.assertIn("相对档位 -2 EV", old_full["prompt"])
+        omitted = {row["path"]:row["value"] for row in result["prompt_projection"]["omitted"]}
         self.assertNotIn("fields.light.value.lights", omitted)
-        self.assertIn("fields.light.value.lights.0.size_m", omitted)
-        self.assertIn("fields.light.value.lights.1.distance_m", omitted)
+        self.assertEqual(omitted["fields.light.value.lights.0.size_m"], 1.2)
+        self.assertEqual(omitted["fields.light.value.lights.1.distance_m"], 2.8)
+        self.assertEqual(omitted["fields.light.value.reference_light"], "l07")
+        self.assertEqual(omitted["fields.light.value.lights.1.relative_ev"], -2)
+        self.assertEqual(result["scene"]["fields"]["light"], scene()["fields"]["light"])
 
     def test_light_route_and_zone_resolve_same_declaration_in_all_prompt_styles(self):
-        for style in ("full", "compact", "legacy"):
+        baseline = None
+        for style in ("unified", "full", "compact", "legacy"):
             with self.subTest(style=style):
                 rc, result = compile_cli(scene(), style)
                 self.assertEqual(rc, 0, result)
                 self.assertIn("光源 主光 左后狭缝灯（侧逆光）", result["prompt"])
                 self.assertIn("关联光源：主光 左后狭缝灯", result["prompt"])
                 self.assertNotIn("l07", result["prompt"])
+                self.assertEqual(result["prompt_style"], "unified")
+                if baseline is None:
+                    baseline = result
+                else:
+                    self.assertEqual(result, baseline)
 
     def test_duplicate_labels_have_distinct_stable_readable_bindings(self):
         s = scene(("窗灯", "窗灯"))
@@ -85,14 +103,14 @@ class LightPromptOwnership(unittest.TestCase):
         self.assertNotEqual(names["l07"], names["l09"])
         self.assertTrue(all("窗灯" in value for value in names.values()))
         self.assertEqual(light_source_labels(deepcopy(rig)), names)
-        for style in ("full", "compact", "legacy"):
+        for style in ("unified", "full", "compact", "legacy"):
             rc, result = compile_cli(s, style)
             self.assertEqual(rc, 0, result)
             self.assertIn("光源 " + names["l07"] + "（侧逆光）", result["prompt"])
             self.assertIn(names["l07"] + "：", result["prompt"])
             self.assertIn(names["l09"] + "：", result["prompt"])
 
-    def test_unlabeled_light_has_visual_compact_name_and_numeric_full_name(self):
+    def test_unlabeled_light_has_unified_visual_name_and_historical_numeric_name(self):
         s = scene()
         del s["fields"]["light"]["value"]["lights"][0]["label"]
         rc, result = compile_cli(s, "compact")
@@ -100,11 +118,14 @@ class LightPromptOwnership(unittest.TestCase):
         self.assertIn("主光 左后方高位", result["prompt"])
         self.assertNotIn("方位 -135°", result["prompt"])
         _, full = compile_cli(s, "full")
-        self.assertIn("主光（方位 -135°，仰角 25°）", full["prompt"])
-        omitted = {row["path"] for row in result["prompt_projection"]["omitted"]}
-        self.assertIn("fields.light.value.lights.0.azimuth_deg", omitted)
-        self.assertIn("fields.light.value.lights.0.elevation_deg", omitted)
-        self.assertIn("fields.light.value.lights.1.azimuth_deg", omitted)
+        self.assertEqual(full, result)
+        self.assertIn("主光（方位 -135°，仰角 25°）", historical_full(s)["prompt"])
+        omitted = {row["path"]:row["value"] for row in result["prompt_projection"]["omitted"]}
+        self.assertEqual(omitted["fields.light.value.lights.0.azimuth_deg"], -135)
+        self.assertEqual(omitted["fields.light.value.lights.0.elevation_deg"], 25)
+        self.assertEqual(omitted["fields.light.value.lights.1.azimuth_deg"], 35)
+        self.assertIn("光源 主光 左后方高位（侧逆光）", result["prompt"])
+        self.assertIn("关联光源：主光 左后方高位", result["prompt"])
 
     def test_locked_rig_keeps_visible_lock_and_retains_numeric_setup_in_trace(self):
         s = scene()
@@ -118,6 +139,18 @@ class LightPromptOwnership(unittest.TestCase):
         self.assertEqual(omitted["fields.light.value.lights.0.size_m"], 1.2)
         self.assertEqual(omitted["fields.light.value.lights.1.distance_m"], 2.8)
         _, full = compile_cli(s, "full")
-        self.assertIn("有效发光宽 1.2 m", full["prompt"])
-        self.assertIn("距受照目标 2.8 m", full["prompt"])
+        self.assertEqual(full, result)
+        old_full = historical_full(s)
+        self.assertIn("有效发光宽 1.2 m", old_full["prompt"])
+        self.assertIn("距受照目标 2.8 m", old_full["prompt"])
+        self.assertEqual(result["scene"]["fields"]["light"], s["fields"]["light"])
+        trace = {row["path"]:row for row in result["prompt_projection"]["semantic_trace"]}
+        for index, lamp in enumerate(s["fields"]["light"]["value"]["lights"]):
+            for name in ("azimuth_deg", "elevation_deg", "relative_ev", "size_m", "distance_m"):
+                if name not in lamp:
+                    continue
+                record = trace[f"fields.light.value.lights.{index}.{name}"]
+                self.assertEqual(record["value"], lamp[name])
+                self.assertEqual(record["precision"], "exact_internal")
+                self.assertTrue(record["locked"])
         self.assertEqual(result["prompt"].count("环境光参考色温 6000 K"), 1)

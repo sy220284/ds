@@ -42,13 +42,20 @@ class CompactTraceSourcePaths(unittest.TestCase):
                 out = compile_cli(scene, handoff=receipt)
                 self.assertIn('窗框', out['prompt']); self.assertIn('植物叶片', out['prompt'])
                 self.assertNotIn('本镜画外人物脸部', out['prompt'])
-                trace = {r['path']:r['value'] for r in out['prompt_projection']['omitted']}
+                semantic_trace = out['prompt_projection']['semantic_trace']
+                trace = {r['path']:r['value'] for r in semantic_trace if r['precision']=='literal_required'}
                 self.assertEqual(trace['fields.layout.value.anchors.1.box'], anchors[1]['box'])
                 self.assertEqual(trace['fields.layout.value.anchors.2.box'], anchors[2]['box'])
                 self.assertEqual(trace['fields.layout.value.relations.1.tolerance'], .023)
                 self.assertEqual(trace['fields.layout.value.reserved.0.box'], reserved[0]['box'])
                 self.assertNotIn('fields.layout.value.anchors.0.box', trace)
                 self.assertNotIn('fields.layout.value.relations.0.tolerance', trace)
+                for path,value in trace.items():
+                    if path.startswith('fields.layout.value.'):
+                        self.assertTrue(any(r['path']==path and r['value']==value and r['cue'] in out['prompt']
+                                            for r in semantic_trace if r['precision']=='literal_required'),path)
+                self.assertNotIn('fields.layout.value.anchors.0.box',{r['path'] for r in semantic_trace})
+                self.assertNotIn('fields.layout.value.relations.0',{r['path'] for r in semantic_trace})
                 hidden = next(row for row in out['frame_projection']['omitted'] if row['path']=='fields.layout.value.anchors')
                 self.assertEqual(hidden['value'], [anchors[0]])
                 if not receipt:

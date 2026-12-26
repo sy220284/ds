@@ -96,7 +96,12 @@ class FrameVisibilityGazeRelationTests(unittest.TestCase):
             code, out = run('compile', '-', '--delivery', '--prompt-style', style, '--json',
                             data=json.dumps(scene, ensure_ascii=False))
             self.assertEqual(code, 0, out)
-            self.assertIn('主体 b 看向画外主体 a' if style == 'compact' else '主体 b 看向主体 a', out['prompt'])
+            self.assertIn('主体 b 看向画外主体 a', out['prompt'])
+            self.assertNotIn('主体 b 看向主体 a', out['prompt'])
+            if style == 'full':
+                canonical = out['prompt']
+            else:
+                self.assertEqual(out['prompt'], canonical)
             self.assertNotIn('主体 a 看向主体 b', out['prompt'])
             self.assertNotIn('两人牵手走过门廊', out['prompt'])
             self.assertNotIn('身份甲', out['prompt'])

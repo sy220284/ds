@@ -73,7 +73,7 @@ class CompositionPlanTests(unittest.TestCase):
             rc, result = self.cli(command[0], '-', *command[1:], payload=applied)
             self.assertEqual(rc, 0, result)
             if command[0] == 'compile':
-                for phrase in ('石质旋梯','主骨架','视觉重量','三分'):
+                for phrase in ('石质旋梯','连续旋梯弧线为构图主轴','空处与主体形成明确面积反差','左侧纵向三分线','保留中心开口','近侧承重梯段'):
                     self.assertIn(phrase, result['prompt'])
                 self.assertNotIn(THIRDS, result['prompt'])
                 self.assertNotIn('tpl-stair-person', result['prompt'])
@@ -236,7 +236,7 @@ class CompositionPlanTests(unittest.TestCase):
         self.assertEqual(rc, 0, result)
         rc, result = self.cli('compile', '-', payload=applied)
         self.assertEqual(rc, 0, result)
-        for phrase in ('整体画面意图', '阅读顺序', '协同约束', '安静中带有向上的希望', '暗部保留石纹'):
+        for phrase in (request['intent']['statement'], '阅读顺序：石质旋梯的远层弧边 → 石质旋梯的近侧承重梯段 → 梯面上完整的单人轮廓', '次要区域的视觉对比弱于第一落点', '安静中带有向上的希望', '暗部保留石纹'):
             self.assertIn(phrase, result['prompt'])
 
     def test_intent_updates_attention_once_and_rechecks_hand_edits(self):

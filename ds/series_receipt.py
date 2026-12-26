@@ -47,14 +47,14 @@ def _rebase(error: FrameReviewError, path: str) -> SeriesReceiptError:
                               details=error.details or None)
 
 
-def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str) -> dict:
+def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str, *, version: int) -> dict:
     from .compiler import compile_scene
     from .core.domain_errors import OperationError
     from .flow_contract import intent_delivery_issue, intent_review
     from .frame_coordination import require_coordination
     from .render.render_service import prepare_render_prompt
     from .render.handoff_receipt import handoff_receipt
-    from .series_plan_contract import PROMPT_STYLES, prompt_scope
+    from .series_plan_contract import HISTORICAL_PROMPT_STYLES, prompt_scope
 
     if policy is None:
         # No policy or baseline was saved by v1. A styled legacy prompt may
@@ -65,11 +65,11 @@ def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str) -
         # The full renderer has historically returned the name "layered".
         # Both old spelling "full" and actual spelling "layered" refer to it.
         style = "full" if shot["prompt_style"] == "layered" else shot["prompt_style"]
-        if style not in PROMPT_STYLES:
+        if style not in HISTORICAL_PROMPT_STYLES:
             raise SeriesReceiptError("SERIES_REVIEW_INVALID_STYLE", "未知镜头提示词样式。", shot_path + ".prompt_style")
         for delivery in (False, True):
             compiled = compile_scene(scene, delivery=delivery)
-            if (compiled["ok"] and prepare_render_prompt(compiled, style, None)["prompt"] == shot["prompt"]):
+            if (compiled["ok"] and prepare_render_prompt(compiled, style, None, historical=True)["prompt"] == shot["prompt"]):
                 return {"prompt_binding": "recompiled", "admission_status": "legacy_unverified"}
         raise SeriesReceiptError("SERIES_REVIEW_PROMPT_MISMATCH",
                                  "镜头提示词与当前规格编译结果不一致；重新运行 series-plan。", shot_path + ".prompt")
@@ -81,14 +81,17 @@ def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str) -
         raise SeriesReceiptError("SERIES_REVIEW_ADMISSION_BLOCKED",
                                  "镜头未通过保存的交付策略；请修正规格后重新运行 series-plan。", shot_path,
                                  details={"issues": compiled["issues"]})
+    historical = version == 2
     try:
-        prepared = prepare_render_prompt(compiled, policy["prompt_style"], policy["backend"])
+        prepared = prepare_render_prompt(compiled, policy["prompt_style"], policy["backend"],
+                                         historical=historical)
     except OperationError as error:
         raise SeriesReceiptError("SERIES_REVIEW_ADMISSION_BLOCKED",
                                  "镜头生成端预检未通过；重新运行 series-plan。", shot_path,
                                  details=dict(error.data)) from error
     receipt = handoff_receipt(prepared, scene, prompt_style=policy["prompt_style"],
-                              delivery=policy["delivery"], require_coordination=policy["require_coordination"])
+                              delivery=policy["delivery"], require_coordination=policy["require_coordination"],
+                              historical=historical)
     for key in ("prompt", "source_scene_sha256", "source_hash_basis", "prompt_style",
                 "coordination_status", "issues"):
         if key not in shot or _digest(shot[key]) != _digest(receipt[key]):
@@ -114,7 +117,7 @@ def _replay_shot(scene: dict, shot: dict, policy: dict | None, shot_path: str) -
 
 def series_review_plan(series: Any) -> dict[str, Any]:
     """Export manual checks after independently replaying available series evidence."""
-    from .series_plan_contract import (is_series_plan, stored_contract, SERIES_PLAN_VERSION,
+    from .series_plan_contract import (is_series_plan, stored_contract,
                                        series_status, coordination_status)
     from .series import audit_series
     from .validation.scene_validation import validate_scene
@@ -126,7 +129,7 @@ def series_review_plan(series: Any) -> dict[str, Any]:
         baseline, policy = stored_contract(series)
     except (TypeError, ValueError, RecursionError, OverflowError) as error:
         raise SeriesReceiptError("SERIES_REVIEW_INVALID_PLAN", str(error), "series") from error
-    version = SERIES_PLAN_VERSION if policy is not None else _VERSION
+    version = series.get("series_plan_version", _VERSION)
     if baseline is not None:
         validation = validate_scene(baseline)
         if not validation["ok"]:
@@ -156,7 +159,7 @@ def series_review_plan(series: Any) -> dict[str, Any]:
             checks = frame_review_plan(scene)
         except FrameReviewError as error:
             raise _rebase(error, scene_path) from error
-        replay = _replay_shot(scene, shot, policy, shot_path)
+        replay = _replay_shot(scene, shot, policy, shot_path, version=version)
         delivery = expected_manifest(scene)["delivery"]
         if delivery is not None and delivery["count"] != len(series["shots"]):
             raise SeriesReceiptError("SERIES_REVIEW_COUNT_MISMATCH", "声明的交付图数与镜头数不符。",

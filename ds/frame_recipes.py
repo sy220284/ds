@@ -6,7 +6,7 @@ import re
 from typing import Any
 from .compiler import compile_scene
 from .validation.scene_validation import validate_scene
-from .render.compact_prompt import layered_prompt
+from .render.render_service import prepare_render_prompt
 from .workflow import WorkflowError, diff_scenes
 
 _ACTIVE = {"specified", "inherited", "variable"}
@@ -246,6 +246,7 @@ def plan_frame_recipe(scene: Any, identity: str, supplied: Any, replace: tuple|l
         raise WorkflowError("goal_context_review_required", GOAL_LITERAL_REVIEW_MESSAGE, "goal", details=review)
     compiled=compile_scene(result)
     if not compiled["ok"]:_fail("compile","当前场景未编译通过。","scene")
+    rendered=prepare_render_prompt(compiled,"unified",None)
     return {"recipe":identity,"scope":"single_frame","parameters":params,"scene":result,
-            "prompt":layered_prompt(compiled)["prompt"],"changes":diff_scenes(scene,result),
+            "prompt":rendered["prompt"],"prompt_style":rendered["prompt_style"],"changes":diff_scenes(scene,result),
             "checks":recipe["checks"],"actual_image":"not_inspected",**metadata}

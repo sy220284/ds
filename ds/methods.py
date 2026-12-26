@@ -438,9 +438,8 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
         "target": record["target"],
         "requirements": method_requirements(record, values),
         **({key: deepcopy(record[key]) for key in ("aesthetic_effect", "moods", "impact") if key in record}),
-        **({"camera_look": deepcopy(record["camera_look"]),
-            "parameter_sources": {name: "explicit" if name in params else "catalog_default" for name in values}}
-           if "camera_look" in record else {}),
+        **({"camera_look": deepcopy(record["camera_look"])} if "camera_look" in record else {}),
+        "parameter_sources": {name: "explicit" if name in params else "catalog_default" for name in values},
         "parameters": values,
         "instruction": (disabled_marks_instruction(method_id, values) or _expand(record["template"], prompt_values(method_id, values))) + (" " + prompt_scaffold(pattern) if pattern else ""),
         **({"scaffold": pattern} if pattern else {}),
