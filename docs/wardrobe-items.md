@@ -84,7 +84,7 @@ python -m ds compile dressed.json --json
 
 预览会将对应原概述的退出列为待确认变化。确认后该未锁定概述成为 unknown，由现有逐件事实提供覆盖；原文保留在预览 `summary_resolution` 中。没有可替代衣装的项目不能清空 clothing；锁定及 not_applicable 不能被该选项解除。不需要处理的概述可省略，或选 `preserve`。
 
-画内可见性只投影到提示词，不删存档：明确 `framing.shot:"half_body"` 时不输出鞋袜，`subject_visibility` 的局部范围保留能看到的耳饰/发饰。`visible` 中按 `item:a:shoes`（或完整项目路径）限定主体的衣物，或 `subject:a.feet` 部位可覆盖景别提示，明确出画仍优先。自由文本里提到“半身裙”不会被当作半身景别。不明确的物体区域不猜测、不强删。预览 `omitted_from_prompt` 列出本镜省略的项目。
+画内可见性只投影到提示词，不删存档：明确 `framing.shot:"half_body"` 时不输出鞋袜，`subject_visibility` 的局部范围保留能看到的耳饰/发饰。`visible` 中按 `item:a:shoes`（或完整项目路径）限定主体的衣物，或 `subject:a.feet` 部位可覆盖景别提示，明确出画仍优先。自由文本里提到“半身裙”不会被当作半身景别。不明确的物体区域不猜测、不强删。预览 `omitted_from_prompt` 列出本镜省略的项目。 对双脚鞋袜、双手衣件、双耳配饰，单侧明确出画时只投送另一侧（例如右脚玛丽珍鞋、右耳耳夹）；双侧均出画才省略整件。原项目、总数和佩戴位置保留在 SceneSpec；不能确认可见侧数量时不猜测。
 
 ## 验收边界
 

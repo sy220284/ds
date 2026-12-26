@@ -43,6 +43,14 @@ class PrecisionOpticsTests(unittest.TestCase):
             with self.subTest(asset=entry["id"]):
                 base=fixture()
                 target=entry["target"]
+                if entry["id"] == "precision-frame-collar-construction":
+                    # The generic outerwear fixture does not establish a
+                    # collar. Require the real carrier before cropping.
+                    code, rejected = run("assets","apply","-",entry["id"],"--catalog",str(PATH),
+                                         "--json",data=json.dumps(base,ensure_ascii=False))
+                    self.assertEqual(code,2,rejected)
+                    self.assertEqual(rejected["error"]["details"]["required_carrier"],"garment_collar")
+                    base["fields"]["subjects.a.clothing"] = field("灰色棉质翻领外套")
                 text=json.dumps(base,ensure_ascii=False)
                 code, applied=run("assets","apply","-",entry["id"],"--catalog",str(PATH),"--json",data=text)
                 self.assertEqual(code,0,applied)

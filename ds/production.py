@@ -102,10 +102,6 @@ def _cross_contracts(p: dict, *, scene: dict | None = None) -> list[dict]:
         if prop_id not in objects or type(prop) is not dict:
             continue  # The optional timeline can track props that are off screen.
         holder = prop.get("holder")
-        if "holder" in prop and holder is None and prop.get("state") in ("in_hand", "手持"):
-            issues.append(_issue("PRODUCTION_HOLDER_CONTACT_CONFLICT", f"production.timeline.props.{prop_id}.holder",
-                                 "道具已声明手持，但同时声明无人持有；请填写实际持有者。"))
-            continue
         if (not isinstance(holder, str) or prop.get("state") not in ("in_hand", "手持")
                 or holder not in actors):
             continue

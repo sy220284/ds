@@ -21,7 +21,8 @@ def body_contact_schema():
             'target':'object:<已声明ID> 或 body:<已声明人物ID>:<part>；自我接触可用后者，不可同部位接触自身。',
             'example':[{'part':'left_hand','target':'object:cup','mode':'grip','grip':'palm_cradle','role':'stabilize'},
                        {'part':'right_hand','target':'object:cup','mode':'touch','grip':'fingertip_press','role':'operate'}],
-            'scope':'单帧、明确声明、可不填；仅检查引用与声明冲突，不证明力学可行或成图接触正确。'}
+            'scope':'单帧、明确声明、可不填；仅检查引用与声明冲突，不证明力学可行或成图接触正确。',
+            'grip_scope':'前臂仅用 forearm_embrace；其他握法需要手。interlaced 已占用双手手指，另一只手不能同时明确握持或拉住不同目标。'}
 
 
 def _choice(value, choices):
@@ -87,11 +88,12 @@ def object_contact_matches(contact, target, objects, *, detached=()):
 
 def validate_contacts(actor, identity, objects, subjects, path):
     rows=actor.get('contacts');issues=[]
-    def error(code,where,message):
-        issues.append({'severity':'error','code':code,'path':where,'message':message})
+    def error(code,where,message,**details):
+        issues.append({'severity':'error','code':code,'path':where,'message':message,**details})
     if not isinstance(rows,list) or not 0<=len(rows)<=32:
         error('BODY_CONTACT_INVALID',path,'contacts 须为0–32项数组；空数组明确表示没有接触。');return issues
     seen=set();hands=actor.get('hands',{})
+    interlaced=[]; hand_grips={}
     for i,row in enumerate(rows):
         loc=f'{path}.{i}'
         if not isinstance(row,dict) or not {'part','target','mode'}<=row.keys() or row.keys()-{'part','target','mode','grip','role'}:
@@ -119,18 +121,35 @@ def validate_contacts(actor, identity, objects, subjects, path):
         if 'grip' in row:
             if not _choice(row['grip'],GRIPS) or not part.endswith(('hand','forearm')):
                 error('BODY_CONTACT_GRIP',loc+'.grip','grip 仅用于手/前臂，并选择已定义的8种握法。')
-        if row.get('grip')=='interlaced' and not (part in ('left_hand','right_hand') and body and body[1]==identity and body[2] in ('left_hand','right_hand') and body[2]!=part):
-            error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','双手交扣须引用自己的另一只手。')
+            elif part.endswith('forearm') and row['grip'] not in ('forearm_embrace','interlaced'):
+                error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','指尖、掌心或手指握法须声明 left_hand 或 right_hand，不能由前臂执行。')
+        if row.get('grip')=='interlaced':
+            if not (part in ('left_hand','right_hand') and body and body[1]==identity and body[2] in ('left_hand','right_hand') and body[2]!=part):
+                error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','双手交扣须引用自己的另一只手。')
+            else:
+                interlaced.append((part,body[2],loc))
         if row.get('grip')=='forearm_embrace' and not part.endswith('forearm'):
             error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','前臂环抱应声明 left_forearm 或 right_forearm。')
         if 'role' in row and (not _choice(row['role'],ROLES) or not part.endswith(('hand','forearm'))):
             error('BODY_CONTACT_ROLE',loc+'.role','手/前臂分工选择 stabilize、operate、carry、receive 或 pass。')
         if mode=='touch' and row.get('role')=='carry':
             error('BODY_CONTACT_ROLE_MODE',loc+'.role','轻触不承托重量；承担物件重量时请选择握持或托握，不要同时声称轻触。')
+        if part in ('left_hand','right_hand') and mode in ('grip','pull') and isinstance(target,str):
+            hand_grips[part]=(target,loc)
         if part in ('left_hand','right_hand') and isinstance(hands,dict):
             prior=hands.get(part.split('_')[0])
             if prior is not None and prior!=target:
                 error('BODY_CONTACT_LEGACY_CONFLICT',loc+'.target','此手的 contacts 与既有 hands 目标不一致。')
+    # A clasp is a two-hand finger arrangement even if declared from only
+    # one side. Only an explicitly independent grip/pull of the target hand
+    # proves a contradiction; a light touch, a supporting surface, or
+    # legacy contact without a grip mode is not evidence of another grip.
+    for part, other, loc in interlaced:
+        if other in hand_grips:
+            target, other_loc=hand_grips[other]
+            if target!=f'body:{identity}:{part}':
+                error('BODY_CONTACT_GRIP_RELATION',loc+'.grip','双手交扣的另一只手不能同时明确握持或拉住不同目标。',
+                      related_paths=[other_loc+'.target'])
     return issues
 
 

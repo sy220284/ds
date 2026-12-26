@@ -17,7 +17,8 @@ _SHOTS={
     '面部特写':'face','脸部特写':'face','头像':'face',
 }
 _REGION_PARTS={
-    '双脚':{'feet'},'脚部':{'feet'},'足部':{'feet'},'双脚及小腿':{'feet'},'双脚至脚踝':{'feet'},
+    '双脚':{'feet'},'左脚':{'left_foot'},'右脚':{'right_foot'},'脚部':{'feet'},'足部':{'feet'},'双脚及小腿':{'feet'},'双脚至脚踝':{'feet'},
+    '左脚及小腿':{'left_foot'},'右脚及小腿':{'right_foot'},'左脚至脚踝':{'left_foot'},'右脚至脚踝':{'right_foot'},
     '下身':{'legs'},'小腿':{'legs'},'腿部':{'legs'},'下肢':{'legs'},
     '上身':{'torso'},'上衣':{'torso'},'上身外层':{'torso'},'上身内层':{'torso'},'躯干':{'torso'},
     '领口':{'neck'},'颈部':{'neck'},'肩部':{'shoulders'},'腰部':{'torso'},
@@ -25,7 +26,7 @@ _REGION_PARTS={
     '左袖口':{'left_cuff'},'右袖口':{'right_cuff'},'袖型':{'arms'},'袖部':{'arms'},
 }
 _LOCATION_PARTS={
-    'left_ear':{'face'},'right_ear':{'face'},'both_ears':{'face'},
+    'left_ear':{'left_ear'},'right_ear':{'right_ear'},'both_ears':{'ears'},
     'left_wrist':{'left_hand','left_arm'},'right_wrist':{'right_hand','right_arm'},
     'neck':{'neck'},'chest':{'torso'},'waist':{'torso'},
     'hair_left':{'hair'},'hair_right':{'hair'},'hair_front':{'hair'},'hair_back':{'hair'},
@@ -66,7 +67,7 @@ def visible_wardrobe(scene):
     A visible item/body tag overrides a shot-size hint. Explicit subject exclusion
     or partial scope is authoritative. Unrecognized prose/regions are retained.
     """
-    from .frame_visibility import _PARTS, _expand, _owners, _covers, explicit_body_part_exclusions
+    from .frame_visibility import _PARTS, _expand, _owners, _covers, explicit_body_part_exclusions, ear_part_visible
     look=deepcopy(_obj(_obj(scene.get('production')).get('look')))
     fields=_obj(scene.get('fields')); raw=_value(fields,'framing')
     framing=_obj(raw); controls=_obj(framing.get('controls'))
@@ -104,7 +105,7 @@ def visible_wardrobe(scene):
             if not expanded & required:
                 if level in ('upper','knee') and 'feet' in expanded:return True
                 if level=='upper' and 'legs' in expanded:return True
-                if level=='face' and not expanded & {'face','hair','neck'}:return True
+                if level=='face' and not expanded & {'face','hair','neck','ears','left_ear','right_ear'}:return True
             return False
 
         for bucket in ('garments','accessories'):
@@ -118,20 +119,48 @@ def visible_wardrobe(scene):
                 reason=None
                 explicit_item=any(token in (path,'item:'+owner+':'+item['id']) for token in _tokens(framing,'visible'))
                 explicit_hide=any(token in (path,'item:'+owner+':'+item['id']) for token in _tokens(framing,'excluded'))
+                # A bilateral item's carrier is visible if either endpoint
+                # survives. Do not let an excluded child hide its sibling.
+                pair = next((group for group in ('feet','hands','ears') if group in region),None)
+                pair_parts = {'feet':('left_foot','right_foot'),'hands':('left_hand','right_hand'),
+                              'ears':('left_ear','right_ear')}.get(pair,())
+                def endpoint_visible(part):
+                    if part in ('left_ear','right_ear'):
+                        return ear_part_visible(scene,owner,part,explicit_item=explicit_item)
+                    if _covers(hidden,part):
+                        return False
+                    return (mode!='partial' or _covers(parts,part) or explicit_item
+                            or 'clothing' in parts)
+                surviving = [part for part in pair_parts if endpoint_visible(part)]
                 if mode=='offscreen' or '*' in hidden:reason='subject_outside_frame'
-                elif explicit_hide or region&hidden:reason='item_region_excluded'
+                elif explicit_hide or (pair and not surviving) or (not pair and region&hidden):
+                    reason='item_region_excluded'
+                elif bucket=='accessories' and item.get('location') in ('left_ear','right_ear') and not ear_part_visible(scene,owner,item['location'],explicit_item=explicit_item):
+                    reason='item_region_excluded'
                 elif mode=='partial':
                     allowed=bool(region&parts)
                     if bucket=='garments' and 'clothing' in parts:allowed=True
-                    if bucket=='accessories' and 'accessories' in parts:allowed=True
+                    if bucket=='accessories' and ('accessories' in parts or (region & {'ears','left_ear','right_ear'} and 'face' in parts)):allowed=True
                     if not allowed and not explicit_item:reason='outside_subject_visible_parts'
                 if not reason and not explicit_item and not (region&required):
-                    if level in ('upper','knee') and 'feet' in region:reason='outside_authored_shot'
+                    if level in ('upper','knee') and region & {'feet','left_foot','right_foot'}:reason='outside_authored_shot'
                     elif level=='upper' and 'legs' in region:reason='outside_authored_shot'
-                    elif level=='face' and region and not region&{'face','hair','neck'}:reason='outside_authored_shot'
+                    elif level=='face' and region and not region&{'face','hair','neck','ears','left_ear','right_ear'}:reason='outside_authored_shot'
                 if reason:
                     omitted.append({'path':path,'reason':reason})
                     continue
+                if pair and len(surviving)==1:
+                    side='左' if surviving[0].startswith('left_') else '右'
+                    if bucket=='accessories' and pair=='ears':
+                        item['location']=surviving[0]
+                        # A total count across both ears is not a count for
+                        # the visible ear unless exactly one on each is known.
+                        if item.get('count')==2:item['count']=1
+                        else:item.pop('count',None)
+                    elif bucket=='garments' and pair in ('feet','hands'):
+                        old_region=item['region']
+                        item['region']=(side+old_region[1:] if old_region.startswith(('双脚','双手'))
+                                        else side+('脚' if pair=='feet' else '手'))
                 if bucket=='garments':
                     projected_leaf_removed=False
                     for attribute, regions in (('colors', _REGION_PARTS), ('construction', _CONSTRUCTION_PARTS)):

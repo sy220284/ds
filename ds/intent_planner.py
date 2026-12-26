@@ -1527,13 +1527,34 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
                 conflicts.append({'code':'protected_structure','path':key,'message':'计划不改写已有场景的结构；使用对应命令单独预览。'}); fatal=True
         explicit_paths = set()
         from .default_lifecycle import replaceable_default
+        from .workflow import _check_record, _value_key, WorkflowError
         for path,row in requested.items():
             old=candidate['fields'].get(path,{})
-            if old.get('value')==row.get('value') and old.get('status')==row.get('status'):
-                # Exact atlas defaults can be deliberately adopted with
-                # authored metadata, including a new explicit lock.
+            # Validate every supplied record before the equal-value shortcut.
+            # Otherwise malformed metadata can be silently dropped.
+            try:
+                _check_record(row,path)
+            except WorkflowError as exc:
+                conflicts.append({'code':exc.code,'path':path,'message':str(exc)})
+                fatal=True
+                continue
+            if (_value_key(old.get('value'),path)==_value_key(row.get('value'),path)
+                    and old.get('status')==row.get('status')):
                 if replaceable_default(base,path):
                     candidate['fields'][path]=deepcopy(row)
+                elif path in authored:
+                    # Missing metadata means preserve, not remove. An author
+                    # may explicitly add a lock without changing visual content.
+                    if old.get('locked') and row.get('locked') is False:
+                        conflicts.append({'code':'locked_field','path':path,
+                                          'message':'计划不能解除已有锁。'})
+                        continue
+                    if 'source' in row and row['source'] != old.get('source'):
+                        conflicts.append({'code':'metadata_conflict','path':path,
+                                          'message':'同值计划不能覆盖既有来源；请明确保留原来源。'})
+                        continue
+                    if row.get('locked') is True:
+                        candidate['fields'][path]['locked']=True
                 explicit_paths.add(path)
                 continue
             protected=_protected(base,path)

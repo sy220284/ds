@@ -407,7 +407,11 @@ def _geometry_problem(scene,resolved):
     if "subject_line" in resolved and layout:
         eye=resolved.get("eye_anchor",{})
         ref=_anchor_ref(eye)
-        if not ref or eye.get("binding")!=resolved["actor"]["reference"]:
+        from .figure_scale import is_eye_region_anchor, eye_region_visible
+        if (not ref or eye.get("binding")!=resolved["actor"]["reference"]
+                or not is_eye_region_anchor(anchors.get(ref.removeprefix("anchor:"), {}))
+                or not eye_region_visible(scene, resolved["actor"]["reference"].removeprefix("subject:"),
+                                          anchors.get(ref.removeprefix("anchor:"), {}))):
             return _why("ROUTE_EYE_BINDING_REQUIRED","bindings.eye_anchor","请明确已有且属于该主体的可见眼位/面部锚点；不从文字猜测。")
         box=anchors[ref.removeprefix("anchor:")]["box"]
         left=resolved["subject_line"]["label"]=="左侧纵向三分线"
@@ -511,7 +515,9 @@ def recommend_bound_route(scene, identity, route, request=None, *, context_guard
         if record.get("status")=="not_applicable":
             return finish("disabled",[_why("not_applicable",path,"字段明确不适用；不强填。")])
     inventory=_binding_inventory(scene)
-    layout_present=bool(_structure(scene)[1])
+    from .figure_scale import is_eye_region_anchor
+    _, layout, anchors, _, _, _ = _structure(scene)
+    layout_present=bool(layout)
     if any(slot["kind"]=="reserved_ref" for slot in branch["bindings"].values()):
         for i,row in enumerate(_structure(scene)[1].get("reserved",[])):
             inventory.append({"kind":"layout_reserved","id":row["id"],"reference":"reserved:"+row["id"],
@@ -537,7 +543,8 @@ def recommend_bound_route(scene, identity, route, request=None, *, context_guard
             options=[_source_row(r) for r in scope_inventory(kind) if not r["hidden"]
                      and (kind!="subject_ref" or r["kind"]=="declared_subject")
                      and (kind!="product_ref" or r["reference"]=="product")
-                     and (name!="eye_anchor" or (r["kind"]=="layout_anchor" and r.get("binding")=="subject:"+actor))
+                     and (name!="eye_anchor" or (r["kind"]=="layout_anchor" and r.get("binding")=="subject:"+actor
+                                                 and is_eye_region_anchor(anchors.get(r["id"], {}))))
                      and (not slot.get("layer") or r.get("layer") in (None,slot["layer"]))]
             base["binding_options"][name]=options[:24]
             base["binding_option_counts"][name]={"total":len(options),"shown":min(24,len(options)),"truncated":len(options)>24}

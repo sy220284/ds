@@ -128,3 +128,25 @@ def candidate_frame(value: str) -> str:
 # Existing final geometry/visibility readers can recognize intact figures even
 # when a separate distance axis was authored, without losing the public prose.
 TYPED_SHOTS.update(dict.fromkeys(("全身远景", "远景全身", "全身全景", "全景全身"), "full"))
+
+
+
+def frame_direction(value):
+    """Affirmative initial horizontal/vertical crop labels; no prose scan."""
+    if isinstance(value, str):
+        values = [value]
+    elif isinstance(value, dict):
+        controls = value.get("controls")
+        values = [container.get(key) for container in (value, controls if isinstance(controls, dict) else {})
+                  for key in _FRAME_KEYS]
+    else:
+        return set()
+    directions = set()
+    for text in values:
+        if not isinstance(text, str):
+            continue
+        token = re.split(r"[，,；;。]", text.strip(), maxsplit=1)[0]
+        match = re.fullmatch(r"(横幅|竖幅)(?:" + SHOT_CLAUSE + r")?", token)
+        if match:
+            directions.add(match[1])
+    return directions

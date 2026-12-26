@@ -222,8 +222,7 @@ def relocate_scene(scene: Any, plan: Any) -> dict:
         path: value for path, (op, value) in operations.items()
         if op == "replace" and path in scene["fields"]
     }
-    result = revise_scene(scene, field_replacements)
-    result["goal"] = plan["goal"]
+    result = revise_scene(scene, {**field_replacements, "goal": plan["goal"]})
     result["fields"]["scene"] = {"status": "specified", "value": deepcopy(plan["scene"])}
     for path, (op, value) in operations.items():
         if op == "keep" or path in field_replacements:
@@ -245,6 +244,8 @@ def relocate_scene(scene: Any, plan: Any) -> dict:
                     result["production"].pop("look")
             else:
                 item[keys[-1]] = deepcopy(value)
+    from .flow_contract import refresh_intent_review
+    refresh_intent_review(scene, result, explicit_purpose=True)
     _validated(result, "relocation_invalid_result")
     edit_path = "production.reference_edits"
     if ({_value_key(row, edit_path) for row in _protected_edit_rows(scene)}

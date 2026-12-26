@@ -162,6 +162,17 @@ def _scene_fields(scene: Any) -> Mapping[str, Record]:
     if not isinstance(scene.get("profile"), str) or scene["profile"] not in PROFILES:
         raise WorkflowError("invalid_scene", "profile 必须是 portrait、scene 或 product", "profile")
     _check_goal(scene.get("goal"))
+    # Transactions may repair stale semantic values, but malformed metadata
+    # must never reach downstream services that assume its structural shape.
+    from .scene_context import provenance_issues
+    malformed = [row for row in provenance_issues(dict(scene)) if row["code"] == "INVALID_PROVENANCE"]
+    if malformed:
+        raise WorkflowError("invalid_scene", malformed[0]["message"], "provenance", details={"issues": malformed})
+    for name in ("coherence", "production"):
+        if name in scene and not isinstance(scene[name], Mapping):
+            raise WorkflowError("invalid_scene", "制作或一致性模块必须为 JSON 对象", name)
+    if "refs" in scene and not isinstance(scene["refs"], list):
+        raise WorkflowError("invalid_scene", "引用须为数组", "refs")
     return _fields(scene.get("fields"))
 
 
@@ -334,6 +345,8 @@ def merge_scenes(base: Mapping[str, Any], overlay: Mapping[str, Any], *,
             raise WorkflowError("goal_context_review_required",
                                 "叠加字段会移除 goal 引用的原描述，无法证明目标已同步。请用 ds revise 明确修订目标与字段，或确认 overlay.goal 后使用 --replace-goal。",
                                 "goal", details=details)
+    from .method_parameter_receipts import preserve_unchanged_parameter_receipts
+    preserve_unchanged_parameter_receipts(dict(base), result)
     return result
 
 
