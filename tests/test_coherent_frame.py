@@ -242,7 +242,9 @@ class DeliveryRegressions(unittest.TestCase):
         from ds.frame_review import review_frame
         scene = rooftop()
         plan=frame_review_plan(scene)
-        items=[{"id":r["id"],"state":"pass"} for r in plan["requirements"] if not r["id"].startswith("harmony.")]
+        items=[{"id":r["id"],"state":"pass",
+                **({"note":"合成结构观测，包含明确手部接触"} if r.get("evidence_required") else {})}
+               for r in plan["requirements"] if not r["id"].startswith("harmony.")]
         result=review_frame(scene,{"plan_id":plan["plan_id"],"items":items})
         self.assertFalse(result["ready"])
         self.assertEqual(result["assessment"]["structural_observations"],"passed")
@@ -266,7 +268,9 @@ class DeliveryRegressions(unittest.TestCase):
         from ds.frame_review import review_frame
         scene = rooftop()
         plan = frame_review_plan(scene)
-        items = [{"id":row["id"],"state":"pass"} for row in plan["requirements"]]
+        items = [{"id":row["id"],"state":"pass",
+                  **({"note":"合成结构观测"} if row.get("evidence_required") and not row["id"].startswith("harmony.") else {})}
+                 for row in plan["requirements"]]
         result = review_frame(scene,{"plan_id":plan["plan_id"],"items":items})
         self.assertEqual(result["status"],"incomplete")
         self.assertEqual(result["assessment"]["artistic_observations"],"incomplete")

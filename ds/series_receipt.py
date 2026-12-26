@@ -356,11 +356,12 @@ def _issue(code: str, path: str, message: str) -> dict[str, str]:
     return {"code": code, "path": path, "message": message}
 
 
-def _metadata_issues(shot: dict, artifact: dict, path: str) -> list[dict[str, str]]:
+def _metadata_issues(shot: dict, artifact: dict, path: str, *, pixel_rounding: bool = False) -> list[dict[str, str]]:
     spec = shot["delivery"] or {}
     issues = []
     width, height = artifact["width_px"], artifact["height_px"]
-    mismatch = geometry_mismatch(spec, _reduced_aspect(shot['aspect_ratio']), width, height)
+    mismatch = geometry_mismatch(spec, _reduced_aspect(shot['aspect_ratio']), width, height,
+                                 pixel_rounding=pixel_rounding)
     if mismatch == 'size':
         issues.append(_issue("SERIES_REVIEW_SIZE_MISMATCH", path,
                              f"文件宽高为 {width}×{height}，要求 {spec['width_px']}×{spec['height_px']}。"))

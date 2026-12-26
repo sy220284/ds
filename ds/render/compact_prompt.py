@@ -73,12 +73,17 @@ def _authored_rows(view: Any, authored: Any, *, by_id: bool = False):
 
 def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dict | None = None,
                   single_subject: str | None = None, shot_face: bool = False, actor_names: dict | None = None,
-                  auto_layout: bool = False, explicit_figure: bool = False, explicit_face: bool = False) -> tuple[list[str], list[str], list[dict]]:
+                  auto_layout: bool = False, explicit_figure: bool = False, explicit_face: bool = False,
+                  explicit_face_range: bool = False, photo_geometry: dict | None = None,
+                  photo_groups: dict | None = None, far_framing: bool = False) -> tuple[list[str], list[str], list[dict]]:
     """Separate visual instructions from exact anchor arithmetic and margins."""
     root = "fields.layout.value"
     source = layout if source is None else source
     frame_layout = layout if frame_layout is None else frame_layout
     anchors = layout["anchors"]
+    from ..planned_visual_geometry import numeric_height_band, full_height_cue, position_cue, margin_cue, hold_cue
+    photo_geometry = photo_geometry or {}
+    photo_groups = photo_groups or {}
     atlas_landmark = auto_layout and any(a["role"]=="地标完整可辨" for a in anchors)
     linked = spatial_anchor_ids(layout)
     name_counts = Counter(item["label"] for item in anchors)
@@ -95,15 +100,20 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
     for item in anchors:
         label = names[item["id"]]
         w, h = item["box"][2:]
+        planned = photo_geometry.get(item["id"])
+        position = position_cue(item["box"]) if planned else _place(item["box"])
+        height_band = numeric_height_band(item,planned) if planned else None
         def size_band(n):
             return "很小" if n < .12 else "较小" if n < .25 else "中等" if n < .45 else "较大" if n < .7 else "占大部"
-        flags = ([_place(item["box"])] if auto_layout else
+        flags = ([position] if auto_layout else
                  [_place(item["box"]), f"横向占幅{size_band(w)}、纵向占幅{size_band(h)}"])
         if full_figure(item):
             from ..portrait_motion import LABELS
             if auto_layout:
                 if explicit_figure:
                     size = f"人物{'仅' if h <= .2 else ''}占画高{h*100:.4g}%"
+                elif planned and (cue:=full_height_cue(item,planned)):
+                    size = cue
                 elif atlas_landmark:
                     from ..atlas_scene_plan import visual_height_cue
                     size = "人物从头到脚"+visual_height_cue(h)+"，完整且保留周围环境"
@@ -117,28 +127,41 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
                     size = "完整姿态与周围环境同时清楚可见"
                 else:
                     size = "完整姿态占据画面大部分高度，上下保留自然边距"
-                flags = [_place(item["box"]), size]
+                flags = [position, size]
+                if planned and h <= .40 and (item.get("label") not in LABELS.values() or far_framing):
+                    flags.append("保持当前远景，不为脸部细节拉近裁切")
             elif item.get("label") in LABELS.values():
                 flags = [_place(item["box"]), f"人物轮廓占画宽{w:.1%}、画高{h:.1%}"]
             else:
                 flags = [figure_placement(item["box"])]
         elif atlas_landmark and item["role"]=="地标完整可辨":
             from ..atlas_scene_plan import visual_height_cue
-            flags = [_place(item["box"]), "地标完整轮廓"+visual_height_cue(h)+"，不缩为远处小点"]
+            cue = "占画高"+height_band if height_band else visual_height_cue(h)
+            flags = [position, "地标完整轮廓"+cue+"，不缩为远处小点"]
         elif auto_layout and item["role"] == "人物大腿以上":
-            flags = [_place(item["box"]), "取景至大腿中下部，裁边避开膝关节，不显示脚部"]
-        elif shot_face and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
+            flags = [position, "取景至大腿中下部，裁边避开膝关节，不显示脚部"]
+            if height_band:
+                flags.insert(1,"七分身可见轮廓占画高"+height_band)
+        elif auto_layout and item["role"] == "人物上半身" and height_band:
+            flags = [position,"上半身可见轮廓占画高"+height_band,"保留头顶与上半身"]
+        elif (shot_face or planned) and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
             x, y, w, h = item["box"]
             if auto_layout:
                 size = (f"面部占画高{h*100:.4g}%" if explicit_face else
+                        "面部占画高"+height_band if height_band and not explicit_face_range else
                         "脸部占画面大部分高度" if h >= .70 else "脸部占画面大半高度" if h >= .55 else
                         "脸部约占画面一半高度" if h >= .45 else "脸部入画，周围留有空间")
-                flags = [_place(item["box"]), size+"（从发际线到下颌，不含外侧发丝）",
-                         "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
+                flags = [position, size+"（从发际线到下颌，不含外侧发丝）"]
+                if shot_face:
+                    flags.append("紧取脸部，肩部至多在下边缘少量入画，胸部不入画")
             else:
                 flags = [f"面部占画高{h*100:.4g}%（从发际线到下颌，不含外侧发丝），"
                          f"面部中线距左边{(x+w/2)*100:.4g}%，发际线与下颌距上边{y*100:.4g}%、{(y+h)*100:.4g}%",
                          "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
+        if planned:
+            flags.append(margin_cue(item["box"]))
+            if group := photo_groups.get(item["id"]):
+                flags.append(hold_cue(group))
         if layer := _LAYERS.get(item.get("layer")):
             flags.append(layer)
         if "subject" in item and item["subject"] != single_subject:
@@ -438,12 +461,26 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     auto_layout = (compact and quick_shot_source
                    and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
     explicit_figure = any(c.height is not None for c in figure_height_claims(compiled["scene"])) if auto_layout else False
-    explicit_face = any(lo == hi for _, _, lo, hi in face_claims(compiled["scene"])) if auto_layout else False
+    face_limits = list(face_claims(compiled["scene"])) if auto_layout else []
+    from ..planned_visual_geometry import is_auto_photo, photo_measurements
+    from ..held_geometry import planning_group
+    automatic_photo = auto_layout and is_auto_photo(compiled["scene"])
+    explicit_face = any(lo == hi and (not automatic_photo or not text.startswith("头部")) for _,text,lo,hi in face_limits)
+    # A head claim is not a face anchor. Preserve all author ranges literally
+    # instead of adding a second conflicting automatic height range.
+    explicit_face_range = any(lo != hi or text.startswith("头部") for _,text,lo,hi in face_limits)
+    photo_geometry = (photo_measurements(compiled["scene"],projected["anchors"])["anchors"]
+                      if automatic_photo and projected is not None else {})
+    photo_groups = ({a["id"]:group for a in projected["anchors"] if (group:=planning_group(scene,a))}
+                    if photo_geometry and projected is not None else {})
     priority, spatial, omissions = (_layout_prose(projected, source=authored_layout, frame_layout=layout,
                                                   single_subject=single_subject,
                                                   actor_names=names if compact else None,
                                                   auto_layout=auto_layout, explicit_figure=explicit_figure,
                                                   explicit_face=explicit_face,
+                                                  explicit_face_range=explicit_face_range,
+                                                  photo_geometry=photo_geometry, photo_groups=photo_groups,
+                                                  far_framing=str(fields.get("framing",{}).get("value","")).startswith(("远景","环境大远景")),
                                                   shot_face=(
                                                       str(authored_fields.get("layout", {}).get("source", "")).startswith("shot:face-")
                                                       and authored_fields.get("framing", {}).get("value") in
@@ -556,6 +593,24 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
                 raw = project_global_framing(scene)
             value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
+            if (compact and path=="framing" and path not in locks and photo_groups
+                    and str(fields[path].get("source","")).startswith("shot:")
+                    and isinstance(raw,str) and isinstance(value,str)):
+                # The exact system-generated held-object framing suffix is
+                # already expressed by the visible group in layout. Never
+                # remove author phrasing, changed text, or a locked scope.
+                from ..held_geometry import large_overhead
+                suffix="；伞面上方及两侧保留空间，人物和整把伞均完整入画"
+                if (any(large_overhead(group["members"][1:]) for group in photo_groups.values())
+                        and raw.endswith(suffix) and value.endswith(suffix)):
+                    value=value[:-len(suffix)]
+                    omissions.append({"path":"fields.framing.value","reason":"generated_joint_geometry_already_rendered",
+                                      "value":suffix,"represented_by":["layout"]})
+                suffix="，为随身物件留足边距"
+                if raw.removesuffix("；伞面上方及两侧保留空间，人物和整把伞均完整入画").endswith(suffix) and value.endswith(suffix):
+                    value=value[:-len(suffix)]
+                    omissions.append({"path":"fields.framing.value","reason":"generated_joint_geometry_already_rendered",
+                                      "value":suffix,"represented_by":["layout"]})
             if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
                 value = format_composition_plan(scene, raw, lambda item: _format_visual_value(item, path="composition"), compact=True,
                                                 omissions=omissions)
