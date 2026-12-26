@@ -152,5 +152,43 @@ class MatureCatalogMappingTests(unittest.TestCase):
         valid = plan_intent({"text":SIMPLE+"，红朦雾感，不要红雾遮住眼睛","mode":"mature"}, _include_choices=False)
         self.assertFalse(valid["conflicts"])
 
+    def test_visual_medium_and_pure_mono_source_conflicts_in_plan_and_strict(self):
+        # Independently reproduced bypasses, including retained UE/colored
+        # fog that used to pass after a prose-only confirmation.
+        cases = (
+            ("UE渲染，不要UE渲染","style"),
+            ("UE渲染，不要CG","style"),
+            ("3D摄影，不要3D渲染","style"),
+            ("红雾，纯黑白摄影","post"),
+            ("画面左边缘暗红雾感，整幅画面黑白","post"),
+        )
+        for tail, path in cases:
+            with self.subTest(tail=tail):
+                p=plan_intent({"text":SIMPLE+"，"+tail,"mode":"mature"}, _include_choices=False)
+                self.assertTrue(any(r["path"]==path for r in p["conflicts"]),p["conflicts"])
+                # Existing saved scenes with accepted prior prose must
+                # also be checked, rather than grandfathered as valid.
+                s=deepcopy(apply_plan(plan_intent({"text":SIMPLE,"mode":"mature"},_include_choices=False),"literal"))
+                s["goal"] += "，"+tail
+                s["provenance"]={"original_goal":s["goal"],"intent_review":{"goal":s["goal"],"questions":[tail],"state":"accepted"}}
+                result=compile_scene(s,delivery=True)
+                self.assertFalse(result["ok"],result)
+                self.assertTrue(any(r["code"]=="INTENT_HARD_CONFLICT" for r in result["issues"]),result)
+
+        for tail in ("UE渲染，不要UE渲染造成的塑料肤质",
+                     "3D摄影，不要UE渲染",
+                     "红雾，黑白摄影保留局部红色",
+                     "中性灰雾感，纯黑白摄影",
+                     "红雾，黑白摄影，保留局部红色",
+                     "红雾，‘纯黑白摄影’",
+                     "UE渲染，不要UE渲染？"):
+            with self.subTest(tail=tail):
+                p=plan_intent({"text":SIMPLE+"，"+tail,"mode":"mature"},_include_choices=False)
+                self.assertFalse(p["conflicts"],p["conflicts"])
+        typed={"status":"specified","value":{"scope":"whole_frame","color_mode":"black_and_white","description":"中性灰阶"}}
+        s=plan_intent({"text":SIMPLE+"，红雾","mode":"mature","fields":{"palette":typed}},_include_choices=False)
+        self.assertTrue(any(r["path"]=="post" for r in s["conflicts"]),s["conflicts"])
+
+
 if __name__ == "__main__":
     unittest.main()

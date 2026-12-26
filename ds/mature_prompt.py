@@ -295,15 +295,62 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
     issues = []
     def add(path, message, value, excluded):
         issues.append({"code":"request_conflict","path":path,"message":message,"values":[value,excluded]})
-    # Keep aesthetic medium separate from computational render metadata, but a
-    # directly named medium cannot also be explicitly prohibited.
-    styles = [value.strip().casefold() for _,value,question in scoped_clauses(field_text(fields,"style")) if not question]
-    for phrase in exclusions:
-        if ban := re.fullmatch(r"(?:不要|禁止|不使用|勿|别|不采用)(?:出现)?(3d(?:摄影|渲染|效果|风格)?|cg(?:渲染|图像)?|三维渲染)",phrase,re.I):
-            forbidden = ban[1].casefold()
-            mediums = [value.removeprefix("轻写实") for value in styles]
-            if any(value in ("3d摄影","3d渲染","三维摄影") and (value==forbidden or forbidden in ("3d","3d效果","3d风格","cg","cg渲染","cg图像","三维渲染")) for value in mediums):
-                add("style","相同明确媒介观感被同时要求与排除。",field_text(fields,"style"),phrase)
+    # Explicit artistic CG labels are visual intent, not an assertion about
+    # the actual renderer. A whole-medium prohibition still contradicts an
+    # affirmative cue. UE-specific exclusion does not prohibit other 3D looks.
+    from .coherence import _MEDIUM_WORDS, _POST_EXCLUSION_PREFIX
+    cg = r"(?:(?:轻写实)?(?:3d摄影|3d渲染|三维摄影)|" + _MEDIUM_WORDS["3d"] + r")"
+    ue = r"ue渲染"
+    declared = [value.strip() for field in ("style", "aesthetics")
+                for _,value,question in scoped_clauses(field_text(fields,field)) if not question]
+    declared += goal_words
+    def explicit_negative(word):
+        return word in negative_words or bool(re.match(
+            r"不要|禁止|避免|排除|不得|不许|无|不添加|不使用|不做|不加|勿|别|不采用",word))
+    for phrase in declared:
+        is_ue = bool(re.fullmatch(ue,phrase,re.I))
+        if not is_ue and not re.fullmatch(cg,phrase,re.I):
+            continue
+        forbidden = r"(?:" + cg + r"|3d(?:效果|风格)?" + ("|" + ue if is_ue else "") + r")"
+        # Keep the same finite whole-effect prefix as registered coherence,
+        # with the older explicit 勿/别/不采用 author forms.
+        prefix = r"(?:" + _POST_EXCLUSION_PREFIX + r"|(?:勿|别|不采用)(?:出现)?)"
+        banned = next((word for word in exclusions if explicit_negative(word)
+                       and re.fullmatch(prefix+forbidden,word,re.I)),None)
+        if banned:
+            add("style","相同明确媒介观感被同时要求与排除。",phrase,banned)
+            break
+    # A plain black-and-white photographic style can deliberately include a
+    # local spot color. Only a literal pure/whole-frame monochrome declaration
+    # or the existing typed whole-frame color mode prohibits a red fog cue.
+    from .coherence import _MONO, _NO_LOCAL_MONO, _COLOR_FIELDS, _color_modes
+    # _MONO also accepts a bare 黑白摄影 label for already materialized
+    # methods. That label alone is not a pure/no-local-color source claim.
+    def pure_mono(word):
+        compact = "".join(word.split())
+        return (not re.fullmatch(r"(?:黑白|灰阶)摄影",compact)
+                and (any(rule.fullmatch(compact) for rule in _MONO)
+                     or bool(_NO_LOCAL_MONO.fullmatch(compact))))
+    monochrome = next((word for word in goal_words if pure_mono(word)),None)
+    for field in _COLOR_FIELDS:
+        if monochrome or field == "negative":
+            continue
+        entry = fields.get(field,{})
+        if entry.get("status") not in ("specified","inherited","variable"):
+            continue
+        value=entry.get("value")
+        # Reuse registered coherence for actual structured whole-frame
+        # color declarations, not arbitrary prose or stale method labels.
+        if isinstance(value,dict) and value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale") and ("mono","") in _color_modes(entry,field):
+            monochrome = field
+        else:
+            monochrome = next((word.strip() for _,word,question in scoped_clauses(field_text(fields,field))
+                                if not question and pure_mono(word.strip())),None)
+    if monochrome:
+        for phrase in goal_words:
+            effect = effect_hint(phrase)
+            if effect and effect[0]=="ds-post-local-colour-mist" and effect[1].get("tint")=="低饱和暗红":
+                add("post","明确纯黑白／整幅无彩与局部红色雾感冲突；请统一色彩范围。",phrase,monochrome)
                 break
     # For source-only retained effects this guard complements registered
     # recipe validation; confirmed prose may not simply contain both a
@@ -316,7 +363,7 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
             if effect[0] == "ds-post-local-colour-mist":
                 pattern = r"(?:" + pattern + r"|红雾|暗红雾感|红朦雾感)"
             banned = next((word for word in exclusions if re.fullmatch(_POST_EXCLUSION_PREFIX + pattern,word)
-                           and (word in negative_words or re.match(r"不要|禁止|避免|排除|不得|不许|无|不添加|不使用|不做|不加",word))),None)
+                           and explicit_negative(word)),None)
             if banned:
                 add("post","明确同一成像效果被同时要求与排除。",phrase,banned)
                 break
