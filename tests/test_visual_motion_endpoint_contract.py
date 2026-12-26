@@ -123,6 +123,122 @@ class MotionEndpointContract(unittest.TestCase):
         self.assertIn("看向右侧",prompt)
         self.assertNotIn("朝左回转",prompt)
 
+    def test_current_framing_conflicts_without_layout(self):
+        scene=option(BASE+"，全身")["scene"]
+        scene["fields"].pop("layout")
+        scene["goal"]=BASE
+        for framing, exclusion in (
+            ("全身","不要拍到脚"),
+            ("从头到脚完整入画","不要拍到脚"),
+            ("面部特写","不要头部入画"),
+            ("半身","不要头部入画"),
+            ({"shot":"full_body"},"不要拍到脚"),
+            ({"description":"竖幅单人半身，保留近侧眼"},"不要头部入画"),
+        ):
+            with self.subTest(framing=framing):
+                changed=deepcopy(scene)
+                changed["fields"]["framing"]=rec(framing)
+                changed["fields"]["negative"]=rec(exclusion)
+                self.assertIn("FIGURE_SCOPE_CONFLICT",errors(changed))
+        for framing, exclusion in (("半身","不要拍到脚"),("面部特写","不要左手入画"),
+                                   ("全身","不要脸入画"),("远景","不要拍到脚"),
+                                   ("展品上写着“全身”","不要拍到脚")):
+            with self.subTest(valid=framing):
+                changed=deepcopy(scene)
+                changed["fields"]["framing"]=rec(framing)
+                changed["fields"]["negative"]=rec(exclusion)
+                self.assertNotIn("FIGURE_SCOPE_CONFLICT",errors(changed))
+
+    def test_local_foot_or_knee_not_invented_bilateral(self):
+        scene=option(BASE+"，全身")["scene"]
+        scene["fields"].pop("layout")
+        scene["goal"]=BASE
+        scene["fields"]["framing"]=rec("局部动作细节")
+        cases=(("脚跟抬起","不要右脚入画",False),
+               ("脚尖先落地","不要右脚入画",False),
+               ("重心后移","不要右脚入画",False),
+               ("左膝弯曲","不要双脚入画",False),
+               ("左膝弯曲","不要左腿入画",True),
+               ("左脚前掌轻触地面","不要右脚入画",False),
+               ("左脚前掌轻触地面","不要左脚入画",True),
+               ("脚尖先落地","不要双脚入画",True),
+               ({"description":"左脚前掌轻触地面"},"不要双脚入画",True),
+               ({"description":"左膝弯曲"},"不要双脚入画",False),
+               ("一脚刚落地另一脚脚尖还没离地","不要右脚入画",True))
+        for value,exclusion,blocked in cases:
+            with self.subTest(value=value,exclusion=exclusion):
+                changed=deepcopy(scene)
+                changed["fields"]["subjects.a.footwork"]=rec(value)
+                changed["fields"]["negative"]=rec(exclusion)
+                self.assertEqual("PORTRAIT_MOTION_ENDPOINT" in errors(changed),blocked)
+
+    def test_leg_aliases_and_equivalent_crop_phrase(self):
+        scene=option(BASE+"，全身")["scene"]
+        for part in ("a.legs","body:a:legs","a.right_leg","body:a:right_leg"):
+            with self.subTest(part=part):
+                changed=deepcopy(scene)
+                changed["fields"]["framing"]=rec({"description":"全身","excluded":[part]})
+                self.assertIn("FIGURE_SCOPE_CONFLICT",errors(changed))
+        scene["fields"]["negative"]=rec("不要脚在画面中出现")
+        self.assertIn("FIGURE_SCOPE_CONFLICT",errors(scene))
+
+    def test_visible_head_pose_rejects_explicit_hidden_head_not_hidden_face(self):
+        scene=option(BASE+"，回头，半身")["scene"]
+        scene["fields"].pop("layout")
+        scene["goal"]=BASE
+        scene["fields"]["framing"]=rec("局部动作细节")
+        for value in ("回头；具体转向未指定", {"description":"头部朝右"}):
+            for hidden in ("raw","typed"):
+                with self.subTest(value=value,hidden=hidden):
+                    changed=deepcopy(scene)
+                    changed["fields"]["subjects.a.head_pose"]=rec(value)
+                    if hidden=="raw":
+                        changed["fields"]["negative"]=rec("不要头部入画")
+                    else:
+                        changed["fields"]["framing"]=rec({"description":"只保留躯干","excluded":["subject:a.head"]})
+                    self.assertIn("PORTRAIT_MOTION_ENDPOINT",errors(changed))
+        scene["fields"]["negative"]=rec("不要脸入画")
+        self.assertNotIn("PORTRAIT_MOTION_ENDPOINT",errors(scene))
+        scene["fields"]["negative"]=rec("不要头部入画")
+        scene["fields"]["subjects.a.head_pose"]=rec("回头",source="default:legacy")
+        self.assertNotIn("PORTRAIT_MOTION_ENDPOINT",errors(scene))
+
+    def test_partial_scope_must_support_actual_face_and_upper_anchors(self):
+        for crop,parts in (("面部特写",["eyes"]),("半身",["face"])):
+            with self.subTest(crop=crop):
+                scene=option(BASE+"，"+crop)["scene"]
+                scene["fields"]["framing"]=rec({"description":crop,"subject_visibility":{"a":{"mode":"partial","parts":parts}}})
+                self.assertIn("FIGURE_SCOPE_CONFLICT",errors(scene))
+                scene["fields"].pop("layout")
+                self.assertIn("FIGURE_SCOPE_CONFLICT",errors(scene))
+        scene=option(BASE+"，面部特写")["scene"]
+        scene["fields"]["framing"]=rec({"description":"面部特写","subject_visibility":{"a":{"mode":"partial","parts":["face"]}}})
+        self.assertNotIn("FIGURE_SCOPE_CONFLICT",errors(scene))
+        # A genuine eye detail anchor does not claim a whole face.
+        anchor=scene["fields"]["layout"]["value"]["anchors"][0]
+        anchor.update(role="眼部",label="眼部")
+        scene["fields"]["framing"]=rec({"description":"眼部特写","subject_visibility":{"a":{"mode":"partial","parts":["eyes"]}}})
+        self.assertNotIn("FIGURE_SCOPE_CONFLICT",errors(scene))
+
+    def test_footwork_only_affirmative_side_is_required(self):
+        scene=option(BASE+"，全身")["scene"]
+        scene["fields"].pop("layout")
+        scene["goal"]=BASE
+        scene["fields"]["framing"]=rec("局部动作细节")
+        scene["fields"]["negative"]=rec("不要右脚入画")
+        for text in ("左脚前掌轻触地面，右脚不入画",
+                     "左脚前掌轻触地面，不要右脚踢起",
+                     "左脚前掌轻触地面，右脚要不要踢起？",
+                     "左脚前掌轻触地面，参考图写着“右脚踢起”"):
+            with self.subTest(text=text):
+                scene["fields"]["subjects.a.footwork"]=rec(text)
+                self.assertNotIn("PORTRAIT_MOTION_ENDPOINT",errors(scene))
+        scene["fields"]["negative"]=rec("不要双脚入画")
+        for text in ("右脚要不要踢起？","不要右脚踢起","未指定","参考图写着“右脚踢起”"):
+            with self.subTest(unknown=text):
+                scene["fields"]["subjects.a.footwork"]=rec(text)
+                self.assertNotIn("PORTRAIT_MOTION_ENDPOINT",errors(scene))
+
     def test_unrelated_negatives_do_not_cancel_motion_witness(self):
         rows = (
             ("倒退着走，不要奔跑", "前脚掌先触地"),

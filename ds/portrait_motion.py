@@ -415,63 +415,116 @@ def shot_cue(path, value, scene):
     return witness["prompt"] if witness else None
 
 
-def check_motion_endpoints(scene, add):
-    """Hard guard for current, visible, authored lower-limb action endpoints.
+def _literal_motion_parts(value):
+    """Only affirmative recoverable current clauses, not arbitrary dict leaves."""
+    from .author_facts import scoped_clauses
+    if isinstance(value, dict):
+        value = value.get("description")
+    if not isinstance(value, str):
+        return []
+    return [clause.strip() for _, clause, unknown in scoped_clauses(value) if not unknown and clause.strip()]
 
-    Use the same scoped visibility evidence as contact proposals and the
-    witness projection. Preserve legitimate offscreen history; an explicitly
-    retained visible action cannot simultaneously exclude its needed support.
-    This check also applies without a generated layout or named shot.
+
+_NAMED_LEG_ENDPOINT = re.compile(r"(?P<side>左|右|双|两)(?P<part>小腿|大腿|腿|膝盖|膝|脚|足)")
+
+
+def _footwork_endpoints(value):
+    """Finite foot/knee evidence; unknown side supplies alternatives, not both."""
+    from .author_facts import scoped_clauses, scoped_matches
+    from .frame_visibility import literal_body_part_exclusions
+    if isinstance(value, dict):
+        value = value.get("description")
+    feet = ("left_foot", "right_foot")
+    knees = ("left_knee", "right_knee")
+    required, alternatives = set(), set()
+    for start, clause, question in scoped_clauses(value):
+        if question or literal_body_part_exclusions(clause):
+            continue
+        text = clause.strip()
+        if text == "一脚刚落地另一脚脚尖还没离地":
+            required.update(feet)
+            continue
+        for span in scoped_matches(value, _NAMED_LEG_ENDPOINT, physical_owner=True,
+                                   clauses=[(start,clause,question)]):
+            # A postfix prohibition is not an affirmative named support.
+            # A negated or represented side cannot establish a visible limb.
+            if span.state != "affirmed" or re.match(r"\s*(?:不要|不必|不需|不应|别|勿|禁止|避免)", value[span.end:]):
+                continue
+            match = _NAMED_LEG_ENDPOINT.fullmatch(span.text)
+            endpoints = knees if match["part"] in ("小腿","大腿","腿","膝盖","膝") else feet
+            side = match["side"]
+            required.update(endpoints if side in ("双","两") else (endpoints[0 if side=="左" else 1],))
+        if kind(text) == "foot":
+            alternatives.add(feet)
+        elif re.fullmatch(r"(?:屈膝|膝盖弯曲|膝部弯曲)", text):
+            alternatives.add(knees)
+    return required, alternatives
+
+
+_EXPLICIT_HEAD_TURN = re.compile(
+    r"(?:回头|回眸|回望|转头|低头|抬头|侧脸|"
+    r"(?:头部?|脸部?)(?:朝向?|转向)(?:左|右|前|后|上|下)(?:边|侧|方)?)"
+)
+
+
+def check_motion_endpoints(scene, add):
+    """Hard guard for current visible authored motion and its endpoint evidence.
+
+    Preserve legitimate offscreen history. This check also applies without
+    a generated layout or named shot; not every motion is a full-body phase.
     """
     from .frame_visibility import (_subject, _scopes, field_frame_visible,
                                    explicit_body_part_exclusions, motion_part_visible)
-    # Only phases that need the distinct visible foot endpoints are hard
-    # here. A generic upper-body account of walking/sitting without a whole
-    # figure anchor does not in itself claim a particular visible footfall.
-    lower = {"backstep", "jump", "jump_prepare", "landing", "foot"}
+    lower = {"backstep", "jump", "jump_prepare", "landing"}
+    feet = ("left_foot", "right_foot")
     scopes = _scopes(scene)
     for path, row in scene.get("fields", {}).items():
         owner = _subject(path)
-        if (not owner or owner[1] not in ("action", "pose", "hand_gesture", "footwork")
+        if (not owner or owner[1] not in ("action", "pose", "hand_gesture", "footwork", "head_pose")
                 or row.get("status") not in ("specified", "inherited", "variable")
-                or str(row.get("source", "")).startswith("default:")
-                or not isinstance(row.get("value"), str)):
+                or str(row.get("source", "")).startswith(("default:","reference:","ref:"))):
+            continue
+        value = row.get("value")
+        # A typed motion description is a single supported text source, not
+        # permission to scan unrelated nested metadata or action stages.
+        if not isinstance(value, str) and owner[1] not in ("footwork","head_pose"):
+            continue
+        parts = _literal_motion_parts(value)
+        if not parts:
             continue
         actor = owner[0]
         mode = scopes.get(actor, {}).get("mode")
-        # Explicit subject projection may keep offscreen historical fields
-        # in source, but a retained current visible action cannot contradict
-        # the required motion endpoints.
         if mode == "offscreen" or mode == "partial" and not field_frame_visible(scene, path):
             continue
-        parts = [p.strip() for p in re.split(r"[，,；;。]", row["value"]) if p.strip()]
-        req = set()
         if not field_frame_visible(scene, path) and owner[1] != "footwork":
             continue
-        if any(kind(part) in lower for part in parts):
-            req.update(("left_foot", "right_foot"))
-        if any(part in ("系鞋带", "双手触地") for part in parts):
-            req.update(("left_hand", "right_hand"))
-        # An explicit footwork field establishes a physical endpoint. Only
-        # a named side requires that side; otherwise at least one must be
-        # visible, without assigning a landing leg for the author.
-        needs_some_foot = False
-        if owner[1] == "footwork":
-            for label, part in (("左", "left_foot"), ("右", "right_foot")):
-                if re.search(label + r"(?:脚|足|腿)", row["value"]):
-                    req.add(part)
-            needs_some_foot = not req
-        elif "系鞋带" in parts:
-            needs_some_foot = True
-        if not req and not needs_some_foot:
+        req, alternatives = set(), set()
+        if owner[1] == "head_pose":
+            if any(_EXPLICIT_HEAD_TURN.fullmatch(part) for part in parts):
+                req.add("head")
+        else:
+            if any(kind(part) in lower or re.fullmatch(_RUN, part) for part in parts):
+                req.update(feet)
+            if any(part in ("系鞋带", "双手触地") for part in parts):
+                req.update(("left_hand", "right_hand"))
+            # A local foot field (or an exact foot phase in an action)
+            # needs its named leg/knee/foot, or one unassigned endpoint.
+            source = value if owner[1] == "footwork" else "，".join(
+                part for part in parts if kind(part) == "foot")
+            named, local = _footwork_endpoints(source)
+            req.update(named)
+            alternatives.update(local)
+            if "系鞋带" in parts:
+                alternatives.add(feet)
+        if not req and not alternatives:
             continue
         excluded = explicit_body_part_exclusions(scene, actor)
         def visible(p):
             return motion_part_visible(scene, actor, p, explicit_excluded=excluded)
-        hidden = any(not visible(p) for p in req)
-        if hidden or needs_some_foot and not any(visible(p) for p in ("left_foot", "right_foot")):
+        if (any(not visible(p) for p in req) or
+                any(not any(visible(p) for p in choices) for choices in alternatives)):
             add("PORTRAIT_MOTION_ENDPOINT", path, scene["goal"], 0, len(scene["goal"]),
-                "当前可见动作与必需的支撑或接触部位出画要求冲突，请使对应端点入画，或明确改写动作和取景。")
+                "当前可见动作与必需的支撑、头颈或接触部位出画要求冲突，请使对应端点入画，或明确改写动作和取景。")
 
 
 def check_chin_rest_contact(scene, add):
