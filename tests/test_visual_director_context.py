@@ -160,3 +160,48 @@ class VisualDirectorContextTests(unittest.TestCase):
         scene = fields(row)
         self.assertNotEqual(scene.get("subjects.a.ornament",{}).get("source"),"default:atlas-quality-v1")
         self.assertIn("书包",row["prompt"])
+
+    def test_exact_author_first_read_overrides_auto_landmark_default(self):
+        row = first("女生站在海边灯塔旁，横幅16:9，远景，第一眼看人物全身")
+        self.assertEqual(fields(row)["layout"]["value"]["attention"][0], "figure")
+        self.assertIn("视觉焦点：第一眼看人物全身", row["prompt"])
+        self.assertIn("观画顺序：人物全身 → 灯塔", row["prompt"])
+        scene = call("confirm-intent", "-", "--accept-prose", data=row["scene"])
+        prompt = call("compile", "-", "--delivery", "--require-coordination",
+                      "--prompt-style", "compact", data=scene)["prompt"]
+        self.assertIn("观画顺序：人物全身 → 灯塔", prompt)
+
+    def test_raw_author_first_read_conflict_never_strict_ready(self):
+        scene = first("女生站在海边灯塔旁，横幅16:9，远景")["scene"]
+        scene["goal"] += "，第一眼看人物全身"
+        result = run_cli("compile", "-", "--delivery", "--require-coordination", "--json",
+                         data=json.dumps(scene,ensure_ascii=False))
+        self.assertEqual(result.returncode,2,result.stdout)
+        self.assertIn("HARMONY_PRIORITY_CONFLICT",result.stdout)
+
+    def test_question_about_first_read_does_not_override_geometry(self):
+        row = first("女生站在海边灯塔旁，横幅16:9，远景，第一眼看人物全身？")
+        self.assertEqual(fields(row)["layout"]["value"]["attention"][0], "landmark")
+
+    def test_unique_actor_alias_is_existing_author_reading_point(self):
+        row = first("女生站在海边灯塔旁，横幅16:9，远景，第一眼看人物")
+        self.assertEqual(fields(row)["layout"]["value"]["attention"][0], "figure")
+        self.assertIn("观画顺序：人物全身 → 灯塔", row["prompt"])
+
+    def test_unknown_author_first_read_keeps_geometry_but_not_second_priority(self):
+        row = first("女生站在海边灯塔旁，横幅16:9，远景，第一眼看太阳")
+        layout = fields(row)["layout"]["value"]
+        self.assertEqual(set(a["id"] for a in layout["anchors"]), {"figure","landmark"})
+        self.assertFalse(layout.get("attention"))
+        self.assertIsNone(row["policy"]["landmark_plan"]["primary"])
+        self.assertIn("视觉焦点：第一眼看太阳",row["prompt"])
+        self.assertNotIn("观画顺序：",row["prompt"])
+        self.assertNotIn("引向灯塔",row["prompt"])
+
+    def test_raw_unbound_author_first_read_needs_coordination_review(self):
+        scene = first("女生站在海边灯塔旁，横幅16:9，远景")["scene"]
+        scene["goal"] += "，第一眼看太阳"
+        result = run_cli("compile", "-", "--delivery", "--require-coordination", "--json",
+                         data=json.dumps(scene,ensure_ascii=False))
+        self.assertEqual(result.returncode,2)
+        self.assertIn("HARMONY_PRIORITY_REVIEW",result.stdout)

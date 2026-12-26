@@ -699,7 +699,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     def explain(row):
         family,x,h,_=features(row)
         landmark_plan = (row.get("policy") or {}).get("landmark_plan")
-        scene_read = ("environment" if landmark_plan["primary"] == "landmark" else "subject") if landmark_plan else None
+        scene_read = ("conditional" if landmark_plan.get("primary_status")=="conditional_unbound_author_target"
+                      else "environment" if landmark_plan["primary"] == "landmark" else "subject") if landmark_plan else None
         intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
         hierarchy=25 if preferred and (family==preferred or family=="scale") else 10 if preferred else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))

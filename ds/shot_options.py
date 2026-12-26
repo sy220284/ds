@@ -88,6 +88,20 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
         layout = landmark_layout(anchor, landmark, ratio, family, environment_first=policy["role"]=="environment_establishing",
                                  open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
+    unbound_primary = []
+    if expand and defer_focal:
+        from .frame_coordination import goal_primary_resolution
+        claims,unbound_primary = goal_primary_resolution(brief.get("goal"),{a["id"]:a for a in layout["anchors"]})
+        if unbound_primary and layout.get("attention"):
+            # The author's primary is explicit but its geometry is unknown.
+            # Preserve fit/keep/relative constraints; don't create a second
+            # automatic first reader or a new object.
+            layout["attention"] = []
+        elif len(claims)==1 and layout.get("attention"):
+            # Author's known primary beats the automatic role/crop reading
+            # order. Keep all other anchors, boxes and safety constraints.
+            primary = claims[0]
+            layout["attention"] = [primary, *(key for key in layout["attention"] if key!=primary)]
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
@@ -126,7 +140,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                                 and layout.get("attention", [])[:1] == [a["id"]]), "人物")
             # General environmental lines aren't asserted as a separate
             # first-reader when the layout already chose a landmark.
-            if destination != "人物":
+            if unbound_primary:
+                writes["composition"] += "。人物脚底贴合地面"
+            elif destination != "人物":
                 writes["composition"] += f"。利用可见环境线条引向{destination}，人物脚底贴合地面"
             else:
                 writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
@@ -134,7 +150,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if expand and defer_focal and "composition" not in fields and not nonphotographic_medium(fields):
+    if (expand and defer_focal and not unbound_primary and "composition" not in fields
+            and not nonphotographic_medium(fields)):
         # This is a proposed method grounded in the active scene carrier, not
         # a claim that unknown residual text has already been resolved. The
         # normal intent admission remains pending until the author confirms it.
@@ -260,7 +277,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
         if any(a["id"] == "landmark" for a in scene["fields"]["layout"]["value"]["anchors"]):
             current_layout = scene["fields"]["layout"]["value"]
-            receipt["landmark_plan"] = {"primary":current_layout["attention"][0],
+            receipt["landmark_plan"] = {"primary":next(iter(current_layout.get("attention",[])),None),
+                **({"primary_status":"conditional_unbound_author_target","unbound":unbound_primary} if unbound_primary else {}),
                 "anchors":deepcopy(current_layout["anchors"]), "relations":deepcopy(current_layout["relations"]),
                 "scope":"planned_regions_not_measured_pixels"}
         # The existing frame-review --measure contract can consume this

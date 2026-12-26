@@ -54,6 +54,38 @@ def priority_claims(value, anchors):
     return claims, False
 
 
+def goal_primary_resolution(goal, anchors):
+    """Affirmative first-read claims against existing visible anchor labels.
+
+    Generic 人物/主体 is only resolved when one declared actor anchor exists.
+    Unknown targets remain conditional; don't fabricate an entity or answer a
+    quoted/negated/questionable request.
+    """
+    from .author_facts import scoped_clauses
+    claims=[]; unbound=[]
+    actor_anchors=[key for key,row in anchors.items() if row.get("subject")]
+    for _,clause,uncertain in scoped_clauses(goal):
+        if uncertain:
+            continue
+        match=_LEAD.fullmatch(clause.strip())
+        if not match:
+            continue
+        raw=match[1].strip()
+        identity=_exact_anchor(raw,anchors)
+        if identity is None and raw in ("人物","主体") and len(actor_anchors)==1:
+            identity=actor_anchors[0]
+        if identity is None:
+            unbound.append(raw)
+        else:
+            claims.append(identity)
+    return list(dict.fromkeys(claims)),list(dict.fromkeys(unbound))
+
+
+def goal_primary_claims(goal, anchors):
+    """Narrow compatibility helper for the resolved primary anchor IDs."""
+    return goal_primary_resolution(goal,anchors)[0]
+
+
 def priority_anchor(value, anchors):
     claims, _ = priority_claims(value, anchors)
     return claims[0] if claims else None
@@ -90,6 +122,23 @@ def validate_frame_coordination(scene):
         issue("PRIORITY_CONFLICT", "fields.visual_priority", "anchor 须引用同帧已声明的锚点。", "error")
     elif primary and priority is not None:
         issue("PRIORITY_REVIEW", "fields.visual_priority", "已有明确布局阅读顺序，但独立重心文字无法精确对应；复核文字是否与第一阅读点一致。")
+
+    # Auto-create carries a complete source brief, including unstructured
+    # prose. When an actual first-read phrase resolves to an existing anchor,
+    # it is author-owned rather than a second unrelated layout preference.
+    layout_source=str(fields.get("layout",{}).get("source",""))
+    if layout_source.startswith("shot:") and layout_source.endswith(":auto"):
+        goal_claims,unbound_primary=goal_primary_resolution(scene.get("goal"),anchors)
+        if (len(goal_claims)>1 or any(key in excluded or
+                (primary is not None and primary!=key) or (focus is not None and focus!=key)
+                for key in goal_claims)):
+            issue("PRIORITY_CONFLICT","goal",
+                  "作者明确第一阅读点与已保存的画面布局/重心冲突；请同步修订布局与目标。",
+                  "error",expected=primary or focus,actual=goal_claims)
+        elif unbound_primary and (primary is not None or focus is not None):
+            issue("PRIORITY_REVIEW","goal",
+                  "作者另有第一阅读点，但未唯一绑定可见锚点；请确认该目标，不能同时指定不同的自动首读。",
+                  expected=primary or focus,actual=unbound_primary)
 
     objects = blocking.get("objects", {})
     actors = blocking.get("actors", {})
