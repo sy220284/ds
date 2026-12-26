@@ -26,7 +26,7 @@ class FaceExpressionAssets(unittest.TestCase):
         cls.records = [row for row in cls.catalog['assets'] if row['provenance'].get('source_id') == _ORIGIN]
 
     def test_oriented_library_has_distinct_moods_and_independent_axes(self):
-        self.assertEqual(len(self.records),100)
+        self.assertEqual(len(self.records),96)
         moods = [x for x in self.records if x['target'].endswith('.expression')]
         self.assertEqual(len(moods),57)
         expected = {'温柔','欣喜','好奇','欣赏','俏皮','安心','笃定','惊喜','泪中带笑','强忍笑','欲言又止',
@@ -36,7 +36,7 @@ class FaceExpressionAssets(unittest.TestCase):
         self.assertEqual(len(signatures),len(moods))
         self.assertGreaterEqual(sum('mouth' not in x['value'] for x in moods),10)
         for leaf in ('gaze_expression','eyelids','brow_expression','cheek_expression','mouth_expression','jaw_expression'):
-            self.assertGreaterEqual(sum(row['target'].endswith('.'+leaf) for row in self.records), 6)
+            self.assertGreaterEqual(sum(row['target'].endswith('.'+leaf) for row in self.records), 4 if leaf == 'gaze_expression' else 6)
         for row in self.records:
             self.assertFalse(row.get('patches'))
             self.assertNotIn('target',row['value'] if isinstance(row['value'],dict) else {})
@@ -120,9 +120,9 @@ class FaceExpressionAssets(unittest.TestCase):
     def test_cli_list_and_apply_without_forced_target(self):
         code, rows=run('assets','list','--dimension','gaze_expression','--tag','面部动态','--json')
         self.assertEqual(code,0,rows)
-        self.assertEqual(len(rows),8)
+        self.assertEqual(len(rows),4)
         scene = base()
-        code, out=run('assets','apply','-','gaze-tone-appreciative','--subject','a','--json',
+        code, out=run('assets','apply','-','gaze-tone-warm','--subject','a','--json',
                      data=json.dumps(scene,ensure_ascii=False))
         self.assertEqual(code,0,out)
         self.assertEqual(out['fields']['subjects.a.gaze'],scene['fields']['subjects.a.gaze'])

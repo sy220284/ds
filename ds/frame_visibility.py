@@ -593,7 +593,20 @@ def project_frame(scene, *, compact_single_subject=False):
     scopes=_scopes(scene)
     raw_framing = _obj(_value(_obj(scene.get('fields')), 'framing'))
     nested_lists = any(key in _obj(raw_framing.get('controls')) for key in ('visible', 'excluded'))
-    if not scopes and not nested_lists and not _lists(raw_framing, "excluded"):
+    from .physiology import physiology_channel_visible, physiology_value_problem
+    hidden_phys=False
+    hidden_asymmetry=False
+    for path,row in _obj(scene.get("fields")).items():
+        if not isinstance(path,str) or not path.endswith((".physiology",".eyelids")):continue
+        owner=_subject(path)
+        value=_obj(row).get("value")
+        if (owner and owner[1]=="eyelids" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
+                and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
+            hidden_asymmetry=True
+        if owner and owner[1]=="physiology" and _obj(row).get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
+            if any(not physiology_channel_visible(scene,owner[0],channel,part) for channel,part in value["channels"].items()):
+                hidden_phys=True
+    if not scopes and not nested_lists and not _lists(raw_framing, "excluded") and not hidden_phys and not hidden_asymmetry:
         return scene, None
     projected=deepcopy(scene); fields=projected['fields']; omissions=[]
     if nested_lists:
@@ -626,7 +639,23 @@ def project_frame(scene, *, compact_single_subject=False):
         row=fields[path]
         from .action_stages import has_field_stage
         value=row.get('value')
-        if row.get('status') in _ACTIVE and has_field_stage(path,value):
+        if (owner[1]=="eyelids" and row.get("status") in _ACTIVE and isinstance(value,dict) and "asymmetry" in value
+                and not all(motion_part_visible(scene,owner[0],part) for part in ("left_eye","right_eye"))):
+            if not _field_axis_visible(scene,path):deactivate(path)
+            else:
+                omit("fields."+path+".value.asymmetry",value["asymmetry"])
+                fields[path]={**row,"value":{k:v for k,v in value.items() if k!="asymmetry"}}
+        elif owner[1]=="physiology" and row.get("status") in _ACTIVE and isinstance(value,dict) and not physiology_value_problem(value):
+            kept={}
+            for channel,part in value["channels"].items():
+                allowed = (physiology_channel_visible(scene,owner[0],channel,part)
+                           and ("parts" in part or _field_axis_visible(scene,path))
+                           and scopes.get(owner[0],{}).get("mode")!="offscreen")
+                if allowed:kept[channel]=part
+                else:omit("fields."+path+".value.channels."+channel,part)
+            if kept:fields[path]={**row,"value":{"channels":kept}}
+            else:deactivate(path)
+        elif row.get('status') in _ACTIVE and has_field_stage(path,value):
             ordinary = _field_axis_visible(scene,path)
             stage = _stage_visible(scene,owner[0],value['action_stage'])
             if ordinary and stage:
@@ -872,6 +901,11 @@ def field_frame_visible(scene, path):
         return ordinary
     row=_obj(_obj(scene.get('fields')).get(path))
     value=row.get('value')
+    if owner[1]=="physiology" and row.get("status") in _ACTIVE and isinstance(value,dict):
+        from .physiology import physiology_channel_visible, physiology_value_problem
+        if not physiology_value_problem(value) and _scopes(scene).get(owner[0],{}).get("mode")!="offscreen":
+            return any(physiology_channel_visible(scene,owner[0],channel,part) and ("parts" in part or ordinary)
+                       for channel,part in value["channels"].items())
     from .action_stages import has_field_stage
     if row.get('status') in _ACTIVE and has_field_stage(path,value):
         return _stage_visible(scene,owner[0],value['action_stage']) or (

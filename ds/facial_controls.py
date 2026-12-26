@@ -13,7 +13,10 @@ FACE_MOTION_ALIASES = {
     "mouth_expression": ("嘴角", "唇态", "嘴部状态", "嘴唇动态", "口部状态", "笑容", "笑意", "笑"),
     "jaw_expression": ("下颌张力", "下巴状态", "下颌放松"),
 }
+GAZE_ATTENTION = {"soft":"视线从容停在已确定的落点", "focused":"目光稳定聚焦于已有落点", "relaxed":"保留注视方向，目光放松而不刻意盯紧", "sharp":"眼神锐利、集中而有神"}
+GAZE_PHASES = {"settled":"注视已经停稳", "noticing":"眼神停在刚捕捉到细节的一瞬", "releasing":"注意力由实转松"}
 EYE_STATES = {"open":"眼睁开", "half_open":"眼睑半开", "closed":"眼睑闭合", "blinking":"眨眼瞬间"}
+EYE_ASYMMETRY = {"left_higher":"人物自身左上睑略高于右侧", "right_higher":"人物自身右上睑略高于左侧", "unspecified":"一侧上睑略高，另一侧自然落下，不限定左右"}
 MOUTH_STATES = {"closed":"嘴唇闭合", "pressed":"嘴唇轻抿", "parted":"嘴唇微启", "open":"嘴唇张开"}
 # Broad composite emotions can mention smiling without asserting an aperture.
 EXPRESSION_MOUTH_STATES = {**MOUTH_STATES, "smile":"带笑意"}
@@ -22,7 +25,8 @@ MOUTH_PHASES = {"emerging":"笑意刚起", "held":"保持笑弧", "fading":"笑�
 MOUTH_CORNERS = {"both":"双侧嘴角", "left":"主体左侧嘴角为主", "right":"主体右侧嘴角为主"}
 
 _TYPED_KEYS = {
-    "eyelids": {"state", "description"},
+    "gaze_expression": {"attention", "phase", "description"},
+    "eyelids": {"state", "description", "asymmetry"},
     "mouth_expression": {"state", "teeth_visible", "description", "smile_intensity", "smile_phase", "corner"},
 }
 _FACT_KEYS = {"lids", "mouth", "teeth_visible"}
@@ -35,14 +39,28 @@ def _text(value: Any) -> bool:
 def face_value_problem(axis: str, value: Any) -> str | None:
     if axis in FACE_MOTION_AXES and isinstance(value, str):
         return None  # Legacy-friendly visible prose; do not infer hidden properties.
+    if axis == "gaze_expression":
+        if not isinstance(value,dict) or not value or set(value)-_TYPED_KEYS[axis]:
+            return "只声明眼神注意力、时相或可见描述；视线目标在 gaze 中声明。"
+        for key,choices in (("attention",GAZE_ATTENTION),("phase",GAZE_PHASES)):
+            if key in value and (not isinstance(value[key],str) or value[key] not in choices):
+                return f"{key} 须为 {'、'.join(choices)}。"
+        if "description" in value and not _text(value["description"]):
+            return "description 须为非空的可见描述。"
+        return None
     if axis in _TYPED_KEYS:
         if not isinstance(value, dict) or not value or set(value) - _TYPED_KEYS[axis]:
             return "须为可见描述，或只使用本维度声明的 state、description 等结构化键。"
         states = EYE_STATES if axis == "eyelids" else MOUTH_STATES
-        if "state" not in value and not any(k in value for k in ("description", "teeth_visible", "smile_intensity", "smile_phase", "corner")):
+        if "state" not in value and not any(k in value for k in ("description", "teeth_visible", "smile_intensity", "smile_phase", "corner", "asymmetry")):
             return "请指定状态、可见描述或露齿情况。"
         if "state" in value and (not isinstance(value["state"], str) or value["state"] not in states):
             return f"state 须为 {'、'.join(states)}。"
+        if axis == "eyelids" and "asymmetry" in value:
+            if not isinstance(value["asymmetry"],str) or value["asymmetry"] not in EYE_ASYMMETRY:
+                return "asymmetry 须为 left_higher、right_higher 或 unspecified。"
+            if value.get("state") not in ("open","half_open"):
+                return "不对称开合须明确睁开或半开；闭眼时不能声明两侧开度不同。"
         if axis == "mouth_expression":
             for key,choices in (("smile_intensity",MOUTH_SMILES),("smile_phase",MOUTH_PHASES),("corner",MOUTH_CORNERS)):
                 if key in value and (not isinstance(value[key],str) or value[key] not in choices):
@@ -77,6 +95,15 @@ def face_prompt_parts(axis: str, value: Any, source: str = "") -> tuple[list[str
     facts = dict(value)
     desc = facts.pop("description", None)
     pieces = [desc] if desc else []
+    if axis == "gaze_expression":
+        for key,labels in (("attention",GAZE_ATTENTION),("phase",GAZE_PHASES)):
+            if key in facts:
+                label=labels[facts.pop(key)]
+                if key == "phase" and ((value.get("attention") in ("soft","focused") and value.get("phase")=="settled")
+                            or (value.get("attention")=="relaxed" and value.get("phase")=="releasing")):
+                    continue  # stock phrase already expresses this compatible phase
+                if not desc or label not in desc:pieces.append(label)
+        return pieces,facts
     keys = [("state", EYE_STATES if axis == "eyelids" else MOUTH_STATES)] if axis in _TYPED_KEYS else [
         ("lids", EYE_STATES), ("mouth", EXPRESSION_MOUTH_STATES),
     ]
@@ -85,6 +112,9 @@ def face_prompt_parts(axis: str, value: Any, source: str = "") -> tuple[list[str
             state = labels[facts.pop(key)]
             if not desc or state not in desc:
                 pieces.append(state)
+    if axis=="eyelids" and "asymmetry" in facts:
+        label=EYE_ASYMMETRY[facts.pop("asymmetry")]
+        if not desc or label not in desc:pieces.append(label)
     if axis=="mouth_expression":
         for key,labels in (("smile_intensity",MOUTH_SMILES),("smile_phase",MOUTH_PHASES),("corner",MOUTH_CORNERS)):
             if key in facts:

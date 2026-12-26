@@ -10,7 +10,12 @@
           "flushing": {
             "region": "鼻尖、两侧鼻翼外缘",
             "cue": "鼻尖暖红稍集中，沿鼻翼外缘渐浅；鼻梁和邻接肤色如常",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "nose"
+              ]
+            ]
           }
         }
       },
@@ -37,7 +42,12 @@
           "flushing": {
             "region": "两侧颧区外侧",
             "cue": "颧区外侧各有一片柔边暖红，从耳前向颊中逐渐减弱",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -64,7 +74,12 @@
           "flushing": {
             "region": "颈侧上段、耳下",
             "cue": "颈侧至耳下有断续暖红，边缘不齐，向锁骨上方淡去",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "neck"
+              ]
+            ]
           }
         }
       },
@@ -91,7 +106,12 @@
           "flushing": {
             "region": "同一侧面颊外缘、耳前至耳根",
             "cue": "暖红从面颊外侧连续延到同侧耳根，耳前最浓，向颊中和耳廓下缘逐步转回原肤色",
-            "strength": "strong"
+            "strength": "strong",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -120,7 +140,12 @@
           "flushing": {
             "region": "可见耳廓上沿",
             "cue": "耳廓顶端薄红，外轮廓略浓，向耳舟内侧快速变淡",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -148,7 +173,12 @@
           "sweat": {
             "region": "太阳穴至鬓角",
             "cue": "鬓角有几颗不等大的汗珠，其中一颗沿太阳穴拉出短而断续的湿迹",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -175,7 +205,15 @@
           "sweat": {
             "region": "额头上缘、发际线",
             "cue": "沿发际线可见一排分散的细小汗点，额头中央只留低亮湿面",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "face"
+              ],
+              [
+                "hair"
+              ]
+            ]
           }
         }
       },
@@ -202,7 +240,13 @@
           "sweat": {
             "region": "可见掌根与掌侧",
             "cue": "掌根纹路上有不连续的薄湿亮，亮点沿纹理散开，不形成流下的水珠",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_hand",
+                "right_hand"
+              ]
+            ]
           }
         }
       },
@@ -230,7 +274,18 @@
           "sweat": {
             "region": "露出的锁骨浅沟、颈侧与发梢相接处",
             "cue": "锁骨浅沟和颈侧散着细汗点，发梢原本触及颈侧处有少数发丝贴着湿点，周围肤面仍保留原质感",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "neck"
+              ],
+              [
+                "shoulders"
+              ],
+              [
+                "hair"
+              ]
+            ]
           }
         }
       },
@@ -260,7 +315,12 @@
           "sweat": {
             "region": "人中下缘、上唇上方",
             "cue": "上唇上方散着几颗针尖大小的汗点，唇面自身仍保留原质感",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "mouth"
+              ]
+            ]
           }
         }
       },
@@ -288,7 +348,12 @@
           "breathing": {
             "region": "胸骨上段、锁骨间衣料",
             "cue": "上胸轮廓略向外撑，锁骨下衣料绷出一条短弧",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "torso"
+              ]
+            ]
           }
         }
       },
@@ -316,7 +381,12 @@
           "breathing": {
             "region": "胸骨上段、锁骨下衣料",
             "cue": "上胸轮廓趋平，锁骨下衣料松出一条浅弧",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "torso"
+              ]
+            ]
           }
         }
       },
@@ -344,7 +414,12 @@
           "breathing": {
             "region": "鼻翼下沿",
             "cue": "两侧鼻翼下沿轻度外展，鼻孔轮廓略展开，鼻尖不抬起",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "nose"
+              ]
+            ]
           }
         }
       },
@@ -372,7 +447,15 @@
           "breathing": {
             "region": "胸骨上凹、锁骨内端",
             "cue": "胸骨上凹和锁骨内侧留清楚但很浅的转折，上胸处在轻扩而未回落的轮廓",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "neck"
+              ],
+              [
+                "shoulders"
+              ]
+            ]
           }
         }
       },
@@ -400,7 +483,12 @@
           "swallow": {
             "region": "颈前中线偏上",
             "cue": "颈前中线出现一处柔边小凸起，下方留细短浅影",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "neck"
+              ]
+            ]
           }
         }
       },
@@ -428,7 +516,12 @@
           "swallow": {
             "region": "颈前下段",
             "cue": "颈前中线的浅凸贴回原轮廓，下缘只剩一小段缓弧褶影",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "neck"
+              ]
+            ]
           }
         }
       },
@@ -456,7 +549,15 @@
           "swallow": {
             "region": "颌下正中央、颈前上段",
             "cue": "下巴下方中央有一小块收紧的浅面，紧接颈前窄而短的阴影",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "face"
+              ],
+              [
+                "neck"
+              ]
+            ]
           }
         }
       },
@@ -483,7 +584,12 @@
           "swallow": {
             "region": "下颌下缘靠内的一小段",
             "cue": "颌下内侧出现一条很短的柔边收束线，线外软组织保持自然厚度",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -511,7 +617,13 @@
           "eye_redness": {
             "region": "近内眼角的眼白",
             "cue": "近内眼角外侧一点眼白有极少短细淡红纹，离开角点后仍是原来的眼白色",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -538,7 +650,13 @@
           "eye_redness": {
             "region": "贴近下睑的可见眼白边沿",
             "cue": "眼白下缘散着几条纤细淡红短纹，眼白中心和虹膜周围保留自然明度",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -566,7 +684,13 @@
           "eye_redness": {
             "region": "外眼角旁的眼白边缘",
             "cue": "外眼角边缘有一小簇互不平行的浅红细纹，边缘有色差而中心保持清亮",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -594,7 +718,13 @@
           "eye_redness": {
             "region": "虹膜内侧至内眼角之间",
             "cue": "一条浅红细线从眼白内侧边缘延伸很短一截，末端在原白色里淡掉",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -621,7 +751,13 @@
           "tear_film": {
             "region": "靠外侧的下睑水线",
             "cue": "下睑靠外的水线有断续窄亮，湿润沿睑缘铺开，脸颊仍干",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -649,7 +785,13 @@
           "tear_film": {
             "region": "内眼角靠鼻侧的低点",
             "cue": "内眼角低点积着一小片贴边水光，只有一枚低亮清楚的弧形反光",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -677,7 +819,16 @@
           "tear_film": {
             "region": "一侧下眼睑下方至面颊上段",
             "cue": "一条透明湿迹从睑缘向面颊渐细，近起点反光稍宽、末端自然断开",
-            "strength": "strong"
+            "strength": "strong",
+            "parts": [
+              [
+                "face"
+              ],
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -705,7 +856,13 @@
           "tear_film": {
             "region": "下睑中央至内侧",
             "cue": "下睑中央至内侧的水面连成短弧，睫毛根部点亮，但暂未越过睑缘",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -733,7 +890,15 @@
           "pupil": {
             "region": "双眼虹膜中心",
             "cue": "两只同样受光的眼睛瞳孔圆而偏宽，各自虹膜仍是一圈可见的完整纹理",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_eye"
+              ],
+              [
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -761,7 +926,15 @@
           "pupil": {
             "region": "双眼虹膜中心",
             "cue": "瞳孔是清楚的小圆，周围虹膜纹理占较大比例，边缘不出现人工黑描边",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_eye"
+              ],
+              [
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -789,7 +962,15 @@
           "pupil": {
             "region": "双眼虹膜中心",
             "cue": "双瞳大小接近，轮廓圆滑，瞳孔与外侧虹膜均可辨，现有虹膜颜色保持",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye"
+              ],
+              [
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -817,7 +998,15 @@
           "pupil": {
             "region": "背光面部的双眼虹膜中心",
             "cue": "面部暗侧仍可辨两只略宽的圆瞳，瞳孔缘和暗侧虹膜之间保留微弱分界",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye"
+              ],
+              [
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -845,7 +1034,12 @@
           "tremor": {
             "region": "下唇中段",
             "cue": "下唇中央短段的边缘略有细小起伏，左右唇角的轮廓仍稳",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "mouth"
+              ]
+            ]
           }
         }
       },
@@ -873,7 +1067,13 @@
           "tremor": {
             "region": "可见手指末端",
             "cue": "相邻指尖末端有很小的高低变化，只有一两处可见边缘稍失硬度，指节仍清楚",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_hand",
+                "right_hand"
+              ]
+            ]
           }
         }
       },
@@ -901,7 +1101,13 @@
           "tremor": {
             "region": "已经可见并接触物体的一枚指腹",
             "cue": "指腹接触边缘极浅的压痕不均，接触点外侧只有极短的细微软边，物体和手指数量稳定",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_hand",
+                "right_hand"
+              ]
+            ]
           }
         }
       },
@@ -929,7 +1135,13 @@
           "tremor": {
             "region": "一个可见指尖",
             "cue": "一个指尖侧缘略软，与同手其余指尖相比只差一丝清晰度；指腹和指甲形状完整",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_hand",
+                "right_hand"
+              ]
+            ]
           }
         }
       },
@@ -957,7 +1169,13 @@
           "goosebumps": {
             "region": "露出的上臂外侧",
             "cue": "上臂外侧毛囊附近出现细小浅凸，疏密不一，在侧光中才有短小明暗变化",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_arm",
+                "right_arm"
+              ]
+            ]
           }
         }
       },
@@ -985,7 +1203,12 @@
           "goosebumps": {
             "region": "露出的颈侧发际线下方",
             "cue": "发际线下方几处毛囊微凸，旁边少量细绒毛立起，颈侧余处保持原纹理",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "neck"
+              ]
+            ]
           }
         }
       },
@@ -1013,7 +1236,13 @@
           "goosebumps": {
             "region": "露出的前臂外缘",
             "cue": "前臂外缘可见几排不规则、比水珠更细密的小凸点，凸点边缘呈短浅阴影",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_arm",
+                "right_arm"
+              ]
+            ]
           }
         }
       },
@@ -1041,7 +1270,15 @@
           "goosebumps": {
             "region": "露出的肩后至上背交界",
             "cue": "肩后至上背交界一小条肤面有浅小毛囊凸起，凸起从边缘进入肩后逐渐变疏",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "shoulders"
+              ],
+              [
+                "torso"
+              ]
+            ]
           }
         }
       },
@@ -1069,7 +1306,12 @@
           "pallor": {
             "region": "唇缘一小段",
             "cue": "唇缘外侧有一小段色彩稍淡，与保留原唇色的其余部分自然过渡",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "mouth"
+              ]
+            ]
           }
         }
       },
@@ -1097,7 +1339,13 @@
           "pallor": {
             "region": "露出的手背指节凸部",
             "cue": "指节凸部各有一小段低饱和淡面，指间褶沟仍保留原手部颜色",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_hand",
+                "right_hand"
+              ]
+            ]
           }
         }
       },
@@ -1125,7 +1373,12 @@
           "pallor": {
             "region": "一侧鼻翼根部",
             "cue": "鼻翼根部靠鼻旁沟处有一小片低饱和淡面，边缘渐隐在原面部色调里",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "nose"
+              ]
+            ]
           }
         }
       },
@@ -1152,7 +1405,12 @@
           "pallor": {
             "region": "下颌前缘靠近颏侧",
             "cue": "颏侧上缘一小段颜色稍褪，向颈侧和面颊渐变，肤色其余区域如常",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "face"
+              ]
+            ]
           }
         }
       },
@@ -1180,7 +1438,13 @@
           "under_eye": {
             "region": "下眼睑紧下方",
             "cue": "下眼睑紧下方有一条浅软隆起，近鼻侧稍明显，靠外眼角逐渐散开",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -1208,7 +1472,13 @@
           "under_eye": {
             "region": "眼下内侧至下睑中线",
             "cue": "下睑内侧有一小段灰褐低饱和阴影，边缘贴着自然凹弧，外侧面颊仍保留明度",
-            "strength": "moderate"
+            "strength": "moderate",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -1236,7 +1506,13 @@
           "under_eye": {
             "region": "一侧下睑下方偏颊侧",
             "cue": "一条很浅的短线斜过下睑下方，线上肤色略浅，尾端融回原有纹理",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },
@@ -1264,7 +1540,13 @@
           "under_eye": {
             "region": "下睑外侧一小块肤面",
             "cue": "下睑外侧有几条短浅折线，方向各稍不同，不延伸到太阳穴或别处",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "left_eye",
+                "right_eye"
+              ]
+            ]
           }
         }
       },

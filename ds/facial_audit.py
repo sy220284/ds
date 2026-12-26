@@ -28,7 +28,7 @@ _SMILE_SYNONYMS = {
     "浅笑": "浅笑", "微笑": "浅笑",
     "闭唇浅笑": "闭唇浅笑", "闭唇微笑": "闭唇浅笑",
 }
-_FACT_AXIS = {"lids": "eyelids", "mouth": "mouth_expression", "teeth_visible": "mouth_expression", "smile_intensity":"mouth_expression", "smile_phase":"mouth_expression", "corner":"mouth_expression"}
+_FACT_AXIS = {"asymmetry":"eyelids","attention":"gaze_expression","phase":"gaze_expression","lids": "eyelids", "mouth": "mouth_expression", "teeth_visible": "mouth_expression", "smile_intensity":"mouth_expression", "smile_phase":"mouth_expression", "corner":"mouth_expression"}
 _EYE_AXES = {"gaze_expression", "eyelids"}
 _FACE_TARGETS = {"face", "faces", "面部", "人物面部", "脸部", "五官", "面孔"}
 _NEAR_EYE_TARGETS = {"near-eye", "近侧眼"}
@@ -86,6 +86,8 @@ def _face_facts(axis: str, raw: Any) -> dict:
             facts["lids"] = name
         elif axis == "eyelids" and (known := _EYE_FACT.get(_text(raw))):
             facts["lids"] = known
+    if axis=="eyelids" and isinstance(value.get("asymmetry"),str):
+        facts["asymmetry"]=value["asymmetry"]
     if axis in ("mouth_expression", _EXPRESSION):
         name = value.get("state" if axis == "mouth_expression" else "mouth")
         if type(name) is str and name in (MOUTH_STATES if axis == "mouth_expression" else EXPRESSION_MOUTH_STATES):
@@ -97,6 +99,9 @@ def _face_facts(axis: str, raw: Any) -> dict:
         if axis=="mouth_expression":
             for key in ("smile_intensity","smile_phase","corner"):
                 if isinstance(value.get(key),str):facts[key]=value[key]
+    if axis == "gaze_expression":
+        for key in ("attention","phase"):
+            if isinstance(value.get(key),str):facts[key]=value[key]
     return facts
 
 
@@ -240,7 +245,9 @@ def _visibly_distinct_fact(key: str, a: str | bool, b: str | bool) -> bool:
         # A smile can coexist with open or closed lips; "closed" and "pressed"
         # overlap unless another fact distinguishes the two descriptions.
         return bool({a,b}&{"parted","open"}) and "smile" not in (a,b)
-    if key == "smile_phase":
+    if key == "asymmetry":
+        return "unspecified" not in (a,b)
+    if key in ("smile_phase","attention","phase"):
         # Different instants may result in the same static smile curve.
         return False
     if key == "smile_intensity":

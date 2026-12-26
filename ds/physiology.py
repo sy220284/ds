@@ -20,6 +20,7 @@ _CHANNELS = {
 }
 _STRENGTHS = {"subtle": "轻微可辨", "moderate": "清楚可辨", "strong": "明显可辨"}
 _CHANNEL_KEYS = {"region", "cue", "strength"}
+_OPTIONAL_CHANNEL_KEYS = {"parts"}
 
 
 def physiology_schema() -> dict[str, Any]:
@@ -35,6 +36,7 @@ def physiology_schema() -> dict[str, Any]:
                 "region": "非空部位或区域文字",
                 "cue": "可见的静帧线索，非空文字",
                 "strength": "subtle | moderate | strong",
+                "parts": "可选：入画部位组，组间全部满足、组内任一可见",
             }},
         },
         "channels": dict(_CHANNELS),
@@ -71,8 +73,17 @@ def physiology_value_problem(value: Any) -> str | None:
         if channel not in channels:
             continue
         row = channels[channel]
-        if type(row) is not dict or set(row) != _CHANNEL_KEYS:
-            return f"channels.{channel} 须且只能填写 region、cue、strength。"
+        if type(row) is not dict or not _CHANNEL_KEYS <= set(row) or set(row)-_CHANNEL_KEYS-_OPTIONAL_CHANNEL_KEYS:
+            return f"channels.{channel} 须填写 region、cue、strength，可声明 parts。"
+        if "parts" in row:
+            from .frame_visibility import _PARTS
+            groups=row["parts"]
+            if (not isinstance(groups,list) or not groups or len(groups)>8 or
+                any(not isinstance(group,list) or not group or len(group)>8 or
+                    any(not isinstance(part,str) or part not in _PARTS for part in group) or
+                    len(group)!=len(set(group)) for group in groups)):
+                return f"channels.{channel}.parts 须为非空的已声明部位组。"
+
         for key in ("region", "cue"):
             if not _text(row[key]):
                 return f"channels.{channel}.{key} 须为非空的可见描述文字。"
@@ -95,3 +106,24 @@ def format_physiology(value: Any) -> str:
         cue = channels[key]
         parts.append(f"{label}（{cue['region'].strip()}，{_STRENGTHS[cue['strength']]}）：{cue['cue'].strip()}")
     return "；".join(parts)
+
+
+def physiology_channel_visible(scene: dict, actor: str, channel: str, row: dict) -> bool:
+    """Only declared part groups are constraints; never infer from prose."""
+    from .frame_visibility import motion_part_visible, explicit_body_part_exclusions
+    parts=row.get("parts")
+    if not isinstance(parts,list) or not parts:
+        return True
+    excluded=explicit_body_part_exclusions(scene,actor)
+    if not all(any(motion_part_visible(scene,actor,part,explicit_excluded=excluded) for part in group)
+               for group in parts):
+        return False
+    if channel in ("pupil","eye_redness"):
+        fields=scene.get("fields",{})
+        for prefix in (f"subjects.{actor}.","character." if actor=="main" else ""):
+            if not prefix:continue
+            for axis,key in (("eyelids","state"),("gaze","lids"),("expression","lids")):
+                entry=fields.get(prefix+axis,{})
+                value=entry.get("value") if entry.get("status") in ("specified","inherited","variable") else None
+                if isinstance(value,dict) and value.get(key)=="closed":return False
+    return True

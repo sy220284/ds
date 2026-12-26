@@ -702,114 +702,15 @@
       }
     },
     {
-      "id": "lids-released-half-open",
-      "name": "眼睑松弛半开",
-      "target": "subjects.{subject}.expression",
-      "value": "上下眼睑放松，上睑只略盖虹膜上缘，下睑不挤紧；不另设嘴角或视线方向。",
-      "tags": [
-        "expression",
-        "神情",
-        "眼睑",
-        "半开",
-        "lids"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "lids-brief-blink",
-      "name": "眨眼将闭未闭",
-      "target": "subjects.{subject}.expression",
-      "value": "上睑正在落下，仍保留一线虹膜轮廓，眉骨不随眼睑上抬；不改朝向或注视点。",
-      "tags": [
-        "expression",
-        "神情",
-        "眼睑",
-        "眨眼过渡",
-        "lids"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "lids-one-side-more-open",
-      "name": "一侧上睑略高",
-      "target": "subjects.{subject}.expression",
-      "value": "一侧上睑打开得略多，另一侧自然落下，不夸张成两眼大小差异。",
-      "tags": [
-        "expression",
-        "神情",
-        "眼睑",
-        "不对称",
-        "lids"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "expr-brow-release",
-      "name": "眉间松开且额头平",
-      "target": "subjects.{subject}.expression",
-      "value": "双眉回到自然位置，眉间没有竖纹，额头不因为抬眉出现整片折线。",
-      "tags": [
-        "expression",
-        "神情",
-        "眉间",
-        "放松"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "expr-inner-brow-check",
-      "name": "内眉收拢半拍",
-      "target": "subjects.{subject}.expression",
-      "value": "内侧眉尖稍向里靠，眉尾仍自然；不是整张脸同时皱紧。",
-      "tags": [
-        "expression",
-        "神情",
-        "眉峰",
-        "克制反应"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
       "id": "expr-one-brow-lift",
       "name": "单侧眉尾先抬",
-      "target": "subjects.{subject}.expression",
+      "target": "subjects.{subject}.brow_expression",
       "value": "人物自身右侧眉尾提高一点，另一边额头不跟抬，反应留出轻微时差。",
       "tags": [
-        "expression",
-        "神情",
+        "brow_expression",
+        "面部动态",
         "眉尾",
         "动作时差"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-portraits-v1"
-      }
-    },
-    {
-      "id": "expr-jaw-tension-release",
-      "name": "下颌从用力回落",
-      "target": "subjects.{subject}.expression",
-      "value": "下颌线由绷直转为松开，颊下留微小张力，鼻翼没有夸张皱缩。",
-      "tags": [
-        "expression",
-        "神情",
-        "下颌",
-        "反应收束"
       ],
       "provenance": {
         "kind": "synthetic",

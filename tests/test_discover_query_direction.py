@@ -168,37 +168,21 @@ class EyelidRetrievalTests(unittest.TestCase):
                 self.assertEqual([r['id'] for r in rows[:2]],
                     ['eyelid-motion-natural-open', 'eyelid-motion-uneven-open'])
                 self.assertEqual([r['dimension'] for r in rows[:2]], ['eyelids', 'eyelids'])
-                self.assertIn('左', rows[1]['match']['reason'])
+                self.assertIn('不猜左右', rows[1]['match']['reason'])
 
-    def test_legacy_id_and_payload_remain_and_are_marked(self):
-        old = show_asset(self.catalog, 'lids-one-side-more-open')
-        self.assertEqual(old['target'], 'subjects.{subject}.expression')
-        self.assertEqual(old['value'], '一侧上睑打开得略多，另一侧自然落下，不夸张成两眼大小差异。')
-        self.assertNotIn('旧版', old.get('description', ''))  # original catalog stays byte-for-byte intact
-        row = discover_choices('lids-one-side-more-open', details=False)['results'][0]
-        self.assertEqual(row['id'], 'lids-one-side-more-open')
-        self.assertEqual(row['match']['kind'], 'id')
-        self.assertIn('旧版', row.get('context_note', ''))
-        self.assertIn('eyelid-motion-uneven-open', row.get('context_note', ''))
-        self.assertNotIn('equivalent_ids', row)
+    def test_retired_expression_id_and_payload_not_discoverable(self):
+        self.assertNotIn('lids-one-side-more-open',{row['id'] for row in self.catalog['assets']})
+        row = show_asset(self.catalog,'eyelid-motion-uneven-open')
+        self.assertEqual(row['target'],'subjects.{subject}.eyelids')
+        self.assertEqual(row['value'],{'state':'open','asymmetry':'unspecified'})
+        self.assertFalse(list_assets(self.catalog,query='lids-one-side-more-open'))
 
-    def test_custom_same_id_is_not_labeled_as_builtin_legacy(self):
-        import copy
-        catalog = copy.deepcopy(self.catalog)
-        row = next(r for r in catalog['assets'] if r['id'] == 'lids-one-side-more-open')
-        row['provenance']['kind'] = 'local'
-        row['name'] = '本地自定状态'
-        hits = list_assets(catalog, query='lids-one-side-more-open')
-        self.assertNotIn('context_note', hits[0])
-
-    def test_expression_filter_is_not_silently_retargeted_to_eyelids(self):
+    def test_expression_filter_does_not_duplicate_component(self):
         rows = list_assets(self.catalog, query='睁眼', dimension='expression')
-        old = next(r for r in rows if r['id'] == 'lids-one-side-more-open')
-        self.assertEqual(old['dimension'], 'expression')
-        self.assertTrue(all(r['dimension'] == 'expression' for r in rows))
+        self.assertTrue(all(r['dimension']=='expression' for r in rows))
+        self.assertFalse(any(r['id']=='eyelid-motion-uneven-open' for r in rows))
         rows = list_assets(self.catalog, query='睁眼', dimension='eyelids')
-        self.assertIn('eyelid-motion-uneven-open', [r['id'] for r in rows])
-        self.assertNotIn('lids-one-side-more-open', [r['id'] for r in rows])
+        self.assertIn('eyelid-motion-uneven-open',[r['id'] for r in rows])
 
 
 if __name__ == '__main__':

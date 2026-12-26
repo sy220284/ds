@@ -5,7 +5,10 @@
       "id": "mature-gaze-sharp-alert",
       "name": "锐利有神的眼神",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼注视既定方向，眼神锐利、集中而有神，瞳孔边界清楚；不以夸张瞪眼、低垂眼睑或另换落点代替。",
+      "value": {
+        "attention": "sharp",
+        "description": "瞳孔边界清楚；不以夸张瞪眼、低垂眼睑或另换落点代替。"
+      },
       "tags": [
         "gaze_expression",
         "眼神",

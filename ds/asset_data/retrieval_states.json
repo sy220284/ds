@@ -10,7 +10,15 @@
           "breathing": {
             "region": "鼻翼、可见上胸和锁骨下衣料",
             "cue": "鼻翼维持自然静息开度，上胸轮廓舒缓，锁骨下衣料自然松落，胸肩没有明显用力上提",
-            "strength": "subtle"
+            "strength": "subtle",
+            "parts": [
+              [
+                "nose"
+              ],
+              [
+                "torso"
+              ]
+            ]
           }
         }
       },

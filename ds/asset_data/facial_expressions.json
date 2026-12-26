@@ -526,11 +526,15 @@
       "id": "gaze-tone-warm",
       "name": "柔和停留",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "视线从容停在已确定的落点；不是搜寻式扫视。",
+      "value": {
+        "attention": "soft",
+        "phase": "settled"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "欣赏式留目"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -539,28 +543,18 @@
     },
     {
       "id": "gaze-tone-assured",
-      "name": "笃定凝住",
+      "name": "稳定专注",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼稳定汇向同一既定落点，维持清楚而持久的注视。",
+      "value": {
+        "attention": "focused",
+        "phase": "settled"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-appreciative",
-      "name": "欣赏式留目",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "在已给目标的一处细节停住，注视安静而不催迫。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "收敛的专注",
+        "笃定凝住"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -569,13 +563,18 @@
     },
     {
       "id": "gaze-tone-curious",
-      "name": "好奇地聚焦",
+      "name": "刚捕捉到细节",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "双眼向已有目标准确收焦，目光带一点刚捕捉到细节的集中感。",
+      "value": {
+        "attention": "focused",
+        "phase": "noticing"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "短暂捕捉",
+        "好奇地聚焦"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -586,56 +585,15 @@
       "id": "gaze-tone-relaxed",
       "name": "放松的视轴",
       "target": "subjects.{subject}.gaze_expression",
-      "value": "保留原注视方向，视线的紧迫感减弱，不刻意盯住目标。",
+      "value": {
+        "attention": "relaxed",
+        "phase": "releasing"
+      },
       "tags": [
         "gaze_expression",
         "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-quick-notice",
-      "name": "短暂捕捉",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "保留既定落点，眼神停在刚找到它的一瞬，注意力集中而短促。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-inward-drift",
-      "name": "轻微出神",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "目光仍在原方向，像是短暂停驻却没跟那一点继续较劲，不另换落点。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-facial-dynamics-v1"
-      }
-    },
-    {
-      "id": "gaze-tone-reserved-focus",
-      "name": "收敛的专注",
-      "target": "subjects.{subject}.gaze_expression",
-      "value": "两眼稳稳看着已经指定的位置，注意力集中却不逼视。",
-      "tags": [
-        "gaze_expression",
-        "面部动态",
-        "独立眼神"
+        "独立眼神",
+        "轻微出神"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -752,11 +710,11 @@
     },
     {
       "id": "eyelid-motion-uneven-open",
-      "name": "一侧略多睁开",
+      "name": "一侧上睑略高（侧向可选）",
       "target": "subjects.{subject}.eyelids",
       "value": {
-        "description": "人物自身左上睑略高于右侧，两个眼睛都保持睁开。",
-        "state": "open"
+        "state": "open",
+        "asymmetry": "unspecified"
       },
       "tags": [
         "eyelids",

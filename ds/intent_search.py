@@ -25,8 +25,7 @@ _FAMILIES = (
     (("睁", "睁眼", "睁开眼睛", "眼睛睁开"), {
         "asset": (
             ("eyelid-motion-natural-open", "中性睁眼的动态眼睑候选，只控制开合，不改眼型、视线或情绪。"),
-            ("eyelid-motion-uneven-open", "独立眼睑开合候选：人物自身左上睑略高于右侧；只适用于这个方向，不设置视线或情绪。"),
-            ("lids-one-side-more-open", "旧版 expression 文本选项：一侧上睑稍高但未定左右；保留原写入字段，不自动迁移为独立眼睑。"),
+            ("eyelid-motion-uneven-open", "独立眼睑开合候选：一侧上睑略高，不猜左右；可明确人物自身左侧或右侧较高，不设置视线或情绪。"),
             ("emotion-pleasant-surprise", "双眼睁开的惊喜候选；含惊喜与微张嘴，不是中性睁眼的等价替代。"),
             ("emotion-shy-caught-off-guard", "短暂睁眼的害羞候选；只在需要被注意到的反应时选择。"),
         ),
@@ -122,7 +121,7 @@ _CATEGORY_HINTS = {
     "笑容": ("mouth_expression", "嘴部状态"), "笑意": ("mouth_expression", "嘴部状态"),
     "眼睑": ("eyelids", "眼睑动态"), "下眼睑": ("eyelids", "眼睑动态"),
     "上眼睑": ("eyelids", "眼睑动态"), "下睑": ("eyelids", "眼睑动态"), "上睑": ("eyelids", "眼睑动态"),
-    "眼神": ("gaze", "视线"), "视线": ("gaze", "视线"),
+    "眼神": ("gaze_expression", "眼神表现"), "视线": ("gaze", "视线"),
     "表情": ("expression", "表情"), "神情": ("expression", "表情"),
     "动作": ("action", "动作"), "肢体动作": ("action", "动作"),
 }
@@ -134,7 +133,7 @@ _ASSET_TARGETS = {
     "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
     "natural-head-left-back": "head_pose", "natural-head-right-back": "head_pose",
     "eyelid-motion-natural-open": "eyelids", "eyelid-motion-uneven-open": "eyelids",
-    "lids-one-side-more-open": "expression", "emotion-pleasant-surprise": "expression",
+    "emotion-pleasant-surprise": "expression",
     "emotion-shy-caught-off-guard": "expression", "emotion-beat-anticipation-first": "expression",
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
     "phys-breath-held-throat": "physiology", "gaze-camera": "gaze",
@@ -174,10 +173,7 @@ _KNOWN_TURN_TAIL = re.compile(
 _OTHER_DIRECTION_OWNER = re.compile(r"(?:看|望|注视|面|身体|躯干)$")
 _SCREEN_FRAMES = frozenset(('画面', '屏幕', '镜头', '相机', '观众'))
 _NON_ACTION_COMPOUND = re.compile(r"回头(?:客|率)")
-_LEGACY_EXPRESSION_NOTE = (
-    "旧版 expression 文本选项，原 ID、取值与写入字段保持不变。新任务可查看独立眼睑素材 "
-    "eyelid-motion-uneven-open；它明确为人物自身左上睑略高，不能与本项无方向描述视为等价替换。"
-)
+
 
 
 def _head_turn_direction(query: str) -> str | None:
@@ -346,11 +342,6 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
             continue
         rank = (_RANK[match['kind']], match.pop('order', 0), row.get('dimension', ''), identity)
         hit = {**deepcopy(row), 'match': match}
-        if (kind == 'asset' and identity == 'lids-one-side-more-open'
-                and row.get('dimension') == 'expression'
-                and row.get('provenance', {}).get('kind') == 'synthetic'
-                and row.get('provenance', {}).get('source_id') == 'curated-portraits-v1'):
-            hit['context_note'] = _LEGACY_EXPRESSION_NOTE
         matches.append((rank, hit))
     return [row for _, row in sorted(matches, key=lambda pair: pair[0])]
 

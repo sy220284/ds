@@ -19,7 +19,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_PATH = re.compile(rf"subjects\.({_ID})\.[a-z][a-z_0-9]*")
 _TARGET = re.compile(rf"(object|subject):({_ID})")
-_FACE_AXES = ("eyelids", "mouth_expression", "gaze", "expression")
+_FACE_AXES = ("eyelids", "mouth_expression", "gaze", "expression", "gaze_expression")
 _OFFSCREEN = {"offscreen:left", "offscreen:right", "offscreen:up", "offscreen:down"}
 _CAMERA = {CAMERA_GAZE_TARGET, "镜头"}
 _CAMERA_PROSE = {"看镜头", "看向镜头", "直视镜头", "凝视镜头", "注视镜头", "视线落在镜头", "目光直视镜头"}
@@ -82,6 +82,8 @@ def _actor_facts(
             state(data.get("state") if data else value, "lids", f"{path}.state" if data else path)
         elif axis == "mouth_expression":
             state(data.get("state") if data else value, "mouth", f"{path}.state" if data else path)
+        elif axis == "gaze_expression" and data.get("attention") in ("soft","focused","relaxed","sharp"):
+            facts["visible_attention"].add(f"{path}.attention")
         elif axis in ("gaze", "expression"):
             state(data.get("lids"), "lids", f"{path}.lids")
             state(data.get("mouth"), "mouth", f"{path}.mouth")
@@ -160,6 +162,9 @@ def validate_face_guards(fields: Any, production: Any = None) -> list[dict]:
         if facts["closed_eyes"] and (targets := _direct_targets(fields, prefix, actor, gaze, blocking_path, subjects, objects, labels)):
             issues.append(_issue("FACE_GAZE_EYELIDS_CONFLICT", actor, facts["closed_eyes"], targets,
                                  "同一画面声明双眼闭合，又明确注视外部目标；请统一眼睑与视线。"))
+        if facts["closed_eyes"] and facts["visible_attention"]:
+            issues.append(_issue("FACE_GAZE_ATTENTION_CONFLICT",actor,facts["closed_eyes"],facts["visible_attention"],
+                                 "双眼闭合时不能呈现明确可见的眼神注意力。"))
         if facts["closed_eyes"] and facts["typed_open_eyes"]:
             issues.append(_issue("FACE_EYELIDS_STATE_CONFLICT", actor, facts["closed_eyes"], facts["typed_open_eyes"],
                                  "同一画面把眼睑同时设为闭合和打开或半开；请统一眼睑状态。"))

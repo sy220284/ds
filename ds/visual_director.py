@@ -123,7 +123,9 @@ def _evidence(scene: dict, visible: dict, path: str, pattern: str | None = None)
     # Exact unchanged visible values are the only witnesses for these
     # prose rules. Narrow typed projection may remove part of a field;
     # conservatively do not borrow the original unprojected prose.
-    if authored is None or projected != authored or (pattern is not None and not _affirmed(_text(projected), pattern)):
+    typed_sharp = (path.endswith(".gaze_expression") and pattern == _SHARP
+                   and isinstance(projected,dict) and projected.get("attention") == "sharp")
+    if authored is None or projected != authored or (pattern is not None and not typed_sharp and not _affirmed(_text(projected), pattern)):
         return None
     return {"path": "fields." + path + ".value", "value": deepcopy(projected)}
 

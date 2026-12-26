@@ -13,6 +13,7 @@ from .author_facts import scoped_clauses, field_text
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 from .mouth_vocabulary import MOUTH_TERMS,MOUTH_PARENTS,MOUTH_ASSET_FACTS,typed_mouth_facts
+from .performance_vocabulary import PERFORMANCE_TERMS,PERFORMANCE_PARENTS,PERFORMANCE_FACTS
 
 # Canonical keys use the destination field family, not the discovery category.
 # Keep separate concepts for hair length, hairstyle and hair color; overlapping
@@ -26,6 +27,7 @@ _TERMS = {
  'weather': {'overcast':('阴天','阴云天气'),'rain':('下雨','降雨','正在下雨'),'rainy_weather':('雨天',),'snow':('下雪','降雪','正在下雪'),'after_rain':('雨后','刚停雨','刚下过雨'),'clear':('晴天','晴朗天气')},
  'atmosphere': {'fog':('雾','雾气','有雾'),'thin_mist':('薄雾','轻雾','低位薄雾'),'dry_haze':('干霭','轻干霭')},
  'eyelids': {'closed':('闭眼','闭目','合眼','双眼紧闭','双眼闭合','眼睛闭合','轻闭眼睑','闭上双眼'),'open':('睁眼','双眼睁开','自然睁眼'),'half_open':('半睁','半睁眼','微眯','松弛半睁'),'blinking':('眨眼','眨眼瞬间')},
+ 'gaze_expression': {'soft':('柔和眼神','眼神柔和','柔和停留'),'focused':('专注眼神','眼神专注','目光集中','稳定专注'),'relaxed':('放松眼神','目光放松','轻微出神'),'sharp':('锐利眼神','眼神锐利','眼神锐利有神','双眼锐利有神','锐利有神的眼神','目光凌厉')},
  'gaze': {'camera':('看镜头','看向镜头','看相机','看向相机','注视镜头','直视镜头','对视镜头','注视成像镜头','看向成像镜头'),'offscreen_left':('看向画外左侧','望向画外左侧'),'offscreen_right':('看向画外右侧','望向画外右侧')},
 }
 _PARENTS = {
@@ -37,7 +39,9 @@ _PARENTS = {
 _TERMS.update(attire=ATTIRE_TERMS,garment_material=MATERIAL_TERMS)
 _TERMS.update(APPEARANCE_TERMS)
 _TERMS.update(MOUTH_TERMS)
+_TERMS.update(PERFORMANCE_TERMS)
 _PARENTS.update(MOUTH_PARENTS)
+_PARENTS.update(PERFORMANCE_PARENTS)
 _PARENTS.update(APPEARANCE_PARENTS)
 _PARENTS.update(ATTIRE_PARENTS)
 _GLOBAL = {'time_of_day','weather','atmosphere'}
@@ -45,8 +49,9 @@ _FIELD_AXIS = {'hair_style':'hair','hair':'hair','hair_color':'hair_color','eyel
 _FIELD_AXIS.update(clothing="attire",ornament="attire",clothing_detail="attire",garment_material="garment_material")
 _FIELD_AXIS.update({k:k for k in APPEARANCE_REVIEW_AXES})
 _FIELD_AXIS["hair_topology"]="hair"
-_FIELD_AXIS.update(mouth_expression="mouth_expression", expression="expression")
-_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion','嘴部状态':'mouth_expression','口部状态':'mouth_expression','笑容':'mouth_expression','神情':'expression','表情':'expression'}
+_FIELD_AXIS.update(mouth_expression="mouth_expression", expression="expression",gaze_expression="gaze_expression")
+_FIELD_AXIS.update({k:k for k in PERFORMANCE_TERMS})
+_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion','嘴部状态':'mouth_expression','口部状态':'mouth_expression','笑容':'mouth_expression','神情':'expression','表情':'expression','眼神':'gaze_expression','生理':'physiology','生理状态':'physiology','眉态':'brow_expression','动态眉':'brow_expression','面颊':'cheek_expression','下颌':'jaw_expression'}
 _NEG = ('不要佩戴','不佩戴','禁止佩戴','不要戴','不戴','不要穿','禁止穿','不穿','不采用','不使用','不要','禁止','不得','不许','避免','排除','勿','别','不')
 _NEG_LABEL = ('排除项','排除','负面提示')
 _OWNER = re.compile(r'^(?:(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体))(?:正在)?')
@@ -85,9 +90,150 @@ _ASSET_FACTS = {
 _ASSET_FACTS.update({identity:tuple(('garment_material',x) for x in keys) for identity,keys in MATERIAL_ASSET_FACTS.items()})
 _ASSET_FACTS.update(APPEARANCE_ASSET_FACTS)
 _ASSET_FACTS.update(MOUTH_ASSET_FACTS)
+_ASSET_FACTS.update(PERFORMANCE_FACTS)
+_ASSET_FACTS.update({x:() for x in ("gaze-tone-warm","gaze-tone-assured","gaze-tone-curious","gaze-tone-relaxed","mature-gaze-sharp-alert")})
 
 # Frozen semantic witness content; future changed entries need re-review.
 _REVIEWED_ASSET_DIGESTS = {
+    "brow-motion-even-raise": "52aee9d28885ee8c3712d13cf58d30d542afc9879a9e67c58915c4427c3c19f7",
+    "brow-motion-inner-in": "0c4d1ed56fe47c0b8ac069c0ff108823d3d50a48d4d4a966644ee152b54396eb",
+    "brow-motion-inner-up": "f32f844f38f97853518608fb8607dfa9a499820382669d3eee346d4d2f7fdb40",
+    "brow-motion-left-tail-up": "f190a779449648200f41001e08910ad20f6801374586a55ac9c78a815d7f4085",
+    "brow-motion-natural-rest": "08cfc84b80e1d534a6ba01d280cee6a4bfd7fb5e369fdd3e929d05f52ae57eab",
+    "brow-motion-released": "dc482038fbe238e0a47438e3f77fe15a66387e2866b4fa27618e4e1331f34620",
+    "brow-motion-right-inner-up": "5f5d403e4fa6ee546ba9269e2ffaf6695e00119ce27be2d0b5249f286ca895cb",
+    "cheek-motion-high-lift": "5ca8a5ce8e713245f0c8c16ef9fd233411461274fad761b46d288674ebca7bf8",
+    "cheek-motion-one-side-lift": "80f805c76d3e9e03b645c8844a2b87b18a5e522986374323d6bf869e7ea31d54",
+    "cheek-motion-release": "6e648371eab71187985676834aeb7630b2e8877fe3907eab2a0199a3744caae2",
+    "cheek-motion-resting": "f08333b71f82903c2e0227987099f765547b34d0bcc21f1609c6b7f564517c0c",
+    "cheek-motion-slight-puff": "1d59cca829327ecdc50eda599ee9800e21fa1f0f94b46f1fd96800b1a3f307c0",
+    "cheek-motion-small-lift": "a0afae8030ca60f78a0b1db6044566d5efb657e3b475d54623d98ba1f7aca956",
+    "emotion-appreciative": "b90d3446687651b2aa46c4192babc0095f29ecec9d8df39848cd17829dd56bd5",
+    "emotion-assured": "3f25aab41d6079ed904f14914aba0efc2cff8f9c6de80abeb70f5f74f43a7e5d",
+    "emotion-backlight-squint": "c5306634053b4e62302c7fa04afeb765851d23cf06d2018c4c16a2b9f8cbf26d",
+    "emotion-beat-anticipation-answer": "6c0283ec7bccd2e618d280bb1e3c1f1d22f155c065e9c0069339e5498fb88716",
+    "emotion-beat-anticipation-first": "3f1828d0d7ff49643ee60f69cab6f0cdcedf2a99893b873077a19e912253f05a",
+    "emotion-beat-sadness-contained": "1096b52987dd85878ce707fa7ab82978684fc4005b3f0123fb14129dee6b44d2",
+    "emotion-beat-sadness-resolve": "a9e888b5f45de53a5c643860ed2c46fafe0d6ae3d2ad6cabcc9598f1ea21b227",
+    "emotion-beat-smile-downcast": "a18080b775107353491dd69d5fc68f3deb49068d20964eb6ddc9b7351155f192",
+    "emotion-beat-smile-subsiding": "42d0d797f3329004ba4d81f8b30f3dc509813fedc047b0fb33f4a66a3e7072e5",
+    "emotion-beat-surprise-question": "58bc01277346c7be060eecf3d1db0415ac9388f4a2d1cd344a78caa80fce1325",
+    "emotion-beat-surprise-understand": "4f3c59c4a8ae9909c05649657ed0a1f41a5c411807f0e7af5a343166356949c8",
+    "emotion-bitter-smile": "9b3afcbaa209491f48566abd8ab0929955aa8a7289cd099bd544d862d2d4f2ea",
+    "emotion-coax-playful-face": "ebe6bbd500453f2b7854447854d8b047df43cf3bd84118abbe0c41183aee9100",
+    "emotion-coax-protest": "0d6fc508f8b1425fe7d04ac981b8973e7395de915ebb7f595e96bb13fc716a08",
+    "emotion-coax-smile-under": "18e52c66b33fd7189fa9cf92d1d61e6ee18b7783ebfe0bb71ed2057483f4793a",
+    "emotion-coax-soft-ask": "15ff61e1776acebb3d669dbac9401f47b695a5c6f16634d19f822d64dc4c52ec",
+    "emotion-curious": "b8561fb159baaa271e5b67c75c8b6e4aac1975bcf2087cc13ceedb17ea7264fc",
+    "emotion-deliberate-poker": "3ace8c161bd1e72a6ef094dad118c83d650d1568d2e5c81a9377e22d643c1a68",
+    "emotion-delighted": "3403d60ad9a1c6d4c17ed8a53eb63fd767bd3c84f0cb61892fb7184908b753b5",
+    "emotion-evaluating-neutral": "4bfd9465131ef1a9ad8f8a1a5308b942622edcbae714eee6ba9228c215cc26d0",
+    "emotion-focused-neutral": "23b2f13270ecb4058fea544de5a10f50b84313ca6c2ab05793a98a9e48eba3ef",
+    "emotion-gentle": "bff0bdcc9c9127ff4fa8c836edfdc465d8b4fe1ec1f9721c2b41456de381617d",
+    "emotion-guarded-sadness": "6f0416bfb438b662802aef9d204237b9dd3c62cb44d59f1512d70cec5a383f81",
+    "emotion-held-disapproval": "4a93149718a3db7ca202613a46006421f30552e22d8533eea25d5b601fb17633",
+    "emotion-hesitant-answers": "ba471b8919231330de0074a07cea26c6456497ef2192a39c71ef3ae9340761da",
+    "emotion-hesitant-gaze-returns": "ea6b9f334f5cb049add6a2be91d08979a5dbbb5e6e3faa0e39b8c28a55f19d6a",
+    "emotion-hesitant-jaw-softens": "8463af41648bd4e586e14030115c180b77163a2cdbf869b9ea5ffa6976bf3c52",
+    "emotion-hesitant-restraint-remains": "9fcbabe6df99eeb2ff6a9f9d188dfbb3570b63368135196e2ad0c52f66db7aed",
+    "emotion-laugh-fades": "305a24e8e4d33c3bd25a5352e7320bc39ce32d1b47a332f9c461287821735d5f",
+    "emotion-listening-neutral": "5cfda23d5a4826477722b530d07439d2f3e50f18c9644654c2d24787059fd41d",
+    "emotion-neutral-wait": "5bedae372aa79ef9991ea208868aa494ac4592b4dbf170d169d100a36217c374",
+    "emotion-playful": "506b6834d69a73bbaea0e196d8ada9ef30c8990fc0402c70d2bd92f55901c274",
+    "emotion-pleasant-surprise": "5bd028b78e77441615d0fc1f98c420e9bcbb737e6e5caaf06b62659d52d4ad9e",
+    "emotion-relieved": "02a0f76d7a976c23a88d2d0c928eaf8115961c3f655550c0d6f713850ed7b2fc",
+    "emotion-reserved-doubt": "cadeed20d209417f1287f327fd770430fd3916ad944bec0f77978cac1a7f2285",
+    "emotion-reserved-warmth": "5f126b6156e8db43bcaa83ae1b29f135354a772ff1b64b46b0c8f4c1170340fd",
+    "emotion-resting-neutral": "a18bafc5fcc0383110ce168ec7ac82f99be179258a0affbecb0d0ad0ba99c239",
+    "emotion-satisfied": "fc74f1567d3bb13cc3ffbf9d0258702169df6adbefede0859a5acad9e16584e8",
+    "emotion-shy-attention-recedes": "f06c625b5e1d5cb12028769d54c2745b89ed73c0c03ca65fd70a96bd3f1840c1",
+    "emotion-shy-caught-off-guard": "3b04631e5cdcf069689a9fd40f3383f028bdb9b47ee8c4ebfa13f0b1666b3564",
+    "emotion-shy-holds-lips": "f19847132d77dd89887c95c4550b00e5379fb21b958e49f559280d608429a864",
+    "emotion-shy-one-cheek": "6ba2a7ce4a057ff3981218524088874f7dfb4f8910e7d712df955fbe8af37ae3",
+    "emotion-social-bright-joy": "64b328fb0403c4d25cd9e21ce6b399075a4c0cb8d8e56f1dddeaefd25ba1444c",
+    "emotion-social-caught-laughing": "b7efad4674da1e655645a4f1500951cbd2220be707c6c5efa4fcb4f3dddb47d1",
+    "emotion-social-encouragement": "83cf0a3865547690f49b1a96e26b5f557c1e18ccdb9d2f075f1067a27317088d",
+    "emotion-social-feigned-calm": "da2daf0f5f1814f924f6e66f9bf21e98f555c034275bbed0a19a3aac5de84376",
+    "emotion-social-indifferent": "2c1f7c107a14ebebc55660453a36a3fb4d74776435825575585ae8ed30403bf1",
+    "emotion-social-ingratiating": "7190df5dba30d91c6c7d144d9d9b0f7c2e8598e238a50b114638b439fc82710a",
+    "emotion-social-playful-victory": "7c6579e74426aeab29aa996d12b47c22cc4eb8c5b6b54e9c9fae07896859e5e3",
+    "emotion-social-polite-refusal": "1f2977b85b009f76c66f3962508823662807b15e1e1d71cf5910d42990dbd67a",
+    "emotion-social-shy-praise": "4058daa95d5040d1d6766cb34fd9428bc86c4f3cb82336f61d0e676411771161",
+    "emotion-social-teasing": "c3ddecaa55bb76744acb9642d59eb039a65c549e4817283d1b64937061c9ac84",
+    "emotion-social-tough-soft": "7dcc552719ecc2354e8655a65305e2fd4e2b8567dd83f777c5998fe24ff58ea7",
+    "emotion-social-understanding": "0c48a48ae83b34cfcce7eeb144f0a2f20e56ea3b262304d84b25e74a7e39a5f7",
+    "emotion-suppressed-concern": "75371476ac838d5dbf7e29abba58c00be1dac64e8a1431e82dd05ee16089da88",
+    "emotion-suppressed-laugh": "0fe295d0d9e5e6968429b93280cb6ecdf1008ba3422556a4575174c6cbf2fd30",
+    "emotion-surprise-softens": "ef3dd8b4d6503c5fad84fab137103c1a99e95cf4772afe339ffef7d5c711ff14",
+    "emotion-tearful-smile": "f85727dcaf44db06f785efb240df54bb16b966b29eb13ef0f020b00474d06119",
+    "emotion-tension-uncoils": "1b182c04e8a4e430fbe0e5598a0e921d7d7c31407d07d928eff967d17c58ef40",
+    "emotion-thought-drifts": "a819f68e33f72ff67702f17f6bfbfe7da45c4c3edd3cc1ecfdddd6e769dad639",
+    "emotion-tsun-cool-soft-eyes": "e99654b5caedf96cdcc0b7345caf9bd0b2a792dad7c1059489d7475f5f4e34c1",
+    "emotion-tsun-jaw-holds-smile": "1a9e75b7d3d9b5f5c407c02d1ce689ab266dea2f5e1c3066bab6833e5ada9ede",
+    "emotion-tsun-proud-front": "49102bd94c835ecc50e3f5d465be574090890f14c6ebf6907fd9ce257b39a349",
+    "emotion-tsun-smile-escapes": "cf6e35982eeec28d55ed4a56746b5673d27f92423cf22bea27332484f3f2403c",
+    "emotion-unspoken": "49c9bf3b8b112cb3cb7f50d07796db51034bcdae51fdf2560420a36f4d77eff1",
+    "expr-one-brow-lift": "d51db938ccd4c01e8fc777c2d90de62b14a83ef5a47aa1cfa63821a349ff0e31",
+    "jaw-motion-release-brace": "4f756bec6a103fe3fb30c0ffdcc5052e5d4e1690612344b929572f05d087d513",
+    "jaw-motion-settled": "ef76cbb9127618f9250426b78b6a239c815bf4fec7e08c7c150c4ba6a9d47cba",
+    "jaw-motion-short-brace": "854070674d601d7ae9ce77ad679be932b6645d7f77ce27800bbdd018b31031c0",
+    "jaw-motion-slight-drop": "9be359f237d70bc30804725733ed6844db1e132264ec64472402f00a4ad786da",
+    "jaw-motion-soft-rest": "790f4b091d45dd6ee259d7bc5bbb6a47953f62c52043e016f5ee3a64b8b20c37",
+    "jaw-motion-tiny-tuck": "aa1db41009afc7af32761b48470c9f1b60c8fb402a58ec95f65afed95bf00ba6",
+    "phys-breath-even-rest": "ed15378b6a4365d3527273e77e3306531a4266ad947ef33975c3813e1f829972",
+    "phys-breath-held-throat": "64bf997ea5ac7e2ee51546a103a3c5c5b160c11530bc21bbb7443fde1136e5f7",
+    "phys-breath-quiet-inhale": "66d6b3e1fdfc9d263265f84cae8d6dd5815647af94db19ef9a45007bde9d70eb",
+    "phys-breath-relief-exhale": "2d3601b28929284aa8838263c0eddd5c940098f24487423dca6a9c153c6bc8ed",
+    "phys-breath-run-upper-chest": "cd915b69d23a6bea90ec7971dd93c39f740c1f6e6f303be4069c6d2b7f585b7b",
+    "phys-flush-cheek-ear-spread": "1e5f899ba99cf69824fbf512ae9178f9f3d2e97fe7173b6e16f389f6c5bd8d11",
+    "phys-flush-cold-nose": "a229eb9ba11fb85f9766122f89ac4d590ceb74cb62a59b93ba735152f1b5feea",
+    "phys-flush-ear-tip": "93b799e6152cef37ee701a3797c415266d3c9b80f8e60e3ef09df9d42348ffb9",
+    "phys-flush-effort-neck": "9cab4d1f87ba6e7fe67abe0cabbb252880760ce1ad927d3132ab652bfb1e9c18",
+    "phys-flush-heat-cheeks": "3ed815016e4b4d21bb655e73d77a99b4d82713f87566eceadfae0dc4e7eddbbf",
+    "phys-goosebumps-cold-upper-arm": "d94a95f3ca1e0575d437e4fdd2bc3cb0b797df3f65b8f2aa71488cffd78d354a",
+    "phys-goosebumps-upper-back": "b7368f79da05860e425c83df37d0fe22340e10ae1381011f5724d8440fa965ce",
+    "phys-goosebumps-wet-forearm": "ac1e8a1407a300934ec5011404a4232f598fe39bee95ee8778f07dd43c63b12d",
+    "phys-goosebumps-wind-neck": "ff124975356b35bd32e27fa8daecfdebb73706b34c180e34379411077e53ae59",
+    "phys-pallor-cool-knuckles": "11dc5351984f6dae8bf72de58f6698f6955deef4525d21aa633d91ffa2864359",
+    "phys-pallor-jaw-fade": "a896528351496c2166c1e817a477daf82e274a2bbaf95e70f7e4839534eee846",
+    "phys-pallor-lip-line": "687b4bd7cefb05038fe6dac9b67fca8562e97b49852aea167450e9a32be1cfca",
+    "phys-pallor-nose-blanch": "2a3bc1384fe51abf021acccf3340c56900d1efa08e4eaad65c0915331162044a",
+    "phys-pupil-backlight-shade": "b504676ffef4bc9a8a0263ac6a94a18c8b81fde5aa5687ffb0e0942a3254f065",
+    "phys-pupil-bright-small": "38950f55745383989e64c45574ff638d5b3dcfadecf252b5b470ae1c233c6b69",
+    "phys-pupil-dim-relaxed": "730d32d919c98751417edaa240aa4d6a84f8413d7c577675521fb5f9f74f3211",
+    "phys-pupil-mid-balanced": "c2934660af24ddce70d5b55f2e1040b99866075e53a6da74f435afc2d47caf16",
+    "phys-redness-fatigue-lower-conjunctiva": "2b74e5e83263b01889fe5bfe237f85d4623b90851a81fb0f3ae3f685c9beaed0",
+    "phys-redness-inner-corner": "a170ca1896c8ae2bd611fec5bd9a36ff36234361dafa87f460f2358354290aca",
+    "phys-redness-wake-eye-corners": "083e6f1bd2f024d778831dc29703adf05f05dd446c9a4bf246f6e4090005c1bd",
+    "phys-redness-wind-outer-edge": "d1d980d2fd821ec023ff80dab67be27a652c961cfff0a2ab9718fa76791af75b",
+    "phys-swallow-after-sip": "171527f6c8dd47dcbe69fe22da02bb585d3652b3979e92c108dfb7aacbce0882",
+    "phys-swallow-throat-crest": "440b2897d40440ea319dd0c59f23f3872d8a368cd0c22ab6dccc19ca8b27acef",
+    "phys-swallow-throat-release": "4bf78023dd31d5cf7fffe1debcad494ae49434071398a2b45f6fbc44375304b7",
+    "phys-swallow-tight-jaw": "eb723ab8b18bb3f5cab2fadb1bd09e1464a87da9116cb1ab272cb7c2140fcf6f",
+    "phys-sweat-clavicle-damp-hair": "b3da4ce2da63c7ae316f5e7b305f2e8eca07a63a66e2f79249c1f4ba30f61351",
+    "phys-sweat-heat-hairline": "cc5fdbf240afaed5b4c24ed3fd3356cf25f95db33414d21c983189842996c46f",
+    "phys-sweat-palm-film": "11c32973d690e5a4ea339d79f4f57aed61f5d390af1180e5a4e8d7e534dc41a6",
+    "phys-sweat-run-temples": "de498ae38df0507a463689bf39bf2c4baf2cce1d9be7b0152f8acde781390561",
+    "phys-sweat-upper-lip": "90447103a5e6eb0f1a434f15c87e6f00750eddb73d2b1f5ccfe8faf99004d977",
+    "phys-tear-relief-inner-pool": "d236cd28c6ca8314bd1c0a76c7442bfa640ee2ac4821688dd99d37e17f3af3d9",
+    "phys-tear-single-track": "e8ddebd9b94abf08226f831c982fc5cef9092b118d35f1dec9c62e1bd8e7ab45",
+    "phys-tear-well-not-fall": "2662f7740936d9b8bcfa6772f86062cde790d9fc7d3c5aaf71e87676f01ec512",
+    "phys-tear-wind-waterline": "af852684df03cb5f0dd1c49dd390fa37c613fda2fa858f19cc873bb1e06522fa",
+    "phys-tremor-adrenaline-finger": "6b720245c4e9eabefe4bde8dfb2891161616f90670c7878f27e5bf634e37927b",
+    "phys-tremor-cold-knuckles": "13bb9b2aecbfa4442f12f226ac6c420ca903031506212c6a57c01046e9d47e18",
+    "phys-tremor-cold-lower-lip": "c07f0baa56dd711db0e3c614afd3ea3cd4a6aff49e513e4f69199b50c28a390f",
+    "phys-tremor-release-fingertip": "3a7bbf9278fc9703a21486f3c04add7cb815bbc2b6d05a588ba2a77ccfd64462",
+    "phys-under-eye-dry-fine-line": "8c0596b44d00eb86e127c0167ff8759043a045933819f8d2b1cda7a82a292108",
+    "phys-under-eye-fatigue-hollow": "10a4cacff8febddac0f0c984fcdc704af2a5dc3c5b1548b6c6bb641f3d1464ed",
+    "phys-under-eye-sleep-fold": "aca03c87827bc3473fdd47cb5dc4b9167fc82ee77bd343eb33231b043325b740",
+    "phys-under-eye-wake-puff": "551946deb5300febbb2830cb6d3093f30156d0aab052060d350ef75b2878b62e",
+
+    "gaze-tone-assured": "4b2117885d92fd0e09c91947e3701764324d2126d2fef2635e5600d619176207",
+    "gaze-tone-curious": "9e943615a9a617497fcf8dbac5545b750e974bdb53317879a820dc9f9da4af7a",
+    "gaze-tone-relaxed": "a47ceba90c66353459e8994cfbbf0108d0f9da5194aaa7b33a215ae487fd439e",
+    "gaze-tone-warm": "e282ea8077eee3952da4d27ee11c056244255819efb65804712b94d5e672ee09",
+    "mature-gaze-sharp-alert": "ef8a936f0ab0478a4e00ad0af80006ac5380eb8c94ec81fde67da4377eea24a9",
+
     "adult-age-20-29": "92dbd93ae4819db78e6ae5c0041830ee9d7a70c9c11a5138ab952a29e40b068d",
     "adult-age-30-44": "6aa398fbb93a7ca78a8d74b72d2d50527ac5d494ce0cc8edbc93c6db73a8b49c",
     "adult-age-45-64": "d6125adf17a919e7b150e4f85cd15541c146ae7fe6881373e9ab32ce03e54530",
@@ -119,7 +265,7 @@ _REVIEWED_ASSET_DIGESTS = {
     "eyelid-motion-lower-subtle-lift": "378f30d8fdc324679a8e3d2d2128c8bdf7d73ad6f1291299b07f006eabd34112",
     "eyelid-motion-natural-open": "30326bc0c8729d3cf6128327dfd50685fc1a7be72771c8999d00d4868b0ed5ce",
     "eyelid-motion-soft-half": "7825f532ec9327420e2c9ce42092a55f68095df43eb14200d1127679e4904b80",
-    "eyelid-motion-uneven-open": "7d718493ebbd6e09d414e4145b76a2f597761a3846172becb8d56e92ebc754d4",
+    "eyelid-motion-uneven-open": "dc7ddf3930c8728b5e991df4da7e9be498a9a13a3b0c6b77f4cdef88aa24061d",
     "face-broad-jaw": "4cfd635a7f326cbdd28fc3f789278813d8f2ddd9052d8aec46894fbc6e043415",
     "face-defined-cheeks": "17d960839c7e40fce0791ffa51e80aa89081c29325d324c1d4e42952c02b8c90",
     "face-low-cheek-rise": "0e543c1892871c8bd523e4908ba1f215e39b15c51f8b648da02cd7ece5cca515",
@@ -381,6 +527,9 @@ def _reviewed_values():
         if not (facts:=_ASSET_FACTS.get(row['id'])) or _asset_digest(row)!=_REVIEWED_ASSET_DIGESTS.get(row['id']):continue
         axis=row['target'].rsplit('.',1)[-1]
         index.setdefault((axis,_key(row['value'])),set()).update(facts)
+        if axis=="physiology":
+            for channel,record in row['value']['channels'].items():
+                index.setdefault((axis+"."+channel,_key(record)),set()).update(facts)
     return index
 
 
@@ -391,24 +540,31 @@ def _field_facts(path,row,owner):
     if isinstance(v,str):
         for word in _words(v):
             f=_literal(word,None if axis in ("appearance","expression") else axis)
-            if f and (axis!="appearance" or f[0] in APPEARANCE_TERMS or f[0] in ("hair","hair_color")) and (axis!="expression" or f[0] in ("mouth_expression","eyelids","gaze")):
+            if f and (axis!="appearance" or f[0] in APPEARANCE_TERMS or f[0] in ("hair","hair_color")) and (axis!="expression" or f[0] in ("mouth_expression","eyelids","gaze","gaze_expression",*PERFORMANCE_TERMS)):
                 yield Proposition(f[0],f[1],owner,f[2],path,word)
             for f in _compound_facts(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
     if isinstance(v,dict):
+        if axis=='gaze_expression' and v.get('attention') in ('soft','focused','relaxed','sharp'):
+            yield Proposition(axis,v['attention'],owner,True,path,str(v))
         if axis in ('mouth_expression','expression'):
             for key,affirmed in typed_mouth_facts(v,expression=axis=='expression'):
                 yield Proposition('mouth_expression',key,owner,affirmed,path,str(v.get('description',key)))
-        state=v.get('state') if axis=='eyelids' else None
+        state=v.get('state') if axis=='eyelids' else v.get('lids') if axis=='expression' else None
         if isinstance(state,str) and state in ('closed','open','half_open','blinking'):
-            yield Proposition(axis,state,owner,True,path,str(v.get('description',state)))
+            yield Proposition('eyelids',state,owner,True,path,str(v.get('description',state)))
         target=v.get('target') if axis=='gaze' else None
         if isinstance(target,str):
             mapped={'camera:lens':'camera','offscreen:left':'offscreen_left','offscreen:right':'offscreen_right','画外左侧固定点':'offscreen_left'}.get(target)
             if mapped:yield Proposition(axis,mapped,owner,True,path,str(v.get('description',target)))
-        for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
-            yield Proposition(a,k,owner,True,path,str(v.get('description',v)))
+        if axis=="physiology" and isinstance(v.get("channels"),dict):
+            for channel,record in v["channels"].items():
+                for a,k in sorted(_reviewed_values().get((attr+"."+channel,_key(record)),())):
+                    yield Proposition(a,k,owner,True,path,str(record))
+        else:
+            for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
+                yield Proposition(a,k,owner,True,path,str(v.get('description',v)))
 
 
 def _closure(axis,key):

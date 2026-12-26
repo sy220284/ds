@@ -842,7 +842,21 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
                 raise AssetError("asset_not_applicable", "该字段已明确不适用。", path)
             chosen = _subst(raw, env, at)
             _preserve_structured_look(scene, path, chosen)
+            if path.endswith(".eyelids") and isinstance(chosen,dict) and "asymmetry" in chosen:
+                from .frame_visibility import motion_part_visible
+                match = _SUBJECT.fullmatch(path)
+                actor = match[1] if match else "main"
+                if not all(motion_part_visible(scene,actor,part) for part in ("left_eye","right_eye")):
+                    raise AssetError("asset_requirements","眼睑不对称比较需要双眼可见；请改选单眼适用的眼睑状态。",path)
             if path.endswith(".physiology"):
+                from .physiology import physiology_channel_visible, physiology_value_problem
+                match = _SUBJECT.fullmatch(path)
+                actor = match[1] if match else "main"
+                if isinstance(chosen,dict) and not physiology_value_problem(chosen):
+                    hidden=[channel for channel,row in chosen["channels"].items()
+                            if not physiology_channel_visible(scene,actor,channel,row)]
+                    if hidden:
+                        raise AssetError("asset_requirements", "该生理线索需要相应部位可见；请调整景别或另选素材。",path,channels=hidden)
                 sources = physiology_writes.setdefault(path, {})
                 prior = all_writes[path][1] if path in all_writes else _usable(old)
                 value, added = _merge_phys_assets(path, chosen, prior, set(sources))

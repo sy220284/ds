@@ -68,7 +68,12 @@ class MaturePortraitAssetsTests(unittest.TestCase):
                 code, compiled = run("compile", "-", "--delivery", "--require-coordination", "--prompt-style", "compact", "--json",
                                      data=json.dumps(after, ensure_ascii=False))
                 self.assertEqual(code, 0, compiled)
-                self.assertIn(after["fields"][path]["value"].rstrip("。"), compiled["prompt"])
+                value=after["fields"][path]["value"]
+                if axis=="gaze_expression":
+                    self.assertEqual(value["attention"],"sharp")
+                    self.assertIn("眼神锐利、集中而有神",compiled["prompt"])
+                    self.assertIn(value["description"].rstrip("。"),compiled["prompt"])
+                else:self.assertIn(value.rstrip("。"),compiled["prompt"])
                 self.assertNotIn(identity, compiled["prompt"])
         code, data = run("assets", "list", "--query", "锐利", "--json")
         self.assertEqual(code, 0, data)

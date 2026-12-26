@@ -73,7 +73,8 @@ class AppearanceControlsTests(unittest.TestCase):
         for query, field_name in (("虹膜", "iris_color"), ("肤质", "skin_finish"), ("发型细化", "hair_style")):
             rows = self.run_cli("method", "list", "--dimension", query)
             self.assertEqual([x["id"] for x in rows], [_CONTROLS[field_name][0]])
-        self.assertEqual(len(self.run_cli("method", "list", "--dimension", "眼神")), 10)
+        self.assertEqual(len(self.run_cli("method", "list", "--dimension", "视线")), 10)
+        self.assertEqual(self.run_cli("method", "list", "--dimension", "眼神"), [])
 
     def test_disjoint_compose_paths_all_project_and_leave_baseline_semantics_intact(self):
         original = scene()

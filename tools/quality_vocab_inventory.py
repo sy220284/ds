@@ -52,8 +52,19 @@ for prior,canonical,reason in (
  ('smile-fade','mouth-motion-smile-fading','phase migrated onto mouth axis'),
  ('smile-gently-unfolding','mouth-motion-smile-emerging','phase migrated onto mouth axis'),
  ('smile','mouth_expression','one mouth state instead of overlapping fields'),
+ ('gaze-tone-appreciative','gaze-tone-warm','same quiet settled attention'),
+ ('gaze-tone-reserved-focus','gaze-tone-assured','same stable focused attention'),
+ ('gaze-tone-quick-notice','gaze-tone-curious','same brief capture phase'),
+ ('gaze-tone-inward-drift','gaze-tone-relaxed','same relaxed releasing attention'),
+ ('lids-released-half-open','eyelid-motion-natural-open','actual rendered eyelid only covers iris upper edge'),
+ ('lids-brief-blink','eyelid-motion-blink-falling','same falling blink'),
+ ('lids-one-side-more-open','eyelid-motion-uneven-open','one state with explicit side parameter'),
+ ('expr-brow-release','brow-motion-released','same brow release'),
+ ('expr-inner-brow-check','brow-motion-inner-in','same inward brow motion'),
+ ('expr-jaw-tension-release','jaw-motion-release-brace','same jaw release'),
 ):
- emit('retired_registration',prior,'mouth_expression',prior,canonical,shape='retirement',reason=reason)
+ axis=next((a for prefix,a in (('gaze-','gaze_expression'),('eyelid-','eyelids'),('brow-','brow_expression'),('jaw-','jaw_expression')) if canonical.startswith(prefix)),'mouth_expression')
+ emit('retired_registration',prior,axis,prior,canonical,shape='retirement',reason=reason)
 for r in load_asset_catalog()['presets']: emit('asset_preset',r['id'],'preset',r['name'],r,shape='structured')
 for r in list_scene_templates():emit('template',r['id'],'template',r['title'],get_scene_template(r['id']),shape='recipe')
 for r in list_frame_recipes():emit('frame_recipe',r['id'],'frame_recipe',r['title'],r,shape='recipe')

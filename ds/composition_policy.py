@@ -103,7 +103,7 @@ def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=
 _PREVIOUS = {
     "ornament":"不佩戴额外装饰性配饰。",
     "expression":"神情自然松弛，捕捉表情刚起或正回落、尚未完全消退的一刻，眉眼自然舒展，面颊真实血色，双唇轻松微张。",
-    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle"}}},
+    "physiology":{"channels":{"breathing":{"region":"鼻翼下沿","cue":"自然换气尚未完全落定的一帧，鼻翼下沿轻度外展，不抬鼻尖","strength":"subtle","parts":[["nose"]]}}},
     "pose":"肩线自然放松、略不对称，躯干轻微转向，不僵直。",
     "hand_gesture":"入画的手自然放松、空着，不持额外道具；不为手势改变裁切。",
     "hair_style":"保留披肩散发，发尾自然略有动势，少量发丝贴近面颊；不指定风源。",
