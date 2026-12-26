@@ -213,6 +213,8 @@ def _make_parser() -> argparse.ArgumentParser:
     receipt.add_argument("--strict-production", action="store_true", help="收到验收回执时以 production_ready 决定退出码，保留原 ready 状态")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
+    coordination.add_argument("--director", action="store_true",
+                              help="附加只读艺术关系计划与来源依据；不修改场景或核验图像")
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
     resolutions.add_argument("--ratio", required=True, help="width:height, for example 9:16")
     manifest = sub("manifest", "List planned output slots or check supplied file metadata; does not open images.")
@@ -931,7 +933,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "coordination":
         from ..production import coordination_report
 
-        return coordination_report(_read_object(ns.scene))
+        scene = _read_object(ns.scene)
+        report = coordination_report(scene)
+        if ns.director:
+            from ..compiler import compile_scene
+            from ..visual_director import build_visual_director
+
+            compiled = compile_scene(scene, strict=False)
+            report["director_plan"] = compiled.get("director_plan", build_visual_director({}))
+        return report
 
     if command == "preflight":
         from ..render_preflight import preflight_render

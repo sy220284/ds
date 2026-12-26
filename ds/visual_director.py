@@ -1,0 +1,440 @@
+"""Derive a few cross-element visual relationships from the current scene.
+
+This is a read-only design aid. No cue creates a physical source, an anchor,
+a new aesthetic field or a verified observation. A ready relationship is an
+instruction whose prerequisites are present, not a judgment on generated pixels.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+from typing import Any
+
+from .actor_applicability import scene_actor_ids, stored_actor_path
+from .author_facts import (excluded_carriers, excluded_local_objects, goal_primary_targets, night_evidence,
+                           scoped_clauses, scoped_matches)
+from .frame_coordination import goal_primary_resolution, priority_claims
+from .frame_visibility import excluded_anchor_ids, motion_part_visible, project_frame
+from .scene_visual_effects import effect_value
+from .shot_semantics import frame_axes
+
+_ACTIVE = {"specified", "inherited", "variable"}
+_MAX_READY = 4
+
+_SHARP = r"(?:双眼|眼神|目光|眼睛).{0,6}(?:锐利|凌厉|有神|清晰|坚定)|(?:锐利|凌厉|有神)(?:的)?眼神"
+_FOCUS = r"(?:面部|脸部|眼部|眼睛|双眼)(?:精准|清晰|精确)?(?:对焦|合焦|清晰)"
+_RELAX = r"慵懒|松弛|悠然"
+_TOUCH = r"(?:指尖|食指|手指|手部|手).{0,12}(?:触|放在|抵|贴)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
+_HAIR_MOTION = r"(?:飘逸|飘动|扬起|飞扬|随风|散乱|凌乱|吹动|拂动)"
+_HAIR_STILL = r"(?:静止|纹丝不动|不飘动|不扬起|整齐贴服|禁止风吹|无风)"
+_ASYM = r"非对称|不对称|斜向构图|对角线构图"
+_DIRECTIONAL_LIGHT = r"伦勃朗(?:式)?光|侧光|侧上方|斜侧光|侧逆光|从画面一侧.{0,12}照亮"
+_SIDE_LIGHT = _DIRECTIONAL_LIGHT + r"|单一主光|单光源|高反差明暗"
+_METAL = r"金属(?:发饰|饰品|配饰|雕花|纹理)|金属质感|雕花金属|金属材质"
+_CLOTH = r"丝绸|丝缎|绸缎|织物|布料|衣料|衣襟|刺绣|棉麻|褶皱"
+_HAIR_TEXTURE = r"发丝|长发|头发|发梢"
+_COOL = r"低饱和|冷色调|冷调|冷灰|暗调|冷色"
+_MONO = r"纯黑白|黑白(?:纪实|摄影|人像|灰阶|画面|风格)|灰度影像|无局部彩色|单色灰阶"
+_FLOWERS = r"繁花|花朵|花瓣|花卉|花枝"
+_EDGE = r"画(?:面)?(?:边缘|边侧|缘)|画边|前景"
+_RED_HAZE = r"暗红(?:色)?(?:的)?雾(?:感|气)?|红色(?:的)?雾(?:感|气)?|红朦雾感|红雾"
+_WARM = r"暖色|暖铜|暖金|暖黄|红色|暗红"
+# Entire local exclusion clauses, rather than substring negation over unrelated facts.
+_EXCLUDE_PREFIX = r"(?:不要|不许|禁止|避免|排除|不得|别|勿|不能|无)(?:任何|所有|再|出现|使用|添加|显示|拍到|拍摄|展示|看见|露出|让|保留|表现|佩戴)*"
+_EXCLUDE_SUFFIX = r"(?:不入画|不要入画|不出现|不要出现|不可见|不显示|出画|在画外)"
+_FORBIDDEN = {
+    "hair": r"头发|发丝|长发|发梢",
+    "wind": r"风|风动|风吹头发|风吹发丝|吹动发丝|吹动头发|头发飘动|发丝飘动",
+    "sharp": r"锐利眼神|锐利的眼神|凌厉眼神|有神眼神",
+    "touch": r"触唇|触碰下唇|指尖触唇|触摸嘴唇",
+    "asym": r"非对称构图|不对称构图|斜向构图|对角线构图",
+    "pose": r"慵懒姿态|慵懒|松弛姿态",
+    "slant": r"斜射阳光|阳光斜射",
+    "metal": r"金属|金属发饰|金属饰品|发饰|头饰|饰品|首饰|配饰",
+    "cloth": r"衣料|衣襟|服装|刺绣|织物",
+    "flowers": _FLOWERS,
+    "red": r"红色|暗红|红雾|红朦雾感|暗红雾感|红色雾感",
+    "umbrella": r"伞|透明伞|雨伞|透明雨伞",
+    "neon": r"霓虹|霓虹光|霓虹反光",
+    "pillar": r"立柱|柱子|建筑柱列|鸟居|柱廊",
+}
+
+
+def _obj(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _value(scene: dict, path: str) -> Any:
+    row = _obj(_obj(scene.get("fields")).get(path))
+    return row.get("value") if row.get("status") in _ACTIVE else None
+
+
+def _text(value: Any) -> str:
+    if isinstance(value, dict):
+        value = value.get("description")
+    return value if isinstance(value, str) else ""
+
+
+def _affirmed(text: object, pattern: str) -> bool:
+    hits = scoped_matches(text, pattern, physical_owner=True)
+    if not hits or any(hit.state != "affirmed" for hit in hits):
+        return False
+    # Additional whole-clause guards for visual instructions whose
+    # negation can be separated from the matched noun by a modifier.
+    for hit in hits:
+        clause = next((raw.strip() for origin, raw, _ in scoped_clauses(text)
+                       if origin <= hit.start < origin + len(raw)), "")
+        if re.match(r"^(?:不要|不希望|不需要|不考虑|不想|禁止|避免|不许|不得|没有|不拍|勿|别)", clause):
+            return False
+        if re.search(r"(?:不入画|不出现|不可见|在画外|出画)$", clause):
+            return False
+    return True
+
+
+def _forbidden(scene: dict, key: str) -> bool:
+    pattern = _FORBIDDEN[key]
+    negative = _text(_value(scene, "negative"))
+    for text, typed in ((negative, True), (scene.get("goal"), False),
+                        (_text(_value(scene, "framing")), False)):
+        if not isinstance(text, str):
+            continue
+        for start, clause, uncertain in scoped_clauses(text):
+            if uncertain or text[start:start+len(clause)] != clause:
+                continue
+            phrase = clause.strip()
+            labelled = bool(re.match(r"^(?:排除项|排除|负面提示)[:：]", phrase))
+            phrase = re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*", "", phrase)
+            name = r"(?:" + pattern + r")"
+            names = name + r"(?:(?:、|和|与|及|以及)" + name + r")*"
+            if (re.fullmatch(_EXCLUDE_PREFIX + names + r"(?:入画|出现|可见|显示|拍到)?", phrase)
+                    or re.fullmatch(names + _EXCLUDE_SUFFIX, phrase)
+                    or ((typed or labelled) and re.fullmatch(names, phrase))):
+                return True
+    framing = _obj(_value(scene, "framing"))
+    for group in (framing, _obj(framing.get("controls"))):
+        if any(isinstance(token, str) and re.fullmatch(pattern, token)
+               for token in group.get("excluded", [])):
+            return True
+    return False
+
+
+def _evidence(scene: dict, visible: dict, path: str, pattern: str | None = None) -> dict | None:
+    authored, projected = _value(scene, path), _value(visible, path)
+    # Exact unchanged visible values are the only witnesses for these
+    # prose rules. Narrow typed projection may remove part of a field;
+    # conservatively do not borrow the original unprojected prose.
+    if authored is None or projected != authored or (pattern is not None and not _affirmed(_text(projected), pattern)):
+        return None
+    return {"path": "fields." + path + ".value", "value": deepcopy(projected)}
+
+
+def _confirmed_goal(scene: dict, pattern: str) -> dict | None:
+    review = _obj(_obj(scene.get("provenance")).get("intent_review"))
+    goal = scene.get("goal")
+    if review.get("state") != "accepted" or review.get("goal") != goal or not isinstance(goal, str):
+        return None
+    hits = scoped_matches(goal, pattern, physical_owner=True)
+    if not hits or any(hit.state != "affirmed" for hit in hits):
+        return None
+    hit = hits[0]
+    return {"path": "goal", "value": hit.text, "span": [hit.start, hit.end]}
+
+
+# An actor ID proves ownership, not which part receives first attention.
+# Only complete, widely used figure/face/eyes labels qualify for this
+# particular family. Mixed or unknown fine-grained labels are not guessed.
+_PORTRAIT_PRIMARY = re.compile(
+    r"(?:人物|主体|主角|人像|女生|女子|女孩|女性|男生|男子|男性|访客|旅行者|"
+    r"(?:人物(?:的)?|主体(?:的)?)?(?:全身|半身|上半身|大腿以上|头肩(?:近景|特写)?|"
+    r"脸部(?:特写)?|面部(?:特写)?|双眼|眼睛|眼部(?:特写)?|眼神|头部))"
+)
+
+
+def _portrait_primary(anchor: dict | None, actor: str) -> bool:
+    if anchor is None:
+        return True
+    if anchor.get("subject") != actor:
+        return False
+    labels = [anchor[key].strip() for key in ("role", "label")
+              if isinstance(anchor.get(key), str) and anchor[key].strip()]
+    return bool(labels) and all(_PORTRAIT_PRIMARY.fullmatch(label) for label in labels)
+
+
+def _empty() -> dict:
+    return {"version": 1, "scope": "source_grounded_visual_relations_not_image_verification",
+            "primary": None, "relations": [], "counts": {"ready": 0, "conditional": 0}}
+
+
+def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> dict:
+    """Bounded deterministic relationship plan, sharing the frame's actual projection."""
+    result = _empty()
+    if scene.get("profile") != "portrait" or not isinstance(scene.get("fields"), dict):
+        return result
+    owners = scene_actor_ids(scene)
+    if len(owners) != 1:
+        return result
+    actor = next(iter(owners))
+    visible = project_frame(scene)[0] if visible_scene is None else visible_scene
+    if actor not in scene_actor_ids(visible):
+        return result
+    review = _obj(_obj(scene.get("provenance")).get("intent_review"))
+    # A stale or pending source receipt is not enough to turn literal prose
+    # into art direction. Structured constraints still exist in the scene.
+    if review and (review.get("state") != "accepted" or review.get("goal") != scene.get("goal")):
+        return result
+
+    def field(path: str, regex: str | None = None) -> dict | None:
+        return _evidence(scene, visible, path, regex)
+
+    def subj(axis: str, regex: str | None = None) -> dict | None:
+        return field(stored_actor_path(scene["fields"], f"subjects.{actor}.{axis}"), regex)
+
+    def part(name: str) -> bool:
+        return motion_part_visible(scene, actor, name) and motion_part_visible(visible, actor, name)
+
+    def add(identity: str, kind: str, witnesses: list[dict | None],
+            cue: str | None, observation: str | None, reason: str | None = None) -> None:
+        evidence = [w for w in witnesses if w is not None]
+        # Deduplicate path/span without inventing a second evidence field.
+        unique = []
+        for row in evidence:
+            if row not in unique:
+                unique.append(row)
+        status = "ready" if cue and observation else "conditional"
+        if len({w["path"] for w in unique}) < (2 if status == "ready" else 1):
+            return
+        if status == "ready" and result["counts"]["ready"] >= _MAX_READY:
+            return
+        relation = {"id": identity, "kind": kind, "status": status,
+                    "evidence": unique, "cue": cue, "observation": observation}
+        if reason:
+            relation["reason"] = reason
+        result["relations"].append(relation)
+        result["counts"][status] += 1
+
+    # Respect every actually declared first-read source. Unbound, conflicting
+    # or projected-out anchors cannot authorize a competing focal relationship.
+    layout = _obj(_value(scene, "layout"))
+    visible_layout = _obj(_value(visible, "layout"))
+    hidden_anchors = excluded_anchor_ids(scene)
+    anchors = {row["id"]: row for row in visible_layout.get("anchors", [])
+               if isinstance(row, dict) and isinstance(row.get("id"), str)
+               and row["id"] not in hidden_anchors and isinstance(row.get("label"), str)}
+    priority = _value(scene, "visual_priority")
+    priority_ids, unresolved = priority_claims(priority, anchors)
+    goal_ids, goal_unbound = goal_primary_resolution(scene.get("goal"), anchors)
+    if goal_primary_targets(scene.get("goal")) and (goal_unbound or len(goal_ids) != 1):
+        unresolved = True
+    candidates = list(priority_ids[:1]) + goal_ids
+    attention = layout.get("attention", [])
+    if attention:
+        candidates.append(attention[0])
+    scene_controls = _obj(_obj(_value(scene, "scene")).get("controls"))
+    duties = [row for row in scene_controls.get("element_duties", [])
+              if isinstance(row, dict) and row.get("role") == "primary"]
+    if duties:
+        if any(not isinstance(row.get("anchor"), str) for row in duties):
+            unresolved = True
+        else:
+            candidates.extend(row["anchor"] for row in duties)
+    if (unresolved or len(set(candidates)) > 1 or
+            any(identity not in anchors for identity in candidates)):
+        priority_goal = None
+        if goal_primary_targets(scene.get("goal")):
+            from .author_facts import FIRST_READ
+            priority_goal = _confirmed_goal(scene, FIRST_READ.pattern)
+        add("primary.unresolved", "priority", [field("visual_priority"), field("layout"), priority_goal],
+            None, None, "当前声明的第一阅读点尚未唯一对应可见目标或与现有顺序冲突，不能改指定另一重心。")
+        return result
+    head = anchors.get(candidates[0]) if candidates else None
+    if head:
+        result["primary"] = head["label"]
+    actor_primary = _portrait_primary(head, actor)
+
+    axes = frame_axes(_value(visible, "framing"))
+    close = bool(axes and not (axes.body_conflict or axes.distance_conflict)
+                 and axes.distance not in {"远景", "全景"}
+                 and (axes.body == "head" or axes.distance == "近景"))
+    face = part("face") and close
+    eyes = face and part("left_eye") and part("right_eye")
+    sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
+    focus = field("focus", _FOCUS) if face else None
+    # An explicitly different or unresolved focus is not permission to
+    # substitute the eyes as an independent primary.
+    if _value(visible, "focus") is not None and field("focus", _FOCUS) is None and not head:
+        actor_primary = False
+    gaze = sharp or focus
+    pose = subj("pose", _RELAX) if close and part("shoulders") and not _forbidden(scene, "pose") else None
+    gesture = subj("hand_gesture", _TOUCH) if face and part("mouth") and not _forbidden(scene, "touch") else None
+    if gesture:
+        hand_text = _text(gesture["value"])
+        left, right = bool(re.search("左手", hand_text)), bool(re.search("右手", hand_text))
+        if not ((not right and part("left_hand")) or (not left and part("right_hand"))):
+            gesture = None
+    if actor_primary and gaze and (gesture or (sharp and pose)):
+        if not result["primary"]:
+            result["primary"] = "眼神" if sharp else "面部"
+        if sharp and pose and gesture:
+            cue = "慵懒姿态保持松弛，眼神依然锐利有神；触唇动作轻而清楚，作为眼神之外的细小节奏，不遮住眼睛。"
+        elif gesture:
+            cue = ("锐利眼神保持清楚，触唇动作作为细小的第二重节奏，接触点不被眼部重心吞没。"
+                   if sharp else "面部保持清晰焦点，触唇动作保留细小的接触节奏，不遮挡面部。")
+        else:
+            cue = "姿态的松弛与眼神的锐利形成张力，眼神保持清楚，不随慵懒姿态变得困倦。"
+        add("portrait.focus-gesture", "focus_gesture", [gaze, pose if sharp else None, gesture],
+            cue, "观察眼神或面部的清晰性、已声明的姿态或触唇动作是否各自可辨，并说明它们的视觉主次。")
+
+    hair = subj("hair", _HAIR_MOTION) or subj("hair_style", _HAIR_MOTION)
+    asym = field("composition", _ASYM) if not _forbidden(scene, "asym") else None
+    if (actor_primary and close and part("hair") and hair and not _forbidden(scene, "hair")
+            and not _forbidden(scene, "wind") and not _affirmed(_text(hair["value"]), _HAIR_STILL)
+            and subj("hair_style", _HAIR_STILL) is None and subj("hair", _HAIR_STILL) is None
+            and (asym or gesture or pose)):
+        secondary = "眼神" if sharp else "面部" if focus else None
+        cue = ("保留发丝原有的动势，让发丝与不对称构图形成有节奏的疏密。"
+               if asym else "让原有发丝动势与人物姿态相互呼应，保持自然的不规则节奏。")
+        if secondary:
+            cue += "发丝不遮住" + secondary + "。"
+        if gesture:
+            cue += "触唇接触点与周围轮廓清楚可辨。"
+        add("portrait.hair-rhythm", "motion_composition", [hair, asym, gesture, pose, gaze],
+            cue, "指出实际可见的发丝动势与构图或动作之间的节奏，并核对已声明的关键可见部位。")
+
+    light = field("light", _SIDE_LIGHT)
+    if light and effect_value("light", light["value"]):
+        light = None
+    ornament = subj("ornament", _METAL) if part("accessories") and not _forbidden(scene, "metal") else None
+    cloth = (subj("garment_material", _CLOTH) or subj("clothing", _CLOTH)
+             or subj("clothing_detail", _CLOTH) or subj("garment_pattern", _CLOTH))
+    if not part("clothing") or _forbidden(scene, "cloth"):
+        cloth = None
+    # A generic face-only crop does not establish a visible garment region.
+    ftext = _text(_value(visible, "framing"))
+    if axes and axes.body == "head" and not _affirmed(ftext, "头肩|领口|衣襟"):
+        cloth = None
+    texture = subj("hair", _HAIR_TEXTURE) if part("hair") and not _forbidden(scene, "hair") else None
+    if actor_primary and face and light and (ornament or cloth or texture):
+        directional = _affirmed(_text(light["value"]), _DIRECTIONAL_LIGHT)
+        cue = ("沿已声明的光向表现脸部明暗转折，暗侧保留可辨细节。"
+               if directional else "让已有明暗反差在脸部形成清晰转折，暗侧保留可辨细节。")
+        if ornament:
+            cue += "金属饰品的高光保持局部、清楚，不压住脸部明暗。"
+        if cloth:
+            cue += ("可见衣料的纹理用同一受光方向呈现，不另造光源。"
+                    if directional else "可见衣料的纹理与已有明暗关系相协调。")
+        if texture:
+            cue += "可见发丝的明暗与面部受光相呼应。"
+        add("portrait.light-material", "light_material", [light, ornament, cloth, texture],
+            cue, "指出脸部与各实际可见材质的受光面、暗部及高光，核对它们共享光向而仍有不同质感。")
+
+    cool = field("palette", _COOL) or field("grading", _COOL)
+    mono = any(_affirmed(_text(_value(visible, p)), _MONO) for p in ("style", "palette", "grading"))
+    flowers = field("scene", _FLOWERS) if not _forbidden(scene, "flowers") else None
+    if flowers and not (_affirmed(_text(flowers["value"]), _EDGE)
+                        and not excluded_carriers(scene.get("fields", {}), scene.get("goal")) & {"树木"}):
+        flowers = None
+    warm = field("palette", _WARM) or field("grading", _WARM)
+    red = field("post", _RED_HAZE) or field("grading", _RED_HAZE) or _confirmed_goal(scene, _RED_HAZE)
+    from .post_method_contract import post_recipe_parameters
+    recipes, complete = post_recipe_parameters(scene["fields"].get("post"), "ds-post-local-colour-mist")
+    bound = bool(field("post") and complete and any(r.get("region") and r.get("region") != "画边可见空隙"
+                                                  and "红" in str(r.get("tint")) for r in recipes))
+    if bound:
+        red = field("post")
+    if not mono and not _forbidden(scene, "red") and red:
+        # A named flower at an edge proves its own placement, not the location
+        # of colored haze. Only an actual exact recipe binds that effect.
+        if not bound:
+            add("color.red-region", "color_depth", [red, cool, flowers], None, None,
+                "已明确红雾观感，但区域尚未明确绑定；不能把画边繁花当作红雾的实际位置。")
+        elif face and actor_primary and cool:
+            add("color.bound-haze", "color_depth", [field("post"), cool],
+                "红雾只在已绑定的区域形成低饱和陪衬，面部保留自然色与清晰层次。",
+                "指出已绑定红雾区域与面部之间的颜色分离，并确认没有全画面色罩。")
+    if not mono and actor_primary and face and cool and flowers and _affirmed(_text(flowers["value"]), "虚化|模糊"):
+        if not any(row["id"] == "color.bound-haze" for row in result["relations"]):
+            skin = subj("skin_tone") or subj("skin_finish")
+            # The global palette does not own a separately declared accent.
+            # Preserve its authored strength rather than suggesting all flowers
+            # become muted; even an unbound or unspecified flower hue remains
+            # unspecified. Virtual depth is the actual relationship here.
+            spot = any(_affirmed(_text(w["value"]), r"高饱和|鲜红|点色")
+                       for w in (flowers, cool))
+            colour = ("画边虚化繁花保留原有点色强度，与人物清晰面部形成虚实和色彩分离。"
+                      if spot else "画边繁花维持原有配色与虚化层次，与人物清晰面部形成虚实和色彩分离。")
+            if skin:
+                colour += "肤色保留其自然层次。"
+            add("color.edge-depth", "color_depth", [cool, flowers, skin], colour,
+                "指出画边花朵、清晰面部之间的色彩与虚实层次，并说明人物细节是否仍可辨。")
+    elif not mono and face and actor_primary and cool and warm and red is None and not _forbidden(scene, "red"):
+        add("color.warm-cool", "color_depth", [cool, warm, subj("skin_tone")],
+            "冷暖色的交界保持清楚，但不把人物肤色统一压成同一种冷色，已有暖色不夺走主体层次。",
+            "指出画面中实际的冷暖关系与人物颜色层次，避免以全幅色罩代替局部色彩。")
+
+    # Ordinary briefs: derive relations only from actual carriers/action/light.
+    # Existing R3 exact scene effects already own depth and light proposals.
+    night = field("scene", "雨夜|夜雨")
+    umbrella = subj("action", "撑(?:开)?透明(?:雨)?伞|打透明(?:雨)?伞")
+    turn = subj("head_pose", "回头|转头") or subj("action", "回头|转头")
+    neon = field("light", "霓虹反光|霓虹反射")
+    if (actor_primary and night and umbrella and turn and neon and part("head")
+            and not _forbidden(scene, "umbrella") and not _forbidden(scene, "neon")
+            and "umbrella" not in excluded_local_objects(scene["fields"], scene.get("goal"))):
+        add("environment.rain-umbrella", "environment", [night, umbrella, turn, neon],
+            "让透明伞的透光与已有霓虹反光相呼应，回头的人物仍清楚可辨，亮点不吞没伞缘和面部轮廓。",
+            "指出透明伞上的透光或反射与回头人物轮廓之间的关系，核对主体仍清楚可辨。")
+
+    pillar_goal = _confirmed_goal(scene, "斜射阳光穿过立柱|阳光斜穿立柱")
+    pillars = field("scene", "柱廊|柱列|立柱") or (field("scene", "鸟居长廊") if pillar_goal else None)
+    sunlight = field("light", "斜射阳光|阳光斜射") or pillar_goal
+    if (actor_primary and pillars and sunlight and not _forbidden(scene, "pillar")
+            and not excluded_carriers(scene["fields"], scene.get("goal")) & {"鸟居", "柱廊"}
+            and not _forbidden(scene, "slant")
+            and not night_evidence(scene)):
+        add("environment.pillar-rhythm", "environment", [pillars, sunlight, subj("action", "漫步|走过|行走")],
+            "立柱与斜射阳光形成交替的受光、阴影节奏，人物行动的可辨轮廓与柱列节奏保持分离。",
+            "指出斜射光在柱列间的明暗节奏及人物轮廓与结构的关系。")
+
+    coast = field("scene", "海边|海岸|海滨")
+    distant = field("framing", "远景|全景")
+    landmark = next((row for row in anchors.values()
+                     if row.get("role") == "地标完整可辨" and row.get("label") == "灯塔"), None)
+    if (coast and distant and landmark and (actor_primary or head is landmark)
+            and any(row.get("subject") == actor for row in anchors.values())
+            and not night_evidence(scene) and "灯塔" not in excluded_carriers(scene["fields"], scene.get("goal"))):
+        backlight = field("light", "逆光")
+        if backlight:
+            add("environment.coastal-landmark", "environment", [coast, distant, field("layout"), backlight],
+                "已有灯塔轮廓与人物共同建立海岸尺度，逆光下两者各自的轮廓保持可辨，不用单一亮面吞没远近层次。",
+                "指出实际灯塔、人物与海岸的尺度关系，核对逆光下两者的轮廓仍可读。")
+    window = field("scene", "窗边|窗前|窗畔|窗户|落地窗")
+    reading = subj("action", "阅读|看书|读书")
+    if (actor_primary and window and reading and field("light", "窗光|窗边光")
+            and "窗框" not in excluded_carriers(scene["fields"], scene.get("goal"))
+            and "book" not in excluded_local_objects(scene["fields"], scene.get("goal"))):
+        add("environment.window-reading", "environment", [window, reading, field("light")],
+            "已有窗光保持阅读动作与书页关系清楚，人物和窗边空间的明暗层次呼应，不引入额外持物姿势。",
+            "指出可见阅读关系和窗边光线在人物及书页上的实际表现。")
+    # These are cross-element relations, not a new claim about the
+    # physical location of a light source. The actual window gaze and
+    # low-key light already exist independently in the brief.
+    window_gaze = subj("gaze", "望向窗外|看向窗外|注视窗外")
+    side_face = subj("head_pose", "侧脸|侧面")
+    existing_key = field("light", "小面积主光|有限亮区|硬光|侧光")
+    if (actor_primary and face and window and window_gaze and side_face and existing_key
+            and "窗框" not in excluded_carriers(scene["fields"], scene.get("goal"))):
+        add("environment.window-gaze", "environment", [window, window_gaze, side_face, existing_key],
+            "侧脸的明暗轮廓与望向窗外的视线互相呼应，已有亮区留住面部的细节，视线所向仍有空间。",
+            "指出侧脸明暗、目光方向与窗边空间如何相互呼应；不要把窗户当作未验证的物理光源。")
+
+    stairs = field("scene", "楼梯|阶梯|台阶")
+    walking = subj("action", "走过|走路|行走|漫步")
+    slant = field("light", "斜射阳光|阳光斜射") or _confirmed_goal(scene, "斜射阳光|阳光斜射")
+    if (actor_primary and stairs and walking and slant and mono
+            and "楼梯" not in excluded_carriers(scene["fields"], scene.get("goal"))
+            and not _forbidden(scene, "slant") and not night_evidence(scene)):
+        add("environment.stair-motion", "environment", [stairs, walking, slant, field("style") or field("palette")],
+            "楼梯平台的受光与阴影节奏衬托走过的人物，在黑白灰阶中用轮廓明暗而不是色彩保持动作可读。",
+            "指出平台实际受光、阴影以及人物行动轮廓的关系，核对黑白画面中动作清楚可辨。")
+
+    return result

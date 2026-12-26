@@ -106,10 +106,13 @@ def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False)
     production_text = {}
     frame_projection = None
     goal_omissions: list[GoalOmission] = []
+    director_plan = None
     if result["ok"] and normalized_scene is not None:
         from .frame_visibility import project_frame
 
         visible_scene, frame_projection = project_frame(normalized_scene)
+        from .visual_director import build_visual_director
+        director_plan = build_visual_director(dict(normalized_scene), visible_scene=visible_scene)
         visible_sections, model_text = _sections(visible_scene)
         sections = _sections(normalized_scene)[0] if frame_projection is not None else visible_sections
         blocks = _prompt_blocks(visible_sections, model_text, visible_scene["fields"], scene_spec=visible_scene)
@@ -137,6 +140,11 @@ def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False)
         "prompt_blocks": blocks,
         "scene": normalized_scene,
     }
+    if director_plan and director_plan["relations"]:
+        from .render.director_projection import director_prompt_row
+        compiled["director_plan"] = director_plan
+        if compiled["prompt"] and (row := director_prompt_row(director_plan, compiled["prompt"])):
+            compiled["prompt"] += "\n" + row
     if goal_omissions:
         compiled["goal_projection"] = {"omitted": goal_omissions}
     if frame_projection is not None:
