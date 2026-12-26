@@ -1,0 +1,46 @@
+name: R10 fresh audit source snapshot
+on:
+  push:
+    branches:
+      - codex/r10-audit-source-snapshot
+permissions:
+  contents: read
+jobs:
+  source-snapshot:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: aa643db5f3f3a433eb54eaec03834b7f2451a118
+          persist-credentials: false
+      - name: Verify and export tracked source
+        run: |
+          test "$(git rev-parse HEAD)" = aa643db5f3f3a433eb54eaec03834b7f2451a118
+          test "$(git rev-parse HEAD^{tree})" = 5e5db2848ee92325c0627ce2dc9448e1cc5f3f33
+          git archive --format=tar.gz --output "$RUNNER_TEMP/ds-source.tar.gz" HEAD
+          git ls-tree -r HEAD > "$RUNNER_TEMP/ds-source-manifest.txt"
+          sha256sum "$RUNNER_TEMP/ds-source.tar.gz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-main-exact-source
+          path: |
+            ${{ runner.temp }}/ds-source.tar.gz
+            ${{ runner.temp }}/ds-source-manifest.txt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Package a relocatable audit runtime
+        run: |
+          PREFIX="$(python -c 'import sys; print(sys.base_prefix)')"
+          python --version
+          tar --exclude='*/__pycache__' --exclude='lib/python3.14/test' --exclude='lib/python3.14/idlelib' --exclude='lib/python3.14/tkinter' --exclude='lib/python3.14/site-packages' -czf "$RUNNER_TEMP/python314-runtime.tar.gz" -C "$PREFIX" bin lib
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/ds-audit-wheels" .
+          python -m pip download --only-binary=:all: --dest "$RUNNER_TEMP/ds-audit-wheels" 'Pillow>=11'
+          du -h "$RUNNER_TEMP/python314-runtime.tar.gz" "$RUNNER_TEMP/ds-audit-wheels"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-python314-audit-runtime
+          path: |
+            ${{ runner.temp }}/python314-runtime.tar.gz
+            ${{ runner.temp }}/ds-audit-wheels/*.whl
