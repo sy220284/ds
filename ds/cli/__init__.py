@@ -813,8 +813,6 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
-        if (ns.summary or ns.out) and (ns.preset or (ns.selections is not None and ns.query is None and ns.dimension is None)):
-            raise _CommandError("recommend_summary_scope", "--summary/--out 支持候选列表与单手法；预设或独立已选组合请保留完整参数与绑定报告。")
         if getattr(ns,"preset",None):
             if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
@@ -823,7 +821,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             result=recommend_style_preset(scene,ns.preset,request)
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
-                return atlas_scheme(scene,result,preset=True)
+                result=atlas_scheme(scene,result,preset=True)
+            if ns.out or ns.summary or ns.atlas:
+                from ..flow_contract import seal_recommendations, recommendation_report_summary
+                result=seal_recommendations(scene,result,source_path=ns.scene)
+                if ns.out:
+                    from ..intent_planner import write_new_json
+                    write_new_json(ns.out,result)
+                    return recommendation_report_summary(result,ns.out,ns.scene)
             return result
         if getattr(ns,"preset_bindings",None):
             if ns.method:
@@ -860,7 +865,17 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             result=recommend_scheme(scene,selections)
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
-                return atlas_scheme(scene,result)
+                result=atlas_scheme(scene,result)
+            # Preserve the legacy full API object for an unsealed plain
+            # advisor read. Explicit --out/--summary or --atlas opts into
+            # the same selectable report contract as a preset.
+            if ns.out or ns.summary or ns.atlas:
+                from ..flow_contract import seal_recommendations, recommendation_report_summary
+                result=seal_recommendations(scene,result,source_path=ns.scene)
+                if ns.out:
+                    from ..intent_planner import write_new_json
+                    write_new_json(ns.out,result)
+                    return recommendation_report_summary(result,ns.out,ns.scene)
             return result
         result = recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
         from ..flow_contract import seal_recommendations, recommendation_report_summary

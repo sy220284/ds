@@ -79,6 +79,21 @@ def replaceable_shot_composition(scene):
         return True
     where = "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
     prefix = "人物位于" + where + "，轮廓与背景分离"
+    # R3's landmark-first suffix is owned only when it exactly matches the
+    # current reading order and shot-owned composition. A user may explicitly
+    # add a true carrier (thereby claiming layout, not composition); the
+    # current box and priority still witness the exact generated wording.
+    # The earlier source/lock checks exclude author-claimed composition.
+    layout_value=_object(layout.get("value"))
+    if (box[3]<=.4 and isinstance(layout_value.get("attention",[]),list)
+            and all(isinstance(a,Mapping) and isinstance(a.get("id"),str) and isinstance(a.get("label"),str)
+                    for a in anchors)):
+        from .frame_coordination import goal_primary_resolution
+        from .shot_language import environment_line_detail
+        known={a["id"]:a for a in anchors}
+        _, unbound=goal_primary_resolution(scene.get("goal"),known)
+        if value == prefix + environment_line_detail(layout_value,unbound_primary=bool(unbound)):
+            return True
     suffix = r"(?:，(?:人物|视线)附近保留干净空间)?(?:。(?:背景亮斑避开(?:人物轮廓|脸部边缘)|按姿态轮廓留边，避免切断关节|用环境线条引向人物，脚底贴合地面|画面边缘避开关节))?(?:；头顶留少量空间，面部大小随半身取景自然变化)?"
     return re.fullmatch(re.escape(prefix) + suffix, value) is not None
 
