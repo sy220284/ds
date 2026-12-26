@@ -27,6 +27,14 @@ _PHASE_HANDS_REQUIRED = {('hand_transfer', 'shared'): 2,
 _ACTIVE = ('specified', 'inherited', 'variable')
 _STAGE_KEYS = {'action', 'phase', 'target'}
 _DESTINATION_ACTIONS = {'insert_remove', 'tool_action', 'small_addition'}
+# Only a closed vs explicitly not-closed opening is proven incompatible.
+# Different generic partially/open phases may have compatible silhouettes;
+# do not infer their exact angle or mechanics. These facts are about the
+# same target, never the target's parent or another separately bound part.
+_OPENING_STATES = {
+    'umbrella_close': {'collapse':'not_closed','fasten_strap':'closed','secured':'closed'},
+    'open_close': {'opening':'not_closed','open':'not_closed','closing':'not_closed','closed':'closed'},
+}
 
 # Each family below models exclusive physical states of the same prop. Never
 # infer these from the goal, an asset's display name, or arbitrary description.
@@ -65,7 +73,7 @@ def action_stage_schema() -> dict:
         'destination': {'required_for': sorted(_DESTINATION_ACTIONS), 'reference':'object:<id>，与 target 不同的已声明目标物或支撑面。'},
         'target': 'object:<id>，已声明的 blocking 道具或 timeline 道具。',
         'actions': {key: dict(phases) for key, phases in _PHASE_TEXT.items()},
-        'scope': '同一镜、同一道具、同一动作的明确物理状态；不同道具或不同镜头分别检查。',
+        'scope': '同一镜、同一道具的明确物理状态；同一动作内阶段互斥，收伞与通用开闭共享闭合轴。不同道具、独立绑定部件或不同镜头分别检查。',
         'hand_contacts': {'minimum': dict(_HANDS_REQUIRED),
                           'phase_minimum': {family: {phase: n for (a, phase), n in _PHASE_HANDS_REQUIRED.items() if a == family}
                                             for family in sorted({a for a, _ in _PHASE_HANDS_REQUIRED})},
@@ -282,6 +290,24 @@ def validate_action_stages(scene: dict) -> list[dict]:
         issues.append(_issue('ACTION_STAGE_CONFLICT', paths[0],
                              f'同一镜的同一道具声明了互斥阶段：{states}。请选择一个瞬间，或拆成不同镜头。',
                              related_paths=paths[1:], target=target))
+    # Same-target claims from these two families share the opening state.
+    # Preserve unrelated families/parts and avoid double-reporting an
+    # already ambiguous phase within one family.
+    for target in sorted({target for target, action in joined if action in _OPENING_STATES}):
+        umbrella = joined.get((target,'umbrella_close'), [])
+        generic = joined.get((target,'open_close'), [])
+        if not umbrella or not generic:
+            continue
+        umbrella_phases = {phase for _,phase in umbrella}
+        generic_phases = {phase for _,phase in generic}
+        if len(umbrella_phases)!=1 or len(generic_phases)!=1:
+            continue
+        left, right = next(iter(umbrella_phases)), next(iter(generic_phases))
+        if _OPENING_STATES['umbrella_close'][left] != _OPENING_STATES['open_close'][right]:
+            paths = sorted({path for path,_ in umbrella+generic})
+            issues.append(_issue('ACTION_STAGE_CONFLICT', paths[0],
+                                 '同一镜的同一道具在收伞阶段和开闭阶段声明了互斥的闭合状态；请选择一个瞬间。',
+                                 related_paths=paths[1:], target=target))
     return issues
 
 

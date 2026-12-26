@@ -181,3 +181,30 @@ def unchanged_except_receipts(before: dict, after: dict) -> bool:
             copy["provenance"] = {key: value for key, value in copy["provenance"].items() if key != KEY}
         return copy
     return without_receipts(before) == without_receipts(after)
+
+
+def preserve_unchanged_parameter_receipts(before: dict, after: dict) -> None:
+    """Rebind a verified recipe across value-preserving transaction metadata.
+
+    An inherited status alone does not turn a real catalog default into an
+    unknown author parameter. Never infer provenance from equal prose: only
+    an exact receipt trusted against the original scene may be carried.
+    """
+    receipts = before.get("provenance", {}).get(KEY)
+    if not valid_method_parameter_receipts(receipts):
+        return
+    for path, receipt in receipts.items():
+        if trusted_method_parameter_sources(before, path) is None:
+            continue
+        left = before["fields"][path]
+        right = after["fields"].get(path)
+        if (not isinstance(right, dict) or right.get("locked")
+                or right.get("status") != left.get("status")
+                and (left.get("status"), right.get("status")) != ("specified", "inherited")
+                or _digest({k: v for k, v in left.items() if k != "status"})
+                != _digest({k: v for k, v in right.items() if k != "status"})):
+            continue
+        rebound = {**deepcopy(receipt), "entry_digest": _digest(right)}
+        if _matches(after, path, rebound):
+            provenance = after.setdefault("provenance", {"original_goal": after["goal"]})
+            provenance.setdefault(KEY, {})[path] = rebound

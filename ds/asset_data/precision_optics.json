@@ -76,6 +76,9 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "precision-optics:frame-collar-construction"
+      },
+      "requirements": {
+        "garment_collar": true
       }
     },
     {

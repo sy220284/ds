@@ -473,14 +473,20 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             if not visibility_issues:
                 from ..catalog_semantic_guards import validate_catalog_semantics
 
-                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}))
+                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}, strict=strict or delivery))
                 from ..directions import direction_format_issues
                 issues.extend(direction_format_issues(checked_scene))
             # Final author controls carry exact source spans and concrete
             # field-related paths. Give their diagnostic precedence, while
             # the general vocabulary/asset gate still runs for otherwise
             # admissible strict scenes and all non-strict mutations.
-            if (strict or delivery) and not any(row["severity"] == "error" for row in issues):
+            # The exact global shot axes are already normalized. Their
+            # contradictions must not hide the author-source diagnostic:
+            # changing one of two current values may still violate the goal.
+            # Other structural/visibility errors continue to short-circuit.
+            shot_axis_errors = {"FRAME_DISTANCE_CONFLICT", "FRAME_SHOT_SCALE_CONFLICT"}
+            if (strict or delivery) and not any(
+                    row["severity"] == "error" and row["code"] not in shot_axis_errors for row in issues):
                 from ..goal_semantics import goal_literal_issues
                 issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
             if not any(row["severity"] == "error" for row in issues):

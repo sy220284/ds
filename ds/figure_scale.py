@@ -151,6 +151,80 @@ def _scope_supports_crop(scope, crop):
     return crop != "full"
 
 
+
+# Closed vocabulary for author-named face/eye regions, not a classifier
+# of arbitrary scene text. A stable ID alone is not anatomical evidence.
+_EYE_ANCHOR_ROLES = {"面部", "脸部", "脸", "眼位", "眼部", "双眼", "眼睛", "眉眼", "虹膜", "头部", "左眼", "右眼", "眼部特写", "双眼特写", "左眼特写", "右眼特写"}
+_EYE_ENGLISH_ALIASES = {"eye", "eyes", "eye region", "eye close-up", "eye closeup", "left eye", "right eye", "face", "face region", "face close-up", "iris"}
+_NON_EYE_REGIONS = {"手", "双手", "手部", "左手", "右手", "手与书", "左鞋", "右鞋", "鞋子", "脚", "足部", "脚部", "左脚", "右脚", "衣服", "躯干"}
+_FACE_LABEL = re.compile(r"(?:[^，,。；;！？?]{1,30}的|人物|访客|主体)?(?:脸|面部|脸部|脸与眼|眼部|眼位|双眼|眼睛|眉眼|虹膜|头部|左眼|右眼|眼部特写|双眼特写|左眼特写|右眼特写)")
+
+
+def is_eye_region_anchor(anchor):
+    """Require an actual face/eye-role witness instead of mere actor binding."""
+    if not isinstance(anchor, dict) or full_figure(anchor):
+        return False
+    role, label = anchor.get("role"), anchor.get("label")
+    if role in _NON_EYE_REGIONS or label in _NON_EYE_REGIONS:
+        return False
+    return (role in _EYE_ANCHOR_ROLES
+            or any(isinstance(text, str) and text.strip().casefold() in _EYE_ENGLISH_ALIASES
+                   for text in (role, label))
+            or isinstance(label, str) and bool(_FACE_LABEL.fullmatch(label)))
+
+
+def eye_region_visible(scene, actor, anchor):
+    from .frame_visibility import motion_part_visible
+    labels = (anchor.get("role", ""), anchor.get("label", ""))
+    sides = set()
+    for text in labels:
+        if not isinstance(text, str):
+            continue
+        token = text.strip().casefold()
+        for word, english, part in (("左眼", "left eye", "left_eye"), ("右眼", "right eye", "right_eye")):
+            if token == english or (_FACE_LABEL.fullmatch(token)
+                                    and token.endswith((word, word + "特写"))):
+                sides.add(part)
+    if sides:
+        return len(sides) == 1 and all(motion_part_visible(scene, actor, part) for part in sides)
+    return any(motion_part_visible(scene, actor, part) for part in ("left_eye", "right_eye"))
+
+
+def _face_crop_anchor(anchor):
+    """Named face silhouettes include exact legacy face labels."""
+    return (anchor.get("role") in {"面部", "脸部", "脸"}
+            or isinstance(label := anchor.get("label"), str)
+            and bool(re.fullmatch(r"(?:[^，,。；;！？?]{1,30}的)?(?:脸|面部|脸部|脸与眼)", label)))
+
+
+def _figure_containment_issues(layout, scopes, owners):
+    from .global_layout_controls import _bindings
+    anchors = {a["id"]: a for a in layout.get("anchors", [])}
+    bindings = _bindings(anchors, layout.get("controls", {}))
+    figures = {}
+    for a in anchors.values():
+        entity = bindings.get(a["id"])
+        if entity and entity.removeprefix("reflection:").startswith("subject:"):
+            actor = entity.removeprefix("reflection:").removeprefix("subject:")
+            if full_figure({**a, "subject": actor}):
+                figures[entity] = a
+    issues = []
+    for index, a in enumerate(anchors.values()):
+        entity = bindings.get(a["id"])
+        if not entity or entity not in figures or not _face_crop_anchor(a) or not a.get("keep", True):
+            continue
+        actor = entity.removeprefix("reflection:").removeprefix("subject:")
+        if actor not in owners or scopes.get(actor, {}).get("mode") == "offscreen":
+            continue
+        parent = figures[entity]["box"]
+        child = a["box"]
+        if any(child[axis] < parent[axis]-1e-9 or child[axis]+child[axis+2] > parent[axis]+parent[axis+2]+1e-9
+               for axis in (0, 1)):
+            issues.append({"severity":"error","code":"FIGURE_ANCHOR_CONTAINMENT",
+                           "path":f"fields.layout.value.anchors.{index}.box",
+                           "message":"同一可见实体的面部框必须位于其完整人物框内；请重新取景或明确独立倒影绑定。"})
+    return issues
+
 def figure_scope_conflicts(scene):
     """Whole-figure targets cannot coexist with an affirmative partial crop."""
     from .frame_visibility import _scopes, explicit_body_part_exclusions
@@ -178,17 +252,20 @@ def figure_scope_conflicts(scene):
     visible_owners = {actor for actor in owners if scopes.get(actor, {}).get("mode") != "offscreen"}
     partial_owner = (next(iter(visible_owners)) if len(visible_owners) == 1
                      and (typed_partial_shot(value) or explicit_partial_shot(prose)) else None)
-    issues = []
+    issues = _figure_containment_issues(layout_value, scopes, owners)
     full_actors = set()
     controls = layout_value.get("controls", {})
     bindings = controls.get("bindings", {}) if isinstance(controls, dict) else {}
     for index, anchor in enumerate(layout_value.get("anchors", [])):
-        actor = anchor.get("subject")
+        binding = bindings.get(anchor["id"], "") if isinstance(bindings, dict) else ""
+        entity = binding.removeprefix("reflection:") if isinstance(binding, str) else ""
+        actor = entity.removeprefix("subject:") if entity.startswith("subject:") else anchor.get("subject")
         mode = scopes.get(actor, {}).get("mode")
-        if not full_figure(anchor):
+        if not full_figure({**anchor, "subject": actor}):
             # A named close crop protects its actual silhouette, not all
             # anatomy: eyes, an unrelated hand or legs may still be hidden.
-            crop = {"面部": "face", "人物上半身": "half", "人物大腿以上": "three_quarter"}.get(anchor.get("role"))
+            crop = ("face" if _face_crop_anchor(anchor) else
+                    {"人物上半身": "half", "人物大腿以上": "three_quarter"}.get(anchor.get("role")))
             if (actor in owners and mode != "offscreen" and anchor.get("keep", True)
                     and crop is not None and (_CROP_ENDPOINTS[crop] & hidden_parts[actor] or
                         not _scope_supports_crop(scopes.get(actor, {}), crop))):

@@ -128,19 +128,6 @@ def validate_frame_coordination(scene):
         issue("PRIORITY_CONFLICT","goal",
               "作者明确第一阅读点已被同帧排除；请保留目标入画，或重新选择首读点。",
               "error",actual=contradictory)
-    layout_source=str(fields.get("layout",{}).get("source",""))
-    if layout_source.startswith("shot:") and layout_source.endswith(":auto"):
-        goal_claims,unbound_primary=goal_primary_resolution(scene.get("goal"),anchors)
-        if (len(goal_claims)>1 or any(key in excluded or
-                (primary is not None and primary!=key) or (focus is not None and focus!=key)
-                for key in goal_claims)):
-            issue("PRIORITY_CONFLICT","goal",
-                  "作者明确第一阅读点与已保存的画面布局/重心冲突；请同步修订布局与目标。",
-                  "error",expected=primary or focus,actual=goal_claims)
-        elif unbound_primary and (primary is not None or focus is not None):
-            issue("PRIORITY_REVIEW","goal",
-                  "作者另有第一阅读点，但未唯一绑定可见锚点；请确认该目标，不能同时指定不同的自动首读。",
-                  expected=primary or focus,actual=unbound_primary)
 
     objects = blocking.get("objects", {})
     actors = blocking.get("actors", {})
@@ -153,8 +140,36 @@ def validate_frame_coordination(scene):
     # Compare all explicit first-focus owners even if the attention list is omitted.
     if primary is None and focus in anchors and focus not in excluded:
         primary = focus
-    if primary is None and len(declared_primary) == 1 and declared_primary[0] in anchors:
-        primary = declared_primary[0]
+    if primary is None and len(declared_primary) == 1:
+        declared = declared_primary[0]
+        if declared in anchors and declared not in excluded:
+            primary = declared
+        elif declared.startswith("object:") and declared not in framing_excluded:
+            # An object-level visual duty can own a primary point only when
+            # it resolves to one visible layout region. Multiple regions
+            # or an unbound physical object do not establish which box.
+            ids = _prop_anchors(declared, anchors, bindings, objects) - excluded
+            if len(ids) == 1:
+                primary = next(iter(ids))
+    # Compare author goal with the final, derived primary, not just the
+    # initially declared attention list.
+    layout_source=str(fields.get("layout",{}).get("source",""))
+    goal_claims,unbound_primary=goal_primary_resolution(scene.get("goal"),anchors)
+    automatic = layout_source.startswith("shot:") and layout_source.endswith(":auto")
+    # An exact anchor-backed goal takes precedence over contradictory
+    # manual or automatic first-read declarations. Only automatic planning
+    # creates a review requirement for an unresolved external goal target.
+    if (len(goal_claims)>1 or any(key in excluded or
+            (primary is not None and primary!=key) or (focus is not None and focus!=key)
+            for key in goal_claims)):
+        issue("PRIORITY_CONFLICT","goal",
+              "作者明确第一阅读点与已保存的画面布局/重心冲突；请同步修订布局与目标。",
+              "error",expected=primary or focus,actual=goal_claims)
+    elif automatic and unbound_primary and (primary is not None or focus is not None):
+        issue("PRIORITY_REVIEW","goal",
+              "作者另有第一阅读点，但未唯一绑定可见锚点；请确认该目标，不能同时指定不同的自动首读。",
+              expected=primary or focus,actual=unbound_primary)
+
     if len(declared_primary) > 1:
         issue("PRIORITY_CONFLICT", _ROOT+".element_duties", "只能声明一个主落点。", "error")
     if priority is not None and not reading_claims and declared_primary and not any(
