@@ -139,7 +139,9 @@
     "name": "眼中光斑形态",
     "category": "24",
     "target": "light",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "position": {
         "type": "enum",
@@ -1143,7 +1145,6 @@
         "default": "无",
         "choices": [
           "无",
-          "none",
           "鼻翼一带的自然毛孔"
         ],
         "label": "特征类型"
@@ -1253,8 +1254,7 @@
         "choices": [
           "松散的交错 S 弯",
           "较规整的平面波纹",
-          "交错的小螺旋",
-          "无固定周期的轻折弯"
+          "交错的小螺旋"
         ],
         "label": "卷曲规律"
       },

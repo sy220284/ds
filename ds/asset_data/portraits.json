@@ -1375,7 +1375,7 @@
       "id": "light-cloud-cut-shade",
       "name": "阴天主光与阴侧暗层",
       "target": "light",
-      "value": "均匀的阴天亮面来自一侧，离窗一侧保留低对比暗面，不把两个面都照成同一亮度。",
+      "value": "均匀的阴天亮面来自一侧，背离主光的一侧保留低对比暗面，不把两个面都照成同一亮度。",
       "tags": [
         "light",
         "布光",
@@ -2446,21 +2446,6 @@
       "name": "钴蓝朱红明黄",
       "target": "palette",
       "value": "钴蓝占最大连续色面，朱红作为次级形体，明黄只在关键动作附近作小面积强调，纸白隔开相邻高纯度颜色。",
-      "tags": [
-        "diversity",
-        "palette",
-        "配色"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-diversity-v1"
-      }
-    },
-    {
-      "id": "palette-neutral-monochrome",
-      "name": "纯黑白灰阶",
-      "target": "palette",
-      "value": "全画面使用中性黑白灰阶，没有局部彩色，主体通过明度与纹理从背景分离，高光与暗部均保留层次。",
       "tags": [
         "diversity",
         "palette",

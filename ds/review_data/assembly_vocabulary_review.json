@@ -1,0 +1,680 @@
+{
+  "schema_version": 1,
+  "scope": "reviewed_catalog_contracts_not_image_equivalence",
+  "records": {
+    "asset:precision-style-negative-film": {
+      "digest": "c5dacdb6d87807d3d6e56866d8a8d9edae0b58f3e43e10e2bbd13b6077f37bc2",
+      "disposition": "preserve_distinct_contract",
+      "reason": "独立摄影媒介、完整彩色负片中间调与高光收束；不等于哑光相纸。"
+    },
+    "asset:precision-style-small-print": {
+      "digest": "4738721101528b7f6eee366d9786d5165f528b90f9c9aa6ddb79991e1bf6dbd3",
+      "disposition": "preserve_distinct_contract",
+      "reason": "摄影冲印表面弱反射；与仅成像胶片色调、外加相纸框不同。"
+    },
+    "asset:precision-style-dry-pencil": {
+      "digest": "0cf14b0318ad1cf3ebbed0cf97fb447ef029b5909b6b03cdaaadb8473115f759",
+      "disposition": "preserve_distinct_contract",
+      "reason": "插画的方向排线和纸粒，区别于覆盖水粉和透明湿边。"
+    },
+    "asset:precision-style-opaque-gouache": {
+      "digest": "2f7a0908f94f7bba1cc2780debb09af5c0d62f4c92fa63df4a3b3d2b1773ff06",
+      "disposition": "preserve_distinct_contract",
+      "reason": "不透明覆盖色块、干边，区别透明水彩和排线。"
+    },
+    "asset:precision-style-wet-watercolor": {
+      "digest": "50adc7f83a1ad2e4655804fe1c699bb98f2ff43bf62f8a03c9a03743dffdd845",
+      "disposition": "preserve_distinct_contract",
+      "reason": "透明底纸亮度、湿边洇开、局部积色是独立介质。"
+    },
+    "asset:precision-style-matte-3d": {
+      "digest": "11207ca7b12f1d84f15c35d9ab7854cf15f670bbdb1101bed40a72b301cc8b54",
+      "disposition": "preserve_distinct_contract",
+      "reason": "三维微粗糙度与接触阴影，区别摄影与手绘介质。"
+    },
+    "asset:mood-serene": {
+      "digest": "efa9acc6a19d3ed83ba14f668a2658bb49ca65781bb0d45d9a5439d3c10bf2a0",
+      "disposition": "family_role",
+      "reason": "家族quiet-focus情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-monumental": {
+      "digest": "5ac38f44bb3d64e8f68fcf4a28bc43f46f584cdbac8cd77f7af1799d94f430a0",
+      "disposition": "family_role",
+      "reason": "家族scale-awe情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-warm-intimate": {
+      "digest": "3e17cfa566e011be3a2b8e93cc50f959c520707652f059f2028a8f64c61ef2f8",
+      "disposition": "family_role",
+      "reason": "家族warm-connection情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-solitary": {
+      "digest": "63db91d0b5c02d4fe11091569088a4d5045e8887c39639edb596775da5135bc2",
+      "disposition": "family_role",
+      "reason": "家族connected-solitude情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-dreamlike": {
+      "digest": "d8bb5ae2869a6c2fc11a614fc07b7da15f9610772ffacc8ba32ea46d927dfa8c",
+      "disposition": "family_role",
+      "reason": "家族anchored-dream情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-mysterious": {
+      "digest": "a6506f879e924831388d242711356f0cc8a5f80a4f8de2dcac726f8fc8852ba7",
+      "disposition": "family_role",
+      "reason": "家族mystery-reveal情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-tense": {
+      "digest": "ec77738d8e45730b31cc6747d46c7d0f44a4aab4dd03026a05baab4d94eca6df",
+      "disposition": "family_role",
+      "reason": "家族anticipatory-tension情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-nostalgic": {
+      "digest": "404817426d4d0ebe1b5083d446e2979bca87507316752f7757f3a04099e15c58",
+      "disposition": "family_role",
+      "reason": "家族time-through-traces情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-resilient": {
+      "digest": "5c2e1476f9b693e0c6cd27a57e42c7fddf611c811b465c322147cc55125b06b9",
+      "disposition": "preserve_distinct_contract",
+      "reason": "疲劳中的承重与继续动作，不等于英雄光或昂首；明确至少一位主体。"
+    },
+    "asset:mood-euphoric": {
+      "digest": "c82a1525b8c12065c1650ab06fb898a2497b9eccc345b952ff884a727209f5e4",
+      "disposition": "family_role",
+      "reason": "家族celebration-rhythm情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-ethereal": {
+      "digest": "0f341aa5f1fcb9c1c9bb3e70c861323fe7be86740e4b1ac8377fc58e589edf30",
+      "disposition": "preserve_distinct_contract",
+      "reason": "连通留白、轻透层次与主体支撑，保留与梦幻的可区分异常关系。"
+    },
+    "asset:mood-sacred": {
+      "digest": "f40ea5b2ff4841176d102b07043dcd6511e71150d9d2653ac8ae8bb403acd8b2",
+      "disposition": "family_role",
+      "reason": "家族ritual-awe情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-surreal-unease": {
+      "digest": "e9a1b894ee27e5be8c4d279533aaf8e1f2d3fd2f0211196ee6a0353a7089426d",
+      "disposition": "family_role",
+      "reason": "家族one-surreal-anomaly情绪目标；与仅执行机制的另一独立字段配对，普通检索合并展示，精确配对时投影仅保留非重叠内容。"
+    },
+    "asset:mood-melancholic-clear": {
+      "digest": "a7ad51c64392a1be73c614c89c52f1668bb163828551dc61ac3e2466d3c543a9",
+      "disposition": "preserve_distinct_contract",
+      "reason": "刚结束动作/未完成接触的低落余韵，区别孤独的空间距离和清冷气质。"
+    },
+    "asset:mood-playful": {
+      "digest": "c6a281b716ff4b952ddcdf0185a264956126aedbf3da473f5e48c9c0b932e14d",
+      "disposition": "preserve_distinct_contract",
+      "reason": "已有借位或节奏破格，不等同欢庆或单一异常造成不安。"
+    },
+    "asset:mood-meditative": {
+      "digest": "524a5b725a02ebe31edd465416221c4c9ca71c95d2f3290ff8f42edaf9c1ad84",
+      "disposition": "preserve_distinct_contract",
+      "reason": "保留思考对象和身体支点，非静态闭目；明确至少一位主体。"
+    },
+    "asset:aesthetics-quiet-focal-point": {
+      "digest": "16247f785df52eed5da069f271593317f9af702da9c77d3ab921a4c10bb4030f",
+      "disposition": "family_role",
+      "reason": "家族quiet-focus执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-scale-and-awe": {
+      "digest": "25fecbc655e3f11f68597c9b1d677af7648a02d7628fa10b5412530a9fada94e",
+      "disposition": "family_role",
+      "reason": "家族scale-awe执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-tension-before-event": {
+      "digest": "87563d085c581f0cf6a71077cab7dd29100a50ff9011b42fccb5735e98a92264",
+      "disposition": "family_role",
+      "reason": "家族anticipatory-tension执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-warmth-through-contact": {
+      "digest": "f759450ef6f8ac5e1e7f1dd716486622b196f3ccf6a6270b32cbebe793b27f3a",
+      "disposition": "family_role",
+      "reason": "家族warm-connection执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-solitude-with-world": {
+      "digest": "631556b18d8a7f7cf38e8b61aec8a73bcf729e93a3d300e7ea02d1c6c9cc592d",
+      "disposition": "family_role",
+      "reason": "家族connected-solitude执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-dream-with-anchor": {
+      "digest": "1c71ff1e4066c639d422693be9e15850d861bc47d434665532c365c5f3f8036c",
+      "disposition": "family_role",
+      "reason": "家族anchored-dream执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-nostalgia-through-wear": {
+      "digest": "7997eaec3e066a87a7e7d4f209f44bea0e3472403b8164ae4f0d7d553e21c94f",
+      "disposition": "family_role",
+      "reason": "家族time-through-traces执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-mystery-by-reveal": {
+      "digest": "c4b1fb75e122d64659217158c6a85a0595949e8787f9c626abdfe8e9897befa6",
+      "disposition": "family_role",
+      "reason": "家族mystery-reveal执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-energy-with-rest": {
+      "digest": "f100687a9d622028686f4b56c6096422c03bda267e8ea74426021f4411d89a35",
+      "disposition": "family_role",
+      "reason": "家族celebration-rhythm执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-ritual-order": {
+      "digest": "e4d77c88016495ed70ec0ac69db417202cdc8034fc5ebe020d6ee53c1ff9bffc",
+      "disposition": "family_role",
+      "reason": "家族ritual-awe执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-material-before-filter": {
+      "digest": "cc99cb523a902e2b2fcdd2a19acf5563a151b51c346b8143a473d556a621b88d",
+      "disposition": "preserve_distinct_contract",
+      "reason": "明确不同材质的反射和厚度优先于全局调色。"
+    },
+    "asset:aesthetics-secondary-discovery": {
+      "digest": "a09c6f42d5f3b601f0f4d6f67036aff5b9f232c6a852999d620bc53240911f91",
+      "disposition": "preserve_distinct_contract",
+      "reason": "一处首读与另一处改变叙意的次读，非普通安静背景。"
+    },
+    "asset:aesthetics-exaggeration-with-logic": {
+      "digest": "a07daa6674731fc642f4c92b5bba8c11cb07ecc0f849ac42bc58b88726bdcdcb",
+      "disposition": "preserve_distinct_contract",
+      "reason": "只放大一种视觉变量，其他身份接触保持；区别具体超现实异常。"
+    },
+    "asset:aesthetics-restraint-with-evidence": {
+      "digest": "9b4254bd833356257d0b68490d2284c8e2ede27e8c7bd712912f8be32a5bb11b",
+      "disposition": "preserve_distinct_contract",
+      "reason": "减少竞争装饰但保留地点、动作、时间证据；不指定第一落点。"
+    },
+    "asset:aesthetics-unease-by-one-anomaly": {
+      "digest": "8ef0941909604036ff7315f46e6d3655a24e7f84d46a86e55de0cc2097f03f63",
+      "disposition": "family_role",
+      "reason": "家族one-surreal-anomaly执行机制；可独立指定视觉机制而不强改情绪，普通检索折入角色子选项。"
+    },
+    "asset:aesthetics-light-as-shared-space": {
+      "digest": "1da688151129f96823801bcdfe7f6e20b22d916086ee114603d9aa50409904be",
+      "disposition": "preserve_distinct_contract",
+      "reason": "共享有来源的光区连通人物/环境，非必然亲近情绪。"
+    },
+    "asset:aesthetics-poetic-omission": {
+      "digest": "4c33f02eacd1aeed4de4bf7086f5c8cad7180948e987c27287a9c226c3ec11cc",
+      "disposition": "preserve_distinct_contract",
+      "reason": "省略结果但保留动作物证空位可追溯原因；非单纯留白。"
+    },
+    "asset:aesthetics-product-tactile": {
+      "digest": "1d677dad041651e6548e959784e6a21fbad82d1f1335ca62b8e5db6a2dd17684",
+      "disposition": "preserve_distinct_contract",
+      "reason": "商品主展示面、操作位置、接触阴影与重量尺度；物件场景实际适用。"
+    },
+    "asset:aesthetics-landscape-breathing": {
+      "digest": "f61dbbf39eb9dfa3e0091ba21f0f205691bb8d09da2d818580e2f7663a37308a",
+      "disposition": "preserve_distinct_contract",
+      "reason": "开阔与密集交替，空气和空间路径渐变；非单一巨大尺度。"
+    },
+    "asset:aesthetics-everyday-dignity": {
+      "digest": "f16cc51837097837a06507b2425022ae371db4e8de9b1ec93da5485f3cfab2bd",
+      "disposition": "preserve_distinct_contract",
+      "reason": "尊重劳动受力、工作痕迹与现场光；明确至少一位主体。"
+    },
+    "asset:mature-mood-melancholic-poised": {
+      "digest": "d11fa4f3e04e9f462a6286009e754e57aade97f5baf66bdf4f9a41c577544dc1",
+      "disposition": "preserve_distinct_contract",
+      "reason": "清冷疏离、优雅神态张力，保持眼神和姿势；不等于单纯低落。"
+    },
+    "asset_preset:portrait-direct-selfie": {
+      "digest": "efce203528af2221eb34aa3ead1e17f2356226da275c1c0ef73fe30d72c95b09",
+      "disposition": "preserve_distinct_contract",
+      "reason": "正面前摄+手机明确画外；与26等效广角观感分开。"
+    },
+    "asset_preset:portrait-direct-selfie-wide-look": {
+      "digest": "e16d3b5be238c5b82169ae49fc45ff2d6e5cb10f5d8d78cda5290069690ceb50",
+      "disposition": "preserve_distinct_contract",
+      "reason": "前摄无手机画面+明确约26mm等效观感，不假定真实焦距。"
+    },
+    "asset_preset:portrait-front-selfie-reflected-phone": {
+      "digest": "c0c9359cc22aa5717815a167aab91b0d15c6410ca246bf87b772235344e64eb7",
+      "disposition": "preserve_distinct_contract",
+      "reason": "前摄直拍与侧镜反射的回返，手机仅反射路径。"
+    },
+    "asset_preset:portrait-mirror-selfie-visible-phone": {
+      "digest": "546f112a8c4c8ddec041ba37e8d484922f683e21a8256c94ae7bf8314912aa2f",
+      "disposition": "preserve_distinct_contract",
+      "reason": "主动镜拍+可见手机倒影，非前摄直拍。"
+    },
+    "asset_preset:portrait-mirror-selfie-cropped-phone": {
+      "digest": "895da8903b726bd1c3da7d5c4bd49d3f211cad796ff428e0027177fbf9a84498",
+      "disposition": "preserve_distinct_contract",
+      "reason": "主动镜拍+手机倒影出画，区别可见手机。"
+    },
+    "asset_preset:portrait-two-person-handoff": {
+      "digest": "2658ef4931e94318775d41670e55ca09e6589c3261e6f8f4b86b7676af843099",
+      "disposition": "preserve_distinct_contract",
+      "reason": "两位角色同一物件的递受阶段、非单人持物；绑定双方和道具。"
+    },
+    "asset_preset:preset-phys-run-recovery": {
+      "digest": "19c297647d9b0bfd4995252c00a11d4e5a3d3ad1d0d37d60f0d88ee25ecd89b1",
+      "disposition": "preserve_distinct_contract",
+      "reason": "颈红、额汗、上胸呼吸；需要其既有区域入画，运动暂停不是通用情绪。"
+    },
+    "asset_preset:preset-phys-cold-pause": {
+      "digest": "1802f92524ae9fa9c922cfcee3ae3056166ebf23452d9e75809ea6a83f0bf30e",
+      "disposition": "preserve_distinct_contract",
+      "reason": "鼻红、手指微颤、上臂鸡皮，冷感局部的三个不同通道。"
+    },
+    "asset_preset:preset-phys-just-woke": {
+      "digest": "f94fdb2922b2775ff785b5c5942637af3e3b94f2f3fa74abbb0ddf90af9b4522",
+      "disposition": "preserve_distinct_contract",
+      "reason": "眼角红、眼下轻肿、轻吸气；不与风湿眼或含泪等同。"
+    },
+    "asset_preset:preset-phys-wind-eye-wetness": {
+      "digest": "bea3942e04f37bfe975b82b1ac973cbca9fc73d1e191850306df6ec3ddaacae4",
+      "disposition": "preserve_distinct_contract",
+      "reason": "眼周泪膜、风刺激眼角红、颈部立毛；不是泪滴已落。"
+    },
+    "asset_preset:preset-phys-tear-held": {
+      "digest": "1c92f0f0748554a162b7aa007fb560fcda41886409a6406a530f156a7bdff14a",
+      "disposition": "preserve_distinct_contract",
+      "reason": "泪膜未落、喉部吞咽、下唇轻颤；不同于说话前停顿。"
+    },
+    "asset_preset:preset-phys-pre-speech-pause": {
+      "digest": "88299288765cccb12f18e1ac65a921d10066f07d08b2780e3acb9dbc3ea5677b",
+      "disposition": "preserve_distinct_contract",
+      "reason": "呼吸保持、喉部释放、指尖轻颤；非固定嘴形或泪膜。"
+    },
+    "asset_preset:preset-phys-bright-warm-stop": {
+      "digest": "ec705e12f1f15d64498f1545227b21203deedc38d4deb50b722035e674cb7945",
+      "disposition": "preserve_distinct_contract",
+      "reason": "明亮处小瞳孔、唇上汗、双颊红；须相应光与可见部位。"
+    },
+    "asset_preset:preset-phys-wet-cool-recovery": {
+      "digest": "78fd85f58b707620becf92359bf2ac5104ef64a7bc5b744107bead3d9e1eb466",
+      "disposition": "preserve_distinct_contract",
+      "reason": "前臂立毛、指关节淡白、释息；不等同初受凉。"
+    },
+    "asset_preset:preset-phys-tension-ebbs": {
+      "digest": "e34a540bfbd4e8f0a4cf2777eacd08e7b1191b249f46c6ecec52e981c758e39f",
+      "disposition": "preserve_distinct_contract",
+      "reason": "内眼角薄液、下颌淡白、指尖微颤；不同于眼眶含泪和喉部停顿。"
+    },
+    "asset_preset:preset-phys-mixed-before-speaking": {
+      "digest": "379d1f5ce046ada2865bc021bb3a7a0596070548932406affa5ec252115dc763",
+      "disposition": "preserve_distinct_contract",
+      "reason": "眉内收、唇缝微启、眼角微红；实际眉、嘴、眼部关系。"
+    },
+    "asset_preset:preset-phys-mixed-smile-through-tears": {
+      "digest": "87ed9fb38b3e93ad6855663a1e6039f70b8b32c677f14876b82129715e793caa",
+      "disposition": "preserve_distinct_contract",
+      "reason": "右内眉抬、闭唇浅笑、泪未落；三个部位共同而非单一笑。"
+    },
+    "asset_preset:preset-phys-mixed-steady-face": {
+      "digest": "0a58010e29578228cd071b068bd25a2b0f177983225a587f89b46211bf1fe3d6",
+      "disposition": "preserve_distinct_contract",
+      "reason": "眉放松、抿唇、接触物件的指腹微颤；保持接触条件。"
+    },
+    "asset_preset:preset-phys-mixed-unsaid-and-warm": {
+      "digest": "48bc4bd9b7afc1c5aa867a59d50a2c1d6a0722a87cddd4d5ce0474a52a9259c6",
+      "disposition": "preserve_distinct_contract",
+      "reason": "微眯、闭唇平线和颊耳侧明显暖红，区别紧张消退。"
+    },
+    "direction:natural-snapshot": {
+      "digest": "60b22f644e19eb7043b20a69e860c2200a464c56f6a1f220251e1b570d868be9",
+      "disposition": "preserve_distinct_contract",
+      "reason": "自然记录同族：真实动作和现场痕迹先读；仍保留独立明确方向选取。"
+    },
+    "direction:natural-raw": {
+      "digest": "73f640a6cff461cd6974d3eb284e5b7afe513aa41708751644ccff1dd4be6987",
+      "disposition": "preserve_distinct_contract",
+      "reason": "自然记录同族：表面细纹、主光塑形和中性白平衡优先，区别动作优先。"
+    },
+    "direction:controlled-editorial": {
+      "digest": "0e7fa4e92dd77d619b612ed75db9d54db9172ffa448c49181e52b1e5645bc757",
+      "disposition": "preserve_distinct_contract",
+      "reason": "商业摄影受控边缘、主补分离光、强调色分工。"
+    },
+    "direction:hard-light-low-key": {
+      "digest": "ccb1bc901399b2619defede413c168b415fac79749ac9a7be33d3f31694e06ba",
+      "disposition": "preserve_distinct_contract",
+      "reason": "小面积主光硬影、低调炭黑冷灰及暖铜局部。"
+    },
+    "direction:graphic-high-chroma": {
+      "digest": "90a996b2924bb232aa69f3967fa4d89696110d656ddebc4a60b016d3641b0a55",
+      "disposition": "preserve_distinct_contract",
+      "reason": "插画高饱和明确轮廓、完整色块、两三级光面，非摄影。"
+    },
+    "direction:documentary-monochrome": {
+      "digest": "84c384e6ceee674d6a8646b5ad561a8386bdbc0241cc86a82009194f373ec0ba",
+      "disposition": "preserve_distinct_contract",
+      "reason": "纯黑白摄影、现场行动、纹理和明度分区；非彩色低饱和。"
+    },
+    "direction:eastern-ink-space": {
+      "digest": "dbf2a5f4e00a52f97277aa4556a7ca8598f4cc8782eda593a6806fc8799406a5",
+      "disposition": "preserve_distinct_contract",
+      "reason": "水墨纸白、墨阶和笔锋渗化、非摄影光型。"
+    },
+    "direction:film-35mm": {
+      "digest": "ca3dc3b537c87867c7b20a4b425d05f4ca2d3d690a9d70854ee51f88ce06bc8d",
+      "disposition": "preserve_distinct_contract",
+      "reason": "自然胶片颗粒、高光滚降、阴影轻偏青；非即时相纸。"
+    },
+    "direction:polaroid-memento": {
+      "digest": "f02a4ccbb5873b55d732f0b4274641102480b3d0552b9d593babeb3c3891c2d3",
+      "disposition": "preserve_distinct_contract",
+      "reason": "即时成像图像本身；明确无相纸边框，与下一项版式不可合并。"
+    },
+    "direction:polaroid-framed": {
+      "digest": "9a8640bb4d99a164aa0797540c861d3e51350e39776e11d539a90feccd042084",
+      "disposition": "preserve_distinct_contract",
+      "reason": "即时成像白相纸外边/下边较宽；明确成品版式与图像本身不同。"
+    },
+    "direction:summer-faded-film": {
+      "digest": "76d6e15fac4a5b55d401ae694c39a838f42df2d950629b8fde5ff216cec6d879",
+      "disposition": "preserve_distinct_contract",
+      "reason": "夏日高角度日光、褪色暖白、轻高调与地面温度线索。"
+    },
+    "direction:cinematic-teal-orange": {
+      "digest": "ba56c7bc4ccfe7d7caab460fbe2305b37c427ae44caa3edc7b01c0f8f28f414e",
+      "disposition": "preserve_distinct_contract",
+      "reason": "实景暖光与冷环境的青橙分区；非夜霓虹色池。"
+    },
+    "direction:noir-neon": {
+      "digest": "cb6a35f524fa981ca8bd87883ab8b4a094422a7ad362ad3f0f557e9b6de8b031",
+      "disposition": "preserve_distinct_contract",
+      "reason": "小面积霓虹、夜间暗部与湿面反光；区别普通青橙分区。"
+    },
+    "direction:symmetrical-pastel": {
+      "digest": "324a7034edaf8b640fc033ee71d8d98798cd1a8029ebdab895d337372dca34bd",
+      "disposition": "preserve_distinct_contract",
+      "reason": "中心轴、粉彩分区、轻快破格；实质 solo_axis=center。"
+    },
+    "direction:saturated-green-red": {
+      "digest": "2391b4e79e94b787087521a01853a8bc15989fbcda85fdda5d9a7815386e689f",
+      "disposition": "preserve_distinct_contract",
+      "reason": "深绿、酒红、暖肤并置，不与青橙或粉彩共一色域。"
+    },
+    "direction:flat-memphis": {
+      "digest": "7432cdfa774faf10324179f44d992f14adda594bda615751f6563be69127dae9",
+      "disposition": "preserve_distinct_contract",
+      "reason": "扁平矢量几何色块；区别高饱和图形插画的具体色版。"
+    },
+    "direction:retro-screenprint-poster": {
+      "digest": "971eb544d57c497cd14455550a91a9abf8f62fc5ef89dccd8748f4d5ab90cfe4",
+      "disposition": "preserve_distinct_contract",
+      "reason": "有限印刷色版、套色微差、纸墨质感。"
+    },
+    "direction:pixel-narrative": {
+      "digest": "ac2c152e0ad32d1dc487605c85e0a8a9ee177ce3cf7127dd5d9497accfdd7561",
+      "disposition": "preserve_distinct_contract",
+      "reason": "有限像素色阶与像素簇，非画面模糊或连续平涂。"
+    },
+    "direction:low-poly-cinematic": {
+      "digest": "b46fdb272fa25d597a13a68db68863367354585bcf461af986e4532b23ad6de7",
+      "disposition": "preserve_distinct_contract",
+      "reason": "低多边形切面与环境遮蔽，非轴测几何必要。"
+    },
+    "direction:isometric-diorama": {
+      "digest": "ec0357c55cecbb6d70c32e5496da3aa11f6bea8ee58dd345a8affe60706a283c",
+      "disposition": "preserve_distinct_contract",
+      "reason": "正交轴测微缩、明确 orthographic 投影，不等同低多边形。"
+    },
+    "direction:dream-overexposed": {
+      "digest": "b353eeee3c26396ab6aff234bc93f3785321b9370f647cb1cf3f789664fc92ae",
+      "disposition": "preserve_distinct_contract",
+      "reason": "高短调、非关键高光柔亮、黑位锚点；区别局部雾层。"
+    },
+    "direction:dream-mist-layers": {
+      "digest": "992b2aea781fe1ffb60adf5c3574a3a339362df6e3fa281c1a581079c2f1f79a",
+      "disposition": "preserve_distinct_contract",
+      "reason": "空气浓度梯度、侧逆薄雾和近清远柔。"
+    },
+    "direction:vaporwave-dream": {
+      "digest": "99b3193d98c38fef53086d552173cf0e571f976e0a7d7b6fe7d656d3e2261553",
+      "disposition": "preserve_distinct_contract",
+      "reason": "数字插画紫青品红渐变、网格、单一异常关系。"
+    },
+    "direction:epic-widescreen": {
+      "digest": "c3f93a3171b41fc06123459b497f0ed1703e55b3340e0527cd02c5b54d663ef1",
+      "disposition": "preserve_distinct_contract",
+      "reason": "宽银幕16:9默认和最小宽高比例、尺度方向、远层反差。"
+    },
+    "direction:cinematic-realistic-cg": {
+      "digest": "c3e5542ce7b0d088634c00f54656f86384464f0ea46db365243d861d4f29acda",
+      "disposition": "preserve_distinct_contract",
+      "reason": "明确三维而非实拍、仅锁定style，不自动锁配色和布光。"
+    },
+    "style_preset:context-candid": {
+      "digest": "27b447a76a92793c604bf96decb83aa3896b68c74d9058e11483fb2512150859",
+      "disposition": "preserve_distinct_contract",
+      "reason": "人像首读基础路线+中长/中中调，可见眼手；与窗光、直闪不同额外控制。"
+    },
+    "style_preset:window-intimate": {
+      "digest": "3aecd4bbd1f521e971e4fc0c5ee5e8ae2425ba18da121ea30fc6e9affcaee8c7",
+      "disposition": "preserve_distinct_contract",
+      "reason": "同基础人物路线+暖白/轻色偏和窗光确认，已有主题绑定。"
+    },
+    "style_preset:sculptural-editorial": {
+      "digest": "a14d8ab8ca96036ada2f0d0201e3ee38e2db44d9a0dbf19853ae6517adc95f3f",
+      "disposition": "preserve_distinct_contract",
+      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫。"
+    },
+    "style_preset:high-key-copyspace": {
+      "digest": "b01a576d28c5f2df38eeb37ff4749f9a67f20fb6bc6898b00e51afa56323ec2b",
+      "disposition": "preserve_distinct_contract",
+      "reason": "产品留白与高调，留白构图区域槽和回归视线参数。"
+    },
+    "style_preset:reflective-packshot": {
+      "digest": "e0becf9656b639cd81891a88a5983fdbc70df14bf2ea16a36f78a770864616dd",
+      "disposition": "preserve_distinct_contract",
+      "reason": "商品接触路线+光圈8–11及已确认反光表面边条，非黑白排布。"
+    },
+    "style_preset:direct-flash-snapshot": {
+      "digest": "ee60a3dad32b3b3a018294d247cabdc8f1bf7cff31fc97ae684752b589c9ce03",
+      "disposition": "preserve_distinct_contract",
+      "reason": "人物基础路线+确认直闪、颗粒且禁止晕光，非窗光。"
+    },
+    "style_preset:overhead-modular": {
+      "digest": "1965b519ec96b251c9d8fbb7e1d3b3b3ed0b744d334b26dbef5d27de81a826c4",
+      "disposition": "preserve_distinct_contract",
+      "reason": "四件2×2模块、确认顶俯；数量和投影守卫不能退成泛图案。"
+    },
+    "style_preset:architectural-corrected": {
+      "digest": "c662ac4c6ca520e6947863c6ca9c644cb5e7314580303b939ec2b56ff86fc2dc",
+      "disposition": "preserve_distinct_contract",
+      "reason": "无人路径路线+建筑灭点、俯仰约束和端面锚点。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
+    },
+    "style_preset:layered-tele-landscape": {
+      "digest": "3419de98ae80e2cbeeb080e3820e98bb410c69fc62a635c13478bb82c97a87f1",
+      "disposition": "preserve_distinct_contract",
+      "reason": "无人路径路线+135–200实际焦距、已知感光面以及重叠方式。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
+    },
+    "style_preset:blue-hour-reflection": {
+      "digest": "efc25a9ecd8464f3addeba93090e86e576372ad438f2bdaaa0629bd7f114393e",
+      "disposition": "preserve_distinct_contract",
+      "reason": "无人路径路线+真实实景暖灯、对应倒影锚点和夜暮条件。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
+    },
+    "style_preset:monochrome-graphic": {
+      "digest": "79867015380fcf08f1cf0c38f1540033ce78068c0415c664d996d73d72878ad6",
+      "disposition": "preserve_distinct_contract",
+      "reason": "商品配重路线+黑白色模式、明暗面积和值域。"
+    },
+    "style_preset:limited-ink-poster": {
+      "digest": "f109deedafef3bc94054f22cca6640921006e76ceb9fbbda8e8eb9058be15590",
+      "disposition": "preserve_distinct_contract",
+      "reason": "两轮廓可读间隙、限色印刷2–4色版，无摄影媒介。"
+    },
+    "template:inside-container-viewpoint": {
+      "digest": "8675f4beb700b0496e230778ade5a0b40e1c5b82a45349909d59b03d4d47d829",
+      "disposition": "preserve_distinct_contract",
+      "reason": "容器内部视点，有厚度的开口与人物在外，和普通边框不同。"
+    },
+    "template:off-center-corridor": {
+      "digest": "fa6907974c5b546cbeaa5bd98947821e0df5527446cb11df01dcc2293dc4d617",
+      "disposition": "preserve_distinct_contract",
+      "reason": "偏侧全身、对侧灭点、连续支撑地面。"
+    },
+    "template:open-curve-stair-close": {
+      "digest": "3c0bd1037ededa1a4f612aedaac066351aa72677b6395394753e6bfa873e10bf",
+      "disposition": "preserve_distinct_contract",
+      "reason": "开放半圈曲梯，上下环境可读且人物相对大；区别小尺度旋梯。"
+    },
+    "template:palm-far-object-alignment": {
+      "digest": "96b5bdcf16d445b5c53de724cfb543e068a3eb5ef6763a7d04e07ee91f4228d0",
+      "disposition": "preserve_distinct_contract",
+      "reason": "掌缘远物底缘的二维借位，明确非接触。"
+    },
+    "template:remote-anchor-negative-space": {
+      "digest": "123c1c450bdd64ea6eaea673d2589d71bde7bb2edc5cc36a433c1047d4be7511",
+      "disposition": "preserve_distinct_contract",
+      "reason": "实体导线与远端独立物件，完整人物与连续上方留白。"
+    },
+    "template:spiral-stair-scale": {
+      "digest": "08a8ce7f93c0c7702ea7718011973f80efa3066646f005f337a0910b80ca80f4",
+      "disposition": "preserve_distinct_contract",
+      "reason": "上层弧边下看、同座旋梯转折、小体量完整人物。"
+    },
+    "template:split-waterline-continuity": {
+      "digest": "e9d77dc97a74cf01f3112074d6f1517c1588b0af8cb210c0bd770234df48681f",
+      "disposition": "preserve_distinct_contract",
+      "reason": "同一侧前臂跨水线连续，局部折射偏移而非反射替身。"
+    },
+    "template:supported-reach-to-prop": {
+      "digest": "afcbe6f8f7b79dcd7da010c927017147f3a939f5004d95536a7b6db1f5fe6b6a",
+      "disposition": "preserve_distinct_contract",
+      "reason": "伸手阶段间隙选值与实际支撑，不等于持稳。"
+    },
+    "template:two-hand-prop-support": {
+      "digest": "0122a7ee6454b6697236509c8b84b1b64896e7c506f324501e98384e62ccba93",
+      "disposition": "preserve_distinct_contract",
+      "reason": "一手握另一手托同一物件；两部位和支撑面明确。"
+    },
+    "template:window-plane-separation": {
+      "digest": "902a2f164edb386dc9fc16d3522340944752707d24e5dcab387439bec7062237",
+      "disposition": "preserve_distinct_contract",
+      "reason": "窗玻璃两侧主体和目标分层，有净空，非接触或镜像。"
+    },
+    "visual_card:atmospheric-depth-gradient": {
+      "digest": "a34b0969b5a35bacdf30737451e18ad36f3b0532c60536f9db995da1c0789692",
+      "disposition": "reference_not_runnable",
+      "reason": "多重山脊轮廓、边缘反差随距离衰减；视觉复核卡而非直接写入手法。"
+    },
+    "visual_card:circular-frame-horizon": {
+      "digest": "a6bce32b2060663169443a318a68b022ac96476528d44e18b79e0b38fb68385f",
+      "disposition": "reference_not_runnable",
+      "reason": "大近圆框和框中连续水平线；不同于普通容器向外看。"
+    },
+    "visual_card:continuous-texture-gradient": {
+      "digest": "ebe2b39935bb4bd2e92bf1f0d814e431d83d2ad755e76a80d2bd2245175f7996",
+      "disposition": "reference_not_runnable",
+      "reason": "同平面重复单元和间隔，投影连续压缩。"
+    },
+    "visual_card:foreground-midground-background": {
+      "digest": "5512eef46b17d9a16f9145a78b68686f48bcc51b13659ab2470608f3f0223537",
+      "disposition": "reference_not_runnable",
+      "reason": "三层实际遮挡/界面连续，不凭位置制造深度。"
+    },
+    "visual_card:ground-contact-shadow": {
+      "digest": "49aa9ff7b0a42129282871ad11ba4957a91caaa8abdb0377d66cb80def517fe6",
+      "disposition": "reference_not_runnable",
+      "reason": "实际支撑与接触暗部、离地投影分离；需图像证据。"
+    },
+    "visual_card:lighthouse-six-light": {
+      "digest": "daeaeeac3334f755e5d82962a1e509d0106e39102801eaf5786a2a02b2a22112",
+      "disposition": "reference_not_runnable",
+      "reason": "对比六种互斥光型，单帧只能任选其一，非六灯组合。"
+    },
+    "visual_card:near-prop-distant-setting": {
+      "digest": "c18842640d80936548e44f4cf171e60fff850025e7289b9b1ccd703aabaf81ca",
+      "disposition": "reference_not_runnable",
+      "reason": "低位近物、高位可选标记与远景错位可读，不等同一般三层。"
+    },
+    "visual_card:nested-arches": {
+      "digest": "5a2d58ae9bb5dd8e7eea32fe92d21b64cc8420a6b54236c50c9c249beac820a6",
+      "disposition": "reference_not_runnable",
+      "reason": "共轴拱脚配对、逐跨缩小，区别纹理梯度。"
+    },
+    "visual_card:occlusion-depth-order": {
+      "digest": "843420e1bd818b1e909e8816a62a40ab49d8aed1f616f393e8a25b43aee1a110",
+      "disposition": "reference_not_runnable",
+      "reason": "遮挡者轮廓连续、被遮挡者断开，非单纯相切。"
+    },
+    "visual_card:receding-s-curve": {
+      "digest": "a3606ea6688734fcf745f01dc9fa02a66a4db6b90435adc8a7820a5661f1ff31",
+      "disposition": "reference_not_runnable",
+      "reason": "一条连续弯曲路线渐窄直达远端，区别一般引导线。"
+    },
+    "visual_card:receding-scale-markers": {
+      "digest": "a4fbc318c3137bc90d5ccf0d653985773169c0e24e5070f4c85f791d18d4e70b",
+      "disposition": "reference_not_runnable",
+      "reason": "同类近似本体尺寸的标记共支撑面，深度尺度递减。"
+    },
+    "visual_card:side-backlit-steam": {
+      "digest": "b034faeb1d537b77393c669442a169799ec2a019b4b3397e40948435ef278df6",
+      "disposition": "reference_not_runnable",
+      "reason": "具体可信热源+侧逆光+暗底透明汽丝，非普通雾束。"
+    },
+    "visual_card:small-subject-vast-setting": {
+      "digest": "770158dd74b9c690b0e5095015b928c72e50de18f980e4df139907a85f29630a",
+      "disposition": "reference_not_runnable",
+      "reason": "环境主导小主体沿路径可辨，区别放大肖像。"
+    },
+    "visual_card:subject-luminance-separation": {
+      "digest": "db216f16eb96564ec9de3a0426151e62f948fb6df16df248469a3a4b373d8784",
+      "disposition": "reference_not_runnable",
+      "reason": "以受光主体与暗背景的交界明度分离，无需体积光。"
+    },
+    "visual_card:warm-light-island": {
+      "digest": "cc282ec4b13212356e3f759431592e02633fc7aade05ab925b0920c6cba1e801",
+      "disposition": "reference_not_runnable",
+      "reason": "同一实景光池暖色归组、冷暗背景面积更大。"
+    },
+    "visual_card:woodland-light-shafts": {
+      "digest": "971ad28f67586222d3c387e4c2f03397120a23ddd99f9ed40d17da8926bf1271",
+      "disposition": "reference_not_runnable",
+      "reason": "暗树间局部光束与地面亮斑有同向依据，非暖光岛或蒸汽。"
+    },
+    "route:single-product-readable-contact": {
+      "digest": "681f0458604d2f63b5776ffe5507f5c306c374777e57cf362959318b84ea3c6e",
+      "disposition": "preserve_distinct_contract",
+      "reason": "同一商品的接触/焦面与配重/主次两分支，明确场景证据；风格预设引用而不再复制。"
+    },
+    "route:empty-space-reading-path": {
+      "digest": "277fe6a19989d21e5a3c817c0d2eda1542643eed172ec431742efc817251d576",
+      "disposition": "preserve_distinct_contract",
+      "reason": "无人空间已有实际线条+前中后层次，供三个不同光学/环境风格扩展。"
+    },
+    "route:single-portrait-visible-action": {
+      "digest": "5c3c01ec35e676fe3864bd1210e7caf5ddc211c56efe0c4006fc74d14ba15046",
+      "disposition": "preserve_distinct_contract",
+      "reason": "明确一位既有人物、可见眼手、三分和首读；供自然、窗光、直闪扩展。"
+    },
+    "frame_recipe:depth-focus": {
+      "digest": "31c6d753d3c7586fa4069fb14c839b7c63e78dcd76ccc442b79d1891f23ef0d8",
+      "disposition": "preserve_distinct_contract",
+      "reason": "已有前景道具及后景人物明确绑定，改变焦面不移动布局。"
+    },
+    "frame_recipe:over-shoulder": {
+      "digest": "cdca6a263d452bb77485b0db95829a1498f679e8f805913acd0ff5f15912b4cf",
+      "disposition": "preserve_distinct_contract",
+      "reason": "两位人物互指目光，前肩与另一人面部明确归属，非单人前景遮挡。"
+    }
+  },
+  "pair_values": {
+    "mood-serene": "815172a0360c34a214f0e9f7933594f3d5d2c94f19c1d3a1d1dba32bea0f3015",
+    "mood-monumental": "8447a830951c358f800eebbf7d3e100643c87ca226c3f0c8991fdfcfcb7a1367",
+    "mood-warm-intimate": "eab970d0591d5ef5b12621fdcccf9a75b5bf0c852ac6dfb34e0422df20570679",
+    "mood-solitary": "d0da178703c01b6860166a488c09cc0709556a6557c3da158cb32a6bf61fe1a8",
+    "mood-dreamlike": "d68d391abad1dc1588a448fc7ca1e079d11596b844ecde60260bcf977f69f034",
+    "mood-mysterious": "557bd07664da067bae0e50f6de56d9d6605402c29eda55b8ed1e1f7987f0bccd",
+    "mood-tense": "4c4ae7176231e3a364a387abff089b1efc5a0a4c88c299441f35eb4abeeee674",
+    "mood-nostalgic": "7aecca2f2cc287e4fef0f736a1e42b8c3373acb84bac1a9877d5330c0c6a44ac",
+    "mood-euphoric": "379e0f854aaae628f12bec5ed29ea311cae21230d9fd7732bc42ab93ca885813",
+    "mood-sacred": "87e730a36b93e9d6466f4d09a8f781a0535e862e0e65f50e2af339df63915ea2",
+    "mood-surreal-unease": "d597cbe05060a796d6838615f95553b3ec23007dd4a30f1157bf045d0139cc75",
+    "aesthetics-quiet-focal-point": "d812ce84fab0756056c67dcebaeede721aa8ab1765ed04c8942513a8cf52879b",
+    "aesthetics-scale-and-awe": "9025fe64724566ab0990ff8e5502a69cab34f33c684cc88f797474ce9a773bcb",
+    "aesthetics-tension-before-event": "874faeec0f7a9c5d979fcd8d2cc1f94e5f8c414f98a34fa98649008ff23ed82d",
+    "aesthetics-warmth-through-contact": "b9f1f352b7b5d9ba73c4b7453ae0bccd615665acc2f42dd108fa730560668f24",
+    "aesthetics-solitude-with-world": "daeefc4cbca73317e3a5546e5988bd383b16d6e4de0431fd4335f8d4d1faf41d",
+    "aesthetics-dream-with-anchor": "2f88f6524dec1691beef4a8e4182238d1b7275b939b9aebcc116ec2ebd786a3c",
+    "aesthetics-nostalgia-through-wear": "676e9389218835a521d244be5c6f28e4eed8f695dfdef891b4cd9f8b22b7b877",
+    "aesthetics-mystery-by-reveal": "1337285bc1e7358065ff78246d0c587b2f2dfc0f7e06eb1ad15fe8119067ebb7",
+    "aesthetics-energy-with-rest": "08a4a60e10552ccfab8de92a6046b993912dbe7b5d88212a1b325507cbafa473",
+    "aesthetics-ritual-order": "6ee6f7c0b106beaa246b8cd0d7ecfb4fa97553a0d8471eec17f423e4ee5a87c4",
+    "aesthetics-unease-by-one-anomaly": "8ae956e2a14af2bc2320a678ba4faaab975fc876bad11fe1c89790c7733bf150"
+  }
+}

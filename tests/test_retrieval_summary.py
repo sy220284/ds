@@ -108,7 +108,7 @@ class RetrievalSummaryTests(unittest.TestCase):
         code,summary,size=cli('method','coverage','--summary')
         self.assertEqual(code,0,summary);self.assertLess(size,full_bytes/2)
         self.assertEqual(summary['total_dimensions'],len(full))
-        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),366)
+        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),364)
         expected=next(x for x in full if x['dimension']=='camera.lens_mm')
         code,scoped,_=cli('method','coverage','--dimension','镜头')
         self.assertEqual(code,0,scoped);self.assertEqual(scoped,[expected])

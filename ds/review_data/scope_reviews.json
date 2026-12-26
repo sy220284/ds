@@ -38,7 +38,7 @@
     {"category": 26, "count": 5, "scope": "single_frame", "note": "接物、引导、承重和道具对焦均在当前一帧内定义。"},
     {"category": 27, "count": 5, "scope": "single_frame", "note": "虹膜、皮肤、发型与发色为当前画面的稳定外观控制。"},
     {"category": 28, "count": 14, "scope": "single_frame", "note": "五官、比例、发束拓扑和皮肤区域为当前画面的静态外貌结构。"},
-    {"category": 29, "count": 8, "scope": "single_frame", "note": "折入、黄金分割、五分、动态对称、和谐三角和根号矩形均在同一画幅内构造。"},
+    {"category": 29, "count": 6, "scope": "single_frame", "note": "折入、黄金分割、五分、动态对称、和谐三角和根号矩形均在同一画幅内构造。"},
     {"category": 30, "count": 21, "scope": "single_frame", "note": "21 条骨架、节点、阵列和节奏手法都明确绑定同一画面的既有元素，不制作组图。"},
     {"category": 31, "count": 13, "scope": "single_frame", "note": "投影、深浅空间、图底、格式塔和明暗大形均在单幅中组织。"},
     {"category": 32, "count": 16, "scope": "single_frame", "note": "三远、散点、游观、边角、折枝、虚实、主宾与开合均为同一连续画面的东方构图；多视点不等于多图。"},

@@ -2,39 +2,25 @@
   "schema_version": 1,
   "assets": [
     {
-      "id": "natural-head-left-back",
-      "name": "向左后方转头未到正侧面",
+      "id": "natural-head-turn",
+      "name": "人物侧向转头（方向与幅度）",
       "target": "subjects.{subject}.head_pose",
-      "value": "头部向左后方转过小半圈，下巴保持自然高度，肩部仍保留原来的朝向。",
+      "value": "头部朝人物自身{side_label}{extent_label}，下巴保持自然高度、颈部转折连续，肩部和躯干仍保留原朝向。",
       "tags": [
         "自然表现扩展",
         "head_pose",
         "回头",
         "回眸",
-        "头左转"
+        "侧向转头"
       ],
       "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-single-frame-action-v1"
-      }
-    },
-    {
-      "id": "natural-head-right-back",
-      "name": "向右后方转头未到正侧面",
-      "target": "subjects.{subject}.head_pose",
-      "value": "头部向右后方转过小半圈，颈部转折连续，躯干不被迫完全转向后方。",
-      "tags": [
-        "自然表现扩展",
-        "head_pose",
-        "回头",
-        "回眸",
-        "头右转"
-      ],
-      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-single-frame-action-v1"
+      },
+      "bindings": {
+        "side": "side",
+        "extent": "head_turn_extent"
       }
     },
     {
@@ -72,41 +58,15 @@
       }
     },
     {
-      "id": "natural-action-pause-response",
-      "name": "行走停步回应前一刻",
+      "id": "natural-action-stop-on-support",
+      "name": "已停步（绑定实际支撑面）",
       "target": "subjects.{subject}.action",
-      "value": "前一脚已经落定，后脚停在原支撑面，步幅收住而尚未重新起步；回应方向由独立视线项决定。",
+      "value": "前一脚已落定，双脚留在{support_label}的已声明支撑位置，步幅收住而尚未重新迈步；回应方向由独立视线项决定。",
       "tags": [
         "自然表现扩展",
         "action",
         "停步",
-        "回应"
-      ],
-      "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-single-frame-action-v1"
-      },
-      "bindings": {
-        "floor": "support"
-      },
-      "requirements": {
-        "fields": {
-          "production.blocking.actors.{subject}.phase": "rest",
-          "production.blocking.actors.{subject}.support.target": "object:{floor}",
-          "production.blocking.actors.{subject}.support.weight": "both"
-        }
-      }
-    },
-    {
-      "id": "natural-action-stair-stop",
-      "name": "台阶上停步",
-      "target": "subjects.{subject}.action",
-      "value": "在{step_label}上停下，双脚保持在已声明的支撑位置，没有同时跨到下一阶。",
-      "tags": [
-        "自然表现扩展",
-        "action",
-        "停步",
+        "回应",
         "台阶"
       ],
       "description": "只修改所选维度；头部朝向、视线、表情与生理状态分别选择，不自动联动。",
@@ -115,12 +75,12 @@
         "source_id": "curated-single-frame-action-v1"
       },
       "bindings": {
-        "step": "support"
+        "support": "support"
       },
       "requirements": {
         "fields": {
           "production.blocking.actors.{subject}.phase": "rest",
-          "production.blocking.actors.{subject}.support.target": "object:{step}",
+          "production.blocking.actors.{subject}.support.target": "object:{support}",
           "production.blocking.actors.{subject}.support.weight": "both"
         }
       }

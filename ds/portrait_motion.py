@@ -37,15 +37,7 @@ def kind(text):
 
 def actor_facts(fields):
     """Only inspect the unique actor's current fields, not the surrounding scene."""
-    # Exact source-owned pose options encode a category even when the
-    # observable description spans several anatomical clauses.
-    fact_by_asset = {
-        "bms-pose-both-knees-heel-seat":"low", "bms-pose-deep-squat-heels":"low",
-        "bms-pose-floor-cross-legged":"seated", "bms-pose-seat-planted-feet":"seated",
-        "bms-pose-side-seat-one-palm":"seated", "bms-pose-single-knee":"low",
-        "bms-pose-prone-forearm":"lying", "bms-pose-side-lie-stacked":"lying",
-        "bms-pose-supine-bent-knees":"lying",
-    }
+    from .body_vocabulary import body_silhouette_facts
     facts = set()
     for path, row in fields.items():
         if not path.startswith(("subjects.", "character.")) or not path.endswith(
@@ -54,9 +46,7 @@ def actor_facts(fields):
         if row.get("status") not in ("specified", "inherited", "variable") or str(row.get("source","")).startswith("default:"):
             continue
         value = row.get("value")
-        source = str(row.get("source", ""))
-        if source.startswith("asset:") and source.removeprefix("asset:") in fact_by_asset:
-            facts.add(fact_by_asset[source.removeprefix("asset:")])
+        facts.update(body_silhouette_facts(path.rsplit(".",1)[-1],value))
         if isinstance(value, str):
             for part in re.split("[，,；;。]", value):
                 if k := kind(part.strip()):

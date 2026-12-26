@@ -105,11 +105,11 @@ class EverydayStages(unittest.TestCase):
         self.assertIn('ACTION_STAGE_CONFLICT',{x['code'] for x in validate_blocking(s)})
 
 class NaturalAssets(unittest.TestCase):
-    def test_exact_thirteen_natural_and_six_dynamic_options(self):
+    def test_exact_eleven_natural_and_six_dynamic_options(self):
         cat=load_asset_catalog()
         natural=[x for x in cat['assets'] if '自然表现扩展' in x['tags']]
         dynamic=[x for x in cat['assets'] if '单帧动态姿态' in x['tags']]
-        self.assertEqual(len(natural),13);self.assertEqual(len(dynamic),6)
+        self.assertEqual(len(natural),11);self.assertEqual(len(dynamic),6)
         self.assertIn('natural-gaze-distant-scene',{x['id'] for x in natural})
         for row in natural+dynamic:
             self.assertNotIn('expression',row.get('patches',{}));self.assertNotIn('physiology',row['target'])
@@ -118,11 +118,11 @@ class NaturalAssets(unittest.TestCase):
         s=scene();s['fields']['subjects.a.gaze']=field('看着书页',locked=True)
         s['fields']['subjects.a.expression']=field('平静',locked=True)
         before=deepcopy(s);cat=load_asset_catalog()
-        out=apply_assets(s,[{'id':'natural-head-left-back','subject':'a'}],cat)
+        out=apply_assets(s,[{'id':'natural-head-turn','subject':'a','bindings':{'side':'left','extent':'back'}}],cat)
         self.assertEqual({k for k in out['fields'] if out['fields'][k]!=s['fields'].get(k)}, {'subjects.a.head_pose'})
         self.assertEqual(s,before)
         s['fields']['subjects.a.head_pose']=field('原头部角度',locked=True)
-        with self.assertRaises(AssetError):apply_assets(s,[{'id':'natural-head-left-back','subject':'a'}],cat)
+        with self.assertRaises(AssetError):apply_assets(s,[{'id':'natural-head-turn','subject':'a','bindings':{'side':'left','extent':'back'}}],cat)
 
 class ContactSemanticEdges(unittest.TestCase):
     def test_interlaced_requires_opposite_hand_and_embrace_forearm(self):
@@ -148,9 +148,12 @@ class ContactSemanticEdges(unittest.TestCase):
 class AllActionAssetsCLI(unittest.TestCase):
     def fixture(self,row):
         s=scene(); s['fields'].pop('subjects.a.'+row['target'].rsplit('.',1)[1],None)
-        bindings={name:name for name in row.get('bindings',{}) if name!='subject'}
+        from ds.assets import _BIND_ENUMS
+        bindings={name:(next(iter(_BIND_ENUMS[kind])) if kind in _BIND_ENUMS else name)
+                  for name,kind in row.get('bindings',{}).items() if name!='subject'}
         objs=s['production']['blocking']['objects']
-        for key,kind in row.get('bindings',{}).items():objs[key]={'kind':kind,'label':'测试'+key}
+        for key,kind in row.get('bindings',{}).items():
+            if kind not in _BIND_ENUMS:objs[key]={'kind':kind,'label':'测试'+key}
         env={'subject':'a',**bindings}
         def sub(v):
             if isinstance(v,str):return v.format(**env)
@@ -169,7 +172,7 @@ class AllActionAssetsCLI(unittest.TestCase):
         from tempfile import TemporaryDirectory
         cat=load_asset_catalog()
         rows=[x for x in cat['assets'] if set(x['tags']) & {'自然表现扩展','单帧动态姿态'}]
-        self.assertEqual(len(rows),19)
+        self.assertEqual(len(rows),17)
         with TemporaryDirectory() as folder:
             for row in rows:
                 with self.subTest(id=row['id']):

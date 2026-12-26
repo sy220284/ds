@@ -143,6 +143,7 @@
       "id": "mature-mood-melancholic-poised",
       "name": "清冷疏离、忧郁而优雅",
       "target": "mood",
+      "requirements": {"min_actors": 1},
       "value": "氛围清冷、疏离而带忧郁余韵，姿态从容，保持优雅与可见神态张力；不以闭眼、低头、流泪或颓靡取代已指定的眼神和动作。",
       "tags": [
         "情绪基调",

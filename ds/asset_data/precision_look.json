@@ -442,17 +442,20 @@
     },
     {
       "id": "precision-palette-graded-achromatic",
-      "name": "黑白灰阶中保留三层明度",
+      "name": "中性黑白灰阶与明暗层次",
       "target": "palette",
       "value": {
-        "description": "大面分出亮、中、暗三层；把最亮的小区留给关键信息，暗处仍分得出材料和层次。",
+        "description": "大面分出亮、中、暗三层，最亮小区留给关键信息；主体以明度与纹理从背景分离，高光与暗部仍有材料层次。",
         "scope": "whole_frame",
         "color_mode": "grayscale"
       },
       "tags": [
         "palette",
         "精细画面",
-        "区域配色"
+        "区域配色",
+        "纯黑白灰阶",
+        "中性灰阶",
+        "diversity"
       ],
       "provenance": {
         "kind": "synthetic",
@@ -965,6 +968,11 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-precision-look-v1"
+      },
+      "requirements": {
+        "visible": [
+          "wood-backdrop"
+        ]
       }
     },
     {
@@ -1009,6 +1017,11 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-precision-look-v1"
+      },
+      "requirements": {
+        "visible": [
+          "metal-backdrop"
+        ]
       }
     },
     {

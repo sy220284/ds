@@ -884,6 +884,10 @@ def _field_axis_visible(scene, path):
     scope=_scopes(scene).get(actor,{})
     if scope.get('mode')=='offscreen':
         return False
+    from .wardrobe_precision_vocabulary import precision_field_visible
+    value=_value(_obj(scene.get('fields')),path)
+    precision=precision_field_visible(scene,actor,axis,value)
+    if precision is not None:return precision
     if scope.get('mode')=='partial' and axis not in _allowed(scope):
         return False
     framing=_obj(_value(_obj(scene.get('fields')),'framing'))

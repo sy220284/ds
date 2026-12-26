@@ -73,74 +73,53 @@ class DirectionRetrievalTests(unittest.TestCase):
     def heads(self, query):
         return list_assets(self.catalog, query=query, dimension='head_pose')
 
-    def test_complete_turn_request_offers_both_sides_not_left_default(self):
+    def test_complete_turn_request_offers_one_parameterized_family_not_left_default(self):
         for query in ['女生在螺旋楼梯上回眸', '女生坐在木椅上回头']:
             with self.subTest(query=query):
-                ids = [r['id'] for r in self.heads(query)]
-                self.assertIn('natural-head-left-back', ids)
-                self.assertIn('natural-head-right-back', ids)
-                self.assertTrue(all(r['match']['candidate_only'] for r in self.heads(query)))
+                rows = self.heads(query)
+                self.assertEqual([r['id'] for r in rows],['natural-head-turn'])
+                self.assertNotIn('binding_hints',rows[0]['match'])
+                self.assertEqual(rows[0]['bindings'],{'side':'side','extent':'head_turn_extent'})
         report = discover_choices('女生在螺旋楼梯上回眸', limit=6)
         self.assertIn('spiral-stair-scale', [r['id'] for r in report['results']])
         self.assertFalse(report['applied'])
 
-    def test_explicit_body_relative_turn_excludes_opposite_side(self):
-        for query, wanted, unwanted in [
-            ('女生向右回眸', 'natural-head-right-back', {'natural-head-left-back', 'bms-head-left-part-turn'}),
-            ('女生向右侧缓缓地回眸', 'natural-head-right-back', {'natural-head-left-back', 'bms-head-left-part-turn'}),
-            ('女生向人物自身右后方转头', 'natural-head-right-back', {'natural-head-left-back', 'bms-head-left-part-turn'}),
-            ('女生朝左侧轻轻回头', 'natural-head-left-back', {'natural-head-right-back'}),
-        ]:
+    def test_explicit_body_relative_turn_hints_side_not_extent(self):
+        for query,side in [
+            ('女生向右回眸','right'),('女生向右侧缓缓地回眸','right'),
+            ('女生向人物自身右后方转头','right'),('女生朝左侧轻轻回头','left'),
+            ('女生向右迅速回眸','right'),('女生向人物右侧回眸','right')]:
             with self.subTest(query=query):
-                ids = {r['id'] for r in self.heads(query)}
-                self.assertIn(wanted, ids)
-                self.assertFalse(ids & unwanted, ids)
+                rows=self.heads(query)
+                self.assertEqual([r['id'] for r in rows],['natural-head-turn'])
+                self.assertEqual(rows[0]['match']['binding_hints'],{'side':side})
 
     def test_scene_position_and_gaze_target_do_not_choose_head_direction(self):
-        for query in ['站在画面右侧的女生回眸', '女生回眸看向左侧的朋友']:
+        for query in ['站在画面右侧的女生回眸','女生回眸看向左侧的朋友',
+                      '女生看向右侧朋友后回头','女生面朝右侧回眸']:
             with self.subTest(query=query):
-                ids = {r['id'] for r in self.heads(query)}
-                self.assertIn('natural-head-left-back', ids)
-                self.assertIn('natural-head-right-back', ids)
+                rows=self.heads(query)
+                self.assertEqual([r['id'] for r in rows],['natural-head-turn'])
+                self.assertNotIn('binding_hints',rows[0]['match'])
 
-    def test_screen_relative_or_multi_actor_directions_are_not_silently_converted(self):
-        for query in ['女生向画面右侧回眸', '女生向镜头左侧转头',
-                      '女生向画面右侧缓缓地回眸',
-                      '一人向左回头，另一人向右回头']:
+    def test_screen_relative_or_multi_actor_or_unknown_direction_remains_unresolved(self):
+        for query in ['女生向画面右侧回眸','女生向镜头左侧转头',
+                      '女生向画面右侧缓缓地回眸','一人向左回头，另一人向右回头',
+                      '女生向画面右侧迅速回眸','女生向右后肩回眸','女生向右优雅地回眸']:
             with self.subTest(query=query):
-                self.assertEqual(self.heads(query), [])
-                result = discover_choices(query, dimension='head_pose')
-                self.assertTrue(any('方向' in s for s in result['suggestions']))
-
-    def test_supported_speed_and_person_qualifiers_keep_known_right_direction(self):
-        for query in ['女生向右迅速回眸', '女生向人物右侧回眸']:
-            with self.subTest(query=query):
-                self.assertEqual([r['id'] for r in self.heads(query)], ['natural-head-right-back'])
-
-    def test_unknown_modifiers_and_screen_coordinates_report_unresolved_direction(self):
-        for query in ['女生向画面右侧迅速回眸', '女生向右后肩回眸',
-                      '女生向右优雅地回眸']:
-            with self.subTest(query=query):
-                self.assertEqual(self.heads(query), [])
-                result = discover_choices(query, dimension='head_pose')
-                self.assertTrue(any('方向' in s for s in result['suggestions']))
-
-    def test_gaze_or_body_facing_before_turn_is_not_a_head_direction(self):
-        for query in ['女生看向右侧朋友后回头', '女生面朝右侧回眸']:
-            with self.subTest(query=query):
-                ids = {r['id'] for r in self.heads(query)}
-                self.assertIn('natural-head-left-back', ids)
-                self.assertIn('natural-head-right-back', ids)
+                self.assertEqual(self.heads(query),[])
+                result=discover_choices(query,dimension='head_pose')
+                self.assertTrue(any('方向' in text for text in result['suggestions']))
 
     def test_non_action_compounds_do_not_expand_but_separate_turn_still_works(self):
-        for query in ['回头客', '回头率', '店里的回头客', '这张照片回头率高']:
+        for query in ['回头客','回头率','店里的回头客','这张照片回头率高']:
             with self.subTest(query=query):
-                self.assertEqual(discover_choices(query)['results'], [])
-        for query in ['回头客回头看菜单', '回头率高的女生在旋梯上回眸']:
+                self.assertEqual(discover_choices(query)['results'],[])
+        for query in ['回头客回头看菜单','回头率高的女生在旋梯上回眸']:
             with self.subTest(query=query):
-                ids = {r['id'] for r in self.heads(query)}
-                self.assertIn('natural-head-left-back', ids)
-                self.assertIn('natural-head-right-back', ids)
+                rows=self.heads(query)
+                self.assertEqual([r['id'] for r in rows],['natural-head-turn'])
+                self.assertNotIn('binding_hints',rows[0]['match'])
 
     def test_general_turn_does_not_assume_walking_or_stopping(self):
         rows = list_assets(self.catalog, query='女生坐在木椅上回头')
@@ -152,7 +131,7 @@ class DirectionRetrievalTests(unittest.TestCase):
         self.assertEqual(list_assets(self.catalog, query='女生向右回头', dimension='gaze'), [])
         self.assertEqual(discover_choices('女生向右回头', profile='product')['results'], [])
         self.assertEqual(discover_choices('女生不要向右回头')['results'], [])
-        rows = list_assets(self.catalog, query='natural-head-left-back')
+        rows = list_assets(self.catalog, query='natural-head-turn')
         self.assertEqual(rows[0]['match']['kind'], 'id')
 
 

@@ -14,6 +14,8 @@ from ds import dimensions,intent_planner
 from ds.scene_templates import list_scene_templates,get_scene_template
 from ds.frame_recipes import list_frame_recipes
 from ds.art_routes import list_routes,get_route
+from ds.body_vocabulary import BODY_RETIREMENTS,BODY_REVIEW_DISPOSITIONS,BODY_CONTRACT_DIGESTS,contract_digest
+from ds.wardrobe_precision_vocabulary import PRECISION_RETIREMENTS,PRECISION_DISPOSITIONS
 from ds.visual_cards import list_visual_cards
 rows=[]
 def emit(kind,id,axis,label,value,**extra):
@@ -65,23 +67,49 @@ for prior,canonical,reason in (
 ):
  axis=next((a for prefix,a in (('gaze-','gaze_expression'),('eyelid-','eyelids'),('brow-','brow_expression'),('jaw-','jaw_expression')) if canonical.startswith(prefix)),'mouth_expression')
  emit('retired_registration',prior,axis,prior,canonical,shape='retirement',reason=reason)
+for prior,(canonical,reason) in BODY_RETIREMENTS.items():emit('retired_registration',prior,'body',prior,canonical,shape='retirement',reason=reason)
+for prior,(canonical,reason) in PRECISION_RETIREMENTS.items():emit('retired_registration',prior,'wardrobe',prior,canonical,shape='retirement',reason=reason)
+emit('retired_registration','palette-neutral-monochrome','palette','palette-neutral-monochrome','precision-palette-graded-achromatic',shape='retirement',reason='同一全幅无局部色灰阶效果，使用明确whole_frame/color_mode')
 for r in load_asset_catalog()['presets']: emit('asset_preset',r['id'],'preset',r['name'],r,shape='structured')
 for r in list_scene_templates():emit('template',r['id'],'template',r['title'],get_scene_template(r['id']),shape='recipe')
 for r in list_frame_recipes():emit('frame_recipe',r['id'],'frame_recipe',r['title'],r,shape='recipe')
 for r in list_visual_cards():emit('visual_card',r['id'],'visual_card',r['title'],r,shape='structured')
 for r in list_routes()['routes']:emit('route',r['id'],'route',r['title'],get_route(r['id']),shape='recipe')
+from ds.early_method_review import early_method_review_rows,early_retired_registrations
+rows.extend(early_retired_registrations())
+from ds.method_vocab_review_late import reviewed_method_vocabulary_rows,review_data
+for row in review_data()["retirements"]:
+ emit("retired_registration",row["id"],"method",row["id"],row["canonical"],shape="retirement",reason=row["reason"])
+method_reviews={**early_method_review_rows(),**reviewed_method_vocabulary_rows()}
 assert len({(r['kind'],r['id']) for r in rows})==len(rows)
 from ds.semantic_vocabulary import _ASSET_FACTS,_REVIEWED_ASSET_DIGESTS,_reviewed_asset_digests
+from ds.global_vocabulary import GLOBAL_REVIEW,GLOBAL_RECORD_DIGESTS,global_record_digest
 from ds.wardrobe_vocabulary import _OPTION_FACTS,_REVIEWED_OPTION_DIGESTS,reviewed_option_digests
+from ds.assembly_vocabulary import assembly_inventory_review
+assembly_review=assembly_inventory_review()
 asset_digests=_reviewed_asset_digests();option_digests=reviewed_option_digests()
+body_contracts={a["id"]:contract_digest(a) for a in load_asset_catalog()["assets"] if a["id"] in BODY_CONTRACT_DIGESTS}
+global_record_digests={a['id']:global_record_digest(a) for a in load_asset_catalog()['assets'] if a['id'] in GLOBAL_REVIEW}
 for row in rows:
  kind=row['kind'];identity=row['id']
- if kind=='asset' and identity in _ASSET_FACTS:
+ if (review:=method_reviews.get((kind,identity))) is not None:
+  row.update(review)
+ elif kind=='asset' and identity in _ASSET_FACTS:
   row['audit_state']='reviewed' if asset_digests.get(identity)==_REVIEWED_ASSET_DIGESTS.get(identity) else 'changed_needs_review'
   row['fact_witnesses']=_ASSET_FACTS[identity]
+  if identity in PRECISION_DISPOSITIONS:row['review_disposition']=PRECISION_DISPOSITIONS[identity]
+  if identity in BODY_REVIEW_DISPOSITIONS:
+   row['review_disposition']=BODY_REVIEW_DISPOSITIONS[identity]
+   if body_contracts.get(identity)!=BODY_CONTRACT_DIGESTS.get(identity):row['audit_state']='changed_needs_review'
+  if identity in GLOBAL_REVIEW:
+   row['review_family'],row['review_reason'],_=GLOBAL_REVIEW[identity]
+   if global_record_digests.get(identity)!=GLOBAL_RECORD_DIGESTS.get(identity):
+    row['audit_state']='changed_needs_review'
  elif kind=='wardrobe' and identity in _OPTION_FACTS:
   row['audit_state']='reviewed' if option_digests.get(identity)==_REVIEWED_OPTION_DIGESTS.get(identity) else 'changed_needs_review'
   row['fact_witnesses']=_OPTION_FACTS[identity]
+ elif (review:=assembly_review.get((kind,identity))) is not None:
+  row['audit_state']=review['audit_state'];row['review_disposition']={k:review.get(k) for k in ('digest','disposition','reason')}
  elif kind in ('dimension','dimension_alias','intent_label','resolved_filter'):
   row['audit_state']='reviewed_registration' if (row['axis'] in dimensions.ASSET_DIMENSIONS and dimensions.resolve_dimension(row['label'])==row['axis']) else 'registration_conflict'
  elif kind=='retired_registration':

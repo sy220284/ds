@@ -65,7 +65,7 @@ _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避�
 _NON_NEGATIVE_TERMS = re.compile(r'未来|不对称|不规则|不锈钢|不透明')
 _NEGATED = re.compile(r'^(?:也|而|但|且|并)?(?:不要|不许|不能|不在|不|无(?:人物|人群|文字|水印|标志|多余|边框|手持道具|手持物|标识)|避免|排除|禁止|别|勿)')
 from .field_labels import INTENT_LABELS as _LABELS
-_SUBJECT_LABELS = {'clothing','garment_material','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture','body_balance','body_orientation','head_pose','footwork','mouth_expression','eyelids'}
+_SUBJECT_LABELS = {'clothing','garment_material','silhouette','clothing_detail','garment_palette','garment_pattern','garment_finish','garment_pairing','ornament','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture','body_balance','body_orientation','head_pose','footwork','mouth_expression','eyelids'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。

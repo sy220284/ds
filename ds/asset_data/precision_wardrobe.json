@@ -460,13 +460,13 @@
       }
     },
     {
-      "id": "pw-ornament-leather-tab-buckle",
+      "id": "pw-detail-leather-tab-buckle",
       "name": "皮带尾与小哑扣：保留真实交叠",
-      "target": "subjects.{subject}.ornament",
+      "target": "subjects.{subject}.clothing_detail",
       "value": "薄皮扣带穿过一枚窄哑扣，余端压在带环下面；扣角只出现一处弱亮点，两片皮面有明确交叠厚度。",
       "tags": [
         "服装精细",
-        "配饰",
+        "领肩袖",
         "ornament",
         "皮革",
         "扣具",
@@ -1249,13 +1249,13 @@
       }
     },
     {
-      "id": "pw-ornament-tiny-pearl-border",
+      "id": "pw-pattern-tiny-pearl-border",
       "name": "窄边珠缀：间隔点光不过界",
-      "target": "subjects.{subject}.ornament",
+      "target": "subjects.{subject}.garment_pattern",
       "value": "在已有边条上间隔布置少量小珠缀，珠点随折面疏密变化；只在朝光上沿保留小圆亮点，缝线回接同一边条。",
       "tags": [
         "服装精细",
-        "配饰",
+        "纹样",
         "ornament",
         "珠缀",
         "辅料",

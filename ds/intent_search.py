@@ -16,9 +16,7 @@ import unicodedata
 _FAMILIES = (
     (("回头", "回眸", "回望", "转头"), {
         "asset": (
-            ("natural-head-left-back", "左转备选：朝人物自身左后方回头；与右转二选一，视线目标与情绪须另选。"),
-            ("natural-head-right-back", "右转备选：朝人物自身右后方回头；与左转二选一，视线目标与情绪须另选。"),
-            ("bms-head-left-part-turn", "较小左转角度的备选：只向人物自身左侧转头；视线目标与情绪须另选。"),
+            ("natural-head-turn", "侧向转头候选：须明确人物自身左右侧及小幅转动或后向转动；不推断视线或情绪。"),
         ),
         "method": (("atl-17-593af56a534d", "回眸的眼先头后瞬间候选：可调头部与视轴角度，还须明确视线落点。"),),
     }),
@@ -63,6 +61,9 @@ _FAMILIES += (
     }),
     (("停步", "停下脚步", "停住脚步", "脚步停下", "驻足"), {
         "asset": (("bms-action-brake-forward", "停步动作候选：沿原方向减速、前脚承重；属于将停的阶段，不等同已经站稳，也不自动添加回头。"),),
+    }),
+    (("已经停步", "已经停下脚步", "台阶上停下", "停步后站定"), {
+        "asset": (("natural-action-stop-on-support", "已结束步伐的停步候选；须绑定实际支撑面且双方脚已稳定入画，不是刚减速或下一步。"),),
     }),
     (("停步回身", "停步回头", "停步回眸"), {
         "asset": (("action-step-stop-turn", "停步与转身组合候选：脚步将停、肩先回转；不是静止站立。"),),
@@ -130,14 +131,14 @@ _ASSET_TARGETS = {
     "mouth-motion-press-light": "mouth_expression", "mouth-motion-subtle-closed-smile": "mouth_expression",
     "eyelid-motion-light-squint": "eyelids",
     "gaze-track-named-prop": "gaze",
-    "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
-    "natural-head-left-back": "head_pose", "natural-head-right-back": "head_pose",
+    "action-step-stop-turn": "action",
+    "natural-head-turn": "head_pose",
     "eyelid-motion-natural-open": "eyelids", "eyelid-motion-uneven-open": "eyelids",
     "emotion-pleasant-surprise": "expression",
     "emotion-shy-caught-off-guard": "expression", "emotion-beat-anticipation-first": "expression",
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
     "phys-breath-held-throat": "physiology", "gaze-camera": "gaze",
-    "bms-action-brake-forward": "action", "phys-breath-even-rest": "physiology",
+    "bms-action-brake-forward": "action", "natural-action-stop-on-support": "action", "phys-breath-even-rest": "physiology",
     "mouth-motion-smile-emerging": "mouth_expression", "mouth-motion-smile-fading": "mouth_expression",
     "eyelid-motion-lower-subtle-lift": "eyelids", "natural-gaze-distant-scene": "gaze",
 }
@@ -158,10 +159,7 @@ _GENERIC_TEMPLATE_WORDS = frozenset(('全身', '半身', '单人', '人物', '�
 
 # Only directions adjacent to a head-turn verb qualify a head-pose candidate.
 # Scene placement and gaze targets are deliberately not head orientation.
-_HEAD_DIRECTIONS = {
-    "natural-head-left-back": "left", "natural-head-right-back": "right",
-    "bms-head-left-part-turn": "left",
-}
+_HEAD_TURN_ID = "natural-head-turn"
 _TURN_VERB = r"(?:回头(?!客|率)|回眸|回望|转头)"
 # Detect the qualifier first, then validate its grammar. An unknown modifier
 # must not make an explicit direction disappear and re-enable its opposite.
@@ -280,14 +278,15 @@ def intent_hits(query: str, kind: str) -> dict:
         if term is None:
             continue
         for order, (identity, reason) in enumerate(catalogs.get(kind, ())):
-            if identity in _HEAD_DIRECTIONS and direction is not None:
-                if direction != _HEAD_DIRECTIONS[identity]:
-                    continue
+            if identity == _HEAD_TURN_ID and direction == "unresolved":
+                continue
             if identity == 'two-hand-prop-support' and re.search(r'单手|一只手|一手', q):
                 continue
             result.setdefault(identity, {"kind": "alias" if q == term else "intent",
                                          "term": term, "reason": reason,
                                          "candidate_only": True, "order": order})
+            if identity == _HEAD_TURN_ID and direction in ("left", "right"):
+                result[identity]["binding_hints"] = {"side": direction}
     return result
 
 
@@ -458,7 +457,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'requirements', 'bindings', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -484,7 +483,8 @@ def _registered_id_kinds():
 
 def discover_choices(query: str, *, kind: str | None = None,
                      dimension: str | None = None, limit: int = 12,
-                     details: bool = True, profile: str | None = None) -> dict:
+                     details: bool = True, profile: str | None = None,
+                     _group_assembly: bool = True) -> dict:
     """Cross-catalog read-only entry point with actionable no-match responses."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query 须为非空查询词。")
@@ -604,6 +604,9 @@ def discover_choices(query: str, *, kind: str | None = None,
     # Stable sort preserves authored relevance order within each catalog.
     results.sort(key=lambda r: (_RANK.get(r['match']['kind'], 9), r['catalog_kind']))
     results = collapse_equivalent_choices(results)
+    if axis is None and exact_kinds is None and _group_assembly:
+        from .assembly_vocabulary import group_effect_choices
+        results = group_effect_choices(results, q, atom_records=atom_by_id, explicit_kind=kind)
     for row in results:
         row['usage'] = _usage(row)
     suggestions = []
@@ -628,7 +631,7 @@ def discover_choices(query: str, *, kind: str | None = None,
         # Recover only real output axes from a bounded sample of wider
         # lexical matches. Template inputs and preset management are not
         # visual writes; preserve all original replay filters.
-        wider = discover_choices(query, kind=kind, limit=6, details=True, profile=profile)
+        wider = discover_choices(query, kind=kind, limit=6, details=True, profile=profile, _group_assembly=False)
         seen_axes = set()
         for row in wider['results']:
             catalog_kind = row['catalog_kind']

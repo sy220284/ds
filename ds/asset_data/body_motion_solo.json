@@ -344,37 +344,6 @@
       }
     },
     {
-      "id": "bms-action-reach-before-contact",
-      "name": "伸手未触·指尖留小缝",
-      "target": "subjects.{subject}.action",
-      "value": "右腕朝{prop_label}伸过去，拇指与食指已分出可握的间距，指尖和物面仍隔着一线空隙。",
-      "tags": [
-        "单人肢体",
-        "action",
-        "手部",
-        "动作阶段",
-        "预备接触"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-body-motion-solo-v1"
-      },
-      "description": "此选值专写未登记主要手部接触的 reach 阶段；双手没有已登记的接触，要求保留右手和道具的可见锚点。",
-      "bindings": {
-        "prop": "prop"
-      },
-      "requirements": {
-        "fields": {
-          "production.blocking.actors.{subject}.phase": "reach",
-          "production.blocking.actors.{subject}.hands": {}
-        },
-        "visible": [
-          "{subject}.right_hand",
-          "{prop}"
-        ]
-      }
-    },
-    {
       "id": "bms-action-hair-tuck",
       "name": "拨发·发束刚越过耳缘",
       "target": "subjects.{subject}.action",
@@ -560,22 +529,6 @@
         "head_pose",
         "头颈",
         "害羞可配"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-body-motion-solo-v1"
-      }
-    },
-    {
-      "id": "bms-head-left-part-turn",
-      "name": "转头停在左侧斜角",
-      "target": "subjects.{subject}.head_pose",
-      "value": "头从颈部朝人物自身左侧转，停在不到纯侧面的斜角，耳颈衔接不压紧。",
-      "tags": [
-        "单人肢体",
-        "head_pose",
-        "头颈",
-        "转身"
       ],
       "provenance": {
         "kind": "synthetic",

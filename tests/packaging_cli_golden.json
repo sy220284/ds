@@ -130,7 +130,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "1b3efb700a5929afe48afbf2e69ac6ac251a986e48de151c920c81e7a0b3dab9",
+      "stdout": "9478dfa38675da87afabd454ff6d7f0b12e0cdf90245d911d37de82f4e2caefb",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "asset_empty_current": {
@@ -160,7 +160,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "1d8b375884d8beb4de9752a08596c11bc670dbbea9f9103919eae88951c9b446",
+      "stdout": "6463db41962f903f871912fac7eb96d12fbff8431b1648db3a7d8d633d8e0584",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   },

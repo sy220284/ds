@@ -567,6 +567,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                 omissions.append(_trace(f"fields.{path}.locked", "field_lock_metadata", True))
         if layout is not None:
             omissions.extend(_compact_control_trace(layout, authored_layout))
+    if semantic and compact:
+        from ..assembly_vocabulary import covered_mood_projection
+        if pair := covered_mood_projection(compiled["scene"]):
+            model["mood"] = pair["projection"]
+            omissions.append({**_trace("fields.mood.value", "reviewed_shared_effect_mechanism", pair["source_mood"]),
+                              "represented_by": ["mood", "aesthetics"], "effect_family": pair["family"]})
 
     def caption(path: str, label: str) -> str:
         return f"保持{label}" if path in locks else label

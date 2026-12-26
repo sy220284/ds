@@ -38,7 +38,11 @@ _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirem
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
 _REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials"}
-_BIND_TYPES = {"subject", "prop", "support"}
+_BIND_ENUMS = {
+    "side": {"left": "左", "right": "右"},
+    "head_turn_extent": {"part": "侧面小幅转动，停在不到正侧面的斜角", "back": "后方转过小半圈"},
+}
+_BIND_TYPES = {"subject", "prop", "support", *_BIND_ENUMS}
 _MISSING = object()
 _PROD_PATH = re.compile(
     r"production\.(?:cast|reference_bindings|blocking|look|delivery|timeline)"
@@ -62,6 +66,7 @@ def asset_schema() -> dict:
                          "fill_loose_long_hair": "fill or match hair_style only when no explicit short/tied/no-hair summary conflicts"},
         "preset_keys": sorted(_PRESET_KEYS), "selection_keys": sorted(_SELECTION_KEYS),
         "binding_types": sorted(_BIND_TYPES),
+        "binding_enums": {key: dict(choices) for key, choices in _BIND_ENUMS.items()},
         "requirements": {
             "min_actors": "minimum count of declared subjects",
             "max_actors": "maximum count of declared subjects",
@@ -221,7 +226,7 @@ def _record(record: Any, path: str, *, kind: str, default_origin: str) -> dict:
         or type(v) is not str or v not in _BIND_TYPES or (k in _RESERVED and v != "subject")
         for k, v in slots.items()
     ):
-        raise _bad(f"{path}.bindings", "绑定须为 subject、prop 或 support 槽位映射。")
+        raise _bad(f"{path}.bindings", "绑定须为 subject、prop、support 或已声明枚举槽位映射。")
     slots = {"subject": "subject", **slots}
     allowed = set(slots) | {f"{s}_label" for s in slots}
     _requirements(record.get("requirements", {}), slots, allowed, f"{path}.requirements")
@@ -368,15 +373,21 @@ def list_assets(catalog: dict, *, dimension: str | None = None, tag: str | None 
             if (exact_id is None or identity==exact_id)
             and (resolved is None or r["dimension"] in axes)
             and (tag is None or tag in r["tags"])]
-    return search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),
-                       query or "", "asset")
+    result=search_rows(sorted(rows, key=lambda r: (r["dimension"], r["id"])),query or "", "asset")
+    from .wardrobe_precision_vocabulary import precision_choice_metadata
+    for row in result:
+        if detail:=precision_choice_metadata(row):row["wardrobe_review"]=detail
+    return result
 
 
 def show_asset(catalog: dict, asset_id: str) -> dict:
     matches = _by_id(catalog)
     if not _ident(asset_id) or asset_id not in matches:
         raise AssetError("asset_not_found", "未找到该资产或预设。", "id", id=asset_id)
-    return deepcopy(matches[asset_id])
+    row=deepcopy(matches[asset_id])
+    from .wardrobe_precision_vocabulary import precision_choice_metadata
+    if detail:=precision_choice_metadata(row):row["wardrobe_review"]=detail
+    return row
 
 
 def _subst(value: Any, values: dict[str, str], path: str) -> Any:
@@ -460,6 +471,13 @@ def _context(record: dict, selection: dict, scene: dict, subjects: set[str], pat
         if slot == "subject":
             continue
         bound = given[slot]
+        if kind in _BIND_ENUMS:
+            if bound not in _BIND_ENUMS[kind]:
+                raise AssetError("asset_invalid_binding", "枚举绑定须为已声明选项。",
+                                 f"{path}.bindings.{slot}", choices=sorted(_BIND_ENUMS[kind]))
+            out[slot] = bound
+            out[f"{slot}_label"] = _BIND_ENUMS[kind][bound]
+            continue
         allowed = {"subject": subjects, "prop": props, "support": supports}[kind]
         if bound not in allowed or (kind == "subject" and slot == "partner" and bound == subject):
             raise AssetError("asset_invalid_binding", "绑定须指向已声明的不同人物或已有道具。",
@@ -552,6 +570,14 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
             if final_visibility and not any(admitted(label) for label in resolved_group):
                 raise AssetError("asset_requirement", "该资产每组至少需要一个已明确保留的可见端点。", at,
                                  required_visible_any=resolved_group)
+    if final_visibility:
+        from .body_vocabulary import reviewed_asset_hidden_parts
+        if record.get("kind","asset")=="asset" and (missing:=reviewed_asset_hidden_parts(scene,record,env)):
+            raise AssetError("asset_requirement","所选动作的必要可见部位被当前画面排除。",at,missing_parts=missing)
+    if final_visibility and env.get("subject") and record.get("kind")=="asset":
+        from .wardrobe_precision_vocabulary import precision_asset_visible
+        if not precision_asset_visible(scene,env["subject"],record):
+            raise AssetError("asset_requirement","该服装细节的必要部位明确不在画内；选择可见部位或重新规划取景。",at)
     if final_visibility and req.get("surface_materials"):
         # Resolve the actual same surface after all selected writes. A batch
         # may create the material before texture, regardless of input order.

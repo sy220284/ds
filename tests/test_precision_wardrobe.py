@@ -12,7 +12,7 @@ from test_method_cli import run
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "ds/asset_data/precision_wardrobe.json"
-COUNTS = {"silhouette":4, "clothing_detail":6, "garment_material":26, "garment_pattern":5, "ornament":5,
+COUNTS = {"silhouette":4, "clothing_detail":7, "garment_material":26, "garment_pattern":6, "ornament":3,
           "garment_finish":5, "garment_pairing":7}
 QUERIES = {"服装轮廓": "silhouette", "领肩袖": "clothing_detail", "服装材质": "garment_material",
            "纹样": "garment_pattern", "配饰": "ornament", "后整理": "garment_finish", "材质搭配": "garment_pairing"}

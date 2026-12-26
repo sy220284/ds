@@ -12,8 +12,14 @@ import re
 from .author_facts import scoped_clauses, field_text
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
+from .body_vocabulary import (BODY_FIELDS,BODY_TERMS,BODY_PARENTS,BODY_ASSET_FACTS,
+    BODY_REVIEWED_DIGESTS,body_value_facts,body_opposites,body_visibility_issues)
+from .wardrobe_precision_vocabulary import (PRECISION_TERMS, PRECISION_PARENTS, PRECISION_AXES, PRECISION_LABELS,
+    PRECISION_ASSET_FACTS, PRECISION_ASSET_DIGESTS, palette_color_facts, look_asset_witnesses, precision_carrier_issues,
+    literal_palette_color, qualified_garment_color)
 from .mouth_vocabulary import MOUTH_TERMS,MOUTH_PARENTS,MOUTH_ASSET_FACTS,typed_mouth_facts
 from .performance_vocabulary import PERFORMANCE_TERMS,PERFORMANCE_PARENTS,PERFORMANCE_FACTS
+from .global_vocabulary import GLOBAL_TERMS,GLOBAL_PARENTS,GLOBAL_LABELS,GLOBAL_FIELD_AXES,GLOBAL_ASSET_FACTS,GLOBAL_ASSET_DIGESTS,GLOBAL_EXCLUSIVE,global_typed_facts
 
 # Canonical keys use the destination field family, not the discovery category.
 # Keep separate concepts for hair length, hairstyle and hair color; overlapping
@@ -40,18 +46,35 @@ _TERMS.update(attire=ATTIRE_TERMS,garment_material=MATERIAL_TERMS)
 _TERMS.update(APPEARANCE_TERMS)
 _TERMS.update(MOUTH_TERMS)
 _TERMS.update(PERFORMANCE_TERMS)
+_TERMS.update(BODY_TERMS)
+for _axis,_terms in PRECISION_TERMS.items():
+    _TERMS[_axis]={**_TERMS.get(_axis,{}),**_terms}
+_TERMS.update(GLOBAL_TERMS)
+_PARENTS.update(GLOBAL_PARENTS)
 _PARENTS.update(MOUTH_PARENTS)
 _PARENTS.update(PERFORMANCE_PARENTS)
+_PARENTS.update(BODY_PARENTS)
 _PARENTS.update(APPEARANCE_PARENTS)
 _PARENTS.update(ATTIRE_PARENTS)
-_GLOBAL = {'time_of_day','weather','atmosphere'}
+_PARENTS.update(PRECISION_PARENTS)
+_GLOBAL = {'time_of_day','weather','atmosphere','style',*GLOBAL_FIELD_AXES}
 _FIELD_AXIS = {'hair_style':'hair','hair':'hair','hair_color':'hair_color','eyelids':'eyelids','gaze':'gaze','time_of_day':'time_of_day','weather':'weather','atmosphere':'atmosphere'}
 _FIELD_AXIS.update(clothing="attire",ornament="attire",clothing_detail="attire",garment_material="garment_material")
 _FIELD_AXIS.update({k:k for k in APPEARANCE_REVIEW_AXES})
 _FIELD_AXIS["hair_topology"]="hair"
 _FIELD_AXIS.update(mouth_expression="mouth_expression", expression="expression",gaze_expression="gaze_expression")
 _FIELD_AXIS.update({k:k for k in PERFORMANCE_TERMS})
+_FIELD_AXIS.update({k:"body" for k in BODY_FIELDS})
+_FIELD_AXIS.update(PRECISION_AXES)
+_FIELD_AXIS.update(GLOBAL_FIELD_AXES)
+
+def _field_attr(path):
+    return path if path in _GLOBAL else path.rsplit(".",1)[-1]
 _LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion','嘴部状态':'mouth_expression','口部状态':'mouth_expression','笑容':'mouth_expression','神情':'expression','表情':'expression','眼神':'gaze_expression','生理':'physiology','生理状态':'physiology','眉态':'brow_expression','动态眉':'brow_expression','面颊':'cheek_expression','下颌':'jaw_expression'}
+
+_LABELS.update({k:'body' for k in ('动作','姿势','姿态','身体重心','手势','脚步','头颈','头部朝向')})
+_LABELS.update(PRECISION_LABELS)
+_LABELS.update(GLOBAL_LABELS)
 _NEG = ('不要佩戴','不佩戴','禁止佩戴','不要戴','不戴','不要穿','禁止穿','不穿','不采用','不使用','不要','禁止','不得','不许','避免','排除','勿','别','不')
 _NEG_LABEL = ('排除项','排除','负面提示')
 _OWNER = re.compile(r'^(?:(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体))(?:正在)?')
@@ -92,6 +115,9 @@ _ASSET_FACTS.update(APPEARANCE_ASSET_FACTS)
 _ASSET_FACTS.update(MOUTH_ASSET_FACTS)
 _ASSET_FACTS.update(PERFORMANCE_FACTS)
 _ASSET_FACTS.update({x:() for x in ("gaze-tone-warm","gaze-tone-assured","gaze-tone-curious","gaze-tone-relaxed","mature-gaze-sharp-alert")})
+_ASSET_FACTS.update(BODY_ASSET_FACTS)
+_ASSET_FACTS.update(PRECISION_ASSET_FACTS)
+_ASSET_FACTS.update(GLOBAL_ASSET_FACTS)
 
 # Frozen semantic witness content; future changed entries need re-review.
 _REVIEWED_ASSET_DIGESTS = {
@@ -431,6 +457,11 @@ _REVIEWED_ASSET_DIGESTS = {
     "tone-medium-golden": "84ae6d1fadf7b036ca1cfb267a532b5c713afd95179ba737c50730b28329714b",
     "tone-medium-olive": "f5cd4dd2805a8de2ff502f72a3cd7dcd43d6906a08bc4edb4146ce9d716d9f77"
 }
+_REVIEWED_ASSET_DIGESTS.update(GLOBAL_ASSET_DIGESTS)
+
+
+_REVIEWED_ASSET_DIGESTS.update(BODY_REVIEWED_DIGESTS)
+_REVIEWED_ASSET_DIGESTS.update(PRECISION_ASSET_DIGESTS)
 
 @dataclass(frozen=True)
 class Proposition:
@@ -472,7 +503,8 @@ def _literal(word, axis=None, negative=False):
         if axis in (None,'attire'):
             text,n=re.subn(r'^(?:身穿|穿着|穿|佩戴|戴着|戴)','',text,count=1);garment_verb=bool(n)
     fact=_ALIAS.get(text)
-    if fact and (axis is None or axis==fact[0]):
+    if axis=='garment_color' and not fact and (color:=literal_palette_color(text)):fact=('garment_color',color)
+    if fact and (axis is None or axis==fact[0] or (axis=='attire' and fact[0]=='garment_color')):
         if fact[0] in ('attire','garment_material') and not (negative or explicit_axis or garment_verb):return None
         return(*fact,not negative)
     return None
@@ -503,7 +535,9 @@ def _compound_facts(word,axis=None):
         if not text.endswith(form):continue
         qualifier=text[:-len(form)]
         if not qualifier:continue
-        if _COLOR.fullmatch(qualifier):return (('attire',key,True),)
+        if _COLOR.fullmatch(qualifier):
+            color=qualified_garment_color(qualifier)
+            return (('attire',key,True),('garment_color',color,True)) if color else (('attire',key,True),)
         if material:=_MATERIAL_FORMS.get(qualifier):return (('attire',key,True),('garment_material',material,True))
     return ()
 
@@ -525,7 +559,7 @@ def _reviewed_values():
     index={}
     for row in load_asset_catalog()['assets']:
         if not (facts:=_ASSET_FACTS.get(row['id'])) or _asset_digest(row)!=_REVIEWED_ASSET_DIGESTS.get(row['id']):continue
-        axis=row['target'].rsplit('.',1)[-1]
+        axis=_field_attr(row['target'])
         index.setdefault((axis,_key(row['value'])),set()).update(facts)
         if axis=="physiology":
             for channel,record in row['value']['channels'].items():
@@ -534,9 +568,16 @@ def _reviewed_values():
 
 
 def _field_facts(path,row,owner):
-    attr=path.rsplit('.',1)[-1];axis=_FIELD_AXIS.get(attr)
-    if axis is None or row.get('status') not in ('specified','inherited','variable'):return
+    attr=_field_attr(path);axis=_FIELD_AXIS.get(attr)
+    if row.get('status') not in ('specified','inherited','variable'):return
     v=row.get('value')
+    if axis=='body':
+        for a,key in sorted(body_value_facts(attr,v)):
+            yield Proposition(a,key,owner,True,path,str(v))
+    if path in _GLOBAL:
+        for a,k in global_typed_facts(path,v):
+            yield Proposition(a,k,owner,True,path,str(v))
+    if axis is None:return
     if isinstance(v,str):
         for word in _words(v):
             f=_literal(word,None if axis in ("appearance","expression") else axis)
@@ -548,6 +589,12 @@ def _field_facts(path,row,owner):
     if isinstance(v,dict):
         if axis=='gaze_expression' and v.get('attention') in ('soft','focused','relaxed','sharp'):
             yield Proposition(axis,v['attention'],owner,True,path,str(v))
+        if axis=='garment_color':
+            for a,k in palette_color_facts(v):
+                yield Proposition(a,k,owner,True,path,str(v))
+        from .method_appearance_vocabulary import typed_method_appearance_facts
+        for a,k in typed_method_appearance_facts(attr,v):
+            yield Proposition(a,k,owner,True,path,str(v))
         if axis in ('mouth_expression','expression'):
             for key,affirmed in typed_mouth_facts(v,expression=axis=='expression'):
                 yield Proposition('mouth_expression',key,owner,affirmed,path,str(v.get('description',key)))
@@ -587,11 +634,13 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
                 for f in _compound_facts(word):facts.append(Proposition(f[0],f[1],prefixes[0],f[2],path,word))
     # Most create/compile calls have no exact exclusion at all. Do not load
     # the catalog on this path. Check complete typed clauses for local negatives.
-    if not any(not f.positive or f.axis=="mouth_expression" for f in facts):
+    if not any(not f.positive or f.axis in ("mouth_expression","body") or f.axis in GLOBAL_EXCLUSIVE for f in facts):
         possible=False
         for path,row in fields.items():
             if not isinstance(row,dict) or row.get('status') not in ('specified','inherited','variable'):continue
-            axis=_FIELD_AXIS.get(path.rsplit('.',1)[-1]);value=row.get('value')
+            axis=_FIELD_AXIS.get(_field_attr(path));value=row.get('value')
+            if path in _GLOBAL and any(a in GLOBAL_EXCLUSIVE for a,_ in global_typed_facts(path,value)):
+                possible=True;break
             if axis in ("mouth_expression","expression") and isinstance(value,dict):
                 if any(not yes for _,yes in typed_mouth_facts(value,expression=axis=="expression")):
                     possible=True;break
@@ -608,6 +657,18 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
                  for f in list(facts) if f.positive and f.axis=='mouth_expression'
                  and 'closed' in _closure(f.axis,f.key) for key in ('teeth','open_any'))
+    facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
+                 for f in list(facts) if f.positive and f.axis=="body"
+                 for key in body_opposites(f.key))
+    # For a single physical frame the principal camera pitch and colour
+    # mode are exclusive. Body-crop exclusivity is used only with one actor.
+    # Do not widen low/high camera position into pitch or infer local color.
+    for f in list(facts):
+        if not f.positive or (f.axis=="framing" and not unique):continue
+        children=_closure(f.axis,f.key)
+        for left,right in GLOBAL_EXCLUSIVE.get(f.axis,()):
+            if left in children:facts.append(Proposition(f.axis,right,f.owner,False,f.path,f.witness))
+            elif right in children:facts.append(Proposition(f.axis,left,f.owner,False,f.path,f.witness))
     positives={}
     for f in facts:
         if f.positive:
@@ -618,7 +679,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
         pos=positives.get((f.owner,f.axis,f.key))
         if pos is None:continue
         path=pos.path if pos.path not in ('goal','negative') else f.owner+f.axis
-        item=(path,pos.witness,f.witness)
+        item=(path,*sorted((pos.witness,f.witness))) if f.axis in GLOBAL_EXCLUSIVE else (path,pos.witness,f.witness)
         if item in seen:continue
         seen.add(item);result.append({'code':'request_conflict','path':path,'values':[pos.witness,f.witness],
                                      'message':'同一作用域内的明确属性与排除要求冲突（含同义或可证明的上下位关系）。'})
@@ -630,9 +691,9 @@ def vocabulary_scene_issues(scene):
     from .intent_planner import _owners
     prefixes=['character.' if owner=='character.' else f'subjects.{owner}.' for owner in _owners(scene)]
     extra=[]
-    for actor,axis,key,path,witness in look_witnesses(scene):
+    for actor,axis,key,path,witness in (*look_witnesses(scene),*look_asset_witnesses(scene)):
         owner='character.' if actor=='main' and 'character.' in prefixes else f'subjects.{actor}.'
         if owner in prefixes:extra.append(Proposition(axis,key,owner,True,path,witness))
     return [{'severity':'error','code':'GOAL_LITERAL_CONFLICT','path':row['path'] if row['path'].startswith('production.') else 'fields.'+row['path'],
              'related_path':'goal','message':row['message'],'values':row['values']}
-            for row in vocabulary_conflicts(scene.get('fields',{}),scene.get('goal',''),prefixes,extra)]
+            for row in vocabulary_conflicts(scene.get('fields',{}),scene.get('goal',''),prefixes,extra)] + body_visibility_issues(scene) + precision_carrier_issues(scene)

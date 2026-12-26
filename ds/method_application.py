@@ -226,6 +226,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     from .typed_field_policy import lost_typed_keys
     from .camera_look import is_camera_look_id, independent_grain_method, marker, merge_camera_look, merge_independent_grain
     actors = check_method_actors(original, result, subject=subject)
+    from .method_observable_parts import check_observable_method_parts
+    check_observable_method_parts(original, result, actors, subject)
     candidate = deepcopy(scene)
     primary_written = False
     for path, value in writes.items():

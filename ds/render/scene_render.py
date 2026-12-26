@@ -237,6 +237,9 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             text = format_physiology(value)
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
             text = format_garment_palette(value, fields)
+            from ..wardrobe_precision_vocabulary import default_palette_projection
+            from ..visual_locks import direct_lock_owner
+            visual = None if direct_lock_owner(scene,path) else default_palette_projection(item,fields)
         elif path == "composition" and isinstance(value, dict) and "plan" in value:
             from ..composition_plan import format_composition_plan
             text = format_composition_plan(scene, value, _format_value)

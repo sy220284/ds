@@ -1,0 +1,84 @@
+{
+  "schema_version": 2,
+  "family_id": "receding_depth_axis",
+  "shared_params": {
+    "depth_axis": {
+      "type": "enum",
+      "default": "画面左下至右上",
+      "choices": [
+        "画面左下至右上",
+        "画面右下至左上",
+        "画面底部至中心"
+      ],
+      "label": "由近到远的走向"
+    }
+  },
+  "methods": [
+    {
+      "id": "atl-08-1d1538608b21",
+      "name": "纹理梯度",
+      "category": "08",
+      "target": "depth",
+      "params": {
+        "repeating_texture": {
+          "type": "string",
+          "default": "铺在地面的圆卵石",
+          "label": "用来表现距离的重复纹理"
+        },
+        "near_size_pct": {
+          "type": "number",
+          "default": 6,
+          "min": 0.6,
+          "max": 16,
+          "unit": "%",
+          "label": "前景代表单元占画幅宽度"
+        },
+        "far_scale_pct": {
+          "type": "integer",
+          "default": 22,
+          "min": 5,
+          "max": 75,
+          "unit": "%",
+          "label": "远端单元相对前端大小"
+        }
+      },
+      "template": "在同一连续表面铺出{repeating_texture}，沿{depth_axis}逐步密起来；近端单个纹理约占画幅宽的{near_size_pct}%，远端单元约为前端的{far_scale_pct}%，形态和材质属性保持同源。远处可略降反差，但不要让虚化替代尺度变化。",
+      "checks": [
+        "对焦不改变时，也能凭单元大小及密度变化感知远近。"
+      ]
+    },
+    {
+      "id": "atl-08-25fe6988b218",
+      "name": "尺度递减",
+      "category": "08",
+      "target": "depth",
+      "params": {
+        "matched_objects": {
+          "type": "string",
+          "default": "同一排列中的柱子",
+          "label": "同种尺度参照物"
+        },
+        "far_pct": {
+          "type": "integer",
+          "default": 32,
+          "min": 8,
+          "max": 82,
+          "unit": "%",
+          "label": "最远参照物高度相对最近参照物"
+        },
+        "stages": {
+          "type": "integer",
+          "default": 5,
+          "min": 3,
+          "max": 16,
+          "unit": "个",
+          "label": "从近到远可辨的参照数量"
+        }
+      },
+      "template": "将{matched_objects}沿{depth_axis}排出{stages}个可辨参照；最远一个的投影高度约为最近一个的{far_pct}%，中间尺度逐步下降。保持相同物理属性与接地依据，不把尺寸变化画成不同物种或随意的变形。",
+      "checks": [
+        "近远参照足够相似，可透过大小差而非样式差感知距离。"
+      ]
+    }
+  ]
+}

@@ -16,7 +16,7 @@ class MethodParameterFamilies(unittest.TestCase):
         for f in (skeleton,camera):
             for row in f['methods']:
                 self.assertFalse(set(f['shared_params'])&set(row['params']))
-        catalog=load_methods();self.assertEqual(len(catalog),366)
+        catalog=load_methods();self.assertEqual(len(catalog),364)
         for f in (skeleton,camera):
             for row in f['methods']:
                 actual=catalog[row['id']]['params']

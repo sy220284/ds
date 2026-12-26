@@ -4,7 +4,9 @@
     "name": "超广角近摄",
     "category": "01",
     "target": "camera.distance",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -60,7 +62,9 @@
     "name": "广角环境人像",
     "category": "01",
     "target": "camera.distance",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -124,7 +128,7 @@
         "label": "保留的背景提示"
       }
     },
-    "template": "以全画幅等效 {focal_mm} mm、镜头距主体约 {distance_m} m 起拍，保留自然的人体比例；画面只留{background_clue}提示地点，把与叙事无关的边缘杂物移出去。",
+    "template": "以全画幅等效 {focal_mm} mm、镜头距主体约 {distance_m} m 起拍，保留主体自然的透视比例；画面只留{background_clue}提示地点，把与叙事无关的边缘杂物移出去。",
     "checks": [
       "被摄者没有广角脸部夸张；背景仍能回答人物在哪里。"
     ],
@@ -139,7 +143,9 @@
     "name": "中长焦人像",
     "category": "01",
     "target": "camera.distance",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "focal_mm": {
         "type": "integer",
@@ -163,8 +169,7 @@
         "default": "肩部以下少许",
         "choices": [
           "肩部以下少许",
-          "上胸口",
-          "锁骨以下少许"
+          "上胸口"
         ],
         "label": "肖像下裁切"
       },
@@ -396,14 +401,24 @@
       "不安",
       "梦幻"
     ],
-    "impact": "极致"
+    "impact": "极致",
+    "constraints": [
+      {
+        "left": "near_element",
+        "op": "ne",
+        "right": "far_element",
+        "message": "强制透视需要两个可区别的近远实体或部位，不能把同一对象的相同指称同时设为近处与远处。"
+      }
+    ]
   },
   {
     "id": "atl-02-6c8fdaea6bfd",
     "name": "大远景",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "subject_height_pct": {
         "type": "integer",
@@ -442,7 +457,9 @@
     "name": "全景",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "headroom_pct": {
         "type": "integer",
@@ -481,15 +498,16 @@
     "name": "中全景",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "lower_boundary": {
         "type": "enum",
         "default": "膝盖以下的胫骨上段",
         "choices": [
           "膝盖以下的胫骨上段",
-          "膝盖上方的大腿末端",
-          "小腿中上段"
+          "膝盖上方的大腿末端"
         ],
         "label": "下缘裁到哪里"
       },
@@ -522,7 +540,14 @@
     "name": "中景",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1,
+      "min_actors_by_choice": {
+        "gesture_relation": {
+          "两人手势之间留出空隙": 2
+        }
+      }
+    },
     "params": {
       "lower_boundary": {
         "type": "enum",
@@ -560,7 +585,9 @@
     "name": "近景与特写",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "crop_variant": {
         "type": "enum",
@@ -601,7 +628,9 @@
     "name": "大特写",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "detail": {
         "type": "enum",
@@ -637,7 +666,14 @@
     "name": "匿名裁切",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1, "min_actors_by_choice": {"remaining_face": {"只保留另一位主体可辨的表情": 2}}},
+    "requirements": {
+      "min_actors": 1,
+      "min_actors_by_choice": {
+        "remaining_face": {
+          "只保留另一位主体可辨的表情": 2
+        }
+      }
+    },
     "params": {
       "hidden_region": {
         "type": "enum",
@@ -721,7 +757,9 @@
     "name": "刻意挤压视线",
     "category": "02",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "facing": {
         "type": "enum",
@@ -777,7 +815,9 @@
     "name": "平视正面",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "eye_offset_cm": {
         "type": "integer",
@@ -817,7 +857,9 @@
     "name": "低机位仰拍",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "camera_height_cm": {
         "type": "integer",
@@ -861,7 +903,9 @@
     "name": "高机位俯拍",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "down_tilt_deg": {
         "type": "integer",
@@ -936,7 +980,9 @@
     "name": "正侧面",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "side": {
         "type": "enum",
@@ -1014,7 +1060,9 @@
     "name": "第一人称视点",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 2
+    },
     "params": {
       "viewpoint": {
         "type": "string",
@@ -1063,7 +1111,9 @@
     "name": "物件内部视点",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "container_cue": {
         "type": "string",
@@ -1099,7 +1149,9 @@
     "name": "镜中反打",
     "category": "03",
     "target": "camera.angle",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "shoulder_position": {
         "type": "enum",
@@ -1126,13 +1178,12 @@
         "default": "保留窄镜边",
         "choices": [
           "保留窄镜边",
-          "保留一角镜框",
-          "让反射与实体由镜缘分开"
+          "保留一角镜框"
         ],
         "label": "识别镜面的手段"
       }
     },
-    "template": "相机从人物肩后偏侧观察，让实体肩背留在{shoulder_position}，镜中显示{reflected_cut}；{mirror_boundary}，并让倒影发型和服装对应同一人。",
+    "template": "相机从人物肩后偏侧观察，让实体肩背留在{shoulder_position}，镜中显示{reflected_cut}；{mirror_boundary}，通过镜缘区分反射与实体，并让倒影发型和服装对应同一人。",
     "checks": [
       "实体与倒影不是两个独立角色；其朝向和肩线符合镜面位置。"
     ]
@@ -1162,7 +1213,6 @@
         "default": "形状、轮廓和明暗都接近",
         "choices": [
           "形状、轮廓和明暗都接近",
-          "重复形状相等、亮度只轻微不同",
           "结构相当、材质细节允许有变化"
         ],
         "label": "两侧要呼应的视觉重量"
@@ -1211,7 +1261,10 @@
     "template": "把主体眼位附近压在{subject_line}，让视线向画面较宽的一侧延续；注视侧的主要开放区约占画宽 {gaze_room_pct}%，仅用{minor_clue}支撑阅读。",
     "checks": [
       "视线不会直接撞上近边缘；辅助线索不比人物更先被注意。"
-    ]
+    ],
+    "requirements": {
+      "min_actors": 1
+    }
   },
   {
     "id": "atl-04-61232d8de576",
@@ -1436,7 +1489,15 @@
       "庄严",
       "坚韧"
     ],
-    "impact": "平衡"
+    "impact": "平衡",
+    "constraints": [
+      {
+        "left": "vertex_subject",
+        "op": "ne",
+        "right": "opposite_pair",
+        "message": "尖端焦点须与另外两点区分，不能重复指称。"
+      }
+    ]
   },
   {
     "id": "atl-04-3a64a5e9f41e",

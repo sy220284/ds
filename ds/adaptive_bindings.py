@@ -296,8 +296,11 @@ def _reason(code,key,message,**details):
 
 def pending_bindings(scene,method,selected,hints):
     if scene is None:return []
+    slots=string_slots(method)
+    if method['id']=='atl-24-c3831e358467' and selected.get('pattern',method['params']['pattern']['default'])=='无':
+        slots=slots-{'placement'}
     rows=[_reason('CATALOG_BINDING_REQUIRED',key,'该作者示例文本不代表当前场景中已经存在此实体/动作；请明确绑定。')
-          for key in sorted(string_slots(method)-selected.keys()-hints.keys())]
+          for key in sorted(slots-selected.keys()-hints.keys())]
     if method['id'] in _FIXED_HUMAN_WORDING and not scene_actor_ids(scene):
         rows.append(_reason('CATALOG_TEMPLATE_REVIEW_REQUIRED',None,'旧配方固定包含人体比例措辞；无人题材需先核对或另选适合的手法。'))
     if 'camera_look' in method:

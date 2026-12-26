@@ -42,7 +42,7 @@
     "id": "atl-22-8d7868c625d3",
     "name": "单眉试探",
     "category": "22",
-    "target": "subjects.{subject}.expression",
+    "target": "subjects.{subject}.brow_expression",
     "params": {
       "side": {
         "type": "enum",
@@ -81,7 +81,7 @@
     "id": "atl-22-b020be24a019",
     "name": "双眉惊觉",
     "category": "22",
-    "target": "subjects.{subject}.expression",
+    "target": "subjects.{subject}.brow_expression",
     "params": {
       "rise": {
         "type": "enum",
@@ -159,7 +159,7 @@
     "id": "atl-22-93940007fb5e",
     "name": "内眉软提",
     "category": "22",
-    "target": "subjects.{subject}.expression",
+    "target": "subjects.{subject}.brow_expression",
     "params": {
       "rise": {
         "type": "enum",

@@ -54,9 +54,18 @@
     "name": "表情错拍",
     "category": "17",
     "target": "subjects.{subject}.expression",
-    "requirements": {"min_actors": 2, "actor_parameters": ["partner_actor"]},
+    "requirements": {
+      "min_actors": 2,
+      "actor_parameters": [
+        "partner_actor"
+      ]
+    },
     "params": {
-      "partner_actor": {"type": "string", "default": "b", "label": "同伴主体 ID"},
+      "partner_actor": {
+        "type": "string",
+        "default": "b",
+        "label": "同伴主体 ID"
+      },
       "trigger": {
         "type": "string",
         "default": "两人同时听见身后有人叫名字",
@@ -125,33 +134,28 @@
       },
       "release_side": {
         "type": "enum",
-        "default": "左嘴角先回落",
+        "default": "人物自身左嘴角先回落",
         "choices": [
-          "左嘴角先回落",
-          "右嘴角先回落",
+          "人物自身左嘴角先回落",
+          "人物自身右嘴角先回落",
           "两侧嘴角同时回落"
         ],
         "label": "回落顺序"
       },
       "eye_change": {
         "type": "enum",
-        "default": "眼睑先放松，眼角笑纹已经变浅",
+        "default": "眼睑先放松，眼周挤压已经减弱",
         "choices": [
-          "眼睑先放松，眼角笑纹已经变浅",
+          "眼睑先放松，眼周挤压已经减弱",
           "眨眼后重新睁开，下眼睑仍留少量笑意",
-          "眼神已转为中性，双眼不要眯成笑眼"
+          "双眼恢复自然睁开，不刻意眯成笑眼"
         ],
         "label": "眼睑变化"
-      },
-      "next_focus": {
-        "type": "string",
-        "default": "手边的杯沿",
-        "label": "消退后的注视点"
       }
     },
-    "template": "捕捉笑容回落而不是起笑：嘴角上扬幅度只保留完整笑容的{residue}%，{release_side}；{eye_change}，视线已经移到{next_focus}。面颊逐渐松开，下颌不绷紧。",
+    "template": "捕捉笑容回落而不是起笑：嘴角上扬幅度只保留完整笑容的{residue}%，{release_side}；{eye_change}。面颊逐渐松开，下颌不绷紧。",
     "checks": [
-      "嘴角有残余痕迹，眼神已经变化；不要摆出僵平的嘴或完整笑脸。"
+      "嘴角有残余痕迹，眼睑与眼周挤压随笑意松开；下颌不绷紧，不画僵平嘴或完整笑脸。"
     ]
   },
   {

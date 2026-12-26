@@ -46,53 +46,6 @@
     ]
   },
   {
-    "id": "atl-05-6abebc6447ca",
-    "name": "侧光分割",
-    "category": "05",
-    "target": "light",
-    "params": {
-      "key_side": {
-        "type": "enum",
-        "default": "画面左侧",
-        "choices": [
-          "画面左侧",
-          "画面右侧"
-        ],
-        "label": "主光来向"
-      },
-      "azimuth_deg": {
-        "type": "integer",
-        "default": 88,
-        "min": 65,
-        "max": 110,
-        "unit": "°",
-        "label": "来光偏离相机方向的水平角"
-      },
-      "shadow_drop_ev": {
-        "type": "number",
-        "default": 2.5,
-        "min": 0.8,
-        "max": 5,
-        "unit": "EV",
-        "label": "影侧与亮侧差"
-      },
-      "split_edge": {
-        "type": "enum",
-        "default": "交界干净但有细窄过渡",
-        "choices": [
-          "交界干净但有细窄过渡",
-          "鼻梁投影边界清楚",
-          "沿轮廓形成较柔和的过渡"
-        ],
-        "label": "明暗交界表现"
-      }
-    },
-    "template": "主灯在{key_side}，相对正面方向水平转至{azimuth_deg}°；同一受光层上，影侧比亮侧低约{shadow_drop_ev} EV。让亮区和影区在鼻梁、折面或柱面中央分界，{split_edge}，暗侧不被平填光抹平。",
-    "checks": [
-      "两侧明暗可分，分界随体积走势而不呈后贴的黑色直线。"
-    ]
-  },
-  {
     "id": "atl-05-8da5252e6c84",
     "name": "逆光轮廓",
     "category": "05",
@@ -301,63 +254,13 @@
     "impact": "平衡"
   },
   {
-    "id": "atl-05-c808a8a8d8cf",
-    "name": "伦勃朗光",
-    "category": "05",
-    "target": "light",
-    "requirements": {"min_actors": 1},
-    "params": {
-      "key_side": {
-        "type": "enum",
-        "default": "画面左侧",
-        "choices": [
-          "画面左侧",
-          "画面右侧"
-        ],
-        "label": "主光来向"
-      },
-      "azimuth_deg": {
-        "type": "integer",
-        "default": 48,
-        "min": 30,
-        "max": 72,
-        "unit": "°",
-        "label": "主灯的侧向偏角"
-      },
-      "elevation_deg": {
-        "type": "integer",
-        "default": 32,
-        "min": 15,
-        "max": 55,
-        "unit": "°",
-        "label": "主灯高于双眼的角度"
-      },
-      "triangle_pct": {
-        "type": "integer",
-        "default": 32,
-        "min": 15,
-        "max": 55,
-        "unit": "%",
-        "label": "影侧亮斑宽度占面颊比例"
-      }
-    },
-    "template": "人像主灯放在{key_side}，水平相对正面偏{azimuth_deg}°，高于双眼{elevation_deg}°。鼻影与影侧颊部暗面接上，在远侧眼下留一个宽约面颊{triangle_pct}%的小亮三角；其余影侧不补平。",
-    "checks": [
-      "三角位于远离主灯的眼下，并由鼻影与颧面边缘围合。"
-    ],
-    "aesthetic_effect": "局部亮面与连贯暗部形成沉静、内省的人物体积。",
-    "moods": [
-      "沉思",
-      "庄严"
-    ],
-    "impact": "含蓄"
-  },
-  {
     "id": "atl-05-1d520a8d7878",
     "name": "蝴蝶光",
     "category": "05",
     "target": "light",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "elevation_deg": {
         "type": "integer",
@@ -603,7 +506,15 @@
       "紧张",
       "疏离"
     ],
-    "impact": "强烈"
+    "impact": "强烈",
+    "constraints": [
+      {
+        "left": "warm_hue",
+        "op": "ne",
+        "right": "cool_hue",
+        "message": "两类对照色不能使用相同色名；具体冷暖关系仍需按画面色彩核查。"
+      }
+    ]
   },
   {
     "id": "atl-06-ae49eeb600de",
@@ -644,7 +555,15 @@
       "温暖",
       "悬念"
     ],
-    "impact": "平衡"
+    "impact": "平衡",
+    "constraints": [
+      {
+        "left": "base_hues",
+        "op": "ne",
+        "right": "accent_hue",
+        "message": "点色须可区别于底色；不能填写完全相同的颜色描述。"
+      }
+    ]
   },
   {
     "id": "atl-06-d3ccce0b5d3d",
@@ -1226,7 +1145,9 @@
     "name": "皮肤透光",
     "category": "07",
     "target": "material",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "region": {
         "type": "enum",
@@ -1362,49 +1283,26 @@
     "template": "用{near_anchor}做前景，覆盖约{near_area_pct}%的画幅；{middle_anchor}安排在中景，{far_anchor}作为后景的空间落脚点，最清楚的焦点留给{focus_layer}。相邻层适度遮挡，三个锚点都能辨认。",
     "checks": [
       "缩小后可指出前中后三层，不以全图一层景深模糊代替空间排列。"
-    ]
-  },
-  {
-    "id": "atl-08-25fe6988b218",
-    "name": "尺度递减",
-    "category": "08",
-    "target": "depth",
-    "params": {
-      "matched_objects": {
-        "type": "string",
-        "default": "同一排列中的柱子",
-        "label": "同种尺度参照物"
+    ],
+    "constraints": [
+      {
+        "left": "near_anchor",
+        "op": "ne",
+        "right": "middle_anchor",
+        "message": "前景与中景锚点必须可区分。"
       },
-      "depth_axis": {
-        "type": "enum",
-        "default": "画面左下至右上",
-        "choices": [
-          "画面左下至右上",
-          "画面右下至左上",
-          "画面底部至中心"
-        ],
-        "label": "由近到远的走向"
+      {
+        "left": "near_anchor",
+        "op": "ne",
+        "right": "far_anchor",
+        "message": "前景与后景锚点必须可区分。"
       },
-      "far_pct": {
-        "type": "integer",
-        "default": 32,
-        "min": 8,
-        "max": 82,
-        "unit": "%",
-        "label": "最远参照物高度相对最近参照物"
-      },
-      "stages": {
-        "type": "integer",
-        "default": 5,
-        "min": 3,
-        "max": 16,
-        "unit": "个",
-        "label": "从近到远可辨的参照数量"
+      {
+        "left": "middle_anchor",
+        "op": "ne",
+        "right": "far_anchor",
+        "message": "中景与后景锚点必须可区分。"
       }
-    },
-    "template": "将{matched_objects}沿{depth_axis}排出{stages}个可辨参照；最远一个的投影高度约为最近一个的{far_pct}%，中间尺度逐步下降。保持相同物理属性与接地依据，不把尺寸变化画成不同物种或随意的变形。",
-    "checks": [
-      "近远参照足够相似，可透过大小差而非样式差感知距离。"
     ]
   },
   {
@@ -1496,6 +1394,14 @@
     "template": "让{occluder}挡在{behind}之前，约遮去后者轮廓面积的{overlap_pct}%，保留{visible_anchor}完整可读。相交位置以前层硬边收住，后层轮廓在交点停止，不出现穿模或描线透过去。",
     "checks": [
       "遮与被遮的先后只读成一个方向，关键信息没有被裁掉。"
+    ],
+    "constraints": [
+      {
+        "left": "occluder",
+        "op": "ne",
+        "right": "behind",
+        "message": "遮挡者与被遮挡轮廓必须可区分。"
+      }
     ]
   },
   {
@@ -1619,49 +1525,6 @@
     ]
   },
   {
-    "id": "atl-08-1d1538608b21",
-    "name": "纹理梯度",
-    "category": "08",
-    "target": "depth",
-    "params": {
-      "repeating_texture": {
-        "type": "string",
-        "default": "铺在地面的圆卵石",
-        "label": "用来表现距离的重复纹理"
-      },
-      "near_size_pct": {
-        "type": "number",
-        "default": 6,
-        "min": 0.6,
-        "max": 16,
-        "unit": "%",
-        "label": "前景代表单元占画幅宽度"
-      },
-      "far_scale_pct": {
-        "type": "integer",
-        "default": 22,
-        "min": 5,
-        "max": 75,
-        "unit": "%",
-        "label": "远端单元相对前端大小"
-      },
-      "depth_axis": {
-        "type": "enum",
-        "default": "画面左下至右上",
-        "choices": [
-          "画面左下至右上",
-          "画面右下至左上",
-          "画面底部至中心"
-        ],
-        "label": "由近到远的走向"
-      }
-    },
-    "template": "在同一连续表面铺出{repeating_texture}，沿{depth_axis}逐步密起来；近端单个纹理约占画幅宽的{near_size_pct}%，远端单元约为前端的{far_scale_pct}%，形态和材质属性保持同源。远处可略降反差，但不要让虚化替代尺度变化。",
-    "checks": [
-      "对焦不改变时，也能凭单元大小及密度变化感知远近。"
-    ]
-  },
-  {
     "id": "atl-08-c4b660dbe054",
     "name": "接触阴影",
     "category": "08",
@@ -1765,6 +1628,12 @@
         "op": "gt",
         "right": "far_travel_pct",
         "message": "固定场景的近层视差幅度应大于远层。"
+      },
+      {
+        "left": "near_object",
+        "op": "ne",
+        "right": "far_object",
+        "message": "近层与远层的观测对象必须可区分。"
       }
     ]
   }
