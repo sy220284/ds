@@ -463,7 +463,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
             if not any(row["severity"] == "error" for row in issues):
                 from ..frame_coordination import validate_frame_coordination
-                issues.extend(validate_frame_coordination(checked_scene))
+                issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
 
             from ..face_guards import validate_face_guards
 

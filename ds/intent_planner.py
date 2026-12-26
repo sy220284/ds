@@ -16,7 +16,7 @@ import tempfile
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts
+from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_full_distance
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -84,9 +84,19 @@ _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:(?:深夜|凌晨|半夜|午夜|�
 # Additional exact adjective+noun compounds for a physical place prefix.
 # Every token here belongs to the locative, not arbitrary prose before a
 # known predicate. Match only from an already established actor boundary.
+# A geographical setting may contain a second explicitly named landmark
+# and a finite adjacent viewing/support location. Keep the full proven
+# locative, but never extend it into an arbitrary trailing clause. The plain
+# single-place grammar below is still available for unrelated contexts.
+_LANDMARK_PLACE_BODY = (
+    r"(?:海边|海岸|山顶|山谷|山野|峡谷|古镇|广场|街道)"
+    r"(?:灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰)"
+    r"(?:附近|旁|边|前|后)(?:的(?:观景台|广场|平台|步道|长廊))?"
+    r"(?:上|里|内|旁|边|前|后|中|下)?"
+)
 _PLACE_BODY = (
-    r"(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
-    + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?"
+    r"(?:" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
+    + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?)"
 )
 _DECORATED_LOCATION = re.compile(r"(?:在|位于|于)" + _PLACE_BODY)
 _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
@@ -710,6 +720,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 unresolved.append({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
                 continue
         clause=original
+        if FIRST_READ.fullmatch(clause.strip()):
+            # A reading preference is not permission to add a physical
+            # landmark, new setting, light or person. Preserve original
+            # intent pending the existing layout/confirmation contract.
+            unresolved.append({"text":clause,"reason":"第一阅读目标需与可见画面锚点核对；原文保留，不作为场景事实。"})
+            continue
         covered=set()
         label=_label(clause)
         if label:

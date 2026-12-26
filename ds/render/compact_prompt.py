@@ -433,8 +433,9 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     from ..goal_claims import figure_height_claims
     from ..portrait_motion import face_claims
     layout_source = authored_fields.get("layout", {})
-    auto_layout = (compact and str(layout_source.get("source", "")).startswith("shot:")
-                   and str(layout_source.get("source", "")).endswith(":auto")
+    quick_shot_source = (str(layout_source.get("source", "")).startswith("shot:")
+                         and str(layout_source.get("source", "")).endswith(":auto"))
+    auto_layout = (compact and quick_shot_source
                    and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
     explicit_figure = any(c.height is not None for c in figure_height_claims(compiled["scene"])) if auto_layout else False
     explicit_face = any(lo == hi for _, _, lo, hi in face_claims(compiled["scene"])) if auto_layout else False
@@ -488,7 +489,44 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     if goal:
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
-    emit("视觉焦点", goal)
+    def goal_caption(text):
+        # Auto-create uses goal as the author's complete brief, not necessarily
+        # the first visual reading point. A neutral residual keeps exact prose
+        # without silently assigning it the same role as layout.attention.
+        # The explicit first-read language and old manual authored contracts
+        # retain their established caption.
+        if quick_shot_source and text:
+            from ..frame_coordination import _LEAD
+            from ..prompt_goal import _goal_clauses
+            clauses = _goal_clauses(text)
+            if not clauses or not _LEAD.fullmatch(clauses[0][0]):
+                return "补充画面要求"
+        return "视觉焦点"
+
+    def quick_goal_rows(text):
+        if not text:
+            return []
+        if goal_caption(text) != "视觉焦点" or not quick_shot_source:
+            return [goal_caption(text) + "：" + _tidy_prose_boundaries(text)]
+        # Separate a leading explicit focal sequence from unrelated residual
+        # prose while preserving literal connectors and clause order.
+        import re
+        from ..prompt_goal import _goal_clauses
+        clauses = _goal_clauses(text)
+        end = 1
+        while end < len(clauses) and re.match(r"^(?:再看|然后看|其次看|最后看|第二眼看|再读)", clauses[end][0]):
+            end += 1
+        if end == len(clauses):
+            return ["视觉焦点：" + _tidy_prose_boundaries(text)]
+        focal = "".join(original for _, original in clauses[:end]).rstrip(" ，,；;。")
+        residual = "".join(original for _, original in clauses[end:]).strip(" ，,；;。")
+        return ["视觉焦点：" + _tidy_prose_boundaries(focal),
+                *(["补充画面要求：" + _tidy_prose_boundaries(residual)] if residual else [])]
+
+    # Build other rows first: while proving exact literal omission, keep one
+    # combined goal line so neither residual nor focal clauses are mistaken
+    # for independently emitted field evidence.
+    emit(goal_caption(goal), goal)
     if single_subject and projected is None and not scopes.get(single_subject):
         emit("取景尺度", literal_scale(fields.get("framing", {}).get("value")))
     from ..composition_plan import has_reading_order, format_composition_plan
@@ -731,7 +769,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
     if goal:
         # Project only after rows exist: invisible/not-rendered facts cannot
         # justify removal from the creative brief.
-        rest = rows[1:] if rows and rows[0].startswith("视觉焦点：") else rows
+        rest = rows[1:] if rows and rows[0].startswith(("视觉焦点：", "补充画面要求：")) else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
         solo_anchors = [a for a in layout.get("anchors", []) if a.get("subject")] if layout else []
@@ -767,8 +805,8 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool) -> tuple[list[str], lis
         if compact and reduced:
             reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names)
             goal_omissions.extend(extra_omissions)
-        if goal_omissions:
-            rows = (["视觉焦点：" + _tidy_prose_boundaries(reduced)] if reduced else []) + rest
+        if goal_omissions or quick_shot_source:
+            rows = quick_goal_rows(reduced) + rest
             omissions.extend(goal_omissions)
     return rows, omissions if compact else goal_omissions
 
