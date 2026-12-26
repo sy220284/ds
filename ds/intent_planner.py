@@ -998,7 +998,13 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 tail = clause[identity_match.end():]
                 scoped = re.sub(r"^(?:正在|在)", "", tail)
                 known_motion = kind(scoped)
-                if known_motion and known_motion != "foot":
+                # Broad seated/lying/low patterns may contain a second
+                # action or location. Keep the existing dense parser for
+                # those tails; only finite movement/expression predicates
+                # are admitted without a separate token boundary.
+                if known_motion and known_motion != "foot" and (
+                        (tail != scoped and known_motion != "face")
+                        or known_motion in ("face","backstep","stride","jump","jump_prepare","landing","stretch","upper")):
                     identify_physical_person(clause)
                     axis = {"upper":"hand_gesture","lying":"pose","seated":"pose","low":"pose","face":"expression"}.get(known_motion,"action")
                     if axis not in labelled:
