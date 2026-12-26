@@ -326,3 +326,28 @@ class VisualIntentScopeTests(unittest.TestCase):
         manual["fields"]["negative"]={"status":"specified","value":"不要双手入画"}
         result=compile_scene(manual,delivery=True)
         self.assertNotIn("PORTRAIT_LOCAL_CAPTURE_CONFLICT",{i["code"] for i in result["issues"]})
+
+    def test_held_object_visibility_exclusion_aliases_remain_local(self):
+        from copy import deepcopy
+        base=create_portraits("窗边，女生，手里拿着一本书，半身")["options"][0]["scene"]
+        for phrase in (
+            "不要拍到书", "不要拍到书本", "不要书在画面中出现",
+            "不要书本出现在画面中", "书本出画", "书本在画外",
+            "书本不要被拍到", "书本不出现在画面里", "不要书本入画", "书本不入画",
+        ):
+            for destination in ("negative","goal"):
+                with self.subTest(phrase=phrase,destination=destination):
+                    s=deepcopy(base)
+                    if destination=="negative":
+                        s["fields"]["negative"]={"status":"specified","value":phrase}
+                    else:
+                        s["goal"]+="，"+phrase
+                    r=compile_scene(s,delivery=True)
+                    self.assertFalse(r["ok"],r.get("prompt"))
+                    self.assertIn("PORTRAIT_LOCAL_CAPTURE_CONFLICT",{i["code"] for i in r["issues"]})
+        for phrase in ("不要书本太亮","不要拍到手机","不要书本入画？","标牌写着“不要拍到书本”",
+                       "书本不在画外","不要书本在画外"):
+            with self.subTest(phrase=phrase):
+                s=deepcopy(base)
+                s["fields"]["negative"]={"status":"specified","value":phrase}
+                self.assertTrue(compile_scene(s,delivery=True)["ok"])

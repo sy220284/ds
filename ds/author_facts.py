@@ -284,10 +284,16 @@ def held_object_conflicts(fields: dict, goal: str, prefix: str) -> list[tuple[He
 # Exact object visibility exclusions share the same object identity as hold.
 # An arbitrary object id is not an alias for a book or phone.
 _OBJECT_NAMES = "|".join(sorted(_HELD_OBJECT_KEYS,key=len,reverse=True))
+# Direction matters: a *negated in-frame endpoint* excludes an object;
+# an affirmed out-of-frame endpoint does too. Negating out-of-frame does
+# not exclude the object. All are complete clauses over exact aliases.
+_OBJECT_IN_FRAME = r"(?:入画|进入画面|出现(?:在画面(?:中|里|内))?|在画面(?:中|里|内)出现|可见|显示|(?:被)?拍到)"
+_OBJECT_OUT_OF_FRAME = r"(?:出画|画外|在画外|处于画外|(?:出现在|在)画面外)"
 _OBJECT_EXCLUSION = re.compile(
-    r"(?:(?:不要|不许|禁止|避免|排除|别|勿)(?:再|出现|显示|拍摄|拍)?(?P<a>"+_OBJECT_NAMES+r")(?:入画|进入画面|出现|可见|显示)?|"
-    r"(?P<b>"+_OBJECT_NAMES+r")(?:不要|不许|禁止|避免|不)(?:入画|进入画面|出现|可见|显示)|"
-    r"(?:不出现|不显示|不拍)(?P<c>"+_OBJECT_NAMES+r"))"
+    r"(?:(?:不要|不许|禁止|避免|排除|别|勿)(?:再)?(?:出现|显示|拍摄|拍到|拍)?(?P<a>"+_OBJECT_NAMES+r")"+_OBJECT_IN_FRAME+r"?|"
+    r"(?P<b>"+_OBJECT_NAMES+r")(?:不要|不许|禁止|避免|不)"+_OBJECT_IN_FRAME+r"|"
+    r"(?:不出现|不显示|不拍到|不拍)(?P<c>"+_OBJECT_NAMES+r")|"
+    r"(?P<d>"+_OBJECT_NAMES+r")"+_OBJECT_OUT_OF_FRAME+r")"
 )
 
 
