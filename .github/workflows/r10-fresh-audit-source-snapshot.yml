@@ -20,7 +20,6 @@ jobs:
           test "$(git rev-parse HEAD^{tree})" = 5e5db2848ee92325c0627ce2dc9448e1cc5f3f33
           git archive --format=tar.gz --output "$RUNNER_TEMP/ds-source.tar.gz" HEAD
           git ls-tree -r HEAD > "$RUNNER_TEMP/ds-source-manifest.txt"
-          sha256sum "$RUNNER_TEMP/ds-source.tar.gz"
       - uses: actions/upload-artifact@v4
         with:
           name: ds-main-exact-source
@@ -30,17 +29,36 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - name: Package a relocatable audit runtime
+      - name: Package audit runtime in bounded parts
         run: |
           PREFIX="$(python -c 'import sys; print(sys.base_prefix)')"
           python --version
-          tar --exclude='*/__pycache__' --exclude='lib/python3.14/test' --exclude='lib/python3.14/idlelib' --exclude='lib/python3.14/tkinter' --exclude='lib/python3.14/site-packages' -czf "$RUNNER_TEMP/python314-runtime.tar.gz" -C "$PREFIX" bin lib
+          tar --exclude='*/__pycache__' --exclude='lib/python3.14/test' --exclude='lib/python3.14/idlelib' --exclude='lib/python3.14/tkinter' --exclude='lib/python3.14/site-packages' --exclude='lib/libpython*.a' -czf "$RUNNER_TEMP/python314-runtime.tar.gz" -C "$PREFIX" bin lib
+          sha256sum "$RUNNER_TEMP/python314-runtime.tar.gz"
+          split -b 18000000 "$RUNNER_TEMP/python314-runtime.tar.gz" "$RUNNER_TEMP/python314-part-"
           python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/ds-audit-wheels" .
           python -m pip download --only-binary=:all: --dest "$RUNNER_TEMP/ds-audit-wheels" 'Pillow>=11'
-          du -h "$RUNNER_TEMP/python314-runtime.tar.gz" "$RUNNER_TEMP/ds-audit-wheels"
+          ls -lh "$RUNNER_TEMP"/python314-part-* "$RUNNER_TEMP"/ds-audit-wheels/*
       - uses: actions/upload-artifact@v4
         with:
-          name: ds-python314-audit-runtime
-          path: |
-            ${{ runner.temp }}/python314-runtime.tar.gz
-            ${{ runner.temp }}/ds-audit-wheels/*.whl
+          name: ds-python314-part-aa
+          path: ${{ runner.temp }}/python314-part-aa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-python314-part-ab
+          path: ${{ runner.temp }}/python314-part-ab
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-python314-part-ac
+          path: ${{ runner.temp }}/python314-part-ac
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-python314-part-ad
+          path: ${{ runner.temp }}/python314-part-ad
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ds-audit-wheels
+          path: ${{ runner.temp }}/ds-audit-wheels/*.whl
