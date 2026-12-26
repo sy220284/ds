@@ -470,6 +470,9 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}))
                 from ..directions import direction_format_issues
                 issues.extend(direction_format_issues(checked_scene))
+            if not any(row["severity"] == "error" for row in issues):
+                from ..semantic_vocabulary import vocabulary_scene_issues
+                issues.extend(vocabulary_scene_issues({**checked_scene, "goal": scene.get("goal")}))
             if (strict or delivery) and not any(row["severity"] == "error" for row in issues):
                 from ..goal_semantics import goal_literal_issues
                 issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
