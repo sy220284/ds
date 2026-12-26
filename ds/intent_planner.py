@@ -84,9 +84,19 @@ _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:(?:深夜|凌晨|半夜|午夜|�
 # Additional exact adjective+noun compounds for a physical place prefix.
 # Every token here belongs to the locative, not arbitrary prose before a
 # known predicate. Match only from an already established actor boundary.
+# A geographical setting may contain a second explicitly named landmark
+# and a finite adjacent viewing/support location. Keep the full proven
+# locative, but never extend it into an arbitrary trailing clause. The plain
+# single-place grammar below is still available for unrelated contexts.
+_LANDMARK_PLACE_BODY = (
+    r"(?:海边|海岸|山顶|山谷|山野|峡谷|古镇|广场|街道)"
+    r"(?:灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰)"
+    r"(?:附近|旁|边|前|后)(?:的(?:观景台|广场|平台|步道|长廊))?"
+    r"(?:上|里|内|旁|边|前|后|中|下)?"
+)
 _PLACE_BODY = (
-    r"(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
-    + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?"
+    r"(?:" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
+    + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?)"
 )
 _DECORATED_LOCATION = re.compile(r"(?:在|位于|于)" + _PLACE_BODY)
 _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
