@@ -12,6 +12,7 @@ from .core.literal_text import _unquoted_characters
 _ACTIVE = {"specified", "inherited", "variable"}
 _NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _BOUNDARY = re.compile(r"[^，,。；;！？!?\n]+")
+_NEGATIVE_FIELD_LABEL = re.compile(r"^\s*(?:排除项|排除|负面提示)[：:]\s*")
 _EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|文字|印花|图案")
 
 # Bounded visible held-object vocabulary shared by the free-text parser and
@@ -151,7 +152,7 @@ def scoped_matches(text: object, pattern: str | re.Pattern, *, physical_owner=Fa
                 # already affirmative physical identity.
                 continue
             before = value[max(0, match.start()-12):match.start()]
-            state = "uncertain" if uncertain else "negated" if _NEGATION.search(before) else "affirmed"
+            state = "uncertain" if uncertain else "negated" if (_NEGATIVE_FIELD_LABEL.match(value) or _NEGATION.search(before)) else "affirmed"
             start, end = origin+match.start(), origin+match.end()
             result.append(AuthorSpan(text[start:end],start,end,state))
     return result

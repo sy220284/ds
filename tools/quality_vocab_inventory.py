@@ -1,0 +1,77 @@
+"""Evidence inventory, not a claim of manual semantic review."""
+import argparse
+import json
+import collections
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from ds.assets import load_asset_catalog
+from ds.methods import load_methods
+from ds.wardrobe_options import OPTIONS
+from ds.directions import list_directions
+from ds.style_presets import list_style_presets
+from ds import dimensions,intent_planner
+from ds.scene_templates import list_scene_templates,get_scene_template
+from ds.frame_recipes import list_frame_recipes
+from ds.art_routes import list_routes,get_route
+from ds.visual_cards import list_visual_cards
+rows=[]
+def emit(kind,id,axis,label,value,**extra):
+ rows.append(dict(kind=kind,id=id,axis=axis,label=label,value=value,**extra))
+def shape(v):
+ if isinstance(v,dict):return 'structured'
+ if isinstance(v,list):return 'list'
+ if type(v) in (int,float):return 'numeric'
+ if isinstance(v,str) and '{' in v:return 'bound-text'
+ return 'text' if isinstance(v,str) else type(v).__name__
+for a in load_asset_catalog()['assets']:
+ emit('asset',a['id'],a['target'],a['name'],a['value'],shape=shape(a['value']),tags=a['tags'],description=a.get('description'),requirements=a.get('requirements'),provenance=a.get('provenance'))
+for mid,m in load_methods().items():
+ emit('method',mid,m['target'],m['name'],m['template'],shape='recipe',checks=m.get('checks',[]),effect=m.get('aesthetic_effect'))
+ for k,p in m['params'].items():
+  emit('method_param',mid+':'+k,m['target'],p.get('label',k),p['default'],shape=p['type'],domain={i:v for i,v in p.items() if i not in ('label','default')})
+  for i,v in enumerate(p.get('choices',[])):
+   emit('enum_choice',mid+':'+k+':'+str(i),m['target'],p.get('label',k),v,shape='choice')
+for w in OPTIONS:
+ emit('wardrobe',w['id'],'wardrobe',w['name'],w['values'],shape='structured',kinds=w['kinds'])
+for d in list_directions(include_writes=True):
+ emit('direction',d['id'],'direction',d['label'],d['fields'],shape='structured',writes=d.get('writes'))
+for d in list_style_presets()['presets']:
+ emit('style_preset',d['id'],'style',d.get('name',d.get('label',d['id'])),d,shape='structured')
+for key in sorted(dimensions.ASSET_DIMENSIONS): emit('dimension',key,key,dimensions._DIMENSION_NAMES.get(key,key),key,shape='axis')
+for axis,words in dimensions._DIMENSION_ALIASES.items():
+ for word in words:emit('dimension_alias',axis+':'+word,axis,word,axis,shape='alias')
+for word,axis in intent_planner._LABELS.items():emit('intent_label',word,axis,word,axis,shape='alias')
+for r in load_asset_catalog()['presets']: emit('asset_preset',r['id'],'preset',r['name'],r,shape='structured')
+for r in list_scene_templates():emit('template',r['id'],'template',r['title'],get_scene_template(r['id']),shape='recipe')
+for r in list_frame_recipes():emit('frame_recipe',r['id'],'frame_recipe',r['title'],r,shape='recipe')
+for r in list_visual_cards():emit('visual_card',r['id'],'visual_card',r['title'],r,shape='structured')
+for r in list_routes()['routes']:emit('route',r['id'],'route',r['title'],get_route(r['id']),shape='recipe')
+assert len({(r['kind'],r['id']) for r in rows})==len(rows)
+from ds.semantic_vocabulary import _ASSET_FACTS,_REVIEWED_ASSET_DIGESTS,_reviewed_asset_digests
+from ds.wardrobe_vocabulary import _OPTION_FACTS,_REVIEWED_OPTION_DIGESTS,reviewed_option_digests
+asset_digests=_reviewed_asset_digests();option_digests=reviewed_option_digests()
+for row in rows:
+ kind=row['kind'];identity=row['id']
+ if kind=='asset' and identity in _ASSET_FACTS:
+  row['audit_state']='reviewed' if asset_digests.get(identity)==_REVIEWED_ASSET_DIGESTS.get(identity) else 'changed_needs_review'
+  row['fact_witnesses']=_ASSET_FACTS[identity]
+ elif kind=='wardrobe' and identity in _OPTION_FACTS:
+  row['audit_state']='reviewed' if option_digests.get(identity)==_REVIEWED_OPTION_DIGESTS.get(identity) else 'changed_needs_review'
+  row['fact_witnesses']=_OPTION_FACTS[identity]
+ elif kind=='method_param' and row['shape'] in ('integer','number'):
+  row['audit_state']='typed_numeric_pending_semantic_review'
+ else:row['audit_state']='pending_review'
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--rows',action='store_true',help='Output all inventory records as JSON lines')
+parser.add_argument('--require-reviewed',action='store_true',help='Fail while any item lacks a verified review')
+a=parser.parse_args()
+if a.rows:
+ for row in rows:print(json.dumps(row,ensure_ascii=False,sort_keys=True))
+else:
+ summary={'registered':len(rows),'kind_counts':dict(collections.Counter(r['kind'] for r in rows)),
+          'audit_states':dict(collections.Counter(r['audit_state'] for r in rows)),
+          'by_kind_and_state':{k:dict(collections.Counter(r['audit_state'] for r in rows if r['kind']==k)) for k in sorted({r['kind'] for r in rows})},
+          'review_complete':all(r['audit_state']=='reviewed' for r in rows)}
+ print(json.dumps(summary,ensure_ascii=False,indent=2))
+if a.require_reviewed and any(r['audit_state']!='reviewed' for r in rows):raise SystemExit(2)

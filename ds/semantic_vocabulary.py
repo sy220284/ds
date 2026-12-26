@@ -185,18 +185,52 @@ def _literal(word, axis=None, negative=False):
         else:return None
         text=body.strip()
     if axis is None:text=_OWNER.sub('',text)
+    explicit_axis=axis is not None
     for prefix in _NEG:
         if text.startswith(prefix):negative=True;text=text[len(prefix):];break
     if negative and text.startswith("任何"):text=text[2:]
     # A bounded constructive verb can precede a hairstyle, but not a noun
     # describing the background or another unowned object.
+    garment_verb=False
     if text not in _ALIAS:
         text=re.sub(r'^(?:头发)?(?:扎成|梳成)','',text)
         if axis in (None,'attire'):
-            text=re.sub(r'^(?:身穿|穿着|穿|佩戴|戴着|戴)','',text)
+            text,n=re.subn(r'^(?:身穿|穿着|穿|佩戴|戴着|戴)','',text,count=1);garment_verb=bool(n)
     fact=_ALIAS.get(text)
-    if fact and (axis is None or axis==fact[0]):return(*fact,not negative)
+    if fact and (axis is None or axis==fact[0]):
+        if fact[0] in ('attire','garment_material') and not (negative or explicit_axis or garment_verb):return None
+        return(*fact,not negative)
     return None
+
+
+# Decompose an affirmative, bounded wearing predicate, not an arbitrary text
+# fragment. Never widen the scope of a qualified negative (e.g. no black
+# shirt does NOT mean no shirts, and no knitted top does NOT mean no knit).
+_GARMENTS={'衬衫','上衣','裙子','褶裙','层接裙','斜裁交叠裙','裤裙','马面裙','连衣裙','半身裙','长裤','短裤','裤子','外套','夹克','卫衣','T恤','背心','西装','羽绒服','帽子'}
+_GARMENT_FORMS={alias:key for key,aliases in ATTIRE_TERMS.items() if key in _GARMENTS for alias in aliases}
+_MATERIAL_FORMS={alias:key for key,aliases in MATERIAL_TERMS.items() for alias in aliases}
+_COLOR=re.compile(r'(?:白|黑|蓝|红|绿|黄|灰|棕|紫|粉|米白|深蓝|浅蓝|藏青|酒红)(?:色)?')
+
+
+def _compound_facts(word,axis=None):
+    text=word
+    if '：' in text or ':' in text:
+        label,text=re.split(r'[：:]',text,maxsplit=1)
+        if label!='服装' or axis not in (None,'attire'):return ()
+        axis='attire';text=text.strip()
+    if axis not in (None,'attire'):return ()
+    if axis is None:text=_OWNER.sub('',text)
+    if any(text.startswith(prefix) for prefix in _NEG):return ()
+    text,n=re.subn(r'^(?:身穿|穿着|穿)','',text,count=1)
+    if not n and axis!='attire':return ()
+    text=re.sub(r'^(?:一件|一条|一顶)','',text,count=1)
+    for form,key in sorted(_GARMENT_FORMS.items(),key=lambda e:len(e[0]),reverse=True):
+        if not text.endswith(form):continue
+        qualifier=text[:-len(form)]
+        if not qualifier:continue
+        if _COLOR.fullmatch(qualifier):return (('attire',key,True),)
+        if material:=_MATERIAL_FORMS.get(qualifier):return (('attire',key,True),('garment_material',material,True))
+    return ()
 
 
 def _key(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
@@ -228,6 +262,7 @@ def _field_facts(path,row,owner):
     if isinstance(v,str):
         for word in _words(v):
             if f:=_literal(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
+            for f in _compound_facts(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
     if isinstance(v,dict):
@@ -258,6 +293,8 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
             if (f:=_literal(word,negative=is_negative)) and (unique or f[0] in _GLOBAL):
                 owner='' if f[0] in _GLOBAL else prefixes[0]
                 facts.append(Proposition(f[0],f[1],owner,f[2],path,word))
+            if unique and not is_negative:
+                for f in _compound_facts(word):facts.append(Proposition(f[0],f[1],prefixes[0],f[2],path,word))
     # Most create/compile calls have no exact exclusion at all. Do not load
     # the catalog on this path. Check complete typed clauses for local negatives.
     if not any(not f.positive for f in facts):

@@ -62,6 +62,17 @@ class VocabularyRegistryTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(plan_intent({'text':'女生在海边，'+text},_include_choices=False)['conflicts'])
 
+    def test_negative_label_does_not_become_positive_identity_default(self):
+        from ds.author_facts import scoped_matches
+        for label in ('排除项','排除','负面提示'):
+            with self.subTest(label=label):
+                phrase='女生在海边，'+label+'：短发、马尾'
+                spans=scoped_matches(phrase,r'短发|马尾',physical_owner=True)
+                self.assertEqual([s.state for s in spans],['negated','negated'])
+                result=plan_intent({'text':'女生在海边，'+label+'：短发'},_include_choices=False)
+                self.assertFalse(result['conflicts'])
+        self.assertEqual(scoped_matches('女生在海边，发型：短发',r'短发',physical_owner=True)[0].state,'affirmed')
+
     def test_same_catalog_value_without_origin_cannot_bypass_final_gate(self):
         original=create('不要马尾'); neutral=create('');asset=apply_asset(neutral,'hair-style-soft-high-ponytail',subject='a')
         original['fields']['subjects.a.hair_style']={'status':'specified','value':asset['fields']['subjects.a.hair_style']['value']}
