@@ -87,7 +87,83 @@ def _compact_json(node: Any) -> bytes:
     return json.dumps(node, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]:
+def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict, list[dict]]:
+    """Replay a supplied receipt's textual admission, without calling a backend.
+
+    A saved policy can constrain production but can never relax the current
+    production floor (delivery + coordination). Backend profiles are not part
+    of single-frame receipts, so do not claim to have replayed preflight.
+    """
+    from .compiler import compile_scene
+    from .flow_contract import intent_delivery_issue
+    from .frame_coordination import require_coordination
+    from .render.handoff_receipt import _source_sha256
+    from .render.render_service import prepare_render_prompt
+
+    def reject(code, message, path="handoff"):
+        raise FrameReviewError("FRAME_REVIEW_HANDOFF_" + code, message, path)
+
+    policy = _obj(_obj(handoff).get("policy"))
+    if (type(handoff) is not dict or type(handoff.get("handoff_version")) is not int
+            or handoff["handoff_version"] != 1 or type(handoff.get("ok")) is not bool
+            or handoff.get("backend_called") is not False or handoff.get("actual_image") != "not_inspected"
+            or handoff.get("source_hash_basis") != "canonical_input_json_utf8"
+            or set(policy) != {"delivery", "require_coordination", "layout_control"}
+            or type(policy["delivery"]) is not bool or type(policy["require_coordination"]) is not bool
+            or type(policy["layout_control"]) is not dict
+            or any(type(key) is not str or type(value) is not str
+                   for key, value in policy["layout_control"].items())):
+        reject("INVALID", "需要有效的 compile --handoff JSON 及其绑定策略。")
+    if handoff.get("source_scene_sha256") != _source_sha256(source):
+        reject("SOURCE_MISMATCH", "交付回执不对应当前场景；请重新编译。", "handoff.source_scene_sha256")
+
+    try:
+        receipt_digest = _source_sha256(handoff)
+    except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
+        raise FrameReviewError("FRAME_REVIEW_HANDOFF_INVALID", "交付回执必须是有效 JSON。", "handoff") from error
+    info = {"policy": deepcopy(policy), "receipt_sha256": receipt_digest,
+            "prompt_replayed": False, "preflight_replayed": False,
+            "preflight_present": "render_preflight" in handoff,
+            "recorded_scope": handoff.get("prompt_scope")}
+    issues = []
+    def issue(code, message):
+        issues.append({"severity": "error", "code": "FRAME_REVIEW_HANDOFF_" + code,
+                       "path": "handoff", "message": message})
+
+    if not handoff["ok"]:
+        if handoff.get("status") != "blocked" or handoff.get("prompt_scope") != "blocked" or handoff.get("prompt"):
+            reject("INVALID", "未准入回执不得携带已准入提示词。")
+        issue("NOT_ADMITTED", "保存的交付回执已被阻断，须重新编译；人工检查不能解除该阻断。")
+        return info, issues
+
+    # Recompute exactly the recorded text policy, then separately enforce the
+    # strict production floor in frame_review_plan. Never trust the saved ok.
+    saved = compiled if policy["delivery"] else compile_scene(source, strict=True)
+    if policy["require_coordination"]:
+        saved = require_coordination(saved)
+    scope = ("draft_preview" if intent_delivery_issue(source) else
+             "delivery_admitted" if policy["delivery"] else "specification_preview")
+    style = handoff.get("prompt_style")
+    if (not saved["ok"] or handoff.get("status") != "admitted" or "error" in handoff
+            or handoff.get("prompt_scope") != scope or type(style) is not str
+            or style not in {"full", "layered", "compact", "legacy"}):
+        reject("REPLAY_MISMATCH", "保存的回执准入状态或样式与当前场景不符；请重新编译。")
+    style = "full" if style == "layered" else style
+    rendered = prepare_render_prompt(saved, style, None)
+    if (handoff.get("prompt") != rendered.get("prompt")
+            or handoff.get("prompt_style") != rendered.get("prompt_style", style)
+            or handoff.get("coordination_status") != rendered.get("coordination_status")
+            or handoff.get("issues") != rendered.get("issues")):
+        reject("REPLAY_MISMATCH", "保存的提示词或诊断与当前场景和策略重编译结果不符。")
+    info["prompt_replayed"] = True
+    if scope != "delivery_admitted":
+        issue("NOT_ADMITTED", "保存的回执仅用于预览；须重新使用 --delivery 导出正式回执。")
+    if info["preflight_present"] or policy["layout_control"]:
+        issue("PREFLIGHT_UNVERIFIED", "单图回执不包含可重放的 backend profile；当前只复核提示词和规格，不能确认保存的预检。")
+    return info, issues
+
+
+def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
     from .validation.scene_validation import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
@@ -247,6 +323,10 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
     from .frame_evidence import blocking_checks, accepted_goal_checks, reference_checks
     from .compiler import compile_scene
     strict = compile_scene(source_scene, delivery=True)
+    from .frame_coordination import require_coordination
+    admission = require_coordination(strict)
+    handoff_info, handoff_issues = (_handoff_admission(source_scene, strict, handoff)
+                                   if handoff is not None else (None, []))
     uncovered_evidence = []
     blocking_checks(source_scene, scene, add, _id, uncovered_evidence)
     accepted_goal_checks(source_scene, strict, visual_anchors, add, _id, uncovered_evidence)
@@ -348,12 +428,23 @@ def frame_review_plan(scene: Any, *, measurements: Any = None) -> dict[str, Any]
         substantive["refs"] = [{k: v for k, v in row.items() if k != "note"}
                                 for row in scene["refs"]]
     try:
-        identity = sha256(_compact_json([_VERSION, substantive, rows])).hexdigest()
+        identity_input = [_VERSION, substantive, rows]
+        # Existing manual-only receipts retain their identifiers. A review
+        # explicitly bound to a handoff cannot be reused under a different one.
+        if handoff_info is not None:
+            identity_input.append(handoff_info["receipt_sha256"])
+        identity = sha256(_compact_json(identity_input)).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
     return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity, "media_read": False,
-            "requirements": rows, "coverage": coverage, "spec_ready": strict["ok"],
-            "spec_issues": [row for row in strict["issues"] if row["severity"] == "error"]}
+            "requirements": rows, "coverage": coverage,
+            "admission_policy": {"delivery": True, "require_coordination": True},
+            "coordination_status": admission["coordination_status"],
+            "coordination_issues": [row for row in admission["issues"]
+                                    if row["code"].startswith("HARMONY_") or row["code"] == "COORDINATION_REVIEW_REQUIRED"],
+            "spec_ready": admission["ok"] and not handoff_issues,
+            "spec_issues": [row for row in admission["issues"] if row["severity"] == "error"] + handoff_issues,
+            **({"handoff_admission": handoff_info} if handoff_info is not None else {})}
 
 
 def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
@@ -392,9 +483,9 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None]:
     return records, node.get("frame_id")
 
 
-def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> dict[str, Any]:
+def review_frame(scene: Any, observations: Any, *, measurements: Any = None, handoff: Any = None) -> dict[str, Any]:
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
-    plan = frame_review_plan(scene, measurements=measurements)
+    plan = frame_review_plan(scene, measurements=measurements, handoff=handoff)
     records, frame_id = _observation(observations, plan)
     from .frame_measurements import impossible_figures
     invalid_figures = impossible_figures(plan["requirements"], records)
@@ -470,6 +561,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None) -> 
         portrait_feedback["portrait_correction"]["prompt"] += "\n完成上述局部修正后重新测量框位；本轮暂不执行可能与动作修正冲突的尺度编辑。"
     return {**plan, **feedback, **portrait_feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "production_ready": plan["spec_ready"] and status == "passed" and plan["coverage"]["coverage_complete"],
+            "production_ready_scope": "strict_delivery_coordination_and_configured_manual_checks_only",
+            "backend_called": False,
             "assessment": {"structural_observations": group_status(structural),
                            "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}

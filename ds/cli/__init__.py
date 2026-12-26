@@ -210,6 +210,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(receipt, "series")
     receipt.add_argument("--receipt", metavar="JSON")
     receipt.add_argument("--artifact-root", metavar="DIR")
+    receipt.add_argument("--strict-production", action="store_true", help="收到验收回执时以 production_ready 决定退出码，保留原 ready 状态")
     coordination = sub("coordination", "Report authored cross-domain coherence and unresolved production domains.")
     scene_input(coordination)
     resolutions = sub("resolutions", "Preview 2K, 4K and 8K planned sizes for a given aspect ratio.")
@@ -257,6 +258,8 @@ def _make_parser() -> argparse.ArgumentParser:
     frame_review = sub("frame-review", "Export authored visual checks or review a supplied observation record offline.")
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
+    frame_review.add_argument("--handoff", metavar="JSON", help="绑定 compile --handoff 的来源、提示词和准入策略")
+    frame_review.add_argument("--strict-production", action="store_true", help="提交观察时以 production_ready 决定退出码，保留原 ready 状态")
     frame_review.add_argument("--previous", metavar="JSON", help="上一轮同一计划的观测记录，比较定性状态及可选量化误差")
     measurement = frame_review.add_mutually_exclusive_group()
     measurement.add_argument("--measure-figures", action="store_true", help="按全身锚点检查人物高度与中心位置，使用人工观测")
@@ -1011,16 +1014,17 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
         if ns.previous is not None and ns.observed is None:
             raise _CommandError("review_previous", "--previous 需配合 --observed；量化对照另外指定 --measure-figures 或 --measure。")
-        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous)) > 1:
-            raise _CommandError("stdin_conflict", "场景、观察记录、量化配置至多一项从 stdin 读取。")
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous, ns.handoff)) > 1:
+            raise _CommandError("stdin_conflict", "场景、交付回执、观察记录、量化配置至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
+        handoff = _read_object(ns.handoff) if ns.handoff is not None else None
         if ns.observed is None:
-            return frame_review_plan(_read_object(ns.scene), measurements=measurements)
+            return frame_review_plan(_read_object(ns.scene), measurements=measurements, handoff=handoff)
         scene, observations = _read_pair(ns.scene, ns.observed)
-        result = review_frame(scene, observations, measurements=measurements)
+        result = review_frame(scene, observations, measurements=measurements, handoff=handoff)
         if ns.previous is not None:
             from ..frame_review import compare_observations
-            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements)
+            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements, handoff=handoff)
             result["qualitative_comparison"] = compare_observations(previous, result)
             if measurements:
                 from ..frame_measurements import compare_figures
@@ -1237,9 +1241,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if ns.command == "variants" and ns.report:
             failure = not result.get("ok")
         if ns.command == "series-review" and ns.receipt is not None:
-            failure = not result.get("ready")
+            failure = not result.get("production_ready" if ns.strict_production else "ready")
         if ns.command in {"manifest", "frame-review"} and ns.observed:
-            failure = not result.get("ok")
+            failure = not result.get("production_ready" if ns.command == "frame-review" and ns.strict_production else "ok")
         if ns.command == "audit-series" and "production" in result:
             failure = failure or not result["production"].get("ok")
         if ns.command == "audit-series" and ns.baseline is not None:

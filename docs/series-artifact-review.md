@@ -60,3 +60,5 @@
 `ready` 与旧退出码仍只表示本地容器元数据及已配置的人工检查就绪（`ready_scope: local_container_metadata_and_configured_manual_checks_only`）。新增 `production_ready` 是更严格的汇总：已保存并重放的 delivery 准入、跨镜规格审计和每镜 `frame_review.production_ready` 均通过，且本地证据绑定就绪。缺项列于 `production_missing_evidence`；这仍不证明像素质量、生成来源或艺术效果，仅表示当前已声明规格与人工证据范围内的条件成立。
 
 历史带 `prompt_style` 的系列（包括旧 full 输出的 layered）仍重编译并逐字核对提示词，但因为没有保存原交付策略、基准，标为 `legacy_unverified`，不能声明 production_ready。没有渲染样式的旧手工提示词保留其作者原文，不推断生成来源；旧基准缺失时只复核现有镜头，不猜测最初锁定值、变化预算或首镜前的时间线状态（`audit_replay.complete: false`）；仍呈现可复算的相邻镜头审计。要取得严格可重放的计划，请从原基准和 beats 重新 `series-plan --delivery`，再导出检查单。新旧检查单的摘要不是签名或身份鉴定；程序只检验当前提交的内部一致性，不证明内容确由当时模型生成。
+
+`series-review ... --receipt receipt.json --artifact-root ./artifacts --strict-production --json` 以 `production_ready` 而非旧 `ready` 决定退出码 0/2。系列仍重放创建时明确保存的准入策略；即使该策略未开启协调性强制，严格成品状态也要求每镜通过当前交付与协调性门槛。旧配置人工观察与文件容器检查的状态、默认退出码保持原义，不据此推断像素或生成来源。

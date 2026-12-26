@@ -24,7 +24,17 @@ _PARTS = {
     'cuffs':'袖口', 'left_cuff':'左袖口', 'right_cuff':'右袖口',
     'clothing':'服装', 'accessories':'配饰',
 }
+# Historical exact leg aliases in visible/excluded lists; they do not
+# add partial-visibility schema options. Canonical groups let the shared
+# token, projection and body-endpoint checks resolve the same leaves.
+_LEG_CROP_LABELS = {"legs": "双腿", "left_leg": "左腿", "right_leg": "右腿"}
+_LEG_CROP_PARTS = {
+    "legs": {"left_leg", "right_leg"},
+    "left_leg": {"left_knee", "left_foot"},
+    "right_leg": {"right_knee", "right_foot"},
+}
 _GROUPS = {
+    **_LEG_CROP_PARTS,
     'head': {'face','hair'},
     'face': {'eyes','left_eye','right_eye','brows','nose','mouth'},
     'eyes': {'left_eye','right_eye'}, 'hands': {'left_hand','right_hand'},
@@ -106,7 +116,7 @@ def _token(raw, owners=()):
         alias = re.fullmatch(rf"({_ACTOR})\.([a-z_]+)|body:({_ACTOR}):([a-z_]+)", raw)
         if alias:
             actor,part = alias[1] or alias[3], alias[2] or alias[4]
-            if (actor in owners or alias[3]) and (part in _PARTS or part in _CONTACT_PARTS):
+            if (actor in owners or alias[3]) and (part in _PARTS or part in _CONTACT_PARTS or part in _LEG_CROP_LABELS):
                 return actor,part
     return None
 
@@ -122,11 +132,11 @@ def project_part_labels(value, scene):
 
     def label(raw):
         owner = _token(raw, owners)
-        if not owner or owner[0] not in owners or owner[1] not in (_PARTS.keys() | _CONTACT_PARTS.keys()):
+        if not owner or owner[0] not in owners or owner[1] not in (_PARTS.keys() | _CONTACT_PARTS.keys() | _LEG_CROP_LABELS.keys()):
             return raw
         actor, part = owner
         name = names.get(actor, '人物 ' + actor)
-        return name + '的' + _PARTS.get(part,_CONTACT_PARTS.get(part,part))
+        return name + '的' + _PARTS.get(part,_CONTACT_PARTS.get(part,_LEG_CROP_LABELS.get(part,part)))
 
     projected = deepcopy(value)
     for container in (projected, _obj(projected.get('controls'))):
@@ -154,7 +164,7 @@ def _covers(parts, required):
     # Only bilateral groups are exhausted by their two named children.
     # Cuffs do not imply an entire outfit; listed face features do not imply
     # the rest of the face merely because no finer schema keys exist for it.
-    if required in {'eyes', 'hands', 'arms', 'feet', 'cuffs'}:
+    if required in {'eyes', 'hands', 'arms', 'feet', 'cuffs', 'legs'}:
         return _GROUPS[required] <= expanded
     return False
 
@@ -251,11 +261,11 @@ def validate_frame_visibility(scene):
     def declared_parts(key):
         return {decoded for token in _lists(framing,key)
                 if (decoded := _token(token, owners)) and
-                (decoded[1] in _PARTS or decoded[1] in _CONTACT_PARTS)}
+                (decoded[1] in _PARTS or decoded[1] in _CONTACT_PARTS or decoded[1] in _LEG_CROP_LABELS)}
     visible_parts, excluded_parts = declared_parts('visible'),declared_parts('excluded')
     for actor,part in sorted(visible_parts):
         if any(owner == actor and _overlaps([part], other) for owner,other in excluded_parts):
-            label=_PARTS.get(part,_CONTACT_PARTS.get(part,part))
+            label=_PARTS.get(part,_CONTACT_PARTS.get(part,_LEG_CROP_LABELS.get(part,part)))
             error('fields.framing.value.visible',
                   f'人物 {actor} 的必入画部位 {label} 与出画部位重叠。')
     for token in _lists(framing,'excluded'):
@@ -273,7 +283,7 @@ def validate_frame_visibility(scene):
         actor,part=owner; spec=scopes.get(actor,{})
         if spec.get('mode')=='offscreen':
             error('fields.framing.value.visible','整人出画与其自身或局部必入画冲突。')
-        elif part and spec.get('mode')=='partial' and (part in _PARTS or part in _CONTACT_PARTS) and not _covers(spec['parts'], part):
+        elif part and spec.get('mode')=='partial' and (part in _PARTS or part in _CONTACT_PARTS or part in _LEG_CROP_LABELS) and not _covers(spec['parts'], part):
             error('fields.framing.value.visible','必入画部位超出已声明的唯一可见范围。')
     # Historical unextended layout anchors are normally projected away with
     # their hidden actor. An explicit stable visible anchor request is
@@ -337,6 +347,87 @@ def subject_part_visible(scene, actor, part):
         return False
     return spec.get('mode') != 'partial' or _covers(spec.get('parts', []), part)
 
+
+
+# Narrow body-crop evidence for checks involving the complete figure or a
+# particular motion endpoint. This is not general prose projection: it only
+# interprets independently scoped exact part exclusions for a unique physical
+# actor. The retained source scene, cast and authored unknowns are unchanged.
+_BODY_CROP_LABELS = {
+    "左手": {"left_hand"}, "右手": {"right_hand"}, "双手": {"hands"},
+    "手": {"hands"}, "手部": {"hands"}, "双臂": {"arms"}, "手臂": {"arms"},
+    "左臂": {"left_arm"}, "右臂": {"right_arm"},
+    "脚": {"feet"}, "脚部": {"feet"}, "足部": {"feet"}, "双脚": {"feet"},
+    "左脚": {"left_foot"}, "右脚": {"right_foot"}, "左足": {"left_foot"}, "右足": {"right_foot"},
+    "左膝": {"left_knee"}, "右膝": {"right_knee"}, "双膝": {"left_knee","right_knee"},
+    "膝盖": {"left_knee","right_knee"}, "膝部": {"left_knee","right_knee"},
+    "左腿": {"left_leg"}, "右腿": {"right_leg"}, "双腿": {"legs"}, "腿": {"legs"},
+    "腿部": {"legs"}, "下肢": {"legs"},
+    "躯干": {"torso"}, "背部": {"back"}, "臀部": {"hips"},
+    "脸": {"face"}, "面部": {"face"}, "脸部": {"face"}, "面颊": {"face"},
+    "脸颊": {"face"}, "腮部": {"face"}, "头": {"head"}, "头部": {"head"},
+    "双眼": {"eyes"}, "眼睛": {"eyes"}, "左眼": {"left_eye"}, "右眼": {"right_eye"},
+    "嘴": {"mouth"}, "嘴部": {"mouth"}, "嘴唇": {"mouth"}, "唇部": {"mouth"},
+    "颈部": {"neck"}, "肩部": {"shoulders"},
+}
+_BODY_CROP_NAMES = "|".join(sorted(_BODY_CROP_LABELS, key=len, reverse=True))
+_BODY_CROP_LIST = r"(?:" + _BODY_CROP_NAMES + r")(?:(?:、|和|与|及|以及)(?:" + _BODY_CROP_NAMES + r"))*"
+_BODY_CROP_EXCLUSION = re.compile(
+    r"(?:(?:不要|禁止|避免|排除|不许|不得|别|勿|无)(?:再|出现|拍到|拍摄|拍|显示|让)?\s*"
+    r"(?P<a>"+_BODY_CROP_LIST+r")(?:入画|进入画面|出现(?:在画面(?:中|里))?|在画面(?:中|里)出现|可见)?|"
+    r"(?P<b>"+_BODY_CROP_LIST+r")(?:(?:不要|禁止|不得|不许|不)(?:入画|出现|显示|可见|拍到)|出画|在画外)|"
+    r"(?:不拍到|不拍|不显示|不出现)(?P<c>"+_BODY_CROP_LIST+r"))"
+)
+
+
+def literal_body_part_exclusions(text, *, negative_field=False):
+    """Exact body-crop clauses only; reusable within an authored motion field."""
+    from .author_facts import scoped_clauses
+    hidden = set()
+    for _, clause, question in scoped_clauses(text):
+        if question:
+            continue
+        clause = clause.strip()
+        labelled = bool(re.match(r"^(?:排除项|排除|负面提示)[:：]", clause))
+        clause = re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*", "", clause)
+        exclusion = _BODY_CROP_EXCLUSION.fullmatch(clause)
+        token = (exclusion["a"] or exclusion["b"] or exclusion["c"]) if exclusion else None
+        if token is None and (negative_field or labelled) and re.fullmatch(_BODY_CROP_LIST, clause):
+            token = clause
+        if token:
+            for label in re.split(r"以及|、|和|与|及", token):
+                hidden.update(_BODY_CROP_LABELS[label])
+    return _expand(hidden)
+
+
+def explicit_body_part_exclusions(scene, actor):
+    """Return exact hidden-part evidence; absence is not a visibility proof.
+
+    Typed exclusions use the established actor aliases and group hierarchy.
+    An unowned literal applies only to the unique declared subject and may
+    not be borrowed from a question, quotation, or unrelated visual cue.
+    Whole-subject projection is handled separately by the visibility scope.
+    """
+    from .author_facts import field_text
+
+    fields = _obj(scene.get("fields"))
+    framing = _obj(_value(fields, "framing"))
+    owners = _owners(scene)
+    hidden = {part for token in _lists(framing, "excluded")
+              if (decoded := _token(token, owners)) and decoded[0] == actor and (part := decoded[1])}
+    if owners == {actor}:
+        for text, negative_field in ((field_text(fields, "negative"), True),
+                                     (scene.get("goal"), False),
+                                     (field_text(fields, "framing"), False)):
+            hidden.update(literal_body_part_exclusions(text, negative_field=negative_field))
+    return _expand(hidden)
+
+
+def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
+    """Shared typed/explicit scope for a required observable motion endpoint."""
+    hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
+    return (subject_part_visible(scene, actor, part)
+            and not any(_overlaps([part], excluded) for excluded in hidden))
 
 
 def reference_part_visible(scene, actor, part):
