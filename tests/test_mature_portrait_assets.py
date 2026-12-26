@@ -102,6 +102,115 @@ class MaturePortraitAssetsTests(unittest.TestCase):
         code, result = cli_apply(base, contact)
         self.assertEqual(code, 2, result)
 
+    def test_hair_texture_preserves_generic_and_independent_facts_and_reapply(self):
+        base = scene()
+        base["fields"]["subjects.a.hair"] = field("深棕色中分长卷发", source="intent:literal")
+        base["fields"]["subjects.a.hair_color"] = field("深棕色")
+        base["fields"]["subjects.a.hair_style"] = field("长卷发，中分")
+        identity = "mature-hair-distinct-strands"
+        code, after = cli_apply(base, identity)
+        self.assertEqual(code, 0, after)
+        row = after["fields"]["subjects.a.hair"]
+        self.assertTrue(row["value"].startswith("深棕色中分长卷发"), row)
+        self.assertIn("intent:literal", row["source"])
+        self.assertIn("asset:" + identity, row["source"])
+        self.assertEqual(after["fields"]["subjects.a.hair_color"], base["fields"]["subjects.a.hair_color"])
+        self.assertEqual(after["fields"]["subjects.a.hair_style"], base["fields"]["subjects.a.hair_style"])
+        code, again = cli_apply(after, identity)
+        self.assertEqual(code, 0, again)
+        self.assertEqual(after, again)
+        extended = deepcopy(after)
+        extended["fields"]["subjects.a.hair"]["value"] += "；发束边缘可辨"
+        code, again_extended = cli_apply(extended, identity)
+        self.assertEqual(code, 0, again_extended)
+        self.assertEqual(again_extended, extended)
+        code, prompt = run("compile", "-", "--delivery", "--require-coordination", "--prompt-style", "compact", "--json",
+                           data=json.dumps(again, ensure_ascii=False))
+        self.assertEqual(code, 0, prompt)
+        self.assertIn("深棕色中分长卷发", prompt["prompt"])
+        self.assertEqual(prompt["prompt"].count("可见发束保留自然细丝肌理"), 1)
+        before = scene()
+        before["fields"].pop("subjects.a.hair")
+        before["fields"]["subjects.a.hair_style"] = field("长卷发")
+        code, after = cli_apply(before, identity)
+        self.assertEqual(code, 0, after)
+        self.assertEqual(after["fields"]["subjects.a.hair_style"], before["fields"]["subjects.a.hair_style"])
+        for old in (field("光头"), field("深棕色长发", locked=True), field("披肩散发", source="default:person")):
+            base = scene()
+            base["fields"]["subjects.a.hair"] = old
+            code, after = cli_apply(base, identity)
+            self.assertEqual(code, 2, after)
+            self.assertIn(after["error"]["code"], ("asset_conflict", "asset_locked_field"))
+
+    def test_other_mature_partial_axes_do_not_erase_existing_explicit_details(self):
+        for identity, axis, previous in (
+            ("mature-hair-dense-loose-flow", "hair_style", "短直发，中分"),
+            ("mature-skin-pale-natural", "skin_tone", "暖桃底调"),
+            ("mature-skin-real-microtexture", "skin_finish", "偏湿润的局部肤质"),
+        ):
+            with self.subTest(identity=identity):
+                base = scene()
+                base["fields"]["subjects.a.appearance"].pop("locked")
+                base["fields"]["subjects.a." + axis] = field(previous)
+                code, out = cli_apply(base, identity)
+                self.assertEqual(code, 2, out)
+                self.assertEqual(out["error"]["code"], "asset_conflict")
+                base["fields"].pop("subjects.a." + axis)
+                code, after = cli_apply(base, identity)
+                self.assertEqual(code, 0, after)
+                code, again = cli_apply(after, identity)
+                self.assertEqual(code, 0, again)
+                self.assertEqual(after, again)
+        base = scene()
+        base["fields"]["subjects.a.hair"] = field("寸头")
+        code, after = cli_apply(base, "mature-hair-dense-loose-flow")
+        self.assertEqual(code, 2, after)
+
+    def test_hand_lip_contact_has_distinct_manual_evidence_and_not_only_visibility(self):
+        from ds.frame_review import review_frame
+        base = scene()
+        code, after = cli_apply(base, "mature-contact-fingertip-lower-lip")
+        self.assertEqual(code, 0, after)
+        code, plan = run("frame-review", "-", "--json", data=json.dumps(after, ensure_ascii=False))
+        self.assertEqual(code, 0, plan)
+        checks = [x for x in plan["requirements"] if x["kind"] == "contact" and "下唇" in x["label"]]
+        self.assertEqual(len(checks), 1, plan["requirements"])
+        req = checks[0]
+        self.assertTrue(req["required"])
+        self.assertTrue(req["evidence_required"])
+        self.assertNotIn("hand", req["expected"])
+        observation = {"plan_id": plan["plan_id"], "items": [
+            {"id": row["id"], "state": "pass", **({"note": "合成软件测试：可见证据"} if row["id"] != req["id"] and row.get("evidence_required") else {})}
+            for row in plan["requirements"]
+        ]}
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder) / "observed.json"
+            receipt.write_text(json.dumps(observation, ensure_ascii=False), encoding="utf-8")
+            code, reviewed = run("frame-review", "-", "--observed", str(receipt), "--strict-production", "--json",
+                                 data=json.dumps(after, ensure_ascii=False))
+            self.assertEqual(code, 2, reviewed)
+            self.assertFalse(reviewed["production_ready"])
+            self.assertEqual(next(x for x in reviewed["results"] if x["id"] == req["id"])["state"], "unknown")
+        observation["items"] = [x for x in observation["items"] if x["id"] != req["id"]] + [
+            {"id": req["id"], "state": "pass", "note": "合成测试：指尖和下唇形成明确轻触点，指位可见。"}
+        ]
+        checked = review_frame(after, observation)
+        self.assertEqual(next(x for x in checked["results"] if x["id"] == req["id"])["state"], "pass")
+        hidden = deepcopy(after)
+        hidden["fields"]["framing"]["value"] = {"shot": "面部特写", "visible": ["a.mouth"], "excluded": ["a.hands"]}
+        self.assertFalse(any(x["kind"] == "contact" and "下唇" in x["label"] for x in frame_review_plan(hidden)["requirements"]))
+        literal = scene()
+        literal["fields"]["subjects.a.hand_gesture"] = field("手指轻轻放在下嘴唇上")
+        self.assertTrue(any(x["kind"] == "contact" and "下唇" in x["label"] for x in frame_review_plan(literal)["requirements"]))
+        unsupported=deepcopy(literal)
+        unsupported["fields"]["framing"] = field({"shot": "面部特写", "visible": ["a.mouth"]})
+        unbound_plan=frame_review_plan(unsupported)
+        self.assertFalse(any(row["kind"]=="contact" and "下唇" in row["label"] for row in unbound_plan["requirements"]))
+        self.assertFalse(unbound_plan["coverage"]["coverage_complete"])
+        self.assertTrue(any(e["path"]=="fields.subjects.a.hand_gesture" for e in unbound_plan["coverage"]["uncovered_evidence"]))
+        literal["fields"]["subjects.a.hand_gesture"] = field("不把手指放在下嘴唇上")
+        self.assertFalse(any(x["kind"] == "contact" and "下唇" in x["label"] for x in frame_review_plan(literal)["requirements"]))
+
     def test_visible_alternatives_require_nonempty_bounded_groups(self):
         raw = {"schema_version": 1, "assets": [{
             "id": "example", "name": "手势", "target": "subjects.{subject}.hand_gesture",

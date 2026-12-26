@@ -30,11 +30,12 @@
         "飘逸",
         "凌乱"
       ],
-      "description": "不指定中分、刘海、卷度、颜色、精确发长或环境风向；既有风况和发丝受风关系仍须单独明确。",
+      "description": "不指定中分、刘海、卷度、颜色、精确发长或环境风向；既有风况和发丝受风关系仍须单独明确。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-mature-portrait-v1"
-      }
+      },
+      "write_policy": "fill_loose_long_hair"
     },
     {
       "id": "mature-hair-distinct-strands",
@@ -47,11 +48,12 @@
         "肌理",
         "细节"
       ],
-      "description": "只描述入画区域发丝纹理，不要求出画发梢；不改变原有发型。",
+      "description": "只描述入画区域发丝纹理，不要求出画发梢；不改变原有发型。既有明确文字原样保留、纹理只追加一次；可变默认或非文字发型须先确认。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-mature-portrait-v1"
-      }
+      },
+      "write_policy": "append_hair_texture"
     },
     {
       "id": "mature-skin-pale-natural",
@@ -64,11 +66,12 @@
         "白皙",
         "浅肤色"
       ],
-      "description": "只选择浅明度；不自行设定肤色底调、身份或局部标记。",
+      "description": "只选择浅明度；不自行设定肤色底调、身份或局部标记。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-mature-portrait-v1"
-      }
+      },
+      "write_policy": "fill_or_match"
     },
     {
       "id": "mature-skin-real-microtexture",
@@ -81,11 +84,12 @@
         "真实皮肤",
         "肌理"
       ],
-      "description": "不限定低光泽或干湿状态，也不增加雀斑、瑕疵；可辨范围仍受景别限制。",
+      "description": "不限定低光泽或干湿状态，也不增加雀斑、瑕疵；可辨范围仍受景别限制。如该子轴已有不同明确内容，须先在原字段确认组合或修改，不自动覆盖。",
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-mature-portrait-v1"
-      }
+      },
+      "write_policy": "fill_or_match"
     },
     {
       "id": "mature-pose-languid-poised",

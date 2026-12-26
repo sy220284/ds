@@ -34,7 +34,7 @@ _MAX_SELECTIONS = 64
 _RESERVED = {"subject"}
 _CATALOG_KEYS = {"schema_version", "catalog_version", "assets", "presets"}
 _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirements", "bindings",
-               "conflicts", "patches", "provenance"}
+               "conflicts", "patches", "provenance", "write_policy"}
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
 _REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials"}
@@ -57,6 +57,9 @@ def asset_schema() -> dict:
         "schema_version": 1, "dimensions": dict(_DIMENSIONS),
         "catalog_keys": sorted(_CATALOG_KEYS), "asset_keys": sorted(_ASSET_KEYS),
         "required_asset_keys": ["id", "name", "target", "value"],
+        "write_policy": {"append_hair_texture": "preserve authored hair text and source; append the selected texture once",
+                         "fill_or_match": "for skin_tone or skin_finish; refuse a differing active value",
+                         "fill_loose_long_hair": "fill or match hair_style only when no explicit short/tied/no-hair summary conflicts"},
         "preset_keys": sorted(_PRESET_KEYS), "selection_keys": sorted(_SELECTION_KEYS),
         "binding_types": sorted(_BIND_TYPES),
         "requirements": {
@@ -241,6 +244,15 @@ def _record(record: Any, path: str, *, kind: str, default_origin: str) -> dict:
         patches = record.get("patches", {})
         if type(patches) is not dict or record["target"] in patches:
             raise _bad(f"{path}.patches", "联动须为目标之外的字段和值。")
+        policy = record.get("write_policy")
+        if "write_policy" in record:
+            axis = _axis(record["target"])
+            if (type(policy) is not str or not isinstance(value, str) or patches
+                    or not _TARGET.fullmatch(record["target"])
+                    or (policy != "append_hair_texture" or axis != "hair")
+                    and (policy != "fill_or_match" or axis not in {"skin_tone", "skin_finish"})
+                    and (policy != "fill_loose_long_hair" or axis != "hair_style")):
+                raise _bad(f"{path}.write_policy", "仅允许无联动的单主体发丝文字追加、发型或皮肤子轴的保留式写入。")
         for field, patch in patches.items():
             _target(field, slots, f"{path}.patches")
             _templates(patch, allowed, f"{path}.patches")
@@ -644,6 +656,45 @@ def _preserve_structured_look(scene: dict, path: str, value: Any) -> None:
                              owner=f"production.look.subjects.{actor}.garments")
 
 
+def _preserving_text_selection(entry: dict, path: str, old: dict, chosen: str, fields: dict) -> tuple[str, str]:
+    """Only explicitly opted-in portrait leaf assets use preservation semantics."""
+    from .author_facts import scoped_matches
+    policy = entry["write_policy"]
+    previous = _usable(old)
+    existing_source = old.get("source")
+    sources = (existing_source.split(" + ") if previous is not None and
+               isinstance(existing_source, str) and existing_source else [])
+    selected_source = f"asset:{entry['id']}"
+    source = " + ".join(dict.fromkeys([*sources, selected_source]))
+
+    if policy in {"fill_or_match", "fill_loose_long_hair"} and previous is not None and previous != chosen:
+        raise AssetError("asset_conflict", "该局部素材不能覆盖已有明确选值；请先在原字段确认组合或修改。", path)
+    if policy in {"append_hair_texture", "fill_loose_long_hair"}:
+        prefix = path.rsplit(".", 1)[0] + "."
+        # An explicit shaved/no-hair descriptor is not a carrier for new
+        # strand texture. The selected loose-long style also cannot silently
+        # contradict an existing short/tied summary. Respect local polarity.
+        invalid = ("光头|秃头|剃光(?:头发)?|没有头发|无头发" if policy == "append_hair_texture"
+                   else "光头|秃头|剃光(?:头发)?|没有头发|无头发|寸头|短发|马尾|发髻|盘发|辫子")
+        for axis in ("hair", "hair_style", "hair_topology"):
+            literal = _usable(_obj(fields.get(prefix + axis)))
+            if isinstance(literal, str) and any(
+                    span.state == "affirmed" for span in scoped_matches(literal, re.compile(invalid), physical_owner=True)):
+                raise AssetError("asset_conflict", "既有发型与所选发丝或散发素材可能冲突；请明确发型后再选。", path,
+                                 related_path=prefix + axis)
+    if policy == "append_hair_texture" and previous is not None:
+        if not isinstance(previous, str) or not previous.strip() or (
+                isinstance(existing_source, str) and existing_source.startswith("default:")):
+            raise AssetError("asset_conflict", "先明确或确认现有发型；不将默认或结构化发型改写为发丝纹理。", path)
+        # The previous literal (and its punctuation) survives byte-for-byte.
+        # Match the complete selected component, including when another
+        # author-approved detail was subsequently appended after it.
+        if chosen in re.split(r"[；;]", previous):
+            return previous, source
+        return previous + "；" + chosen, source
+    return chosen, source
+
+
 def _safe_value(path: str, old: Any, value: Any, subjects: set[str], fields: dict) -> Any:
     if path.endswith(".gaze"):
         target = explicit_gaze_target(fields, path)
@@ -765,6 +816,7 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
     fields = scene["fields"]
     all_writes = {}
     physiology_writes: dict[str, dict[str, str]] = {}
+    preserving_sources: dict[str, str] = {}
     for at, selected in queue:
         _selection_shape(selected, at, definition=False)
         entry = indexed[selected["id"]]
@@ -795,6 +847,8 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
                 prior = all_writes[path][1] if path in all_writes else _usable(old)
                 value, added = _merge_phys_assets(path, chosen, prior, set(sources))
                 sources.update(dict.fromkeys(added, entry["id"]))
+            elif "write_policy" in entry:
+                value, preserving_sources[path] = _preserving_text_selection(entry, path, old, chosen, fields)
             else:
                 value = _safe_value(path, _usable(old), chosen, subjects, fields)
             edits[path] = value
@@ -808,10 +862,20 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
             for channel, identity in _phys_source_map(raw).items():
                 if channel not in overwritten and identity in indexed and indexed[identity]["kind"] == "asset":
                     active.setdefault(identity, []).append(path)
-        elif path not in all_writes and type(source) is str and source.startswith("asset:") and _usable(raw) is not None:
-            identity = source.removeprefix("asset:")
-            if identity in indexed and indexed[identity]["kind"] == "asset":
-                active.setdefault(identity, []).append(path)
+        elif (path not in all_writes or path in preserving_sources) and type(source) is str and _usable(raw) is not None:
+            tokens = source.split(" + ")
+            # Preserve old conflict checks for ordinary assets. Only new
+            # opt-in preserving text selections use composite source tokens.
+            if path not in preserving_sources and not any(
+                    token.startswith("asset:") and indexed.get(token.removeprefix("asset:"), {}).get("write_policy")
+                    for token in tokens):
+                tokens = [source]
+            for token in tokens:
+                if not token.startswith("asset:"):
+                    continue
+                identity = token.removeprefix("asset:")
+                if identity in indexed and indexed[identity]["kind"] == "asset":
+                    active.setdefault(identity, []).append(path)
     related = [(f"fields.{path}", indexed[identity], _scope(paths))
                for identity, paths in active.items() for path in paths[:1]]
     for at, entry, scope in prepared:
@@ -822,7 +886,7 @@ def _apply_asset_steps(scene: Any, selections: Any, catalog: dict | None = None,
         related.append((at, entry, scope))
     result = deepcopy(scene)
     for path, (identity, value) in all_writes.items():
-        source = f"asset:{identity}"
+        source = preserving_sources.get(path, f"asset:{identity}")
         if path in physiology_writes:
             origins = {**_phys_source_map(_obj(fields.get(path))), **physiology_writes[path]}
             source = _PHYS_SOURCE + json.dumps(origins, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
