@@ -13,6 +13,14 @@ _ACTIVE = {"specified", "inherited", "variable"}
 _NEG = r"(?:不要|禁止|不得|不许|避免|别|勿|不)"
 _GARMENT = r"(?:[一-龥A-Za-z]{0,12})(?:衬衫|上衣|裙子|裙|长裤|短裤|裤子|外套|夹克|卫衣|T恤|背心|西装|羽绒服|帽子|鞋子|衣服)"
 _HAIR = r"(?:披肩散发|披肩长发|短发|长发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|丸子头)"
+_HAIR_FORM = re.compile(r"(?:头发)?(?:扎成|梳成)(?P<v>"+_HAIR+r")")
+# Explicit, directional implication; a generic positive does not entail a
+# narrower subtype. Keep lexical author witnesses for the conflict message.
+_ENTAILS = {
+    ("hair", "高马尾"): ("马尾",), ("hair", "低马尾"): ("马尾",),
+    ("time_of_day", "夜晚"): ("夜间",), ("time_of_day", "夜间"): ("夜晚",),
+    ("time_of_day", "深夜"): ("夜晚", "夜间"), ("time_of_day", "午夜"): ("夜晚", "夜间"),
+}
 _TIME = r"(?:清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|正午|黎明|凌晨|午夜)"
 _SIDE = r"左手|右手|双手"
 _HOLD = re.compile(r"(?P<side>"+_SIDE+r")(?:轻轻|自然|稳稳)?(?:拿着|拿|握着|握住|握|端着|端|捧着|捧|持着|持|手持)(?:一杯|一只|一部|一本|一朵)?(?:咖啡杯|咖啡|水杯|手机|书本|书籍|书|花束|花|雨伞)")
@@ -60,6 +68,8 @@ def _fact(phrase, path, axis=None, negative=False):
             m = re.fullmatch(r"(?P<neg>"+_NEG+r")?(?P<v>"+pattern+r")",value)
         if m:
             return Fact(key,m["v"],not (negative or m["neg"]),phrase,path)
+        if key == "hair" and (form := _HAIR_FORM.fullmatch(value)):
+            return Fact(key,form["v"],not negative,phrase,path)
     return None
 
 
@@ -90,7 +100,9 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             if fact:=_fact(word,path,axis=axis):facts.append(fact)
     positives={}
     for fact in facts:
-        if fact.positive:positives.setdefault((fact.axis,fact.value),fact)
+        if fact.positive:
+            for value in (fact.value, *_ENTAILS.get((fact.axis,fact.value), ())):
+                positives.setdefault((fact.axis,value),fact)
     for fact in facts:
         key=(fact.axis,fact.value)
         if not fact.positive and key in positives:
@@ -120,10 +132,19 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             add(prefix+"gaze",word,word,"明确闭眼与直接注视镜头互斥；朝镜头方向闭眼可以保留。")
     gaze=fields.get(prefix+"gaze",{})
     v=gaze.get("value") if gaze.get("status") in _ACTIVE else None
-    direct=(isinstance(v,str) and (v=="camera:lens" or re.fullmatch(_CAMERA,v))) or (isinstance(v,dict) and v.get("target") in ("camera:lens","镜头","相机"))
+    # Direct gaze and eye closure may both survive as exact residual goals.
+    # An admission receipt confirms the prose, not a physical impossibility.
+    def literal(word):
+        return _OWNER.sub("",_LABEL.sub("",word))
+    direct_goal=next((w for w in goal_words if re.fullmatch(_CAMERA,literal(w))),None)
+    direct=bool(direct_goal) or (isinstance(v,str) and (v=="camera:lens" or re.fullmatch(_CAMERA,v))) or (isinstance(v,dict) and v.get("target") in ("camera:lens","镜头","相机"))
+    closed=next((w for w in goal_words+_clauses(field_text(fields,prefix+"eyelids"))
+                 +_clauses(field_text(fields,prefix+"expression")) if re.fullmatch(_CLOSED,literal(w))),None)
+    if direct and closed:
+        add(prefix+"gaze",closed,direct_goal or "camera:lens","已明确双眼闭合，不能同时直接注视镜头。")
     pose_words=goal_words+_clauses(field_text(fields,prefix+"pose"))+_clauses(field_text(fields,prefix+"head_pose"))
-    if direct and any(_BACK.fullmatch(w) for w in pose_words) and (absent:=next((w for w in pose_words if _FACE_ABSENT.fullmatch(w)),None)):
+    if direct and any(_BACK.fullmatch(literal(w)) for w in pose_words) and (absent:=next((w for w in pose_words if _FACE_ABSENT.fullmatch(literal(w))),None)):
         # Only a definitely unavailable face plus stated rear view; do not
         # reject an ordinary body-back turn or infer a mirror from no source.
-        add(prefix+"gaze",absent,"camera:lens","已明确背对镜头且脸完全不可见，不能同时直接注视镜头。")
+        add(prefix+"gaze",absent,direct_goal or "camera:lens","已明确背对镜头且脸完全不可见，不能同时直接注视镜头。")
     return result

@@ -68,7 +68,7 @@ _LABELS = {
     '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
     '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
-    '服装':'clothing', '发型':'hair', '外貌':'appearance', '主体':'appearance', '人物':'appearance', '姿势':'pose', '动作':'action',
+    '服装':'clothing', '服装材质':'garment_material', '服装面料':'garment_material', '衣料':'garment_material', '发型':'hair', '外貌':'appearance', '主体':'appearance', '人物':'appearance', '姿势':'pose', '动作':'action',
     '神情':'expression', '神态':'expression', '表情':'expression', '眼神':'gaze_expression', '视线':'gaze', '生理':'physiology',
     '手势':'hand_gesture', '手部动作':'hand_gesture',
     '重心':'body_balance', '身体重心':'body_balance', '重心与支撑':'body_balance',
@@ -76,7 +76,7 @@ _LABELS = {
     '脚步':'footwork', '步态':'footwork', '腿部动作':'footwork',
     '焦距':'camera.lens_mm', '镜头':'camera.lens_mm', '商品':'product', '产品':'product', '时段':'time_of_day', '前后景':'depth', '排除项':'negative', '排除':'negative', '负面提示':'negative',
 }
-_SUBJECT_LABELS = {'clothing','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture','body_balance','body_orientation','head_pose','footwork'}
+_SUBJECT_LABELS = {'clothing','garment_material','hair','appearance','pose','action','expression','gaze_expression','gaze','physiology','hand_gesture','body_balance','body_orientation','head_pose','footwork'}
 # 手持物件不是服装：伞/箱/包等进 clothing 会把道具画成穿在身上。
 # 手持物件按末字锚定：只认“透明伞/手提箱/一盏铜灯”这类以物件字收尾的值，
 # 不误伤“灯芯绒外套/书卷气长衫/箱型轮廓大衣”等以物件字开头的正常服装。

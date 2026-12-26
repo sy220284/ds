@@ -349,6 +349,17 @@ def wardrobe_material_issues(scene):
         for axis in ("material","cut","fiber","weave"):
             if isinstance(value:=item.get(axis),str):
                 values.append((f"production.look.subjects.{actor}.garments.{item.get('id')}.{axis}",value))
+    # Exact author-owned garment labels also survive historical unstructured
+    # accepted prose. A generic material/cloth scene noun does not establish
+    # the garment's material; no inference from a quoted label or question.
+    goal=scene.get("goal")
+    if isinstance(goal,str):
+        for start,word,uncertain in scoped_clauses(goal):
+            if uncertain or goal[start:start+len(word)]!=word:
+                continue
+            if match:=re.fullmatch(r"(?:服装材质|服装面料|衣料)[：:]\s*("+pattern+r")(?:面料|材质)?",word.strip()):
+                if not any(value==match[1] for _,value in values):
+                    values.append(("goal",match[1]))
     issues=[]
     for path,value in values:
         categories=set(registry.get(value,()))
