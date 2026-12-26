@@ -177,6 +177,30 @@ class MaturePromptTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any(row["code"]=="INTENT_HARD_CONFLICT" for row in result["issues"]))
 
+    def test_mature_author_affirmation_and_head_shoulder_aliases(self):
+        base="一位女生，暗色摄影背景，非对称构图，电影感肖像，"
+        for lead,ban in (
+            ("头戴华丽发饰","不要任何发饰"),
+            ("明确要求佩戴精致的古风头饰","禁止出现所有头饰"),
+            ("古风发饰","要求不出现任何发饰"),
+        ):
+            p=plan_intent({"text":base+"近距离头肩特写，"+lead+"，"+ban,"mode":"mature"},_include_choices=False)
+            self.assertTrue(any(r["path"]=="subjects.a.ornament" for r in p["conflicts"]),p["conflicts"])
+        for phrase in ("要求裙摆完整入画","明确要求裙摆全部可见","必须完整呈现裙摆"):
+            p=plan_intent({"text":base+"面部特写，"+phrase,"mode":"mature"},_include_choices=False)
+            self.assertTrue(any(r["path"]=="framing" for r in p["conflicts"]),p["conflicts"])
+        for phrase in ("近距离头肩特写","头肩特写","要求头肩近景"):
+            p=plan_intent({"text":base+phrase+"，头戴华丽古风发饰，不要任何耳饰，古风装束","mode":"mature"},_include_choices=False)
+            self.assertFalse(p["conflicts"],p["conflicts"])
+            self.assertTrue(field(p,"framing").startswith("头肩近景"))
+            self.assertIn(phrase,field(p,"framing"))
+            self.assertIn("古风发饰",field(p,"subjects.a.ornament"))
+            self.assertIn("古风装束",field(p,"subjects.a.clothing"))
+        for tail in ("‘要求裙摆完整入画’","要求裙摆完整入画？","明确裙摆层次","完整裙摆",
+                     "头戴华丽发饰，‘不要任何发饰’","头戴华丽发饰，不要任何发饰？"):
+            p=plan_intent({"text":base+"面部特写，"+tail,"mode":"mature"},_include_choices=False)
+            self.assertFalse(p["conflicts"],(tail,p["conflicts"]))
+
     def test_cli_plan_and_apply(self):
         with tempfile.TemporaryDirectory() as temp:
             plan_path, scene_path = Path(temp)/"plan.json", Path(temp)/"scene.json"

@@ -17,6 +17,23 @@ def mature_scene(scene: dict) -> bool:
     return any(row.get("source") in (MATURE_SOURCE, "default:mature:portrait")
                for row in scene.get("fields", {}).values() if isinstance(row,dict))
 
+# Finite author affirmation prefix, never stripped from questions/quotes or
+# negated phrases. Keep the actual utterance verbatim in the source field.
+_AFFIRM = r"(?:(?:明确(?:要求)?|要求|必须|务必)\s*)?"
+_HEAD_SHOULDER = _AFFIRM + r"(?:近距离)?头肩(?:特写|近景|近摄)"
+_HAIR_ORNAMENT = _AFFIRM + (
+    r"(?:(?:头戴|佩戴|配戴|戴着)?(?:(?:华丽|精致|古风|传统|金属雕花|宝石|流苏)(?:的)?){0,3}(?:发饰|头饰)"
+    r"|金属雕花[、与和]宝石(?:和|与|、)流苏发饰)"
+)
+_NO_HAIR_ORNAMENT = _AFFIRM + (
+    r"(?:(?:不要|禁止|不出现|不戴|不佩戴|不允许|勿|别|避免|无|不使用)"
+    r"(?:佩戴|出现|使用)?(?:任何|所有)?(?:发饰|头饰))"
+)
+_VISIBLE_SKIRT = _AFFIRM + (
+    r"(?:裙摆(?:必须|务必)?(?:完整|全部)(?:入画|可见|出现在画面(?:中|内))"
+    r"|(?:完整|全部)呈现裙摆|(?:完整|全部)裙摆(?:入画|可见))"
+)
+
 # (whole-clause pattern, destination, exact catalog equivalent if proven).
 # Values are literal rather than defaults from a method's parameter schema.
 _RULES = [
@@ -24,7 +41,8 @@ _RULES = [
     (r"(?i:3d摄影|3d渲染)|专业人像摄影质感", "style", None),
     (r"(?:(?:暗色|深色|黑色|浅色|纯色|中性(?:色|灰)?)(?:摄影|花卉|棚拍|虚化|模糊)?|花卉)背景", "scene", None),
     (r"繁花元素作为虚化点缀出现在画面边缘|(?:花瓣|花卉|繁花)(?:虚化|朦胧)(?:点缀)?(?:于|在)?画面边缘", "scene", None),
-    (r"(?:头肩近景|胸上近景|半身|全身|七分身|面部特写|脸部特写|大特写|近景|远景)", "framing", None),
+    (_HEAD_SHOULDER, "framing", "atl-02-d75a4d2a92ee"),
+    (r"(?:胸上近景|半身|全身|七分身|面部特写|脸部特写|大特写|近景|远景)", "framing", None),
     (r"(?:近距离)?人物特写(?:呈现)?", "framing", "atl-02-d75a4d2a92ee"),
     (r"非对称(?:夸张视角|构图|布局)|不对称构图", "composition", "atl-23-725c9f8d4f6d"),
     (r"居中构图|中心构图|对称构图|三分线构图", "composition", None),
@@ -40,8 +58,9 @@ _RULES = [
     (r"五官精致清晰|五官清晰", "@appearance", None),
     (r"气质(?:忧郁|慵懒|优雅|清冷|疏离)(?:、(?:忧郁|慵懒|优雅|清冷|疏离))*", "mood", None),
     (r"典雅高级情绪氛围|纯欲氛围", "mood", None),
-    (r"头戴华丽精致发饰|头戴精致发饰|金属雕花[、与和]宝石(?:和|与|、)流苏发饰|(?:金属雕花|宝石|流苏)发饰", "@ornament", None),
-    (r"(?:身着|身穿|穿着)(?:层叠垂坠的)?(?:华丽)?(?:古风服饰|古风衣装|古风衣袍)", "@clothing", None),
+    (_HAIR_ORNAMENT, "@ornament", None),
+    (_AFFIRM + r"(?:身着|身穿|穿着)?(?:层叠垂坠的)?(?:华丽|精致)?古风(?:服饰|衣装|衣袍|装束)", "@clothing", None),
+    (_AFFIRM + r"古风(?:造型|风格)", "style", None),
     (r"衣料褶皱繁复清晰|衣料褶皱清晰", "@clothing_detail", None),
     (r"(?:侧上方)?伦勃朗(?:式)?光(?:从画面一侧强烈照亮面部与肩颈)?", "light", "atl-05-c808a8a8d8cf"),
     (r"(?:形成)?高反差明暗对比|强明暗对比|高反差布光", "light", None),
@@ -94,6 +113,9 @@ def mature_roster(text: str, inferred, uncertain):
 
 
 def _field_value(path: str, phrase: str) -> str:
+    if path == "framing" and phrase != "头肩近景" and re.fullmatch(_HEAD_SHOULDER, phrase):
+        # Preserve the visible shoulder class, never silently convert to face-only.
+        return "头肩近景；" + phrase
     if path == "framing" and re.fullmatch(r"(?:近距离)?人物特写(?:呈现)?", phrase):
         # A close portrait is not automatically a face-only crop.
         return "近景；" + phrase
@@ -149,7 +171,7 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
             skirt_end = start+b-1
             pending.append({"text":text[skirt_start:skirt_end], "reason":"近景不保证裙摆入画；保留衣装设定，待确认实际可见范围。", "path":"request", "clause":phrase,"span":[skirt_start,skirt_end]})
             states[(skirt_start,skirt_end)] = "conditional"
-        elif _HIDE_HAND.fullmatch(phrase):
+        elif _HIDE_HAND.fullmatch(phrase) or re.fullmatch(_NO_HAIR_ORNAMENT, phrase):
             matches.append((start,end,phrase,"negative",None))
         else:
             for pattern, axis, catalog_id in _COMPILED:
@@ -256,7 +278,7 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
 
 def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
     """Shared narrow same-axis exclusions for explicitly declared mature cues."""
-    from .author_facts import field_text, scoped_clauses, scoped_matches
+    from .author_facts import field_text, scoped_clauses
     from .frame_visibility import explicit_body_part_exclusions
     from .intent_planner import _subject_path
     from .shot_semantics import frame_axes
@@ -280,7 +302,7 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
                 break
     axes = frame_axes(fields.get("framing",{}).get("value"))
     visible_skirt = next((phrase for phrase in goal_words + [value.strip() for _,value,question in scoped_clauses(field_text(fields,"occlusion")) if not question]
-                          if re.fullmatch(r"裙摆(?:必须|务必)?(?:完整|全部)(?:入画|可见|出现在画面中)",phrase)),None)
+                          if re.fullmatch(_VISIBLE_SKIRT,phrase)),None)
     if len(owners) == 1 and axes and axes.body == "head" and visible_skirt:
         add("framing","明确完整裙摆不能与头肩/面部特写同时成立；衣装设定和实际入画范围须分开。",field_text(fields,"framing"),visible_skirt)
     if len(owners) != 1:
@@ -288,12 +310,16 @@ def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
     owner=owners[0]
     ornament_path=_subject_path(owner,"ornament")
     ornament=field_text(fields,ornament_path)
-    hair_ornament=any(span.state=="affirmed" for span in scoped_matches(ornament,r"发饰|头饰",physical_owner=True))
+    # Both a fresh field and a retained original clause can establish this
+    # narrow named accessory; confirmation does not erase an explicit
+    # contradictory requirement in an older saved draft.
+    ornament_words = [value.strip() for _,value,question in scoped_clauses(ornament) if not question]
+    hair_ornament = next((phrase for phrase in [*ornament_words,*goal_words]
+                         if re.fullmatch(_HAIR_ORNAMENT,phrase)),None)
     if hair_ornament:
-        banned=next((phrase for phrase in exclusions if re.fullmatch(
-            r"(?:(?:不要|禁止|不出现|不戴|不佩戴|勿|别|避免)(?:佩戴|出现)?(?:任何)?(?:发饰|头饰)|(?:无|不使用)(?:发饰|头饰))",phrase)),None)
+        banned=next((phrase for phrase in exclusions if re.fullmatch(_NO_HAIR_ORNAMENT,phrase)),None)
         if banned:
-            add(ornament_path,"同一人物发饰被同时要求佩戴与排除。",ornament,banned)
+            add(ornament_path,"同一人物发饰被同时要求佩戴与排除。",hair_ornament,banned)
     hand_path=_subject_path(owner,"hand_gesture")
     hand=field_text(fields,hand_path)
     contact=next((value.strip() for _,value,question in scoped_clauses(hand) if not question and re.fullmatch(
