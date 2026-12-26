@@ -6,7 +6,7 @@ This module never applies new defaults and never edits the source scene.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import math
+from .core.numeric import finite_number
 
 SOURCE = "default:atlas-quality-v1"
 _ACTIVE = {"specified", "inherited", "variable"}
@@ -67,7 +67,7 @@ def replaceable_shot_composition(scene):
     figure = next((a for a in anchors if isinstance(a, Mapping) and a.get("id") == "figure"), None)
     box = figure.get("box") if figure else None
     if (not isinstance(box, list) or len(box) != 4
-            or not all(type(n) in (int, float) and math.isfinite(n) for n in box)):
+            or not all(finite_number(n) and -1e-9 <= n <= 1 + 1e-9 for n in box)):
         return False
     x, _, w, _ = box
     cx = x + w / 2
@@ -235,7 +235,7 @@ def require_atlas_reframe(before, after, explicit_paths=None):
                 return []
             return sorted(tuple(box) for row in anchors if isinstance(row,Mapping)
                           and isinstance(box:=row.get("box"),list) and len(box)==4
-                          and all(type(n) in (int,float) and math.isfinite(n) for n in box))
+                          and all(finite_number(n) and -1e-9 <= n <= 1 + 1e-9 for n in box))
         new_boxes=boxes(after)
         if new_boxes and new_boxes!=boxes(before):
             return

@@ -80,7 +80,7 @@ def add_group_requirements(scene, anchors, numeric, add, identify):
 
 def valid_group_box(box):
     from math import isfinite
-    if not isinstance(box,list) or len(box)!=4 or any(type(v) not in (int,float) or not isfinite(v) or not 0<=v<=1 for v in box):
+    if not isinstance(box,list) or len(box)!=4 or any(type(v) not in (int,float) or not 0<=v<=1 or not isfinite(v) for v in box):
         return False
     x,y,w,h=box
     return w>0 and h>0 and x+w<=1+EPS and y+h<=1+EPS
@@ -155,12 +155,15 @@ def correction_group_problem(results, geometry, corrected):
             return {"measurement_review":{anchor:"联合纠偏需要实际人体中心与高度，缺失或舍入不确定时先复测。"}}
         proposed=geometry[anchor]
         scale=proposed.get("height_fraction",source["height_fraction"])/source["height_fraction"]
+        from math import isfinite
+        if not isfinite(scale):
+            return {"measurement_review":{anchor:"联合缩放超出可计算数值范围；请复测。"}}
         if "width_fraction" in source and "width_fraction" in proposed and abs(proposed["width_fraction"]/source["width_fraction"]-scale)>EPS:
             return {"measurement_review":{anchor:"人物与持物联合组不能采用不等比缩放。"}}
         pivot=(source["center_x"],source["center_y"])
         center=tuple(proposed.get(k,source[k]) for k in ("center_x","center_y"))
         union=transformed_box(box,pivot=pivot,center=center,scale=scale)
-        if margins_problem(union,expected["safe"]) or any(min(overlap(union,zone))>1e-9 for zone in expected["reserved"]):
+        if not all(isfinite(v) for v in union) or margins_problem(union,expected["safe"]) or any(min(overlap(union,zone))>1e-9 for zone in expected["reserved"]):
             result={"measurement_review":{anchor:"按人体目标移动或等比调整将使联合持物框越界或侵入保留区；先重新规划取景，不执行裁切或拉伸。"}}
             # Prospective bound only, based on observed union and target center.
             # A fixed author body height must not be silently relaxed.
@@ -189,8 +192,10 @@ def correction_group_problem(results, geometry, corrected):
                             high=min(high,((target+tol)/source[metric])**(1/power))
                 fit=fit_group_at_scale(box,pivot,center,tuple(bands[k] for k in ("center_x","center_y")),
                                        expected["safe"],scale,(low,high))
-                if fit:
+                if fit and all(isfinite(fit[key]) for key in ("scale","max_scale")):
                     bound=max_group_scale(box,pivot,center,expected["safe"])
+                    if not isfinite(bound):
+                        return result
                     result["group_replan"]={"anchor":anchor,"max_height_at_proposed_center":bound*source["height_fraction"],
                                             "max_height_within_center_bands":fit["max_scale"]*source["height_fraction"],
                                             "candidate_height":fit["scale"]*source["height_fraction"],

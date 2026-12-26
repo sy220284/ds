@@ -314,14 +314,16 @@ def recommendation_summary(report):
     disabled = report.get("disabled", [])
     preferred = report.get("preferred", next((x for x in results if isinstance(x,dict) and x.get("status")=="ready"),None))
     return {"view": "summary", "status": report.get("status"), "applied": False,
-            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "unexamined", "note") if k in report},
+            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "unexamined", "note", "reasons") if k in report},
             **({"search":{k:report["search"][k] for k in ("static_evaluated","static_disabled","evaluated","max_candidates","bounded")
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],
             "disabled_count": len(disabled) if isinstance(disabled, list) else 0,
             "disabled": [row(x) for x in disabled[:6]] if isinstance(disabled, list) else [],
             "preferred": row(preferred), "alternatives": [row(x) for x in report.get("alternatives", [])],
-            "next": "若无 ready 首选，保持原方案；根据原因补真实绑定，或用 method schema ID / recommend SCENE --method ID 查看精确参数；完整报告可省略 --summary。"}
+            "next": ("先按 reasons 检查原场景和检索条件，再重新运行 recommend；可用 ds validate SCENE --json 检查原场景。"
+                     if report.get("status") == "disabled" and not results and report.get("reasons")
+                     else "若无 ready 首选，保持原方案；根据原因补真实绑定，或用 method schema ID / recommend SCENE --method ID 查看精确参数；完整报告可省略 --summary。")}
 
 
 def _binding_guidance(report, row, source_path):

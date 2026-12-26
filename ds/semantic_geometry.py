@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
-from math import isfinite
+from .core.numeric import finite_number
 from typing import Any, TypeGuard
 
 from .figure_scale import full_figure, _framing_crop
@@ -41,7 +41,7 @@ def _dict(value: Any) -> dict:
 
 
 def _number(value: Any) -> TypeGuard[int | float]:
-    return type(value) in (int,float) and isfinite(value)
+    return finite_number(value)
 
 
 def _box(value: Any) -> bool:
@@ -397,6 +397,10 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                 cue=sensor.get("name","已指定有效感光范围")
                 if "name" not in sensor:
                     literal="有效感光范围："+format_camera_field(path,exact)
+        elif path=="camera.sensor" and not any(issue["path"].startswith("camera.sensor") for issue in report["issues"]):
+            # The authored dimensions may be representable even when their
+            # diagonal is not. Preserve the exact literal, not a fabricated view.
+            literal="有效感光范围："+format_camera_field(path,exact)
         elif path=="camera.lens_mm" and _number(exact) and exact>0:
             if equivalent is not None and report["equivalent_focal_intent_mm"] is None:
                 cue=_lens_class(equivalent)+"镜头视角（按有效感光范围）"

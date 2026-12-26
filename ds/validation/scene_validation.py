@@ -149,6 +149,16 @@ def _field_entry(path: str, raw: object, issues: LegacyIssues) -> FieldRecord | 
     if value is None or not _meaningful(value):
         issues.append(_issue("EMPTY_VALUE", path, "有效状态需要非空画面值；待定请用 unknown。"))
         return None
+    if path == "scene" and (type(value) not in (str, list, dict)
+                            or (type(value) is list and any(not _is_text(v) or not v.strip() for v in value))):
+        issues.append(_issue("INVALID_VALUE", path, "场景须为可见场景文字、文字数组或含场景描述/controls 的对象；不能用裸数字或数字数组代替。"))
+        return None
+    if path == "scene" and type(value) is dict and "description" in value:
+        desc = value["description"]
+        if not ((_is_text(desc) and desc.strip()) or
+                (type(desc) is list and desc and all(_is_text(v) and v.strip() for v in desc))):
+            issues.append(_issue("INVALID_VALUE", "scene.description", "场景 description 须为非空可见文字或文字数组。"))
+            return None
     if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
         issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
         return None
@@ -397,7 +407,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                         requirements[prefix+"hair"] = True
             declared_subject_ids = subject_ids | ({"main"} if aliases else set())
             _check_relations(fields, declared_subject_ids, issues)
-            if any(_active(fields.get(key)) for key in _TYPED_CAMERA_PATHS):
+            if any(_active(fields.get(key)) for key in (*_TYPED_CAMERA_PATHS, "camera.lens_mm", "camera.aperture")):
                 from ..optics import validate_camera
 
                 issues.extend(validate_camera(fields))
