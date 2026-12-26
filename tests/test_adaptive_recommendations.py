@@ -19,24 +19,24 @@ GRID='atl-04-82cdb3b49e65'
 class AdaptiveRecommendationTests(unittest.TestCase):
     def test_authored_numeric_link_preferred_but_selected_wins(self):
         scene=fixture('00-portrait-single.json')
-        scene['fields']['camera.lens_mm']['value']=55
+        scene['fields']['camera.equivalent_focal_mm']={'status':'specified','value':55}
         r=recommend_parameters(STANDARD,{'background_clue':'浅木桌'},scene=scene)
         self.assertEqual(r['recommended']['parameters']['focal_mm'],55)
         self.assertEqual(r['recommended']['sources']['focal_mm'],'scene_authored')
         self.assertEqual(r['catalog_baseline']['parameters']['focal_mm'],50)
         self.assertEqual(r['catalog_baseline']['status'],'ready')
-        self.assertTrue(any(c['path']=='camera.lens_mm' and c['after']['value']==50 for c in r['catalog_baseline']['preview']['changes']))
+        self.assertTrue(any(c['path']=='camera.equivalent_focal_mm' and c['after']['value']==50 for c in r['catalog_baseline']['preview']['changes']))
         selected=recommend_parameters(STANDARD,{'focal_mm':52,'background_clue':'浅木桌'},scene=scene)
         self.assertEqual(selected['recommended']['parameters']['focal_mm'],52)
         self.assertEqual(selected['catalog_baseline']['parameters']['focal_mm'],52)
 
     def test_ranking_is_deterministic_and_not_aesthetic_measurement(self):
         scene=fixture('00-portrait-single.json')
-        scene['fields']['camera.lens_mm']['value']=55
+        scene['fields']['camera.equivalent_focal_mm']={'status':'specified','value':55}
         scene['fields']['layout']={'status':'specified','value':{'anchors':[
             {'id':'table','label':'浅木桌','role':'环境线索','layer':'background','box':[.1,.6,.4,.2]}]}}
-        report=recommend_methods(scene,dimension='镜头')
-        self.assertEqual(report,recommend_methods(scene,dimension='camera.lens_mm',limit=6) | {'dimension':'镜头'})
+        report=recommend_methods(scene,dimension='等效焦距')
+        self.assertEqual(report,recommend_methods(scene,dimension='camera.equivalent_focal_mm',limit=6) | {'dimension':'等效焦距'})
         self.assertEqual(report['preferred']['id'],STANDARD)
         self.assertLessEqual(len(report['alternatives']),2)
         self.assertEqual(report['ranking']['actual_image'],'not_inspected')

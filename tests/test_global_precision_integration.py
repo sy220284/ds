@@ -21,13 +21,15 @@ def cli(*args, scene=None):
 class GlobalPrecisionIntegration(unittest.TestCase):
     def test_schema_keeps_dimensions_and_describes_opt_in_controls(self):
         contract = scene_schema()
-        self.assertEqual(len(contract["dimensions"]), 41)
+        self.assertEqual(len(contract["dimensions"]), 42)
+        self.assertIn("camera.equivalent_focal_mm",contract["dimensions"])
         self.assertEqual(contract["dimensions"]["mood"], "情绪基调")
         self.assertEqual(contract["dimensions"]["grading"], "影调与调色")
-        self.assertEqual(set(contract["global_controls"]), {"layout", "look", "scene", "camera_look"})
+        self.assertEqual(set(contract["global_controls"]), {"layout", "look", "scene", "camera_look", "palette_relations"})
         self.assertIsNone(contract["global_controls"]["camera_look"]["defaults"])
         self.assertTrue(contract["global_controls"]["camera_look"]["optional"])
         self.assertEqual(contract["global_controls"]["camera_look"]["field"], "fields.grading.value.camera_look")
+        self.assertEqual(contract["global_controls"]["palette_relations"]["scope"],"existing_palette_only")
 
     def test_invalid_controls_do_not_leak_into_model_prompt(self):
         scene = json.loads((ROOT / "examples" / "02-scene.json").read_text())

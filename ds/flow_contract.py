@@ -297,7 +297,7 @@ def recommendation_summary(report):
     disabled = report.get("disabled", [])
     preferred = report.get("preferred", next((x for x in results if isinstance(x,dict) and x.get("status")=="ready"),None))
     return {"view": "summary", "status": report.get("status"), "applied": False,
-            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "unexamined", "note") if k in report},
+            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "unexamined", "note") if k in report},
             **({"search":{k:report["search"][k] for k in ("static_evaluated","static_disabled","evaluated","max_candidates","bounded")
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],

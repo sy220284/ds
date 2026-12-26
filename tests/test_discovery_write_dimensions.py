@@ -112,7 +112,7 @@ class DiscoveryWriteDimensionsTests(unittest.TestCase):
         identity="atl-01-3ebfb6c88887"
         report=cli("discover",identity,"--kind","method","--dimension","pose")
         self.assertEqual(report["total"],0)
-        self.assertEqual({h["dimension"] for h in report["related_searches"]},{"camera.distance","camera.lens_mm"})
+        self.assertEqual({h["dimension"] for h in report["related_searches"]},{"camera.distance","camera.equivalent_focal_mm"})
         for hint in report["related_searches"]:
             self.assertEqual(hint["write_paths"],[hint["dimension"]])
             r=cli("discover",identity,"--kind","method","--dimension",hint["dimension"])

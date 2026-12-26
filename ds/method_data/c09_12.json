@@ -1,95 +1,5 @@
 [
   {
-    "id": "atl-09-c0cf259a2251",
-    "name": "浅景深与散景",
-    "category": "09",
-    "target": "focus",
-    "params": {
-      "aperture": {
-        "type": "number",
-        "default": 2,
-        "min": 1,
-        "max": 4,
-        "label": "光圈F值"
-      },
-      "anchor": {
-        "type": "string",
-        "default": "离镜头最近的眼睫",
-        "label": "对焦锚点"
-      },
-      "gap": {
-        "type": "number",
-        "default": 4,
-        "min": 0.5,
-        "max": 50,
-        "label": "背景与主体间距",
-        "unit": "米"
-      },
-      "disc": {
-        "type": "enum",
-        "default": "边缘柔软的小圆斑",
-        "choices": [
-          "边缘柔软的小圆斑",
-          "画边略拉长的椭圆斑",
-          "轻微多边形光斑"
-        ],
-        "label": "散景形状"
-      }
-    },
-    "template": "用 f/{aperture} 把清晰面钉在{anchor}；背景拉到主体后方约 {gap} 米，细小亮点化成{disc}，不保留和主体争夺注意的硬边。",
-    "checks": [
-      "对焦锚点应当比后景光斑清晰；光斑不能穿盖关键轮廓。"
-    ]
-  },
-  {
-    "id": "atl-09-0f28f84a423f",
-    "name": "深景深",
-    "category": "09",
-    "target": "focus",
-    "params": {
-      "aperture": {
-        "type": "number",
-        "default": 8,
-        "min": 5.6,
-        "max": 22,
-        "label": "光圈F值"
-      },
-      "anchor": {
-        "type": "string",
-        "default": "前中景交界的铺地接缝",
-        "label": "对焦锚点"
-      },
-      "near": {
-        "type": "number",
-        "default": 2,
-        "min": 0.3,
-        "max": 100,
-        "label": "最近可读层",
-        "unit": "米"
-      },
-      "far": {
-        "type": "number",
-        "default": 30,
-        "min": 0.8,
-        "max": 500,
-        "label": "最远可读层",
-        "unit": "米"
-      }
-    },
-    "template": "用 f/{aperture} 保持大段空间可读，对焦落在{anchor}；从离镜头约 {near} 米的近景到 {far} 米的远景，逐层检查主要结构边缘。",
-    "checks": [
-      "同时检查前后两层的轮廓；不靠全局锐化掩盖脱焦。"
-    ],
-    "constraints": [
-      {
-        "left": "near",
-        "op": "lt",
-        "right": "far",
-        "message": "远景距离须大于近景距离。"
-      }
-    ]
-  },
-  {
     "id": "atl-09-6af9411c6431",
     "name": "前景选择性对焦",
     "category": "09",
@@ -230,7 +140,12 @@
     "template": "用 f/{aperture} 从{occluder}外露出{point}的一小截，把细尖星芒留在{position}；保持芒线与其亮核相接。",
     "checks": [
       "星芒来自可定位的点光，不在皮肤或哑光表面凭空生成。"
-    ]
+    ],
+    "writes": {
+      "camera.aperture": {
+        "param": "aperture"
+      }
+    }
   },
   {
     "id": "atl-09-ac28d091ba5c",
@@ -310,6 +225,14 @@
     "template": "锁定取景和曝光，从{nearest}到{farthest}合成约 {frames} 档焦面；只合并稳定主体上的清晰区域，{leave_blur}继续脱焦。",
     "checks": [
       "首尾清晰区之间没有漏焦带；细边没有错位白边或双线。"
+    ],
+    "constraints": [
+      {
+        "left": "nearest",
+        "op": "ne",
+        "right": "farthest",
+        "message": "焦点堆栈的起始和终止焦面须为不同距离的明确部位。"
+      }
     ]
   },
   {
@@ -431,7 +354,15 @@
       "紧张",
       "梦幻"
     ],
-    "impact": "强烈"
+    "impact": "强烈",
+    "constraints": [
+      {
+        "left": "flow",
+        "op": "ne",
+        "right": "fixed",
+        "message": "被柔化的流动部分与固定参照不能是同一指称。"
+      }
+    ]
   },
   {
     "id": "atl-10-fea310b59005",
@@ -515,7 +446,15 @@
       "孤独",
       "坚韧"
     ],
-    "impact": "平衡"
+    "impact": "平衡",
+    "constraints": [
+      {
+        "left": "fixed",
+        "op": "ne",
+        "right": "moving",
+        "message": "固定的主体与掠过的运动对象须为可区分指称。"
+      }
+    ]
   },
   {
     "id": "atl-10-8f93374b2b40",
@@ -778,7 +717,9 @@
     "name": "背影与视线",
     "category": "11",
     "target": "composition",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "back": {
         "type": "enum",
@@ -843,7 +784,9 @@
     "name": "过肩关系",
     "category": "11",
     "target": "composition",
-    "requirements": {"min_actors": 2},
+    "requirements": {
+      "min_actors": 2
+    },
     "params": {
       "observer": {
         "type": "string",
@@ -874,7 +817,9 @@
     "name": "反应特写",
     "category": "11",
     "target": "framing",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "signal": {
         "type": "string",
@@ -934,7 +879,9 @@
     "name": "戏剧性反讽",
     "category": "11",
     "target": "occlusion",
-    "requirements": {"min_actors": 1},
+    "requirements": {
+      "min_actors": 1
+    },
     "params": {
       "clue": {
         "type": "string",
@@ -1152,7 +1099,15 @@
       "力量",
       "史诗"
     ],
-    "impact": "强烈"
+    "impact": "强烈",
+    "constraints": [
+      {
+        "left": "raised",
+        "op": "ne",
+        "right": "thin",
+        "message": "厚颜料堆起区域与低起伏区域须为可区分指称。"
+      }
+    ]
   },
   {
     "id": "atl-12-c6524110a0f6",

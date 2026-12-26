@@ -152,7 +152,7 @@ def _field_entry(path: str, raw: object, issues: LegacyIssues) -> FieldRecord | 
     if subject_path and path.endswith(".garment_palette") and (problem := garment_palette_problem(value)):
         issues.append(_issue("GARMENT_PALETTE_VALUE", path, problem))
         return None
-    if path in ("camera.lens_mm", "camera.aperture"):
+    if path in ("camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture"):
         if (type(value) is not int and type(value) is not float) or value <= 0:
             issues.append(_issue("INVALID_VALUE", path, "焦距、光圈数值须为正数。"))
             return None
@@ -262,6 +262,10 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
     from ..scene_context import nonphotographic_medium
     core = detail_level in ("core", "unified")
     required = dict(_CORE_REQUIRED if core else _BASE_REQUIRED)
+    # A declared equivalent viewing angle is sufficient for a visual design;
+    # equipment-specific actual focal length is optional and never manufactured.
+    if _active(fields.get("camera.equivalent_focal_mm")):
+        required.pop("camera.lens_mm", None)
     if nonphotographic_medium(fields):
         required.pop("camera.lens_mm", None)
         required.pop("camera.angle", None)
@@ -441,6 +445,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
             issues.extend(validate_global_look(fields))
+            from ..palette_relations import palette_relation_issues
+            issues.extend(palette_relation_issues(checked_scene))
             from ..camera_look import validate_camera_look
             issues.extend(validate_camera_look(checked_scene))
             issues.extend(validate_global_layout(checked_scene))
@@ -470,13 +476,22 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}))
                 from ..directions import direction_format_issues
                 issues.extend(direction_format_issues(checked_scene))
+            # Final author controls carry exact source spans and concrete
+            # field-related paths. Give their diagnostic precedence, while
+            # the general vocabulary/asset gate still runs for otherwise
+            # admissible strict scenes and all non-strict mutations.
             if (strict or delivery) and not any(row["severity"] == "error" for row in issues):
                 from ..goal_semantics import goal_literal_issues
                 issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
             if not any(row["severity"] == "error" for row in issues):
+                from ..semantic_vocabulary import vocabulary_scene_issues
+                issues.extend(vocabulary_scene_issues({**checked_scene, "goal": scene.get("goal")}))
+            if not any(row["severity"] == "error" for row in issues):
                 from ..frame_coordination import validate_frame_coordination
                 issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
 
+            from ..wardrobe_facts import wardrobe_material_issues
+            issues.extend(wardrobe_material_issues({**checked_scene, "goal": scene.get("goal")}))
             from ..face_guards import validate_face_guards
 
             issues.extend(validate_face_guards(fields, production))

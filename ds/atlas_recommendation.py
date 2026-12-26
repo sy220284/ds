@@ -47,7 +47,7 @@ _MIRROR_LABELS = {'镜子','镜面','平面镜','墙镜','梳妆镜','穿衣镜'
 # permission to invent it. Use the validated composition plan for proof.
 _PLAN_REQUIRED = {_EMPTY,_SYMMETRY,'atl-04-25b87dc425d3','atl-04-3a64a5e9f41e'}
 
-_OPTICAL_PATHS = {'camera.lens_mm','camera.aperture','camera.distance','camera.sensor',
+_OPTICAL_PATHS = {'camera.lens_mm','camera.equivalent_focal_mm','camera.aperture','camera.distance','camera.sensor',
                   'camera.focus_distance_m','camera.circle_of_confusion_mm'}
 # IDs refer only to the shipped method registry. A role may affect ordering
 # after compatibility has been established, never create missing evidence.

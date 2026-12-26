@@ -379,6 +379,8 @@ def _make_parser() -> argparse.ArgumentParser:
     listing = method_sub("list", "List model-ready rendering rules.")
     listing.add_argument("--query", default="")
     listing.add_argument("--category")
+    listing.add_argument("--family", choices=("ratio_skeleton","visual_skeleton","camera_look"),
+                         help="只看共享控制族内独立视觉方案")
     listing.add_argument("--dimension", help="filter by dimension or Chinese label, e.g. 景别, framing; see method coverage")
     listing.add_argument("--mood", help="按登记的读感候选筛选，例如 恢宏、孤独、梦幻")
     listing.add_argument("--impact", choices=("含蓄", "平衡", "强烈", "极致"), help="按视觉强度筛选")
@@ -500,6 +502,7 @@ def _method_command(ns: argparse.Namespace) -> Any:
         return method_coverage_view(rows, summary=getattr(ns, "summary", False), dimension=dimension)
     if action == "list":
         from ..discovery import discover_methods
+        from ..method_family_view import family_details, method_family
 
         recipes = load_methods()
         paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
@@ -507,9 +510,11 @@ def _method_command(ns: argparse.Namespace) -> Any:
         rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
                  "target": item["target"], "dimension": _axis(item["target"]),
                  "requirements": method_requirements(item),
+                 **family_details(item),
                  **({key: deepcopy(item[key]) for key in ("aesthetic_effect", "moods", "impact") if key in item})}
                 for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
+                and (not ns.family or (method_family(item) or {}).get("id")==ns.family)
                 and (not ns.mood or any(ns.mood in mood for mood in item.get("moods", [])))
                 and (not ns.impact or item.get("impact") == ns.impact)
                 and (not dimension or any(method_dimension_match(item, dimension)))]

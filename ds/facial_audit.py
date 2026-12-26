@@ -11,7 +11,7 @@ import unicodedata
 from typing import Any
 
 from .coherence import _clauses, _descriptions
-from .facial_controls import EYE_STATES, FACE_MOTION_AXES, MOUTH_STATES
+from .facial_controls import EYE_STATES, FACE_MOTION_AXES, MOUTH_STATES, EXPRESSION_MOUTH_STATES
 
 __all__ = ["audit_facial_performance"]
 
@@ -28,7 +28,10 @@ _SMILE_SYNONYMS = {
     "浅笑": "浅笑", "微笑": "浅笑",
     "闭唇浅笑": "闭唇浅笑", "闭唇微笑": "闭唇浅笑",
 }
-_FACT_AXIS = {"lids": "eyelids", "mouth": "mouth_expression", "teeth_visible": "mouth_expression"}
+_FACT_AXIS = {"asymmetry":"eyelids","attention":"gaze_expression","phase":"gaze_expression","lids": "eyelids", "mouth": "mouth_expression", "teeth_visible": "mouth_expression", "smile_intensity":"mouth_expression", "smile_phase":"mouth_expression", "corner":"mouth_expression"}
+from .local_facial_controls import LOCAL_STATES as _LOCAL_STATES, local_value_problem
+_FACT_AXIS.update({f"{axis}:{key}":axis for axis in _LOCAL_STATES
+                   for key in ("state","side","intensity","phase")})
 _EYE_AXES = {"gaze_expression", "eyelids"}
 _FACE_TARGETS = {"face", "faces", "面部", "人物面部", "脸部", "五官", "面孔"}
 _NEAR_EYE_TARGETS = {"near-eye", "近侧眼"}
@@ -39,7 +42,7 @@ _BACK_PRESENT = {
 }
 _FACE_EXCLUDED_PRESENT = {"面部不入画", "面部不得入画", "脸部不入画", "脸部不得入画", "正脸不入画", "五官不入画"}
 _LONG = {"远景", "大远景", "极远景", "环境远景", "long", "long_shot", "extreme_long_shot"}
-_PRIMARY_FACE_AXES = set(_AXES) | {"smile", "gaze", "iris_color", "face_shape", "face", "eye_shape"}
+_PRIMARY_FACE_AXES = set(_AXES) | {"gaze", "iris_color", "face_shape", "face", "eye_shape"}
 
 
 def _mapping(value: Any) -> dict:
@@ -86,14 +89,26 @@ def _face_facts(axis: str, raw: Any) -> dict:
             facts["lids"] = name
         elif axis == "eyelids" and (known := _EYE_FACT.get(_text(raw))):
             facts["lids"] = known
+    if axis=="eyelids" and isinstance(value.get("asymmetry"),str):
+        facts["asymmetry"]=value["asymmetry"]
     if axis in ("mouth_expression", _EXPRESSION):
         name = value.get("state" if axis == "mouth_expression" else "mouth")
-        if type(name) is str and name in MOUTH_STATES:
+        if type(name) is str and name in (MOUTH_STATES if axis == "mouth_expression" else EXPRESSION_MOUTH_STATES):
             facts["mouth"] = name
         elif axis == "mouth_expression" and (known := _MOUTH_FACT.get(_text(raw))):
             facts["mouth"] = known
         if type(value.get("teeth_visible")) is bool:
             facts["teeth_visible"] = value["teeth_visible"]
+        if axis=="mouth_expression":
+            for key in ("smile_intensity","smile_phase","corner"):
+                if isinstance(value.get(key),str):facts[key]=value[key]
+    if axis in _LOCAL_STATES and not local_value_problem(axis,raw):
+        for key in ("state","side","intensity","phase"):
+            if isinstance(value.get(key),str):
+                facts[f"{axis}:{key}"]=value[key]
+    if axis == "gaze_expression":
+        for key in ("attention","phase"):
+            if isinstance(value.get(key),str):facts[key]=value[key]
     return facts
 
 
@@ -236,8 +251,18 @@ def _visibly_distinct_fact(key: str, a: str | bool, b: str | bool) -> bool:
     if key == "mouth":
         # A smile can coexist with open or closed lips; "closed" and "pressed"
         # overlap unless another fact distinguishes the two descriptions.
-        return "parted" in (a,b) and "smile" not in (a,b)
-    return True  # Explicit visible-teeth boolean.
+        return bool({a,b}&{"parted","open"}) and "smile" not in (a,b)
+    if key == "asymmetry":
+        return "unspecified" not in (a,b)
+    if key in ("smile_phase","attention","phase") or key.endswith((":phase",":intensity")):
+        # Qualitative amplitude or phase alone cannot establish different
+        # still images. State/explicit side can distinguish authored geometry.
+        return False
+    if key.endswith(":side"):
+        return "single" not in (a,b)
+    if key == "smile_intensity":
+        return bool({a,b}&{"none","broad"})
+    return True  # Explicit visible-teeth boolean or corner-side declaration.
 
 
 def _pair(left: dict, right: dict, subject: str, index: int, reason: str | None) -> dict:

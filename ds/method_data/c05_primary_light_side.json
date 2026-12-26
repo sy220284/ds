@@ -1,0 +1,100 @@
+{
+  "schema_version": 2,
+  "family_id": "primary_light_side",
+  "shared_params": {
+    "key_side": {
+      "type": "enum",
+      "default": "画面左侧",
+      "choices": [
+        "画面左侧",
+        "画面右侧"
+      ],
+      "label": "主光来向"
+    }
+  },
+  "methods": [
+    {
+      "id": "atl-05-6abebc6447ca",
+      "name": "侧光分割",
+      "category": "05",
+      "target": "light",
+      "params": {
+        "azimuth_deg": {
+          "type": "integer",
+          "default": 88,
+          "min": 65,
+          "max": 110,
+          "unit": "°",
+          "label": "来光偏离相机方向的水平角"
+        },
+        "shadow_drop_ev": {
+          "type": "number",
+          "default": 2.5,
+          "min": 0.8,
+          "max": 5,
+          "unit": "EV",
+          "label": "影侧与亮侧差"
+        },
+        "split_edge": {
+          "type": "enum",
+          "default": "交界干净但有细窄过渡",
+          "choices": [
+            "交界干净但有细窄过渡",
+            "鼻梁投影边界清楚",
+            "沿轮廓形成较柔和的过渡"
+          ],
+          "label": "明暗交界表现"
+        }
+      },
+      "template": "主灯在{key_side}，相对正面方向水平转至{azimuth_deg}°；同一受光层上，影侧比亮侧低约{shadow_drop_ev} EV。让亮区和影区在鼻梁、折面或柱面中央分界，{split_edge}，暗侧不被平填光抹平。",
+      "checks": [
+        "两侧明暗可分，分界随体积走势而不呈后贴的黑色直线。"
+      ]
+    },
+    {
+      "id": "atl-05-c808a8a8d8cf",
+      "name": "伦勃朗光",
+      "category": "05",
+      "target": "light",
+      "requirements": {
+        "min_actors": 1
+      },
+      "params": {
+        "azimuth_deg": {
+          "type": "integer",
+          "default": 48,
+          "min": 30,
+          "max": 72,
+          "unit": "°",
+          "label": "主灯的侧向偏角"
+        },
+        "elevation_deg": {
+          "type": "integer",
+          "default": 32,
+          "min": 15,
+          "max": 55,
+          "unit": "°",
+          "label": "主灯高于双眼的角度"
+        },
+        "triangle_pct": {
+          "type": "integer",
+          "default": 32,
+          "min": 15,
+          "max": 55,
+          "unit": "%",
+          "label": "影侧亮斑宽度占面颊比例"
+        }
+      },
+      "template": "人像主灯放在{key_side}，水平相对正面偏{azimuth_deg}°，高于双眼{elevation_deg}°。鼻影与影侧颊部暗面接上，在远侧眼下留一个宽约面颊{triangle_pct}%的小亮三角；其余影侧不补平。",
+      "checks": [
+        "三角位于远离主灯的眼下，并由鼻影与颧面边缘围合。"
+      ],
+      "aesthetic_effect": "局部亮面与连贯暗部形成沉静、内省的人物体积。",
+      "moods": [
+        "沉思",
+        "庄严"
+      ],
+      "impact": "含蓄"
+    }
+  ]
+}

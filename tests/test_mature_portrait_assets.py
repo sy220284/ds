@@ -68,7 +68,12 @@ class MaturePortraitAssetsTests(unittest.TestCase):
                 code, compiled = run("compile", "-", "--delivery", "--require-coordination", "--prompt-style", "compact", "--json",
                                      data=json.dumps(after, ensure_ascii=False))
                 self.assertEqual(code, 0, compiled)
-                self.assertIn(after["fields"][path]["value"].rstrip("。"), compiled["prompt"])
+                value=after["fields"][path]["value"]
+                if axis=="gaze_expression":
+                    self.assertEqual(value["attention"],"sharp")
+                    self.assertIn("眼神锐利、集中而有神",compiled["prompt"])
+                    self.assertIn(value["description"].rstrip("。"),compiled["prompt"])
+                else:self.assertIn(value.rstrip("。"),compiled["prompt"])
                 self.assertNotIn(identity, compiled["prompt"])
         code, data = run("assets", "list", "--query", "锐利", "--json")
         self.assertEqual(code, 0, data)
@@ -198,7 +203,11 @@ class MaturePortraitAssetsTests(unittest.TestCase):
         self.assertEqual(next(x for x in checked["results"] if x["id"] == req["id"])["state"], "pass")
         hidden = deepcopy(after)
         hidden["fields"]["framing"]["value"] = {"shot": "面部特写", "visible": ["a.mouth"], "excluded": ["a.hands"]}
-        self.assertFalse(any(x["kind"] == "contact" and "下唇" in x["label"] for x in frame_review_plan(hidden)["requirements"]))
+        from ds.frame_review import FrameReviewError
+        from ds.compiler import compile_scene
+        self.assertIn("BODY_ASSET_VISIBILITY_CONFLICT", {x["code"] for x in compile_scene(hidden,delivery=True)["issues"]})
+        with self.assertRaises(FrameReviewError):
+            frame_review_plan(hidden)
         literal = scene()
         literal["fields"]["subjects.a.hand_gesture"] = field("手指轻轻放在下嘴唇上")
         self.assertTrue(any(x["kind"] == "contact" and "下唇" in x["label"] for x in frame_review_plan(literal)["requirements"]))

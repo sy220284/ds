@@ -36,11 +36,11 @@ class PhrasePrecisionTests(unittest.TestCase):
     def test_unfolding_smile_does_not_reverse_temporal_direction(self):
         for query in ('笑容渐渐展开', '笑意渐渐展开', '笑容展开', '她听到回答后笑容渐渐展开'):
             rows = list_assets(load_asset_catalog(), query=query)
-            self.assertEqual([r['id'] for r in rows], ['smile-gently-unfolding'], query)
-            self.assertEqual(rows[0]['dimension'], 'smile')
+            self.assertEqual([r['id'] for r in rows], ['mouth-motion-smile-emerging'], query)
+            self.assertEqual(rows[0]['dimension'], 'mouth_expression')
         fading = list_assets(load_asset_catalog(), query='笑容消退')
-        self.assertIn('smile-fade', [r['id'] for r in fading])
-        self.assertNotIn('smile-gently-unfolding', [r['id'] for r in fading])
+        self.assertIn('mouth-motion-smile-fading', [r['id'] for r in fading])
+        self.assertNotIn('mouth-motion-smile-emerging', [r['id'] for r in fading])
 
     def test_lower_lid_lift_does_not_become_upper_lid_blink(self):
         for query in ('下眼睑微微抬起', '下睑轻轻抬起', '人物下眼睑微微抬起'):
@@ -49,7 +49,7 @@ class PhrasePrecisionTests(unittest.TestCase):
             self.assertEqual(rows[0]['dimension'], 'eyelids')
 
     def test_category_word_returns_dimension_guidance_not_specific_states(self):
-        for query, dimension in [('呼吸', 'physiology'), ('笑容', 'smile'), ('眼睑', 'eyelids'),
+        for query, dimension in [('呼吸', 'physiology'), ('笑容', 'mouth_expression'), ('眼睑', 'eyelids'),
                                  ('神情', 'expression'), ('动作', 'action')]:
             data = discover_choices(query)
             self.assertEqual(data['results'], [], query)
@@ -109,7 +109,7 @@ class PhrasePrecisionTests(unittest.TestCase):
         original_fields = copy.deepcopy(scene['fields'])
         for query, identity, dimension in (
             ('呼吸平缓', 'phys-breath-even-rest', 'physiology'),
-            ('笑容渐渐展开', 'smile-gently-unfolding', 'smile'),
+            ('笑容渐渐展开', 'mouth-motion-smile-emerging', 'mouth_expression'),
             ('下眼睑微微抬起', 'eyelid-motion-lower-subtle-lift', 'eyelids'),
         ):
             cp = subprocess.run([sys.executable, '-m', 'ds', 'discover', query,

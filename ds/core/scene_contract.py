@@ -107,12 +107,11 @@ _SUBJECT_ATTRS = {
     "expression": "神态",
     **FACE_MOTION_AXES,
     "physiology": "即时生理状态",
-    "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -126,6 +125,7 @@ _DIMENSIONS = {
     "aspect_ratio": "画幅",
     "camera.angle": "机位角度",
     "camera.lens_mm": "焦距",
+    "camera.equivalent_focal_mm": "全画幅等效焦距",
     "camera.distance": "拍摄距离",
     "camera.aperture": "光圈",
     "camera.sensor": "感光面尺寸",
@@ -171,7 +171,7 @@ _VISUAL_SCENE_PATHS = (
 _VISUAL_DETAIL_PATHS = (
     "light", "palette", *VISUAL_REFERENCE_AXES, "material", "texture", "style", "aesthetics", "mood", "grading", "focus", "motion", "post",
 )
-_TYPED_CAMERA_PATHS = ("camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
+_TYPED_CAMERA_PATHS = ("camera.equivalent_focal_mm", "camera.sensor", "camera.focus_distance_m", "camera.orientation", "camera.circle_of_confusion_mm")
 _CAMERA_PATHS = ("aspect_ratio", "camera.angle", "camera.lens_mm", "camera.distance", "camera.aperture", *_TYPED_CAMERA_PATHS)
 _CONSTRAINT_PATHS = ("negative", "continuity")
 _BLOCK_LABELS = {
@@ -201,7 +201,7 @@ _SUBJECT_PROMPT_LABELS = {
     **BODY_MOTION_AXES,
     **WARDROBE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
-    "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
+    "expression": "神态", "gaze": "视线", "interaction": "交互",
 }
 _SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")

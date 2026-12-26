@@ -37,15 +37,7 @@ def kind(text):
 
 def actor_facts(fields):
     """Only inspect the unique actor's current fields, not the surrounding scene."""
-    # Exact source-owned pose options encode a category even when the
-    # observable description spans several anatomical clauses.
-    fact_by_asset = {
-        "bms-pose-both-knees-heel-seat":"low", "bms-pose-deep-squat-heels":"low",
-        "bms-pose-floor-cross-legged":"seated", "bms-pose-seat-planted-feet":"seated",
-        "bms-pose-side-seat-one-palm":"seated", "bms-pose-single-knee":"low",
-        "bms-pose-prone-forearm":"lying", "bms-pose-side-lie-stacked":"lying",
-        "bms-pose-supine-bent-knees":"lying",
-    }
+    from .body_vocabulary import body_silhouette_facts
     facts = set()
     for path, row in fields.items():
         if not path.startswith(("subjects.", "character.")) or not path.endswith(
@@ -54,9 +46,7 @@ def actor_facts(fields):
         if row.get("status") not in ("specified", "inherited", "variable") or str(row.get("source","")).startswith("default:"):
             continue
         value = row.get("value")
-        source = str(row.get("source", ""))
-        if source.startswith("asset:") and source.removeprefix("asset:") in fact_by_asset:
-            facts.add(fact_by_asset[source.removeprefix("asset:")])
+        facts.update(body_silhouette_facts(path.rsplit(".",1)[-1],value))
         if isinstance(value, str):
             for part in re.split("[，,；;。]", value):
                 if k := kind(part.strip()):
@@ -328,7 +318,7 @@ def motion_witness(path, value, scene):
     excluded = explicit_body_part_exclusions(scene, owner)
     def visible(part):
         return motion_part_visible(scene, owner, part, explicit_excluded=excluded)
-    def add(axis, text, endpoints=()):
+    def add(axis, text, endpoints=(), compatible_values=()):
         # Explicit blank/not-applicable is also an author control; never
         # replace it. The source action's own local field may be elaborated.
         other = prefix+"."+axis
@@ -336,14 +326,17 @@ def motion_witness(path, value, scene):
         if direct_lock_owner(scene, other) or any(not visible(p) for p in endpoints):
             return
         if (other == path or other not in fields or
-                row.get("status") in ("specified","inherited","variable") and str(row.get("source","")).startswith("default:")):
+                row.get("status") in ("specified","inherited","variable") and (
+                    str(row.get("source","")).startswith("default:") or
+                    isinstance(row.get("value"), str) and row["value"] in compatible_values)):
             axes[axis] = text
 
     if "哈欠打到一半" in parts:
         if _scoped_motion_cue(scene, r"口罩|捂嘴|闭嘴"):
             return None
         phase = "yawn_mid"
-        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大", ("mouth",))
+        add("mouth_expression","下颌轻降，上下唇之间形成较扁的小椭圆，开口纵向小于嘴唇横向宽度，双唇分开但未张到最大", ("mouth",),
+            compatible_values=("嘴唇张开","张口","张嘴","嘴巴张开"))
         authored_lids = _scoped_motion_cue(scene, r"闭眼|睁眼|紧闭|闭目|合眼|眼睑|半闭", ("affirmed","negated","uncertain"))
         if not authored_lids and "眼" not in value:
             add("eyelids","上眼睑自然下落至半闭，仍可见部分虹膜", ("eyes",))
@@ -711,10 +704,16 @@ def review_notes(scene, height, crop):
     """Report possible optical/detail limits without changing authored controls."""
     fields = scene["fields"]
     notes = []
-    lens = fields.get("camera.lens_mm", {}).get("value")
+    from .optics import camera_report
+    report = camera_report(fields)
+    lens = report["equivalent_focal_intent_mm"]
+    if lens is None:
+        lens = report["focal_length_35mm_eq"]
     angle = str(fields.get("camera.angle", {}).get("value"))
     if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and re.search("仰|俯|低机位|高机位", angle):
         notes.append("广角配合大占幅与倾斜机位，近摄时易夸大近端肢体。检查机距和头脚透视。")
+    elif not crop and height >= .75 and lens is None and report["focal_length_mm"] is not None and re.search("仰|俯|低机位|高机位", angle):
+        notes.append("倾斜机位配合大占幅，检查头脚透视与机距。未声明感光面或等效焦距，不能确认镜头视角。")
     if not crop and pose_kind(fields) != "lying" and height <= .15 and (
             any(k.endswith((".expression",".gaze",".eyelids")) and row.get("value") for k,row in fields.items())
             or any(re.fullmatch(r"(?:面部|脸部|双眼|双目)(?:清晰|清楚|完整)可见", piece)

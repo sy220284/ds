@@ -101,12 +101,13 @@ class SeriesBeatChangeTests(unittest.TestCase):
 
     def test_explicit_changes_cannot_overwrite_a_rule_primary_or_linked_write(self):
         base=load_base()
+        base["fields"]["camera.equivalent_focal_mm"] = {"value": 55, "status": "specified"}
         rules=load_methods()
         composition=next(record for record in rules.values() if record["target"]=="composition")
-        linked=next(record for record in rules.values() if "camera.lens_mm" in record.get("writes",{}))
+        linked=next(record for record in rules.values() if "camera.equivalent_focal_mm" in record.get("writes",{}))
         for rule,path,value in (
             (composition,"composition",{"arrangement":"左实右虚"}),
-            (linked,"camera.lens_mm",70),
+            (linked,"camera.equivalent_focal_mm",70),
         ):
             with self.subTest(path=path):
                 code,out=plan(base,[beat("blocked",{path:value},[{"id":rule["id"]}])])

@@ -208,7 +208,7 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
         "眼先头后：目光已经移开而头尚未转到位。相对上一刻，头{head_yaw}往{direction}转，视轴已{eye_yaw}转向同侧，瞳孔明确落在{target}，肩线保持原朝向。",
         {"head_yaw": lambda v: _band(v, 10, 25, ("略", "小幅", "明显")), "eye_yaw": lambda v: _band(v, 10, 25, ("略", "小幅", "明显"))}),
     "atl-17-e21e03f2006b": (
-        "笑意消退：嘴角只保留{residue}的原笑意，{release_side}；{eye_change}，视线已移到{next_focus}。面颊逐渐松开，下颌不绷紧。",
+        "笑意消退：嘴角只保留{residue}的原笑意，{release_side}；{eye_change}。面颊逐渐松开，下颌不绷紧。",
         {"residue": lambda v: _band(v, 20, 50, ("极淡", "少量", "明显残余"))}),
     "atl-20-06bff2374ae9": (
         "双重曝光：{base}作为第一眼可认的主图，叠入{overlay}为第二层；第二层视觉权重{strength}，{mask}，并且{blend}。第二层不在关键外缘制造重复主体轮廓。",

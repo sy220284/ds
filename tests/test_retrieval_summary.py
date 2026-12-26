@@ -51,7 +51,7 @@ class RetrievalSummaryTests(unittest.TestCase):
     def test_assets_state_aliases_do_not_invent_emotion_or_direction(self):
         for word,axis,identity in (
             ('抿嘴','mouth_expression','mouth-motion-press-light'),
-            ('嘴角微扬','smile','smile-closed-small'),
+            ('嘴角微扬','mouth_expression','mouth-motion-subtle-closed-smile'),
             ('眼睛看向远方','gaze','natural-gaze-distant-scene'),
             ('视线落在手中物件','gaze','gaze-track-named-prop')):
             with self.subTest(word=word):
@@ -59,7 +59,7 @@ class RetrievalSummaryTests(unittest.TestCase):
                 self.assertEqual(code,0,r);self.assertIn(identity,[x['id'] for x in r['results']])
                 self.assertTrue(all(x['dimension']==axis for x in r['results']))
         _,r,_=cli('discover','微抿嘴，嘴角微扬，同时眼睛看向远方','--kind','asset','--limit','12')
-        self.assertTrue({'mouth-motion-press-light','smile-closed-small','natural-gaze-distant-scene'} <= {x['id'] for x in r['results']})
+        self.assertTrue({'mouth-motion-press-light','mouth-motion-subtle-closed-smile','natural-gaze-distant-scene'} <= {x['id'] for x in r['results']})
         self.assertFalse(any(x['dimension']=='expression' for x in r['results']))
 
     def test_negative_and_precise_id_and_profile_still_safe(self):
@@ -108,11 +108,11 @@ class RetrievalSummaryTests(unittest.TestCase):
         code,summary,size=cli('method','coverage','--summary')
         self.assertEqual(code,0,summary);self.assertLess(size,full_bytes/2)
         self.assertEqual(summary['total_dimensions'],len(full))
-        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),366)
-        expected=next(x for x in full if x['dimension']=='camera.lens_mm')
+        self.assertEqual(sum(r['primary_rules'] for r in summary['dimensions']),364)
+        expected=next(x for x in full if x['dimension']=='camera.equivalent_focal_mm')
         code,scoped,_=cli('method','coverage','--dimension','镜头')
         self.assertEqual(code,0,scoped);self.assertEqual(scoped,[expected])
-        row=next(x for x in summary['dimensions'] if x['dimension']=='camera.lens_mm')
+        row=next(x for x in summary['dimensions'] if x['dimension']=='camera.equivalent_focal_mm')
         self.assertEqual(row['linked_rules'],expected['linked_rules'])
         self.assertEqual(row['primary_rules_by_scope'],expected['primary_rules_by_scope'])
         self.assertEqual(cli('method','coverage')[1],full)
@@ -158,5 +158,5 @@ class RetrievalSummaryTests(unittest.TestCase):
         self.assertNotIn('atl-01-61d1e85d673f',[x['id'] for x in r['results']])
         self.assertIn('atl-23-805cfd83f42f',[x['id'] for x in r['results']])
         _,r,_=cli('discover','眯眼微笑','--kind','asset')
-        self.assertTrue({'eyelid-motion-light-squint','smile-closed-small'} <= {x['id'] for x in r['results']})
+        self.assertTrue({'eyelid-motion-light-squint','mouth-motion-subtle-closed-smile'} <= {x['id'] for x in r['results']})
         self.assertFalse(any(x['dimension']=='expression' for x in r['results']))

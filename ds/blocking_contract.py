@@ -14,7 +14,7 @@ __all__ = ["validate_blocking", "describe_blocking", "describe_shared_holds"]
 
 _BASE = "production.blocking"
 _ID = r"[a-z0-9][a-z0-9_-]{0,47}"
-_ATTRS = "appearance|hair|clothing|pose|action|expression|smile|gaze|interaction"
+_ATTRS = "appearance|hair|clothing|pose|action|expression|mouth_expression|gaze|interaction"
 _ACTOR_PATH = re.compile(rf"subjects\.({_ID})\.(?:{_ATTRS})")
 _ALIAS_PATH = re.compile(rf"character\.(?:{_ATTRS})")
 _OBJECT_ID = re.compile(_ID)
@@ -30,7 +30,7 @@ _DIRECTIONS = {
     "up_left":"左上","up_right":"右上","down_left":"左下","down_right":"右下",
 }
 _LIDS = {"open":"睁开","half_open":"半开","closed":"闭合","blinking":"停在眨动瞬间"}
-_MOUTH = {"closed":"闭合","parted":"微张","smile":"呈笑弧","pressed":"轻抿"}
+_MOUTH = {"closed":"闭合","parted":"微张","open":"张开","smile":"呈笑弧","pressed":"轻抿"}
 _WEIGHTS = {"left":"左侧承重","right":"右侧承重","both":"两侧共同承重"}
 _HANDS = {"left":"左","right":"右"}
 _GAZE_KEYS = {"target","head_direction","eye_direction","lids","mouth"}

@@ -43,9 +43,13 @@ class PrecisionLook(unittest.TestCase):
         original=deepcopy(scene)
         for row in self.entries:
             with self.subTest(id=row['id']):
-                result=apply_assets(scene,[selection(row)],catalog=self.catalog)
+                sample=scene
+                if row['id'] in ('precision-palette-wood-backdrop','precision-palette-metal-backdrop'):
+                    sample=deepcopy(scene)
+                    sample['fields']['framing']['value']['visible'].append('wood-backdrop' if 'wood-' in row['id'] else 'metal-backdrop')
+                result=apply_assets(sample,[selection(row)],catalog=self.catalog)
                 self.assertEqual(set(result['fields'])-set(scene['fields']), {row['target']}-scene['fields'].keys())
-                changed={name for name in result['fields'] if result['fields'][name] != scene['fields'].get(name)}
+                changed={name for name in result['fields'] if result['fields'][name] != sample['fields'].get(name)}
                 self.assertEqual(changed,{row['target']})
                 self.assertEqual(result['production'],scene['production'])
                 self.assertEqual(scene,original)
@@ -117,6 +121,7 @@ class PrecisionLook(unittest.TestCase):
 
     def test_cli_compose_and_compact_preserve_separate_layers(self):
         scene=base()
+        scene['fields']['framing']['value']['visible'].append('wood-backdrop')
         choices={'selections':[
           {'id':'precision-light-window-bounce','subject':'a'},
           {'id':'precision-palette-wood-backdrop'},

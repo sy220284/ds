@@ -5,6 +5,7 @@ fields, invent a fabric, or declare that every object in a scene has a material.
 Only exact body/shot tags and conservative known region labels affect visibility.
 """
 from copy import deepcopy
+from functools import lru_cache
 import re
 
 _ACTIVE={'specified','inherited','variable'}
@@ -266,3 +267,110 @@ def wardrobe_goal_review(before, after, *, subject=None):
                for path,fragments in sorted(unresolved.items())]
     return {"related_path":conflicts[0]["path"],"conflicts":conflicts,
             "next_action":"revise_goal_or_field_explicitly"}
+
+
+_MATERIAL_CLASSES = {
+        "针织","亚麻","丝缎","毛呢","防撕裂织物","欧根纱","绉织物","蚕丝","再生纤维",
+        "合成纤维","保暖填充","棉","天鹅绒","蕾丝","传统丝织","传统织锦","天然皮革",
+        "合成革","金属丝","珠光","树脂","牛仔","灯芯绒","帆布","泡泡纱","法兰绒",
+        "人造羊羔绒","棉缎","网布",
+}
+
+
+@lru_cache(maxsize=1)
+def _material_registry():
+    """Map exact registered material renderings to reviewed category tags."""
+    from .assets import load_asset_catalog
+    from .wardrobe_options import OPTIONS
+    classes = _MATERIAL_CLASSES
+    registry={}
+    for row in load_asset_catalog()["assets"]:
+        if not row["target"].endswith(".garment_material"):
+            continue
+        value=row["value"]
+        if isinstance(value,dict):
+            value="；".join(f"{key}：{text}" for key,text in value.items())
+        if isinstance(value,str):
+            registry.setdefault(value,set()).update(classes & set(row.get("tags",[])))
+    # Exact hand-maintained names are small and independently reviewed.
+    for row in OPTIONS:
+        if "garment" not in row["kinds"] or not isinstance(value:=row["values"].get("material"),str):
+            continue
+        name=row["name"]
+        aliases={c for c in classes if name==c}
+        aliases.update(c for c in ("针织","牛仔","网布") if name.endswith(c) or name.startswith(c))
+        registry.setdefault(value,set()).update(aliases)
+    return registry
+
+
+def wardrobe_material_issues(scene):
+    """Known material exclusions are checked before preview/apply and delivery.
+
+    Only definite garment-material exclusions for one known physical actor,
+    and known material values, can block. Mixed/unknown material composition
+    cannot be inferred from a surface resemblance or a free scene noun.
+    """
+    from .actor_applicability import scene_actor_ids, stored_actor_path
+    from .author_facts import scoped_clauses, field_text
+    fields=scene.get("fields",{})
+    if not isinstance(fields,dict):
+        return []
+    actors=scene_actor_ids(scene)
+    if len(actors)!=1:
+        return []
+    actor=next(iter(actors))
+    classes=_MATERIAL_CLASSES
+    pattern="|".join(sorted(map(re.escape,classes),key=len,reverse=True))
+    excluded={}
+    for text in (scene.get("goal"),field_text(fields,"negative")):
+        if not isinstance(text,str):continue
+        for start,word,uncertain in scoped_clauses(text):
+            if uncertain or text[start:start+len(word)]!=word:continue
+            phrase=word.strip()
+            phrase=re.sub(r"^(?:排除项|排除|负面提示)[：:]\s*","",phrase)
+            match=re.fullmatch(r"(?:不穿|不要穿|禁止穿|不采用|不使用)(?:任何)?("+pattern+r")(?:面料|材质|衣物|服装|衣服)?",phrase)
+            if not match:
+                match=re.fullmatch(r"(?:不要|禁止|避免|排除)(?:任何)?("+pattern+r")(?:面料|材质|衣物|服装|衣服)",phrase)
+            if match:excluded.setdefault(match[1],word.strip())
+    if not excluded:return []
+    registry=_material_registry()
+    values=[]
+    for axis in ("garment_material","clothing"):
+        path=stored_actor_path(fields,f"subjects.{actor}.{axis}")
+        item=fields.get(path,{})
+        if isinstance(item,dict) and item.get("status") in _ACTIVE:
+            value=item.get("value")
+            if isinstance(value,dict):
+                value="；".join(f"{key}：{text}" for key,text in value.items())
+            if isinstance(value,str):values.append((f"fields.{path}",value))
+    subject=_obj(_obj(_obj(_obj(scene.get("production")).get("look")).get("subjects")).get(actor))
+    for item in subject.get("garments",[]) if isinstance(subject.get("garments"),list) else ():
+        if not isinstance(item,dict) or item.get("kind","garment")!="garment":continue
+        for axis in ("material","cut","fiber","weave"):
+            if isinstance(value:=item.get(axis),str):
+                values.append((f"production.look.subjects.{actor}.garments.{item.get('id')}.{axis}",value))
+    # Exact author-owned garment labels also survive historical unstructured
+    # accepted prose. A generic material/cloth scene noun does not establish
+    # the garment's material; no inference from a quoted label or question.
+    goal=scene.get("goal")
+    if isinstance(goal,str):
+        for start,word,uncertain in scoped_clauses(goal):
+            if uncertain or goal[start:start+len(word)]!=word:
+                continue
+            if match:=re.fullmatch(r"(?:服装材质|服装面料|衣料)[：:]\s*("+pattern+r")(?:面料|材质)?",word.strip()):
+                if not any(value==match[1] for _,value in values):
+                    values.append(("goal",match[1]))
+    issues=[]
+    for path,value in values:
+        categories=set(registry.get(value,()))
+        # Exact material names and bounded names of clothing items. Never
+        # interpret arbitrary compound blends or prose descriptions as proof.
+        if value in classes:categories.add(value)
+        if match:=re.fullmatch(r"(?:"+pattern+r")(?:面料|材质|上衣|外套|衬衫|衣服|长裙)",value):
+            categories.update(c for c in classes if value.startswith(c))
+        # Explicit cut qualifier with a material followed by a garment noun
+        # is not needed to disprove exact registry values.
+        for category in sorted(categories & set(excluded)):
+            issues.append({"severity":"error","code":"WARDROBE_MATERIAL_EXCLUDED","path":path,
+                           "related_path":"negative","message":f"衣装材质「{category}」与作者明确排除「{excluded[category]}」冲突。"})
+    return issues

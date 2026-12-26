@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from ..core.scene_types import PromptBlock, Section
 
-from ..facial_controls import face_prompt_parts
+from ..facial_controls import face_prompt_parts, without_covered_mouth_facts
 from ..wardrobe_controls import format_garment_palette
 from ..relations import has_structured_gaze as _has_structured_gaze
 from ..core.literal_text import _join_clauses, _join_model_clauses, _remaining_goal, _tidy_prose_boundaries
@@ -187,6 +187,10 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
             supplements = format_look_controls(path, original, fields) + format_global_scene(
                 path, original, fields, object_labels=duty_objects)
+            if path=="palette":
+                from ..palette_relations import split_palette_relations,format_palette_relations
+                value,_=split_palette_relations(value)
+                supplements+=format_palette_relations(dict(scene),original)
         if path.endswith((".action", ".pose", ".expression", ".hand_gesture")):
             from ..portrait_motion import shot_cue
             if cue := shot_cue(path, value, scene):
@@ -220,7 +224,37 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             facial := face_prompt_parts(path.rsplit(".", 1)[1], value, item.get("source", ""))
         ) is not None:
             phrases, other = facial
+            axis=path.rsplit(".",1)[1]
+            if axis in ("brow_expression","cheek_expression","jaw_expression"):
+                from ..method_parameter_receipts import trusted_method_render
+                from ..local_facial_controls import method_local_value
+                if receipt := trusted_method_render(dict(scene),path):
+                    replay,_=receipt
+                    if method_local_value(replay)==value:
+                        # The original method recipe already expresses this
+                        # exact typed state plus its finer local evidence.
+                        phrases,other=[replay["instruction"]],{}
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+            # The actual visible scene contains its canonical mouth entry. Keep
+            # complete trace prose but do not emit duplicate typed mouth facts.
+            if path.endswith('.expression'):
+                from ..expression_families import without_covered_local_facts
+                prefix=path.rsplit('.',1)[0]+'.'
+                local={axis:fields[prefix+axis]['value'] for axis in
+                       ('brow_expression','cheek_expression','jaw_expression')
+                       if _active(fields.get(prefix+axis))}
+                reduced=without_covered_local_facts(value,item.get('source',''),local)
+                mouth=fields.get(prefix+'mouth_expression')
+                if _active(mouth):
+                    reduced=without_covered_mouth_facts(reduced,mouth.get('value'))
+                if reduced!=value:
+                    reduced_facial=face_prompt_parts('expression',reduced,item.get('source',''))
+                    if reduced_facial is not None:
+                        phrases,other=reduced_facial
+                    elif isinstance(reduced,dict):
+                        phrases,other=[],reduced
+                    else:
+                        phrases,other=([reduced] if isinstance(reduced,str) and reduced else []),{}
             visual = _join_model_clauses(phrases + [visible_value(other)])
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
             from ..physiology import format_physiology
@@ -228,6 +262,9 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             text = format_physiology(value)
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".garment_palette"):
             text = format_garment_palette(value, fields)
+            from ..wardrobe_precision_vocabulary import default_palette_projection
+            from ..visual_locks import direct_lock_owner
+            visual = None if direct_lock_owner(dict(scene),path) else default_palette_projection(item,fields)
         elif path == "composition" and isinstance(value, dict) and "plan" in value:
             from ..composition_plan import format_composition_plan
             text = format_composition_plan(scene, value, _format_value)

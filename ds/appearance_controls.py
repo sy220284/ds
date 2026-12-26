@@ -63,7 +63,7 @@ def no_added_marks(rule: dict) -> bool:
 
 
 def disabled_marks_instruction(method_id: str | None, parameters: Mapping) -> str | None:
-    if method_id == _DETAIL_RULE_ID and parameters.get("pattern") in ("无", "none"):
+    if method_id == _DETAIL_RULE_ID and parameters.get("pattern") == "无":
         return "保留已明确的局部标记和原有皮肤微质感，不新增局部标记。"
     return None
 

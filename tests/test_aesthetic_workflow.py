@@ -68,7 +68,7 @@ class AestheticWorkflowTests(unittest.TestCase):
         methods = load_methods()
         self.assertTrue(all(record.get("checks") for record in methods.values()))
         # 合流后的技法总数：意图线与审美线并集（2026-12-24 新增 7 项相机观感后 362；2026-12-26 增补 4 项区域成像与双端层次）。
-        self.assertEqual(len(methods), 366)
+        self.assertEqual(len(methods), 364)
         for identity in ("ds-aesthetic-tonal-scale", "ds-impact-low-angle-colossus",
                          "ds-impact-volumetric-cathedral", "ds-impact-one-anomaly"):
             result = render_method(identity)

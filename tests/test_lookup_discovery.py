@@ -36,7 +36,7 @@ class MethodDiscoveryTests(unittest.TestCase):
         self.assertEqual(code, 0)
         cover = {r["dimension"]: r for r in rows}
         for label, dimension in {
-            "静态姿态": "pose", "动作阶段": "action", "神态": "expression", "笑容": "smile",
+            "静态姿态": "pose", "动作阶段": "action", "神态": "expression", "笑容": "mouth_expression",
             "目光": "gaze", "长相": "appearance", "头发": "hair", "穿搭": "clothing",
             "人物互动": "interaction", "主体互动": "subject.interaction",
             "视觉动线": "composition", "画面布局": "layout",
@@ -58,7 +58,8 @@ class MethodDiscoveryTests(unittest.TestCase):
             "景深": "focus",
             "对焦": "focus",
             "对焦距离": "camera.focus_distance_m",
-            "镜头": "camera.lens_mm",
+            "镜头": "camera.equivalent_focal_mm",
+            "实际焦距": "camera.lens_mm",
             "机位角度": "camera.angle",
             "相机朝向": "camera.orientation",
             "感光面尺寸": "camera.sensor",

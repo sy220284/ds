@@ -73,7 +73,8 @@ class AppearanceControlsTests(unittest.TestCase):
         for query, field_name in (("虹膜", "iris_color"), ("肤质", "skin_finish"), ("发型细化", "hair_style")):
             rows = self.run_cli("method", "list", "--dimension", query)
             self.assertEqual([x["id"] for x in rows], [_CONTROLS[field_name][0]])
-        self.assertEqual(len(self.run_cli("method", "list", "--dimension", "眼神")), 10)
+        self.assertEqual(len(self.run_cli("method", "list", "--dimension", "视线")), 10)
+        self.assertEqual(self.run_cli("method", "list", "--dimension", "眼神"), [])
 
     def test_disjoint_compose_paths_all_project_and_leave_baseline_semantics_intact(self):
         original = scene()
@@ -108,11 +109,11 @@ class AppearanceControlsTests(unittest.TestCase):
         self.assertEqual(schema["params"]["pattern"]["default"], "无")
         neutral = self.run_cli("method", "render", _DETAIL)
         custom_off = self.run_cli("method", "render", _DETAIL, "--params", self.document("custom-off", {
-            "pattern": "none", "placement": "不生效位置", "spread": 40, "contrast": 22,
-        }))
-        self.assertEqual(neutral["instruction"], custom_off["instruction"])
+            "pattern": "无", "placement": "不生效位置", "spread": 40, "contrast": 22,
+        }), status=2)
+        self.assertEqual(custom_off["error"]["code"],"INACTIVE_PARAMETER")
         for absent in ("%","不生效位置","鼻梁上缘","none"):
-            self.assertNotIn(absent, custom_off["instruction"])
+            self.assertNotIn(absent, neutral["instruction"])
         self.assertNotIn("稀疏细小雀斑", schema["params"]["pattern"]["choices"])
         rejected = self.apply(base, _DETAIL, {"pattern": "稀疏细小雀斑"}, status=2)
         self.assertIn("error", rejected)
@@ -121,7 +122,7 @@ class AppearanceControlsTests(unittest.TestCase):
         explicit = scene()
         explicit["fields"][path] = field("在鼻梁呈现稀疏细小雀斑", source=f"method:{_DETAIL}")
         finish = self.apply(explicit, _CONTROLS["skin_finish"][0], {"finish":"自然半哑光"})
-        off = self.apply(finish, _DETAIL, {"pattern": "none"})
+        off = self.apply(finish, _DETAIL, {"pattern": "无"})
         self.assertNotIn("稀疏细小雀斑", off["fields"][path]["value"])
         self.assertEqual(off["fields"]["subjects.a.skin_finish"], finish["fields"]["subjects.a.skin_finish"])
         base["fields"][path] = field("作者已定：右脸数粒小雀斑", source="manual")

@@ -105,6 +105,14 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                         else f"character.{path}" if aliases and not owners else "")
             if path and represented.get(path) == value:
                 paths = [path]
+            elif (label[0] == 'appearance' and path in represented
+                    and fields[path].get("source") == "intent:literal + default:person"):
+                from .person_defaults import complete_identity
+                # This exact, source-owned identity clause is already present
+                # with a missing-axis default appended. Retain it if the
+                # current field differs from the recomputed specific value.
+                if represented[path] == complete_identity(value,goal=goal):
+                    paths=[path]
             elif label[0] == 'clothing' and _HELD_OBJECT.match(str(value)):
                 # 手持物件被路由拒绝进服装：保留物件意图与原子句分隔，剥掉误导性的「服装：」前缀。
                 retained.append(re.sub(r'^[^，,；;。]{1,6}[：:]\s*', '', source))
@@ -119,7 +127,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             run = _token_run(label[1] if label else clause)
             if run and run[1] is None and len(run[0]) <= MAX_CLAUSES:
                 axes = set().union(*(axes for _, _, axes in run[0]))
-                global_axes = {"framing", "aspect_ratio", "camera.lens_mm", "camera.angle", "light", "style"}
+                global_axes = {"framing", "aspect_ratio", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.angle", "light", "style"}
                 if axes <= global_axes and (not label or label[0] in axes):
                     parsed = _parse_text(clause, [])
                     matched = parsed["fields"]

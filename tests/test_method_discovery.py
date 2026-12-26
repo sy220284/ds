@@ -56,7 +56,8 @@ class MethodIntentTests(unittest.TestCase):
     def test_dimension_and_category_are_hard_filters(self):
         self.assertEqual(find("双人递伞", "--dimension", "笑容"), [])
         self.assertEqual(find("阴影太硬", "--category", "22"), [])
-        rows = find("眼神僵硬", "--dimension", "眼神")
+        self.assertEqual(find("眼神僵硬", "--dimension", "眼神"), [])
+        rows = find("眼神僵硬", "--dimension", "视线")
         self.assertTrue(rows)
         self.assertTrue(all(r["dimension"] == "gaze" and r["matched_by"] == "primary" for r in rows))
 

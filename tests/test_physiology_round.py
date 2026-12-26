@@ -94,7 +94,7 @@ class PhysiologyRoundTests(unittest.TestCase):
 
     def test_recognizes_only_already_declared_subject_and_never_enables_other_new_fields(self):
         base = fixture()
-        for key in ("subjects.never-defined.physiology","subjects.a.physiology.breath","subjects.a.smile"):
+        for key in ("subjects.never-defined.physiology","subjects.a.physiology.breath","subjects.a.mouth_expression"):
             with self.subTest(key=key):
                 with self.assertRaises(WorkflowError) as exc:
                     start_round(base,"新画面",changes={key:PRIOR})

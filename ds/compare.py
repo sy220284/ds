@@ -15,9 +15,9 @@ from .render.render_service import (prepare_render_prompt, PROMPT_STYLES,
                                     HISTORICAL_PROMPT_STYLES, canonical_prompt_style)
 
 # Subject identity, clothing and location are deliberately not experiment axes.
-_FIELDS = {"composition", "framing", "camera.angle", "camera.lens_mm", "camera.aperture",
+_FIELDS = {"composition", "framing", "camera.angle", "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture",
            "focus", "light", "palette", "style", "aesthetics", "post"}
-_SUBJECT = re.compile(r"(?:subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.(?:pose|action|expression|smile|gaze)")
+_SUBJECT = re.compile(r"(?:subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.(?:pose|action|expression|mouth_expression|gaze)")
 _ACTIVE = ("specified", "inherited", "variable")
 
 

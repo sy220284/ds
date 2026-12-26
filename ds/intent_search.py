@@ -16,17 +16,14 @@ import unicodedata
 _FAMILIES = (
     (("回头", "回眸", "回望", "转头"), {
         "asset": (
-            ("natural-head-left-back", "左转备选：朝人物自身左后方回头；与右转二选一，视线目标与情绪须另选。"),
-            ("natural-head-right-back", "右转备选：朝人物自身右后方回头；与左转二选一，视线目标与情绪须另选。"),
-            ("bms-head-left-part-turn", "较小左转角度的备选：只向人物自身左侧转头；视线目标与情绪须另选。"),
+            ("natural-head-turn", "侧向转头候选：须明确人物自身左右侧及小幅转动或后向转动；不推断视线或情绪。"),
         ),
         "method": (("atl-17-593af56a534d", "回眸的眼先头后瞬间候选：可调头部与视轴角度，还须明确视线落点。"),),
     }),
     (("睁", "睁眼", "睁开眼睛", "眼睛睁开"), {
         "asset": (
             ("eyelid-motion-natural-open", "中性睁眼的动态眼睑候选，只控制开合，不改眼型、视线或情绪。"),
-            ("eyelid-motion-uneven-open", "独立眼睑开合候选：人物自身左上睑略高于右侧；只适用于这个方向，不设置视线或情绪。"),
-            ("lids-one-side-more-open", "旧版 expression 文本选项：一侧上睑稍高但未定左右；保留原写入字段，不自动迁移为独立眼睑。"),
+            ("eyelid-motion-uneven-open", "独立眼睑开合候选：一侧上睑略高，不猜左右；可明确人物自身左侧或右侧较高，不设置视线或情绪。"),
             ("emotion-pleasant-surprise", "双眼睁开的惊喜候选；含惊喜与微张嘴，不是中性睁眼的等价替代。"),
             ("emotion-shy-caught-off-guard", "短暂睁眼的害羞候选；只在需要被注意到的反应时选择。"),
         ),
@@ -59,11 +56,21 @@ _FAMILIES = (
 # Curated positive state phrases. Keep these separate from category words: a
 # breathing category does not license choosing a phase, speed or emotion.
 _FAMILIES += (
+    (("背光","逆光","侧逆光","逆光轮廓"), {
+        "asset": (
+            ("light-side-back-strand","侧后方的窄轮廓光候选，突出发丝与远肩；不默认添加瞳孔或生理表现。"),
+            ("precision-light-rear-split","后侧轮廓光与正面弱反射的联合候选，须与既有光源和人物方向相容。"),
+        ),
+        "method": (("atl-05-8da5252e6c84","后侧轮廓光候选；具体光向和强度按现有场景选择。"),),
+    }),
     (("捧", "捧杯", "捧住杯子", "双手持物", "双手捧着杯子", "双手捧杯", "双手托物"), {
         "template": (("two-hand-prop-support", "双手分工持物模板候选：需明确两手、持物与躯干支撑；不自动指定杯子、握法、视线或情绪。单手捧物不要选此模板。"),),
     }),
     (("停步", "停下脚步", "停住脚步", "脚步停下", "驻足"), {
         "asset": (("bms-action-brake-forward", "停步动作候选：沿原方向减速、前脚承重；属于将停的阶段，不等同已经站稳，也不自动添加回头。"),),
+    }),
+    (("已经停步", "已经停下脚步", "台阶上停下", "停步后站定"), {
+        "asset": (("natural-action-stop-on-support", "已结束步伐的停步候选；须绑定实际支撑面且双方脚已稳定入画，不是刚减速或下一步。"),),
     }),
     (("停步回身", "停步回头", "停步回眸"), {
         "asset": (("action-step-stop-turn", "停步与转身组合候选：脚步将停、肩先回转；不是静止站立。"),),
@@ -77,10 +84,10 @@ _FAMILIES += (
         "asset": (("phys-breath-even-rest", "平缓呼吸的静帧候选：低幅胸肩与鼻翼线索；单张画面不证明呼吸频率，不添加情绪或特定换气阶段。"),),
     }),
     (("笑容渐渐展开", "笑意渐渐展开", "笑容慢慢展开", "笑意慢慢展开", "笑容展开", "笑意展开"), {
-        "asset": (("smile-gently-unfolding", "笑容由静息向外展开的阶段候选；只控制笑弧，不代选情绪、视线或露齿。"),),
+        "asset": (("mouth-motion-smile-emerging", "笑容由静息向外展开的阶段候选；只控制笑弧，不代选情绪、视线或露齿。"),),
     }),
     (("笑容消退", "笑意消退", "笑容渐渐收回", "笑意渐渐收回"), {
-        "asset": (("smile-fade", "笑容由展开回落的阶段候选；不用于笑容正在展开。"),),
+        "asset": (("mouth-motion-smile-fading", "笑容由展开回落的阶段候选；不用于笑容正在展开。"),),
     }),
     (("下眼睑微微抬起", "下眼睑轻轻抬起", "下睑轻轻抬起", "下睑微微抬起", "下眼睑抬起", "下睑抬起"), {
         "asset": (("eyelid-motion-lower-subtle-lift", "下睑轻托的局部候选：上睑维持原位、眼睛仍张开；不是眨眼、闭眼或强烈微眯。"),),
@@ -92,7 +99,7 @@ _FAMILIES += (
 _FAMILIES += (
     (("眯眼微笑", "微眯眼睛笑"), {
         "asset": (("eyelid-motion-light-squint", "微眯动态只控制眼睑，不推断情绪。"),
-                  ("smile-closed-small", "独立的小弧度笑容候选；与眼睑选项需一起复核，未形成组合见证。")),
+                  ("mouth-motion-subtle-closed-smile", "独立的小弧度笑容候选；与眼睑选项需一起复核，未形成组合见证。")),
     }),
     (("眼睛微眯", "微微眯眼", "略微眯眼"), {
         "asset": (("eyelid-motion-light-squint", "眼睑局部微眯候选；不设置笑容、光线或感情。"),),
@@ -101,7 +108,7 @@ _FAMILIES += (
         "asset": (("mouth-motion-press-light", "微抿双唇候选，只调整唇部开合及压力，不自动赋予害羞、紧张或笑意。"),),
     }),
     (("嘴角微扬", "嘴角轻扬", "嘴角略微上扬"), {
-        "asset": (("smile-closed-small", "轻合双唇的小弧度笑容候选；不自动规定眼神或情绪，也不是单侧嘴角。"),),
+        "asset": (("mouth-motion-subtle-closed-smile", "轻合双唇的小弧度笑容候选；不自动规定眼神或情绪，也不是单侧嘴角。"),),
     }),
     (("眼睛看向远方", "目光望向远方", "视线望向远处"), {
         "asset": (("natural-gaze-distant-scene", "远眺候选：绑定已声明远点，保持头部和情绪独立。"),),
@@ -119,29 +126,33 @@ _FAMILIES += (
 _CATEGORY_HINTS = {
     "呼吸": ("physiology", "生理状态"), "换气": ("physiology", "生理状态"),
     "生理状态": ("physiology", "生理状态"),
-    "笑容": ("smile", "笑容"), "笑意": ("smile", "笑容"),
+    "笑容": ("mouth_expression", "嘴部状态"), "笑意": ("mouth_expression", "嘴部状态"),
     "眼睑": ("eyelids", "眼睑动态"), "下眼睑": ("eyelids", "眼睑动态"),
     "上眼睑": ("eyelids", "眼睑动态"), "下睑": ("eyelids", "眼睑动态"), "上睑": ("eyelids", "眼睑动态"),
-    "眼神": ("gaze", "视线"), "视线": ("gaze", "视线"),
+    "眼神": ("gaze_expression", "眼神表现"), "视线": ("gaze", "视线"),
     "表情": ("expression", "表情"), "神情": ("expression", "表情"),
     "动作": ("action", "动作"), "肢体动作": ("action", "动作"),
 }
 
 _ASSET_TARGETS = {
-    "mouth-motion-press-light": "mouth_expression", "smile-closed-small": "smile",
+    "light-side-back-strand":"light", "precision-light-rear-split":"light",
+    "mouth-motion-press-light": "mouth_expression", "mouth-motion-subtle-closed-smile": "mouth_expression",
     "eyelid-motion-light-squint": "eyelids",
     "gaze-track-named-prop": "gaze",
-    "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
-    "natural-head-left-back": "head_pose", "natural-head-right-back": "head_pose",
+    "action-step-stop-turn": "action",
+    "natural-head-turn": "head_pose",
     "eyelid-motion-natural-open": "eyelids", "eyelid-motion-uneven-open": "eyelids",
-    "lids-one-side-more-open": "expression", "emotion-pleasant-surprise": "expression",
+    "emotion-pleasant-surprise": "expression",
     "emotion-shy-caught-off-guard": "expression", "emotion-beat-anticipation-first": "expression",
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
     "phys-breath-held-throat": "physiology", "gaze-camera": "gaze",
-    "bms-action-brake-forward": "action", "phys-breath-even-rest": "physiology",
-    "smile-gently-unfolding": "smile", "smile-fade": "smile",
+    "bms-action-brake-forward": "action", "natural-action-stop-on-support": "action", "phys-breath-even-rest": "physiology",
+    "mouth-motion-smile-emerging": "mouth_expression", "mouth-motion-smile-fading": "mouth_expression",
     "eyelid-motion-lower-subtle-lift": "eyelids", "natural-gaze-distant-scene": "gaze",
 }
+
+from .physiology_families import PHYSIOLOGY_DISPOSITIONS, physiology_requested_ids
+_ASSET_TARGETS.update({identity:"physiology" for identity in PHYSIOLOGY_DISPOSITIONS})
 
 _NEGATION = ("不要", "别", "不想", "不是", "并非", "不", "无", "避免", "排除", "禁止", "不能", "勿", "没有", "没", "未", "尚未")
 _RANK = {"id": 0, "exact_name": 1, "alias": 2, "intent": 3, "aesthetic": 3, "title": 4, "text": 5, "value": 6}
@@ -159,10 +170,7 @@ _GENERIC_TEMPLATE_WORDS = frozenset(('全身', '半身', '单人', '人物', '�
 
 # Only directions adjacent to a head-turn verb qualify a head-pose candidate.
 # Scene placement and gaze targets are deliberately not head orientation.
-_HEAD_DIRECTIONS = {
-    "natural-head-left-back": "left", "natural-head-right-back": "right",
-    "bms-head-left-part-turn": "left",
-}
+_HEAD_TURN_ID = "natural-head-turn"
 _TURN_VERB = r"(?:回头(?!客|率)|回眸|回望|转头)"
 # Detect the qualifier first, then validate its grammar. An unknown modifier
 # must not make an explicit direction disappear and re-enable its opposite.
@@ -174,10 +182,7 @@ _KNOWN_TURN_TAIL = re.compile(
 _OTHER_DIRECTION_OWNER = re.compile(r"(?:看|望|注视|面|身体|躯干)$")
 _SCREEN_FRAMES = frozenset(('画面', '屏幕', '镜头', '相机', '观众'))
 _NON_ACTION_COMPOUND = re.compile(r"回头(?:客|率)")
-_LEGACY_EXPRESSION_NOTE = (
-    "旧版 expression 文本选项，原 ID、取值与写入字段保持不变。新任务可查看独立眼睑素材 "
-    "eyelid-motion-uneven-open；它明确为人物自身左上睑略高，不能与本项无方向描述视为等价替换。"
-)
+
 
 
 def _head_turn_direction(query: str) -> str | None:
@@ -270,6 +275,15 @@ def dimension_hints(query: str, dimension: str | None = None) -> list[dict]:
         hints.setdefault(axis, dict(dimension=axis, label=label, term=term,
             reason="识别到维度词，不代表已确定具体状态；请补充状态或按维度查看选项。",
             next_command=["ds", "assets", "list", "--dimension", axis, "--json"]))
+    if dimension in (None,'physiology'):
+        from .physiology_families import physiology_requested_channels
+        from .physiology import _CHANNELS
+        channels=physiology_requested_channels(query)
+        if channels:
+            hints.setdefault('physiology',dict(dimension='physiology',label='生理状态',term=query,
+                reason='识别到明确生理通道；先选择实际入画区域和静帧可见幅度，不由语境推断症状。',
+                next_command=['ds','assets','list','--dimension','physiology','--summary','--json']))
+            hints['physiology']['channels']=[{'id':key,'label':_CHANNELS[key]} for key in _CHANNELS if key in channels]
     return list(hints.values())
 
 
@@ -284,14 +298,20 @@ def intent_hits(query: str, kind: str) -> dict:
         if term is None:
             continue
         for order, (identity, reason) in enumerate(catalogs.get(kind, ())):
-            if identity in _HEAD_DIRECTIONS and direction is not None:
-                if direction != _HEAD_DIRECTIONS[identity]:
-                    continue
+            if identity == _HEAD_TURN_ID and direction == "unresolved":
+                continue
             if identity == 'two-hand-prop-support' and re.search(r'单手|一只手|一手', q):
                 continue
             result.setdefault(identity, {"kind": "alias" if q == term else "intent",
                                          "term": term, "reason": reason,
                                          "candidate_only": True, "order": order})
+            if identity == _HEAD_TURN_ID and direction in ("left", "right"):
+                result[identity]["binding_hints"] = {"side": direction}
+    if kind=="asset" and not _negative(q):
+        for order,identity in enumerate(physiology_requested_ids(query)):
+            result.setdefault(identity,{"kind":"intent","term":query,
+                "reason":"明确点名的单帧生理形态候选；仅当所需实际部位可见才推荐，不推断情绪、病理、动作速度或照明。",
+                "candidate_only":True,"order":order})
     return result
 
 
@@ -346,11 +366,6 @@ def search_rows(rows: list[dict], query: str, kind: str) -> list[dict]:
             continue
         rank = (_RANK[match['kind']], match.pop('order', 0), row.get('dimension', ''), identity)
         hit = {**deepcopy(row), 'match': match}
-        if (kind == 'asset' and identity == 'lids-one-side-more-open'
-                and row.get('dimension') == 'expression'
-                and row.get('provenance', {}).get('kind') == 'synthetic'
-                and row.get('provenance', {}).get('source_id') == 'curated-portraits-v1'):
-            hit['context_note'] = _LEGACY_EXPRESSION_NOTE
         matches.append((rank, hit))
     return [row for _, row in sorted(matches, key=lambda pair: pair[0])]
 
@@ -412,7 +427,7 @@ def collapse_equivalent_choices(rows: list[dict]) -> list[dict]:
     """
     result, seen = [], {}
     descriptive = {'id', 'name', 'tags', 'description', 'match', 'next_command',
-                   'usage', 'context_note', 'provenance', 'equivalent_ids'}
+                   'usage', 'context_note', 'provenance', 'equivalent_ids', 'expression_family', 'parameter_choices', 'default_value'}
     for original in rows:
         row = deepcopy(original)
         signature = None
@@ -467,7 +482,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'requirements', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'expression_family', 'requirements', 'bindings', 'binding_defaults', 'parameter_choices', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status','look_review','physiology_review','wardrobe_review'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -493,7 +508,8 @@ def _registered_id_kinds():
 
 def discover_choices(query: str, *, kind: str | None = None,
                      dimension: str | None = None, limit: int = 12,
-                     details: bool = True, profile: str | None = None) -> dict:
+                     details: bool = True, profile: str | None = None,
+                     _group_assembly: bool = True) -> dict:
     """Cross-catalog read-only entry point with actionable no-match responses."""
     if not isinstance(query, str) or not query.strip():
         raise ValueError("query 须为非空查询词。")
@@ -527,7 +543,14 @@ def discover_choices(query: str, *, kind: str | None = None,
         # Preserve the existing hair/hair_style browse alias and the preset
         # management category without describing either as a new write path.
         asset_axes = {"hair", "hair_style"} if axis == "hair" else {axis}
-        for row in list_assets(catalog, query=query):
+        asset_rows = list_assets(catalog, query=query)
+        if axis == "physiology":
+            # Explicit manual browsing of this axis is different from an
+            # unscoped mood/weather search or automatic scene completion.
+            seen_ids={row["id"] for row in asset_rows}
+            asset_rows.extend(row for row in list_assets(catalog,query=query,dimension="physiology")
+                              if row["id"] not in seen_ids)
+        for row in asset_rows:
             if axis is not None and row['dimension'] not in asset_axes:
                 actual_paths = _asset_write_paths(row, atom_by_id)
                 writes = matching_write_paths(actual_paths, axis)
@@ -613,6 +636,12 @@ def discover_choices(query: str, *, kind: str | None = None,
     # Stable sort preserves authored relevance order within each catalog.
     results.sort(key=lambda r: (_RANK.get(r['match']['kind'], 9), r['catalog_kind']))
     results = collapse_equivalent_choices(results)
+    if exact_kinds is None:
+        from .expression_families import group_expression_choices
+        results = group_expression_choices(results)
+    if axis is None and exact_kinds is None and _group_assembly:
+        from .assembly_vocabulary import group_effect_choices
+        results = group_effect_choices(results, q, atom_records=atom_by_id, explicit_kind=kind)
     for row in results:
         row['usage'] = _usage(row)
     suggestions = []
@@ -637,7 +666,7 @@ def discover_choices(query: str, *, kind: str | None = None,
         # Recover only real output axes from a bounded sample of wider
         # lexical matches. Template inputs and preset management are not
         # visual writes; preserve all original replay filters.
-        wider = discover_choices(query, kind=kind, limit=6, details=True, profile=profile)
+        wider = discover_choices(query, kind=kind, limit=6, details=True, profile=profile, _group_assembly=False)
         seen_axes = set()
         for row in wider['results']:
             catalog_kind = row['catalog_kind']

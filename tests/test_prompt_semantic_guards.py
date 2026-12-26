@@ -15,7 +15,7 @@ COLOR = 'ds-aesthetic-colour-treatment'
 FULL = 'atl-02-3daa593fc128'
 HEAD = 'atl-02-d75a4d2a92ee'
 EMPTY = 'atl-11-50e36abc7cc1'
-SMILE = 'smile-broad-open'
+SMILE = 'mouth-motion-teeth-broad'
 HAIR = 'hair-style-soft-high-ponytail'
 
 
@@ -104,9 +104,8 @@ class PromptSemanticGuards(unittest.TestCase):
         self.assert_strict_ready(mono())
 
     def test_same_actor_typed_hidden_teeth_and_registered_open_smile(self):
-        smile = apply_asset(scene(), SMILE, subject='a')['fields']['subjects.a.smile']
+        smile = apply_asset(scene(), SMILE, subject='a')['fields']['subjects.a.mouth_expression']
         for identity, axis, typed_key in [
-            ('mouth-motion-subtle-closed-smile','mouth_expression','state'),
             ('emotion-satisfied','expression','mouth'),
             ('emotion-tearful-smile','expression','mouth'),
         ]:
@@ -120,23 +119,23 @@ class PromptSemanticGuards(unittest.TestCase):
                 codes = {i['code'] for i in issues}
                 self.assertIn('FACE_TEETH_VISIBILITY_CONFLICT', codes)
                 issue = next(i for i in issues if i['code']=='FACE_TEETH_VISIBILITY_CONFLICT')
-                self.assertTrue({path+'.teeth_visible','subjects.a.smile'} <= {issue['path'], *issue['related_paths']})
+                self.assertTrue({path+'.teeth_visible','subjects.a.mouth_expression.teeth_visible'} <= {issue['path'], *issue['related_paths']})
                 with self.assertRaises(AssetError):
                     apply_asset(src, SMILE, subject='a')
                 persisted = deepcopy(src)
-                persisted['fields']['subjects.a.smile'] = smile
-                self.assert_strict_blocked(persisted, 'FACE_TEETH_VISIBILITY_CONFLICT', {path+'.teeth_visible','subjects.a.smile'})
+                persisted['fields']['subjects.a.mouth_expression'] = smile
+                self.assert_strict_blocked(persisted, 'FACE_TEETH_VISIBILITY_CONFLICT', {path+'.teeth_visible','subjects.a.mouth_expression.teeth_visible'})
                 # The same source-qualified smile also contradicts typed closure when teeth flag omitted.
                 del persisted['fields'][path]['value']['teeth_visible']
-                self.assert_strict_blocked(persisted, 'FACE_MOUTH_EXPRESSION_CONFLICT', {path+'.'+typed_key,'subjects.a.smile'})
+                self.assert_strict_blocked(persisted, 'FACE_MOUTH_EXPRESSION_CONFLICT', {path+'.'+typed_key,'subjects.a.mouth_expression.teeth_visible'})
 
     def test_same_actor_open_smile_stale_source_and_other_actor_are_legal(self):
         src = scene()
         src['fields']['subjects.a.mouth_expression'] = field({'state':'parted','teeth_visible':True})
         self.assert_strict_ready(apply_asset(src, SMILE, subject='a'))
         src = scene()
-        src['fields']['subjects.a.mouth_expression'] = field({'state':'closed','teeth_visible':False})
-        src['fields']['subjects.a.smile'] = {**field('浅笑'), 'source':'asset:'+SMILE}
+        src['fields']['subjects.a.expression'] = field({'mouth':'closed','teeth_visible':False})
+        src['fields']['subjects.a.mouth_expression'] = {**field('浅笑'), 'source':'asset:'+SMILE}
         self.assert_strict_ready(src)
         two = fixture('01-portrait.json')
         two['goal'] = '本镜独立画面'

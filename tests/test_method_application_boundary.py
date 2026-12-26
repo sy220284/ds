@@ -45,7 +45,7 @@ if mode == "parameter":
     assert report["status"] == "ready", report["reasons"]
     assert report["recommended"]["parameters"] == {"length": "齐肩"}
 elif mode == "dimension":
-    report = recommend_methods(portrait, dimension="镜头")
+    report = recommend_methods(portrait, dimension="等效焦距")
     assert report["status"] == "matches"
     assert report["preferred"] is not None
 elif mode == "scheme":
@@ -187,7 +187,7 @@ assert "ds.cli" not in sys.modules
         from ds.dimensions import resolve_method_dimension
         from ds.domain_errors import OperationError
 
-        self.assertEqual(resolve_method_dimension(" 镜头 ", set()), "camera.lens_mm")
+        self.assertEqual(resolve_method_dimension(" 镜头 ", set()), "camera.equivalent_focal_mm")
         with self.assertRaises(OperationError) as caught:
             resolve_method_dimension("视角", set())
         self.assertEqual(caught.exception.data["error"]["suggestions"], [

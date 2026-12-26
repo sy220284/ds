@@ -10,7 +10,7 @@ from ds.compiler import compile_scene
 from test_method_cli import run
 
 ROOT = Path(__file__).resolve().parents[1]
-_BINDINGS = {'partner':'b','prop':'parcel','support':'bench'}
+_BINDINGS = {'partner':'b','prop':'parcel','support':'bench','side':'right'}
 _FORMAT = {'subject':'a',**_BINDINGS}
 
 
@@ -26,7 +26,7 @@ def scene_for(record):
     }}
     for actor in ('a','b'):
         fields[f'subjects.{actor}.gaze']['value'] = {'target':fields['interaction']['value']['gaze_targets'][actor]}
-    fields['framing']['value'] = {'shot':'中景','visible':['parcel','bench'],
+    fields['framing']['value'] = {'shot':'中景','visible':['parcel','bench','a.right_hand'],
                                  'description':'保留两人与现有动作物件。'}
     scene['production'] = {
         'cast': {'a':{'id':'visitor','revision':1,'label':'访客'},

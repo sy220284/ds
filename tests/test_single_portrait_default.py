@@ -22,13 +22,13 @@ class SinglePortraitDefault(unittest.TestCase):
             'portrait': ['a'], 'scene': [], 'product': [],
         })
         brief = {'goal': '一张独立人物肖像', 'profile': 'portrait',
-                 'prepare': ['subjects.a.smile']}
+                 'prepare': ['subjects.a.mouth_expression']}
         code, result = run('draft', '-', '--json', data=json.dumps(brief))
         self.assertEqual(code, 0, result)
         self.assertFalse(result['ready'])
         self.assertEqual(actors(result['scene']), {'a'})
         self.assertEqual(result['scene']['fields']['subjects.a.appearance']['value'], '20岁女性')
-        self.assertEqual(result['scene']['fields']['subjects.a.smile'], {'status': 'unknown', 'value': None})
+        self.assertEqual(result['scene']['fields']['subjects.a.mouth_expression'], {'status': 'unknown', 'value': None})
         self.assertNotIn('interaction', result['scene']['fields'])
         self.assertNotIn('subjects', result['coverage']['missing'])
 

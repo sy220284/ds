@@ -147,6 +147,9 @@ def asset_list_view(catalog, rows, filters, *, catalog_path=None):
           "full_command":command,"asset_command":[*_asset_cmd("show",catalog_path),"<id>","--json"],
           "results":[{k:deepcopy(r[k]) for k in ("id","name","kind","dimension","target","match","requirements") if k in r} for r in rows]}
     if rows:
+        from .physiology_families import physiology_families_view
+        families=physiology_families_view(rows)
+        if families:base["physiology_families"]=families
         return {**base,"status":"matches","reason":"摘要列出全部匹配的素材 ID；按原命令查完整值、依赖和适用条件。"}
     axis,status,reason=_asset_empty_status(catalog,filters.get("dimension"))
     if axis is not None:

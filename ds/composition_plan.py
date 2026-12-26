@@ -235,16 +235,30 @@ def _parse(scene, request, *, with_intent=False):
             _bad('PLAN_TYPED_CONTROLS', '此手法声明独立相机观感；请用 method apply 在 grading 中保留参数与地域绑定，不能降为构图图层文字。', path+'.method')
         if rendered.get('scene_controls'):
             _bad('PLAN_TYPED_CONTROLS', '此手法声明结构化焦面或成像控制；请用 method apply，在其所属字段中显式保留控制，不能降为构图图层文字。', path+'.method')
-        check_method_actors(scene, rendered)
-        if method['id'] == _THIRDS and 'subject' in bindings:
+        # The geometric third-line layer with an explicit non-actor anchor
+        # is a narrow, already supported specialization. Its rendered effect
+        # contains no gaze/eye claim; direct unbound portrait recipes still
+        # require a declared actor.
+        bound_thirds = method['id'] == _THIRDS and 'subject' in bindings
+        bound_anchor = None
+        if bound_thirds:
             token = bindings['subject']
             name = token[0] if isinstance(token, list) else token
-            label = anchors[name[7:]]['label']
+            bound_anchor = anchors[name[7:]]
+        geometry_only = bound_anchor is not None and not bound_anchor.get('subject')
+        if not geometry_only:
+            try:
+                check_method_actors(scene, rendered)
+            except MethodError as exc:
+                _bad(exc.code, str(exc), path+'.method', method_id=method['id'])
+        if bound_anchor is not None:
+            label = bound_anchor['label']
             params = rendered['parameters']
-            rendered['instruction'] = (
-                f'把「{label}」中心放在{params["subject_line"]}，以{params["minor_clue"]}辅助阅读。'
-                f'仅在人物明确侧向注视时，沿已定视线预留约{params["gaze_room_pct"]}%画宽。')
-            rendered['checks'] = [f'「{label}」中心与{params["subject_line"]}对齐，辅助线索不抢主体，保留原定视线。']
+            rendered['instruction'] = f'把「{label}」中心放在{params["subject_line"]}，以{params["minor_clue"]}辅助阅读。'
+            rendered['checks'] = [f'「{label}」中心与{params["subject_line"]}对齐，辅助线索不抢主体。']
+            if not geometry_only:
+                rendered['instruction'] += f'仅在人物明确侧向注视时，沿已定视线预留约{params["gaze_room_pct"]}%画宽。'
+                rendered['checks'].append('保留原定视线。')
         placements = raw.get('placements', [])
         if type(placements) is not list or len(placements)>32:
             _bad('PLAN_POSITION', 'placements 须为至多32条坐标约束。', path+'.placements')

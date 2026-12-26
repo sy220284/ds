@@ -315,6 +315,33 @@ def _invalid_constant(_: str) -> None:
     raise ValueError("方法数据存在非有限数值。")
 
 
+def _expand_catalog_payload(payload: Any, filename: str) -> list[dict]:
+    """Resolve shared family schema once; methods may override defaults only."""
+    if type(payload) is list:return payload
+    if (type(payload) is not dict or set(payload)!={"schema_version", "family_id", "shared_params", "methods"}
+            or type(payload["schema_version"]) is not int or payload["schema_version"]!=2
+            or not _text(payload["family_id"]) or not _IDENTIFIER.fullmatch(payload["family_id"])
+            or type(payload["shared_params"]) is not dict or not payload["shared_params"]
+            or type(payload["methods"]) is not list or not payload["methods"]):
+        raise _bad(f"{filename} 须为技法数组或有效的共享参数族。")
+    shared=payload["shared_params"]
+    if any(not _text(k) or not _PARAMETER.fullmatch(k) or type(v) is not dict for k,v in shared.items()):
+        raise _bad(f"{filename} 的共享参数定义无效。")
+    records=[]
+    for row in payload["methods"]:
+        if type(row) is not dict or type(row.get("params")) is not dict:
+            raise _bad(f"{filename} 的族成员缺少局部参数映射。")
+        if set(shared)&set(row["params"]):raise _bad(f"{filename} 的族成员不能重复声明共享参数。",row.get("id"))
+        defaults=row.get("parameter_defaults",{})
+        if type(defaults) is not dict or set(defaults)-set(shared):
+            raise _bad(f"{filename} 的默认值覆盖须指向已声明共享参数。",row.get("id"))
+        params=deepcopy(shared)
+        for key,value in defaults.items():params[key]["default"]=deepcopy(value)
+        params.update(deepcopy(row["params"]))
+        records.append({**{k:deepcopy(v) for k,v in row.items() if k not in ("params","parameter_defaults")},"params":params})
+    return records
+
+
 @lru_cache(maxsize=1)
 def _method_index() -> dict[str, dict]:
     package_data = resources.files("ds").joinpath("method_data")
@@ -332,9 +359,7 @@ def _method_index() -> dict[str, dict]:
             )
         except (OSError, ValueError, RecursionError) as exc:
             raise _bad(f"方法数据无法解析：{entry.name}。") from exc
-        if type(payload) is not list:
-            raise _bad(f"{entry.name} 的顶层须为技法数组。")
-        for record in payload:
+        for record in _expand_catalog_payload(payload,entry.name):
             identity = _validate_record(record)
             if identity in index:
                 raise _bad("方法数据存在重复技法 id。", identity)
@@ -365,6 +390,8 @@ def method_schema(method_id: str) -> dict:
     result = deepcopy(_get(method_id))
     result["applicability"] = method_applicability(result)
     result["requirements"] = method_requirements(result)
+    from .method_family_view import family_details
+    result.update(family_details(result))
     return result
 
 
@@ -399,6 +426,21 @@ def render_method(method_id: str, params: dict | None = None, *, bundle: bool = 
               if not sparse or bundle or name in params}
     for name, value in values.items():
         _validate_value(name, value, schema[name], method_id)
+    # An off switch is not a rendering operation on any skin location/size.
+    # Complete receipt replays still carry catalog defaults, so reject only
+    # an effective override of an inactive parameter, not unchanged values.
+    if method_id == "atl-24-c3831e358467" and values.get("pattern") == "无":
+        inactive = next((key for key in ("placement", "spread", "contrast")
+                         if values[key] != schema[key]["default"]), None)
+        if inactive:
+            raise MethodError("INACTIVE_PARAMETER", "未选择自然毛孔时，该参数没有可见作用；先选择自然毛孔。",
+                              inactive, method_id)
+    if method_id=="atl-24-6d090877b7a4":
+        medium,direction=values["medium"],values["direction"]
+        if ((medium=="稀疏小雨" and direction=="向上缓慢扩散") or
+                (medium in ("近地湿雾","放晴后逆光中少量水汽") and direction=="几乎垂直下落")):
+            raise MethodError("CONSTRAINT_FAILED","该介质与移动方向的配方不相容：降雨须体现落势，雾汽采用飘散方向。",
+                              "direction",method_id)
     _check_constraints(record.get("constraints", []), values, method_id)
     from .spatial_perception import validate_parameters, construction_plan
     validate_parameters(method_id, values)

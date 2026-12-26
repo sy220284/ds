@@ -37,9 +37,15 @@ class PortraitMotion(unittest.TestCase):
             self.assertEqual(row["scene"]["fields"]["camera.angle"]["value"], "低机位仰拍15度")
             self.assertNotIn("平视", row["prompt"])
             self.assertTrue(row["policy"]["portrait_warnings"])
+            self.assertTrue(any("不能确认镜头视角" in x for x in row["policy"]["portrait_warnings"]))
             scene = deepcopy(row["scene"])
             scene["fields"]["camera.angle"]["value"] = "平视"
             self.assertIn("GOAL_LITERAL_CONFLICT", problems(scene))
+
+    def test_explicit_wide_equivalent_focal_warning(self):
+        row = make("全身，人物占画高85%，等效焦距24mm，低机位仰拍15度")
+        self.assertTrue(any("广角配合" in x for x in row["policy"]["portrait_warnings"]))
+        self.assertFalse(any("不能确认镜头视角" in x for x in row["policy"]["portrait_warnings"]))
 
     def test_lower_body_and_phase(self):
         for s in ("倒退着走，一脚刚落地另一脚脚尖还没离地", "动作：向后退一步","系鞋带","跳起","奔跑"):

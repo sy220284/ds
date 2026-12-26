@@ -180,7 +180,7 @@ def _build_route(data: dict, goal: str, subject: str) -> dict:
         ]}),
         "material": _field(data["material"]),
         "texture": _field(data["texture"]),
-        "camera.lens_mm": _field(data["lens"]),
+        "camera.equivalent_focal_mm": _field(data["lens"]),
         "camera.angle": _field(data["camera"]),
         f"subjects.{subject}.appearance": _field("一位虚构成年访客，自然眉形和皮肤纹理"),
         f"subjects.{subject}.hair": _field("符合真实人物结构的自然整理发束，风中保留少量边缘散发"),

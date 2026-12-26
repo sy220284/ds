@@ -85,7 +85,7 @@ _EXPANDED_DIRECTIONS = {
     "film-35mm": ("35mm 胶片现场", "胶片式自然摄影，保留细颗粒、柔和高光与真实镜头边缘", "让日常行动带有时间感和现场温度，成像痕迹服务材质而不掩盖表情", "保留自然物色，高光略暖、阴影轻微偏青，黑位不完全封死", "怀旧、亲近", "细颗粒、轻高光晕染与连续中间调；保护肤色和关键物件本色", "现场可解释光源，亮暗过渡连续，允许真实眩光但不遮挡主体"),
     "polaroid-memento": ("即时成像质感（无相纸边框）", "即时成像纪念照，略低反差、柔边与不完美显影", "像被保存下来的生活片段，主体动作和关系比技术洁净更重要", "偏暖奶白、低饱和物色与轻微不均显影，不添加日期文字和相框", "怀旧、亲近", "轻微柔化、低黑位与局部显影色差；颗粒不覆盖关键表情", "柔和现场光，少量过曝只落在非关键亮部"),
     "polaroid-framed": ("宝丽来相纸成品（带白边）", "即时成像相纸成品，画面四周保留白色相纸边，下方白边较宽；影像内自然显影", "保留私人纪念照片的亲近感，白色外边与影像明确分开", "偏暖奶白、低饱和物色与轻微不均显影，白色相纸边清楚，不添加日期或文字", "怀旧、亲近", "柔和高光与轻微显影色差，不遮挡人物神情", "柔和现场光，保留关键神情和自然亮暗"),
-    "summer-faded-film": ("褪色夏日胶片", "夏日胶片摄影，暖白高光、柔和暗部与轻褪色物色", "明亮但不艳俗，保留空气、汗水、布料和地面温度等夏日证据", "褪绿、浅青与奶黄为主，少量旧红作焦点，肤色自然", "怀旧、轻盈", "低反差中长调、细颗粒与轻暖高光，暗部仍有颜色", "高角度日光经环境反射柔化，高光保留层次"),
+    "summer-faded-film": ("褪色夏日胶片", "夏日胶片摄影，暖白高光、柔和暗部与轻褪色物色", "明亮但不艳俗，保留空气、已有布料和地面温度等夏日证据", "褪绿、浅青与奶黄为主，少量旧红作焦点，保留已有自然物色", "怀旧、轻盈", "低反差中长调、细颗粒与轻暖高光，暗部仍有颜色", "高角度日光经环境反射柔化，高光保留层次"),
     "cinematic-teal-orange": ("青橙电影叙事", "现代电影摄影，以空间分区和光比组织青橙色彩，而非全幅双色滤镜", "冷环境与暖主体形成清楚关系，动作和物证先于调色被读到", "冷青蓝环境、暖橙肤色或实景光，保留混合区与中性物色", "戏剧性、紧张", "中低长调、受控黑位与柔和高光滚降，色彩倾向中等强度", "暖光有明确来源，冷区保留出入口和前后层次"),
     "noir-neon": ("霓虹黑色电影", "黑色电影与夜间霓虹摄影，硬边阴影、湿地反光和有限色光", "悬念来自被照亮的线索和看不清的关系，不用无信息纯黑堆气氛", "大面积深靛与炭黑，品红或青绿霓虹只占局部，物色在受光处仍可辨", "神秘、不安", "低长调、深黑位与受控高光，少量光晕只围绕真实高亮光源", "方向明确的实景光与招牌光，暗部保留通道和地面反射"),
     "symmetrical-pastel": ("柔色对称喜剧", "精细对称构图与柔色美术指导，人物动作略有舞台感但物理关系可信", "以秩序、重复和小幅破格制造轻快幽默，避免所有细节平均抢眼", "低饱和粉彩分区，奶白作间隔，单一小面积强调色落在叙事物件", "轻快、幽默", "高中调、柔和高光与均匀细腻表面，边缘清楚而不过锐", "柔和大面积主光与克制补光，阴影仍有方向"),
@@ -238,6 +238,17 @@ def _selected_direction(fields: dict) -> str | None:
     return None
 
 
+def _portrait_direction_unavailable(brief, identity):
+    """An explicit actorless brief cannot create a character just to fit a portrait direction."""
+    if identity != "cinematic-realistic-cg" or brief.get("profile") not in ("product", "scene"):
+        return False
+    from .actor_applicability import scene_actor_ids
+    fields = brief.get("fields", {})
+    if not isinstance(fields, dict):
+        return False  # existing input validator reports malformed fields
+    return not (brief.get("subjects") or scene_actor_ids({"fields": fields}))
+
+
 def direction_format_issues(scene):
     """Strict format requirements only for a direction with explicit provenance."""
     fields = scene.get("fields", {})
@@ -246,6 +257,8 @@ def direction_format_issues(scene):
     issues = []
     def add(code, path, message):
         issues.append({"severity":"error","code":code,"path":path,"message":message})
+    if _portrait_direction_unavailable(scene, identity):
+        add("DIRECTION_PORTRAIT_REQUIRED","style","轻写实三维电影肖像须有既有人物；不会为无人场景新增人物。")
     ratio = fields.get("aspect_ratio",{}).get("value")
     if form.get("minimum_width_height") and ratio is not None and not _wide_ratio(ratio):
         add("DIRECTION_FORMAT_CONFLICT","aspect_ratio","史诗宽银幕版式须横向宽画幅（如16:9、2.39:1的整数比例表示）；如需竖幅，可选电影色调方向，不会覆盖明确画幅。")
@@ -273,6 +286,8 @@ def apply_direction(brief: dict[str, Any]) -> dict[str, Any]:
     identity = result.pop("direction")
     if not isinstance(identity, str) or identity not in _DIRECTIONS:
         raise WorkflowError("unknown_direction", "请选择 directions 中的预设 ID，或不填写 direction。", "direction")
+    if _portrait_direction_unavailable(result, identity):
+        raise WorkflowError("direction_portrait_required","轻写实三维电影肖像须有既有人物；无人场景请选择适合物件或空间的三维方向。","direction")
     fields = result.setdefault("fields", {})
     policy = result.setdefault("coherence", {})
     if not isinstance(fields, dict) or not isinstance(policy, dict):
