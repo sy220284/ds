@@ -1,7 +1,7 @@
 """Explicit one-frame depth focus and over-shoulder composition, without media IO."""
 from __future__ import annotations
 from copy import deepcopy
-from math import isfinite
+from .core.numeric import finite_number
 import re
 from typing import Any
 from .compiler import compile_scene
@@ -141,7 +141,7 @@ def _params(identity: str, params: Any) -> dict:
         if not valid:_fail("parameters","ID或选项无效。","params."+key)
     if "focus_distance_m" in params:
         value=params["focus_distance_m"]
-        if type(value) not in (int,float) or not isfinite(value) or value<=0:
+        if not finite_number(value) or value<=0:
             _fail("parameters","对焦距离须是作者填写的正数米值。","params.focus_distance_m")
     return deepcopy(params)
 

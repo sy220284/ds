@@ -51,10 +51,10 @@ def frame_review_schema() -> dict[str, Any]:
         "status": ["passed", "failed", "incomplete", "not_configured", "not_reviewable"],
         "rules": [
             "每项由观察者填写；缺项和 unknown 不算通过。",
-            "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，不把主观词自动当成成图事实。",
+            "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，pass 须附可见依据 note，不把主观词自动当成成图事实。",
             "事件/主次/元素职责使用观察者的可见依据验收；evidence_required 项仅填 pass 而无 note 按 unknown；无事件的静态画面不强制剧情。",
             "只有可选项允许 not_applicable，并须说明原因。",
-            "显式可见的已锁定身份、参考编辑、身体接触、支撑和动作阶段须提供人工依据；未覆盖的作者字段及已确认原文另列。",
+            "显式可见的已锁定身份、参考编辑、身体接触、支撑和动作阶段须提供人工依据；明确绑定可见道具的材质与纹理单独核查可见表面，不鉴定真实成分。未覆盖的作者字段及已确认原文另列。",
             "状态只反映配置的检查项及提交的观察，不代替完整交付、文件规格验收或自动识图。",
         ],
     }
@@ -92,16 +92,15 @@ def _compact_json(node: Any) -> bytes:
 
 
 def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict, list[dict]]:
-    """Replay a supplied receipt's textual admission, without calling a backend.
+    """Replay a supplied receipt's source-derived admission, without calling a backend.
 
     A saved policy can constrain production but can never relax the current
     production floor (delivery + coordination). Backend profiles are not part
     of single-frame receipts, so do not claim to have replayed preflight.
     """
     from .compiler import compile_scene
-    from .flow_contract import intent_delivery_issue
     from .frame_coordination import require_coordination
-    from .render.handoff_receipt import _source_sha256
+    from .render.handoff_receipt import _source_sha256, handoff_receipt
     from .render.render_service import prepare_render_prompt
 
     def reject(code, message, path="handoff"):
@@ -126,7 +125,7 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_HANDOFF_INVALID", "交付回执必须是有效 JSON。", "handoff") from error
     info = {"policy": deepcopy(policy), "receipt_sha256": receipt_digest,
-            "prompt_replayed": False, "preflight_replayed": False,
+            "prompt_replayed": False, "structured_replayed": False, "preflight_replayed": False,
             "preflight_present": "render_preflight" in handoff,
             "recorded_scope": handoff.get("prompt_scope")}
     issues = []
@@ -145,30 +144,32 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     saved = compiled if policy["delivery"] else compile_scene(source, strict=True)
     if policy["require_coordination"]:
         saved = require_coordination(saved)
-    scope = ("draft_preview" if intent_delivery_issue(source) else
-             "delivery_admitted" if policy["delivery"] else "specification_preview")
     style = handoff.get("prompt_style")
     historical = handoff["handoff_version"] == 1
     valid_styles = {"full", "layered", "compact", "legacy"} if historical else {"unified"}
     if (not saved["ok"] or handoff.get("status") != "admitted" or "error" in handoff
-            or handoff.get("prompt_scope") != scope or type(style) is not str
+            or type(style) is not str
             or style not in valid_styles):
         reject("REPLAY_MISMATCH", "保存的回执准入状态或样式与当前场景不符；请重新编译。")
     style = "full" if style == "layered" else style
     rendered = prepare_render_prompt(saved, style, None, layout_policy=policy["layout_control"],
                                      historical=historical)
-    if (handoff.get("prompt") != rendered.get("prompt")
-            or handoff.get("prompt_style") != rendered.get("prompt_style", style)
-            or handoff.get("coordination_status") != rendered.get("coordination_status")
-            or handoff.get("issues") != rendered.get("issues")
-            or handoff.get("director_plan") != rendered.get("director_plan")):
-        reject("REPLAY_MISMATCH", "保存的提示词或诊断与当前场景和策略重编译结果不符。")
-    if not historical:
-        expected_projection = {key: value for key, value in rendered["prompt_projection"].items()
-                               if key != "lines"}
-        if handoff.get("prompt_projection") != expected_projection:
-            reject("REPLAY_MISMATCH", "保存的统一提示词投影与精确语义记录不一致。", "handoff.prompt_projection")
+    expected = handoff_receipt(rendered, source, prompt_style=style,
+                               delivery=policy["delivery"],
+                               require_coordination=policy["require_coordination"],
+                               layout_policy=policy["layout_control"], historical=historical)
+    # Compare against the constructor's exact JSON projection, including
+    # absent versus explicit null and bool versus numeric values. Preflight
+    # is the sole admitted-receipt field we cannot reconstruct here: the
+    # backend profile is not recorded and its presence blocks readiness.
+    for key in sorted((expected.keys() | handoff.keys()) - {"render_preflight"}):
+        if (key not in expected or key not in handoff
+                or _compact_json(expected[key]) != _compact_json(handoff[key])):
+            reject("REPLAY_MISMATCH", "保存的回执字段与当前场景和策略重编译结果不符；请重新编译。",
+                   "handoff." + key)
     info["prompt_replayed"] = True
+    info["structured_replayed"] = True
+    scope = expected["prompt_scope"]
     if scope != "delivery_admitted":
         issue("NOT_ADMITTED", "保存的回执仅用于预览；须重新使用 --delivery 导出正式回执。")
     if info["preflight_present"] or policy["layout_control"]:
@@ -315,7 +316,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
             question = "整体影调、黑白场和色彩处理与声明一致；主体与材质没有被全局处理抹掉"
         else:
             question = "第一落点之后才读到第二处线索；第二处没有以同亮度、同饱和或同锐度抢焦点"
-        add(_id("aesthetic", path), "aesthetic_attainment", question, expected, f"fields.{path}")
+        add(_id("aesthetic", path), "aesthetic_attainment", question, expected, f"fields.{path}",
+            evidence_required=True)
 
     for path in sorted(fields):
         match = _LOCAL_VISIBILITY.fullmatch(path)
@@ -336,7 +338,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
         label = "画面无文字" if text["mode"] == "none" else "画面文字内容、字序和换行符合原文"
         add("delivery.text", "visible_text", label, text, "production.delivery.text")
 
-    from .frame_evidence import blocking_checks, accepted_goal_checks, reference_checks, lower_lip_touch_checks
+    from .frame_evidence import (blocking_checks, accepted_goal_checks, reference_checks,
+                                 lower_lip_touch_checks, bound_surface_checks)
     from .compiler import compile_scene
     strict = compile_scene(source_scene, delivery=True)
     from .frame_coordination import require_coordination
@@ -348,6 +351,7 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     covered_contact_sources = lower_lip_touch_checks(source_scene, scene, add, _id, uncovered_evidence)
     accepted_goal_checks(source_scene, strict, visual_anchors, add, _id, uncovered_evidence)
     reference_checks(source_scene, scene, visual_anchors, add, _id, uncovered_evidence)
+    bound_surface_checks(source_scene, scene, visual_anchors, add, _id, uncovered_evidence)
 
     from .look_review import look_checks
     look_checks(scene, add, _id, uncovered_evidence)
@@ -540,9 +544,10 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
     plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
                              artifact_image=artifact_image, artifact_aspect=artifact_aspect)
     records, frame_id, image_digest = _observation(observations, plan)
-    from .frame_measurements import impossible_figures, observed_joint_issues
+    from .frame_measurements import impossible_figures, observed_joint_issues, observed_occlusion_uncertainties
     invalid_figures = impossible_figures(plan["requirements"], records)
     joint_issues = observed_joint_issues(plan["requirements"], records, invalid_figures)
+    uncertain_occlusions = observed_occlusion_uncertainties(plan["requirements"], records, invalid_figures)
     counts = {state: 0 for state in (*_STATES, "missing")}
     results = []
     issues = []
@@ -563,6 +568,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
                     numerical.pop(key, None)
         if identity in joint_issues:
             state = "fail"
+        elif identity in uncertain_occlusions and state == "pass":
+            state = "unknown"
         if state=="pass" and requirement["kind"]=="held_group" and "group_box" not in (record or {}):
             state="unknown"
         if state == "pass" and requirement.get("evidence_required") and not record.get("note"):
@@ -576,6 +583,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
             result["measurement"] = numerical
         if identity in joint_issues:
             result["geometry_evidence"] = joint_issues[identity]
+        elif identity in uncertain_occlusions:
+            result["geometry_evidence"] = uncertain_occlusions[identity]
         if requirement["kind"]=="held_group" and record and "group_box" in record:
             result["group_box"]=record["group_box"]
         if requirement["kind"]=="anchor" and record and "failure_scope" in record:
@@ -589,6 +598,7 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
                 "path": requirement["source"], "requirement_id": identity,
                 "message": (
                     joint_issues[identity] if identity in joint_issues else
+                    uncertain_occlusions[identity] if identity in uncertain_occlusions else
                     numerical["invalid_observation"] if numerical is not None and "invalid_observation" in numerical
                     else f"{requirement['label']}：作者区间{numerical['hard_bounds'][0]:.2%}–{numerical['hard_bounds'][1]:.2%}，本计划接受区间{numerical['acceptance_interval'][0]:.2%}–{numerical['acceptance_interval'][1]:.2%}，手工观测{numerical['measured']:.2%}。"
                     if numerical is not None and "hard_bounds" in numerical and not numerical.get("within_tolerance") and state=="fail"

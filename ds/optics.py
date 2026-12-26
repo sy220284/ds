@@ -18,6 +18,8 @@ import math
 import re
 from typing import Any
 
+from .core.numeric import finite_number
+
 __all__ = ["CAMERA_FIELDS", "camera_report", "camera_schema", "format_camera", "format_camera_field", "validate_camera"]
 
 CAMERA_FIELDS = {
@@ -120,7 +122,7 @@ def _value(fields: dict, path: str) -> Any:
 
 
 def _number(value: Any) -> bool:
-    return type(value) is int or (type(value) is float and math.isfinite(value))
+    return finite_number(value)
 
 
 def _positive(value: Any) -> bool:
@@ -402,7 +404,8 @@ def camera_report(fields: Any) -> dict[str, Any]:
     blockers = optical_estimate_blockers(fields)
     if type(fields) is not dict:
         fields = {}
-    sensor = _sensor_report(_value(fields, "camera.sensor"))
+    authored_sensor = _value(fields, "camera.sensor")
+    sensor = _sensor_report(authored_sensor)
     focal = _positive_float(_value(fields, "camera.lens_mm"))
     equivalent_intent = _positive_float(_value(fields, "camera.equivalent_focal_mm"))
     aperture = _positive_float(_value(fields, "camera.aperture"))
@@ -424,6 +427,8 @@ def camera_report(fields: Any) -> dict[str, Any]:
     estimate_source = None
     equivalence_status = "not_requested" if equivalent_intent is None else "unverified_sensor"
     notes: list[str] = []
+    if authored_sensor is not _UNSET and sensor is None and not _sensor_issues(authored_sensor):
+        notes.append("有效感光尺寸已声明，但对角线超出数值计算范围；不推断视角。")
     if "field_of_view" in blockers:
         notes.append(blockers["field_of_view"])
     if equivalent_intent is not None and "field_of_view" in blockers:

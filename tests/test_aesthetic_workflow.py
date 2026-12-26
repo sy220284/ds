@@ -117,10 +117,15 @@ class AestheticWorkflowTests(unittest.TestCase):
         rows = {row["id"]: row for row in plan["requirements"]}
         for key in ("aesthetic:mood", "aesthetic:grading", "aesthetic:secondary_read"):
             self.assertEqual(rows[key]["kind"], "aesthetic_attainment")
+            self.assertTrue(rows[key]["evidence_required"])
         result = review_frame(scene, {"plan_id": plan["plan_id"], "items": []})
         self.assertEqual(result["status"], "incomplete")
         self.assertFalse(result["ready"])
         receipt = {"plan_id": plan["plan_id"], "items": [{"id": row["id"], "state": "pass"} for row in plan["requirements"]]}
+        self.assertFalse(review_frame(scene, receipt)["ready"])
+        for item in receipt["items"]:
+            if item["id"].startswith("aesthetic:"):
+                item["note"] = "合成测试手工记录：人物周围留白，暗部边界可辨，出口为次要亮点"
         self.assertTrue(review_frame(scene, receipt)["ready"])
 
     def test_story_relations_cover_authored_emotional_mechanisms(self):

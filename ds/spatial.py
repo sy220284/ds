@@ -103,29 +103,8 @@ def _union_covers(target: dict, occluders: list[dict]) -> bool:
     b = _edges(target)
     if b is None:
         return False
-    clipped = []
-    for row in occluders:
-        a = _edges(row)
-        if a is None:
-            continue
-        x0, y0, x1, y1 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
-        if x1 > x0 and y1 > y0:
-            clipped.append((x0, y0, x1, y1))
-    # Every vertical strip has an unchanged covering set. Merge intervals
-    # before checking it, so overlap between occluders is never counted twice.
-    edges = sorted({b[0], b[2], *(x for row in clipped for x in (row[0], row[2]))})
-    for left, right in zip(edges, edges[1:]):
-        if right - left <= _EPS:
-            continue
-        intervals = sorted((y0, y1) for x0, y0, x1, y1 in clipped if x0 <= left and right <= x1)
-        covered = b[1]
-        for start, end in intervals:
-            if start > covered + _EPS:
-                break
-            covered = max(covered, end)
-        if covered < b[3] - _EPS:
-            return False
-    return True
+    from .joint_geometry import union_covers_edges
+    return union_covers_edges(b, [a for row in occluders if (a := _edges(row)) is not None])
 
 
 def _reachable(edges: dict[str, set[str]], start: str, target: str) -> bool:

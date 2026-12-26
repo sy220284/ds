@@ -320,3 +320,56 @@ def reference_checks(source, projected, visual_anchors, add, identity, uncovered
             f"{declared}；人工比对声明参考及当前画面",
             {"reference_id": row["ref_id"], "target": target, "policy": policy, "declared": declared},
             path, evidence_required=True)
+
+
+def bound_surface_checks(source, projected, visual_anchors, add, identity, uncovered):
+    """Review typed surfaces bound to a declared, explicitly visible prop.
+
+    Match the bound-content asset contract by exact IDs, not by material names,
+    region prose or an untyped layout label. A still supplies appearance
+    evidence only, never chemical composition or physical surface measurements.
+    """
+    from .global_layout_controls import _bindings, _structure
+
+    fields, _, anchors, blocking, _, controls = _structure(source)
+    framing = fields.get("framing", {})
+    framing = framing.get("value") if framing.get("status") in {"specified", "inherited", "variable"} else {}
+    framing = framing if isinstance(framing, dict) else {}
+    visible = set(_lists(framing, "visible"))
+    excluded = _excluded_objects(source)
+    excluded |= {row["target"].removeprefix("object:") for row in source.get("production", {}).get("reference_edits", [])
+                 if row["policy"] == "remove" and row["target"].startswith("object:")}
+    binding = _bindings(anchors, controls)
+    # Match explicit kept-anchor proof, honoring the same projected exclusions.
+    visible.update(target for key, target in binding.items()
+                   if key in visual_anchors and anchors[key].get("keep", True) is True)
+    visible_props = {key: row for key, row in blocking.get("objects", {}).items()
+                     if row["kind"] == "prop" and key not in excluded and "object:" + key in visible}
+
+    def surfaces(axis):
+        entry = projected["fields"].get(axis, {})
+        value = entry.get("value")
+        if entry.get("status") in {"specified", "inherited", "variable"} and isinstance(value, dict):
+            return value.get("controls", {}).get("surfaces", [])
+        return []
+
+    bound = {}
+    for index, row in enumerate(surfaces("material")):
+        path = f"fields.material.value.controls.surfaces.{index}"
+        obj = row["id"]
+        if obj not in visible_props:
+            uncovered.append({"path": path, "reason": "未明确绑定当前可见道具表面，不能从表面名称推断入画。"})
+            continue
+        bound[obj] = row
+        add(identity("material.surface", obj), "bound_material",
+            f"{row['region']}的材质与表层处理呈现明确可见依据；不鉴定真实成分或测定物理参数",
+            {"object": obj, "declared": row}, path, evidence_required=True)
+    for index, row in enumerate(surfaces("texture")):
+        path = f"fields.texture.value.controls.surfaces.{index}"
+        obj = row.get("surface_id")
+        if obj not in bound:
+            uncovered.append({"path": path, "reason": "纹理未明确引用当前可见的已绑定道具表面，不能从描述推断。"})
+            continue
+        add(identity("texture.surface", obj, str(index)), "bound_texture",
+            f"{bound[obj]['region']}的纹理形态和声明细节可辨；无法辨别时填待确认",
+            {"object": obj, "region": bound[obj]["region"], "declared": row}, path, evidence_required=True)

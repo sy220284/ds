@@ -30,17 +30,23 @@ _MONO = (
     re.compile(_WHOLE_FRAME + _CHOICE + r"(?:纯?黑白(?:灰阶|影像|画面|摄影)?|纯?灰阶|黑白灰|无彩色(?:灰阶)?)"),
     re.compile(_WHOLE_FRAME + r"(?:不得|禁止|不允许|不)(?:出现|加入|使用)(?:任何)?彩色"),
 )
-_CHROMA = (
-    re.compile(r"全彩(?:照片|摄影|画面|影像|成片)"),
-    re.compile(_WHOLE_FRAME + _CHOICE + (
-        r"(?:全彩(?:画面|影像|配色|照片)?|明确多彩(?:配色|画面)?"
-        r"|高饱和(?:度)?(?:的)?(?:多彩|鲜艳|彩色)?(?:配色|颜色|色彩|画面)?)"
-    )),
-)
+# Distinct chromatic declarations imply visible hue, but not necessarily
+# one another. E.g. a full-color photo need not be highly saturated.
+_CHROMA = {
+    "full_color": (
+        re.compile(r"全彩(?:照片|摄影|画面|影像|成片)?"),
+        re.compile(_WHOLE_FRAME + _CHOICE + r"全彩(?:画面|影像|配色|照片)?"),
+    ),
+    "multicolor": (re.compile(_WHOLE_FRAME + _CHOICE + r"明确多彩(?:配色|画面)?"),),
+    "high_saturation_multicolor": (re.compile(
+        _WHOLE_FRAME + _CHOICE + r"高饱和(?:度)?(?:的)?多彩(?:配色|颜色|色彩|画面)?"),),
+    "high_saturation": (re.compile(
+        _WHOLE_FRAME + _CHOICE + r"高饱和(?:度)?(?:的)?(?:鲜艳|彩色)?(?:配色|颜色|色彩|画面)?"),),
+}
 _STRUCTURED_COLOR = {
     "black_and_white": "mono",
     "grayscale": "mono",
-    "full_color": "chroma",
+    "full_color": "full_color",
 }
 _MEDIUM_FIELDS = ("style", "aesthetics", "post")
 _MEDIUM_NAMES = {"photography": "实拍摄影", "illustration": "手绘插画", "3d": "三维渲染"}
@@ -99,6 +105,7 @@ def coherence_schema() -> dict[str, Any]:
             "明确整幅无彩与明确整幅彩色冲突；纯黑白不等于黑白基底配局部点色。",
             "带对应来源且指令仍存在的黑白明度、分裂互补及非零明确色偏调色方法可作为色彩证据。",
             "整幅成片被指定为两种不同的唯一制作媒介时冲突；有范围的混合媒介并不冲突。",
+            "negative 中独立的整幅色彩模式是排除项，而非正向色彩声明；全彩、高饱和、多彩分别检查。禁止任何彩色时也与明确引入色相的已应用手法冲突。",
             "同一名称的物件在同一区域被明确要求出现、又明确禁止时冲突。",
             "明确禁止手机或倒影时，与已知手机标识或无歧义的入画句冲突；仅禁止实体不等同于禁止倒影。",
             "同一主体同时明确闭唇和露齿时冲突，仅校验结构化事实、少量无歧义短句和仍有效的注册露齿笑容。",
@@ -298,20 +305,65 @@ def _check_post_exclusions(fields: dict) -> list[dict[str, Any]]:
     return issues
 
 
-def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
+# Exact whole-frame terms, not quoted mentions or scoped object colors.
+_ENGLISH_COLOR = {
+    "mono": re.compile(r"(?:pure\s+)?(?:monochrome|gr[ae]yscale|black[- ]and[- ]white)(?:\s+(?:photography|photo|image|frame))?", re.I),
+    "full_color": re.compile(r"full[- ]colou?r(?:\s+(?:photography|photo|image|frame))?", re.I),
+}
+_COLOR_EXCLUSION_PREFIX = re.compile(
+    r"^(?:不要|禁止|避免|排除|不得|不许|勿|不使用|不采用|不保留|no\s+|avoid\s+|exclude\s+|not\s+)", re.I
+)
+
+
+def _literal_color(clause: str, *, exclusion: bool = False) -> set[str]:
+    clause = clause.strip().removesuffix(".").rstrip()
+    if exclusion:
+        clause = _COLOR_EXCLUSION_PREFIX.sub("", clause.strip(), count=1).strip()
+    compact = "".join(clause.split())
+    found = set()
+    # A complete explicit ban on color names the excluded chroma mode
+    # even inside negative (as opposed to the banned look "monochrome").
+    if exclusion and _MONO[-1].fullmatch(compact):
+        return {"no_color"}
+    # The final mono pattern describes absence of color as an affirmative
+    # whole-frame instruction, not a look named in the negative field.
+    if any(rule.fullmatch(compact) for rule in (_MONO[:-1] if exclusion else _MONO)) or (
+            not exclusion and _NO_LOCAL_MONO.fullmatch(compact)):
+        found.add("mono")
+    found.update(mode for mode, rules in _CHROMA.items()
+                 if any(rule.fullmatch(compact) for rule in rules))
+    # Conjunctive affirmative facts imply each component. A conjunctive
+    # exclusion doesn't ban either component independently.
+    if not exclusion and "high_saturation_multicolor" in found:
+        found.update(("high_saturation", "multicolor"))
+    found.update(mode for mode, rule in _ENGLISH_COLOR.items() if rule.fullmatch(clause.strip()))
+    return found
+
+
+def _color_declarations(entry: dict, *, exclusion: bool = False) -> set[str]:
     value = entry["value"]
-    found: set[tuple[str, str]] = set()
-    if type(value) is dict and value.get("scope") == "whole_frame":
+    found = set()
+    if type(value) is dict and "scope" in value:
+        if value["scope"] != "whole_frame":
+            return found
         mode = value.get("color_mode")
         if type(mode) is str and mode in _STRUCTURED_COLOR:
-            found.add((_STRUCTURED_COLOR[mode], ""))
+            found.add(_STRUCTURED_COLOR[mode])
+    for text in _descriptions(value):
+        for clause in _clauses(text):
+            found.update(_literal_color(clause, exclusion=exclusion))
+    return found
+
+
+def _color_modes(entry: dict, path: str) -> set[tuple[str, str]]:
+    if path == "negative":
+        return set()  # Exclusions are not affirmative color witnesses.
+    value = entry["value"]
+    # Existing affirmative checks intentionally operate on the broader hue
+    # evidence class. Exclusions use precise declarations separately.
+    found = {("mono" if mode == "mono" else "chroma", "")
+             for mode in _color_declarations(entry)}
     descriptions = [clause for text in _descriptions(value) for clause in _clauses(text)]
-    for clause in descriptions:
-        compact = "".join(clause.split())
-        if any(rule.fullmatch(compact) for rule in _MONO) or _NO_LOCAL_MONO.fullmatch(compact):
-            found.add(("mono", ""))
-        if any(rule.fullmatch(compact) for rule in _CHROMA):
-            found.add(("chroma", ""))
 
     # A bare label or stale method ID is not evidence: require the recognizable
     # active instruction generated by that known rule as well as its provenance.
@@ -350,13 +402,39 @@ def _check_color(fields: dict) -> list[dict[str, Any]]:
             continue
         for mode, method in _color_modes(entry, path):
             found[mode].add((path, method))
+    negative = fields.get("negative")
+    excluded = _color_declarations(negative, exclusion=True) if _active(negative) else set()
+    exclusions = []
+    for mode in sorted(excluded):
+        # Absolute absence of hue conflicts with every proven chromatic
+        # witness, including complete non-neutral source-qualified recipes.
+        # A narrower excluded look only conflicts with matching declarations.
+        if mode == "no_color":
+            witnesses = found["chroma"]
+        elif mode == "mono":
+            witnesses = found["mono"]
+        else:
+            witnesses = {(path, "") for path, method in found["chroma"] if not method
+                         and mode in _color_declarations(fields[path])}
+        paths = sorted({path for path, _ in witnesses})
+        if paths:
+            methods = sorted({method for _, method in witnesses if method})
+            hint = f"涉及已应用手法：{'、'.join(methods)}。" if methods else ""
+            message = ("已明确禁止整幅任何彩色，又指定可见色相；请统一成片色彩要求。"
+                       if mode == "no_color" else
+                       "已明确指定整幅色彩模式，又将同一模式列为排除项；请统一成片色彩要求。")
+            exclusions.append(_issue(
+                "COHERENCE_COLOR_CONFLICT", "palette" if "palette" in paths else paths[0],
+                message + hint,
+                (*paths, "negative"),
+            ))
     if not found["mono"] or not found["chroma"]:
-        return []
+        return exclusions
     paths = sorted({path for groups in found.values() for path, _ in groups})
     origin = "palette" if "palette" in paths else paths[0]
     methods = sorted({method for groups in found.values() for _, method in groups if method})
     hint = f"涉及已应用手法：{'、'.join(methods)}。" if methods else ""
-    return [_issue(
+    return exclusions + [_issue(
         "COHERENCE_COLOR_CONFLICT", origin,
         "同一成片同时要求整幅黑白／灰阶和明确的彩色配色或调色；请统一色彩方向，或改用不引入色相的影调处理。"
         + hint,
