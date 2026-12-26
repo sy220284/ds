@@ -269,17 +269,20 @@ def wardrobe_goal_review(before, after, *, subject=None):
             "next_action":"revise_goal_or_field_explicitly"}
 
 
+_MATERIAL_CLASSES = {
+        "针织","亚麻","丝缎","毛呢","防撕裂织物","欧根纱","绉织物","蚕丝","再生纤维",
+        "合成纤维","保暖填充","棉","天鹅绒","蕾丝","传统丝织","传统织锦","天然皮革",
+        "合成革","金属丝","珠光","树脂","牛仔","灯芯绒","帆布","泡泡纱","法兰绒",
+        "人造羊羔绒","棉缎","网布",
+}
+
+
 @lru_cache(maxsize=1)
 def _material_registry():
     """Map exact registered material renderings to reviewed category tags."""
     from .assets import load_asset_catalog
     from .wardrobe_options import OPTIONS
-    classes = {
-        "针织","亚麻","丝缎","毛呢","防撕裂织物","欧根纱","绉织物","蚕丝","再生纤维",
-        "合成纤维","保暖填充","棉","天鹅绒","蕾丝","传统丝织","传统织锦","天然皮革",
-        "合成革","金属丝","珠光","树脂","牛仔","灯芯绒","帆布","泡泡纱","法兰绒",
-        "人造羊羔绒","棉缎","网布",
-    }
+    classes = _MATERIAL_CLASSES
     registry={}
     for row in load_asset_catalog()["assets"]:
         if not row["target"].endswith(".garment_material"):
@@ -297,7 +300,7 @@ def _material_registry():
         aliases={c for c in classes if name==c}
         aliases.update(c for c in ("针织","牛仔","网布") if name.endswith(c) or name.startswith(c))
         registry.setdefault(value,set()).update(aliases)
-    return classes,registry
+    return registry
 
 
 def wardrobe_material_issues(scene):
@@ -316,7 +319,7 @@ def wardrobe_material_issues(scene):
     if len(actors)!=1:
         return []
     actor=next(iter(actors))
-    classes,registry=_material_registry()
+    classes=_MATERIAL_CLASSES
     pattern="|".join(sorted(map(re.escape,classes),key=len,reverse=True))
     excluded={}
     for text in (scene.get("goal"),field_text(fields,"negative")):
@@ -330,6 +333,7 @@ def wardrobe_material_issues(scene):
                 match=re.fullmatch(r"(?:不要|禁止|避免|排除)(?:任何)?("+pattern+r")(?:面料|材质|衣物|服装|衣服)",phrase)
             if match:excluded.setdefault(match[1],word.strip())
     if not excluded:return []
+    registry=_material_registry()
     values=[]
     for axis in ("garment_material","clothing"):
         path=stored_actor_path(fields,f"subjects.{actor}.{axis}")

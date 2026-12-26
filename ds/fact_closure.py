@@ -113,7 +113,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             if m:=pattern.fullmatch(_OWNER.sub("",word)):
                 for side in ("左手","右手") if m["side"]=="双手" else (m["side"],):
                     table.setdefault(side,word)
-    for side in held.keys() & empty.keys():
+    for side in sorted(held.keys() & empty.keys()):
         add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物和空手；请明确接触关系。")
     for word in goal_words:
         if _CLOSED_GAZE.fullmatch(_OWNER.sub("",word)):

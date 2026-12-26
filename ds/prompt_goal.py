@@ -105,6 +105,14 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                         else f"character.{path}" if aliases and not owners else "")
             if path and represented.get(path) == value:
                 paths = [path]
+            elif (label[0] == 'appearance' and path in represented
+                    and fields[path].get("source") == "intent:literal + default:person"):
+                from .person_defaults import complete_identity
+                # This exact, source-owned identity clause is already present
+                # with a missing-axis default appended. Retain it if the
+                # current field differs from the recomputed specific value.
+                if represented[path] == complete_identity(value,goal=goal):
+                    paths=[path]
             elif label[0] == 'clothing' and _HELD_OBJECT.match(str(value)):
                 # 手持物件被路由拒绝进服装：保留物件意图与原子句分隔，剥掉误导性的「服装：」前缀。
                 retained.append(re.sub(r'^[^，,；;。]{1,6}[：:]\s*', '', source))

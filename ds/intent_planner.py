@@ -652,7 +652,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
     scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
-    clause, covered = '', set()
+    clause, covered, actor_only = '', set(), set()
     def cover(phrase):
         # Coverage describes text actually copied/recognized, never a whole
         # clause merely because one signal within it happened to match.
@@ -685,6 +685,12 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 return
         fields[path] = row
         cover(phrase)
+        if path.startswith(('subjects.','character.')) and not path.endswith('.pose'):
+            # Event/wardrobe/eye-target phrases are actor-owned, not
+            # environmental facts. A locative pose may supply real shared
+            # scene context, so its source is deliberately not masked here.
+            for span in re.finditer(re.escape(phrase),clause):
+                actor_only.update(range(span.start(),span.end()))
         evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0].removesuffix('.') if path.startswith(('subjects.','character.')) else 'frame'})
     def person(axis, value, phrase, *, append=False):
         if len(owners)==1:
@@ -730,6 +736,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             unresolved.append({"text":clause,"reason":"第一阅读目标需与可见画面锚点核对；原文保留，不作为场景事实。"})
             continue
         covered=set()
+        actor_only=set()
         label=_label(clause)
         if label:
             pending_locative = False
@@ -1134,7 +1141,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
-        elif any(not set(range(m.start(),m.end())) <= covered for m in _ENVIRONMENT.finditer(clause)) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+        elif any(not set(range(m.start(),m.end())) <= actor_only for m in _ENVIRONMENT.finditer(clause)) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
