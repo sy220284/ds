@@ -28,12 +28,12 @@ _TYPES = {
                                                            "source_light": "id", "color": "text", "description": "text"}),
     },
     "palette": {
-        "colors": (("kind", "region", "color"), {"kind": _COLOR, "region": "text", "color": "text",
+        "colors": (("kind", "color"), {"kind": _COLOR, "region": "text", "surface_id": "id", "object_id": "id", "layer": "text", "color": "text",
                                                   "source_light": "id", "description": "text"}),
         "white_balance": ((), {"kelvin": "kelvin", "tint": _TINT, "description": "text"}),
     },
     "material": {
-        "surfaces": (("id", "region", "material"), {"id": "id", "region": "text", "material": "text",
+        "surfaces": (("id", "region", "material"), {"id": "id", "region": "text", "object_id": "id", "layer": "text", "material": "text",
                                                      "finish": "text", "roughness": "unit", "opacity": "unit",
                                                      "reflectivity": "unit", "description": "text"}),
     },
@@ -83,6 +83,8 @@ def global_look_controls_schema() -> dict[str, Any]:
         "bindings": {
             "source_light": "显式选用时，引用同镜已声明 light.lights 的 ID；与色值和白平衡分别控制。",
             "texture_surface": "每项须在 material.controls.surfaces 的 surface_id 和显式 region 中二选一，并给至少一项可见纹理。",
+            "palette_surface": "固有色可绑定 material.controls.surfaces 的 surface_id，或声明 region（可带 object_id、layer）；不能同时写两种。",
+            "surface_scope": "同一精确区域、物件 ID 和层的固有纯色及不透光端值不能相互矛盾；不同层须显式声明 layer。",
             "style_post_scope": "局部 region 与整幅媒介、主配色不同；整幅修改仍使用原有字段。",
         },
     }
@@ -173,6 +175,11 @@ def _shape_issues(path: str, raw: Any) -> list[dict]:
             if path == "post":
                 for position, step in enumerate(row["adjustments"]):
                     errors.extend(_row_issue(step, ("kind",), _ADJUSTMENT, f"{p}.adjustments.{position}"))
+            if path == "palette" and key == "colors":
+                if ("surface_id" in row) == ("region" in row):
+                    errors.append(_issue(p, "配色须在已声明表面 ID 与明确区域中二选一。"))
+                if "surface_id" in row and ("object_id" in row or "layer" in row):
+                    errors.append(_issue(p, "已绑定表面 ID 时，物件与层继承材质声明，不重复定义。"))
             if path == "palette" and row["kind"] == "object" and "source_light" in row:
                 errors.append(_issue(f"{p}.source_light", "固有色不绑定发光源；请以另一条光源色或反射色说明。"))
     return errors
@@ -183,7 +190,16 @@ def _active(fields: Any, path: str) -> Any:
     return entry.get("value") if isinstance(entry, dict) and entry.get("status") in _ACTIVE else None
 
 
-def _member_labels(fields: dict, path: str, value: Any = None) -> dict[str, str]:
+def _surface_label(row: dict, object_labels: dict | None = None) -> str:
+    label = row["region"].strip()
+    if owner := (object_labels or {}).get(row.get("object_id")):
+        label = owner + " · " + label
+    if row.get("layer"):
+        label += "（" + row["layer"].strip() + "）"
+    return label
+
+
+def _member_labels(fields: dict, path: str, value: Any = None, *, object_labels: dict | None = None) -> dict[str, str]:
     if value is None:
         value = _active(fields, path)
     base, c = split_look_controls(path, value)
@@ -198,11 +214,71 @@ def _member_labels(fields: dict, path: str, value: Any = None) -> dict[str, str]
         if not isinstance(row, dict) or not _valid(row.get("id"), "id"):
             continue
         if _text(row.get("region")):
-            labels[row["id"]] = row["region"].strip()
+            labels[row["id"]] = _surface_label(row, object_labels)
     return labels
 
 
-def validate_global_look(fields: Any) -> list[dict[str, str]]:
+# Complete, affirmative exclusive swatch names only. Neither arbitrary colour
+# descriptions, negation, mixed pigment, nor light sources imply a single hue.
+_PURE_HUES = {
+    **{name: hue for hue in ("红", "橙", "黄", "绿", "青", "蓝", "紫", "黑", "白")
+       for name in ("纯"+hue, "纯"+hue+"色")},
+    **{"pure "+hue: canonical for hue, canonical in
+       (("red","红"), ("orange","橙"), ("yellow","黄"), ("green","绿"),
+        ("cyan","青"), ("blue","蓝"), ("purple","紫"), ("black","黑"), ("white","白"))},
+}
+_UNRESOLVED_REGION = frozenset({"unknown", "unspecified", "tbd", "未定", "未知", "待定", "不明确", "主体", "物体", "object", "surface", "表面"})
+
+
+def _region_scope(row: dict, *, bound: bool = False) -> tuple[str | None, ...] | None:
+    """A region is an explicit author selector, not a substring alias.
+
+    A registered surface inherits the exact owner/region/layer from its
+    material row. Separate explicit layers and owner IDs never collide.
+    """
+    region = row["region"].strip()
+    if region.casefold() in _UNRESOLVED_REGION:
+        return ("surface", row["id"]) if bound else None
+    return (row.get("object_id"), region, row.get("layer", "").strip())
+
+
+def _physical_issues(active: dict) -> list[dict[str, str]]:
+    errors = []
+    surface_rows = active.get("material", {}).get("surfaces", [])
+    surfaces = {row["id"]: row for row in surface_rows}
+    seen: dict = {}
+
+    def compare(scope: tuple[str | None, ...] | None, value: int | str | None, path: str, code: str, message: str) -> None:
+        if value is None:
+            return
+        if scope is None:
+            # A broad placeholder is not evidence of contradictory ownership.
+            errors.append({**_issue(path, "尚未明确物件或表面区域，须确认实际归属后再比较。", "GLOBAL_LOOK_REGION_REVIEW_REQUIRED"), "severity":"warning"})
+            return
+        for old_value, old_path in seen.setdefault((code, scope), []):
+            if old_value != value:
+                errors.append({**_issue(path, message, code), "related_path": old_path})
+        seen[(code, scope)].append((value, path))
+
+    for index, row in enumerate(surface_rows):
+        # Only opposite exact endpoints are proven mutually exclusive. A
+        # material name alone cannot establish opacity nor exclude coatings.
+        if row.get("opacity") in (0, 1):
+            compare(_region_scope(row), row["opacity"], f"fields.material.value.controls.surfaces.{index}.opacity",
+                    "GLOBAL_LOOK_OPACITY_CONFLICT", "同一物件的同一区域、同一层不能同时完全透光与完全不透光；请区分表层或修订原值。")
+    for index, row in enumerate(active.get("palette", {}).get("colors", [])):
+        if row["kind"] != "object":
+            continue
+        surface = surfaces.get(row["surface_id"]) if "surface_id" in row else row
+        if surface is None:
+            continue  # unknown reference has its own validation diagnostic
+        hue = _PURE_HUES.get(row["color"].strip().casefold())
+        compare(_region_scope(surface, bound="surface_id" in row), hue, f"fields.palette.value.controls.colors.{index}.color",
+                "GLOBAL_LOOK_COLOR_CONFLICT", "同一物件的同一区域、同一层不能同时为两个不同的纯固有色；请区分色面或明确混合色。")
+    return errors
+
+
+def validate_global_look(fields: Any, *, scene: dict | None = None) -> list[dict[str, str]]:
     """Validate only authored facts; same region names are compared exactly."""
     errors = []
     active = {}
@@ -214,6 +290,12 @@ def validate_global_look(fields: Any) -> list[dict[str, str]]:
     if errors:
         return errors  # No semantic guesses from malformed controls.
     sources = _member_labels(fields, "light")
+    # IDs are validated against an actual declared blocking object, never a
+    # guessed display name. Existing region-only controls need no new field.
+    objects = (scene or {}).get("production", {})
+    objects = objects.get("blocking", {}) if isinstance(objects, dict) else {}
+    objects = objects.get("objects", {}) if isinstance(objects, dict) else {}
+    objects = objects if isinstance(objects, dict) else {}
     surfaces = _member_labels(fields, "material")
     for path, controls in active.items():
         where = f"fields.{path}.value.controls"
@@ -225,8 +307,10 @@ def validate_global_look(fields: Any) -> list[dict[str, str]]:
                 p = f"{where}.{group}.{index}"
                 if "source_light" in row and row["source_light"] not in sources:
                     errors.append(_issue(f"{p}.source_light", "光源 ID 需来自本镜的已声明灯组。", "GLOBAL_LOOK_UNKNOWN_LIGHT"))
-                if path == "texture" and "surface_id" in row and row["surface_id"] not in surfaces:
-                    errors.append(_issue(f"{p}.surface_id", "纹理表面 ID 未在本镜材质控制中声明。", "GLOBAL_LOOK_UNKNOWN_SURFACE"))
+                if path in {"texture", "palette"} and "surface_id" in row and row["surface_id"] not in surfaces:
+                    errors.append(_issue(f"{p}.surface_id", "表面 ID 未在本镜材质控制中声明。", "GLOBAL_LOOK_UNKNOWN_SURFACE"))
+                if scene is not None and "object_id" in row and row["object_id"] not in objects:
+                    errors.append(_issue(f"{p}.object_id", "物件 ID 未在本镜 blocking.objects 中登记。", "GLOBAL_LOOK_UNKNOWN_OBJECT"))
                 if path == "material":
                     if row["id"] in seen:
                         errors.append(_issue(f"{p}.id", "一个材质表面 ID 只能登记一次。", "GLOBAL_LOOK_CONFLICT"))
@@ -249,7 +333,7 @@ def validate_global_look(fields: Any) -> list[dict[str, str]]:
                         if item["kind"] in adjustments:
                             errors.append(_issue(f"{p}.adjustments.{j}.kind", "同一局部的同一后期操作只写一次。", "GLOBAL_LOOK_CONFLICT"))
                         adjustments.add(item["kind"])
-    return errors
+    return errors + (_physical_issues(active) if not errors else [])
 
 
 def _row_prose(row: dict, mapping: dict) -> list[str]:
@@ -274,13 +358,13 @@ def _joined(parts: list[str]) -> str:
     return "；".join(part.strip().strip("。；") for part in parts if part and part.strip().strip("。；"))
 
 
-def format_look_controls(path: str, value: Any, fields: dict | None = None) -> list[str]:
+def format_look_controls(path: str, value: Any, fields: dict | None = None, *, object_labels: dict | None = None) -> list[str]:
     """Project localized visual cues. Internal source and surface IDs stay hidden."""
     _, controls = split_look_controls(path, value)
     if controls is None or path not in CONTROL_FIELDS or _shape_issues(path, controls):
         return []
     lights = _member_labels(fields or {}, "light", value if path == "light" else None)
-    surfaces = _member_labels(fields or {}, "material") if path == "texture" else {}
+    surfaces = _member_labels(fields or {}, "material", object_labels=object_labels) if path in {"texture", "palette"} else {}
     output = []
     if path == "light":
         for group, items in controls.items():
@@ -301,7 +385,10 @@ def format_look_controls(path: str, value: Any, fields: dict | None = None) -> l
     elif path == "palette":
         for row in controls.get("colors", []):
             origin = lights.get(row.get("source_light"), "")
-            parts = [f"{_COLOR[row['kind']]} · {row['region']}：{row['color']}"]
+            region = _surface_label(row, object_labels) if "region" in row else surfaces.get(row.get("surface_id"), "")
+            if not region:
+                continue
+            parts = [f"{_COLOR[row['kind']]} · {region}：{row['color']}"]
             if origin:
                 parts.append(f"关联光源：{origin}")
             output.append(_joined(parts + [row.get("description", "")]))
@@ -311,7 +398,7 @@ def format_look_controls(path: str, value: Any, fields: dict | None = None) -> l
             output.append("成像白平衡：" + _joined(parts))
     elif path == "material":
         for row in controls["surfaces"]:
-            parts = [f"表面 · {row['region']}：{row['material']}"] + _row_prose(row, {"finish": "表层工艺"})
+            parts = [f"表面 · {_surface_label(row, object_labels)}：{row['material']}"] + _row_prose(row, {"finish": "表层工艺"})
             output.append(_joined(parts + _unit_prose(row) + [row.get("description", "")]))
     elif path == "texture":
         for row in controls["surfaces"]:

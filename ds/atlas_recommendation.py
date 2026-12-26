@@ -212,7 +212,7 @@ def _angle_evidence(scene,actors,inventory,mid,params,policy):
 
 def _method_evidence(scene,selection,policy,*,preset=False):
     """Finite explicit method contracts, not inference of a new geometry."""
-    from .adaptive_bindings import slot_evidence, _binding_inventory
+    from .adaptive_bindings import slot_evidence, actual_slot_blockers, _binding_inventory
     from .visual_method_witness import EMPTY_SHOT, visible_actors, eye_line_conflict, light_source_review
     from .method_optics import _CAPTURES, _FOCAL_PLANES
     from .scene_context import nonphotographic_medium, _PHOTO, _NONPHOTO
@@ -271,6 +271,10 @@ def _method_evidence(scene,selection,policy,*,preset=False):
                 reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
             slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
             blockers.extend(slot_blockers)
+            for reason in actual_slot_blockers(scene, mid, params):
+                target = reviews if reason['code']=='ATLAS_VISIBLE_BINDING_REQUIRED' else blockers
+                if reason not in target:
+                    target.append(reason)
             reviews.extend(slot_reviews)
     return blockers,reviews
 

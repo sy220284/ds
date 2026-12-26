@@ -107,6 +107,7 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     from .methods import render_method
     from .relations import (
         CAMERA_GAZE_TARGET, explicit_gaze_target, gaze_object_labels, gaze_target_key, gaze_target_label,
+        gaze_object_display_labels, gaze_object_is_hidden,
     )
 
     fields = scene["fields"]
@@ -128,12 +129,37 @@ def _apply_gaze_method(scene: dict, path: str, current: Any, instruction: str,
     if mode == "camera":
         ensure_compatible(CAMERA_GAZE_TARGET)
         target = target or CAMERA_GAZE_TARGET
-    elif mode == "preserve" and target is not None:
+    elif mode == "preserve":
         param = directive["param"]
         if overrides is not None and param in overrides:
-            ensure_compatible(overrides[param])
-        values = {**rule["parameters"], param: gaze_target_label(target, subjects, object_labels)}
-        instruction = render_method(rule["id"], values)["instruction"]
+            requested = overrides[param]
+            key = gaze_target_key(requested, subjects, object_labels)
+            if key is None:
+                raise OperationError("method_gaze_target_unresolved",
+                                     "视线目标不存在或称呼不唯一，请明确已登记物件 ID。",
+                                     path=path, method_id=rule["id"])
+            ensure_compatible(requested)
+            if target is None and key[0] == "object":
+                if gaze_object_is_hidden(scene, key[1]):
+                    raise OperationError("method_gaze_target_unresolved",
+                                         "物件没有可见的直接绑定，不能作为新的注视目标。",
+                                         path=path, method_id=rule["id"])
+                target = "object:" + key[1]
+        if target is not None:
+            key = gaze_target_key(target, subjects, object_labels)
+            if key is None:
+                raise OperationError("method_gaze_target_unresolved", "视线目标尚未唯一绑定。",
+                                     path=path, method_id=rule["id"])
+            if key[0] == "object":
+                target = "object:" + key[1]
+                label = gaze_object_display_labels(scene).get(key[1])
+                if label is None:
+                    raise OperationError("method_gaze_target_unresolved", "物件须具备唯一可读称呼或明确可见区别。",
+                                         path=path, method_id=rule["id"])
+            else:
+                label = gaze_target_label(target, subjects, object_labels)
+            values = {**rule["parameters"], param: label}
+            instruction = render_method(rule["id"], values)["instruction"]
     elif target is not None:
         raise OperationError(
             "method_gaze_target_unresolved",
@@ -204,9 +230,20 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
-    from .adaptive_bindings import project_bound_method
+    from .adaptive_bindings import project_bound_method, actual_slot_blockers, TRIANGLE
     selected_result = result
+    if blockers := actual_slot_blockers(original, result["id"], result["parameters"]):
+        reason = blockers[0]
+        raise OperationError(reason["code"], reason["message"],
+                             **{k: v for k, v in reason.items() if k not in {"code", "message"}})
     result = project_bound_method(original, result)
+    # These source-qualified composition recipes have an existing canonical
+    # projection boundary. Retain the exact source ID in the stored recipe;
+    # otherwise replacing an anchor with another of the same display label
+    # would silently rebind the previous selection. Emit readable labels only
+    # when compiling the current scene, never as the source identity.
+    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba"):
+        result = selected_result
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
     needs_subject = any("{subject}" in path for path in paths)
@@ -288,6 +325,14 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                 original, path, current, value, gaze_rule, overrides if path == primary else None,
                 append and path == primary,
             )
+            if (path == primary and result.get("gaze", {}).get("mode") == "preserve"
+                    and isinstance(value, dict) and value.get("target", "").startswith("object:")):
+                from .methods import render_method
+                param = result["gaze"]["param"]
+                explicit = {k: v for k, v in selected_result["parameters"].items()
+                            if selected_result["parameter_sources"][k] == "explicit"}
+                selected_result = render_method(result["id"], {**explicit, param: value["target"]},
+                                                bundle="bundle_default" in selected_result["parameter_sources"].values())
             if append and path == primary and current is not None and existing.get("source"):
                 source = existing["source"] + " + " + source
         elif path == primary and path.endswith(".mouth_expression"):

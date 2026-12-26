@@ -180,6 +180,8 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     errors=[i for i in checked['issues'] if i['severity']=='error' and not (defer_linked_context and i['code'] in LINKED_REVIEW_CODES)]
     if not checked['ok'] and errors:
         return None,[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'} for i in errors],True
+    reasons.extend({**_reason(i['code'],i['message'],i['path']),'source':'validate_scene'}
+                   for i in checked['issues'] if i['code']=='GLOBAL_LOOK_REGION_REVIEW_REQUIRED')
     roster=scene_actor_ids(scene)
     base=method_requirements(method)
     base_min=base.get('base_min_actors',base['min_actors'])
@@ -206,11 +208,15 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
                 return roster,[_reason('not_applicable','该字段已明确不适用。',path)],True
     if not sparse or selected:
         from .adaptive_context import context_conflicts, parameter_hints
-        from .adaptive_bindings import pending_bindings, hidden_binding_conflicts
+        from .adaptive_bindings import pending_bindings, hidden_binding_conflicts, actual_slot_blockers
         if known:=context_conflicts(scene,method,selected,subject):
             return roster,known,True
         if hidden:=hidden_binding_conflicts(scene,method,selected):
             return roster,hidden,True
+        if actual := actual_slot_blockers(scene,method['id'],selected):
+            if any(r['code'] != 'ATLAS_VISIBLE_BINDING_REQUIRED' for r in actual):
+                return roster,actual,True
+            reasons.extend(actual)
         reasons.extend(pending_bindings(scene,method,selected,parameter_hints(scene,method,subject)))
     return roster,reasons,False
 
@@ -232,7 +238,8 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
             return 'disabled',[{**_reason(i['code'],i['message'],i['path']),'source':'validate_scene', **({'related_path':i['related_path']} if i['code'].startswith('METHOD_LINKED_') and 'related_path' in i else {})} for i in exc.data['issues'] if i['severity']=='error'],None
         conditional=code in {'method_subject_required','method_gaze_target_unresolved',
                              'camera_look_grading_review_required','camera_look_binding_required',
-                             'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED'}
+                             'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED',
+                             'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)

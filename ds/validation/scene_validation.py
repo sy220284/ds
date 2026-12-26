@@ -424,9 +424,20 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
 
                 issues.extend(validate_layout(layout["value"], subject_ids=declared_subject_ids))
             if _has_structured_gaze(fields):
-                from ..relations import check_gaze_relations, gaze_object_labels
+                from ..relations import check_gaze_relations, gaze_object_labels, gaze_object_display_labels
 
-                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene)))
+                issues.extend(check_gaze_relations(fields, declared_subject_ids, gaze_object_labels(scene), gaze_object_display_labels(scene)))
+                from ..method_parameter_receipts import KEY, valid_method_parameter_receipts, trusted_method_parameter_sources
+                receipts = scene.get("provenance", {}).get(KEY) if isinstance(scene.get("provenance"), dict) else None
+                if valid_method_parameter_receipts(receipts):
+                    for path, receipt in receipts.items():
+                        if (path.endswith(".gaze") and receipt["method_id"] == "atl-22-06af02aa0b17"
+                                and isinstance(receipt["parameters"].get("target"), str)
+                                and receipt["parameters"]["target"].startswith("object:")
+                                and path in fields and fields[path].get("source") == "method:" + receipt["method_id"]
+                                and trusted_method_parameter_sources(scene, path) is None):
+                            issues.append(_issue("STALE_GAZE_BINDING", path, "视线方法的物件引用或描述已改变；请重新明确选择并应用该方法。"))
+
 
             from ..coherence import validate_coherence
             from ..readiness import validate_readiness, validate_spatial_contract
@@ -454,7 +465,7 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             from ..spatial_perception import validate_selected_methods
             issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
-            issues.extend(validate_global_look(fields))
+            issues.extend(validate_global_look(fields, scene=checked_scene))
             from ..palette_relations import palette_relation_issues
             issues.extend(palette_relation_issues(checked_scene))
             from ..camera_look import validate_camera_look

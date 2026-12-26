@@ -94,6 +94,20 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         if path.endswith((".brow_expression", ".cheek_expression", ".jaw_expression")):
             from .local_facial_controls import method_local_value
             return value == method_local_value(replay)
+        if (path.endswith(".gaze") and replay.get("gaze", {}).get("mode") == "preserve"):
+            param = replay["gaze"]["param"]
+            ref = replay["parameters"].get(param)
+            if isinstance(ref, str) and ref.startswith("object:"):
+                from .relations import gaze_object_display_labels
+                if not isinstance(value, dict) or value.get("target") != ref:
+                    return False
+                label = gaze_object_display_labels(scene).get(ref[7:])
+                if label is None:
+                    return False
+                # Verify against the current registered ID and readable label,
+                # never an old receipt or matching label alone.
+                projected = render_method(method_id, {**parameters, param: label})
+                return value.get("description") == projected["instruction"]
         if isinstance(value, dict):
             value = value.get("description")
         return isinstance(value, str) and value == replay["instruction"]

@@ -160,11 +160,13 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
     identities = sorted({match[1] for path in fields if (match := _SUBJECT_RE.fullmatch(path))})
     gaze_handler = None
     object_labels = {}
+    display_labels = {}
     if _has_structured_gaze(fields) or subject_labels is not None:
-        from ..relations import gaze_object_labels, prepare_gaze_prompt_value
+        from ..relations import gaze_object_labels, gaze_object_display_labels, prepare_gaze_prompt_value
 
         gaze_handler = prepare_gaze_prompt_value
         object_labels = gaze_object_labels(scene)
+        display_labels = gaze_object_display_labels(scene)
     gaze_subjects = set(identities)
     if any(_ALIAS_RE.fullmatch(path) for path in fields):
         gaze_subjects.add("main")
@@ -185,7 +187,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
             value, _ = split_look_controls(path, value)
             value, _ = split_scene_controls(path, value)
             duty_objects = {key:row["label"] for key,row in scene.get("production",{}).get("blocking",{}).get("objects",{}).items()}
-            supplements = format_look_controls(path, original, fields) + format_global_scene(
+            supplements = format_look_controls(path, original, fields, object_labels=duty_objects) + format_global_scene(
                 path, original, fields, object_labels=duty_objects)
             if path=="palette":
                 from ..palette_relations import split_palette_relations,format_palette_relations
@@ -342,7 +344,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
         elif path == "continuity":
             model_text[path] = _format_visual_value(_continuity_for_prompt(value)) or None
         elif gaze_handler is not None and (path == "interaction" or path.endswith(".gaze")):
-            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels, subject_labels)
+            prepared = gaze_handler(path, value, fields, gaze_subjects, object_labels, subject_labels, display_labels)
             model_text[path] = _format_gaze_projection(path, value, prepared)
         else:
             model_text[path] = visual_text or None

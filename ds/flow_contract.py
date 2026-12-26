@@ -332,7 +332,7 @@ def _binding_guidance(report, row, source_path):
         return {}
     reasons = row.get("reasons", [])
     reasons = reasons if isinstance(reasons, list) else []
-    codes = {"CATALOG_BINDING_REQUIRED", "ATLAS_VISIBLE_BINDING_REQUIRED", "ATLAS_BINDING_ROLE_REQUIRED", "ATLAS_BINDING_LABEL_REQUIRED", "CATALOG_TEMPLATE_REVIEW_REQUIRED"}
+    codes = {"CATALOG_BINDING_REQUIRED", "ATLAS_VISIBLE_BINDING_REQUIRED", "ATLAS_BINDING_ROLE_REQUIRED", "ATLAS_BINDING_LABEL_REQUIRED", "CATALOG_TEMPLATE_REVIEW_REQUIRED", "ATLAS_VISIBLE_ACTOR_REQUIRED", "ATLAS_VISIBLE_FACE_REQUIRED"}
     pending = sorted({r["path"].split(".", 1)[1] for r in reasons
                       if isinstance(r, dict) and isinstance(r.get("code"), str) and r["code"] in codes and isinstance(r.get("path"), str)
                       and r["path"].startswith("params.")})

@@ -95,6 +95,15 @@ def parameter_hints(scene,method,subject):
     hints=capture_hints(scene,method['id'])
     if scene is None:return hints
     from .methods import MethodError, _validate_value
+    directive = method.get("gaze", {})
+    if directive.get("mode") == "preserve" and subject is not None:
+        from .relations import explicit_gaze_target, gaze_object_labels, gaze_target_key
+        from .actor_applicability import scene_actor_ids
+        target = explicit_gaze_target(scene["fields"], resolve_method_path(scene["fields"], method["target"], subject))
+        if target is not None:
+            key = gaze_target_key(target, scene_actor_ids(scene), gaze_object_labels(scene))
+            if key is not None:
+                hints[directive["param"]] = "object:" + key[1] if key[0] == "object" else target
     if method['id']=='atl-01-3ebfb6c88887':
         from .adaptive_bindings import binding_options
         backgrounds=[r for r in binding_options(scene,method,'background_clue') if r.get('layer')=='background' and not r.get('subject') and 'subject:' not in (r.get('binding') or '')]

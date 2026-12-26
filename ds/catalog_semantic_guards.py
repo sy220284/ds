@@ -105,7 +105,7 @@ def _visual_recipe_conflicts(scene, visible):
     The same known geometry/role predicates used for Atlas also reject old
     persisted hard contradictions; unknown legacy prose remains editable.
     """
-    from .adaptive_bindings import slot_evidence
+    from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE
     from .linked_method_contract import _matches
     from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
     from .adaptive_bindings import project_registered_binding_text
@@ -124,7 +124,7 @@ def _visual_recipe_conflicts(scene, visible):
     if not isinstance(text, str):
         return issues
     sources = _sources(composition)
-    for identity in ("atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
+    for identity in (TRIANGLE, "atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
                      "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY):
         if "method:"+identity not in sources:
             continue
@@ -143,6 +143,9 @@ def _visual_recipe_conflicts(scene, visible):
                         "空镜与当前明确可见人物锚点冲突；请选择含人物构图或明确修订本镜。", related))
             else:
                 blockers, reviews = slot_evidence(scene, identity, params)
+                for blocker in actual_slot_blockers(scene, identity, params):
+                    if blocker not in blockers:
+                        blockers.append(blocker)
                 # A declared author first-read point is hard evidence for
                 # an intact leading-line recipe. Unknown roles and merely
                 # generated attention are not upgraded to hard conflicts.
