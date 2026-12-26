@@ -22,7 +22,7 @@ def mature_scene(scene: dict) -> bool:
 _RULES = [
     (r"电影感(?:肖像|人像|摄影)", "style", "atl-12-a13fcf090379"),
     (r"(?i:3d摄影|3d渲染)|专业人像摄影质感", "style", None),
-    (r"(?:暗色|深色|黑色|浅色|纯色|简洁|虚化|模糊|柔和|中性)?(?:摄影|花卉|纯色|棚拍)?背景", "scene", None),
+    (r"(?:(?:暗色|深色|黑色|浅色|纯色|中性(?:色|灰)?)(?:摄影|花卉|棚拍|虚化|模糊)?|花卉)背景", "scene", None),
     (r"繁花元素作为虚化点缀出现在画面边缘|(?:花瓣|花卉|繁花)(?:虚化|朦胧)(?:点缀)?(?:于|在)?画面边缘", "scene", None),
     (r"(?:头肩近景|胸上近景|半身|全身|七分身|面部特写|脸部特写|大特写|近景|远景)", "framing", None),
     (r"(?:近距离)?人物特写(?:呈现)?", "framing", "atl-02-d75a4d2a92ee"),
@@ -46,7 +46,7 @@ _RULES = [
     (r"(?:侧上方)?伦勃朗(?:式)?光(?:从画面一侧强烈照亮面部与肩颈)?", "light", "atl-05-c808a8a8d8cf"),
     (r"(?:形成)?高反差明暗对比|强明暗对比|高反差布光", "light", None),
     (r"面部精准对焦|眼部精准对焦|主体超清晰", "focus", None),
-    (r"浅景深(?:背景虚化突出人物主体|背景虚化)?", "focus", "atl-09-c0cf259a2251"),
+    (r"浅景深(?:背景虚化突出人物主体|背景虚化)?|虚化背景|背景虚化|模糊背景|背景模糊", "focus", "atl-09-c0cf259a2251"),
     (r"古旧冷调雾感胶片滤镜|冷调胶片滤镜", "grading", None),
     (r"浅色调与深色调交织|局部通透高光|深色压暗|亮色提亮", "grading", None),
     (r"低饱和暗调|低饱和配色", "palette", "atl-06-d3ccce0b5d3d"),
@@ -130,6 +130,9 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
             states[(start,end)] = "conditional"
             if "参考图" in phrase and not identity_ref:
                 pending[-1]["path"] = "refs"
+        elif re.fullmatch(r"背景|柔和背景|简洁背景|摄影背景|棚拍背景",phrase):
+            pending.append({"text":phrase,"reason":"仅背景类型/观感未提供可见环境或背景载体；请明确背景内容，不造地点。","path":"request","clause":phrase,"span":[start,end]})
+            states[(start,end)] = "conditional"
         elif _GAP.fullmatch(phrase):
             pending.append({"text": phrase, "reason": "尚无精确等价的可用控制；保留原文，不冒充渲染引擎、HDR文件或已登记效果。", "path": "request", "clause": phrase, "span": [start, end]})
             states[(start,end)] = "unsupported"
@@ -244,12 +247,67 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False) ->
             if pair := polarity_conflict([*facts,*exclusions],axis="gaze"):
                 parsed["conflicts"].append({"code":"request_conflict","path":gaze_path,"message":"明确正反视线冲突。","values":list(pair)})
         hand_path = _subject_path(owners[0],"hand_gesture")
-        if route_values.get(hand_path) and isinstance(negative,str) and any(_HIDE_HAND.fullmatch(chunk.strip()) for chunk in re.split(r"[，,；;。\n]",negative)):
-            parsed["conflicts"].append({"code":"request_conflict","path":hand_path,"message":"手指触唇与同一手部排除冲突。","values":[route_values[hand_path],negative]})
-        elif route_values.get(hand_path):
+        if route_values.get(hand_path):
             parsed["mature_lip_contact"] = True
+    parsed["conflicts"].extend(mature_visual_conflicts({"goal":text,"fields":parsed["fields"]},owners))
     parsed["mature_states"] = states
     return parsed
+
+
+def mature_visual_conflicts(scene: dict, owners: list[str]) -> list[dict]:
+    """Shared narrow same-axis exclusions for explicitly declared mature cues."""
+    from .author_facts import field_text, scoped_clauses, scoped_matches
+    from .frame_visibility import explicit_body_part_exclusions
+    from .intent_planner import _subject_path
+    from .shot_semantics import frame_axes
+
+    fields = scene.get("fields",{})
+    goal = scene.get("goal","")
+    negative = field_text(fields,"negative")
+    goal_words = [value.strip() for _,value,question in scoped_clauses(goal) if not question]
+    exclusions = [*goal_words, *(value.strip() for _,value,question in scoped_clauses(negative) if not question)]
+    issues = []
+    def add(path, message, value, excluded):
+        issues.append({"code":"request_conflict","path":path,"message":message,"values":[value,excluded]})
+    # Keep aesthetic medium separate from computational render metadata, but a
+    # directly named medium cannot also be explicitly prohibited.
+    styles = [value.strip().casefold() for _,value,question in scoped_clauses(field_text(fields,"style")) if not question]
+    for phrase in exclusions:
+        if ban := re.fullmatch(r"(?:不要|禁止|不使用|勿|别|不采用)(3d(?:摄影|渲染|效果|风格)?)",phrase,re.I):
+            forbidden = ban[1].casefold()
+            if any(value in ("3d摄影","3d渲染") and (value==forbidden or forbidden in ("3d","3d效果","3d风格")) for value in styles):
+                add("style","相同明确媒介观感被同时要求与排除。",field_text(fields,"style"),phrase)
+                break
+    axes = frame_axes(fields.get("framing",{}).get("value"))
+    visible_skirt = next((phrase for phrase in goal_words + [value.strip() for _,value,question in scoped_clauses(field_text(fields,"occlusion")) if not question]
+                          if re.fullmatch(r"裙摆(?:必须|务必)?(?:完整|全部)(?:入画|可见|出现在画面中)",phrase)),None)
+    if len(owners) == 1 and axes and axes.body == "head" and visible_skirt:
+        add("framing","明确完整裙摆不能与头肩/面部特写同时成立；衣装设定和实际入画范围须分开。",field_text(fields,"framing"),visible_skirt)
+    if len(owners) != 1:
+        return issues
+    owner=owners[0]
+    ornament_path=_subject_path(owner,"ornament")
+    ornament=field_text(fields,ornament_path)
+    hair_ornament=any(span.state=="affirmed" for span in scoped_matches(ornament,r"发饰|头饰",physical_owner=True))
+    if hair_ornament:
+        banned=next((phrase for phrase in exclusions if re.fullmatch(
+            r"(?:(?:不要|禁止|不出现|不戴|不佩戴|勿|别|避免)(?:佩戴|出现)?(?:任何)?(?:发饰|头饰)|(?:无|不使用)(?:发饰|头饰))",phrase)),None)
+        if banned:
+            add(ornament_path,"同一人物发饰被同时要求佩戴与排除。",ornament,banned)
+    hand_path=_subject_path(owner,"hand_gesture")
+    hand=field_text(fields,hand_path)
+    contact=next((value.strip() for _,value,question in scoped_clauses(hand) if not question and re.fullmatch(
+        r"(?:左手|右手)?(?:食指|指尖|手指)(?:轻轻|轻)?(?:放在(?:下)?嘴唇上|轻触(?:下)?(?:嘴唇|唇)|触碰(?:下)?(?:嘴唇|唇))",value.strip())),None)
+    if contact:
+        actor="main" if owner=="character." else owner
+        hidden=explicit_body_part_exclusions(scene,actor)
+        # Same-side exclusion is decisive only when the touching hand is
+        # specified; an unbound hand may be the other visible hand.
+        side = "left_hand" if contact.startswith("左手") else "right_hand" if contact.startswith("右手") else None
+        no_contact = next((phrase for phrase in exclusions if _HIDE_HAND.fullmatch(phrase)),None)
+        if no_contact or "mouth" in hidden or (side and side in hidden) or {"left_hand","right_hand"} <= hidden:
+            add(hand_path,"明确触唇接触点或实际触唇手被排除；不能仅确认原文绕过。",contact,no_contact or "、".join(sorted(hidden)))
+    return issues
 
 
 def coverage_report(text: str, parsed: dict, receipt: dict, candidate: dict | None, *, conflicts: list[dict]) -> dict:

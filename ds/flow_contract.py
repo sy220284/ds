@@ -139,6 +139,10 @@ def preview_scene(scene):
 
 def _require_intent_resolution(scene):
     _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    from .mature_prompt import mature_scene, mature_visual_conflicts
+    if mature_scene(scene):
+        from .intent_planner import _owners
+        hard += mature_visual_conflicts(scene,_owners(scene))
     if hard:
         raise OperationError("intent_delivery_blocked", "原文存在明确的语义冲突；请先修订 goal 和相关字段，不能仅确认保留原文。",
                              details={"conflicts": hard})
@@ -173,6 +177,14 @@ def valid_intent_review(review):
 
 
 def intent_delivery_issue(scene, *, delivery=False):
+    if delivery:
+        from .mature_prompt import mature_scene, mature_visual_conflicts
+        if mature_scene(scene):
+            from .intent_planner import _owners
+            if hard := mature_visual_conflicts(scene,_owners(scene)):
+                return [{"severity":"error","code":"INTENT_HARD_CONFLICT","path":"goal",
+                         "related_path":hard[0]["path"],"conflicts":hard,
+                         "message":"成熟提示词的明确媒介、可见范围或接触要求互斥；请修订后交付。"}]
     review = intent_review(scene)
     if not review or not valid_intent_review(review):
         return []

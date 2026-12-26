@@ -1478,6 +1478,11 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         if not validate_scene(candidate,strict=False)['ok']:
             conflicts.append({'code':'invalid_scene','path':'fields','message':'候选违反场景契约。','details':validate_scene(candidate,strict=False)})
             fatal=True
+    if mature and candidate is not None:
+        from .mature_prompt import mature_visual_conflicts
+        actual_conflicts = mature_visual_conflicts(candidate,owners)
+        conflicts.extend(row for row in actual_conflicts if row not in conflicts)
+        fatal |= bool(actual_conflicts)
     candidates=[]
     if candidate is not None and not fatal:
         candidates.append(_candidate('literal',candidate,base,parsed['evidence'],conflicts))

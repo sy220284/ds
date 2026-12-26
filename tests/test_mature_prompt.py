@@ -111,6 +111,9 @@ class MaturePromptTests(unittest.TestCase):
         self.assertEqual(scene_of(p)["fields"]["composition"]["source"],"intent:literal + mature")
 
     def test_mature_literal_and_framing_ambiguity_preserved(self):
+        p=plan_intent({"text":"一位女生，背景，近景，非对称构图，电影感肖像","mode":"mature"},_include_choices=False)
+        self.assertIsNone(field(p,"scene"))
+        self.assertFalse(p["candidates"][0]["ready"])
         p=plan_intent({"text":"照片中一位古风少女，电影感摄影","mode":"mature"},_include_choices=False)
         self.assertEqual(p["constraints"]["subject_count"],0)
         p=plan_intent({"text":"一位女生，暗色摄影背景，近距离人物特写，非对称构图，电影感肖像，'双眼锐利有神'","mode":"mature"},_include_choices=False)
@@ -128,6 +131,51 @@ class MaturePromptTests(unittest.TestCase):
         self.assertTrue(any(r["path"].endswith(".gaze") for r in p["conflicts"]))
         p=plan_intent({"text":SIMPLE+"，手部不入画","mode":"mature"},_include_choices=False)
         self.assertTrue(any(r["path"].endswith(".hand_gesture") for r in p["conflicts"]))
+
+    def test_precise_background_vs_focus_and_source_conflicts(self):
+        stem="一位女生，头肩近景，非对称构图，电影感肖像，"
+        for background in ("背景","虚化背景","背景虚化","模糊背景","柔和背景","摄影背景"):
+            with self.subTest(background=background):
+                p=plan_intent({"text":stem+background,"mode":"mature"},_include_choices=False)
+                self.assertIsNone(field(p,"scene"))
+                self.assertFalse(p["candidates"][0]["ready"])
+        for background in ("暗色摄影背景","花卉背景","纯色背景","暗色虚化背景"):
+            p=plan_intent({"text":stem+background,"mode":"mature"},_include_choices=False)
+            self.assertEqual(field(p,"scene"),background)
+        base = "一位女生，暗色摄影背景，非对称构图，电影感肖像，"
+        for tail,path in (
+            ("头肩近景，头戴华丽精致发饰，不要发饰","subjects.a.ornament"),
+            ("头肩近景，3D渲染，不要3D渲染","style"),
+            ("面部特写，裙摆完整入画","framing"),
+            ("头肩近景，左手食指轻触下唇，左手不入画","subjects.a.hand_gesture"),
+        ):
+            with self.subTest(tail=tail):
+                p=plan_intent({"text":base+tail,"mode":"mature"},_include_choices=False)
+                self.assertTrue(any(r["path"]==path for r in p["conflicts"]),p["conflicts"])
+                self.assertFalse(any(c.get("can_apply") for c in p["candidates"]))
+        for tail in (
+            "头肩近景，头戴华丽精致发饰，不要耳饰",
+            "头肩近景，3D渲染，不要油画",
+            "头肩近景，头戴华丽精致发饰，‘不要发饰’",
+            "全身，裙摆完整入画",
+            "面部特写，裙摆层次",
+            "头肩近景，左手食指轻触下唇，右手不入画",
+            "头肩近景，指尖轻触下唇，左手不入画",
+        ):
+            p=plan_intent({"text":base+tail,"mode":"mature"},_include_choices=False)
+            self.assertFalse(p["conflicts"],(tail,p["conflicts"]))
+
+    def test_explicit_negative_field_and_edited_strict_scene(self):
+        text = "一位女生，暗色摄影背景，头肩近景，非对称构图，3D渲染，头戴华丽精致发饰"
+        p = plan_intent({"text":text,"mode":"mature","fields":{"negative":{"status":"specified","value":"不要发饰"}}},_include_choices=False)
+        self.assertTrue(any(r["path"]=="subjects.a.ornament" for r in p["conflicts"]))
+        scene=scene_of(plan_intent({"text":text,"mode":"mature"},_include_choices=False))
+        from ds.compiler import compile_scene
+        self.assertTrue(compile_scene(scene,delivery=True)["ok"])
+        scene["fields"]["negative"]={"status":"specified","value":"不要3D渲染"}
+        result=compile_scene(scene,delivery=True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any(row["code"]=="INTENT_HARD_CONFLICT" for row in result["issues"]))
 
     def test_cli_plan_and_apply(self):
         with tempfile.TemporaryDirectory() as temp:
