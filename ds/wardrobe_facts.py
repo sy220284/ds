@@ -18,15 +18,23 @@ _SHOTS={
 _REGION_PARTS={
     '双脚':{'feet'},'脚部':{'feet'},'足部':{'feet'},'双脚及小腿':{'feet'},'双脚至脚踝':{'feet'},
     '下身':{'legs'},'小腿':{'legs'},'腿部':{'legs'},'下肢':{'legs'},
-    '上身':{'torso'},'上身外层':{'torso'},'上身内层':{'torso'},'躯干':{'torso'},
+    '上身':{'torso'},'上衣':{'torso'},'上身外层':{'torso'},'上身内层':{'torso'},'躯干':{'torso'},
     '领口':{'neck'},'颈部':{'neck'},'肩部':{'shoulders'},'腰部':{'torso'},
     '左手':{'left_hand'},'右手':{'right_hand'},'双手':{'hands'},'袖口':{'cuffs'},
+    '左袖口':{'left_cuff'},'右袖口':{'right_cuff'},'袖型':{'arms'},'袖部':{'arms'},
 }
 _LOCATION_PARTS={
     'left_ear':{'face'},'right_ear':{'face'},'both_ears':{'face'},
     'left_wrist':{'left_hand','left_arm'},'right_wrist':{'right_hand','right_arm'},
     'neck':{'neck'},'chest':{'torso'},'waist':{'torso'},
     'hair_left':{'hair'},'hair_right':{'hair'},'hair_front':{'hair'},'hair_back':{'hair'},
+}
+# Only exact construction keys with known locations. A pocket, hem or closure
+# may belong to different garments and cannot be attributed without evidence.
+_CONSTRUCTION_PARTS={
+    'collar':{'neck'},'sleeve':{'arms'},'waist':{'torso'},'skirt':{'legs'},
+    'shoe_type':{'feet'},'toe':{'feet'},'sole':{'feet'},'opening':{'feet'},
+    'fastening':{'feet'},'shaft':{'feet'},'sock_length':{'feet'},
 }
 _TEXTURE_SIGNAL=re.compile(r'纹[路理样]|织纹|斜纹|平纹|绒条|凹槽|颗粒|粗糙|磨损|折痕|折脊|缎面|哑光|拉丝|针脚|线圈|褶皱|绒毛')
 
@@ -57,7 +65,7 @@ def visible_wardrobe(scene):
     A visible item/body tag overrides a shot-size hint. Explicit subject exclusion
     or partial scope is authoritative. Unrecognized prose/regions are retained.
     """
-    from .frame_visibility import _PARTS, _expand, _owners
+    from .frame_visibility import _PARTS, _expand, _owners, _covers, explicit_body_part_exclusions
     look=deepcopy(_obj(_obj(scene.get('production')).get('look')))
     fields=_obj(scene.get('fields')); raw=_value(fields,'framing')
     framing=_obj(raw); controls=_obj(framing.get('controls'))
@@ -74,11 +82,30 @@ def visible_wardrobe(scene):
                 shot=declared[1]
     level=_SHOTS.get(shot)
     scopes=_obj(framing.get('subject_visibility')); omitted=[]; owners=_owners(scene)
+    hidden_by_owner={}
     for owner,wardrobe in list(_obj(look.get('subjects')).items()):
         scope=_obj(scopes.get(owner)); mode=scope.get('mode'); parts=_expand(scope.get('parts',[]))
         visible={p for token in _tokens(framing,'visible') if (p:=_owner_parts(token,owner,owners)) is not None}
         excluded={p for token in _tokens(framing,'excluded') if (p:=_owner_parts(token,owner,owners)) is not None}
-        required=_expand(visible); hidden=_expand(excluded)
+        required=_expand(visible); hidden=_expand(excluded) | explicit_body_part_exclusions(scene, owner)
+        hidden_by_owner[owner]=hidden
+
+        def subregion_hidden(region):
+            if not region:
+                return False
+            # A group is hidden only when all its endpoints are excluded.
+            # Excluding one sleeve does not erase the other sleeve's color.
+            if all(_covers(hidden, part) for part in region):
+                return True
+            expanded = _expand(region)
+            if mode=='partial' and 'clothing' not in parts and not expanded & parts:
+                return True
+            if not expanded & required:
+                if level in ('upper','knee') and 'feet' in expanded:return True
+                if level=='upper' and 'legs' in expanded:return True
+                if level=='face' and not expanded & {'face','hair','neck'}:return True
+            return False
+
         for bucket in ('garments','accessories'):
             kept=[]
             for item in wardrobe.get(bucket,[]):
@@ -101,13 +128,66 @@ def visible_wardrobe(scene):
                     if level in ('upper','knee') and 'feet' in region:reason='outside_authored_shot'
                     elif level=='upper' and 'legs' in region:reason='outside_authored_shot'
                     elif level=='face' and region and not region&{'face','hair','neck'}:reason='outside_authored_shot'
-                if reason:omitted.append({'path':path,'reason':reason})
-                else:kept.append(item)
+                if reason:
+                    omitted.append({'path':path,'reason':reason})
+                    continue
+                if bucket=='garments':
+                    projected_leaf_removed=False
+                    for attribute, regions in (('colors', _REGION_PARTS), ('construction', _CONSTRUCTION_PARTS)):
+                        choices = item.get(attribute, {})
+                        for key in list(choices):
+                            if subregion_hidden(regions.get(key, set())):
+                                omitted.append({'path':path+'.'+attribute+'.'+key,'reason':'item_subregion_excluded'})
+                                choices.pop(key)
+                                projected_leaf_removed=True
+                        if attribute in item and not choices:
+                            item.pop(attribute)
+                    # Drop an emptied author detail only if this frame has
+                    # actually removed a leaf. Region-only legacy adapter
+                    # records were already region-only; preserve their
+                    # original visibility behavior without inventing detail.
+                    if projected_leaf_removed and not set(item)-{'id','region','kind'}:
+                        omitted.append({'path':path,'reason':'no_visible_item_detail'})
+                        continue
+                kept.append(item)
             if bucket in wardrobe:
                 if kept:wardrobe[bucket]=kept
                 else:wardrobe.pop(bucket)
+        if ('hair' in hidden or '*' in hidden or mode=='offscreen' or
+                mode=='partial' and 'hair' not in parts):
+            for key in ('hair_motion','hair_wind_response'):
+                if key in wardrobe:
+                    wardrobe.pop(key)
+                    omitted.append({'path':f'production.look.subjects.{owner}.{key}','reason':'hair_outside_frame'})
         if not wardrobe:look['subjects'].pop(owner)
     if 'subjects' in look and not look['subjects']:look.pop('subjects')
+    # A global color remains a frame-level declaration. Only omit a color
+    # specifically bound to a hidden known body region for the unique subject,
+    # when no still-visible item uses it. When shared, omit only the hidden
+    # region. Never delete a general palette role.
+    if len(owners)==1:
+        owner=next(iter(owners))
+        # The renderer/validator may have already projected away the entire
+        # item; the original frame exclusions still bind the palette region.
+        hidden=hidden_by_owner.get(owner)
+        if hidden is None:
+            excluded={p for token in _tokens(framing,'excluded') if (p:=_owner_parts(token,owner,owners)) is not None}
+            hidden=_expand(excluded) | explicit_body_part_exclusions(scene, owner)
+        used = {ref for wardrobe in _obj(look.get('subjects')).values()
+                for bucket in ('garments','accessories') for item in wardrobe.get(bucket,[])
+                for ref in item.get('colors',{}).values()}
+        for key,color in list(_obj(look.get('palette')).items()):
+            region=_REGION_PARTS.get(color.get('region'),set())
+            if region and all(_covers(hidden, part) for part in region):
+                if key in used:
+                    # Another visible item still needs the actual color.
+                    # Its hidden palette-zone annotation is not a target.
+                    color.pop('region')
+                    omitted.append({'path':f'production.look.palette.{key}.region','reason':'color_region_excluded'})
+                else:
+                    look['palette'].pop(key)
+                    omitted.append({'path':f'production.look.palette.{key}','reason':'color_region_excluded'})
+        if 'palette' in look and not look['palette']:look.pop('palette')
     return look,omitted
 
 

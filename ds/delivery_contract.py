@@ -303,12 +303,20 @@ def expected_manifest(scene: Any) -> dict[str, Any]:
 
 
 
-def geometry_mismatch(spec: dict, aspect: tuple[int, int] | None, width: int, height: int) -> str | None:
-    """Shared pixel/aspect rule for supplied metadata and inspected file headers."""
+def geometry_mismatch(spec: dict, aspect: tuple[int, int] | None, width: int, height: int,
+                      *, pixel_rounding: bool = False) -> str | None:
+    """Exact by default; optionally allow rounding only the short edge to a pixel.
+
+    Explicit authored pixel dimensions never use the rounding tolerance.
+    Integer arithmetic avoids a broad relative-aspect epsilon.
+    """
     if 'width_px' in spec:
         return 'size' if (width, height) != (spec['width_px'], spec['height_px']) else None
-    if aspect is not None and width * aspect[1] != height * aspect[0]:
-        return 'aspect'
+    if aspect is not None:
+        w, h = aspect
+        delta = abs(width * h - height * w)
+        if delta and not (pixel_rounding and 2 * delta <= max(w, h)):
+            return 'aspect'
     return None
 
 def _asset_issues(

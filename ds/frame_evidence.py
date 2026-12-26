@@ -7,7 +7,7 @@ from .action_stages import _stage_claims, stage_text
 from .blocking_contract import _label, _PHASES, _WEIGHTS, _DIRECTIONS, _LIDS, _MOUTH, _canonical_existing_target
 from .body_contacts import describe_contacts
 from .frame_visibility import (
-    _contact_part_visible, _contact_target_visible, _excluded_objects,
+    _contact_part_visible, _contact_target_visible, _excluded_objects, _lists,
     _stage_visible, field_frame_visible, subject_part_visible, excluded_anchor_ids, support_visibility,
 )
 from .person_labels import actor_display_names
@@ -30,8 +30,9 @@ def blocking_checks(source, projected, add, identity, uncovered):
                 continue
             if _contact_part_visible(source, actor, side + "_hand") and _contact_target_visible(source, target, excluded):
                 label = f"{name}的{'左' if side == 'left' else '右'}手接触{_label(target, objects, names)}"
-                add(identity("blocking.hand", actor, side), "contact", label,
-                    {"subject": actor, "hand": side, "target": target}, prefix + ".hands." + side)
+                add(identity("blocking.hand", actor, side), "contact", label + "；核对可见接触",
+                    {"subject": actor, "hand": side, "target": target}, prefix + ".hands." + side,
+                    evidence_required=True)
         for part, row in sorted(detailed.items()):
             if not _contact_part_visible(source, actor, part) or not _contact_target_visible(source, row["target"], excluded):
                 continue
@@ -119,6 +120,55 @@ def blocking_checks(source, projected, add, identity, uncovered):
             uncovered.append({"path": path, "reason": "可见动作没有可执行的验收描述"})
 
 
+def _accepted_light_witness(source, text):
+    """Only exact visible source descriptions, never a physical-light inference."""
+    if text not in {"斜射阳光", "斜射阳光穿过立柱"}:
+        return None
+    has_pillar = text == "斜射阳光穿过立柱"
+    relevant = {"阳光", "斜射阳光"} | ({"立柱", "柱子"} if has_pillar else set())
+    fields = source["fields"]
+
+    def value(path):
+        entry = fields.get(path, {})
+        return entry.get("value") if entry.get("status") in {"specified", "inherited", "variable"} else None
+
+    framing = value("framing")
+    framing_map = framing if isinstance(framing, dict) else {}
+    excluded = _lists(framing_map, "excluded")
+    if any(isinstance(token, str) and token in relevant for token in excluded):
+        return None
+
+    # A named carrier can be excluded by its exact typed entity ID even if
+    # the residual uses a human label. Never guess IDs from the noun itself.
+    objects = source.get("production", {}).get("blocking", {}).get("objects", {})
+    hidden_objects = _excluded_objects(source)
+    if any(obj.get("label") in relevant for key, obj in objects.items() if key in hidden_objects):
+        return None
+    layout = value("layout")
+    hidden_anchors = excluded_anchor_ids(source)
+    if isinstance(layout, dict) and any(
+            row.get("label") in relevant and row["id"] in hidden_anchors
+            for row in layout.get("anchors", [])):
+        return None
+
+    # Exact negative clauses and explicit negative field labels are not
+    # evidence of a positive light/carrier depiction.
+    prohibited = {prefix + label for prefix in ("不出现", "不要", "不要出现", "不显示", "不拍",
+                  "禁止出现", "避免出现", "不允许出现", "不得出现", "无", "没有") for label in relevant}
+    prohibited |= {label + suffix for label in relevant for suffix in ("不入画", "出画", "在画外")}
+    for raw, is_negative_field in ((source.get("goal"), False), (value("negative"), True),
+                                   (value("light"), False), (framing_map.get("description", framing), False)):
+        if isinstance(raw, str):
+            forbidden = prohibited | (relevant if is_negative_field else set())
+            if any(clause in forbidden for clause, _ in _goal_clauses(raw)):
+                return None
+
+    cue = ("核对斜向受光和亮暗交界的可见方向"
+           + ("，立柱可辨且其受光面、遮挡或阴影与斜向光影关联清楚" if has_pillar else "")
+           + "；无法辨别填待确认；不证明物理光源的位置或光线传播路径")
+    return cue
+
+
 def accepted_goal_checks(source, compiled, visual_anchors, add, identity, uncovered):
     goal = source.get("goal")
     review = intent_review(source) or {}
@@ -142,6 +192,12 @@ def accepted_goal_checks(source, compiled, visual_anchors, add, identity, uncove
             continue
         # Deliberately bounded: an accepted free-text clause does not create
         # invented anatomy, object identity or an observable mental state.
+        if (fragment.get("clause", text) == text and text in retained
+                and compiled.get("prompt") and text in compiled["prompt"]
+                and (cue := _accepted_light_witness(source, text))):
+            add(identity("goal.visible", "light", text), "accepted_goal_visual",
+                cue, {"declared": text, "visible_cue": cue}, "goal", evidence_required=True)
+            continue
         facial_cues = {"嘴角凝住": "mouth", "嘴角微抿": "mouth", "嘴角下垂": "mouth",
                        "眼睑半垂": "eyes", "眉头微蹙": "brows"}
         part = facial_cues.get(text)

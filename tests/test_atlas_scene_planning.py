@@ -176,9 +176,9 @@ class AtlasScenePlanningTests(unittest.TestCase):
     def test_landmark_scale_is_model_readable_and_reviewable(self):
         report = create_portraits("女生在灯塔海边，全身，横幅16:9",count=3)
         options = report["options"]
-        self.assertIn("约占画高三分之二",options[0]["prompt"])
-        self.assertIn("略高于半幅画高",options[0]["prompt"])
-        self.assertNotRegex(options[0]["prompt"],r"\d[%％]")
+        self.assertRegex(options[0]["prompt"],r"人物从头到脚占画高\d+%–\d+%")
+        self.assertRegex(options[0]["prompt"],r"地标完整轮廓占画高\d+%–\d+%")
+        self.assertNotIn("身体中线距左边",options[0]["prompt"])
         for row in options:
             review = frame_review_plan(row["scene"])
             criterion = next(c for c in review["requirements"] if c["kind"]=="shot_landmark_evidence")

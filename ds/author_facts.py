@@ -26,10 +26,12 @@ _HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
 HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)
 STATIC_SEATED = re.compile(r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
-# Explicit reading of a physical book is a local hand/object action. A
-# generic "看书" is not enough to establish the object's physical endpoints.
+# Explicit reading of a physical book is a local object-use activity,
+# without proof of hand attachment. A generic "看书" is not enough to
+# establish the object's physical endpoints.
 BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
-LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|(?:玩|看)手机|"+BOOK_READING+r")")
+PHONE_USE = r"(?:玩|看)手机"
+LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|"+PHONE_USE+r"|"+BOOK_READING+r")")
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
@@ -40,7 +42,7 @@ WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)
 _PREDICATES = (
     ("hand_gesture", SHORT_HANDHELD),
     ("hand_gesture", HELD_SMALL_RELATION),
-    ("action", re.compile(r"(?:玩|看)手机|"+BOOK_READING)),
+    ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
     ("action", re.compile(WALK_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
     ("gaze", re.compile(r"望向(?:海面|海水|远方|远处|窗外|天空|前方|左侧|右侧|左边|右边|左方|右方)")),
@@ -326,7 +328,7 @@ def local_object_key(value: str) -> str | None:
     """A witnessed local object, without claiming a particular holding pose."""
     if re.fullmatch(BOOK_READING,value):
         return "book"
-    if re.fullmatch(r"(?:玩|看)手机",value):
+    if re.fullmatch(PHONE_USE,value):
         return "phone"
     match=_HELD_CLAIM.fullmatch(value)
     if match and not match["negative"]:
