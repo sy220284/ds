@@ -79,7 +79,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
     source = layout if source is None else source
     frame_layout = layout if frame_layout is None else frame_layout
     anchors = layout["anchors"]
-    atlas_landmark = auto_layout and any(a["id"]=="landmark" and a["role"]=="地标完整可辨" for a in anchors)
+    atlas_landmark = auto_layout and any(a["role"]=="地标完整可辨" for a in anchors)
     linked = spatial_anchor_ids(layout)
     name_counts = Counter(item["label"] for item in anchors)
     names = {
@@ -122,7 +122,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
                 flags = [_place(item["box"]), f"人物轮廓占画宽{w:.1%}、画高{h:.1%}"]
             else:
                 flags = [figure_placement(item["box"])]
-        elif atlas_landmark and item["id"]=="landmark" and item["role"]=="地标完整可辨":
+        elif atlas_landmark and item["role"]=="地标完整可辨":
             from ..atlas_scene_plan import visual_height_cue
             flags = [_place(item["box"]), "地标完整轮廓"+visual_height_cue(h)+"，不缩为远处小点"]
         elif auto_layout and item["role"] == "人物大腿以上":

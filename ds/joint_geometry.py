@@ -1,0 +1,171 @@
+"""Small shared, normalized geometry witness functions.
+
+Plans and observations use the same rectangular arithmetic. This module
+never supplies missing coordinates, infers a silhouette or reads an image.
+"""
+from math import hypot
+
+EPS = 1e-12
+BOX_METRICS = ("center_x", "center_y", "width_fraction", "height_fraction")
+
+
+def interval(value, resolution=0.):
+    """Declared rounding step, independent of an aesthetic comparison band."""
+    return max(0., value-resolution/2), min(1., value+resolution/2)
+
+
+def physical_problem(metrics, resolutions=None):
+    """Feasibility of a partial measured rectangle, including rounding."""
+    resolutions = resolutions or {}
+    bounds = {}
+    for size_key, center_key in (("height_fraction", "center_y"), ("width_fraction", "center_x")):
+        center = metrics.get(center_key)
+        if center is None:
+            maximum = 1.
+        else:
+            lo, hi = interval(center, resolutions.get(center_key, 0.))
+            best = min(hi, max(.5, lo))
+            maximum = 2*min(best, 1-best)
+        size = metrics.get(size_key)
+        lo, hi = (0., maximum) if size is None else interval(size, resolutions.get(size_key, 0.))
+        # Zero width/height or boundary centre is not a visible box.
+        if size == 0 or maximum <= 0 or lo > maximum+EPS:
+            return "可见外接框尺寸与中心位置不能同时成立于完整画框，请复核实测数值。"
+        bounds[size_key] = lo, min(maximum, hi)
+    area = metrics.get("area_fraction")
+    if area is not None:
+        if area <= 0:
+            return "可见外接框面积为零，请复核实测数值。"
+        alo, ahi = interval(area, resolutions.get("area_fraction", 0.))
+        h, w = (bounds[k] for k in ("height_fraction","width_fraction"))
+        if alo > h[1]*w[1]+EPS or ahi < h[0]*w[0]-EPS:
+            return "外接框面积与已测尺寸或中心位置不相容，请复核实测数值。"
+    return None
+
+
+def containment_problem(parent_box, child_height_min):
+    """A child cannot be taller than a visible required parent rectangle."""
+    return child_height_min > parent_box[3] + EPS
+
+
+def complete_box(metrics):
+    """Exact box from all four measured axes; no fallback to planning data."""
+    if not all(key in metrics for key in BOX_METRICS):
+        return None
+    cx, cy, w, h = (metrics[key] for key in BOX_METRICS)
+    return (cx-w/2, cy-h/2, w, h)
+
+
+def transformed_box(box, *, pivot, center, scale):
+    """Translate and equally scale one group member around an explicit pivot."""
+    x,y,w,h = box
+    return (center[0] + (x-pivot[0])*scale, center[1] + (y-pivot[1])*scale, w*scale, h*scale)
+
+
+def margins_problem(box, safe):
+    x,y,w,h = box
+    return any(gap + EPS < safe.get(side, 0.) for side,gap in
+               (("left",x),("top",y),("right",1-x-w),("bottom",1-y-h)))
+
+
+def overlap(first, second):
+    x,y,w,h = first
+    a,b,u,v = second
+    return min(x+w,a+u)-max(x,a), min(y+h,b+v)-max(y,b)
+
+
+def spatial_problem(kind, first, second, tolerance=0.):
+    """Plan/observed rectangular relation test, not a depth or mask claim."""
+    lapx,lapy = overlap(first,second)
+    eps = tolerance + 1e-9   # same arithmetic tolerance as authored spatial validation
+    if kind=="left_of":
+        return first[0]+first[2] > second[0]+eps
+    if kind=="no_overlap":
+        return min(lapx,lapy)>eps
+    if kind=="touch":
+        return hypot(max(0.,-lapx),max(0.,-lapy))>eps or min(lapx,lapy)>eps
+    if kind=="occludes":
+        return min(lapx,lapy)<=eps
+    return False  # depth relation requires separate evidence
+
+
+def max_group_scale(box, pivot, center, safe):
+    """Largest common scale at a fixed proposed center and explicit margins."""
+    maximum=float("inf")
+    for axis, sides in ((0,("left","right")),(1,("top","bottom"))):
+        lead,trail=safe.get(sides[0],0.),1-safe.get(sides[1],0.)
+        off=box[axis]-pivot[axis]
+        end=box[axis]+box[axis+2]-pivot[axis]
+        if not lead<=center[axis]<=trail:
+            return 0.
+        if off<0:
+            maximum=min(maximum,(center[axis]-lead)/-off)
+        if end>0:
+            maximum=min(maximum,(trail-center[axis])/end)
+    return maximum
+
+
+def disjoint_translations(first, second, tolerance=0.):
+    """Four exact candidate translations that resolve rectangular overlap."""
+    x,y,w,h=first
+    a,b,u,v=second
+    return ((a+tolerance-x-w,0.),(a+u-tolerance-x,0.),
+            (0.,b+tolerance-y-h),(0.,b+v-tolerance-y))
+
+
+def outline_gap(first, second):
+    lapx,lapy=overlap(first,second)
+    return hypot(max(0.,-lapx),max(0.,-lapy))
+
+
+def fit_group_at_scale(box, pivot, desired, center_bands, safe, preferred_scale, scale_band=(0.,float("inf"))):
+    """Bounded common scale + centers for a known union, no stretch.
+
+    Pivot must be inside the union. Each centre band is predeclared; fixed
+    axes use a singleton band. No grid search or fabricated unmeasured box.
+    """
+    maximum=scale_band[1]
+    for axis,sides in enumerate((("left","right"),("top","bottom"))):
+        lead= safe.get(sides[0],0.);trail=1-safe.get(sides[1],0.)
+        cl,ch=center_bands[axis]
+        off=box[axis]-pivot[axis];end=off+box[axis+2]
+        if not off<=0<=end or cl>ch or trail<=lead or ch<lead or cl>trail:
+            return None
+        maximum=min(maximum,(trail-lead)/(end-off))
+        if off<0: maximum=min(maximum,(ch-lead)/-off)
+        if end>0: maximum=min(maximum,(trail-cl)/end)
+    minimum=scale_band[0]
+    if maximum<=0 or maximum<minimum-EPS:
+        return None
+    scale=min(maximum,max(minimum,preferred_scale))
+    centers=[]
+    for axis,sides in enumerate((("left","right"),("top","bottom"))):
+        lead=safe.get(sides[0],0.);trail=1-safe.get(sides[1],0.)
+        off=box[axis]-pivot[axis];end=off+box[axis+2]
+        lo=max(center_bands[axis][0],lead-off*scale)
+        hi=min(center_bands[axis][1],trail-end*scale)
+        if lo>hi+EPS:
+            return None
+        centers.append(min(hi,max(lo,desired[axis])))
+    return {"scale":scale,"center":centers,"max_scale":maximum,
+            "union_box":list(transformed_box(box,pivot=pivot,center=centers,scale=scale))}
+
+
+def rounded_box_bounds(metrics, resolutions):
+    """Outer union & inner guaranteed intersection of all rounded boxes.
+
+    Empty inner rectangles prove nothing. The outer box may extend beyond
+    the frame; it is an uncertainty envelope rather than a measured box.
+    """
+    if not all(key in metrics for key in BOX_METRICS):
+        return None,None
+    outside,inside=[],[]
+    for center,size in (("center_x","width_fraction"),("center_y","height_fraction")):
+        cl,ch=interval(metrics[center],resolutions.get(center,0.))
+        sl,sh=interval(metrics[size],resolutions.get(size,0.))
+        outside.append((cl-sh/2,ch+sh/2))
+        inside.append((ch-sl/2,cl+sl/2))
+    def box(edges):
+        x,right=edges[0];y,bottom=edges[1]
+        return (x,y,right-x,bottom-y) if right>x and bottom>y else None
+    return box(outside),box(inside)
