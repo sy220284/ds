@@ -11,6 +11,7 @@ import hashlib
 import re
 from .author_facts import scoped_clauses, field_text
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
+from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 
 # Canonical keys use the destination field family, not the discovery category.
 # Keep separate concepts for hair length, hairstyle and hair color; overlapping
@@ -33,11 +34,15 @@ _PARENTS = {
  ('atmosphere','thin_mist'):('fog',),
 }
 _TERMS.update(attire=ATTIRE_TERMS,garment_material=MATERIAL_TERMS)
+_TERMS.update(APPEARANCE_TERMS)
+_PARENTS.update(APPEARANCE_PARENTS)
 _PARENTS.update(ATTIRE_PARENTS)
 _GLOBAL = {'time_of_day','weather','atmosphere'}
 _FIELD_AXIS = {'hair_style':'hair','hair':'hair','hair_color':'hair_color','eyelids':'eyelids','gaze':'gaze','time_of_day':'time_of_day','weather':'weather','atmosphere':'atmosphere'}
 _FIELD_AXIS.update(clothing="attire",ornament="attire",clothing_detail="attire",garment_material="garment_material")
-_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material'}
+_FIELD_AXIS.update({k:k for k in APPEARANCE_REVIEW_AXES})
+_FIELD_AXIS["hair_topology"]="hair"
+_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion'}
 _NEG = ('不要佩戴','不佩戴','禁止佩戴','不要戴','不戴','不要穿','禁止穿','不穿','不采用','不使用','不要','禁止','不得','不许','避免','排除','勿','别','不')
 _NEG_LABEL = ('排除项','排除','负面提示')
 _OWNER = re.compile(r'^(?:(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体))(?:正在)?')
@@ -74,9 +79,34 @@ _ASSET_FACTS = {
 }
 
 _ASSET_FACTS.update({identity:tuple(('garment_material',x) for x in keys) for identity,keys in MATERIAL_ASSET_FACTS.items()})
+_ASSET_FACTS.update(APPEARANCE_ASSET_FACTS)
 
 # Frozen semantic witness content; future changed entries need re-review.
 _REVIEWED_ASSET_DIGESTS = {
+    "adult-age-20-29": "92dbd93ae4819db78e6ae5c0041830ee9d7a70c9c11a5138ab952a29e40b068d",
+    "adult-age-30-44": "6aa398fbb93a7ca78a8d74b72d2d50527ac5d494ce0cc8edbc93c6db73a8b49c",
+    "adult-age-45-64": "d6125adf17a919e7b150e4f85cd15541c146ae7fe6881373e9ab32ce03e54530",
+    "adult-age-65-80": "140447549374983ab8585277cf2f1ae029fa37f076bfd21461f8529521090b37",
+    "body-broad-soft": "09d84b0b9858456f20187a874f9b7c2607c27564466fd906aa6833b624d1ada7",
+    "body-muscular-defined": "77556d47e5ad80ae395602d175d5412e45d7b6bc29c5841be2d9b30bb4d128a0",
+    "body-short-compact": "c689a137b070d3f36e24f1833cc533e92adf4fce13dc957d397f9b518c183d49",
+    "body-tall-long-limbed": "be5ff28177b7375c2c8c6bd779d1bc76b062c87bdec3cef179e68910368fa811",
+    "brow-shape-ascending": "d14105085e7f1a8a80ebb7d3c2b8d70cb714fab43efba88c55ceb742f62d0154",
+    "brow-shape-defined-break": "90bd4d07a2909fe6658fff6589e9006f9ecb9435d4444ff4f49266edd2744d74",
+    "brow-shape-descending-tail": "eb8b0e76489d668f7c7b6e97436f812251cbb885d13115519a5d7d82721d2806",
+    "brow-shape-high-rounded": "fb285247f983d2a8945bdbe971e298a858409d3f44f3231c470ff2c739304615",
+    "brow-shape-late-break": "d72e01ba10dd3f5b597698ec3ac4f08bda47928a7a3e3c1132dbdd1f4980748b",
+    "brow-shape-low-arch": "4000685c929308166eb313cd89f4b7a75cad55b369ca5272f75857c561d6284a",
+    "brow-shape-low-straight": "620e871f305e2c8d5c4a8e4519b9913c5fd289163b99fb86dd231c9418e28a56",
+    "brow-shape-two-plane": "c9bb0800a96abbb958741a1247aa1467e24be01be316a1d6eab7a56ebd5b3eb4",
+    "eye-shape-arched-top": "d0e4c2604c1114287d32e6aee8307c868c5b02a9ac5d9803adf1648f9a7948e0",
+    "eye-shape-balanced-almond": "6c7b0cb0915ca4f211e12cbc9a71436121cc77e156322cf934de8c00abf322a1",
+    "eye-shape-curved-lower": "1c1b7a36d38f6e8b72527cf7486debc517acb53ef312c80b00c825c4d1d83e69",
+    "eye-shape-elongated-fine-fold": "450c1d0fecc7e914bfe081f4070677271463d936c5ec119890c1ad5643c5fa65",
+    "eye-shape-inner-closed-edge": "e5757cbd47d9234e55f34d0e7850c05b3808b6d485b0f5e2828e25480b4e2ac8",
+    "eye-shape-inner-wide": "f84be8eafc78b079aea4b2d8d15c19d970824af78390bb8a1f6e04622c3bfbc4",
+    "eye-shape-outer-wide": "da25a84e6902c607a277f7e3ecfd8c512ae972e03acbfcb3b8cbbc104b3c886d",
+    "eye-shape-rounded-oval": "cc28dd1d29e67ce2bdadf3a621b5c5e9336b11197ce6bfec5017c262110598d1",
     "eyelid-motion-attentive-lift": "c65c121edd8506bd1f9d18a36017457ae72ba3894284b4eee70ea5cb102a2903",
     "eyelid-motion-blink-falling": "ae6d2230c9e434836b3fe51276a92a1ddf7781715894ec32b83ddb505efdee51",
     "eyelid-motion-gentle-closed": "270c9b5a8594b09665d667d4f5f117a653eb4b0862329eb1f7dfba5bf115eba8",
@@ -85,6 +115,25 @@ _REVIEWED_ASSET_DIGESTS = {
     "eyelid-motion-natural-open": "30326bc0c8729d3cf6128327dfd50685fc1a7be72771c8999d00d4868b0ed5ce",
     "eyelid-motion-soft-half": "7825f532ec9327420e2c9ce42092a55f68095df43eb14200d1127679e4904b80",
     "eyelid-motion-uneven-open": "7d718493ebbd6e09d414e4145b76a2f597761a3846172becb8d56e92ebc754d4",
+    "face-broad-jaw": "4cfd635a7f326cbdd28fc3f789278813d8f2ddd9052d8aec46894fbc6e043415",
+    "face-defined-cheeks": "17d960839c7e40fce0791ffa51e80aa89081c29325d324c1d4e42952c02b8c90",
+    "face-low-cheek-rise": "0e543c1892871c8bd523e4908ba1f215e39b15c51f8b648da02cd7ece5cca515",
+    "face-shallow-crease": "629427e33824fa2df1f7dd31b560857aac1bb45a6bde60bcf220cdbe3f39bb56",
+    "face-shape-diamond": "7b7d54115938dac49e6b9e702cc18108de1e6eb193019f9fa6c951ccf20f8c1d",
+    "face-shape-jaw-wide": "72731294065e9361f825d99717b0335c86f471de7242d83f1a35bff00d1c4de2",
+    "face-shape-long-oval": "126e74c8d105f2751c542c75d88d3075b63735ae37f090c90c4511f001a7418a",
+    "face-shape-long-rectangular": "f5e8362b8f9e45ba91e17656d345082630532852aebe59949ec69b69ae50b33a",
+    "face-shape-oval": "2141d1b81d6c22cb624d8a9058a9052f8eaa957a05af4ba4e88985bb10199599",
+    "face-shape-round": "7ae11124107fbe327dcdfb6e143c23bb4d946543a3a8c791ca5371e791f9881e",
+    "face-shape-soft-square": "356d26bc916900076b5b351f674a72d516f2fd7ea6be7298f5dbcee872e9f432",
+    "face-shape-top-wide-tapered": "5588fd276ad90604aa4399c2993021228a28547c3a7ff25a738fc96ee3d81be2",
+    "face-short-round": "f3785f39255a9a508310939ffab6da4c179f4d2e296fff84323d39177095bd51",
+    "face-soft-oval": "4076f4fb609c789fdb9a3d18eec048b6f95f8df6ca142ff922b4708f79cc1396",
+    "face-straight-bridge": "933016017e1e88b753d43a70597331c6c1f84399da85fec2e46cf4756732843c",
+    "finish-dry-matte": "5ad387572d602c1afac766a1e432a76de8ecbbe1e06cd0edadb90b9e9c472381",
+    "finish-natural-creasing": "90ecc65fe818f7c5be1ed35ce1e5a6696d98b5d7e87df2abd17d98ebe9c215eb",
+    "finish-satin-grain": "1430ebfe98fcf5e45883412fe651829d4512978414514aa8642eed8309be87fa",
+    "finish-tiny-moisture": "437c41c658df9eab65fa16098707efabc3140dcb0d36dff83d3d7ab1844f87ec",
     "gaze-camera": "c81a19440e93afe539d4b7b4d114c8e389fc6adb2b97cdec6bf3f73846cefb3d",
     "gaze-look-partner": "fdac118634ad91d875a0e301f27820a0fb88ee05b0c663f2438ab37275fe32fe",
     "gaze-off-camera-left": "22095ec0fa6b873735742c38e836573ed9ddd911962792c0919fe633ade18ce3",
@@ -113,13 +162,36 @@ _REVIEWED_ASSET_DIGESTS = {
     "hair-style-short-textured": "56e1c37557abb4a65647dd0c52d555d2ec43ae6afae973bdba7a5fdc8ed4ab7d",
     "hair-style-shoulder-tight-curls": "e492b8e5e59d4a77fe62faccef036300cb5600790052fa971fa2f170b5d818e6",
     "hair-style-soft-high-ponytail": "be1e3400e93de1def2ce9830a53d43d7afe25a46b90be6a041d181f1d8d18377",
+    "iris-amber-brown": "a7323dad96331fd01a7bece7f106a3e5b7ee8693c793dca717bad79ba411fb7b",
+    "iris-deep-brown": "a0fe37ef612075a88d3e30b0293bb42ee2cb87dc855d2ae13d9530533a61c61f",
+    "iris-slate-blue": "b8c34f396eeb73b8169321354aa2a354d1cdd727028ff35da82ea5bd0706d5d5",
+    "iris-smoky-green": "0b4ec13c7ec7078a36940c0058f4ad34f5e99a6e5c3ed3c03fafbb7e9ae57b8a",
+    "lip-shape-centered-peaks": "1cc5293f174a72a416e9bb30ec3cdcd663837a4d09cb95e5b374c87056690d86",
+    "lip-shape-clear-cupid": "61d5daca4ff09bd04aa1e303e68c4cfe10cf9f3e146be51ae0bd560a472b6813",
+    "lip-shape-full-soft-arc": "214e8f2583a0cd834d520884d34cb4f35293dc74c5f087e7e71852997f863426",
+    "lip-shape-high-peaks": "7132c61c60d35a67e4c6522fc8e359c731f3367d3178e6a135a471bd79e492b2",
+    "lip-shape-minor-asymmetry": "92449ca1b713a78529eaa33b43db9165d2ab42d8fae644d38ae96e310e81a9df",
+    "lip-shape-soft-even": "0fdf46fe77f2dee74408b2f55707e065b55642b9cb23d448df986117ed1d48f2",
+    "lip-shape-thin-even": "48c6e8cfd3ff69b93918c15e56e33eb2dea2458789c2956421e695a9944ac3c3",
+    "lip-shape-wide-spaced-peaks": "92c09677106ecd0d9d98884a143f0c8dda845f67907bd7345a20336bcf1b4342",
+    "marks-one-cheek-dimple": "a1be5b11f2add1574fbbcd504eeb370a644322ce628d635d93d75a0adf029da3",
     "mature-hair-dense-loose-flow": "9d9abe8674a5d626d7a5ac856d6c875249024d7d0d8b0022570706245eb6c44e",
     "mature-hair-distinct-strands": "4e314798d361199e137f3207443945b400e7e4997d0a0e4db719cb3db6669a27",
+    "mature-skin-pale-natural": "3f45ea8eef22508bdbac3db8d728126b4796e9c1dcab275098e8e635349ed246",
+    "mature-skin-real-microtexture": "d56240ea9b71d9ad84a59ef8dee32f322ec8e82ea6aefd8c9dc9cbff9983c999",
     "natural-gaze-camera-return": "03625b32c6123861c26392c1f353dd9393702e4a891fb18462a7356bd7868d55",
     "natural-gaze-distant-scene": "3f4e8727138849713634af768633d0acaf6a70c1e528c121b1e3246f16a0802c",
     "natural-gaze-held-object": "38cdc66ad089e1d3130a7bdc3850c585436e01dc400d76bfba4206e148ae8efc",
     "natural-gaze-near-object": "4aa14a2271368aab34b0ee2f32f660f559e16ab7a089e670192d7a830bad1d6f",
     "natural-gaze-offscreen-pause": "558592254da6f71b79c14903677371d456229ae5ed1f797cce6b543d76ca6139",
+    "nose-shape-broad-blunt": "d4e22c638bfc33cb2adb3f8d43e6a4f0a83778f898f3914af9ef9a293422b386",
+    "nose-shape-defined-narrow": "6772c28fcf0716d8d7bf1d9db0a811e891865b78cfaefcdc596cf82f889f5f6b",
+    "nose-shape-long-horizontal": "f452e365dc9e38ad2116038edd1714f8d58fd28086d4d0367a5aa848c02d8ba2",
+    "nose-shape-low-bridge-rounded": "34590ac54b08fb409ef2ec4533c2a084c90656b68d05fcecdc85e3eb2ad7408e",
+    "nose-shape-short-tapered": "1f71136241aae54ee98f48bfef5028f59dc78e4dcb32cbb52fe25a1e37bcb8b3",
+    "nose-shape-soft-concave": "463d16f7adb4601a2782258b3e66183f3c88337efe0aacc29aee4586f614c6e7",
+    "nose-shape-soft-convex": "f3f06b1eafb77165a39ffb41f43d3b47b7babe9f5a584d8baa52d81b1677517b",
+    "nose-shape-straight-rounded": "9e26e0cf752b923b4637bfdfde69bd809b383fd87bec44d20d610f2ffe1a6f6e",
     "pw-material-bias-crepe": "7f4da11cb74ed24df58ab784e000c2537912df52087132e419670ddc8d57c279",
     "pw-material-brushed-wool": "cbebea0f91f5bbd300dbc2cd5cee278d44001c91edd9e5719f32496833939d05",
     "pw-material-coated-imitation-leather": "9ed09023601fb46ebb38c471a1c0fec3046e2f43df5770bacfbbe2ca414da035",
@@ -154,7 +226,48 @@ _REVIEWED_ASSET_DIGESTS = {
     "scene-time-midday": "ee85066bc152786bef4415b56cd77cc30ea375792811a6494d620738003e7a04",
     "scene-weather-after-rain": "9676a5ea2274dc7af9cd1ce96d30df8d2a4376340992222b15ec44feab3a9122",
     "scene-weather-clear-stable": "98ab952bac37b1b8223f600a3f90cca9c89801b30c7fdd2e0d63d0d2faeb454b",
-    "scene-weather-overcast": "d92837d4ad312e68a72f75989ef618474d4584a1bef8571fd637a3177d41c12b"
+    "scene-weather-overcast": "d92837d4ad312e68a72f75989ef618474d4584a1bef8571fd637a3177d41c12b",
+    "static-body-proportion-1": "8e0b2030d22e6dd83e8a3495d4082419c1a5983f5803ce2a04b8150d984b051a",
+    "static-body-proportion-2": "78439256ede5cb23d33c0c6f2c3034fedc76048af086dc768a271aec841ea207",
+    "static-body-proportion-3": "ff81669c50566fccbf6b194d1922d23342968781553ecca9ff1301ec8ed346f7",
+    "static-body-proportion-4": "285d340df5a4ac2aa3db03e2f6673b35c4594d189b8ba2d81db37535a9078d3b",
+    "static-brow-detail-1": "82fd2f51a867beff40a0fc84abb2c94bfcfe513960116b03123c189f105828cd",
+    "static-brow-detail-2": "d62d7c61a9087231610e646024dbfd8feff037a66b8edc425416ade1608069e7",
+    "static-brow-detail-3": "7a3f01d4feb24bbc6efbcfda2bebd302ce5a58c22d26372b61e94822f97b62bb",
+    "static-brow-detail-4": "01a2ad51101335546eb0e702c6b5fe06686d7bf74ce659ea1ff9461da0af6d76",
+    "static-ear-structure-1": "3750b79a982bebe3d8da1d845482e2d5b5cd60145b909d584c9db9a8a0467a5c",
+    "static-ear-structure-2": "6df9f72081784e3377f37527cf7c1b0b30312a683071418a6ef6f1284dfbc98a",
+    "static-ear-structure-3": "231667a1927df9749c60a9d9b679c874564eb343836fa3dac7f62b4d343d3657",
+    "static-ear-structure-4": "7d60867d1429b875ec2414e252a831ce12de1931c8fb77153eb8ec38831395bb",
+    "static-facial-placement-1": "0035e7012a07b243b1c559cef00026f79cc7028cb204a5f87cb5089fcde1b285",
+    "static-facial-placement-2": "dcca353dd884480261f14a106502e1a36fa4ec5500e81d83311ac59f10533d15",
+    "static-facial-placement-3": "f9dab3bee2e5e3dd9560b22eef11166ff7b5a44214cd5f644d08f04d4e2cdaaf",
+    "static-facial-placement-4": "2aaaa49e7d17eb3b94ee9d9d5e21e0e30d44232450eeca1d64c7fd7c768e3ea0",
+    "static-hair-topology-1": "40a447aa62b8d06f20f5fe59115413d8b81bed9560c9bf0c3e9c45f3d9626eec",
+    "static-hair-topology-2": "a1552bb75c009a79a30298ea11ff67ee068f799563c8a3ab58c5767b852f2af0",
+    "static-hair-topology-3": "a66a95cb3e10fcc3bb98c7b8ee82f8b0d746fc448313eb7ce1e5df7ba2846cfd",
+    "static-hair-topology-4": "aa57d9250d21b4e0d054bdc31e6d986949e8b3f4d1e80ad1ce93608a080a99f0",
+    "static-lip-detail-1": "66c9aceba5311264d08b562f285c0f883c55b37bd9150efdebeac37c8d26126c",
+    "static-lip-detail-2": "8de751ccdaad688c5ae514a5ae1f54d4e4f50aefc19838028fe7bc74c6ae5c2c",
+    "static-lip-detail-3": "25f5c276228fdfef9a4eaea47c9246c8d089b2c70c4f48d00cf90e5a79c71aba",
+    "static-lip-detail-4": "1bf1e61f53d261e2f74535fdc3f0bab8ecc9d59c158ced7234742ad8fc6e812f",
+    "static-natural-asymmetry-1": "34cd4998bb24eb2e147377fd08c30935971c849e193a416e6d6571640953501d",
+    "static-natural-asymmetry-2": "75501a2ab7fa8038f2370f848266b4dd8230b078c5f6900ae21c5bf0b61f2275",
+    "static-natural-asymmetry-3": "4e6bb2a3453f03f6fd7046ef6cd053ea71cb77f751f74e5be80c89e1f9eeba26",
+    "static-natural-asymmetry-4": "571ccd2fd3cb04d5eecb832d89ea32bbd6052ab9f4dd463a18b1881139be8332",
+    "static-nose-detail-1": "6ff50c3de194c5e21bf25323af8cc18953b7ce2ee16f28886ffce13ed3726142",
+    "static-nose-detail-2": "efd37c8402623c12b5f21c0b3285c77fe9aed775fff9614edb6e6726ab92bfa4",
+    "static-nose-detail-3": "beddd753c245e32620eec43042c7dbd4e850084bea14dc600422752f06fbeea2",
+    "static-nose-detail-4": "429478d57845e97dff9ef6728f4edb85e55d54a49d617e377fed04701a867092",
+    "static-skin-region-1": "bbb220395d9db634e445ddd62cb57dce4af3f60a4677d350e8efcfb49fbfcd0b",
+    "static-skin-region-2": "447817b468f0794d7133f0c2a6070dcbdecea1e2301b48a854d4298379140f06",
+    "static-skin-region-3": "6e9652543160f39eacef3d8d288217196fa7b6f011aa53f49adba8c3848c533d",
+    "static-skin-region-4": "c1530f56a85f8ecbeb1edcd132fc690a55209fd54631c992eab2466bb9606b14",
+    "tone-deep-neutral": "96f8c520fe66d715450add059e1045c7a3655d6c7f03fda0f55a5b4233df3896",
+    "tone-light-neutral": "f361e2cb3fc7c72f33d46d72eaa650a4343ce093a209f7276b8b30c8aa6d6d3d",
+    "tone-light-warm": "d94c89658369d95f1397b7c14f4ebc4966ad6ca0e4cacb2a3a8c73d83ab83c8f",
+    "tone-medium-golden": "84ae6d1fadf7b036ca1cfb267a532b5c713afd95179ba737c50730b28329714b",
+    "tone-medium-olive": "f5cd4dd2805a8de2ff502f72a3cd7dcd43d6906a08bc4edb4146ce9d716d9f77"
 }
 
 @dataclass(frozen=True)
@@ -261,7 +374,9 @@ def _field_facts(path,row,owner):
     v=row.get('value')
     if isinstance(v,str):
         for word in _words(v):
-            if f:=_literal(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
+            f=_literal(word,None if axis=="appearance" else axis)
+            if f and (axis!="appearance" or f[0] in APPEARANCE_TERMS or f[0] in ("hair","hair_color")):
+                yield Proposition(f[0],f[1],owner,f[2],path,word)
             for f in _compound_facts(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
