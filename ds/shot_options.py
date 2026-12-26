@@ -122,12 +122,22 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
         elif h <= .4:
-            writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
+            destination = next((a["label"] for a in layout["anchors"] if a["id"] == "landmark"
+                                and layout.get("attention", [])[:1] == [a["id"]]), "人物")
+            # General environmental lines aren't asserted as a separate
+            # first-reader when the layout already chose a landmark.
+            if destination != "人物":
+                writes["composition"] += f"。利用可见环境线条引向{destination}，人物脚底贴合地面"
+            else:
+                writes["composition"] += "。用环境线条引向人物，脚底贴合地面"
         else:
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if expand and defer_focal and atlas_implicit_direction and "composition" not in fields and not atlas_unresolved_text and not nonphotographic_medium(fields):
+    if expand and defer_focal and "composition" not in fields and not nonphotographic_medium(fields):
+        # This is a proposed method grounded in the active scene carrier, not
+        # a claim that unknown residual text has already been resolved. The
+        # normal intent admission remains pending until the author confirms it.
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
             writes["composition"] = picked
     for path in ("framing", "composition"):
@@ -193,12 +203,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if atlas_implicit_direction or (defer_focal and not nonphotographic_medium(scene["fields"])):
             from .scene_visual_effects import propose_scene_effects
             effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], classify_scene(scene))
-            # A selected visual direction already owns its light. Scene-grounded
-            # depth may supplement compatible photography, never replace it.
-            if not atlas_implicit_direction and "light" in effects:
-                del effects["light"]
-                effect_receipt["applied"].remove("light")
-                effect_receipt["skipped"].append("light")
+            # The effect proposer itself checks exact baseline ownership and
+            # locks. In particular the generic natural-snapshot light is
+            # replaceable whether this direction was implicit or selected.
             if effects:
                 candidate = deepcopy(scene)
                 candidate["fields"].update(effects)
@@ -359,7 +366,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .atlas_scene_plan import eligible_landmark
     landmark = eligible_landmark(base, policy) if expand and defer_focal else None
     from .scene_visual_effects import context_for
-    context = context_for(base) if expand and defer_focal and atlas_implicit_direction else None
+    context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(

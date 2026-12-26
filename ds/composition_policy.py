@@ -371,6 +371,21 @@ def _visible_body(scene, family):
             and anchors[0]["box"][3] >= .45)
 
 
+def _readable_environment_body(scene, policy, family):
+    """Coarse visible full-figure scale, not actual pixel inspection."""
+    if (policy["facts"]["back"] or policy["facts"]["detail"] or policy["facts"]["offscreen"]
+            or family in _NEAR_FAMILIES):
+        return False
+    layout = _map(_value(scene["fields"],"layout"))
+    anchors = layout.get("anchors")
+    if not isinstance(anchors,list):
+        return False
+    anchor = next((a for a in anchors if isinstance(a,dict) and a.get("subject")==policy["owner"]), {})
+    box=anchor.get("box")
+    return bool(anchor.get("role")=="人物全身" and isinstance(box,list) and len(box)==4
+                and isinstance(box[3],(int,float)) and box[3]>=.30)
+
+
 def _passive_hold_gaze(scene, policy, family):
     """A held cup/book/etc need not consume the person's line of sight.
 
@@ -450,7 +465,10 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
             result.update({target+axis:reason for axis in axes})
     def authored(axis):return prefix and _active(fields.get(prefix+axis)) and not _is_new_source(fields[prefix+axis])
     if role in ("environment_establishing","detail_insert","back_view","nonphoto","product_scene","interaction"):
-        paths(_SOFT_ACTOR,"author_role_or_visibility_changed")
+        paths(tuple(axis for axis in _SOFT_ACTOR if axis!="ornament"
+                    or role!="environment_establishing"
+                    or not _readable_environment_body(scene,policy,_candidate_family(scene))),
+              "author_role_or_visibility_changed")
         if role=="nonphoto":
             result.update({path:"author_medium_changed" for path in ("style","texture","light","palette","aesthetics")})
         else:
@@ -518,7 +536,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     """Pure suggestions for one selected shot, never replace input fields."""
     policy=classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
     receipt={"version":VERSION,"source":SOURCE,"role":policy["role"],"status":"skipped","applied":[],"skipped":[],"unresolved_author_text":bool(unresolved_text),"actual_image":"not_inspected"}
-    if policy["blocked"] or policy["role"] not in _VISIBLE_ROLES or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
+    if policy["blocked"] or policy["role"] not in (*_VISIBLE_ROLES, "environment_establishing") or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
         receipt["skipped"].append({"path":"portrait","reason":"no_fresh_visible_scope_or_required_fact"})
         return {},None,receipt
     family=candidate_family or _candidate_family(scene)
@@ -533,6 +551,23 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             additions[path]={"status":"specified","value":value,"source":SOURCE};return
         receipt["skipped"].append({"path":path,"reason":reason})
     def actor(axis,value):fill(prefix+axis,value)
+    if policy["role"]=="environment_establishing":
+        # At an independently readable full-figure scale, omission of
+        # additional bags is visible without specifying expression, skin
+        # microdetail, footwear, gesture or a new pose. Unknown/offscreen or
+        # tiny figures retain their original sparse defaults.
+        if not unresolved_text and _readable_environment_body(scene,policy,family):
+            if _withheld(policy,"ornament"):
+                receipt["skipped"].append({"path":prefix+"ornament","reason":"author_accessory_context"})
+            elif not _withheld(policy,"mask"):
+                # This one coarse appearance constraint is independent of
+                # the general close-portrait role guard above.
+                unsuitable.pop(prefix+"ornament",None)
+                actor("ornament",_DEFAULT_VALUES["ornament"])
+        receipt["applied"] = list(additions)
+        if additions:
+            receipt["status"] = "applied"
+        return additions,None,receipt
     if policy["role"]=="emotion_close":
         # Clean, neutral skin appearance is distinct from inventing facial
         # expression or body detail. Eyes-closed close-ups may still have visible
@@ -606,6 +641,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     direction = _value(fields, prefix+"gaze")
     target = gaze_column(direction)
     preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
+    context_requires_environment = False
     if contextual:
         from .atlas_scene_plan import eligible_landmark
         landmark = eligible_landmark(scene, policy)
@@ -616,6 +652,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         if context and not policy["blocked"]:
             if role == "ordinary_portrait" and context["environment_preferred"] and _value(fields, "framing") is None:
                 preferred = "envfull"
+                context_requires_environment = True
             if target == .5 and direction is None and policy["exact_scale"] is None:
                 target = context["position"]
     from .portrait_motion import pose_kind, local_object_capture
@@ -638,13 +675,13 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         preferred = "waist"
     elif face_read and not authored_frame:
         preferred = "waist" if _value(fields,prefix+"head_pose") or policy["facts"]["gaze"] else "face"
-    elif prior and role == "ordinary_portrait" and not authored_frame and not face_read:
+    elif prior and role == "ordinary_portrait" and not authored_frame and not face_read and not context_requires_environment:
         preferred = prior["family"]
     placement_preference = (prior["placement"] if prior and direction is None
                             and not _value(fields,"composition") and policy["exact_scale"] is None else None)
     if placement_preference == "center":
         target = .5
-    elif placement_preference == "side" and target == .5:
+    elif placement_preference == "side" and target == .5 and not context_requires_environment:
         from .scene_visual_effects import context_for
         context = context_for(scene)
         target = context["position"] if context and context["position"] != .5 else 1/3
@@ -684,7 +721,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         # A scene-grounded plan takes precedence over the generic shot recipe;
         # only actual admitted plans earn points, with a small novelty bonus.
         light = 0
-        if isinstance(lighting, str) and lighting.startswith("scene:"):
+        # A conditional safety instruction with no particular light source
+        # does not demonstrate a designed direction/separation. Neither a
+        # good unknown-source warning nor unknown authored light is a bad
+        # image; no candidate-level light points are claimed in either case.
+        unverified_light = isinstance(lighting,str) and lighting.startswith(("scene:night_unspecified:", "scene:night_shop:"))
+        if isinstance(lighting, str) and lighting.startswith("scene:") and not unverified_light:
             light = 12 + 3 * (lighting not in used_lights)
         elif lighting in LIGHTS:
             close = family in ("waist", "face", "threequarter")
@@ -700,7 +742,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
         axes={"intent":{"score":intent,"max":30,"reason":"role_fit" if intent==30 else "alternative_or_unspecified_role"},
               "hierarchy":{"score":hierarchy,"max":25,"reason":"role_reading_fit" if hierarchy==25 else "alternative_or_unknown_reading"},
               "geometry":{"score":round(geometry,4),"max":20,"reason":geometry_reason,"gaze_side_known":target!=.5},
-              "light_color":{"score":light,"max":15,"reason":("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored")},
+              "light_color":{"score":light,"max":15,"reason":("conditional_light_source_not_scored" if unverified_light else
+                  ("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored"))},
               "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
         return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
                 "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject"),

@@ -87,7 +87,20 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,atlas_unresolved_text=bool(plan["questions"]))
     preview = shot_options(scene, avoid=avoid, **args)
     options = []
-    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=implicit,direction_id=None if implicit else (explore[0] if explore else None)):
+    # Style owns its selected medium, palette and locks, not whether a known
+    # photographic location participates in scene/camera planning. The
+    # default natural direction and explicitly choosing the same direction
+    # use the same context prior; only ownership of style records differs.
+    from .scene_context import nonphotographic_medium
+    chosen_direction = explore[0] if explore else None
+    visual_fields = policy_input["fields"]
+    if chosen_direction and direction is None and not implicit:
+        chosen = next((r for r in list_directions() if r["id"] == chosen_direction), None)
+        if chosen is not None:
+            visual_fields = {**visual_fields, "style": {"status": "specified", "value": chosen["fields"]["style"]}}
+    contextual = not nonphotographic_medium(visual_fields)
+    direction_prior = None if chosen_direction == "natural-snapshot" else chosen_direction
+    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior):
         selected = shot_options(scene, select=row["id"], **args)
         compiled = require_coordination(compile_scene(selected, delivery=True))
         if not compiled["ok"]:
