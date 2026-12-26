@@ -85,3 +85,24 @@ for key,name,prop,text in (
     ('tortoiseshell-pattern','玳瑁纹树脂','material','合成树脂呈琥珀色斑纹，非动物甲壳'),
     ('wood-toggle','角形木扣','material','木制角形扣件保留木纹，形状似角而非角质材料'),
 ): _add('ornament-material-'+key,name,['accessory'],{prop:text})
+
+# Mature portrait choices: one independently declared item/property; never
+# infer an historical era, location, precious-metal color or clothing fabric.
+_add('cut-layered-ancient-drape','古风层叠垂坠衣装',['garment'],
+     {'cut':'古风层叠衣装的可见内外层边缘错落清楚，衣片顺势自然垂坠，不改变已声明的具体部件轮廓'})
+_add('collar-layered-drape','古风叠领：层缘与垂坠',['garment'],
+     {'construction':{'collar':'可见叠领的内外领缘层次分明，层缘顺着领肩自然垂坠，交叠有真实遮挡'}})
+_add('pattern-border-embroidery','既有边缘局部刺绣',['garment'],
+     {'pattern':'入画的既有衣缘保留刺绣线迹与线束起伏，纹样随布面褶曲连续，不独立漂浮'})
+_add('fold-response-fine-drape','层叠衣料的繁复垂褶',['garment'],
+     {'fold_response':'可见多层衣料的褶量沿叠置和垂坠方向汇聚，细褶与主折分级，内外层边缘不互穿'})
+_add('ornament-hair-decorative','精致装饰性发饰',['accessory'],
+     {'label':'华丽精致发饰','attachment':'固定区与既有发束可靠衔接',
+      'contact':'固定处保留配饰与发束真实遮挡，发丝不穿透固体构件'},
+     ['hair_front','hair_left','hair_right','hair_back'])
+_add('ornament-material-carved-metal','雕花金属基材',['accessory'],
+     {'material':'金属基材上保留精巧雕花，凸起与刻槽各自连续，轮廓不软化成平面花纹'})
+_add('ornament-detail-gem-tassel','宝石镶嵌与流苏',['accessory'],
+     {'shape':'宝石嵌入可辨托座，流苏从既有固定点分束垂落，连接与遮挡连续'})
+_add('ornament-finish-sharp-specular','锐利而克制的金属高光',['accessory'],
+     {'finish':'受光金属棱线反射形成细而锐利的高光，凹槽与暗面仍有层次，非整片溢白'})

@@ -22,7 +22,7 @@ __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_
 
 _FILES = ("static_appearance_details.json", "portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
           "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "physiology_presets.json", "natural_performance.json", "dynamic_pose_bundles.json", "retrieval_states.json",
-          "aesthetic_moods.json", "bound_surfaces_grading.json")
+          "aesthetic_moods.json", "bound_surfaces_grading.json", "mature_portrait_details.json")
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")
@@ -37,7 +37,7 @@ _ASSET_KEYS = {"id", "name", "target", "value", "description", "tags", "requirem
                "conflicts", "patches", "provenance"}
 _PRESET_KEYS = {"id", "name", "description", "tags", "bindings", "requirements", "selections", "provenance"}
 _SELECTION_KEYS = {"id", "subject", "bindings"}
-_REQ_KEYS = {"min_actors", "max_actors", "visible", "fields", "empty_fields", "surface_materials"}
+_REQ_KEYS = {"min_actors", "max_actors", "visible", "visible_any", "fields", "empty_fields", "surface_materials"}
 _BIND_TYPES = {"subject", "prop", "support"}
 _MISSING = object()
 _PROD_PATH = re.compile(
@@ -63,6 +63,7 @@ def asset_schema() -> dict:
             "min_actors": "minimum count of declared subjects",
             "max_actors": "maximum count of declared subjects",
             "visible": "exact visible identifiers in framing or kept anchor IDs; no prose inference",
+            "visible_any": "one or more nonempty groups of exact visible identifiers; each group needs at least one confirmed visible alternative, never infer a side",
             "fields": "mapping from SceneSpec fields to exact, active expected values",
             "empty_fields": "fill-only: known SceneSpec fields absent or unknown before the atomic edit; locked, not-applicable and active fields are rejected",
             "surface_materials": "map of exact final material.controls.surfaces IDs (or single bound-slot placeholders) to explicit material literals; checked after all atomic writes, not inferred from provenance or prose",
@@ -157,6 +158,17 @@ def _requirements(value: Any, slots: dict, allowed: set[str], path: str) -> None
     if "visible" in value:
         _uniq_text(value["visible"], f"{path}.visible")
         _templates(value["visible"], allowed, f"{path}.visible")
+    if "visible_any" in value:
+        groups = value["visible_any"]
+        at = f"{path}.visible_any"
+        if type(groups) is not list or not 1 <= len(groups) <= 16:
+            raise _bad(at, "须为 1–16 个可见备选组。")
+        for index, group in enumerate(groups):
+            here = f"{at}.{index}"
+            _uniq_text(group, here)
+            if not group or len(group) > 16:
+                raise _bad(here, "每组至少一个、至多 16 个可见备选标识。")
+            _templates(group, allowed, here)
     if "empty_fields" in value:
         _uniq_text(value["empty_fields"], f"{path}.empty_fields")
         for field in value["empty_fields"]:
@@ -503,6 +515,31 @@ def _requires(record: dict, env: dict, scene: dict, subjects: set[str], at: str,
         resolved = _subst(label, env, at)
         if resolved in excluded or (final_visibility and resolved not in visibility):
             raise AssetError("asset_requirement", "该资产需要已明确保留的可见锚点。", at, required_visible=resolved)
+    if req.get("visible_any"):
+        # Unlike the existing conjunctive anchor contract, alternatives
+        # allow a contact with an unspecified side. Only explicit visible
+        # tokens (or their actual known body aliases) qualify, not shot prose.
+        from .frame_visibility import _token, _covers, motion_part_visible
+        # An arbitrarily named layout anchor is not body ownership proof.
+        # For body parts use only typed framing tokens or actual bindings;
+        # non-body IDs retain the existing exact-anchor semantics.
+        body_tokens = {token for token in _lists(framing, "visible") if isinstance(token, str)}
+        body_tokens.update(target for identity, target in bindings.items()
+                           if identity in visibility and target in visibility)
+        decoded = [part for label in body_tokens if (part := _token(label, subjects))]
+        def admitted(label):
+            part = _token(label, subjects)
+            if part is None or part[1] is None:
+                return label in visibility and label not in excluded
+            actor, endpoint = part
+            return (motion_part_visible(scene, actor, endpoint)
+                    and any(owner == actor and region and _covers([region], endpoint)
+                            for owner, region in decoded))
+        for group in req["visible_any"]:
+            resolved_group = [_subst(label, env, at) for label in group]
+            if final_visibility and not any(admitted(label) for label in resolved_group):
+                raise AssetError("asset_requirement", "该资产每组至少需要一个已明确保留的可见端点。", at,
+                                 required_visible_any=resolved_group)
     if final_visibility and req.get("surface_materials"):
         # Resolve the actual same surface after all selected writes. A batch
         # may create the material before texture, regardless of input order.
