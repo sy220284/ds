@@ -34,7 +34,7 @@ _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
 # Internal namespace sentinel cannot collide with a valid subject ID.
 _ALIAS_OWNER = 'character.'
-_HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|银发|白发|黑色长发|黑发|金色长发|金发|长发'
+_HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|丸子头|银发|白发|黑色长发|黑发|金色长发|金发|长发'
 _HAIR_DESCRIPTION = r'(?:纯黑|乌黑|黑色|深棕色|浅棕色|棕色|金色|银色)?(?:超长发|及腰长发|齐肩长发|披肩散发|长发|短发|高马尾|低马尾|马尾)(?:空气刘海|齐刘海|八字刘海|斜刘海|无刘海)?'
 _IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?'
 _IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
@@ -562,7 +562,8 @@ def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
     A locative ending the clause may govern the following clause instead.
     """
     view = list(clause)
-    matches = list(_EMBEDDED.finditer(clause))
+    # A locative followed by bare 人 also denotes a represented person.
+    matches = list(re.finditer(_EMBEDDED.pattern + r'|' + _EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|有)?人(?!物)',clause))
     for match in matches:
         view[match.start():match.end()] = ['\uffff'] * len(match[0])
     physical = ''.join(view)
@@ -761,7 +762,15 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 # 道具不进服装字段：指路 wardrobe accessory 或场景物件声明。
                 unresolved.append({'text':clause,'reason':'伞、箱、包等手持物件不是服装；请用 ds wardrobe 配饰或场景物件声明，避免画成穿在身上。'})
                 continue
-            known=person(path,value,clause) if path in _SUBJECT_LABELS else True
+            if path=='appearance' and isinstance(value,str) and _IDENTITY.fullmatch(value):
+                from .person_defaults import complete_identity
+                original_identity=value
+                value=complete_identity(value,goal=text)
+                known=person(path,value,clause)
+                if known and value!=original_identity:
+                    fields[_subject_path(owners[0],path)]["source"]="intent:literal + default:person"
+            else:
+                known=person(path,value,clause) if path in _SUBJECT_LABELS else True
             if path not in _SUBJECT_LABELS: put(path,value,clause)
             if not known:
                 unresolved.append({'text':clause,'reason':'人物字段需明确唯一主体，或使用 subjects.<id>.* 精确字段。'})
@@ -827,7 +836,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             # Keep the full scene description, but only the unmasked physical
             # person's identity is an authored person fact. Never infer a
             # face/age/hair from a person represented in the image.
-            if len(owners) == 1:
+            if len(owners) == 1 and _has_person_cue(physical):
                 identify_physical_person(physical)
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
@@ -982,11 +991,11 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 tail = clause[identity_match.end():]
                 scoped = re.sub(r"^(?:正在|在)", "", tail)
                 known_motion = kind(scoped)
-                if tail != scoped and known_motion and known_motion not in ("face", "foot"):
+                if known_motion and known_motion != "foot":
                     identify_physical_person(clause)
-                    axis = {"upper":"hand_gesture","lying":"pose","seated":"pose","low":"pose"}.get(known_motion,"action")
+                    axis = {"upper":"hand_gesture","lying":"pose","seated":"pose","low":"pose","face":"expression"}.get(known_motion,"action")
                     if axis not in labelled:
-                        person(axis, scoped, clause, append=True)
+                        person(axis, scoped, tail, append=True)
                         continue
             # Existing location grammar separates the support from gaze,
             # head movement and expression in a single phrase.
@@ -1004,6 +1013,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                     if token == clause:
                         continue
                     clause = clause[:location.end()]
+        if len(owners)==1 and re.fullmatch(r"(?:头发)?扎成丸子头|(?:头发)?梳成丸子头",clause) and "hair" not in labelled:
+            person("hair","丸子头",clause)
+            continue
         if _HAND_START.match(clause):
             parts = _hand_parts(clause)
             if len(owners) != 1:
@@ -1122,7 +1134,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
-        elif _ENVIRONMENT.search(clause) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+        elif any(not set(range(m.start(),m.end())) <= covered for m in _ENVIRONMENT.finditer(clause)) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
@@ -1193,6 +1205,8 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 conflicts.append({'code':'request_conflict','path':path,
                                   'message':'同一主体同一画面给出明确正反指令，请选定一个。原文未修改。',
                                   'values':list(pair)})
+    from .fact_closure import bounded_fact_conflicts
+    conflicts.extend(bounded_fact_conflicts(fields,text,[_subject_path(owner,'appearance').removesuffix('appearance') for owner in owners]))
     return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive}
 
 
