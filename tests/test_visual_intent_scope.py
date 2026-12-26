@@ -173,3 +173,156 @@ class VisualIntentScopeTests(unittest.TestCase):
         self.assertTrue(any(q.get("text")=="不明手势" for q in p["questions"]))
         with self.assertRaises(WorkflowError):
             create_portraits(text)
+
+    def test_prefixed_body_distance_is_same_bounded_compound(self):
+        for prefix in ("人物", "单人", "拍摄"):
+            with self.subTest(prefix=prefix):
+                text=f"女生在海边，横幅16:9，{prefix}全身远景"
+                r=create_portraits(text)
+                self.assertEqual(r["delivery_status"],"ready")
+                scene=r["options"][0]["scene"]
+                self.assertEqual(scene["fields"]["framing"]["value"],"全身远景")
+                self.assertTrue(compile_scene(scene,delivery=True)["ok"])
+
+    def test_author_full_distance_cannot_be_lost_or_contradicted_at_delivery(self):
+        from copy import deepcopy
+        for declaration in ("全身远景","全身，远景"):
+            baseline=create_portraits(f"女生在海边，16:9，{declaration}")["options"][0]["scene"]
+            for wrong in (
+                "全身全景",
+                "全身",
+                "全景",
+                "全身全景，从头到脚完整入画",
+                {"description":"全身全景"},
+                {"description":"全身远景","controls":{"distance_class":"全景"}},
+                {"description":"全身","controls":{"shot":"全景"}},
+            ):
+                with self.subTest(declaration=declaration,wrong=wrong):
+                    s=deepcopy(baseline)
+                    s["fields"]["framing"]["value"]=wrong
+                    result=compile_scene(s,delivery=True)
+                    self.assertFalse(result["ok"],result.get("prompt"))
+                    self.assertIn("GOAL_LITERAL_CONFLICT",{x["code"] for x in result["issues"]})
+
+    def test_equivalent_frame_axis_witnesses_are_kept(self):
+        from copy import deepcopy
+        baseline=create_portraits("女生在海边，16:9，全身远景")["options"][0]["scene"]
+        for right in (
+            "全身远景，从头到脚完整入画",
+            "人物全身远景",
+            "全身，远景",
+            "远景，从头到脚完整入画",
+            "远景",  # the existing visible full-figure anchor proves the body axis
+            {"description":"全身远景"},
+            {"description":"全身","controls":{"distance_class":"远景"}},
+            {"shot":"full_body","controls":{"distance_class":"long_shot"}},
+        ):
+            with self.subTest(right=right):
+                s=deepcopy(baseline)
+                s["fields"]["framing"]["value"]=right
+                self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        # Quoted goal text and a local question do not establish a distance
+        # constraint even if the word occurs beside a true standalone body claim.
+        for text in ("全身，海报上写着“远景”","全身，远景？"):
+            s=deepcopy(baseline)
+            s["goal"]=text
+            s["fields"]["framing"]["value"]="全身"
+            self.assertTrue(compile_scene(s,delivery=True)["ok"])
+
+    def test_bounded_place_and_actor_order_does_not_swallow_action(self):
+        for text in (
+            "女生于鸟居长廊中漫步，4:5",
+            "鸟居长廊中女生漫步，4:5",
+            "鸟居长廊中女生看书又漫步，4:5",
+        ):
+            with self.subTest(text=text):
+                p=plan_intent(text)
+                fields=p["candidates"][0]["scene"]["fields"]
+                self.assertIn("鸟居长廊",fields["scene"]["value"])
+                self.assertNotIn("漫步",fields["scene"]["value"])
+                if "看书又" in text:
+                    self.assertNotIn("subjects.a.action",fields)
+                    self.assertTrue(any("看书又漫步" in q.get("text","") for q in p["questions"]))
+                else:
+                    self.assertEqual(fields["subjects.a.action"]["value"],"漫步")
+                    self.assertFalse(p["questions"])
+
+    def test_bounded_small_hold_and_sitting_are_punctuation_independent(self):
+        for text, gesture in (
+            ("女生坐在木椅上手里拿着一本书，半身","手里拿着一本书"),
+            ("窗边，女生拿着一本书，半身","拿着一本书"),
+            ("窗边，女生手持书本，半身","手持书本"),
+            ("窗边，女生，手持书本，半身","手持书本"),
+        ):
+            with self.subTest(text=text):
+                r=create_portraits(text)
+                s=r["options"][0]["scene"]
+                self.assertEqual(r["delivery_status"],"ready")
+                self.assertEqual(s["fields"]["subjects.a.hand_gesture"]["value"],gesture)
+                self.assertNotIn(gesture,s["fields"]["scene"]["value"])
+                if "坐在木椅" in text:
+                    self.assertEqual(s["fields"]["subjects.a.pose"]["value"],"坐在木椅上")
+                self.assertIn("持物手与物件完整入画",r["options"][0]["prompt"])
+
+    def test_seated_contact_prefix_does_not_assert_unwitnessed_walk(self):
+        p=plan_intent("女生坐在木椅上漫步，半身")
+        fields=p["candidates"][0]["scene"]["fields"]
+        self.assertNotIn("subjects.a.action",fields)
+        self.assertTrue(any(q.get("text")=="漫步" for q in p["questions"]))
+
+    def test_same_object_hold_and_negative_require_decision(self):
+        from copy import deepcopy
+        for negative in ("不拿书","不要拿书","不要手持书本"):
+            with self.subTest(negative=negative):
+                p=plan_intent("窗边，女生，手里拿着一本书，"+negative+"，半身")
+                self.assertTrue(p["conflicts"],p["questions"])
+                self.assertFalse(p["candidates"])
+                baseline=create_portraits("窗边，女生，手里拿着一本书，半身")["options"][0]["scene"]
+                s=deepcopy(baseline)
+                s["fields"]["negative"]={"status":"specified","value":negative}
+                self.assertFalse(compile_scene(s,delivery=True)["ok"])
+        for suffix in ("不拿手机","海报上写着“不拿书”","不拿书？"):
+            with self.subTest(suffix=suffix):
+                p=plan_intent("窗边，女生，手里拿着一本书，"+suffix+"，半身")
+                self.assertFalse(p["conflicts"],p["conflicts"])
+                self.assertTrue(p["candidates"])
+                self.assertEqual(p["candidates"][0]["scene"]["fields"]["subjects.a.hand_gesture"]["value"],"手里拿着一本书")
+
+    def test_generated_local_capture_protection_cannot_survive_stale_evidence(self):
+        from copy import deepcopy
+        base=create_portraits("窗边，女生，手里拿着一本书，半身")["options"][0]["scene"]
+        self.assertTrue(base["fields"]["composition"]["source"].startswith("shot:"))
+        for kind in ("hands","object","typed_hands","umbrella","reading_instead"):
+            with self.subTest(kind=kind):
+                s=deepcopy(base)
+                if kind in ("hands","object"):
+                    s["fields"]["negative"]={"status":"specified","value":"不要双手入画" if kind=="hands" else "不要书本入画"}
+                elif kind=="typed_hands":
+                    s["fields"]["framing"]["value"]={"description":"半身","excluded":["subjects.a.hands"]}
+                elif kind=="umbrella":
+                    s["goal"]="窗边，女生，撑透明伞，半身"
+                    s["fields"].pop("subjects.a.hand_gesture")
+                    s["fields"]["subjects.a.action"]={"status":"specified","value":"撑透明伞"}
+                else:
+                    s["goal"]="窗边，女生，阅读书本，半身"
+                    s["fields"].pop("subjects.a.hand_gesture")
+                    s["fields"]["subjects.a.action"]={"status":"specified","value":"阅读书本"}
+                result=compile_scene(s,delivery=True)
+                self.assertFalse(result["ok"],result.get("prompt"))
+                self.assertIn("PORTRAIT_LOCAL_CAPTURE_CONFLICT",{i["code"] for i in result["issues"]})
+
+    def test_local_protection_uses_current_object_and_author_ownership(self):
+        from copy import deepcopy
+        base=create_portraits("窗边，女生，手里拿着一本书，半身")["options"][0]["scene"]
+        s=deepcopy(base)
+        s["goal"]="窗边，女生，手里拿着一部手机，半身"
+        s["fields"]["subjects.a.hand_gesture"]["value"]="手里拿着一部手机"
+        s["fields"]["negative"]={"status":"specified","value":"不要书本入画"}
+        self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        # Generic manual composition text is not reclassified as a generated
+        # handheld-object binding on a stale source merely by wording.
+        manual=deepcopy(base)
+        manual["fields"]["composition"]["source"]="brief"
+        manual["fields"]["negative"]={"status":"specified","value":"不要双手入画"}
+        result=compile_scene(manual,delivery=True)
+        self.assertNotIn("PORTRAIT_LOCAL_CAPTURE_CONFLICT",{i["code"] for i in result["issues"]})

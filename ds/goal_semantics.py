@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
-from .shot_semantics import TYPED_SHOTS, frame_axes
+from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
 # view may contain a whole subject; their wording alone cannot prove otherwise.
@@ -127,7 +127,7 @@ def _conflicts(claim, entry: dict) -> bool:
     if path == "camera.lens_mm":
         return wanted != actual
     if path == "framing":
-        left, right = frame_axes(wanted), frame_axes(actual)
+        left, right = exact_frame_axes(wanted), frame_axes(entry.get("value"))
         # Preserve independent explicit distance and visible body scopes
         # when either control actually states both. Maintain legacy
         # compatibility for standalone, ambiguous distance wording.
@@ -152,10 +152,11 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     from .intent_planner import _owners
     from .frame_visibility import _scopes, subject_part_visible
     fields = scene["fields"]
+    from .portrait_motion import local_capture_protection_issues
+    issues = local_capture_protection_issues(scene)
     pieces = goal_pieces(scene)
     if not pieces:
-        return []
-    issues = []
+        return issues
     seen = set()
     claims = goal_claims(scene, pieces=pieces)
 
@@ -166,6 +167,36 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         seen.add(key)
         issues.append({"severity": "error", "code": code, "path": "goal", "related_path": path,
                        "source_span": [start, end], "source_text": text, "message": detail})
+
+    # A global shot can be authored as one compound token or as adjacent
+    # independent, affirmative controls. Compare their joint axes against
+    # the current declaration; don't silently discard distance at _shot().
+    frame_claims = [(claim, axis) for claim in claims if claim.path == "framing"
+                    and (axis := exact_frame_axes(claim.value)) is not None]
+    bodies = {axis.body for _,axis in frame_claims if axis.body}
+    distances = {axis.distance for _,axis in frame_claims if axis.distance}
+    if bodies and distances:
+        from .figure_scale import full_figure
+        from .global_layout_controls import layout_for_global_prompt
+        record=fields.get("framing",{})
+        current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
+        body = current.body if current else None
+        # A real visible, protected full-figure anchor can witness the body
+        # axis even when the explicit framing gives only a distance class.
+        # A box's height alone cannot witness a distance class.
+        if body is None and current and not current.body_conflict and len(_owners(scene)) == 1:
+            owner=_owners(scene)[0]
+            actor="main" if owner=="character." else owner
+            anchors=layout_for_global_prompt(scene).get("anchors",[])
+            if (any(full_figure(a) and a.get("subject")==actor for a in anchors)
+                    and all(subject_part_visible(scene,actor,p) for p in ("head","torso","left_foot","right_foot"))):
+                body="full"
+        for claim, axis in frame_claims:
+            bad_body=bool(axis.body and (len(bodies)>1 or not current or current.body_conflict or body != axis.body))
+            bad_distance=bool(axis.distance and (len(distances)>1 or not current or current.distance_conflict or current.distance != axis.distance))
+            if bad_body or bad_distance:
+                add("GOAL_LITERAL_CONFLICT","framing",claim.token,claim.start,claim.end,
+                    "目标中的明确人物可见范围或镜头景别与当前规格冲突或缺少对应证明；请明示保留的两个独立轴。")
 
     # Compare standalone, unquoted instructions to the final geometry.
     # A multi-person frame does not establish which figure a bare claim names.
@@ -253,7 +284,15 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         from .composition_policy import affirmative_actor_goal, explicit_all_hands_empty
         actor=actors[0]
         owner_prefix="character." if actor=="main" and owners[0]=="character." else f"subjects.{actor}."
-        from .author_facts import field_text
+        from .author_facts import field_text, held_object_conflicts
+        for positive,negative in held_object_conflicts(fields,scene.get("goal",""),owner_prefix):
+            fact=next((f for f in (positive,negative) if f.source=="goal"),None)
+            message="同一主体同一物件同时声明持有和不持有，请先修订明确的接触或排除项。"
+            if fact:
+                add("GOAL_LITERAL_CONFLICT",owner_prefix+"hand_gesture",fact.text,fact.start,fact.end,message)
+            else:
+                issues.append({"severity":"error","code":"GOAL_LITERAL_CONFLICT","path":"fields."+owner_prefix+"hand_gesture",
+                               "related_path":"negative","message":message})
         from .person_defaults import identity_conflicts
         appearance_path=owner_prefix+"appearance"
         for axis, span in identity_conflicts(scene.get("goal",""),field_text(fields,appearance_path)):

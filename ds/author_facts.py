@@ -18,14 +18,18 @@ _EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|文字|印花
 # framing planner. Large props (e.g. umbrellas) are parseable but do not prove
 # that a torso crop will contain them. Quantifiers are paired with their noun.
 _SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
-_HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着)"
+_HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着|持着|持|手持)"
 _HAND_WORD = r"(?:手里|手中)"
 _HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
 SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
+_HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
+HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)
+STATIC_SEATED = re.compile(r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
+SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 # Explicit reading of a physical book is a local hand/object action. A
 # generic "看书" is not enough to establish the object's physical endpoints.
 BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
-LOCAL_SMALL_OBJECT = re.compile(r"(?:(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"+_SMALL_HELD_OBJECT+r"|(?:玩|看)手机|"+BOOK_READING+r")")
+LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|(?:玩|看)手机|"+BOOK_READING+r")")
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
@@ -35,6 +39,7 @@ WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
     ("hand_gesture", SHORT_HANDHELD),
+    ("hand_gesture", HELD_SMALL_RELATION),
     ("action", re.compile(r"(?:玩|看)手机|"+BOOK_READING)),
     ("action", re.compile(WALK_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
@@ -214,3 +219,112 @@ def night_evidence(scene) -> str | None:
     if any(row.state=="affirmed" for row in rows):
         return "affirmed"
     return "uncertain" if any(row.state=="uncertain" for row in rows) else None
+
+
+# Canonical object identities for the same finite physical-held vocabulary.
+# An unrelated object or a mere reading/looking action is not a hold claim.
+_HELD_OBJECT_KEYS = {
+    "书": "book", "一本书":"book", "书本":"book", "书籍":"book",
+    "手机":"phone", "一部手机":"phone",
+    "咖啡":"coffee", "一杯咖啡":"coffee", "咖啡杯":"coffee",
+    "水杯":"water_cup", "花束":"bouquet", "一朵花":"flower",
+    "雨伞":"umbrella",
+}
+_HELD_CLAIM = re.compile(
+    r"(?:(?:女生|女性|女子|男生|男性|男子|人物|主体)(?:正在)?)?"
+    r"(?P<negative>不要|禁止|不许|不|别|勿|没有|没)?"
+    + _HELD_RELATION + r"(?P<object>" + "|".join(_HELD_OBJECT_KEYS) + r")"
+)
+
+
+@dataclass(frozen=True)
+class HeldObjectFact:
+    owner: str
+    object_key: str
+    state: str
+    text: str
+    start: int
+    end: int
+    source: str
+
+
+def held_object_evidence(text: object, owner: str, source: str) -> list[HeldObjectFact]:
+    """Exact owner-scoped same-object relation; quotes/questions never assert."""
+    if not isinstance(text,str):
+        return []
+    result=[]
+    for origin, clause, uncertain in scoped_clauses(text):
+        if uncertain or clause != text[origin:origin+len(clause)]:
+            continue
+        phrase=clause.strip()
+        if match := _HELD_CLAIM.fullmatch(phrase):
+            start=origin+len(clause)-len(clause.lstrip())
+            result.append(HeldObjectFact(owner,_HELD_OBJECT_KEYS[match["object"]],
+                         "negated" if match["negative"] or source=="negative" else "affirmed",
+                         phrase,start,start+len(phrase),source))
+    return result
+
+
+def held_object_conflicts(fields: dict, goal: str, prefix: str) -> list[tuple[HeldObjectFact,HeldObjectFact]]:
+    """Same-object, same-owner explicit positive and negative only."""
+    owner=prefix.removesuffix(".")
+    facts=held_object_evidence(goal,owner,"goal")
+    for path in (prefix+"hand_gesture", prefix+"action", "negative"):
+        row=fields.get(path,{})
+        if not str(row.get("source","")).startswith("default:"):
+            facts.extend(held_object_evidence(field_text(fields,path),owner,path))
+    positives={}
+    negatives={}
+    # Prefer source-owned goal offsets when available for diagnostics.
+    for fact in facts:
+        target=positives if fact.state=="affirmed" else negatives
+        target.setdefault(fact.object_key,fact)
+    return [(fact,negatives[key]) for key,fact in positives.items() if key in negatives]
+
+# Exact object visibility exclusions share the same object identity as hold.
+# An arbitrary object id is not an alias for a book or phone.
+_OBJECT_NAMES = "|".join(sorted(_HELD_OBJECT_KEYS,key=len,reverse=True))
+_OBJECT_EXCLUSION = re.compile(
+    r"(?:(?:不要|不许|禁止|避免|排除|别|勿)(?:再|出现|显示|拍摄|拍)?(?P<a>"+_OBJECT_NAMES+r")(?:入画|进入画面|出现|可见|显示)?|"
+    r"(?P<b>"+_OBJECT_NAMES+r")(?:不要|不许|禁止|避免|不)(?:入画|进入画面|出现|可见|显示)|"
+    r"(?:不出现|不显示|不拍)(?P<c>"+_OBJECT_NAMES+r"))"
+)
+
+
+def local_object_key(value: str) -> str | None:
+    """A witnessed local object, without claiming a particular holding pose."""
+    if re.fullmatch(BOOK_READING,value):
+        return "book"
+    if re.fullmatch(r"(?:玩|看)手机",value):
+        return "phone"
+    match=_HELD_CLAIM.fullmatch(value)
+    if match and not match["negative"]:
+        return _HELD_OBJECT_KEYS[match["object"]]
+    return None
+
+
+def excluded_local_objects(fields: dict, goal: object) -> set[str]:
+    keys=set()
+    for source,negative in ((goal,False),(field_text(fields,"negative"),True)):
+        if not isinstance(source,str):
+            continue
+        for origin,clause,uncertain in scoped_clauses(source):
+            if uncertain or source[origin:origin+len(clause)] != clause:
+                continue
+            phrase=clause.strip()
+            labelled=bool(re.match(r"^(?:排除项|排除|负面提示)[:：]",phrase))
+            phrase=re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*","",phrase)
+            match=_OBJECT_EXCLUSION.fullmatch(phrase)
+            obj=next((v for v in match.groups() if v),None) if match else None
+            if obj is None and (negative or labelled) and phrase in _HELD_OBJECT_KEYS:
+                obj=phrase
+            if obj:keys.add(_HELD_OBJECT_KEYS[obj])
+    raw=fields.get("framing",{})
+    if raw.get("status") in _ACTIVE and isinstance(value:=raw.get("value"),dict):
+        for container in (value,value.get("controls")):
+            if not isinstance(container,dict) or not isinstance(container.get("excluded"),list):
+                continue
+            for item in container["excluded"]:
+                if isinstance(item,str) and item in _HELD_OBJECT_KEYS:
+                    keys.add(_HELD_OBJECT_KEYS[item])
+    return keys

@@ -6,7 +6,8 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
-from .author_facts import LOCAL_SMALL_OBJECT, WALK_ACTIVITY
+from .author_facts import (LOCAL_SMALL_OBJECT, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, local_object_key,
+                           excluded_local_objects, held_object_conflicts, visible_text)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
@@ -145,8 +146,7 @@ def local_object_capture(scene, owner):
         # Do not use the broad seated category ("坐在.+") as proof
         # that a transition or a leg-oriented act is local.
         value=pose.get("value")
-        if not isinstance(value,str) or not re.fullmatch(
-                r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?",value):
+        if not isinstance(value,str) or not STATIC_SEATED.fullmatch(value):
             return None
     actions=[]
     for axis in ("action","hand_gesture"):
@@ -159,7 +159,40 @@ def local_object_capture(scene, owner):
         actions.append(value)
     if not actions or _contact_hidden_parts(scene,owner) & {"left_hand","right_hand"}:
         return None
+    if ({local_object_key(action) for action in actions} & excluded_local_objects(fields,scene.get("goal"))
+            or held_object_conflicts(fields,scene.get("goal",""),prefix)):
+        return None
     return "，".join(actions)
+
+
+def local_capture_protection_issues(scene):
+    """Revalidate the generated local-object visibility witness at delivery.
+
+    The source-owned shot instruction must still be supported by current
+    owner, action and visibility, even after arbitrary edits. Author-written
+    composition is not removed or treated as a generated binding.
+    """
+    from .frame_visibility import _owners
+    row=scene["fields"].get("composition",{})
+    if (row.get("status") not in ("specified","inherited","variable")
+            or not str(row.get("source","")).startswith("shot:")
+            or not isinstance(value:=row.get("value"),str)):
+        return []
+    prose=visible_text(value)
+    hold="持物手与物件完整入画，裁边留出余量" in prose
+    read="书本与阅读关系完整入画，裁边留出余量" in prose
+    if not (hold or read):
+        return []
+    owners=_owners(scene)
+    capture=local_object_capture(scene,next(iter(owners))) if len(owners)==1 else None
+    parts=capture.split("，") if capture else []
+    has_read=any(re.fullmatch(BOOK_READING,part) for part in parts)
+    has_hold=any(not re.fullmatch(BOOK_READING,part) for part in parts)
+    if capture and (not hold or has_hold) and (not read or has_read):
+        return []
+    return [{"severity":"error","code":"PORTRAIT_LOCAL_CAPTURE_CONFLICT","path":"fields.composition",
+             "related_path":"framing",
+             "message":"自动局部持物或阅读保护不再得到当前主体动作、物件和可见范围的支持；请重新选取构图或明确修订动作及裁切，不覆盖作者字段。"}]
 
 
 def face_claims(scene):

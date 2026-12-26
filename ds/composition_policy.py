@@ -283,8 +283,8 @@ def classify_scene(scene: dict) -> dict:
         if value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale"):
             typed("monochrome",path,str(value["color_mode"]))
     frame=_value(fields,"framing")
-    from .shot_semantics import frame_axes
-    frame_scope = frame_axes(frame)
+    from .shot_semantics import exact_frame_axes
+    frame_scope = exact_frame_axes(frame)
     for path,row in _map(_map(frame).get("subject_visibility")).items():
         mode=_map(row).get("mode")
         if mode=="offscreen":typed("offscreen","framing",path)

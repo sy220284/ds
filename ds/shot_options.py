@@ -14,7 +14,7 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_semantics import candidate_frame, frame_axes
+from .shot_semantics import candidate_frame, exact_frame_axes
 from .author_facts import BOOK_READING
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
@@ -331,7 +331,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             value = fields[path].get("value")
             if expand and isinstance(value, str) and (
                     (path == "framing" and (value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景")
-                                            or (axes := frame_axes(value)) is not None and axes.body == "full" and axes.distance))
+                                            or (axes := exact_frame_axes(value)) is not None and axes.body == "full" and axes.distance))
                     or (path == "composition" and (value in CENTER or value in METHODS))):
                 pinned[path] = ("七分身" if value == "膝上景" else candidate_frame(value)) if path == "framing" else value
                 continue
