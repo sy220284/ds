@@ -32,7 +32,7 @@ class SelectionTests(unittest.TestCase):
         code, levels = run('method', 'coverage', '--json')
         self.assertEqual(code, 0)
         covered = {e['dimension']: e for e in levels}
-        targets = ('pose','action','expression','smile','gaze')
+        targets = ('pose','action','expression','mouth_expression','gaze')
         for axis in targets:
             self.assertGreaterEqual(covered[axis]['primary_rules'], 4, axis)
         scene = portrait()
@@ -42,15 +42,15 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(paths, {"subjects.a."+k for k in targets})
         code, result = run('compile','-','--json',data=json.dumps(changed))
         self.assertEqual(code, 0, result)
-        self.assertIn('笑容：', result['prompt'])
+        self.assertIn('嘴唇与嘴角状态', result['prompt'])
         self.assertIn('动作：', result['prompt'])
         code, options = run('method','list','--dimension','笑容','--json')
         self.assertEqual(code,0)
-        self.assertTrue(options and all(x['dimension']=='smile' for x in options))
+        self.assertTrue(options and all(x['dimension']=='mouth_expression' for x in options))
 
     def test_batch_does_not_hide_double_writes_or_partial_success(self):
         base = portrait()
-        rule = first_rule('smile')
+        rule = first_rule('mouth_expression')
         code, out = self.compose(base,[{"id":rule,"subject":"a"},{"id":rule,"subject":"a"}])
         self.assertEqual(code, 2)
         self.assertEqual(out['error']['code'], 'method_compose_overlap')

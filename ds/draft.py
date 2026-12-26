@@ -18,7 +18,7 @@ _BRIEF_KEYS = {"schema_version", "profile", "detail_level", "goal", "subjects", 
 _PRIORITY = {
     key: index for index, key in enumerate((
         "subjects", "product", "scene", "appearance", "hair", "clothing", "pose", "action",
-        "expression", "gaze", "smile", "interaction", "composition", "framing", "aspect_ratio",
+        "expression", "gaze", "mouth_expression", "interaction", "composition", "framing", "aspect_ratio",
         "layout", "depth", "occlusion", "light", "palette", "material", "texture", "style",
         "aesthetics", "camera.angle", "camera.lens_mm",
     ))

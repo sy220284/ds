@@ -107,12 +107,11 @@ _SUBJECT_ATTRS = {
     "expression": "神态",
     **FACE_MOTION_AXES,
     "physiology": "即时生理状态",
-    "smile": "笑容",
     "gaze": "视线",
     "interaction": "交互动作",
 }
 _REQUIRED_SUBJECT_ATTRS = {"appearance": False, "hair": True, "clothing": True, "pose": True, "expression": True, "gaze": True}
-_OPTIONAL_SUBJECT_ATTRS = ("action", "smile", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
+_OPTIONAL_SUBJECT_ATTRS = ("action", "physiology", *APPEARANCE_AXES, *FACE_MOTION_AXES, *BODY_MOTION_AXES, *WARDROBE_AXES)
 _EARLY = {
     "product": "物品",
     "scene": "场景",
@@ -201,7 +200,7 @@ _SUBJECT_PROMPT_LABELS = {
     **BODY_MOTION_AXES,
     **WARDROBE_AXES,
     "clothing": "服装", "pose": "姿态与重心", "action": "动作",
-    "expression": "神态", "smile": "笑容", "gaze": "视线", "interaction": "交互",
+    "expression": "神态", "gaze": "视线", "interaction": "交互",
 }
 _SUBJECT_ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_RE = re.compile(rf"subjects\.({_SUBJECT_ID})\.({'|'.join(_SUBJECT_ATTRS)})")

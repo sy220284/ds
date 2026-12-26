@@ -12,11 +12,13 @@ from .wardrobe_controls import WARDROBE_ALIASES
 from .scene_precision import SCENE_PRECISION_ALIASES, VISUAL_REFERENCE_ALIASES
 from .core.scene_contract import _COMMON_PATHS, _SUBJECT_ATTRS
 from .core.domain_errors import OperationError
+from .field_labels import INTENT_LABELS
 
 _DIMENSION_NAMES = {
     **APPEARANCE_AXES,
+    "mouth_expression": "嘴唇与嘴角状态",
     "pose": "静态姿势", "action": "阶段动作", "expression": "神情",
-    "smile": "笑容", "gaze": "眼神视线", "appearance": "外貌",
+    "gaze": "眼神视线", "appearance": "外貌",
     "hair": "发型", "clothing": "服装", "interaction": "全局人物互动",
     "subject.interaction": "主体交互",
     "composition": "构图和视觉动线", "framing": "景别与裁切",
@@ -33,8 +35,9 @@ _DIMENSION_NAMES = {
 }
 _DIMENSION_ALIASES = {
     **APPEARANCE_ALIASES,
+    "mouth_expression": FACE_MOTION_ALIASES["mouth_expression"],
     "pose": ("姿势", "姿态", "静态姿态"), "action": ("动作", "动作阶段"),
-    "expression": ("表情", "神态"), "smile": ("笑",), "gaze": ("眼神", "视线", "目光"),
+    "expression": ("表情", "神态"), "gaze": ("视线", "目光"),
     "appearance": ("长相",), "hair": ("头发",), "clothing": ("穿搭", "服饰"),
     "interaction": ("互动", "人物互动", "全局互动"),
     "subject.interaction": ("主体互动", "人物自身互动"),
@@ -83,7 +86,8 @@ _ASSET_ALIASES = {"生理": "physiology", "生理状态": "physiology", "身体�
                       **VISUAL_REFERENCE_ALIASES}.items() for alias in aliases}}
 _DIMENSION_FILTERS = {**{_dimension_key(label): axis for axis, label in ASSET_DIMENSIONS.items()},
                       **{_dimension_key(k): k for k in ASSET_DIMENSIONS},
-                      **{_dimension_key(k): v for k,v in _ASSET_ALIASES.items()}, **_METHOD_FILTERS}
+                      **{_dimension_key(k): v for k,v in _ASSET_ALIASES.items()}, **_METHOD_FILTERS,
+                      **{_dimension_key(k): v for k,v in INTENT_LABELS.items()}}
 
 
 def axis_for_path(path: str) -> str:

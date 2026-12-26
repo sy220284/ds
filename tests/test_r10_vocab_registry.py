@@ -46,7 +46,7 @@ class VocabularyRegistryTests(unittest.TestCase):
 
     def test_all_reviewed_asset_axes_have_explicit_entry_and_frozen_content(self):
         from ds.semantic_vocabulary import _ASSET_FACTS, _reviewed_asset_digests, _REVIEWED_ASSET_DIGESTS, _FIELD_AXIS
-        records={a['id'] for a in load_asset_catalog()['assets'] if a['target'].rsplit('.',1)[-1] in _FIELD_AXIS and a['target'].rsplit('.',1)[-1] not in ('clothing','ornament','clothing_detail')}
+        records={a['id'] for a in load_asset_catalog()['assets'] if a['target'].rsplit('.',1)[-1] in _FIELD_AXIS and a['target'].rsplit('.',1)[-1] not in ('clothing','ornament','clothing_detail','expression')}
         self.assertEqual(records,set(_ASSET_FACTS))
         self.assertEqual(_reviewed_asset_digests(),_REVIEWED_ASSET_DIGESTS)
 

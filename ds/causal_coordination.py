@@ -16,7 +16,7 @@ ACTIONS = {"shield_free_hand": "空手遮挡", "hold": "持稳", "operate": "操
 HANDS = {"left": "左", "right": "右"}
 HEAD_DIRECTIONS = {"forward":"正前方","left":"左","right":"右","up":"上","down":"下",
                    "up_left":"左上","up_right":"右上","down_left":"左下","down_right":"右下"}
-MOUTHS = {"closed":"唇线闭合","pressed":"双唇轻抿","parted":"双唇微张","smile":"自然笑意"}
+MOUTHS = {"closed":"唇线闭合","pressed":"双唇轻抿","parted":"双唇微张","open":"双唇张开","smile":"自然笑意"}
 HAND_ACTIONS = {"shield_free_hand", "hold", "operate", "carry"}
 OBJECT_ACTIONS = {"hold", "operate", "carry"}
 ACTION_KEYS = {**{action: {"hand", "target"} for action in HAND_ACTIONS},
@@ -77,8 +77,8 @@ def _same_target(a, b, objects, detached):
 def _shape_conflict(left, right):
     # Smile (expression) is compatible with a closed or parted lip line.
     # Only the explicitly opposed lip openings are incompatible.
-    return ((left in {"closed","pressed"} and right == "parted")
-            or (right in {"closed","pressed"} and left == "parted"))
+    return ((left in {"closed","pressed"} and right in {"parted","open"})
+            or (right in {"closed","pressed"} and left in {"parted","open"}))
 
 
 def validate_causal_actions(scene, controls):
@@ -240,13 +240,12 @@ def validate_causal_actions(scene, controls):
             state = row["mouth"]
             previous = mouth_claims.setdefault(actor,[])
             states = [gaze.get("mouth"), _obj(_active(fields,prefix+".expression")).get("mouth"),
-                      _obj(_active(fields,prefix+".smile")).get("mouth"),
                       _obj(_active(fields,prefix+".mouth_expression")).get("state")]
             from .face_guards import _actor_facts
             facts = _actor_facts(fields,prefix,gaze,f"production.blocking.actors.{actor}.gaze")
             if (any(_shape_conflict(state,v) for v in [*previous,*states] if isinstance(v,str))
                     or state in {"closed","pressed"} and (facts.get("visible_teeth") or facts.get("typed_parted_lips"))
-                    or state == "parted" and facts.get("closed_lips")):
+                    or state in {"parted","open"} and facts.get("closed_lips")):
                 issue("MOUTH_CONFLICT",path+".mouth","反应嘴唇张合与同一人物已有明确状态互斥。")
             previous.append(state)
             if not subject_part_visible(scene,actor,"mouth"):

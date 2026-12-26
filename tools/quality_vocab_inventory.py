@@ -42,6 +42,18 @@ for key in sorted(dimensions.ASSET_DIMENSIONS): emit('dimension',key,key,dimensi
 for axis,words in dimensions._DIMENSION_ALIASES.items():
  for word in words:emit('dimension_alias',axis+':'+word,axis,word,axis,shape='alias')
 for word,axis in intent_planner._LABELS.items():emit('intent_label',word,axis,word,axis,shape='alias')
+for word,axis in dimensions._DIMENSION_FILTERS.items():emit('resolved_filter',word,axis,word,axis,shape='alias')
+# Retirements are audit evidence only, not runtime aliases or compatibility.
+for prior,canonical,reason in (
+ ('smile-closed-small','mouth-motion-subtle-closed-smile','same closed shallow smile'),
+ ('smile-one-corner-up','mouth-motion-one-corner-flat','same asymmetric smile curve'),
+ ('smile-top-teeth-narrow','mouth-motion-teeth-tiny','same slight dental reveal'),
+ ('smile-broad-open','mouth-motion-teeth-broad','same open broad dental smile'),
+ ('smile-fade','mouth-motion-smile-fading','phase migrated onto mouth axis'),
+ ('smile-gently-unfolding','mouth-motion-smile-emerging','phase migrated onto mouth axis'),
+ ('smile','mouth_expression','one mouth state instead of overlapping fields'),
+):
+ emit('retired_registration',prior,'mouth_expression',prior,canonical,shape='retirement',reason=reason)
 for r in load_asset_catalog()['presets']: emit('asset_preset',r['id'],'preset',r['name'],r,shape='structured')
 for r in list_scene_templates():emit('template',r['id'],'template',r['title'],get_scene_template(r['id']),shape='recipe')
 for r in list_frame_recipes():emit('frame_recipe',r['id'],'frame_recipe',r['title'],r,shape='recipe')
@@ -59,9 +71,14 @@ for row in rows:
  elif kind=='wardrobe' and identity in _OPTION_FACTS:
   row['audit_state']='reviewed' if option_digests.get(identity)==_REVIEWED_OPTION_DIGESTS.get(identity) else 'changed_needs_review'
   row['fact_witnesses']=_OPTION_FACTS[identity]
+ elif kind in ('dimension','dimension_alias','intent_label','resolved_filter'):
+  row['audit_state']='reviewed_registration' if (row['axis'] in dimensions.ASSET_DIMENSIONS and dimensions.resolve_dimension(row['label'])==row['axis']) else 'registration_conflict'
+ elif kind=='retired_registration':
+  row['audit_state']='reviewed_retirement'
  elif kind=='method_param' and row['shape'] in ('integer','number'):
   row['audit_state']='typed_numeric_pending_semantic_review'
  else:row['audit_state']='pending_review'
+complete_states={'reviewed','reviewed_registration','reviewed_retirement'}
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--rows',action='store_true',help='Output all inventory records as JSON lines')
 parser.add_argument('--require-reviewed',action='store_true',help='Fail while any item lacks a verified review')
@@ -72,6 +89,6 @@ else:
  summary={'registered':len(rows),'kind_counts':dict(collections.Counter(r['kind'] for r in rows)),
           'audit_states':dict(collections.Counter(r['audit_state'] for r in rows)),
           'by_kind_and_state':{k:dict(collections.Counter(r['audit_state'] for r in rows if r['kind']==k)) for k in sorted({r['kind'] for r in rows})},
-          'review_complete':all(r['audit_state']=='reviewed' for r in rows)}
+          'review_complete':all(r['audit_state'] in complete_states for r in rows)}
  print(json.dumps(summary,ensure_ascii=False,indent=2))
-if a.require_reviewed and any(r['audit_state']!='reviewed' for r in rows):raise SystemExit(2)
+if a.require_reviewed and any(r['audit_state'] not in complete_states for r in rows):raise SystemExit(2)

@@ -771,11 +771,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=names if compact and single_subject is None else None))
         for axis, label in FACE_MOTION_AXES.items():
             emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
-        smile = f"{caption(person_path(identity, 'smile'), '笑容')}：{parts['smile']}" if "smile" in parts else None
         expression = parts.get("expression")
         if expression and person_path(identity, "expression") in locks:
             expression = "保持指定神情：" + expression
-        emit(actor_caption("神情", identity), expression, smile,
+        emit(actor_caption("神情", identity), expression,
              *_blocking_text(scene, identity, "expression", names=names if compact and single_subject is None else None))
         emit(caption(person_path(identity, "physiology"), actor_caption("即时生理状态", identity)), parts.get("physiology"))
 

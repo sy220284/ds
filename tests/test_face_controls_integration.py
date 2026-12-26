@@ -30,7 +30,7 @@ class FaceControlsIntegration(unittest.TestCase):
             "subjects.a.eyelids": entry({"state": "half_open", "description": "上睑自然回落"}),
             "subjects.a.brow_expression": entry("一侧眉尾轻抬"),
             "subjects.a.cheek_expression": entry("右侧面颊轻抬"),
-            "subjects.a.mouth_expression": entry({"state": "smile", "teeth_visible": False}),
+            "subjects.a.mouth_expression": entry({"state": "closed", "smile_intensity": "subtle", "teeth_visible": False}),
             "subjects.a.jaw_expression": entry("下颌自然放松"),
         })
         for style in ("full", "compact", "legacy"):

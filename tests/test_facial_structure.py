@@ -31,7 +31,7 @@ def scene():
         s["fields"][f"subjects.{who}.appearance"] = field("虚构成年人，保留既定人物设定")
     s["fields"]["interaction"] = field({"participants":["a", "b"],"description":"在窗边并肩观察杯子"})
     s["fields"]["subjects.a.iris_color"] = field("雾棕虹膜")
-    s["fields"]["subjects.a.smile"] = field("嘴角在这一刻微扬")
+    s["fields"]["subjects.a.mouth_expression"] = field("嘴角在这一刻微扬")
     return s
 
 

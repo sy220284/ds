@@ -50,13 +50,13 @@ _GROUPS = {
 }
 _AXES = {
     'face': {'face_shape','eye_shape','brow_shape','nose_shape','lip_shape',
-             'iris_color','gaze','expression','smile','gaze_expression','eyelids',
+             'iris_color','gaze','expression','gaze_expression','eyelids',
              'brow_expression','cheek_expression','mouth_expression','jaw_expression'},
     'eyes': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'left_eye': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'right_eye': {'eye_shape','iris_color','eyelids','gaze','gaze_expression'},
     'brows': {'brow_shape','brow_expression'}, 'nose': {'nose_shape'},
-    'mouth': {'lip_shape','mouth_expression','smile'},
+    'mouth': {'lip_shape','mouth_expression'},
     'hair': {'hair','hair_style','hair_color'},
     'hands': {'hand_gesture'}, 'feet': {'footwork'},
     'clothing': {'clothing','silhouette','clothing_detail','garment_material',

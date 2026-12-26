@@ -6,19 +6,24 @@ from typing import Any
 from .core.scene_contract import FACE_MOTION_AXES as FACE_MOTION_AXES
 
 FACE_MOTION_ALIASES = {
-    "gaze_expression": ("眼神状态", "目光质感", "眼神力度"),
+    "gaze_expression": ("眼神", "眼神状态", "目光质感", "眼神力度"),
     "eyelids": ("眼睑", "眼皮", "眨眼", "眼睑开合"),
     "brow_expression": ("动态眉", "眉肌", "眉毛动作"),
     "cheek_expression": ("脸颊", "面颊变化", "颊肌"),
-    "mouth_expression": ("嘴角", "唇态", "嘴部状态", "嘴唇动态", "口部状态"),
+    "mouth_expression": ("嘴角", "唇态", "嘴部状态", "嘴唇动态", "口部状态", "笑容", "笑意", "笑"),
     "jaw_expression": ("下颌张力", "下巴状态", "下颌放松"),
 }
 EYE_STATES = {"open":"眼睁开", "half_open":"眼睑半开", "closed":"眼睑闭合", "blinking":"眨眼瞬间"}
-MOUTH_STATES = {"closed":"嘴唇闭合", "pressed":"嘴唇轻抿", "parted":"嘴唇微启", "smile":"带笑意"}
+MOUTH_STATES = {"closed":"嘴唇闭合", "pressed":"嘴唇轻抿", "parted":"嘴唇微启", "open":"嘴唇张开"}
+# Broad composite emotions can mention smiling without asserting an aperture.
+EXPRESSION_MOUTH_STATES = {**MOUTH_STATES, "smile":"带笑意"}
+MOUTH_SMILES = {"none":"无笑意", "subtle":"浅笑", "clear":"明显笑意", "broad":"大幅笑意"}
+MOUTH_PHASES = {"emerging":"笑意刚起", "held":"保持笑弧", "fading":"笑意正在回落"}
+MOUTH_CORNERS = {"both":"双侧嘴角", "left":"主体左侧嘴角为主", "right":"主体右侧嘴角为主"}
 
 _TYPED_KEYS = {
     "eyelids": {"state", "description"},
-    "mouth_expression": {"state", "teeth_visible", "description"},
+    "mouth_expression": {"state", "teeth_visible", "description", "smile_intensity", "smile_phase", "corner"},
 }
 _FACT_KEYS = {"lids", "mouth", "teeth_visible"}
 
@@ -34,14 +39,22 @@ def face_value_problem(axis: str, value: Any) -> str | None:
         if not isinstance(value, dict) or not value or set(value) - _TYPED_KEYS[axis]:
             return "须为可见描述，或只使用本维度声明的 state、description 等结构化键。"
         states = EYE_STATES if axis == "eyelids" else MOUTH_STATES
-        if "state" not in value and not any(k in value for k in ("description", "teeth_visible")):
+        if "state" not in value and not any(k in value for k in ("description", "teeth_visible", "smile_intensity", "smile_phase", "corner")):
             return "请指定状态、可见描述或露齿情况。"
         if "state" in value and (not isinstance(value["state"], str) or value["state"] not in states):
             return f"state 须为 {'、'.join(states)}。"
+        if axis == "mouth_expression":
+            for key,choices in (("smile_intensity",MOUTH_SMILES),("smile_phase",MOUTH_PHASES),("corner",MOUTH_CORNERS)):
+                if key in value and (not isinstance(value[key],str) or value[key] not in choices):
+                    return f"{key} 须为 {'、'.join(choices)}。"
+            if value.get("state") in ("closed","pressed") and value.get("teeth_visible") is True:
+                return "闭合或轻抿双唇不能同时要求露齿。"
+            if value.get("smile_intensity") == "none" and any(k in value for k in ("smile_phase","corner")):
+                return "无笑意时不声明笑意相位或笑弧侧向。"
     elif axis in FACE_MOTION_AXES:
         return "请用一段清楚的可见描述。"
-    elif axis in ("expression", "smile") and isinstance(value, dict) and _FACT_KEYS & value.keys():
-        for key, states in (("lids", EYE_STATES), ("mouth", MOUTH_STATES)):
+    elif axis == "expression" and isinstance(value, dict) and _FACT_KEYS & value.keys():
+        for key, states in (("lids", EYE_STATES), ("mouth", EXPRESSION_MOUTH_STATES)):
             if key in value and (not isinstance(value[key], str) or value[key] not in states):
                 return f"{key} 须为 {'、'.join(states)}。"
     else:
@@ -57,23 +70,70 @@ def face_prompt_parts(axis: str, value: Any, source: str = "") -> tuple[list[str
     """Translate typed facts, keep author's prose, and return unrelated legacy keys."""
     if not isinstance(value, dict):
         return None
-    if axis not in _TYPED_KEYS and not (axis in ("expression", "smile") and (
-        _FACT_KEYS & value.keys() or (source.startswith("asset:emotion-") and _text(value.get("description")))
+    if axis not in _TYPED_KEYS and not (axis == "expression" and (
+        _FACT_KEYS & value.keys() or _text(value.get("description"))
     )):
         return None
     facts = dict(value)
     desc = facts.pop("description", None)
     pieces = [desc] if desc else []
     keys = [("state", EYE_STATES if axis == "eyelids" else MOUTH_STATES)] if axis in _TYPED_KEYS else [
-        ("lids", EYE_STATES), ("mouth", MOUTH_STATES),
+        ("lids", EYE_STATES), ("mouth", EXPRESSION_MOUTH_STATES),
     ]
     for key, labels in keys:
         if key in facts:
             state = labels[facts.pop(key)]
             if not desc or state not in desc:
                 pieces.append(state)
+    if axis=="mouth_expression":
+        for key,labels in (("smile_intensity",MOUTH_SMILES),("smile_phase",MOUTH_PHASES),("corner",MOUTH_CORNERS)):
+            if key in facts:
+                label=labels[facts.pop(key)]
+                if not desc or label not in desc:pieces.append(label)
     if "teeth_visible" in facts:
         phrase = "可见牙齿" if facts.pop("teeth_visible") else "不露齿"
         if not desc or phrase not in desc:
             pieces.append(phrase)
     return pieces, facts
+
+# Whole, registered methods own the same canonical mouth axis as assets.
+# Aperture is independent of smile strength and visible teeth.
+_MOUTH_METHOD_STATES = {
+    'atl-22-4c3aa88c57a1': ('open','broad',True),
+    'atl-22-6b0575d7e1d3': ('closed','subtle',False),
+    'atl-22-7d426d13f623': ('parted','subtle',False),
+    'atl-22-db2dfb383f33': ('parted','subtle',True),
+    'atl-22-ec84764dcea0': ('pressed','subtle',False),
+    'atl-22-f19818213657': ('closed','subtle',False),
+}
+
+
+def method_mouth_value(result: dict) -> dict | None:
+    """Return precise canonical state only from an exact registered render."""
+    identity=result.get('id')
+    if identity not in _MOUTH_METHOD_STATES:return None
+    from .methods import render_method
+    from .core.domain_errors import OperationError
+    replay=render_method(identity,result.get('parameters'))
+    if any(replay.get(k)!=result.get(k) for k in ('target','parameters','instruction','writes')):
+        raise OperationError('method_mouth_contract','嘴部控制必须来自完整的已登记手法实例。')
+    state,intensity,teeth=_MOUTH_METHOD_STATES[identity]
+    params=result['parameters']
+    value={'description':result['instruction'],'state':state,'teeth_visible':teeth,'smile_intensity':intensity}
+    if identity=='atl-22-db2dfb383f33' and params.get('breadth')=='两侧展开明显，但口形仍浅':value['smile_intensity']='clear'
+    if identity in ('atl-22-4c3aa88c57a1','atl-22-6b0575d7e1d3','atl-22-7d426d13f623','atl-22-db2dfb383f33'):value['corner']='both'
+    if identity=='atl-22-f19818213657':value['corner']='left' if params.get('side')=='人物自身左侧嘴角' else 'right'
+    return value
+
+
+def without_covered_mouth_facts(expression: Any, mouth: Any) -> Any:
+    """Only drop repeated typed facts from model projection, never prose."""
+    if not isinstance(expression,dict) or not isinstance(mouth,dict):return expression
+    result=dict(expression)
+    old=expression.get('mouth')
+    if (isinstance(old,str) and (old==mouth.get('state') or
+            (old=='smile' and mouth.get('smile_intensity') in ('subtle','clear','broad')))):
+        result.pop('mouth',None)
+    if type(expression.get('teeth_visible')) is bool and expression.get('teeth_visible') is mouth.get('teeth_visible'):
+        result.pop('teeth_visible',None)
+    return result

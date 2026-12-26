@@ -27,7 +27,6 @@ _NEGATIVE = re.compile(rf"(?:画面(?:内|中|里)?)?(?:不出现|不得出现|�
 _NOT_IN_FRAME = re.compile(rf"(?P<entity>{_NOUN})(?:不入画|不得入画|不出现在画面内)")
 _PAIRED = re.compile(r"(?:拍摄手机|手机)(?:和|与|及)(?:它的|其)?(?:镜中)?倒影(?:均|都)(?:不入画|不得入画|不出现在画面内)")
 _POSITIVE = re.compile(rf"(?:部分|完整)?(?P<entity>{_NOUN})(?:部分|完整|必须|务必)?(?:入画|进入画面|出现在画面(?:内|中))")
-_MOUTH_PATH = re.compile(r"(?P<owner>subjects\.[a-z0-9][a-z0-9_-]{0,47}|character)\.(?P<axis>expression|smile)")
 _CLOSED = {"闭唇浅笑", "闭唇微笑", "闭唇微笑不露齿", "双唇闭合", "抿唇微笑", "不露齿微笑"}
 _EXPOSED = {"大笑露齿", "露齿大笑", "露齿微笑", "露齿笑", "张口露齿", "张嘴露齿"}
 _ACTIVE = ("specified", "inherited", "variable")
@@ -104,17 +103,4 @@ def validate_explicit_visibility(
             "related_paths": sorted(set().union(*(visible[kind] for kind in overlap))),
         })
 
-    for path in sorted(key for key in fields if type(key) is str):
-        match = _MOUTH_PATH.fullmatch(path)
-        if not match or match["axis"] != "smile":
-            continue
-        expression = f"{match['owner']}.expression"
-        smile_fact = _mouth_fact(_active(fields, path))
-        expression_fact = _mouth_fact(_active(fields, expression))
-        if smile_fact is not None and expression_fact is not None and smile_fact != expression_fact:
-            issues.append({
-                "severity": "error", "code": "COHERENCE_MOUTH_EXPRESSION_CONFLICT", "path": path,
-                "message": "同一人物同一画面的口部被同时指定为闭唇与露齿；请统一神态和笑容。",
-                "related_paths": [expression],
-            })
     return issues

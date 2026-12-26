@@ -317,7 +317,7 @@
     "id": "atl-22-6b0575d7e1d3",
     "name": "闭唇浅笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "lift": {
         "type": "enum",
@@ -356,7 +356,7 @@
     "id": "atl-22-f19818213657",
     "name": "单侧嘴角笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "side": {
         "type": "enum",
@@ -395,7 +395,7 @@
     "id": "atl-22-ec84764dcea0",
     "name": "抿唇忍笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "pressure": {
         "type": "enum",
@@ -434,7 +434,7 @@
     "id": "atl-22-7d426d13f623",
     "name": "微启不露齿笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "opening": {
         "type": "enum",
@@ -473,7 +473,7 @@
     "id": "atl-22-db2dfb383f33",
     "name": "露上齿笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "exposure": {
         "type": "enum",
@@ -512,7 +512,7 @@
     "id": "atl-22-4c3aa88c57a1",
     "name": "开口笑",
     "category": "22",
-    "target": "subjects.{subject}.smile",
+    "target": "subjects.{subject}.mouth_expression",
     "params": {
       "opening": {
         "type": "enum",

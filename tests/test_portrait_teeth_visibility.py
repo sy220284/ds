@@ -24,8 +24,7 @@ def entry(value, status='specified'):
 
 class PortraitTeethVisibility(unittest.TestCase):
     def test_opposite_explicit_teeth_visibility_is_a_same_actor_conflict(self):
-        for first, second in (('expression', 'mouth_expression'), ('smile', 'expression'),
-                              ('mouth_expression', 'smile')):
+        for first, second in (('expression', 'mouth_expression'), ('mouth_expression', 'expression')):
             with self.subTest(first=first, second=second):
                 scene = portrait()
                 scene['fields']['subjects.a.' + first] = entry({'teeth_visible': False})
@@ -54,8 +53,8 @@ class PortraitTeethVisibility(unittest.TestCase):
 
     def test_absent_inactive_and_different_actor_values_are_not_conflicts(self):
         scene = portrait()
-        scene['fields']['subjects.a.smile'] = entry({'teeth_visible': False})
-        scene['fields']['subjects.b.smile'] = entry({'teeth_visible': True})
+        scene['fields']['subjects.a.expression'] = entry({'teeth_visible': False})
+        scene['fields']['subjects.b.mouth_expression'] = entry({'teeth_visible': True})
         self.assertEqual(validate_face_guards(scene['fields']), [])
         for status in ('unknown', 'not_applicable'):
             scene['fields']['subjects.a.mouth_expression'] = entry({'teeth_visible': True}, status)
@@ -68,7 +67,7 @@ class PortraitTeethVisibility(unittest.TestCase):
     def test_character_alias_uses_same_visibility_rule(self):
         scene = portrait()
         scene['fields'] = {p.replace('subjects.a.', 'character.'): v for p, v in scene['fields'].items()}
-        scene['fields']['character.smile'] = entry({'teeth_visible': False})
+        scene['fields']['character.expression'] = entry({'teeth_visible': False})
         scene['fields']['character.mouth_expression'] = entry({'teeth_visible': True})
         self.assertIn(CODE, [i['code'] for i in validate_face_guards(scene['fields'])])
 
@@ -88,8 +87,8 @@ class PortraitTeethVisibility(unittest.TestCase):
 
     def test_typed_smile_projects_readable_visible_facts(self):
         scene = portrait()
-        scene['fields']['subjects.a.smile'] = entry({
-            'description': '笑容自然展开', 'mouth': 'smile', 'teeth_visible': False,
+        scene['fields']['subjects.a.mouth_expression'] = entry({
+            'description': '笑容自然展开', 'smile_intensity': 'subtle', 'smile_phase': 'emerging', 'teeth_visible': False,
         })
         for style in ('full', 'compact', 'legacy'):
             with self.subTest(style=style):
@@ -99,15 +98,15 @@ class PortraitTeethVisibility(unittest.TestCase):
                 result = json.loads(run.stdout)
                 self.assertEqual(run.returncode, 0, result)
                 self.assertIn('笑容自然展开', result['prompt'])
-                self.assertIn('带笑意', result['prompt'])
+                self.assertIn('浅笑', result['prompt'])
                 self.assertIn('不露齿', result['prompt'])
                 self.assertNotIn('teeth_visible', result['prompt'])
 
     def test_invalid_typed_smile_bool_or_enum_is_rejected(self):
-        for value in ({'teeth_visible': 'false'}, {'mouth': 'unknown'}, {'lids': 'unknown'}):
+        for value in ({'teeth_visible': 'false'}, {'state': 'unknown'}, {'smile_intensity': 'unknown'}):
             with self.subTest(value=value):
                 scene = portrait()
-                scene['fields']['subjects.a.smile'] = entry(value)
+                scene['fields']['subjects.a.mouth_expression'] = entry(value)
                 result = validate_scene(scene)
                 self.assertFalse(result['ok'])
                 self.assertIn('FACE_INVALID_VALUE', [i['code'] for i in result['issues']])

@@ -282,6 +282,16 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             )
             if append and path == primary and current is not None and existing.get("source"):
                 source = existing["source"] + " + " + source
+        elif path == primary and path.endswith(".mouth_expression"):
+            from .facial_controls import method_mouth_value
+            typed = method_mouth_value(result)
+            if typed is None:
+                raise OperationError("method_mouth_contract", "嘴部手法缺少明确结构化状态。", path=path)
+            if append and current is not None and current != typed:
+                raise OperationError("method_mouth_overlap", "同一人物的嘴部只保留一个可见状态；请明确替换。", path=path)
+            if current == typed and existing.get("source") == source:
+                continue
+            value = typed
         elif lost := lost_typed_keys(path, current, value):
             code = {"light": "method_structured_light", "palette": "method_structured_palette"}.get(
                 path, "method_structured_controls")

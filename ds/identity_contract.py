@@ -24,7 +24,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _PERSON_ROLES = {"identity", "body", "hair", "clothing", "expression", "pose"}
 _PERSON_PARTS = {
     "face", "eyes", "nose", "mouth", "skin", "body", "hands", "hair", "marks",
-    "clothing", "pose", "action", "expression", "smile", "gaze",
+    "clothing", "pose", "action", "expression", "mouth_expression", "gaze",
 }
 _GLOBAL_PARTS = {
     "scene", "background", "camera", "framing", "composition", "light", "lighting", "style",
@@ -34,7 +34,7 @@ _SCOPES = {
     "identity": {"face", "eyes", "nose", "mouth", "skin", "body", "hair", "marks", "hands"},
     "body": {"body", "hands", "skin", "marks"},
     "hair": {"hair"}, "clothing": {"clothing"},
-    "expression": {"expression", "smile", "gaze", "eyes", "mouth"},
+    "expression": {"expression", "mouth_expression", "gaze", "eyes", "mouth"},
     "pose": {"pose", "body", "action", "hands"},
     "scene": {"scene", "background", "product"},
     "composition": {"composition", "framing", "background"},

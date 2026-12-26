@@ -8,7 +8,7 @@ from collections.abc import Callable
 
 from ..core.scene_types import PromptBlock, Section
 
-from ..facial_controls import face_prompt_parts
+from ..facial_controls import face_prompt_parts, without_covered_mouth_facts
 from ..wardrobe_controls import format_garment_palette
 from ..relations import has_structured_gaze as _has_structured_gaze
 from ..core.literal_text import _join_clauses, _join_model_clauses, _remaining_goal, _tidy_prose_boundaries
@@ -221,6 +221,15 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
         ) is not None:
             phrases, other = facial
             text = _join_clauses(phrases + ([_format_value(other)] if other else []))
+            # The actual visible scene contains its canonical mouth entry. Keep
+            # complete trace prose but do not emit duplicate typed mouth facts.
+            if path.endswith('.expression'):
+                mouth=fields.get(path.rsplit('.',1)[0]+'.mouth_expression')
+                if _active(mouth):
+                    reduced=without_covered_mouth_facts(value,mouth.get('value'))
+                    if reduced!=value:
+                        parts=face_prompt_parts('expression',reduced,item.get('source',''))
+                        phrases,other=parts if parts is not None else ([],reduced)
             visual = _join_model_clauses(phrases + [visible_value(other)])
         elif (_SUBJECT_RE.fullmatch(path) or _ALIAS_RE.fullmatch(path)) and path.endswith(".physiology"):
             from ..physiology import format_physiology

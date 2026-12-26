@@ -19,7 +19,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _ID = r"[a-z0-9][a-z0-9_-]{0,47}"
 _SUBJECT_PATH = re.compile(rf"subjects\.({_ID})\.[a-z][a-z_0-9]*")
 _TARGET = re.compile(rf"(object|subject):({_ID})")
-_FACE_AXES = ("eyelids", "mouth_expression", "gaze", "smile", "expression")
+_FACE_AXES = ("eyelids", "mouth_expression", "gaze", "expression")
 _OFFSCREEN = {"offscreen:left", "offscreen:right", "offscreen:up", "offscreen:down"}
 _CAMERA = {CAMERA_GAZE_TARGET, "镜头"}
 _CAMERA_PROSE = {"看镜头", "看向镜头", "直视镜头", "凝视镜头", "注视镜头", "视线落在镜头", "目光直视镜头"}
@@ -29,8 +29,6 @@ _CLOSED_EYES = {
 }
 _CLOSED_LIPS = {"闭唇", "闭口", "抿嘴", "双唇轻抿", "嘴唇闭合"}
 _VISIBLE_TEETH = {"露齿", "牙齿可见", "上齿可见", "张嘴笑露齿"}
-_BROAD_OPEN_ASSET = "asset:smile-broad-open"
-_BROAD_OPEN_VALUE = "嘴角向外展开，上齿成一道自然弧线，可见唇内暗部；不要求眼睛闭合。"
 
 
 def _object(value: Any) -> dict:
@@ -66,7 +64,7 @@ def _actor_facts(
             if value in ("closed", "pressed"):
                 facts["closed_lips"].add(path)
                 facts["typed_closed_lips"].add(path)
-            elif value == "parted":
+            elif value in ("parted", "open"):
                 facts["typed_parted_lips"].add(path)
         elif key == "teeth_visible":
             if value is True:
@@ -84,20 +82,16 @@ def _actor_facts(
             state(data.get("state") if data else value, "lids", f"{path}.state" if data else path)
         elif axis == "mouth_expression":
             state(data.get("state") if data else value, "mouth", f"{path}.state" if data else path)
-        elif axis in ("gaze", "smile", "expression"):
+        elif axis in ("gaze", "expression"):
             state(data.get("lids"), "lids", f"{path}.lids")
             state(data.get("mouth"), "mouth", f"{path}.mouth")
-        if axis in ("mouth_expression", "smile", "expression"):
+        if axis in ("mouth_expression", "expression"):
             state(data.get("teeth_visible"), "teeth_visible", f"{path}.teeth_visible")
         words = _plain(data.get("description") if data else value)
         source = f"{path}.description" if data else path
         if axis != "mouth_expression" and words in _CLOSED_EYES:
             facts["closed_eyes"].add(source)
-        if axis == "smile" and _object(fields.get(path)).get("source") == _BROAD_OPEN_ASSET and value == _BROAD_OPEN_VALUE:
-            # The registered instruction expressly shows upper teeth. Source
-            # alone is not evidence after an author revises the text.
-            facts["visible_teeth"].add(path)
-        if axis in ("mouth_expression", "smile", "expression"):
+        if axis in ("mouth_expression", "expression"):
             if words in _CLOSED_LIPS or _mouth_fact(words) == "closed":
                 facts["closed_lips"].add(source)
             if words in _VISIBLE_TEETH or _mouth_fact(words) == "exposed":
@@ -175,10 +169,7 @@ def validate_face_guards(fields: Any, production: Any = None) -> list[dict]:
         if facts["hidden_teeth"] and facts["visible_teeth"]:
             issues.append(_issue("FACE_TEETH_VISIBILITY_CONFLICT", actor, facts["hidden_teeth"], facts["visible_teeth"],
                                  "同一画面把牙齿同时设为不可见和可见；请统一神态、笑容与嘴部状态。"))
-        old_expression = _mouth_fact(_active(fields.get(f"{prefix}.expression")))
-        old_smile = _mouth_fact(_active(fields.get(f"{prefix}.smile")))
-        legacy_conflict = {old_expression, old_smile} == {"closed", "exposed"}
-        if facts["closed_lips"] and facts["visible_teeth"] and not legacy_conflict:
+        if facts["closed_lips"] and facts["visible_teeth"]:
             issues.append(_issue("FACE_MOUTH_EXPRESSION_CONFLICT", actor, facts["closed_lips"], facts["visible_teeth"],
                                  "同一画面声明双唇闭合，又明确露齿；请统一嘴部与表情。"))
     return sorted(issues, key=lambda row: (row["path"], row["code"]))

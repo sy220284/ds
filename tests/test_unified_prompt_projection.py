@@ -94,9 +94,9 @@ class UnifiedProjectionTests(unittest.TestCase):
         self.assertTrue(c["ok"], c["issues"])
         out = unified_prompt(c)
         ledger = out["prompt_projection"]["dimension_coverage"]
-        self.assertEqual(ledger["evaluated"], 91)
-        self.assertEqual(len(ledger["dimensions"]), 91)
-        self.assertEqual(sum(ledger["counts"].values()), 91)
+        self.assertEqual(ledger["evaluated"], 90)
+        self.assertEqual(len(ledger["dimensions"]), 90)
+        self.assertEqual(sum(ledger["counts"].values()), 90)
         self.assertNotIn("dimension_coverage", out["prompt"])
         self.assertTrue(any(row["state"]=="unknown" for row in ledger["dimensions"]))
         receipt = handoff_receipt(out, scene, prompt_style="unified", delivery=True, require_coordination=False)

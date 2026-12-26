@@ -26,22 +26,6 @@
       }
     },
     {
-      "id": "smile-gently-unfolding",
-      "name": "笑弧由静息渐展",
-      "target": "subjects.{subject}.smile",
-      "value": "嘴角从静息小幅向两侧上方展开，唇弧刚变圆，面颊随之轻轻抬起；牙齿是否可见沿用既有设定。",
-      "description": "展开中的笑弧阶段；只写笑容，不替代独立视线、情绪或身份设定。",
-      "tags": [
-        "笑容",
-        "展开阶段",
-        "低幅"
-      ],
-      "provenance": {
-        "kind": "synthetic",
-        "source_id": "curated-retrieval-state-precision-v1"
-      }
-    },
-    {
       "id": "eyelid-motion-lower-subtle-lift",
       "name": "下睑局部轻托",
       "target": "subjects.{subject}.eyelids",
@@ -58,6 +42,47 @@
       "provenance": {
         "kind": "synthetic",
         "source_id": "curated-retrieval-state-precision-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-smile-emerging",
+      "name": "笑弧由静息渐展",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "嘴角从静息小幅向两侧上方展开，唇弧刚变圆，面颊随之轻轻抬起；牙齿是否可见沿用既有设定。",
+        "smile_intensity": "subtle",
+        "smile_phase": "emerging"
+      },
+      "description": "展开中的笑弧阶段；只写笑容，不替代独立视线、情绪或身份设定。",
+      "tags": [
+        "笑容",
+        "展开阶段",
+        "低幅",
+        "mouth_expression"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-retrieval-state-precision-v1"
+      }
+    },
+    {
+      "id": "mouth-motion-smile-fading",
+      "name": "笑弧快要回平",
+      "target": "subjects.{subject}.mouth_expression",
+      "value": {
+        "description": "嘴角残留一点上扬，唇缝开始合上，不再继续扩展弧线。",
+        "smile_intensity": "subtle",
+        "smile_phase": "fading"
+      },
+      "tags": [
+        "笑容",
+        "笑容消退",
+        "截帧",
+        "mouth_expression"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-portraits-v1"
       }
     }
   ]

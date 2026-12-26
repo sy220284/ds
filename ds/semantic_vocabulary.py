@@ -12,6 +12,7 @@ import re
 from .author_facts import scoped_clauses, field_text
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
+from .mouth_vocabulary import MOUTH_TERMS,MOUTH_PARENTS,MOUTH_ASSET_FACTS,typed_mouth_facts
 
 # Canonical keys use the destination field family, not the discovery category.
 # Keep separate concepts for hair length, hairstyle and hair color; overlapping
@@ -35,6 +36,8 @@ _PARENTS = {
 }
 _TERMS.update(attire=ATTIRE_TERMS,garment_material=MATERIAL_TERMS)
 _TERMS.update(APPEARANCE_TERMS)
+_TERMS.update(MOUTH_TERMS)
+_PARENTS.update(MOUTH_PARENTS)
 _PARENTS.update(APPEARANCE_PARENTS)
 _PARENTS.update(ATTIRE_PARENTS)
 _GLOBAL = {'time_of_day','weather','atmosphere'}
@@ -42,7 +45,8 @@ _FIELD_AXIS = {'hair_style':'hair','hair':'hair','hair_color':'hair_color','eyel
 _FIELD_AXIS.update(clothing="attire",ornament="attire",clothing_detail="attire",garment_material="garment_material")
 _FIELD_AXIS.update({k:k for k in APPEARANCE_REVIEW_AXES})
 _FIELD_AXIS["hair_topology"]="hair"
-_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion'}
+_FIELD_AXIS.update(mouth_expression="mouth_expression", expression="expression")
+_LABELS = {'发型':'hair','头发':'hair','发色':'hair_color','时段':'time_of_day','天气':'weather','空气':'atmosphere','雾气':'atmosphere','眼睑':'eyelids','视线':'gaze','目光':'gaze','服装':'attire','配饰':'attire','服装材质':'garment_material','服装面料':'garment_material','衣料':'garment_material','脸型':'face_shape','眼型':'eye_shape','眉形':'brow_shape','鼻型':'nose_shape','唇形':'lip_shape','虹膜颜色':'iris_color','肤色':'skin_tone','肤质':'skin_finish','皮肤质感':'skin_finish','身体比例':'body_proportion','体型':'body_proportion','身材':'body_proportion','嘴部状态':'mouth_expression','口部状态':'mouth_expression','笑容':'mouth_expression','神情':'expression','表情':'expression'}
 _NEG = ('不要佩戴','不佩戴','禁止佩戴','不要戴','不戴','不要穿','禁止穿','不穿','不采用','不使用','不要','禁止','不得','不许','避免','排除','勿','别','不')
 _NEG_LABEL = ('排除项','排除','负面提示')
 _OWNER = re.compile(r'^(?:(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体))(?:正在)?')
@@ -80,6 +84,7 @@ _ASSET_FACTS = {
 
 _ASSET_FACTS.update({identity:tuple(('garment_material',x) for x in keys) for identity,keys in MATERIAL_ASSET_FACTS.items()})
 _ASSET_FACTS.update(APPEARANCE_ASSET_FACTS)
+_ASSET_FACTS.update(MOUTH_ASSET_FACTS)
 
 # Frozen semantic witness content; future changed entries need re-review.
 _REVIEWED_ASSET_DIGESTS = {
@@ -179,6 +184,17 @@ _REVIEWED_ASSET_DIGESTS = {
     "mature-hair-distinct-strands": "4e314798d361199e137f3207443945b400e7e4997d0a0e4db719cb3db6669a27",
     "mature-skin-pale-natural": "3f45ea8eef22508bdbac3db8d728126b4796e9c1dcab275098e8e635349ed246",
     "mature-skin-real-microtexture": "d56240ea9b71d9ad84a59ef8dee32f322ec8e82ea6aefd8c9dc9cbff9983c999",
+    "mouth-motion-corner-down": "7fd27c9c922ef1052ca0de0dcd607f3c49b5c480958d4049c06d99324c43d94f",
+    "mouth-motion-level-closed": "383c03f9b30ca00682bbe7a8e4fd34f0fb5ecb16832064ee01dd7b760f54c1d1",
+    "mouth-motion-one-corner-flat": "48a438751592da8f83b0abcc9294bf396a44ce2dfc05571660f18a933269cd9f",
+    "mouth-motion-part-small": "02047ef79069dce944d6158250443d3338cdcee6d48bdfb656688f28eae61a78",
+    "mouth-motion-part-soft-oval": "94106c1b8c0ca8c269da895f8af1ba62185da378cb819d8971474f379c0e7079",
+    "mouth-motion-press-light": "96185ed64f4235af5d9f0929ce04a360fd706aca452147dd788a26a80a14d780",
+    "mouth-motion-smile-emerging": "4e974fde186bd55249fcc46349370e208c66c8d6b9a1c017206d6d42f0dc7b3a",
+    "mouth-motion-smile-fading": "36b057fa39818d35c6669c195a52e6458944ae4086efe9718856f5fe521e7f21",
+    "mouth-motion-subtle-closed-smile": "96617b8ed9de49cd54571f6c5714f85182d521fbe21435e3fb05983a3ff5e6ae",
+    "mouth-motion-teeth-broad": "1b71def7f30e0e971aae662e5e9819a1fc42258b3d6761bee8ec1dfea0c67350",
+    "mouth-motion-teeth-tiny": "b730d060a109075616d0fdcba550c766dd8efdf35e2215ab79cec0ea7d48e9ca",
     "natural-gaze-camera-return": "03625b32c6123861c26392c1f353dd9393702e4a891fb18462a7356bd7868d55",
     "natural-gaze-distant-scene": "3f4e8727138849713634af768633d0acaf6a70c1e528c121b1e3246f16a0802c",
     "natural-gaze-held-object": "38cdc66ad089e1d3130a7bdc3850c585436e01dc400d76bfba4206e148ae8efc",
@@ -374,13 +390,16 @@ def _field_facts(path,row,owner):
     v=row.get('value')
     if isinstance(v,str):
         for word in _words(v):
-            f=_literal(word,None if axis=="appearance" else axis)
-            if f and (axis!="appearance" or f[0] in APPEARANCE_TERMS or f[0] in ("hair","hair_color")):
+            f=_literal(word,None if axis in ("appearance","expression") else axis)
+            if f and (axis!="appearance" or f[0] in APPEARANCE_TERMS or f[0] in ("hair","hair_color")) and (axis!="expression" or f[0] in ("mouth_expression","eyelids","gaze")):
                 yield Proposition(f[0],f[1],owner,f[2],path,word)
             for f in _compound_facts(word,axis):yield Proposition(f[0],f[1],owner,f[2],path,word)
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
     if isinstance(v,dict):
+        if axis in ('mouth_expression','expression'):
+            for key,affirmed in typed_mouth_facts(v,expression=axis=='expression'):
+                yield Proposition('mouth_expression',key,owner,affirmed,path,str(v.get('description',key)))
         state=v.get('state') if axis=='eyelids' else None
         if isinstance(state,str) and state in ('closed','open','half_open','blinking'):
             yield Proposition(axis,state,owner,True,path,str(v.get('description',state)))
@@ -412,12 +431,15 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
                 for f in _compound_facts(word):facts.append(Proposition(f[0],f[1],prefixes[0],f[2],path,word))
     # Most create/compile calls have no exact exclusion at all. Do not load
     # the catalog on this path. Check complete typed clauses for local negatives.
-    if not any(not f.positive for f in facts):
+    if not any(not f.positive or f.axis=="mouth_expression" for f in facts):
         possible=False
         for path,row in fields.items():
             if not isinstance(row,dict) or row.get('status') not in ('specified','inherited','variable'):continue
             axis=_FIELD_AXIS.get(path.rsplit('.',1)[-1]);value=row.get('value')
-            if axis and isinstance(value,str) and any((f:=_literal(w,axis)) and not f[2] for w in _words(value)):
+            if axis in ("mouth_expression","expression") and isinstance(value,dict):
+                if any(not yes for _,yes in typed_mouth_facts(value,expression=axis=="expression")):
+                    possible=True;break
+            if axis and isinstance(value,str) and any((f:=_literal(w,None if axis=="expression" else axis)) and not f[2] for w in _words(value)):
                 possible=True;break
         if not possible:return []
     for path,row in fields.items():
@@ -425,6 +447,11 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
         owner='' if path in _GLOBAL else next((p for p in prefixes if path.startswith(p)),None)
         if owner is None:continue
         facts.extend(_field_facts(path,row,owner))
+    # Physical closure implies teeth cannot be visible and the lip opening
+    # is not present. Derive only from an explicit whole mouth declaration.
+    facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
+                 for f in list(facts) if f.positive and f.axis=='mouth_expression'
+                 and 'closed' in _closure(f.axis,f.key) for key in ('teeth','open_any'))
     positives={}
     for f in facts:
         if f.positive:

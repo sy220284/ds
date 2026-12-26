@@ -77,10 +77,10 @@ _FAMILIES += (
         "asset": (("phys-breath-even-rest", "平缓呼吸的静帧候选：低幅胸肩与鼻翼线索；单张画面不证明呼吸频率，不添加情绪或特定换气阶段。"),),
     }),
     (("笑容渐渐展开", "笑意渐渐展开", "笑容慢慢展开", "笑意慢慢展开", "笑容展开", "笑意展开"), {
-        "asset": (("smile-gently-unfolding", "笑容由静息向外展开的阶段候选；只控制笑弧，不代选情绪、视线或露齿。"),),
+        "asset": (("mouth-motion-smile-emerging", "笑容由静息向外展开的阶段候选；只控制笑弧，不代选情绪、视线或露齿。"),),
     }),
     (("笑容消退", "笑意消退", "笑容渐渐收回", "笑意渐渐收回"), {
-        "asset": (("smile-fade", "笑容由展开回落的阶段候选；不用于笑容正在展开。"),),
+        "asset": (("mouth-motion-smile-fading", "笑容由展开回落的阶段候选；不用于笑容正在展开。"),),
     }),
     (("下眼睑微微抬起", "下眼睑轻轻抬起", "下睑轻轻抬起", "下睑微微抬起", "下眼睑抬起", "下睑抬起"), {
         "asset": (("eyelid-motion-lower-subtle-lift", "下睑轻托的局部候选：上睑维持原位、眼睛仍张开；不是眨眼、闭眼或强烈微眯。"),),
@@ -92,7 +92,7 @@ _FAMILIES += (
 _FAMILIES += (
     (("眯眼微笑", "微眯眼睛笑"), {
         "asset": (("eyelid-motion-light-squint", "微眯动态只控制眼睑，不推断情绪。"),
-                  ("smile-closed-small", "独立的小弧度笑容候选；与眼睑选项需一起复核，未形成组合见证。")),
+                  ("mouth-motion-subtle-closed-smile", "独立的小弧度笑容候选；与眼睑选项需一起复核，未形成组合见证。")),
     }),
     (("眼睛微眯", "微微眯眼", "略微眯眼"), {
         "asset": (("eyelid-motion-light-squint", "眼睑局部微眯候选；不设置笑容、光线或感情。"),),
@@ -101,7 +101,7 @@ _FAMILIES += (
         "asset": (("mouth-motion-press-light", "微抿双唇候选，只调整唇部开合及压力，不自动赋予害羞、紧张或笑意。"),),
     }),
     (("嘴角微扬", "嘴角轻扬", "嘴角略微上扬"), {
-        "asset": (("smile-closed-small", "轻合双唇的小弧度笑容候选；不自动规定眼神或情绪，也不是单侧嘴角。"),),
+        "asset": (("mouth-motion-subtle-closed-smile", "轻合双唇的小弧度笑容候选；不自动规定眼神或情绪，也不是单侧嘴角。"),),
     }),
     (("眼睛看向远方", "目光望向远方", "视线望向远处"), {
         "asset": (("natural-gaze-distant-scene", "远眺候选：绑定已声明远点，保持头部和情绪独立。"),),
@@ -119,7 +119,7 @@ _FAMILIES += (
 _CATEGORY_HINTS = {
     "呼吸": ("physiology", "生理状态"), "换气": ("physiology", "生理状态"),
     "生理状态": ("physiology", "生理状态"),
-    "笑容": ("smile", "笑容"), "笑意": ("smile", "笑容"),
+    "笑容": ("mouth_expression", "嘴部状态"), "笑意": ("mouth_expression", "嘴部状态"),
     "眼睑": ("eyelids", "眼睑动态"), "下眼睑": ("eyelids", "眼睑动态"),
     "上眼睑": ("eyelids", "眼睑动态"), "下睑": ("eyelids", "眼睑动态"), "上睑": ("eyelids", "眼睑动态"),
     "眼神": ("gaze", "视线"), "视线": ("gaze", "视线"),
@@ -128,7 +128,7 @@ _CATEGORY_HINTS = {
 }
 
 _ASSET_TARGETS = {
-    "mouth-motion-press-light": "mouth_expression", "smile-closed-small": "smile",
+    "mouth-motion-press-light": "mouth_expression", "mouth-motion-subtle-closed-smile": "mouth_expression",
     "eyelid-motion-light-squint": "eyelids",
     "gaze-track-named-prop": "gaze",
     "bms-head-left-part-turn": "head_pose", "action-step-stop-turn": "action",
@@ -139,7 +139,7 @@ _ASSET_TARGETS = {
     "emotion-beat-anticipation-answer": "expression", "emotion-curious": "expression",
     "phys-breath-held-throat": "physiology", "gaze-camera": "gaze",
     "bms-action-brake-forward": "action", "phys-breath-even-rest": "physiology",
-    "smile-gently-unfolding": "smile", "smile-fade": "smile",
+    "mouth-motion-smile-emerging": "mouth_expression", "mouth-motion-smile-fading": "mouth_expression",
     "eyelid-motion-lower-subtle-lift": "eyelids", "natural-gaze-distant-scene": "gaze",
 }
 

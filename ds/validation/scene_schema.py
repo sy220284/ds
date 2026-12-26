@@ -114,7 +114,7 @@ def scene_schema() -> dict[str, Any]:
             "camera.circle_of_confusion_mm": "positive optional criterion in mm",
             "light": "legacy visible description, or typed rig with lights and optional reference_light",
             "subjects.*.eyelids": "visible prose or {state?: open|half_open|closed|blinking, description?: text}",
-            "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|smile, teeth_visible?: bool, description?: text}",
+            "subjects.*.mouth_expression": "visible prose or {state?: closed|pressed|parted|open, smile_intensity?: none|subtle|clear|broad, smile_phase?: emerging|held|fading, corner?: both|left|right, teeth_visible?: bool, description?: text}",
             "subjects.*.garment_palette": "garment-only {colors:[{color,region,hex?,percent?,role?}],description?}; supplied percentages sum to 100",
             "subjects.*.expression": "visible prose or {description?, lids?: eyelid state, mouth?: mouth state, teeth_visible?: bool}",
             "mood": "visible emotional reading and evidence; free text or {tone,description?,intensity?}",

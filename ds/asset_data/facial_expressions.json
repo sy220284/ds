@@ -970,7 +970,8 @@
       "value": {
         "description": "上下唇轻合，唇角保持原有水平位置。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "none"
       },
       "tags": [
         "mouth_expression",
@@ -989,7 +990,9 @@
       "value": {
         "description": "唇线闭合，两侧嘴角各抬出一点小弧。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "subtle",
+        "corner": "both"
       },
       "tags": [
         "mouth_expression",
@@ -1008,7 +1011,9 @@
       "value": {
         "description": "双唇保持闭合，人物自身左嘴角微挑，右侧近乎平直。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "subtle",
+        "corner": "left"
       },
       "tags": [
         "mouth_expression",
@@ -1081,8 +1086,9 @@
       "target": "subjects.{subject}.mouth_expression",
       "value": {
         "description": "嘴角轻往外上方拉开，可以看见窄窄一线自然上齿。",
-        "state": "smile",
-        "teeth_visible": true
+        "state": "parted",
+        "teeth_visible": true,
+        "smile_intensity": "subtle"
       },
       "tags": [
         "mouth_expression",
@@ -1096,12 +1102,13 @@
     },
     {
       "id": "mouth-motion-teeth-broad",
-      "name": "展开的露齿笑",
+      "name": "自然开口露齿笑",
       "target": "subjects.{subject}.mouth_expression",
       "value": {
-        "description": "唇角向两侧舒展，上排牙齿形成连贯自然的浅弧。",
-        "state": "smile",
-        "teeth_visible": true
+        "description": "两侧嘴角向上外展开，双唇明显张开，上排牙齿形成自然浅弧，保留唇内暗部。",
+        "state": "open",
+        "teeth_visible": true,
+        "smile_intensity": "broad"
       },
       "tags": [
         "mouth_expression",
@@ -1120,7 +1127,8 @@
       "value": {
         "description": "双唇并拢，左右嘴角仅在末端微微下压。",
         "state": "closed",
-        "teeth_visible": false
+        "teeth_visible": false,
+        "smile_intensity": "none"
       },
       "tags": [
         "mouth_expression",
