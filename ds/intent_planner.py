@@ -19,6 +19,7 @@ from typing import Any
 from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
+from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT
 from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
@@ -245,15 +246,8 @@ _RELATIVE_WARDROBE = re.compile(
 )
 # Local body endpoints establish only an authored support description.
 # They do not establish overall stance, gait phase or an environment.
-_SUPPORT_SUBJECT = r'(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足)'
-_SUPPORT_PREFIX = re.compile(r'(?:她|他|人物|主体)?(?:的)?(?:' + _SUPPORT_SUBJECT +
+_SUPPORT_PREFIX = re.compile(r'(?:她|他|人物|主体)?(?:的)?(?:' + FOOT_SUBJECT +
                              r'|(?P<balance>(?:身体)?重心))(?:的位置)?(?:在|落|踩|踏|放|支撑|着|压|移)')
-_LOCAL_SUPPORT = re.compile(
-    r'(?:她|他|人物|主体)?(?:的)?' + _SUPPORT_SUBJECT +
-    r'(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在)'
-    r'(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?'
-    r'(?:石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?'
-)
 _LOCAL_BALANCE = re.compile(
     r'(?:她|他|人物|主体)?(?:的)?(?:身体)?重心'
     r'(?:在|落在?|压在?|移向|移到|转移到|支撑在)'
@@ -668,8 +662,10 @@ _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免
 
 
 def _standalone_actor_domains(text: str) -> set[str]:
-    if _LOCAL_SUPPORT.fullmatch(text):
+    if GROUND_FOOT_CONTACT.fullmatch(text) or LIMB_FOOT_CONTACT.fullmatch(text):
         return {"footwork"}
+    if HAND_KNEE_CONTACT.fullmatch(text):
+        return {"hand_gesture"}
     if _LOCAL_BALANCE.fullmatch(text):
         return {"body_balance"}
     if MOUTH_LITERAL_PATTERN.fullmatch(text):
@@ -1678,8 +1674,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                 "服饰修饰语尚未明确或已有独立服饰字段；请核实服饰归属。原文保留。"})
             source = source.cut(relative.end()).strip()
             clause, covered, actor_only = source.text, set(), set()
-        if _SUPPORT_PREFIX.match(clause):
-            axis = ("footwork" if _LOCAL_SUPPORT.fullmatch(clause) else
+        if (_SUPPORT_PREFIX.match(clause) or GROUND_FOOT_CONTACT.fullmatch(clause)
+                or LIMB_FOOT_CONTACT.fullmatch(clause)):
+            axis = ("footwork" if GROUND_FOOT_CONTACT.fullmatch(clause) or LIMB_FOOT_CONTACT.fullmatch(clause) else
                     "body_balance" if _LOCAL_BALANCE.fullmatch(clause) else None)
             if axis and len(owners) == 1 and axis not in labelled:
                 person(axis, clause, clause, append=True, bounds=(0,len(clause)))

@@ -263,7 +263,7 @@ _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 _AIRBORNE_PHASE = re.compile(r"(?:腾空|跳起|跃起)")
 _GROUNDED_PHASE = re.compile(JUMP_PREP + "|" + LAND)
 _FEET_AIRBORNE = re.compile(r"(?:双脚|两脚)(?:仍|已经|已|完全)?离地")
-_FOOT_CONTACT = re.compile(r"(?:双脚|两脚|单脚|一脚|左脚|右脚|脚尖|脚掌|前脚掌|后脚掌)(?:仍|已经|已|刚)?(?:贴地|接地|触地|着地|踩地|落地)")
+
 
 
 def support_phase_conflicts(fields, goal_words, prefix, add):
@@ -272,7 +272,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
@@ -294,7 +294,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif _FOOT_CONTACT.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))
@@ -567,7 +567,7 @@ _NAMED_LEG_ENDPOINT = re.compile(r"(?P<side>左|右|双|两)(?P<part>小腿|大�
 
 def _footwork_endpoints(value):
     """Finite foot/knee evidence; unknown side supplies alternatives, not both."""
-    from .author_facts import scoped_clauses, scoped_matches
+    from .author_facts import scoped_clauses, scoped_matches, GROUND_FOOT_CONTACT
     from .frame_visibility import literal_body_part_exclusions
     if isinstance(value, dict):
         value = value.get("description")
@@ -591,7 +591,7 @@ def _footwork_endpoints(value):
             endpoints = knees if match["part"] in ("小腿","大腿","腿","膝盖","膝") else feet
             side = match["side"]
             required.update(endpoints if side in ("双","两") else (endpoints[0 if side=="左" else 1],))
-        if kind(text) == "foot":
+        if kind(text) == "foot" or GROUND_FOOT_CONTACT.fullmatch(text):
             alternatives.add(feet)
         elif re.fullmatch(r"(?:屈膝|膝盖弯曲|膝部弯曲)", text):
             alternatives.add(knees)
@@ -656,6 +656,19 @@ def check_motion_endpoints(scene, add):
             named, local = _footwork_endpoints(source)
             req.update(named)
             alternatives.update(local)
+            from .author_facts import HAND_KNEE_CONTACT
+            for part in parts:
+                if HAND_KNEE_CONTACT.fullmatch(part):
+                    hand = re.search(r"(左|右|双|两)手", part)
+                    knee = re.search(r"(左|右|双|两)?膝(?:盖)?", part)
+                    if hand:
+                        req.update(("left_hand", "right_hand") if hand[1] in ("双", "两")
+                                   else ("left_hand" if hand[1] == "左" else "right_hand",))
+                    if knee and knee[1]:
+                        req.update(("left_knee", "right_knee") if knee[1] in ("双", "两")
+                                   else ("left_knee" if knee[1] == "左" else "right_knee",))
+                    else:
+                        alternatives.add(("left_knee", "right_knee"))
             if "系鞋带" in parts:
                 alternatives.add(feet)
         if not req and not alternatives:

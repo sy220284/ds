@@ -117,6 +117,27 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
 
+# Current literal support: an explicit foot and either an unambiguous contact
+# verb or a concrete support surface. The relational contact is not a new
+# setting, and contact with another limb is NOT proof of ground contact.
+FOOT_SUBJECT = r"(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足|单脚|一脚|脚尖|脚掌|前脚掌|后脚掌)"
+_SUPPORT_ACTOR = r"(?:(?:她|他|人物|主体)(?:的)?)?"
+_FOOT_MANNER = r"(?:仍|已经|已|刚刚|刚|稳稳地?|牢牢地?|轻轻地?)?"
+_SUPPORT_SURFACE = (r"(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?"
+                    r"(?:石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?")
+GROUND_FOOT_CONTACT = re.compile(
+    _SUPPORT_ACTOR + FOOT_SUBJECT + _FOOT_MANNER +
+    r"(?:(?:贴地|接地|触地|着地|踩地|落地)|"
+    r"(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在|踩实|踏实|踩稳|踏稳)" + _SUPPORT_SURFACE + r")")
+LIMB_FOOT_CONTACT = re.compile(
+    _SUPPORT_ACTOR + r"(?P<foot_side>左|右)(?:脚|足)" + _FOOT_MANNER +
+    r"(?:搭在|搁在|靠在)(?:自己(?:的)?)?(?!(?P=foot_side))(?:左|右)(?:脚|足)?(?:脚踝|踝|足踝)(?:上|处)?")
+HAND_KNEE_CONTACT = re.compile(
+    _SUPPORT_ACTOR + r"(?:左手|右手|双手|两手)(?:轻轻地?|稳稳地?|自然地?)?"
+    r"(?:叠放在|放在|搭在|搁在|撑在|撑着|扶着|按在|按着)"
+    r"(?:自己(?:的)?)?(?:左|右|双|两)?膝(?:盖)?(?:上|处)?")
+
+
 # Head-turn vocabulary for conservative proposal vetoes. This is not a new
 # affirmative pose parser: it just recognizes both argument orders of an
 # explicit head/face movement instruction, including "头部不要转动".
@@ -182,6 +203,9 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 # A deliberately bounded proposition lexicon, distinct from broad cue search.
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
+    ("hand_gesture", HAND_KNEE_CONTACT),
+    ("footwork", GROUND_FOOT_CONTACT),
+    ("footwork", LIMB_FOOT_CONTACT),
     ("hand_gesture", SHORT_HANDHELD),
     ("hand_gesture", HELD_SMALL_RELATION),
     ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
