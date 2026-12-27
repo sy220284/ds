@@ -232,3 +232,13 @@ class EnvironmentPortraitReferenceTests(unittest.TestCase):
         self.assertEqual(report['status'],'disabled')
         self.assertIn('METHOD_SINGLE_FRAME_PRIMARY_CONFLICT',{r['code'] for r in report['reasons']})
         self.assertIsNone(report['recommended'])
+
+    def test_planned_camera_pitch_has_observable_acceptance_without_exact_pixel_claim(self):
+        from ds.frame_review import frame_review_plan
+        scene=create_portraits('女生在旋梯上，环境人像')['options'][0]['scene']
+        plan=frame_review_plan(scene)
+        self.assertNotIn('fields.camera.orientation',plan['coverage']['uncovered_authored_paths'])
+        row=next(r for r in plan['requirements'] if r['source']=='fields.camera.orientation')
+        self.assertIn('不验证精确角度',row['label'])
+        self.assertTrue(row['evidence_required'])
+        self.assertFalse(plan['pixel_analysis'])
