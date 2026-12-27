@@ -17,25 +17,36 @@ class ShotLanguageTests(unittest.TestCase):
             fields = row["scene"]["fields"]
             x, _, width, _ = fields["layout"]["value"]["anchors"][0]["box"]
             positions.add(round(x + width/2, 3))
+            if fields["layout"]["value"]["anchors"][0]["role"] == "人物上半身":
+                self.assertGreaterEqual(min(x,1-x-width), .06-1e-8)
             lights.add(row["policy"]["lighting_plan"])
             self.assertIn(fields["light"]["value"], row["prompt"])
             self.assertIsNone(row["ranking"]["axes"]["light_color"]["score"])
             self.assertEqual(row["ranking"]["axes"]["light_color"]["plan"],row["policy"]["lighting_plan"])
             self.assertNotIn("subjects.a.physiology", fields)
-        self.assertEqual(positions, {.333, .5, .667})
+        self.assertTrue(any(p<.45 for p in positions))
+        self.assertTrue(any(p>.55 for p in positions))
+        self.assertIn(.5,positions)
         self.assertGreaterEqual(len(lights), 2)
         self.assertNotIn(None, lights)
 
     def test_open_vista_reserves_room_only_when_free(self):
         row = create_portraits("女生在海边")["options"][0]
         self.assertEqual(row["ranking"]["axes"]["context"]["reason"], "vista_negative_space")
-        self.assertIn("三分线", row["prompt"])
+        x, _, w, _ = row["policy"]["planned_geometry"]["box"]
+        self.assertGreater(x+w/2,.54)
+        self.assertGreaterEqual(1-x-w,.06-1e-8)
+        self.assertIn("画面偏右", row["prompt"])
         self.assertIn("图书馆", create_portraits("女生在图书馆")["options"][0]["prompt"])
 
     def test_gaze_and_pinned_positions(self):
         for target, position in (("左侧", "右侧"), ("右侧", "左侧")):
             text = "女生在天台，看向" + target
-            self.assertIn(position+"三分线", create_portraits(text)["options"][0]["prompt"])
+            row = create_portraits(text)["options"][0]
+            self.assertIn("画面偏"+position[0], row["prompt"])
+            x, _, w, _ = row["policy"]["planned_geometry"]["box"]
+            self.assertGreaterEqual(min(x,1-x-w),.06-1e-8)
+            self.assertGreater(x if target == "左侧" else 1-x-w,1-x-w if target == "左侧" else x)
             for row in create_portraits(text+"，三分构图", count=3)["options"]:
                 self.assertIn(position+"纵向三分线", row["prompt"])
                 self.assertIn("看向"+target, row["prompt"])

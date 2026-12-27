@@ -29,6 +29,20 @@ def gaze_column(gaze):
     return .5
 
 
+def shot_position(shot, x, *, paired_curve=False):
+    """Use actual fitted centres, not the nominal side candidate's name."""
+    if paired_curve and x > .69:
+        return "右下区域"
+    if shot == "wide-left":
+        return "左下三分点"
+    if abs(x-.5) < 1e-8:
+        return "画面中轴"
+    side = "左" if x < .5 else "右"
+    if shot.split("-")[0] in ("portrait", "envfull", "waist", "threequarter", "headshoulders") and min(abs(x-1/3), abs(x-2/3)) > .025:
+        return "画面偏" + side + "的位置"
+    return side + "侧三分线"
+
+
 def authored_side(value):
     """Exact qualitative position, not an inferred golden point."""
     if isinstance(value,str) and (match := re.fullmatch(r"(?:人物|主体)(?:位于|在)画面偏([左右])(?:的?位置)?",value.strip())):
