@@ -656,19 +656,17 @@ def check_motion_endpoints(scene, add):
             named, local = _footwork_endpoints(source)
             req.update(named)
             alternatives.update(local)
-            from .author_facts import HAND_KNEE_CONTACT
+            from .author_facts import hand_knee_atom
             for part in parts:
-                if HAND_KNEE_CONTACT.fullmatch(part):
-                    hand = re.search(r"(左|右|双|两)手", part)
-                    knee = re.search(r"(左|右|双|两)?膝(?:盖)?", part)
-                    if hand:
-                        req.update(("left_hand", "right_hand") if hand[1] in ("双", "两")
-                                   else ("left_hand" if hand[1] == "左" else "right_hand",))
-                    if knee and knee[1]:
-                        req.update(("left_knee", "right_knee") if knee[1] in ("双", "两")
-                                   else ("left_knee" if knee[1] == "左" else "right_knee",))
-                    else:
+                if contact := hand_knee_atom(part):
+                    hand, knee = contact["hand"], contact["object"]
+                    req.update(("left_hand", "right_hand") if hand == "both" else (hand + "_hand",))
+                    if knee == "both_knees":
+                        req.update(("left_knee", "right_knee"))
+                    elif knee == "knee":
                         alternatives.add(("left_knee", "right_knee"))
+                    else:
+                        req.add(knee)
             if "系鞋带" in parts:
                 alternatives.add(feet)
         if not req and not alternatives:

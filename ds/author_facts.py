@@ -124,18 +124,67 @@ FOOT_SUBJECT = r"(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足|单�
 _SUPPORT_ACTOR = r"(?:(?:她|他|人物|主体)(?:的)?)?"
 _FOOT_MANNER = r"(?:仍|已经|已|刚刚|刚|稳稳地?|牢牢地?|轻轻地?)?"
 _SUPPORT_SURFACE = (r"(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?"
-                    r"(?:石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?")
+                    r"(?P<surface>石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?")
 GROUND_FOOT_CONTACT = re.compile(
-    _SUPPORT_ACTOR + FOOT_SUBJECT + _FOOT_MANNER +
+    _SUPPORT_ACTOR + r"(?P<foot>" + FOOT_SUBJECT + r")" + _FOOT_MANNER +
     r"(?:(?:贴地|接地|触地|着地|踩地|落地)|"
     r"(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在|踩实|踏实|踩稳|踏稳)" + _SUPPORT_SURFACE + r")")
 LIMB_FOOT_CONTACT = re.compile(
     _SUPPORT_ACTOR + r"(?P<foot_side>左|右)(?:脚|足)" + _FOOT_MANNER +
-    r"(?:搭在|搁在|靠在)(?:自己(?:的)?)?(?!(?P=foot_side))(?:左|右)(?:脚|足)?(?:脚踝|踝|足踝)(?:上|处)?")
+    r"(?:搭在|搁在|靠在)(?:自己(?:的)?)?(?!(?P=foot_side))(?P<ankle_side>左|右)(?:脚|足)?(?:脚踝|踝|足踝)(?:上|处)?")
 HAND_KNEE_CONTACT = re.compile(
-    _SUPPORT_ACTOR + r"(?:左手|右手|双手|两手)(?:轻轻地?|稳稳地?|自然地?)?"
-    r"(?:叠放在|放在|搭在|搁在|撑在|撑着|扶着|按在|按着)"
-    r"(?:自己(?:的)?)?(?:左|右|双|两)?膝(?:盖)?(?:上|处)?")
+    _SUPPORT_ACTOR + r"(?P<hand>左手|右手|双手|两手)(?:轻轻地?|稳稳地?|自然地?)?"
+    r"(?P<verb>叠放在|放在|搭在|搁在|撑在|撑着|扶着|按在|按着)"
+    r"(?:自己(?:的)?)?(?P<knee>左|右|双|两)?膝(?:盖)?(?:上|处)?")
+
+# A canonical atom retains only the independently established endpoints.
+# Relative height, verb manner and action phase remain in the literal source.
+_FOOT_KEYS = {"左脚":"left", "左足":"left", "右脚":"right", "右足":"right",
+              "双脚":"both", "两脚":"both", "前脚":"front", "后脚":"rear",
+              "单脚":"one", "一脚":"one", "脚尖":"toe", "脚掌":"sole",
+              "前脚掌":"forefoot", "后脚掌":"hindfoot"}
+_SURFACE_KEYS = {"地面":"ground", "地板":"floor", "石阶":"step", "台阶":"step",
+                 "楼梯":"stairs", "踏板":"tread", "平台":"platform"}
+_SIDE_KEY = {"左":"left", "右":"right", "双":"both", "两":"both"}
+
+
+def foot_support_atom(text):
+    if not isinstance(text, str):
+        return None
+    if match := GROUND_FOOT_CONTACT.fullmatch(text):
+        return {"foot":_FOOT_KEYS[match["foot"]],
+                "surface":_SURFACE_KEYS[match["surface"]] if match["surface"] else "ground"}
+    if match := LIMB_FOOT_CONTACT.fullmatch(text):
+        return {"foot":_SIDE_KEY[match["foot_side"]],
+                "surface":_SIDE_KEY[match["ankle_side"]] + "_ankle"}
+    return None
+
+
+def valid_foot_support_atom(atom):
+    if not isinstance(atom, dict) or set(atom) != {"foot", "surface"}:
+        return False
+    foot, surface = atom["foot"], atom["surface"]
+    if not isinstance(foot, str) or not isinstance(surface, str):
+        return False
+    if surface in _SURFACE_KEYS.values():
+        return foot in _FOOT_KEYS.values()
+    # An ankle-to-foot relationship is not interchangeable with a floor.
+    return (foot, surface) in (("left","right_ankle"), ("right","left_ankle"))
+
+
+BODY_KNEE_TARGETS = ("left_knee","right_knee","both_knees","knee")
+
+
+def hand_knee_atom(text):
+    if not isinstance(text,str) or not (match := HAND_KNEE_CONTACT.fullmatch(text)):
+        return None
+    target = {"左":"left_knee","右":"right_knee","双":"both_knees",
+              "两":"both_knees",None:"knee"}[match["knee"]]
+    atom = {"hand":_SIDE_KEY[match["hand"][0]], "object":target}
+    if match["verb"] in ("撑在", "撑着", "扶着"):
+        atom["contact"] = "support"
+    # Resting/positioning the hand does not establish force or weight.
+    return atom
 
 
 # Head-turn vocabulary for conservative proposal vetoes. This is not a new
