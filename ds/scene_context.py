@@ -182,7 +182,7 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
     from .author_facts import scoped_matches, scoped_clauses, open_locative
-    from .intent_planner import _ENVIRONMENT, _IDENTITY
+    from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _request_actor_start
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
         "海边": r"海边|海岸|临海|海滨|海滩|沙滩",
@@ -206,16 +206,29 @@ def _location_evidence(text: object) -> set[str]:
     for origin, clause, uncertain in clauses:
         if uncertain:
             continue
-        identity = _IDENTITY.match(clause)
+        request_start = _request_actor_start(clause)
+        identity = _IDENTITY.match(clause, request_start)
         start = identity.end() if identity else 0
         place = open_locative(clause, start)
-        if place is None or re.search(pattern, place.group()):
+        if place is not None:
+            witness = place.group()
+            name = re.sub(r"^(?:在|位于|于)", "", witness)
+            end = place.end()
+        elif (relation := _actor_location(clause, start)) and not (
+                relation.role == "停在" and result):
+            start, end = relation.predicate
+            left, right = relation.anchor
+            witness = clause[start:end]
+            name = clause[left:right]
+        else:
             continue
-        spans = scoped_matches(text, re.compile(re.escape(place.group())),
+        if re.search(pattern, name):
+            continue
+        spans = scoped_matches(text, re.compile(re.escape(witness)),
                               physical_owner=True, clauses=clauses)
-        if any(span.start == origin + start and span.end == origin + place.end()
+        if any(span.start == origin + start and span.end == origin + end
                and span.state == "affirmed" for span in spans):
-            result.add("literal:" + re.sub(r"^(?:在|位于|于)", "", place.group()))
+            result.add("literal:" + name)
     return result
 
 

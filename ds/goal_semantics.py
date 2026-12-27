@@ -41,7 +41,7 @@ _TWO_VISIBLE = re.compile(r"(?:两个主体|两位人物|两名人物|两个人|
 
 
 def _shot(value: str) -> str:
-    term = re.sub(r"^(?:单人|双人|人物|拍摄)", "", value)
+    term = re.sub(r"^(?:单人|双人|人物|拍摄|取)", "", value)
     if term == "头肩近景":
         return term
     if term == "特写":
@@ -118,7 +118,9 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
     path, wanted = claim.path, claim.value
     if path == "camera.angle":
         from .optics import declared_pitch
-        from .shot_semantics import camera_height
+        from .shot_semantics import camera_axes, camera_height
+        if (axes := camera_axes(wanted)) is not None and axes.conflict:
+            return True
         wanted_height, height = camera_height(wanted), camera_height(entry.get("value"))
         if wanted_height and wanted_height != height:
             return True
@@ -154,7 +156,9 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
         if not re.fullmatch(r"[1-9]\d{0,5}:[1-9]\d{0,5}", wanted):
             return False
         w, h = map(int, wanted.split(":"))
-        return ("横幅" in claim.token and w <= h) or ("竖幅" in claim.token and w >= h)
+        from .typed_values import ratio_directions
+        directions=ratio_directions(claim.token)
+        return ("横幅" in directions and w <= h) or ("竖幅" in directions and w >= h)
     if path in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         return wanted != actual
     if path == "framing":

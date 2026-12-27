@@ -1,0 +1,158 @@
+"""Small typed adapters for already-admitted physical fields.
+
+The caller proves owner, polarity, receipt and field equality. These
+helpers can only decompose an exact local witness and the actual
+candidate value. They do not recover authorship from a guessed field.
+"""
+from __future__ import annotations
+
+import re
+from .core.literal_text import _unquoted_characters
+from .author_facts import _HELD_OBJECT_KEYS, _CARRIERS, manner_core
+
+
+def pieces(text):
+    if not isinstance(text,str):
+        return
+    start=0
+    for idx,ch in _unquoted_characters(text):
+        if ch in "，,；;。":
+            token=text[start:idx].strip()
+            if token:
+                lo=start+len(text[start:idx])-len(text[start:idx].lstrip())
+                yield token,lo,lo+len(token)
+            start=idx+1
+    token=text[start:].strip()
+    if token:
+        lo=start+len(text[start:])-len(text[start:].lstrip())
+        yield token,lo,lo+len(token)
+
+
+def location_atom(text):
+    from .intent_planner import _location_body,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS,_LITERAL_CONTEXT
+    from .author_facts import _LOCATION_NONPLACE
+    if (not isinstance(text,str) or _LOCATION_NONPLACE.search(text) or _LITERAL_CONTEXT.search(text)
+            or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text))
+            or re.search(r"她|他|人物|主体|或者|也许|可能|想象|假设|如果",text)):
+        return None
+    prefix=re.match(r"在|位于|于",text)
+    start=prefix.end() if prefix else 0
+    body=_location_body(text,start)
+    if body and body.end()==len(text):
+        return body.group(),body.start(),body.end()
+    return None
+
+
+def garment_atoms(text):
+    from .intent_planner import _WEAR,_GARMENT_END,_LITERAL_CONTEXT,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS
+    if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
+        return []
+    prefix=re.match(_WEAR,text)
+    start=prefix.end() if prefix else 0
+    rows=[]
+    # Each coordinated member must independently end in clothing, else
+    # this is a potentially different clause, not a garment list.
+    for part in re.split(r"(和|与|及|、|搭配)",text[start:]):
+        if part in ("和","与","及","、","搭配"):
+            start+=len(part)
+            continue
+        token=part.strip()
+        if (not re.fullmatch(r"[㐀-鿿A-Za-z0-9· -]{1,30}",token)
+                or not _GARMENT_END.search(token)):
+            return []
+        lo=start+len(part)-len(part.lstrip())
+        rows.append((token,lo,lo+len(token)))
+        start+=len(part)
+    return rows
+
+
+# Reuse physical held-object aliases and named visual carrier nouns.
+# Extra morphological endings establish a local noun, not its location,
+# material, color, attachment geometry, or existence in production.
+_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|植物)$")
+_NON_OBJECT=re.compile(r"看向|望向|注视|看着|回头|微笑|站在|坐在|拿着|握住|已经|然后|随后|之前|之后|或者|还是|而且|并且|和|与|及|不|没|未|画作|图案|照片|海报|文字|倒影")
+_OBJECT_CANON={"book":"书","phone":"手机","coffee":"咖啡","key":"钥匙","pendant":"吊坠",
+               "ring":"戒指","water_cup":"水杯","bouquet":"花束","flower":"花","umbrella":"雨伞"}
+_HANDS={"左手":"left","右手":"right","双手":"both"}
+
+
+def physical_object(text):
+    if not isinstance(text,str) or _NON_OBJECT.search(text):
+        return None
+    if text in _HELD_OBJECT_KEYS:
+        # The old planner shares a coffee key for beverage/cup; do not
+        # erase the author's physical vessel in a semantic object atom.
+        return text if text=="咖啡杯" else _OBJECT_CANON[_HELD_OBJECT_KEYS[text]]
+    # Quantifiers belong to the surface noun, never to hand count.
+    token=re.sub(r"^一(?:本|个|只|把|部|束|杯|支|张|件)", "",text)
+    if (re.fullmatch(r"[㐀-鿿A-Za-z0-9·]{1,18}",token)
+            and (_OBJECT_END.search(token) or any(re.fullmatch(pattern,token) for pattern in _CARRIERS.values()))):
+        return token
+    return None
+
+
+def hand_atom(text):
+    from .intent_planner import _HAND_START,_hand_parts
+    if not isinstance(text,str):
+        return None
+    # This parser already admits bounded hand/verb/opaque object phrases.
+    # Decompose only a single proven hand predicate with an unambiguous noun.
+    if _hand_parts(text) != [text] or not (match:=_HAND_START.match(text)):
+        return None
+    hand=_HANDS.get(text[:2])
+    target=physical_object(text[match.end():].strip())
+    if not hand or not target:
+        return None
+    verb=re.sub(r"^(?:轻轻|稳稳|自然|缓缓|用力|微微)","",match.group()[2:])
+    fact={"hand":hand,"object":target}
+    # Explicit physical contact classes; bare holding/possession predicates
+    # are kept at the minimal hand/object relation rather than inventing force.
+    if verb.startswith("扶") or verb.startswith(("托住","托着")):
+        fact["contact"]="support"
+    elif verb.startswith(("捏","夹")):
+        fact["contact"]="pinch"
+    elif verb in ("抚摸","轻触","触碰","碰触","碰"):
+        fact["contact"]="touch"
+    elif verb.startswith(("握住","握着","抓住","抓着")):
+        fact["contact"]="hold"
+    elif verb in ("握","拿","拿着","持","持着","托","端","端着","捧","捧着","提","提着","拎","拎着"):
+        pass
+    else:
+        # Lift/release/other phase semantics are outside v1.
+        return None
+    return fact
+
+
+def pose_atom(text):
+    from .intent_planner import _actor_location
+    from .author_facts import STATIC_SEATED
+    if not isinstance(text,str):
+        return None
+    core=manner_core(text)
+    if STATIC_SEATED.fullmatch(core):
+        return "seated"
+    if core in ("站着","站立"):
+        return "standing"
+    relation=_actor_location(core,0)
+    if relation and relation.axis=="pose" and relation.predicate==(0,len(core)):
+        return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying"}.get(relation.role)
+    return None
+
+
+def field_atoms(axis,text,value):
+    """Decompose a witness only where individual candidate atoms agree."""
+    if axis=="scene":
+        actual={a[0] for part,_,_ in pieces(value) if (a:=location_atom(part))}
+        return [(a[0],lo+a[1],lo+a[2]) for part,lo,_ in pieces(text)
+                if (a:=location_atom(part)) and a[0] in actual]
+    if axis=="clothing":
+        actual={a[0] for part,_,_ in pieces(value) for a in garment_atoms(part)}
+        return [(a[0],lo+a[1],lo+a[2]) for part,lo,_ in pieces(text)
+                for a in garment_atoms(part) if a[0] in actual]
+    if axis=="hand_gesture":
+        actual=[a for part,_,_ in pieces(value) if (a:=hand_atom(part))]
+        # Identical text is additionally required: different authored hand
+        # verbs must not be treated as synonymous just by reducing canonical.
+        if text in {p for p,_,_ in pieces(value)} and (a:=hand_atom(text)) and a in actual:
+            return [(a,0,len(text))]
+    return []
