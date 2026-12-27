@@ -23,7 +23,7 @@ from typing import Any
 
 import ds
 from ds.create import create_portraits
-from ds.intent_planner import plan_intent
+from ds.intent_planner import PlanError, plan_intent
 from ds.shot_semantics import frame_axes
 from ds.workflow import WorkflowError
 
@@ -523,7 +523,7 @@ def evaluate_case(case: dict, *, plan_fn=plan_intent, create_fn=create_portraits
     try:
         c=create_fn(case["brief"],count=1)
         delivery=evaluate_create(case,c)
-    except WorkflowError as exc:
+    except (WorkflowError, PlanError) as exc:
         delivery=evaluate_create(case,None)
         delivery.update(create_status="blocked",create_code=exc.code,create_message=str(exc))
     except Exception as exc:

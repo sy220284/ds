@@ -1,6 +1,6 @@
 """Explicit field-label registry; documented contextual discovery exceptions."""
 INTENT_LABELS = {
-    '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio',
+    '场景':'scene', '环境':'scene', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio', '实际画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
     '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
     '服装':'clothing', '服装材质':'garment_material', '服装面料':'garment_material', '衣料':'garment_material', '发型':'hair', '外貌':'appearance', '主体':'appearance', '人物':'appearance', '姿势':'pose', '姿态':'pose', '动作':'action',

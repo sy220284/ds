@@ -18,7 +18,7 @@ from typing import Any
 
 from .appearance_controls import appearance_lock_owner
 from .typed_values import RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio
-from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, open_locative, clause_modality
+from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, open_locative, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -120,9 +120,9 @@ def _predicate_place(clause: str, start: int):
 
 
 from .portrait_cues import DRIFT, ESTABLISHING, GROUND, NAMED_LIGHT, WIND
-from .shot_semantics import CAMERA_ANGLE_CLAUSE, join_camera_angles as join_angle
+from .shot_semantics import CAMERA_ANGLE_CLAUSE, camera_axes, join_camera_angles as join_angle
 _ANGLE_CLAUSE = CAMERA_ANGLE_CLAUSE
-_LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
+_LENS_CLAUSE = r'(?:使用|采用)?(?:相机焦距)?(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 # Equivalent view is a separate control, even when unit and numeric value
 # match a physical focal length. Prefix and suffix forms retain the same
 # numeric/angle groups as the physical grammar for path-bound source spans.
@@ -145,15 +145,38 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<shot>(?:横幅|竖幅)?{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>(?:横幅|竖幅)?{_SHOT_CLAUSE})'),
 )
-_LIGHT_CLAUSE = NAMED_LIGHT + r'|(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
+_LIGHT_CLAUSE = LIGHT_CONTROL_CLAUSE
 from .author_facts import GAZE_LANDING_CLAUSE
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 _GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头|' + GAZE_LANDING_CLAUSE + r')'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
 _WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
-_GARMENT_TERM = r'(?:[衫裙衣裤鞋帽袍]|裙子|裤子|衣服|帽子|鞋子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
+_GARMENT_TERM = r'(?:[衫裙衣裤鞋靴帽袍]|裙子|裤子|衣服|帽子|鞋子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
 _GARMENT_END = re.compile(_GARMENT_TERM + '$')
+# A wardrobe modifier belongs to its human head noun, not the subsequent
+# statement. Bound to a leading wear verb and an explicit identity, rather
+# than searching for any garment noun in the surrounding scene.
+_RELATIVE_WARDROBE = re.compile(
+    r'(?:(?:一|1)(?:位|个|名))?(?P<wear>' + _WEAR +
+    r'(?P<garment>[^，,；;。]+?))的(?=' + _IDENTITY.pattern + r')'
+)
+# Local body endpoints establish only an authored support description.
+# They do not establish overall stance, gait phase or an environment.
+_SUPPORT_SUBJECT = r'(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足)'
+_SUPPORT_PREFIX = re.compile(r'(?:她|他|人物|主体)?(?:的)?(?:' + _SUPPORT_SUBJECT +
+                             r'|(?P<balance>(?:身体)?重心))(?:的位置)?(?:在|落|踩|踏|放|支撑|着|压|移)')
+_LOCAL_SUPPORT = re.compile(
+    r'(?:她|他|人物|主体)?(?:的)?' + _SUPPORT_SUBJECT +
+    r'(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在)'
+    r'(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?'
+    r'(?:石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?'
+)
+_LOCAL_BALANCE = re.compile(
+    r'(?:她|他|人物|主体)?(?:的)?(?:身体)?重心'
+    r'(?:在|落在?|压在?|移向|移到|转移到|支撑在)'
+    r'(?:左|右|双|两|前|后)(?:腿|脚|足)(?:上)?'
+)
 # An explicit hand, followed by a finite contact/holding verb, is a literal
 # action boundary. The object wording is opaque prose, not a registered object,
 # a guessed physical contact, or permission to create a production structure.
@@ -542,6 +565,10 @@ _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免
 
 
 def _standalone_actor_domains(text: str) -> set[str]:
+    if _LOCAL_SUPPORT.fullmatch(text):
+        return {"footwork"}
+    if _LOCAL_BALANCE.fullmatch(text):
+        return {"body_balance"}
     if MOUTH_LITERAL_PATTERN.fullmatch(text):
         return {"mouth_expression"}
     if re.fullmatch(GAZE_LANDING_CLAUSE,text):
@@ -573,6 +600,10 @@ def _standalone_actor_domains(text: str) -> set[str]:
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
+    if support := _SUPPORT_PREFIX.match(text):
+        # Even when the support target is unknown, it cannot belong to an
+        # otherwise comma-list scene. Do not certify it as a complete verb.
+        return {"body_balance" if support["balance"] else "footwork"}
     if domains := _standalone_actor_domains(text):
         return domains
     if _SHORT_STYLE.fullmatch(text):
@@ -616,10 +647,22 @@ def _standalone_control_axes(text: str) -> set[str]:
 _ACTOR_LINK = re.compile(r"但是|而且|并且|同时|但|且|并|也")
 _PRONOUN_SUBJECT = re.compile(r"^(?:她|他)(?!的)")
 
-def _complete_actor_operand(text: str) -> bool:
-    if (not text or _LITERAL_CONTEXT.search(text) or clause_modality(text)
-            or _COMPLEX_NEGATION.search(text)):
+def _complete_actor_operand(text: str, *, modifiers: bool = True) -> bool:
+    if not text or _LITERAL_CONTEXT.search(text):
         return False
+    if explicit_light_exclusion(text):
+        return True
+    modality = clause_modality(text)
+    if modality == "optional" and (prefix := OPTIONAL_PREFIX.match(text)):
+        # The operand is grammatically complete but remains a permission.
+        # Its unmodified source is passed to the modal handler, not put().
+        return modifiers and _complete_actor_operand(text[prefix.end():].strip(), modifiers=False)
+    if modality or _COMPLEX_NEGATION.search(text):
+        return False
+    if prefix := REQUIREMENT_PREFIX.match(text):
+        return modifiers and _complete_actor_operand(text[prefix.end():].strip(), modifiers=False)
+    if re.fullmatch(_LIGHT_CLAUSE, text):
+        return True
     if _SIGNAL_NEGATION.fullmatch(text) or _PERSON_EXCLUSION.fullmatch(text):
         return True
     from .literal_polarity import literal_polarities
@@ -681,7 +724,10 @@ def _relation_controls(piece: str) -> tuple[list[tuple[int, int]], bool]:
     witnessed = []
     for link in links:
         a, b = piece[:link.start()].rstrip(), piece[link.end():].strip()
-        if (prefix := _leading_actor_operand(a)) and _complete_actor_operand(b):
+        # A flat pair cannot express the authored simultaneity/phase
+        # relation. Keep an explicit 同时 unresolved until a relation field
+        # exists, rather than certifying two independent predicates as one.
+        if link.group() != "同时" and (prefix := _leading_actor_operand(a)) and _complete_actor_operand(b):
             witnessed.append([*prefix,(link.end(),len(piece))])
     if len(witnessed) == 1:
         return witnessed[0], False
@@ -728,10 +774,18 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
         piece = source.cut(start,end).strip()
         masked = view[start:end].strip()
         key = _LABEL_PREFIX.match(masked)
-        modality = clause_modality(piece.text)
-        if conditional is not None and key:
+        modality = clause_modality(piece.text, continuation=view[end:])
+        contrast = (independent_after_condition(source.cut(conditional,start-1).text, piece.text)
+                    if conditional is not None else None)
+        if conditional is not None and (key or contrast is not None):
             result.append(source.cut(conditional,start-1).strip())
             conditional = None
+            if contrast is not None:
+                piece = piece.cut(contrast).strip()
+                masked = _recognition_view(piece.text)
+                # Continue to use the original source position for the
+                # remaining directive, not the discarded connective.
+                start = piece.offsets[0]
         if conditional is not None or modality == "conditional":
             if pending is not None:
                 result.extend(_split_scoped_sources(source.cut(pending,start-1).strip()))
@@ -952,6 +1006,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             negative_sources.append((value, witness))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
+            add_unresolved({'text':phrase,'reason':'镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。'})
+            return
         if path == 'aspect_ratio':
             directions = set(re.findall(r'横幅|竖幅', _recognition_view(phrase)))
             ratio = re.fullmatch(r'([1-9][0-9]{0,5}):([1-9][0-9]{0,5})', str(value))
@@ -1046,7 +1103,17 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
+        # A complete camera control has an optical predicate, not an actor's
+        # negated action (e.g. 镜头不仰也不俯 denotes zero pitch).
+        if re.fullmatch(_ANGLE_CLAUSE, clause):
+            put('camera.angle', clause, clause)
+            positive.append(clause)
+            continue
         modality = clause_modality(clause)
+        if modality == "optional" and _complete_actor_operand(clause):
+            # The author permits, but does not require, the predicate.
+            # Its complete original text remains in the goal and receipt.
+            continue
         if modality or _relation_controls(clause)[1]:
             reason = ("条件或未知信息尚未确定；保留原文，不作为无条件事实或排除项。" if modality else
                       "并列动作或否定范围尚未明确；保留原句，请确认同一画面的动作关系。")
@@ -1057,6 +1124,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             add_unresolved({"text":clause[start:], "clause":clause,
                             "span":[start,len(clause)], "reason":reason})
             continue
+        if prefix := REQUIREMENT_PREFIX.match(clause):
+            tail = clause[prefix.end():].strip()
+            if REQUIREMENT_PREFIX.match(tail):
+                add_unresolved({"text":clause, "reason":"重复限制修饰语尚未明确；保留原文，不猜测其要求。"})
+                continue
+            # Keep the requirement modifier in the original source and
+            # field; it is an authored exclusivity qualifier, not filler.
+            # Actor classification normalizes it only for predicate matching.
         if FIRST_READ.fullmatch(clause.strip()):
             # A reading preference is not permission to add a physical
             # landmark, new setting, light or person. Preserve original
@@ -1167,6 +1242,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # remain scale constraints, never a person-absence instruction.
             add_unresolved({'text':clause,'reason':'人物画高约束尚未落实为确定可校验的取值；原文保留。'})
             continue
+        if explicit_light_exclusion(clause):
+            remember_negative(clause,(0,len(clause)))
+            continue
         if _COMPLEX_NEGATION.search(clause):
             add_unresolved({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue
@@ -1226,6 +1304,28 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         clause = positive_clause
         if not clause: continue
         positive.append(clause)
+        if len(owners) == 1 and (relative := _RELATIVE_WARDROBE.match(clause)):
+            # A separate exact lexical span for the wardrobe. Even if the
+            # garment is unknown, never assign its human head and following
+            # predicate to clothing. Preserve unrecognized modifier text.
+            garment = relative["garment"]
+            if (_GARMENT_END.search(garment) and not _HELD_OBJECT.match(garment)
+                    and "clothing" not in labelled):
+                person("clothing", garment, relative["wear"], bounds=relative.span("wear"))
+            else:
+                add_unresolved({"text":relative["wear"], "reason":
+                                "服饰修饰语尚未明确或已有独立服饰字段；请核实服饰归属。原文保留。"})
+            source = source.cut(relative.end()).strip()
+            clause, covered, actor_only = source.text, set(), set()
+        if _SUPPORT_PREFIX.match(clause):
+            axis = ("footwork" if _LOCAL_SUPPORT.fullmatch(clause) else
+                    "body_balance" if _LOCAL_BALANCE.fullmatch(clause) else None)
+            if axis and len(owners) == 1 and axis not in labelled:
+                person(axis, clause, clause, append=True, bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause, "reason":
+                                "人体局部支撑或重心关系尚未明确；保留原文，不转换为场景、整体姿势或新增支撑物。"})
+            continue
         from .author_facts import NIGHT
         if re.fullmatch(NIGHT,clause) and "time_of_day" not in labelled:
             put("time_of_day",clause,clause)

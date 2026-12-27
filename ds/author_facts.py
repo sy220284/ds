@@ -40,6 +40,11 @@ _MANNER = re.compile(r"(?:安静地?|静静地?|自然地?|从容地?|缓缓地?
 
 
 def manner_core(text: str) -> str:
+    # Exclusive actor requirements retain their full literal value;
+    # silhouette classification examines only the actual predicate.
+    # 只要… is a different (potentially conditional) grammar.
+    if requirement := re.match(r"^(?:只|仅)(?!要)", text):
+        text = text[requirement.end():].lstrip()
     match = _MANNER.match(text)
     return text[match.end():] if match else text
 
@@ -50,7 +55,7 @@ def manner_core(text: str) -> str:
 # physical setting. The caller retains unknown text after the exact span.
 _LOCATION_PREFIX = re.compile(r"在|位于|于")
 _LOCATION_END = re.compile(
-    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|里|内|外|旁|前|后|边|上|下|中)"
+    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|里|内|外|旁|前|后|边|上|下|中)"
     r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
 )
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
@@ -280,45 +285,97 @@ def visible_text(text: object) -> str:
 # A condition/epistemic statement is not an affirmative or negative
 # declaration.  Only explicit grammatical markers establish modality; a
 # quoted occurrence cannot introduce a new scope.
-_CONDITION = re.compile(r"如果|假如|倘若|假设|若是|只要")
+_CONDITION = re.compile(r"如果|假如|倘若|假设|若是")
 _CONDITION_OPEN = re.compile(r"^(?:要是|若有)")
+# Result connectives cannot be a syllable of a lexical noun ("便利店",
+# "原则") or the intensifier in "那么冷". 那么 is evidence only after
+# a comma, when it introduces the consequent rather than modifies a word.
+_CONSEQUENT = r"(?:就(?!近|地|是|位|绪)|(?<!原|规|准|法)则|(?<!方|随)便(?!利|宜|捷|当)|(?<=[，,])那么)"
+_CONSEQUENT_OPEN = r"(?:" + _CONSEQUENT + r"|那么)"
 _EPISTEMIC = re.compile(r"^(?:不知道|不知晓|不清楚|不确定|尚不明确|未确定|有待确认)")
 _MODAL_LABEL = re.compile(r"^\s*[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]")
+OPTIONAL_PREFIX = re.compile(r"^(?:可以|可选择|可考虑)")
+REQUIREMENT_PREFIX = re.compile(r"^(?:只|仅)(?:要)?")
+from .portrait_cues import NAMED_LIGHT
+# Shared literal optical vocabulary: a complete light control may be a
+# requirement or exclusion, never an inferred fixture or physical event.
+LIGHT_CONTROL_CLAUSE = NAMED_LIGHT + r"|(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)"
+_LIGHT_EXCLUSION = re.compile(r"(?:不要|不需要|不必|无需|无须|不用|禁止|避免|别|勿)(?:" + LIGHT_CONTROL_CLAUSE + r")")
+# A contrastive directive is independent only at a comma boundary after a
+# complete previous conditional; an inline contrast can remain its consequent.
+_CONTRAST_EXCLUSION = re.compile(r"^\s*但(?:是)?\s*(?=不要|别|禁止|避免|不得|不许)")
+_OPTIONAL_CONTRAST = re.compile(r"但(?:是)?\s*(?=可以|可选择|可考虑)")
 
-def clause_modality(text: str) -> str | None:
+
+def explicit_light_exclusion(text: str) -> bool:
+    return bool(_LIGHT_EXCLUSION.fullmatch(text))
+
+
+def clause_modality(text: str, *, continuation: str = "") -> str | None:
     """Recognize non-assertive scopes, not their unproven propositions."""
     value = visible_text(text).strip()
     if label := _MODAL_LABEL.match(value):
         value = value[label.end():].lstrip()
     if _CONDITION.search(value) or _CONDITION_OPEN.match(value):
         return "conditional"
+    if only := re.search(r"只要", value):
+        tail = value[only.end():].strip()
+        # "只要侧光" is an exclusive visual requirement. "只要侧光，
+        # 就…" has a protasis and consequent, even across the comma.
+        if (re.search(r".+?" + _CONSEQUENT + r".+", tail)
+                or re.match(r"[，,]\s*" + _CONSEQUENT_OPEN, continuation)
+                or only.start() != 0
+                or not re.fullmatch(LIGHT_CONTROL_CLAUSE, tail)):
+            return "conditional"
     if _EPISTEMIC.match(value):
         return "epistemic"
+    if OPTIONAL_PREFIX.match(value):
+        return "optional"
+    return None
+
+
+def independent_after_condition(previous: str, current: str) -> int | None:
+    """Local source endpoint of a proven outer contrastive exclusion."""
+    view = visible_text(previous)
+    # A preceding protasis alone cannot establish a completed conditional.
+    if not re.search(r".+?" + _CONSEQUENT + r"\s*[^，,。；;！？!?\s]+", view):
+        return None
+    if match := _CONTRAST_EXCLUSION.match(visible_text(current)):
+        if clause_modality(current[match.end():]) is None:
+            return match.end()
     return None
 
 
 def scoped_clauses(text: object) -> list[tuple[int,str,bool]]:
-    """Prepare exact unquoted clauses once for a group of semantic matchers.
-
-    A conditional protasis may govern comma-separated consequents. A sentence
-    boundary or a new explicit field terminates that unresolved scope.
-    """
+    """Prepare exact unquoted clauses; retain conditional consequence scope."""
     if not isinstance(text, str):
         return []
     from .goal_claims import local_question
     view = visible_text(text)
     result = []
-    conditional = False
+    conditional = None
     end = 0
     for clause in _BOUNDARY.finditer(view):
         value = clause.group()
         if re.search(r"[。；;！？!?\n]", view[end:clause.start()]) or _MODAL_LABEL.match(value):
-            conditional = False
-        modality = clause_modality(value)
-        conditional = conditional or modality == "conditional"
-        uncertain = bool(conditional or modality or
+            conditional = None
+        elif conditional is not None and independent_after_condition(
+                view[conditional:end], value) is not None:
+            conditional = None
+        modality = clause_modality(value, continuation=view[clause.end():])
+        if modality == "conditional" and conditional is None:
+            conditional = clause.start()
+        uncertain = bool(conditional is not None or modality or
                          local_question(text,clause.start(),text[clause.start():clause.end()]))
-        result.append((clause.start(), value, uncertain))
+        # An explicitly permitted predicate following a contrast does not
+        # inherit an established affirmative action. Keep separate offsets;
+        # inside a conditional the entire relationship stays uncertain.
+        contrast = _OPTIONAL_CONTRAST.search(value) if not uncertain else None
+        if contrast and contrast.start() > 0:
+            result.append((clause.start(), value[:contrast.start()], False))
+            result.append((clause.start()+contrast.end(), value[contrast.end():], True))
+        else:
+            result.append((clause.start(), value, uncertain))
         end = clause.end()
     return result
 

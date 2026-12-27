@@ -5,7 +5,10 @@ They are not searched as substrings of descriptions or used to infer framing.
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 import re
+
+from .typed_values import NUMBER_TOKEN, exact_number
 
 # One proposed camera contract for the steep, but not vertical, stair portrait.
 # The angle is a design target, not an inferred EXIF or a reference measurement.
@@ -36,7 +39,7 @@ BODY_SHOT_LABELS = {"full": "全身", "half": "半身", "three_quarter": "七分
 # a prose description (which might mention a skirt or in-frame photograph).
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
-SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
+SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
 SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身|七分身|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
@@ -151,6 +154,8 @@ def joined_frame_axes(left: object, right: object) -> str | None:
 
 
 def canonical_frame(value: str) -> str:
+    if value.startswith("取") and exact_frame_axes(value):
+        value = value[1:]
     axes = exact_frame_axes(value)
     if axes and axes.body == "full" and axes.distance in ("远景", "全景"):
         return "全身环境全景" if is_environment_full(value) else "全身" + axes.distance
@@ -219,15 +224,17 @@ def frame_direction(value):
 
 # A camera's physical elevation and its optical rotation are independent.
 # Only these bounded control phrases imply either axis.
-HEIGHT = r"(?:低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
-LEVEL = r"(?:保持(?:镜头)?水平|镜头水平|水平|平视)"
+_RELATIVE_WAIST = r"(?:相机比(?:她|他|人物)的?腰部?略低|机位略低于人物腰部)"
+_WAIST_HEIGHT = r"相机(?:降低|放低|抬高)到腰部?"
+HEIGHT = rf"(?:{_RELATIVE_WAIST}|{_WAIST_HEIGHT}|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+LEVEL = r"(?:镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|保持(?:镜头)?水平|镜头水平|水平|平视)"
 _PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
 _PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
-_DEGREES = r"(?:\s*\d{1,3}(?:\.\d+)?\s*(?:度|°))?"
-_PITCH_EXPRESSION = rf"(?:{LEVEL}|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES})"
+_DEGREES = rf"(?:\s*{NUMBER_TOKEN}\s*(?:度|°))?"
+_PITCH_EXPRESSION = rf"(?:{LEVEL}|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)\s*{NUMBER_TOKEN}\s*(?:度|°))"
 LEVEL_VIEW = rf"(?:{HEIGHT}[，, ]*)?{LEVEL}"
 CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:[，, ]*{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
-_HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位"}
+_HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位", "略低于腰":"机位略低于人物腰部"}
 
 
 @dataclass(frozen=True)
@@ -248,13 +255,18 @@ def camera_axes(value: object) -> CameraAxes | None:
     text = value.strip()
     if not re.fullmatch(CAMERA_ANGLE_CLAUSE, text):
         return None
-    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高")):
+    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高","机位略低于")):
         text = text[2:]
     height = None
     if match := re.match(HEIGHT, text):
         literal = match[0]
-        height = (literal[3] if literal.startswith("机位与") else "低" if literal.endswith("放低")
-                  else "高" if literal.endswith("抬高") else literal[0])
+        if re.fullmatch(_RELATIVE_WAIST, literal):
+            height = "略低于腰"
+        elif re.fullmatch(_WAIST_HEIGHT, literal):
+            height = "腰"
+        else:
+            height = (literal[3] if literal.startswith("机位与") else "低" if literal.endswith("放低")
+                      else "高" if literal.endswith("抬高") else literal[0])
         text = text[match.end():].lstrip("，, ")
     if not text:
         return CameraAxes(height=height)
@@ -262,11 +274,16 @@ def camera_axes(value: object) -> CameraAxes | None:
         return CameraAxes(height, "level", 0.)
     if text == "顶视":
         return CameraAxes(height, "down", 90., "垂直")
+    text = re.sub(r"^镜头向上", "仰拍", text)
+    text = re.sub(r"^镜头向下", "俯拍", text)
     match = re.fullmatch(rf"(?P<qualifier>垂直|{_PITCH_QUANTIFIER})?(?P<direction>俯拍|仰拍|俯视|仰视|顶拍){_DEGREES}", text)
     if not match:
         return None
-    number = re.search(r"(\d{1,3}(?:\.\d+)?)\s*(?:度|°)", text)
-    degree = float(number[1]) if number else None
+    number = re.search(rf"({NUMBER_TOKEN})\s*(?:度|°)", text)
+    exact = exact_number(number[1]) if number else None
+    if number and exact is None:
+        return CameraAxes(height=height, conflict=True)
+    degree = float(exact) if exact is not None else None
     qualifier = match["qualifier"]
     direction = "up" if match["direction"].startswith("仰") else "down"
     if match["direction"] == "顶拍":
@@ -313,7 +330,11 @@ def join_camera_angles(left, right):
         return prefix + ("，" if prefix else "") + "镜头水平"
     suffix = ("垂直" if qualifier=="垂直" else qualifier or "") + ("仰拍" if direction=="up" else "俯拍")
     if degrees is not None and qualifier != "垂直":
-        suffix += f"{degrees:g}度"
+        # General-format defaults to six significant digits, silently
+        # altering a user angle when a height constraint is merged. Preserve
+        # the existing numeric pitch contract's round-trip representation.
+        numeral = str(int(degrees)) if degrees.is_integer() else format(Decimal(str(degrees)), "f")
+        suffix += numeral + "度"
     result = prefix + suffix
     merged = camera_axes(result)
     return result if merged and not merged.conflict else None

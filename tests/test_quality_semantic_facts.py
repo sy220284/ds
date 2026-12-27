@@ -220,6 +220,16 @@ class SemanticFactQualityTests(unittest.TestCase):
             self.assertEqual(get(result,metric)[0]["status"],"not_measured",metric)
         self.assertEqual(get(result,"plan_execution")[0]["status"],"fail")
 
+    def test_plan_domain_error_on_create_is_a_block_not_runtime_crash(self):
+        from ds.intent_planner import PlanError
+        text="她坐着"; case=sample(text,admission="blocked")
+        def create_fail(*args,**kwargs):raise PlanError("plan_conflict","conflicting request")
+        result=evaluate_case(case,plan_fn=lambda *a,**kw:plan(text,conflicts=[{"code":"request_conflict"}]),
+                             create_fn=create_fail)
+        self.assertEqual(result["observed_plan_admission"],"blocked")
+        self.assertEqual(result["create_status"],"blocked")
+        self.assertEqual(result["create_code"],"plan_conflict")
+
     def test_plan_only_never_invokes_create(self):
         text="两位女生"
         case=sample(text,admission="plan_only",subjects=2,route="plan")
