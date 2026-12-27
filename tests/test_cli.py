@@ -25,7 +25,7 @@ def run_cli(*args, data=None):
     )
 
 
-def capture_main(*args, stdin="", env=None):
+def capture_main(*args, stdin="", env=None, expected_stderr=""):
     from ds.cli import main
 
     out = io.StringIO()
@@ -33,7 +33,7 @@ def capture_main(*args, stdin="", env=None):
     with patch.dict(os.environ, env or {}, clear=True), patch("sys.stdin", io.StringIO(stdin)):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = main(args)
-    if err.getvalue():
+    if err.getvalue() != expected_stderr:
         raise AssertionError(f"unexpected stderr: {err.getvalue()!r}")
     return code, out.getvalue()
 
@@ -123,6 +123,9 @@ class ProcessTests(unittest.TestCase):
         self.assertTrue(any(i["severity"] == "warning" for i in json.loads(validation.stdout)["issues"]))
 
 
+PREVIEW_NOTICE = "specification_preview：未启用完整投送与协调检查。正式投送请用 --out HANDOFF 或 --delivery --require-coordination。\n"
+
+
 class DispatchTests(unittest.TestCase):
     def test_compile_is_strict_and_plain_by_default(self):
         core = ModuleType("ds.compiler")
@@ -134,7 +137,7 @@ class DispatchTests(unittest.TestCase):
 
         core.compile_scene = compile_scene
         with patch.dict(sys.modules, {"ds.compiler": core}):
-            code, out = capture_main("compile", "-", stdin='{"goal":"雨中人物"}')
+            code, out = capture_main("compile", "-", stdin='{"goal":"雨中人物"}', expected_stderr=PREVIEW_NOTICE)
             self.assertEqual((code, out), (0, "雨中的人，侧光勾勒湿发。\n"))
             for args in (("compile", "-", "--json"), ("--json", "compile", "-")):
                 code, out = capture_main(*args, stdin='{"goal":"雨中人物"}')
@@ -148,7 +151,7 @@ class DispatchTests(unittest.TestCase):
         core = ModuleType("ds.compiler")
         core.compile_scene = lambda scene, *, strict: {"ok": True, "issues": [], "coverage": {}, "prompt": "雨🙂夜", "scene": scene, "sections": []}
         with patch.dict(sys.modules, {"ds.compiler": core}):
-            code, out = capture_main("compile", "-", "--max-chars", "3", stdin="{}")
+            code, out = capture_main("compile", "-", "--max-chars", "3", stdin="{}", expected_stderr=PREVIEW_NOTICE)
             self.assertEqual((code, out), (0, "雨🙂夜\n"))
             code, out = capture_main("compile", "-", "--max-chars", "2", "--json", stdin="{}")
             self.assertEqual(code, 2)

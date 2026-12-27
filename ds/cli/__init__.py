@@ -33,8 +33,8 @@ class _Parser(argparse.ArgumentParser):
         super().__init__(*args, allow_abbrev=False, **kwargs)
 
     def error(self, message: str) -> None:
-        if "required: command" in message:
-            message += "；新手从 ds start 开始，查看可复制的三步流程。"
+        if "required: command" in message or "required: COMMAND" in message:
+            message += "；新手从 ds start 开始，查看可复制的四步流程。"
         raise _CommandError("usage_error", message)
 
 
@@ -52,14 +52,30 @@ def _json_flag(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_parser() -> argparse.ArgumentParser:
-    root = _Parser(prog="ds", description="新手先运行 ds start：简报 → 素材/模板 → 校验/导出。离线编译单张画面的提示词。")
+    core_commands = {"start", "create", "choose", "recommend", "compile", "frame-review", "confirm-intent", "discover"}
+    advanced = {
+        "精确简报与编辑": ("plan", "apply-plan", "draft", "revise", "diff", "merge", "round", "relocate", "variants"),
+        "目录、选值与艺术方向": ("search", "show", "assets", "method", "wardrobe", "directions", "switch-direction",
+                           "art-plan", "route", "style-preset", "visual-cards", "import-skill"),
+        "空间、机位与构图": ("template", "composition-plan", "frame-recipe", "shot-options", "reframe", "layout-map",
+                          "camera-report", "lighting-report", "light-study"),
+        "规格、交付与系列": ("schema", "validate", "coordination", "resolutions", "manifest", "preflight",
+                          "series-plan", "audit-series", "series-review"),
+    }
+    root = _Parser(prog="ds", formatter_class=argparse.RawDescriptionHelpFormatter,
+                   description="新手从 ds start 开始。核心流程（单人快速创作）：create → choose → compile → frame-review。\n离线编译提示词，不生成或观察图像。",
+                   epilog="高级命令（按需查阅 ds COMMAND --help）：\n" +
+                   "\n".join(f"  {group}：{'、'.join(names)}" for group, names in advanced.items()))
+    registered = set()
     from .. import __version__
     root.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     _json_flag(root)
-    commands = root.add_subparsers(dest="command", required=True)
+    commands = root.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     def sub(name: str, help_: str) -> argparse.ArgumentParser:
-        parser = commands.add_parser(name, help=help_, description=help_)
+        registered.add(name)
+        parser = commands.add_parser(name, description=help_,
+                                     **({"help": help_} if name in core_commands else {}))
         _json_flag(parser)
         return parser
 
@@ -74,7 +90,7 @@ def _make_parser() -> argparse.ArgumentParser:
     def catalog(parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--catalog", metavar="PATH", help="catalog directory or JSON (default: DS_CATALOG)")
 
-    start = sub("start", "新手三步：简报 → 素材/模板 → 校验/导出；不生成图片。")
+    start = sub("start", "四步创作：描述 → 选择/精修 → 导出 → 复查。")
     start.add_argument("--example", choices=("brief", "params", "selections", "blocking"),
                        help="输出可复制的教学样例 JSON；不修改任何场景")
 
@@ -241,8 +257,8 @@ def _make_parser() -> argparse.ArgumentParser:
     choice.add_argument("--id", help="完整候选 ID")
     choice.add_argument("--number", type=_positive_int, help="候选对比序号，从 1 开始")
     target = choose.add_mutually_exclusive_group()
-    target.add_argument("--out", help="另存所选场景（可保存待确认草稿）")
-    target.add_argument("--project", type=Path, help="保存已确认的镜头至项目历史")
+    target.add_argument("--out", help="另存所选场景并显示摘要；--json 保留完整场景输出（可保存待确认草稿）")
+    target.add_argument("--project", type=Path, help="保存已确认镜头至项目历史；--json 输出完整场景")
     choose.add_argument("--accept-prose", action="store_true", help="明确接受该候选的待确认原文")
 
     confirm_intent = sub("confirm-intent", "明确确认本场景保留原文；仍须通过所有交付门禁。")
@@ -284,7 +300,7 @@ def _make_parser() -> argparse.ArgumentParser:
                            help="declared or observed renderer sizes, without calling it")
     layout_control(preflight)
 
-    compile_ = sub("compile", "Compile a complete scene into a prompt.")
+    compile_ = sub("compile", "导出提示词；--out 严格保存投送回执，不带交付检查仅为规格预览。")
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
     compile_.add_argument("--require-coordination", action="store_true", help="withhold prompt while frame coordination needs review")
@@ -298,6 +314,7 @@ def _make_parser() -> argparse.ArgumentParser:
                           help="opt-in compact JSON receipt; retains delivery checks, refs and conditioning (requires --json)")
 
     compile_.add_argument("--include-source", action="store_true", help="explicitly return the full normalized source on compilation failure; may be large")
+    compile_.add_argument("--out", metavar="HANDOFF", help="严格交付及协调检查通过后另存完整回执；不覆盖旧文件。--json 返回完整回执")
 
     variants = sub("variants", "Generate deterministic alternatives for unlocked variable fields.")
     scene_input(variants)
@@ -424,6 +441,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(batch)
     batch.add_argument("--selections", required=True, metavar="JSON",
                        help="object with selections array of id/subject/params/append/bundle records")
+    assert registered == core_commands | {name for names in advanced.values() for name in names}
     return root
 
 
@@ -657,8 +675,11 @@ def _dispatch(ns: argparse.Namespace) -> Any:
 
     if command in {"plan", "apply-plan", "wardrobe", "template", "composition-plan"}:
         from .workflows import dispatch_workflow
-        return dispatch_workflow(command, ns, read_json=_read_json, read_object=_read_object,
-                                 read_pair=_read_pair, command_error=_CommandError)
+        result = dispatch_workflow(command, ns, read_json=_read_json, read_object=_read_object,
+                                   read_pair=_read_pair, command_error=_CommandError)
+        if command == "apply-plan" and ns.out and not getattr(ns, "json", False):
+            return _saved_scene_summary(result, ns.out)
+        return result
     if command == "discover":
         from ..intent_search import discover_choices
         query = ns.query if ns.query is not None else ns.query_option
@@ -964,6 +985,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         scene = confirm_intent(_read_object(ns.scene))
         if ns.out:
             write_new_json(ns.out, scene)
+            if not getattr(ns, "json", False):
+                return _saved_scene_summary(scene, ns.out)
         return scene
     if command == "choose":
         from ..flow_contract import choose_candidate, choose_recommendation, intent_delivery_issue
@@ -991,6 +1014,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             target = ns.project / f"ds-shot-{time.time_ns()}.json"
             write_new_json(str(target), scene)
             print(f"已选镜头保存至 {target}", file=sys.stderr)
+        if not getattr(ns, "json", False) and (ns.out or ns.project):
+            return _saved_scene_summary(scene, ns.out or str(target))
         return scene
     if command == "create":
         from ..create import create_portraits
@@ -1128,9 +1153,16 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command in {"validate", "compile"}:
         policy = None
         if command == "compile":
+            if ns.out is not None:
+                # Presence, not truthiness: an invalid requested destination
+                # must never turn strict export into successful preview.
+                if not ns.out.strip() or ns.out == "-" or "\0" in ns.out:
+                    raise _CommandError("compile_output_path", "--out 需要明确的非空本地回执文件路径。")
+                ns.delivery = ns.require_coordination = ns.handoff = True
             if ns.handoff and ns.include_source:
-                raise _CommandError("incompatible_output_options", "--handoff 与 --include-source 不能同时使用。")
-            if ns.handoff and not getattr(ns, "json", False):
+                raise _CommandError("incompatible_output_options", "--handoff 或 --out 与 --include-source 不能同时使用。" if ns.out is not None
+                                    else "--handoff 与 --include-source 不能同时使用。")
+            if ns.handoff and ns.out is None and not getattr(ns, "json", False):
                 raise _CommandError("handoff_json_required", "使用 --handoff 时须加 --json，避免丢失引用与投送诊断。")
             if ns.scene == ns.backend == "-":
                 raise _CommandError("ambiguous_stdin", "场景和生成端规格不能同时从 stdin 读取。")
@@ -1138,7 +1170,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if policy is not None:
                 if not ns.backend:
                     raise _CommandError("layout_control_backend_required", "使用 --layout-control 时须提供 --backend。")
-                if not getattr(ns, "json", False):
+                if ns.out is None and not getattr(ns, "json", False):
                     raise _CommandError("layout_control_json_required", "使用 --layout-control 时须加 --json，保留结构化投送数据。")
         scene = _read_object(ns.scene)
         if command == "validate":
@@ -1177,8 +1209,14 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             error = {**exc.data["error"], **({"preflight": exc.data["preflight"]} if "preflight" in exc.data else {})}
         if ns.handoff:
             from ..render.handoff_receipt import handoff_receipt
-            return handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
-                                   require_coordination=ns.require_coordination, layout_policy=policy, error=error)
+            receipt = handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
+                                      require_coordination=ns.require_coordination, layout_policy=policy, error=error)
+            if ns.out is not None and receipt["ok"]:
+                if receipt["prompt_scope"] != "delivery_admitted":
+                    raise _CommandError("handoff_delivery_scope", "此回执不是正式投送范围；未保存。")
+                from ..intent_planner import write_new_json
+                write_new_json(ns.out, receipt)
+            return receipt
         if not result.get("ok") and not ns.include_source:
             from ..diagnostic_output import omit_compile_source
             result = omit_compile_source(result, scene)
@@ -1256,6 +1294,44 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     raise AssertionError(f"unhandled command: {command}")
 
 
+def _saved_scene_summary(scene: dict, path: str) -> dict:
+    """Point to the authoritative saved scene; never imply delivery admission."""
+    from shlex import quote
+    from ..flow_contract import intent_review
+
+    review = intent_review(scene)
+    pending = bool(review and (review["state"] != "accepted" or review["goal"] != scene.get("goal")))
+    target = quote(path)
+    if pending:
+        confirmed = Path(path).with_name(Path(path).stem + "-confirmed.json")
+        commands = [f"ds confirm-intent {target} --accept-prose --out {quote(str(confirmed))}"]
+        note = "先核对待确认原文；只在确认保留原文后运行命令。有冲突先修订，再使用最新规格严格编译。"
+    else:
+        handoff = Path(path).with_name(Path(path).stem + "-handoff.json")
+        commands = [f"ds compile {target} --out {quote(str(handoff))}"]
+        note = "已保存规格，不表示已通过最终投送或成图验收；精修后以最新规格严格编译。"
+    return {"view": "summary", "saved_scene": path, "goal": scene["goal"],
+            "intent_state": "pending" if pending else "accepted" if review else "not_required",
+            "questions": review["questions"] if pending else [],
+            "next_commands": commands, "note": note, "actual_image": "not_inspected"}
+
+
+def _saved_handoff_summary(receipt: dict, path: str, scene_path: str) -> dict:
+    from shlex import quote
+
+    commands = ([f"ds frame-review {quote(scene_path)} --handoff {quote(path)} --json"]
+                if scene_path != "-" else [])
+    return {"view": "summary", "saved_handoff": path, "prompt_scope": receipt["prompt_scope"],
+            "coordination_status": receipt["coordination_status"],
+            "prompt": receipt["prompt"],
+            "reference_count": len(receipt["refs"]),
+            "layout_control": receipt["policy"]["layout_control"],
+            "warnings": [{key: issue[key] for key in ("code", "path", "message") if key in issue}
+                         for issue in receipt["issues"] if issue.get("severity") == "warning"],
+            "next_commands": commands, "actual_image": "not_inspected",
+            "note": "完整参考绑定、投送条件与审计保存在回执；有参考或结构化条件时不能仅投送 prompt。保留同一源场景；外部成图后用 --artifact-image 指定实际文件并录入观察复查。"}
+
+
 def _warn_goal_change(before: dict, after: dict, operation: str) -> None:
     """Keep raw SceneSpec JSON reusable without silently replacing its goal."""
     if before.get("goal") == after.get("goal"):
@@ -1305,9 +1381,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             if result["delivery_status"] != "ready":
                 print("待确认；使用 --json 查看草稿候选，或明确 --accept-prose。未输出投送提示词。", file=sys.stderr)
                 return 2
+            if result.get("saved"):
+                print(f"已选镜头保存至 {result['saved']}", file=sys.stderr)
             print("\n\n".join(item["prompt"] for item in result["options"]))
             return 0
         if plain_compile and not failure:
+            if ns.out is not None:
+                _emit_json(_saved_handoff_summary(result, ns.out, ns.scene), sys.stdout)
+                return 0
+            if not (ns.delivery and ns.require_coordination):
+                print("specification_preview：未启用完整投送与协调检查。正式投送请用 --out HANDOFF 或 --delivery --require-coordination。", file=sys.stderr)
+            for issue in result.get("issues", []):
+                if issue.get("severity") == "warning":
+                    print(f"{issue.get('code', 'warning')} {issue.get('path', '')}: {issue.get('message', '')}", file=sys.stderr)
             print(result["prompt"])
             return 0
         if ns.command == "assets" and _asset_bare(ns) and not getattr(ns, "json", False):

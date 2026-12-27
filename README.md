@@ -19,9 +19,21 @@ python -m ds compile examples/00-portrait-single.json
 
 意图驱动的候选按景别、主体阅读职责、场景及方向先验共同排序，而不是给每套风格相同框位。详见[自适应构图决策链](docs/intent-driven-composition.md)。单人构图可以先试 `python -m ds create "雨后的街角，一个女生回头微笑" --count 5`。查看[一句话创作、历史与复核](docs/create.md)了解默认值、场景复用和纠偏。
 
-建议日常单人创作使用保存候选报告的快速链：`python -m ds create "雨后的街角，一个女生回头微笑" --count 5 --out candidates.json` → `python -m ds choose candidates.json --number 2 --out scene.json` → `python -m ds recommend scene.json --atlas --out recommendations.json` → ready 方案用 `python -m ds choose recommendations.json --id ID --scene scene.json --out revised.json`；conditional 按报告中的 next_command / binding_parameters 确认真实载体或参数并重新推荐，再选择新报告。单手法 `recommend SCENE --method ID --params bindings.json --atlas --out bound.json` 同样可供 choose。未确认原文随场景保存为待确认状态；仅有待确认时修订请求或明确 `confirm-intent --accept-prose`。最终以当前选定规格（scene / revised / confirmed）执行 `compile SCENE --delivery --require-coordination --prompt-style compact --handoff --json`，外部成图后仍使用同一规格 `frame-review SCENE --json` 与实际观察复核。
+建议日常单人创作使用四步快速链（不生成图片）：
 
-运行 `python -m ds start` 查看「写简报 → 选素材/模板 → 校验导出」的可复制路径。
+```sh
+python -m ds create "雨后的街角，一个女生回头微笑" --count 3 --out candidates.json
+python -m ds choose candidates.json --number 1 --out scene.json
+python -m ds compile scene.json --out handoff.json
+# 外部成图后；actual.png 改为实际图像路径
+python -m ds frame-review scene.json --handoff handoff.json --artifact-image actual.png --json > review-plan.json
+```
+
+按实际候选序号选择，未确认原文随场景保存为待确认状态；核对后修订请求或明确 `confirm-intent --accept-prose`。精修可选 `python -m ds recommend scene.json --atlas --out recommendations.json`，仅对报告中可重放的 ready 项按给出的 choose 指令执行；conditional 根据 next_command / binding_parameters 补真实绑定并重新推荐。后续编译和复核必须使用最新选定的规格。多人、无人和精确简报用原有 `plan` / `apply-plan` 或 `draft`，明确主体并检查缺口，不自动套单人流程。成图后按验收清单提供真实观察，再加 `--observed observations.json --strict-production` 复查。
+
+`--out` 不覆盖旧文件。choose、confirm-intent 和 apply-plan 另存场景后默认显示摘要，需要原样 SceneSpec 时显式加 `--json`；无 `--out` 的原格式保持。compile --out 自动启用 delivery 和 require-coordination，并保存完整 handoff；失败不保存。显式机器接口 `compile SCENE --delivery --require-coordination --handoff --json` 保持兼容，不带完整门禁的 plain compile 标为预览。
+
+运行 `python -m ds start` 查看「描述 → 选择/精修 → 导出 → 复查」的可复制路径，`--help` 按核心和高级能力查找原命令。
 `start --example brief`、`params`、`selections`、`blocking` 分别输出真实可运行的 JSON 样例，
 无需翻源码找字段。完整教程见 [女生在螺旋楼梯上回眸](docs/first-task.md)。
 整句找候选与状态精确匹配见 [用日常短语找选项](docs/search-retrieval.md)。
@@ -40,7 +52,7 @@ python -m ds compile examples/00-portrait-single.json
 
 1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。
-3. 先 `validate --strict`，再 `compile`；把提示词交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
+3. 使用 `compile SCENE --out handoff.json` 严格核对交付；成功才把提示词及明确绑定的参考、结构化条件交给经授权的出图工具。系列图用 `variants`，改图用 `revise` / `merge`，改完用 `diff` 查实际变化。
 
 ```sh
 # 从 stdin 读单人规格；接下来的 variants、revise 和 merge 使用明确指定的双人演示数据。
@@ -164,17 +176,19 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 ## 送进生图模型前
 
-`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。新建规格统一使用单一全维度创作策略，编译统一输出专业画面语言；旧 `full/compact/legacy` 参数仅作为兼容别名，不再改变新提示词。使用 `compile SCENE --delivery --require-coordination --json` 作为新生图流程。所有适用的可见维度保留；数值经来源与语义校验转换为可执行画面语言。精确控制在规格和语义记录中保留；明确且不能等价表达的作者精度要求仍保留必要字面值。历史回执依据其原版本重放。
+`preflight SCENE --backend JSON` 对照声明或观察到的原生尺寸。可把 `--backend` 传给编译和系列计划作为输出门禁。新建规格统一使用单一全维度创作策略，编译统一输出专业画面语言；旧 `full/compact/legacy` 参数仅作为兼容别名，不再改变新提示词。使用 `compile SCENE --out handoff.json` 或等价显式机器接口 `compile SCENE --delivery --require-coordination --handoff --json` 作为新生图流程。所有适用的可见维度保留；数值经来源与语义校验转换为可执行画面语言。精确控制在规格和语义记录中保留；明确且不能等价表达的作者精度要求仍保留必要字面值。历史回执依据其原版本重放。
 
-### 只导出投送凭据（可选）
+### 严格保存投送凭据（默认推荐）
 
 ```sh
-ds compile scene.json --delivery --require-coordination --handoff --json > handoff.json
+ds compile scene.json --out handoff.json
+# 兼容机器接口，stdout 完整 JSON
+ds compile scene.json --delivery --require-coordination --handoff --json
 ```
 
-`--handoff` 需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`prompt_scope`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录、91 维适用性审查、精确参数语义追踪和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
+`--out` 自动启用严格交付、协调检查和现有 handoff 回执，成功才另存，不覆盖旧文件；默认显示精简摘要与提示词，加 `--json` 可直接取得完整回执。单独使用 `--handoff` 仍需要 `--json`，不会改变原有校验、提示词或默认编译输出。精简凭据保留 `ok`/`status`、`prompt_scope`、`coordination_status`、诊断和实际 `prompt`，以及参考记录的声明顺序、限定部位绑定、参考编辑要求、交付尺寸／格式、作者约束、投影省略记录、91 维适用性审查、精确参数语义追踪和完整 `render_preflight`（如果有）。省略重复的 `scene`、`sections`、`prompt_blocks` 和 `prompt_projection.lines`。`source_scene_sha256` 是输入 SceneSpec 的 canonical JSON UTF-8 SHA-256（键排序、无格式空白、保留数组顺序，在补默认值前计算），应和源规格一起保存；精简凭据不是可编辑 SceneSpec 或生成结果。
 
-`status=admitted` 和 `ok=true` 仅表示通过本次请求的编译策略。正式投送只使用 `ok=true` 且 `prompt_scope=delivery_admitted` 的提示词（需 `--delivery`）。`draft_preview` 表示作者原文仍待确认，`specification_preview` 表示尚未请求严格交付门禁，两者都只供查看；`blocked` 不返回提示词。旧凭据没有该新增字段，应从原场景重新编译确认，不从旧 status 推断投送权限。严格通过仍不证明成图或模型效果。投送时明确选择并独立传递参考图；有结构化布局要求时还要传递 `render_preflight.layout_preflight.handoff`。`author_constraints`、`coverage`、各 projection 和诊断是作者与适配器的备查信息，不要再拼入提示词（其中可能有原规格中被明确省略的画外信息）。声明的参考路径不表示 CLI 已读取或传输图片。门禁、长度限制或后端预检失败时仍 exit 2，不提供可投送的 prompt。完整编译 JSON 默认保持原样。
+`status=admitted` 和 `ok=true` 仅表示通过本次请求的编译策略。正式投送只使用 `ok=true`、`prompt_scope=delivery_admitted` 且启用协调门禁的提示词（`--out` 或显式 `--delivery --require-coordination`）。`draft_preview` 表示作者原文仍待确认，`specification_preview` 表示尚未请求严格交付门禁，两者都只供查看；`blocked` 不返回提示词。旧凭据没有该新增字段，应从原场景重新编译确认，不从旧 status 推断投送权限。严格通过仍不证明成图或模型效果。投送时明确选择并独立传递参考图；有结构化布局要求时还要传递 `render_preflight.layout_preflight.handoff`。`author_constraints`、`coverage`、各 projection 和诊断是作者与适配器的备查信息，不要再拼入提示词（其中可能有原规格中被明确省略的画外信息）。声明的参考路径不表示 CLI 已读取或传输图片。门禁、长度限制或后端预检失败时仍 exit 2，不提供可投送的 prompt。完整编译 JSON 默认保持原样。
 
 ### 明确要求结构化构图
 

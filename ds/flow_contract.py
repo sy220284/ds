@@ -250,16 +250,17 @@ def candidate_summary(report, saved_path):
                      **{p: fields.get(p, {}).get("value") for p in
                         ("framing", "composition", "aspect_ratio", "camera.angle", "light", "style")},
                      "planned_box": anchor.get("box"),
+                     "prompt_scope": option.get("prompt_scope"),
+                     "warnings": option["policy"].get("portrait_warnings", []),
                      "ranking": {key: rank[key] for key in ("score", "decision", "reasons") if key in rank}})
     return {"view": "summary", "saved_report": saved_path,
             "status": report["status"], "delivery_status": report["delivery_status"],
             "requested_count": report["requested_count"], "shortfall": report["shortfall"],
             "questions": report["questions"], "options": rows,
             "excluded_count": len(report["excluded"]), "actual_image": "not_inspected",
-            "next_commands": [f"ds choose {quote(saved_path)} --number 1 --out scene.json",
-                              "ds recommend scene.json --atlas --out recommendations.json --json",
-                              "ds compile scene.json --delivery --require-coordination --handoff --json"],
-            "delivery_hint": "精修选择后，编译和复核请使用最新已选规格；仅有待确认原文时先 confirm-intent。"}
+            "next_commands": ([f"ds choose {quote(saved_path)} --number 1 --out scene.json"]
+                              if rows else []),
+            "delivery_hint": "先按实际序号选择，输出摘要给出后续命令。精修后使用最新已选规格；有待确认原文时先核对。"}
 
 
 def choose_candidate(report, *, identity=None, number=None, accept_prose=False):
