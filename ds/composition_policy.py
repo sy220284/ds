@@ -161,7 +161,9 @@ def _value(fields, path):
 
 
 def _is_new_source(row):
-    return _map(row).get("source") == SOURCE
+    # The source is a concrete director proposal, not a typed author fact.
+    from .visual_director import BODY_DIAGONAL_SOURCE
+    return _map(row).get("source") in (SOURCE, BODY_DIAGONAL_SOURCE)
 
 
 def _strings(value):
@@ -355,7 +357,11 @@ def classify_scene(scene: dict) -> dict:
     claims=goal_claims(scene)
     exact_scale=None
     heights=figure_height_claims(scene)
-    scale_uncertain=any(row.height is None and row.excluded_height is None for row in heights)
+    from .joint_geometry import ranged_height, height_domains
+    has_ranges=any(ranged_height(row.constraint) for row in heights)
+    domain=height_domains([row.constraint for row in heights]) if has_ranges else None
+    scale_uncertain=any(row.height is None and row.excluded_height is None
+                        and not ranged_height(row.constraint) for row in heights)
     if not scale_uncertain:
         for height in heights:
             if height.height is not None and .01<=height.height<=.98:
@@ -368,7 +374,7 @@ def classify_scene(scene: dict) -> dict:
         role="interaction" if len(prefixes)>1 else "unresolved"
     elif yes("nonphoto"):
         role="nonphoto"
-    elif yes("offscreen") or yes("environment_first") or (frame_scope and frame_scope.distance=="远景") or exact_scale is not None and exact_scale<=.25:
+    elif yes("offscreen") or yes("environment_first") or (frame_scope and frame_scope.distance=="远景") or exact_scale is not None and exact_scale<=.25 or bool(domain and max(b[1] for b in domain)<=.25):
         role="environment_establishing"
     elif yes("detail"):
         role="detail_insert"
@@ -378,7 +384,7 @@ def classify_scene(scene: dict) -> dict:
         role="emotion_close"
     elif yes("environment"):
         role="environment_full_figure"
-    elif yes("full") or exact_scale is not None:
+    elif yes("full") or exact_scale is not None or bool(domain):
         role="full_figure"
     elif yes("action") or yes("hands"):
         role="action"
@@ -388,8 +394,10 @@ def classify_scene(scene: dict) -> dict:
         role="ordinary_portrait"
     facts={key:yes(key) for key in _CUES}
     blocked=[]
-    if scale_uncertain:
+    if scale_uncertain or has_ranges and domain is None:
         blocked.append({"reason":"scale_choice_required","paths":["goal"],"status":"conditional"})
+    if has_ranges and domain == []:
+        blocked.append({"reason":"scale_conflict","paths":["goal","layout"],"status":"blocked"})
     if any(row.height is not None and not .01 <= row.height <= .98 for row in heights):
         blocked.append({"reason":"scale_out_of_range","paths":["goal","layout"],"status":"blocked"})
     if len({row.height for row in heights if row.height is not None}) > 1:
@@ -401,6 +409,7 @@ def classify_scene(scene: dict) -> dict:
     heights={"environment_establishing":[.04,.25],"environment_full_figure":[.55,.75],"full_figure":[.80,.88],"ordinary_portrait":[.78,.86]}
     return {"version":VERSION,"role":role,"owner":owner,"prefix":prefix,"facts":facts,"evidence":evidence,
             "blocked":blocked,"exact_scale":exact_scale,"recommended_height":heights.get(role),
+            **({"height_domain":domain} if has_ranges and domain is not None else {}),
             "claims":[{"path":r.path,"value":r.value} for r in claims],"actual_image":"not_inspected"}
 
 
@@ -740,20 +749,22 @@ def face_read_intent(scene, policy):
                  and not policy["facts"]["back"])
 
 
-def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None):
+def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None, _design=None):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
     direction = _value(fields, prefix+"gaze")
     target = gaze_column(direction)
+    gaze_side_known = direction is not None and target != .5
     preferred={"ordinary_portrait":"portrait","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     context_requires_environment = False
+    context = None
     if contextual:
         from .atlas_scene_plan import eligible_landmarks
         landmark = eligible_landmarks(scene, policy)
         if landmark and role in ("ordinary_portrait", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
             preferred = "envfull"
-        from .scene_visual_effects import context_for
-        context = context_for(scene)
+        from .scene_visual_effects import scene_context_for
+        context = scene_context_for(scene, _design["physical"] if _design else None)[0]
         if context and not policy["blocked"]:
             if role == "ordinary_portrait" and context["environment_preferred"] and _value(fields, "framing") is None:
                 preferred = "envfull"
@@ -768,7 +779,10 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # first reader is a different target or that it is visible.
     prior = None if author_primary else direction_shot_prior(direction_id)
     face_read = face_read_intent(scene, policy)
-    authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None
+    authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None or bool(policy.get("height_domain"))
+    from .shot_semantics import frame_axes
+    declared_axes = frame_axes(_value(fields,"framing"))
+    mechanism_fixed = bool(policy["exact_scale"] is not None or policy.get("height_domain") or declared_axes and declared_axes.body in ("half","three_quarter","head","head_shoulders"))
     if role=="action" and not authored_frame and any(row["id"].split("/")[-1].startswith(("waist-","threequarter-")) for row in pool) and local_object_capture(scene,policy["owner"]):
         preferred = "waist"
     elif face_read and not authored_frame:
@@ -817,8 +831,9 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     if placement_preference == "center":
         target = .5
     elif placement_preference == "side" and target == .5 and not context_requires_environment:
-        from .scene_visual_effects import context_for
-        context = context_for(scene)
+        if not contextual:
+            from .scene_visual_effects import scene_context_for
+            context = scene_context_for(scene, _design["physical"] if _design else None)[0]
         target = context["position"] if context and context["position"] != .5 else 1/3
     if any(row["id"].split("/")[-1].startswith("headshoulders-") for row in pool):
         # A centre crop retains the broad shoulder silhouette at the
@@ -828,6 +843,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             target = .5
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
+    if contextual and context is None and not prior and not author_primary and target == .5:
+        from .visual_director import walking_space_intent
+        if (_design["walk_space"] if _design is not None else walking_space_intent(scene, policy)):
+            # Choose a feasible side, not a crop or smaller body by default.
+            target = 1/3
+
     # A soft family prior cannot ask for a partial view excluded by the
     # complete-figure default. Preserve context-driven legal full options.
     families = {row["id"].split("/")[-1].split("-")[0] for row in pool}
@@ -843,6 +864,27 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
              and re.fullmatch(r"(?:在|位于)?(?:海边|海岸|山谷|山谷里)", str(_value(fields, "scene"))))
     if vista and target==.5:
         target=1/3
+    # A bound authored position outranks scene/direction/gaze placement
+    # priors. The actual geometry gate still proves it; this merely avoids
+    # penalizing a legal centred/side composition against another prior.
+    from .shot_language import CENTER, authored_side
+    author_composition = _value(fields,"composition")
+    if author_composition in (*CENTER,"中心对称","对称构图"):
+        target = .5
+    elif side := authored_side(author_composition):
+        target = 1/3 if side == "左" else 2/3
+    elif author_composition in ("左侧留白","左侧大面积留白","右侧留白","右侧大面积留白"):
+        target = 2/3 if author_composition.startswith("左") else 1/3
+    # A close portrait with no author-bound column should not move the
+    # torso inward and then still lose visible height merely for a generic
+    # street/scene side prior. Compare like-for-like admitted body crops,
+    # not full-figure height or different mechanisms.
+    if not author_composition and not gaze_side_known and len(families)==1 and families<= {"waist","threequarter"}:
+        center_heights=[h for row in pool for _,x,h,_ in [features(row)]
+                        if abs(x-.5)<=1e-8 and (row.get("policy") or {}).get("partial_frame_fit",{}).get("lower_body_boundary")==1.]
+        side_heights=[h for row in pool for _,x,h,_ in [features(row)] if abs(x-.5)>1e-8]
+        if center_heights and side_heights and max(center_heights)>max(side_heights)+1e-8:
+            target=.5
 
     def reading(row):
         receipt=row.get("policy") or {}
@@ -868,14 +910,14 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             return None
         receipt=row.get("policy") or {}
         landmark_plan=receipt.get("landmark_plan")
-        if reading(row)=="environment" or landmark_plan and landmark_plan.get("primary")!="figure":
+        if reading(row) not in ("subject","face") or landmark_plan and landmark_plan.get("primary")!="figure":
             return "shot_person_first_reader"
         from .shot_semantics import frame_axes, READABLE_FULL_FIGURE_HEIGHT
         authored_axes=frame_axes(_value(fields,"framing"))
         explicit_distance=bool(authored_axes and authored_axes.distance=="远景")
         explicit_open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",
                                               str(_value(fields,"composition"))))
-        if policy["exact_scale"] is not None or explicit_distance or explicit_open_space:
+        if policy["exact_scale"] is not None or policy.get("height_domain") or explicit_distance or explicit_open_space:
             # An authored distance, exact height or required empty region can
             # still give its first read to a small figure. Priority != scale.
             return None
@@ -914,7 +956,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         # The preferred framing/role mechanism gets one contribution only.
         # Hierarchy is a binding constraint above, not another copy of the
         # family score. Context is already used in preferred/target selection.
-        fit=10 if preferred and (family==preferred or family=="scale" and policy["exact_scale"] is not None) else 0
+        fit=10 if not mechanism_fixed and preferred and family==preferred else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))
         interval=policy.get("recommended_height")
         # Each admitted landmark family has an independently realizable
@@ -929,7 +971,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
                 planned=landmark_figure_height(family,ratio,max(known,key=_ENVELOPES.__getitem__))
                 if planned is not None:
                     interval=[round(planned,4),round(planned,4)]
-        if family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and (interval and role!="ordinary_portrait" or policy["exact_scale"] is not None):
+        if not policy.get("height_domain") and family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and (interval and role!="ordinary_portrait" or policy["exact_scale"] is not None):
             distance=(abs(h-policy["exact_scale"]) if policy["exact_scale"] is not None else
                       max(interval[0]-h,h-interval[1],0))
             geometry=position_score+10*(1-min(1,distance/.35))
@@ -940,22 +982,22 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             # scored using another family proxy for that absent measurement.
             geometry=position_score
             geometry_max=10
-            geometry_reason="planned_box_position_only"
+            geometry_reason="planned_box_position_author_height_domain_admitted" if policy.get("height_domain") else "planned_box_position_only"
         lighting=receipt.get("lighting_plan")
         unverified=isinstance(lighting,str) and lighting.startswith(("scene:night_unspecified:","scene:night_shop:"))
         light_reason=("author_light_preserved_not_scored" if _active(fields.get("light"))
                       else "conditional_light_source_not_scored" if unverified
                       else "candidate_lighting_plan_not_scored" if lighting else "unknown_not_scored")
         vista_room=bool(vista and family in ("waist", "portrait", "envfull", "landmark") and abs(x-.5)>.1)
-        axes={"intent":{"score":fit,"max":10 if preferred else 0,
-                        "reason":"preferred_shot_mechanism" if fit else "alternative_or_unspecified_mechanism"},
+        axes={"intent":{"score":None if mechanism_fixed or not preferred else fit,"max":None if mechanism_fixed or not preferred else 10,
+                        "reason":"author_frame_admitted_not_scored" if mechanism_fixed else "preferred_shot_mechanism" if fit else "alternative_or_unspecified_mechanism"},
               "hierarchy":{"score":None,"max":None,"reason":"bound_first_reader" if scene_read in ("face","subject","environment") else "no_bound_reader_evidence"},
-              "geometry":{"score":round(geometry,4),"max":geometry_max,"reason":geometry_reason,"gaze_side_known":target!=.5},
+              "geometry":{"score":round(geometry,4),"max":geometry_max,"reason":geometry_reason,"gaze_side_known":gaze_side_known},
               "light_color":{"score":None,"max":None,"reason":light_reason,"plan":lighting},
               "context":{"score":None,"max":None,"reason":"vista_negative_space" if vista_room else "context_used_in_mechanism_and_position_not_scored_again"}}
         return {"version":"atlas-ranking-v2","score":round(fit+geometry,4),"axes":axes,"actual_image":"not_inspected",
                 "kind":"bounded_heuristic_not_aesthetic_probability","score_scope":"planned_mechanism_and_geometry_fit_only",
-                "decision":{"person_first":person_first,"primary_read":scene_read or ("face" if face_read else "environment" if role == "environment_establishing" or (preferred in ("environment","wide","high") and not near_stair) else "subject"),
+                "decision":{"person_first":person_first,"primary_read":scene_read or "conditional",
                             "preferred_family":preferred,"direction_prior":prior,
                             "author_frame_preserved":authored_frame,
                             **({"author_primary":primary} if primary else {})}}
@@ -973,7 +1015,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             excluded.append({"id":row["id"],"reason":reason,
                              "status":"conditional" if reason=="shot_author_primary_unbound" else "disabled",
                              "message":{"shot_author_primary_unbound":"已有能绑定作者首读的候选，不用未绑定候选补数。",
-                                        "shot_person_first_reader":"人物为主要求实际布局人物首读，不用地标首读候选补数。",
+                                        "shot_person_first_reader":"人物为主要求实际布局人物首读，不用地标首读或未证明首读的候选补数。",
                                         "shot_person_first_scale":"人物为主要求保留当前画幅与场景下的可读人物尺度，不用远景小人物补数。"}[reason]})
     explanations={r["id"]:explain(r) for r in remaining}
     chosen=[];out=[]
@@ -986,24 +1028,22 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     while remaining and len(out)<count:
         best_score=max(map(score,remaining))
         # First choice is the absolute best planned fit. Later portraits can
-        # trade only a bounded soft preference for diversity: one adjacent
-        # column (2.5 points) for exact scale/person priority; otherwise
-        # one editorial mechanism preference (10 points). Authored "全身"
-        # preserves body visibility, not a single prescribed screen height.
-        # No novelty points
-        # alter intrinsic fit and no hard author intent is ever traded.
+        # trade only a bounded soft preference for a genuinely different
+        # actual mechanism: 2.5 points for exact scale/person priority,
+        # otherwise 5 (half a mechanism preference). Merely moving into
+        # another column can break ties, not jump a better-fit same shot.
+        # No novelty points alter intrinsic fit or trade hard author intent.
         if not chosen:
             best=max(remaining,key=score)
         else:
-            comparable=[r for r in remaining if score(r)>=best_score-(2.5 if person_first or policy["exact_scale"] is not None else 10)]
+            comparable=[r for r in remaining if score(r)>=best_score-(2.5 if person_first or policy["exact_scale"] is not None else 5)]
             used={mechanism(r) for r in chosen}
             columns={round(features(r)[1],3) for r in chosen}
             def novelty(r):
                 _,x,h,angle=features(r)
                 separation=min(abs(x-cx)+abs(h-ch)+.25*(angle!=ca) for _,cx,ch,ca in map(features,chosen))
-                return (direction is None and round(x,3) not in columns,
-                        mechanism(r) not in used,
-                        score(r),separation)
+                return (mechanism(r) not in used, score(r),
+                        direction is None and round(x,3) not in columns, separation)
             best=max(comparable,key=novelty)
         remaining.remove(best)
         chosen.append(best)

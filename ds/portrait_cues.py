@@ -15,7 +15,8 @@ NAMED_LIGHT = r"(?:伦勃朗式?光|蝴蝶光|负补光|侧光分割|正面柔�
 # Negative fill reduces existing reflection; it is not a competing main mode.
 _MAIN_LIGHT = ("伦勃朗光", "蝴蝶光", "正面柔光", "侧光分割")
 _SILHOUETTE = r"(?:侧脸|人物)?剪影"
-_LIGHT_TOKEN = NAMED_LIGHT + r"|(?:左侧光|右侧光|左侧逆光|右侧逆光)|" + _SILHOUETTE
+_SIDE_MODES = ("侧光", "硬侧光", "斜侧光", "左侧光", "右侧光")
+_LIGHT_TOKEN = NAMED_LIGHT + r"|(?:" + "|".join(_SIDE_MODES) + r"|左侧逆光|右侧逆光)|" + _SILHOUETTE
 
 
 # Strength is an authored attribute of a mechanism, not a new mechanism.
@@ -58,6 +59,51 @@ def named_light_claims(value):
 
 def named_light_tokens(value):
     return tuple(dict.fromkeys(mode for mode, _ in named_light_claims(value)))
+
+
+
+# A side qualifier can refine one lateral facial shaping pattern. It cannot
+# turn a frontal pattern into two independently aimed, unnamed key lights.
+_SIDE_QUALIFIERS = ("左侧光", "右侧光")
+_LATERAL_MAIN = ("伦勃朗光", "侧光分割")
+_FRONT_MAIN = ("蝴蝶光", "正面柔光")
+
+
+def _named_key_conflict(evidence):
+    """Return original conflicting claims; explicit separate source roles
+    are not inferred from a list of unbound portrait-light names."""
+    main = [mode for mode in evidence if mode in _MAIN_LIGHT]
+    dark = next((mode for mode in evidence if re.fullmatch(_SILHOUETTE, mode)), None)
+    sides = [mode for mode in evidence if mode in _SIDE_QUALIFIERS]
+    lateral = [mode for mode in evidence if mode in _SIDE_MODES]
+    if main and dark:
+        return evidence[main[0]], evidence[dark], "同一人物面部塑形主光与剪影互斥，请选择可见的面部明暗或完整暗轮廓。"
+    if len(main) > 1:
+        return evidence[main[0]], evidence[main[1]], "同一人物同一帧指定了不同主光塑形，请选定主光；负补光等辅助方式可以另行保留。"
+    if len(sides) > 1 or main and main[0] in _FRONT_MAIN and lateral:
+        a, b = (sides[0], sides[1]) if len(sides) > 1 else (main[0], lateral[0])
+        return evidence[a], evidence[b], "同一未分配角色的主光要求相反或不同光位，请明确主光方向；若为不同光源，请分别声明主光与辅助光的角色和受照目标。"
+    return None
+
+
+# Only complete exclusion/only clauses on the same named or generic key.
+# Local effects (光斑/背景光), partial receiver qualifiers and represented
+# words cannot prove that the actual facial key is withheld.
+_KEY_SOURCE = r"(?:主光|光线|伦勃朗式?光|蝴蝶光|正面柔光|侧光分割)"
+_FACE_REGION = r"(?:人物(?:身上|身体|面部|脸部)?|主体(?:身上|身体|面部|脸部)?|面部|脸部|脸|正脸)"
+_OTHER_REGION = r"(?:背景|墙面|地面|衣料|衣服|服装|肩部|头发|发丝|道具)"
+_LIGHT_CONTACT = r"(?:照(?:亮|到|射|在)?|落(?:在|到))"
+_KEY_WITHHELD = re.compile(
+    rf"(?P<key>{_KEY_SOURCE})(?:(?:只|仅){_LIGHT_CONTACT}{_OTHER_REGION}|"
+    rf"(?:(?:不要|禁止|避免|不得|不许|不){_LIGHT_CONTACT}|避开){_FACE_REGION})(?:上|处)?"
+)
+
+
+def _face_key_exclusions(words):
+    for original in words:
+        phrase = re.sub(r"^(?:光线|布光|主光)[:：]\s*", "", original)
+        if match := _KEY_WITHHELD.fullmatch(phrase):
+            yield match["key"].replace("伦勃朗式光", "伦勃朗光"), original
 
 
 def face_receiver_state(scene, actor, *, visible_face=None):
@@ -119,11 +165,15 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
         for mode, original in named_light_claims(word):
             evidence.setdefault(mode, original)
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
-    dark = next((original for mode, original in evidence.items() if re.fullmatch(_SILHOUETTE, mode)), None)
-    if main and dark:
-        add("light", main[0], dark, "同一人物面部塑形主光与剪影互斥，请选择可见的面部明暗或完整暗轮廓。")
-    if len(main) > 1:
-        add("light", main[0], main[1], "同一人物同一帧指定了不同主光塑形，请选定主光；负补光等辅助方式可以另行保留。")
+    if conflict := _named_key_conflict(evidence):
+        add("light", *conflict)
+    for key, original in _face_key_exclusions(lights):
+        # A named facial shaping mode needs some direct face illumination.
+        # When the same sentence names that mode but excludes its receiver,
+        # the complete clause itself supplies both witnesses.
+        if main or key in _MAIN_LIGHT:
+            add("light", evidence.get(key, main[0] if main else original), original,
+                "已声明的面部主光塑形与主光排除面部或仅照其他区域冲突，请明确面部实际受光，或分别声明不同光源和受照目标。")
     if main and scene is not None:
         face_state = face_receiver_state(scene, actor)
         if face_state == "hidden":
@@ -177,6 +227,10 @@ def _single_light_cue(value):
     if value in ("左侧光", "右侧光"):
         return ("side", "迎光侧颧部较亮，鼻影落向背光侧，远离光源的面颊逐渐转暗。",
                 "鼻影方向与指定光源是否一致？")
+    if value in ("侧光", "硬侧光", "斜侧光"):
+        return ("side", "迎光侧面部较亮，鼻影向背光侧延伸；" +
+                ("阴影边界清晰，暗侧仍保有轮廓。" if value == "硬侧光" else "远离光源的一侧自然转暗。"),
+                "鼻影方向及面颊明暗是否与同一光向一致？")
     return FACE_LIGHT.get(value.replace("伦勃朗式光", "伦勃朗光"))
 
 
@@ -209,16 +263,11 @@ def light_cue(value, *, receiver="face", clothed=False):
             return ("body-patches", f"疏密有别的光斑落在肩部和{surface}上，亮斑随身体曲面转折；邻近环境的光斑与人物受光方向一致，避免满画面均匀碎亮。",
                     f"核对人物上是否实际出现间断光斑，{surface}明暗与邻近环境是否协调。")
         return None
-    if value in ("侧光", "硬侧光", "斜侧光"):
-        return ("side", "迎光侧面部较亮，鼻影向背光侧延伸；" +
-                ("阴影边界清晰，暗侧仍保有轮廓。" if value == "硬侧光" else "远离光源的一侧自然转暗。"),
-                "鼻影方向及面颊明暗是否与同一光向一致？")
-
     tokens = named_light_tokens(value)
     if not tokens:
         return _single_light_cue(value)
     main = [token for token in tokens if token in _MAIN_LIGHT]
-    if len(main) > 1 or main and any(re.fullmatch(_SILHOUETTE, token) for token in tokens):
+    if _named_key_conflict({token: token for token in tokens}):
         return None
     # Only purely named fields get a named visual recipe. Avoid interpreting
     # a named fragment in a prose setup with different target ownership.
@@ -226,8 +275,29 @@ def light_cue(value, *, receiver="face", clothed=False):
     for word in _clauses(value):
         if not named_light_tokens(word):
             return None
-    ordered = main + [token for token in tokens if token not in main]
-    cues = [cue for token in ordered if (cue := _single_light_cue(token))]
+    specific_side = next((token for token in tokens if token in _SIDE_QUALIFIERS), None)
+    side = specific_side[0] if specific_side else None
+    refined = bool(main and main[0] in _LATERAL_MAIN and side)
+    generic_side = next((token for token in tokens if token in _SIDE_MODES), None)
+    side_key = None if main else specific_side or ("硬侧光" if "硬侧光" in tokens else generic_side)
+    leaders = main or ([side_key] if side_key else [])
+    ordered = leaders + [token for token in tokens if token not in leaders and token not in _SIDE_MODES]
+    cues = []
+    for token in ordered:
+        if not (cue := _single_light_cue(token)):
+            continue
+        name, instruction, observation = cue
+        if refined and token == main[0]:
+            instruction = instruction.replace("主光从侧上方", f"主光从画面{side}侧上方").replace(
+                "主光从脸的一侧", f"主光从画面{side}侧")
+            observation += "鼻影是否沿所声明的光向落在背光侧？"
+        if token in _SIDE_QUALIFIERS and "硬侧光" in tokens:
+            instruction = instruction.replace("远离光源的面颊逐渐转暗。", "阴影边界清晰，暗侧仍保有轮廓。")
+        if token == "正面柔光" and "负补光" in tokens:
+            # Front source geometry does not guarantee equal final face
+            # brightness once the author subtracts reflected fill.
+            instruction = instruction.replace("两颊受光接近，", "主光从正前方柔和照入，")
+        cues.append((name, instruction, observation))
     if not cues:
         return None
     # A rim affects distinct receivers and needs its own visibility witness.

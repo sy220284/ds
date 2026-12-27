@@ -72,7 +72,7 @@ def allows_position(value, x, gaze):
 
 
 _CARRIER_PATTERNS = {
-    "atl-04-f67358ac8452": r"拱廊|拱门|门洞|窗框|窗边|窗前|窗畔|落地窗|柱廊|鸟居|洞口|洞穴入口",
+    "atl-04-f67358ac8452": r"拱形窗(?:框)?|拱窗|拱廊|拱门|门洞|窗框|窗边|窗前|窗畔|落地窗|柱廊|鸟居|洞口|洞穴入口",
     "atl-04-7d2bebc94d76": r"楼梯|旋梯|斜坡|坡道|石桥|古桥|拱桥|木桥|廊桥|栏杆|斜边",
     "atl-04-82cdb3b49e65": r"拱廊|柱廊|长廊|建筑走廊|对称建筑|鸟居|对称拱门",
     "pattern-radial": r"拱廊|柱廊|长廊|建筑走廊|放射状地砖|放射线|同心圆",
@@ -115,7 +115,9 @@ def automatic_method(fields, family, x, *, goal=None):
     from .atlas_scene_plan import landmark_for
     if x == .5 and not landmark_for(fields,goal=goal) and structural_carrier(fields, "中心对称",goal=goal):
         return "中心对称"
-    if family in ("waist", "threequarter", "envfull") and structural_carrier(fields, "框中框",goal=goal):
+    frame_carrier = structural_carrier(fields, "框中框",goal=goal)
+    if frame_carrier and (family in ("waist", "threequarter", "envfull")
+                          or family=="portrait" and frame_carrier in ("拱窗","拱形窗","拱形窗框","拱门","门洞")):
         return "框中框"
     if family in ("portrait", "envfull", "landmark", "environment", "center") and structural_carrier(fields, "引导线",goal=goal):
         return "引导线"
@@ -146,8 +148,13 @@ def method_for_frame(fields, *, goal=None):
     carrier = structural_carrier(fields, name,goal=goal)
     mid = METHODS[name]
     targets = None
+    body_axis = None
     if requires_carrier(name) and carrier is None:
-        return None
+        if name == "对角线构图":
+            from .visual_director import diagonal_body_plan
+            body_axis = diagonal_body_plan({"fields": fields, "goal": goal or ""})
+        if body_axis is None:
+            return None
     if name in ("三分构图", "三分法"):
         if min(abs(cx - 1/3), abs(cx - 2/3)) > .001:
             return None
@@ -156,10 +163,19 @@ def method_for_frame(fields, *, goal=None):
         instruction = f"人物沿{line}排列，较宽一侧保留干净的阅读空间。"
         checks = ["人物位于约定三分侧，另一侧保有连续、低干扰的空间。"]
     elif mid == "atl-04-7d2bebc94d76":
-        params = {"diagonal_direction": "右下到左上" if cx < .5 else "左下到右上",
-                  "diagonal_element": carrier, "figure_relation": "停在斜线的远端"}
-        instruction = f"利用{carrier}已有的边缘形成从{params['diagonal_direction']}的连续斜线，让斜线引向人物，避开面部。"
-        checks = [f"{carrier}的斜走向清楚，并把视线带向人物而非冲出画框；边缘不切脸。"]
+        if body_axis:
+            carrier = f"人物{body_axis['action']}的身体动线"
+            params = {"diagonal_direction": "左下到右上" if cx <= .5 else "右下到左上",
+                      "diagonal_element": carrier, "figure_relation": "沿斜向前进"}
+            instruction = (f"让{carrier}呈{params['diagonal_direction']}的斜向走势，"
+                           "肩胯与腿部的方向相互呼应，在继续行进的一侧留出空间，"
+                           "双脚与躯干完整入画，重心仍由实际支撑脚承担。")
+            checks = ["人物的迈步与肩胯形成可辨斜向动势，双脚及躯干完整，前方保有空间；不依赖额外虚构的环境斜边。"]
+        else:
+            params = {"diagonal_direction": "右下到左上" if cx < .5 else "左下到右上",
+                      "diagonal_element": carrier, "figure_relation": "停在斜线的远端"}
+            instruction = f"利用{carrier}已有的边缘形成从{params['diagonal_direction']}的连续斜线，让斜线引向人物，避开面部。"
+            checks = [f"{carrier}的斜走向清楚，并把视线带向人物而非冲出画框；边缘不切脸。"]
     elif mid == "atl-04-f67358ac8452":
         params = {"frame_element": carrier, "separation": "内框较暗，内景较亮"}
         instruction = f"利用{carrier}可见的开口边缘围出内部画窗，主体与框顶及两侧保留空隙，内框较暗而内景较亮。"

@@ -1176,7 +1176,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .portrait_cues import named_light_tokens
     from .literal_polarity import literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
-    scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None or row.excluded_height is not None}
+    from .joint_geometry import ranged_height
+    scales = {row.text for row in figure_height_claims({"goal": text})
+              if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
@@ -1563,6 +1565,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Epistemic uncertainty (不明手势) does not mean "exclude the
             # unknown hand gesture". Preserve it as an unanswered axis.
             add_unresolved({'text':clause,'reason':'该项尚未明确；原文保留，不转换为排除项。'})
+            continue
+        from .figure_scale import FOOTWEAR_FRAME_REQUIREMENT
+        if len(owners)==1 and scales and FOOTWEAR_FRAME_REQUIREMENT.fullmatch(clause):
+            # The whole-figure geometry has an explicit protected body
+            # endpoint. Preserve this exact footwear requirement in goal;
+            # no fabricated shoe coordinates or garment style.
             continue
         if len(owners) == 1 and clause in scales:
             # Full-figure numerical instructions (including an explicitly

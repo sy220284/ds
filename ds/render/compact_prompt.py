@@ -74,7 +74,7 @@ def _authored_rows(view: Any, authored: Any, *, by_id: bool = False):
 
 def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dict | None = None,
                   single_subject: str | None = None, shot_face: bool = False, actor_names: dict | None = None,
-                  auto_layout: bool = False, explicit_figure: bool = False, explicit_face: bool = False,
+                  auto_layout: bool = False, explicit_figure: bool = False, explicit_figure_range: bool = False, explicit_face: bool = False,
                   explicit_face_range: bool = False, photo_geometry: dict | None = None,
                   photo_groups: dict | None = None, far_framing: bool = False) -> tuple[list[str], list[str], list[dict]]:
     """Separate visual instructions from exact anchor arithmetic and margins."""
@@ -82,7 +82,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
     source = layout if source is None else source
     frame_layout = layout if frame_layout is None else frame_layout
     anchors = layout["anchors"]
-    from ..planned_visual_geometry import numeric_height_band, full_height_cue, position_cue, margin_cue, hold_cue
+    from ..planned_visual_geometry import numeric_height_band, full_height_cue, position_cue, visible_box_margin_cue, hold_cue
     photo_geometry = photo_geometry or {}
     photo_groups = photo_groups or {}
     atlas_landmark = auto_layout and any(a["role"]=="地标完整可辨" for a in anchors)
@@ -113,6 +113,8 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
             if auto_layout:
                 if explicit_figure:
                     size = f"人物{'仅' if h <= .2 else ''}占画高{h*100:.4g}%"
+                elif explicit_figure_range:
+                    size = "完整人物从头到脚入画，满足作者限定的画面占高"
                 elif planned and (cue:=full_height_cue(item,planned)):
                     size = cue
                 elif atlas_landmark:
@@ -144,7 +146,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
             if height_band:
                 flags.insert(1,"七分身可见轮廓占画高"+height_band)
         elif auto_layout and item["role"] == "人物上半身" and height_band:
-            flags = [position,"上半身可见轮廓占画高"+height_band,"保留头顶与上半身"]
+            flags = [position,"上半身可见轮廓占画高"+height_band,"保留头顶与上半身，腰部以下不入画，不拉伸人体"]
         elif (shot_face or planned) and item["role"] == "面部" and item.get("subject") and item.get("keep", True):
             x, y, w, h = item["box"]
             if auto_layout:
@@ -160,7 +162,7 @@ def _layout_prose(layout: dict, source: dict | None = None, *, frame_layout: dic
                          f"面部中线距左边{(x+w/2)*100:.4g}%，发际线与下颌距上边{y*100:.4g}%、{(y+h)*100:.4g}%",
                          "紧取脸部，肩部至多在下边缘少量入画，胸部不入画"]
         if planned:
-            flags.append(margin_cue(item["box"]))
+            flags.append(visible_box_margin_cue(item))
             if group := photo_groups.get(item["id"]):
                 flags.append(hold_cue(group))
         if layer := _LAYERS.get(item.get("layer")):
@@ -515,7 +517,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                          and str(layout_source.get("source", "")).endswith(":auto"))
     auto_layout = (compact and quick_shot_source
                    and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
-    explicit_figure = any(c.height is not None for c in figure_height_claims(compiled["scene"])) if auto_layout else False
+    from ..joint_geometry import ranged_height
+    figure_claims=figure_height_claims(compiled["scene"]) if auto_layout else []
+    explicit_figure = any(c.height is not None for c in figure_claims)
+    explicit_figure_range = any(ranged_height(c.constraint) for c in figure_claims)
     face_limits = list(face_claims(compiled["scene"])) if auto_layout else []
     from ..planned_visual_geometry import is_auto_photo, photo_measurements
     from ..held_geometry import planning_group
@@ -532,7 +537,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                                                   single_subject=single_subject,
                                                   actor_names=names if compact else None,
                                                   auto_layout=auto_layout, explicit_figure=explicit_figure,
-                                                  explicit_face=explicit_face,
+                                                  explicit_figure_range=explicit_figure_range, explicit_face=explicit_face,
                                                   explicit_face_range=explicit_face_range,
                                                   photo_geometry=photo_geometry, photo_groups=photo_groups,
                                                   far_framing=str(fields.get("framing",{}).get("value","")).startswith(("远景","环境大远景")),
@@ -654,6 +659,22 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         emit("取景尺度", literal_scale(fields.get("framing", {}).get("value")))
     from ..composition_plan import has_reading_order, format_composition_plan
     if not has_reading_order(scene):
+        # A sole auto-kept figure has a visual centre, not an ordered
+        # itinerary. Express the same attention node at its actual spatial
+        # instruction. Manual/locked attention and multiple anchors retain
+        # their independent ordering row.
+        if (professional and auto_layout and projected is not None
+                and "layout" not in locks and "visual_priority" not in locks
+                and len(projected.get("anchors", [])) == 1 and len(priority) == 1 and spatial):
+            anchor = projected["anchors"][0]
+            label = anchor.get("label")
+            if (anchor.get("subject") and anchor.get("keep", True) and label
+                    and projected.get("attention") == [anchor["id"]]
+                    and priority[0] == "观画顺序：" + label and spatial[0].startswith(label + "：")):
+                spatial[0] = label + "为视觉中心，" + spatial[0].removeprefix(label + "：")
+                priority = []
+                omissions.append({**_trace("fields.layout.value.attention", "single_anchor_priority_joined_to_layout", [anchor["id"]]),
+                                  "represented_by": ["layout"]})
         if compact and priority and ("layout" in locks or source_fields.get("visual_priority", {}).get("locked")):
             rows.extend("保持" + row for row in priority)
         else:
@@ -671,6 +692,9 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                                   "value": scene_display, "represented_by": ["product"]})
                 scene_display = remaining
     emit(caption("scene", "场景"), scene_display)
+    visible_anchors = projected.get("anchors", []) if projected is not None else []
+    sole_kept_figure = (len(visible_anchors) == 1 and full_figure(visible_anchors[0])
+                        and visible_anchors[0].get("keep", True))
     for path in ("product", "composition", "framing", "depth", "occlusion"):
         if model.get(path) is not None:
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
@@ -679,6 +703,16 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                 raw = project_global_framing(scene, names=single_names)
             value = (_framing_text(raw, scene, names=single_names) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
+            if (professional and auto_layout and path == "framing" and path not in locks
+                    and str(fields[path].get("source", "")).startswith("shot:")
+                    and raw == value == "全身，从头到脚完整入画"
+                    and sole_kept_figure and any("从头到脚入画" in item for item in spatial)):
+                # The actual planned kept full figure carries this same
+                # generated protection. Keep the scene field and exact
+                # placement witness, not redundant model phrasing.
+                value = "全身"
+                omissions.append({**_trace("fields.framing.value", "generated_full_capture_already_rendered", "从头到脚完整入画"),
+                                  "represented_by": ["layout"]})
             if (compact and path=="framing" and path not in locks and photo_groups
                     and str(fields[path].get("source","")).startswith("shot:")
                     and isinstance(raw,str) and isinstance(value,str)):
@@ -762,8 +796,16 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
 
 
     def actor_motion(identity, parts):
-        emit(actor_caption("动作与接触", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
-             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action", names=blocking_names))
+        motion_keys = [key for key in ("pose", "action", "interaction") if key in parts]
+        blocking = _blocking_text(scene, identity, "action", names=blocking_names)
+        # One local authored predicate needs no second generic caption.
+        # Keep axis and lock captions when multiple facts or other actors
+        # require ownership separation.
+        simple_motion = (professional and identity == single_subject and len(motion_keys) == 1
+                         and person_path(identity, motion_keys[0]) not in locks and not blocking)
+        emit(actor_caption("动作与接触", identity),
+             *(parts[key] if simple_motion else f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
+               for key in motion_keys), *blocking)
         for axis, label in BODY_MOTION_AXES.items():
             path = person_path(identity, axis)
             content = parts.get(axis)
@@ -811,8 +853,24 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                        "style":"风格与媒介", "aesthetics":"审美目标"}
     grouped = {"material": ("texture", "材质与纹理"), "style": ("aesthetics", "风格与审美")}
     merged: set[str] = set()
+    # A direction bundle is a single treatment, not five unrelated author
+    # commands. Combine only identical-source, fixed, unedited string rows.
+    # Explicit locks and mixed sources stay separate; no style value is
+    # rewritten or dropped, and each remains fixed in SceneSpec.
+    direction_order = ("style", "palette", "grading", "aesthetics", "mood")
+    direction_sources = {fields.get(key, {}).get("source") for key in direction_order}
+    direction_group = (professional and len(direction_sources) == 1
+                       and str(next(iter(direction_sources))).startswith("direction:")
+                       and all(key in fixed and isinstance(model.get(key),str)
+                               and model[key] == fields.get(key,{}).get("value") == fixed[key]
+                               and not fields[key].get("locked") for key in direction_order))
     for path in _VISUAL_DETAIL_PATHS:
         if model.get(path) is None or path in merged:
+            continue
+        if direction_group and path == "palette":
+            emit("保持统一的色彩与成像", *(model[key] if key != "mood" else "画面氛围：" + model[key]
+                                         for key in direction_order), verbatim=True)
+            merged.update(direction_order)
             continue
         display = _plain_display(path, fields, model)
         # The historic compact alias intentionally approximated one explicit
@@ -875,6 +933,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         if model.get(path) is None:
             continue
         if semantic and path in optical_paths:
+            continue
+        if (professional and path == "camera.angle" and optics is not None
+                and model[path] in optics["required_literals"]):
+            # The exact angle is emitted once under hard constraints, not
+            # simultaneously as a softer technical line. The hard row still
+            # proves literal goal projection on this same camera axis.
             continue
         if compact and path == "camera.circle_of_confusion_mm":
             omissions.append(_trace(f"fields.{path}.value", "optical_calculation_metadata", fields[path]["value"]))
@@ -946,7 +1010,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         # justify removal from the creative brief.
         rest = rows[1:] if rows and rows[0].startswith(("视觉焦点：", "补充画面要求：")) else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
-                                                          declared_fields=compiled["scene"]["fields"])
+                                                          declared_fields=compiled["scene"]["fields"], professional=professional)
         if semantic and reduced and required_geometry:
             from ..prompt_goal import _exact_figure_goal_projection
             reduced, represented = _exact_figure_goal_projection(reduced, required_geometry, "\n".join(rest))

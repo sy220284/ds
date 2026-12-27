@@ -54,7 +54,7 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None, _design=None):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
@@ -64,9 +64,17 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     landmarks = eligible_landmarks(brief, policy) if expand and defer_focal else ()
     landmark = max(landmarks,key=_ENVELOPES.__getitem__) if landmarks else None
     family = shot.split("-")[0]
-    if landmark:
+    range_domain = policy.get("height_domain") if expand and policy["exact_scale"] is None else None
+    if landmark and not range_domain:
         params = geometry_parameters(params, family, ratio, landmark, policy["exact_scale"])
     x, y, h, scale, angle, lens = params
+    body_axis = None
+    if (expand and fields.get("composition", {}).get("value") == "对角线构图"
+            and not structural_carrier(fields, "对角线构图", goal=brief.get("goal"))):
+        from .visual_director import diagonal_body_plan, BODY_DIAGONAL_SOURCE
+        body_axis = diagonal_body_plan(brief, propose=True) if not atlas_unresolved_text else None
+        if body_axis and scale == "全身" and body_axis["path"] not in fields:
+            fields[body_axis["path"]] = _entry(body_axis["action"], BODY_DIAGONAL_SOURCE)
     # A visible opened umbrella needs space above the body. This is a
     # framing prior for automatic near/full choices, not a guessed prop box.
     from .held_geometry import held_members, large_overhead
@@ -78,6 +86,44 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部", "头肩近景": "人物头肩"}.get(scale, "人物全身")
     width = h * {"七分身": .52, "半身": .64, "面部特写": .72, "头肩近景": .95}.get(scale, .42) / ratio
     pose = motion.pose_kind(fields) if expand else None
+    if range_domain:
+        from .joint_geometry import fit_group_at_scale, choose_height
+        from .shot_semantics import READABLE_FULL_FIGURE_HEIGHT
+        from .atlas_scene_plan import landmark_figure_width_budget
+        # The established pose envelope at unit body height determines
+        # width per height; don't stretch the silhouette to fit a range.
+        _,unit_width,_=motion.geometry(pose,shot,ratio,x,y,1.,scale,True)
+        safe={"left":.06,"right":.06,"top":.01,"bottom":.01}
+        space=fields.get("composition",{}).get("value")
+        if space in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
+            safe["left" if space.startswith("左") else "right"]=1/3 if "大面积" in space else .25
+        base_box=(-unit_width/2,-.5,unit_width,1.)
+        fit=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.01,.99)),safe,1.,(.01,.98))
+        if fit is None:
+            raise WorkflowError("shot_width","当前机位与姿态没有完整人物可行画框。","layout")
+        upper=fit["max_scale"]
+        if landmark and not policy["facts"]["back"] and not fields.get("visual_priority"):
+            upper=min(upper,landmark_figure_width_budget(x,landmarks,ratio)/unit_width)
+        if is_environment_full(fields.get("framing",{}).get("value")):
+            upper=min(upper,.5)
+        if isinstance(space,str) and re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",space):
+            upper=min(upper,.25)
+        # Only an explicit small upper bound, environmental framing or a
+        # naturally compressed pose may supersede the portrait readability
+        # floor. A low lower bound or forbidden point alone never makes a
+        # tiny upright subject desirable.
+        small_author=choose_height(range_domain,.84,.98,READABLE_FULL_FIGURE_HEIGHT) is None
+        ordinary=policy["role"]!="environment_establishing" and not small_author and pose not in motion.LABELS
+        minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else .01
+        chosen=choose_height(range_domain,h,upper,minimum)
+        if chosen is None:
+            raise WorkflowError("shot_height_domain","作者人物画高范围与当前画幅、位置、姿态或安全留边没有共同可行解。","layout",
+                                details={"maximum_height":upper,"minimum_height":minimum,"height_domain":range_domain})
+        placement=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.01,.99)),safe,chosen,(chosen,chosen))
+        if placement is None:
+            raise WorkflowError("shot_height_domain","可行尺度缺少完整人物框位置见证。","layout")
+        x,y=placement["center"]
+        h=chosen
     if expand:
         faces = [item for item in motion.face_claims(brief) if not item[1].startswith("头部")]
         face_height = min(faces[0][3], max(h, faces[0][2])) if faces else None
@@ -94,10 +140,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     # framings stay governed by their own contracts.
     author_composition = fields.get("composition", {}).get("value")
     stride_full = pose in ("stride", "backstep") and family in ("portrait", "envfull")
-    if (expand and defer_focal and not landmark and policy["exact_scale"] is None
+    real_partial = bool(expand and scale in ("半身","七分身") and not nonphotographic_medium(fields))
+    if (expand and defer_focal and not real_partial and not landmark and policy["exact_scale"] is None
             and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
             and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
-            and author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")):
+            and (body_axis or author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"))):
         side_min = .06
         authored = authored_side(author_composition)
         stride_side = stride_full and abs(x-.5) >= 1e-8
@@ -117,7 +164,82 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             x = fitted
         elif x != .5:
             raise WorkflowError("shot_width", "当前画幅的偏侧人物轮廓缺少有效留边，请选中轴或更宽画幅。", "aspect_ratio")
-    if width / 2 > min(x, 1-x) or h / 2 > min(y, 1-y) + 1e-8:
+    partial_fit = None
+    if real_partial:
+        from .joint_geometry import fit_group_at_scale
+        from .shot_semantics import READABLE_TORSO_CROP_HEIGHT
+        # The visible torso/thigh region normally continues through the
+        # lower image edge. A foreground gap cannot hide a real lower body;
+        # this auto planner has no measured occluder or side-profile width.
+        # Keep the existing body envelope and preferred head clearance.
+        unit_width=width/h
+        preferred=min(.98, 1-(y-h/2))
+        clearance={"left":.06,"right":.06,"top":.01,"bottom":0.}
+        if author_composition in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
+            clearance["left" if author_composition.startswith("左") else "right"]=1/3 if "大面积" in author_composition else .25
+        fixed_column = (x==.5 or author_composition in tuple(METHODS) or author_composition in CENTER
+                        or bool(author_composition and not authored_side(author_composition)
+                                and author_composition not in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白")))
+        # A loose/automatic side may move inward, but cannot quietly become
+        # centered or cross the subject's gaze side. Exact thirds stays fixed.
+        center_band=(x,x) if fixed_column else (x,.455) if x<.5 else (.545,x)
+        center_bands=(center_band,(1.,1.))
+        # Treat pivot as the bottom-middle of the visible crop; scaling it
+        # moves the head edge, while the body continues beyond the frame.
+        base_box=(-unit_width/2,-1.,unit_width,1.)
+        fit=fit_group_at_scale(base_box,(0.,0.),(x,1.),center_bands,clearance,preferred,(.01,.98))
+        face_floor=max((lo for _,_,lo,_ in motion.face_claims(brief)),default=0.)
+        minimum=max(READABLE_TORSO_CROP_HEIGHT,face_floor)
+        if fit is None or fit["scale"] < minimum-1e-9:
+            maximum=fit["max_scale"] if fit else 0.
+            raise WorkflowError("shot_partial_boundary",
+                "当前画幅、构图列与可见景别只能得到过小的落底人物框；若保留近景需明确选择更宽画幅或放宽固定三分位置。不能假设下身被遮挡或压窄人物。",
+                "layout",details={"condition":"author_choice_required",
+                                  "visible_crop":scale,"maximum_visible_height":maximum,
+                                  "minimum_readable_visible_height":minimum,
+                                  "minimum_scope":"design_readability_prior_not_physical_body_law",
+                                  "required_lower_boundary":1.,
+                                  "center_band":list(center_band),
+                                  "alternatives":["保留三分构图，改用更宽画幅（例如4:5）",
+                                                  "保留竖幅和景别，明确改为偏侧而不是固定三分线",
+                                                  "若有实际遮挡或真实侧向外接框，提供对应画面几何，不猜测"]})
+        x=fit["center"][0]
+        h=fit["scale"]
+        width=unit_width*h
+        y=1-h/2
+        partial_fit={"requested_framing":scale,"planned_center_x":x,
+                     "preferred_visible_box":[unit_width*preferred,preferred],
+                     "fitted_visible_box":[width,h],"fit_scale":h/preferred,
+                     "lower_body_boundary":1.,
+                     "maximum_visible_height":fit["max_scale"],
+                     "minimum_readable_visible_height":minimum,
+                     "scope":"joint_visible_crop_not_full_body_height_or_measured_pixels"}
+    elif (expand and scale=="头肩近景"
+            and not nonphotographic_medium(fields)
+            and author_composition in (*METHODS,"左侧留白","右侧留白","左侧大面积留白","右侧大面积留白")):
+        # Head-and-shoulders is a separate tighter visibility class; retain
+        # the existing side envelope fit without treating it as waist crop.
+        from .joint_geometry import fit_group_at_scale
+        from .shot_semantics import READABLE_PARTIAL_HEIGHT
+        clearance={"left":.06,"right":.06,"top":.01,"bottom":.01}
+        if author_composition in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
+            clearance["left" if author_composition.startswith("左") else "right"]=1/3 if "大面积" in author_composition else .25
+        face_floor=max((lo for _,_,lo,_ in motion.face_claims(brief)),default=0.)
+        minimum=max(min(h,READABLE_PARTIAL_HEIGHT),face_floor)
+        base_box=(-width/2,-h/2,width,h)
+        fit=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.01,.99)),clearance,1.,(minimum/h,1.))
+        if fit is None:
+            raise WorkflowError("shot_width","指定景别、构图位置和可见人物比例在当前画幅无法共同成立；请调整明确的限制。","layout",
+                                details={"visible_crop":scale,"center_x":x,"minimum_visible_height":minimum})
+        factor=fit["scale"]
+        if factor < 1-1e-9:
+            partial_fit={"requested_framing":scale,"planned_center_x":x,
+                         "preferred_visible_box":[width,h],
+                         "fitted_visible_box":[width*factor,h*factor],
+                         "fit_scale":factor,"scope":"joint_visible_crop_not_full_body_height_or_measured_pixels"}
+        x,y=fit["center"]
+        width,h=width*factor,h*factor
+    if width / 2 > min(x, 1-x) + 1e-9 or h / 2 > min(y, 1-y) + 1e-8:
         raise WorkflowError("shot_width", "当前画幅放不下该人物框。", "aspect_ratio")
     anchor = {"id": "figure", "subject": owner, "label": role if crop else motion.LABELS.get(pose, role), "role": role,
               "box": [x-width/2, y-h/2, width, h], "keep": True}
@@ -297,7 +419,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             from .scene_visual_effects import propose_scene_effects
             if scene_policy is None:
                 scene_policy = classify_scene(scene)
-            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], scene_policy)
+            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], scene_policy, _prepared_context=_design["physical"] if _design else None)
             # The effect proposer itself checks exact baseline ownership and
             # locks. In particular the generic natural-snapshot light is
             # replaceable whether this direction was implicit or selected.
@@ -379,6 +501,21 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                               "subject" if primary.get("subject") else "environment"))
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        if partial_fit:
+            receipt["partial_frame_fit"]=partial_fit
+
+        if policy.get("height_domain") is not None:
+            from .goal_claims import figure_height_claims
+            from .joint_geometry import height_in_domain
+            receipt["height_constraint_solution"]={
+                "source":"shot:joint_height_constraint_design" if policy["exact_scale"] is None else "author:exact_scale_and_range",
+                "planned_height":anchor["box"][3],
+                "author_domain":deepcopy(policy["height_domain"]),
+                "author_text":[c.text for c in figure_height_claims(scene)],
+                "satisfied":height_in_domain(anchor["box"][3],policy["height_domain"]),
+                "scope":"full_figure_normalized_planned_box_not_image_measurement",
+            }
+
         actual_layout=scene["fields"]["layout"]["value"]
         primary=next((a for a in actual_layout["anchors"] if actual_layout.get("attention",[])[:1]==[a["id"]]),None)
         if primary:
@@ -437,7 +574,7 @@ def _same_shot(prior, scene):
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False, _design=None):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -493,8 +630,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     if expand and authored_side(pinned.get("composition")) and atlas_unresolved_text:
         raise WorkflowError("shot_protected", "人物偏左/右已明确，但原文仍有待核实的条件；先明确取景和布局，再自动规划。", "composition")
     if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"],goal=base.get("goal")):
-        raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线），请补充场景载体或改选手法。", "composition",
-                            details={"status":"conditional", "method":pinned["composition"]})
+        from .visual_director import diagonal_body_plan
+        if not diagonal_body_plan(base, propose=True) or atlas_unresolved_text:
+            raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线）或相容的全身对角线动作，请补充载体或改选手法。", "composition",
+                                details={"status":"conditional", "method":pinned["composition"]})
     if not fields.get("aspect_ratio", {}).get("value"):
         raise WorkflowError("shot_ratio", "明确画幅后再计算人物框。", "fields.aspect_ratio")
     ratio = float(_ratio(fields.get("aspect_ratio", {}).get("value"), "fields.aspect_ratio"))
@@ -531,8 +670,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     atlas_capture_blocked=residual_blocks_local_capture(questions)
     from .atlas_scene_plan import eligible_landmarks
     landmark = eligible_landmarks(base, policy) if expand and defer_focal else ()
-    from .scene_visual_effects import context_for
-    context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
+    from .visual_director import prepare_visual_design
+    from .scene_visual_effects import scene_context_for
+    if expand and defer_focal and _design is None:
+        _design = prepare_visual_design(base, policy=policy, unresolved=bool(atlas_unresolved_text))
+    context = scene_context_for(base, _design["physical"] if _design else None)[0] if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     # A missing shot-size declaration is not permission to crop a person.
     # A partial view must be an explicitly chosen framing or shot; interest
@@ -546,14 +688,16 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if not explicit_partial:
             shots = {name: params for name, params in shots.items() if params[3] not in partial_frames}
     if expand and pinned.get("framing") == "头肩近景":
+        from .shot_semantics import READABLE_PARTIAL_HEIGHT
         # Keep both shoulders and the upper chest in a real partial
         # silhouette. A narrow aspect needs less image height to fit the
         # wider shoulder span; never substitute a face-only region.
         for side, x in (("left",1/3),("center",.5),("right",2/3)):
             h = min(.78, (2*min(x,1-x)-.08)*ratio/.95)
-            if h >= min(.52, .8 * ratio/.95) or (pinned.get("composition") and h >= .32):
+            if h >= min(.52, .8 * ratio/.95) or (pinned.get("composition") and h >= READABLE_PARTIAL_HEIGHT):
                 shots["headshoulders-"+side] = (x,.5,h,"头肩近景","平视",85)
-    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写", "头肩近景"):
+    height_constrained = bool(expand and (policy["exact_scale"] is not None or policy.get("height_domain")))
+    if expand and height_constrained and pinned.get("framing") in ("半身", "七分身", "面部特写", "头肩近景"):
         raise WorkflowError("shot_crop_scale", "指定完整人物画高需要从头到脚完整入画，当前人物裁切与该尺度冲突；请改选全身景别或明确局部尺寸。", "layout")
     if expand and is_environment_full(fields.get("framing",{}).get("value")):
         if policy["exact_scale"] is not None and policy["exact_scale"] > .5:
@@ -567,11 +711,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # only known eligible first-read targets outside this automatic prior.
     # Unresolved first-read requests do not automatically justify a tiny figure.
     from .author_facts import goal_primary_targets
-    primary_targets = goal_primary_targets(base.get("goal"))
+    primary_targets = list(_design["primary_targets"]) if _design and _design["physical"]["key"][0] == base.get("goal") else goal_primary_targets(base.get("goal"))
     named_environment_primary = bool(len(primary_targets)==1 and primary_targets[0] in landmark)
     portrait_context = bool(expand and defer_focal and not nonphotographic_medium(base["fields"]) and
         policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure", "back_view")
-        and policy["exact_scale"] is None and "open_space" not in pinned
+        and not height_constrained and "open_space" not in pinned
         and pinned.get("composition") not in ("左侧大面积留白", "右侧大面积留白")
         and pinned.get("framing") not in ("远景", "全景")
         and not named_environment_primary)
@@ -610,6 +754,16 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             for side, x in (("left", 1/3), ("center", .5), ("right", 2/3)):
                 shots["scale-"+side] = (x, min(.95-h/2, 2/3) if h < .5 else .5, h,
                                        pinned.get("framing", "远景" if h < .4 else "全身"), "平视", 35 if h < .4 else 50)
+        elif domain:=policy.get("height_domain"):
+            from .joint_geometry import choose_height
+            preferred=.20 if policy["role"]=="environment_establishing" else .64 if landmark or policy["role"]=="environment_full_figure" else .84
+            maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else .98
+            h=choose_height(domain,preferred,maximum)
+            if h is None:
+                raise WorkflowError("shot_height_domain","作者的尺度范围与景别或留白要求不相容。","layout")
+            for side,x in (("left",1/3),("center",.5),("right",2/3)):
+                frame=pinned.get("framing","远景" if h<.4 and motion.pose_kind(fields) not in motion.LABELS else "全身")
+                shots["scale-"+side]=(x,min(.95-h/2,2/3) if h<.5 else .5,h,frame,"平视",35 if frame=="远景" else 50)
     for direction in directions:
         prepared = original if styled else None
         prepared_policy = None
@@ -628,9 +782,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
                 if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写", "头肩近景") or params[2] > .25):
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
-                if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
+                if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and not height_constrained and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
-                if expand and policy["exact_scale"] is not None and not shot.startswith("scale-"):
+                if expand and height_constrained and not shot.startswith("scale-"):
                     raise WorkflowError("shot_exact_scale", "保留作者指定的完整人物画高。", "layout")
                 if expand and policy["role"]=="full_figure" and params[3] in ("七分身","半身","面部特写"):
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
@@ -652,7 +806,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if expand and prepared_policy is None:
                     prepared_policy = classify_scene(prepared)
                 scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked,
-                                            _prepared_policy=prepared_policy)
+                                            _prepared_policy=prepared_policy, _design=_design)
                 # The nominal family height can change during real landmark
                 # fitting. Check the final figure for ordinary upright views.
                 # A compressed seated/lying silhouette retains its own fit.
@@ -666,7 +820,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)
-                conditional=code in ("shot_action","shot_incomplete") and (code=="shot_action" or any(i.get("code") in ("MISSING_REQUIRED","COORDINATION_REVIEW_REQUIRED") for i in (details or {}).get("issues",[])))
+                conditional=code=="shot_partial_boundary" or code in ("shot_action","shot_incomplete") and (code=="shot_action" or any(i.get("code") in ("MISSING_REQUIRED","COORDINATION_REVIEW_REQUIRED") for i in (details or {}).get("issues",[])))
                 excluded.append({"id": name, "reason":code,"message":str(exc),"details":details,
                                  **({"status":"conditional" if conditional else "disabled"} if expand else {})})
                 continue
@@ -686,6 +840,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                             **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm", "camera.equivalent_focal_mm")},
                             **({"policy":receipt} if expand else {})})
     if not options:
+        partial_failure=next((row for row in excluded if row["reason"]=="shot_partial_boundary"),None)
+        if partial_failure:
+            raise WorkflowError("shot_unavailable","当前位置与景别不能同时获得有足够可读尺度的自然落底半身/七分身；需选择画幅或构图调整，详见候选条件。","select",details={"excluded":excluded})
         for row in excluded:
             if row["reason"].startswith("PORTRAIT_"):
                 raise WorkflowError(row["reason"], row["message"].removeprefix("layout: "), "layout", details={"excluded":excluded})

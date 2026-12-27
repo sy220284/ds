@@ -1,0 +1,375 @@
+{
+  "schema_version": "r26-blind-visual-v1",
+  "fixed_design": {
+    "variants": [
+      "baseline",
+      "candidate"
+    ],
+    "selection": "same create count=3; choose number=1; strict compile exact handoff prompt; no accept-prose, retry, rewriting or variant-specific brief edits",
+    "generation": "one precommitted request per anonymous image slot, retain every failure; pilot 1 attempt per arm; confirmation 3 per arm (select before generation); same backend/settings within experiment; if seed is unavailable log unknown and do not claim deterministic",
+    "aspect_policy": "nearest-pixel review only if precommitted; actual dimensions and exact-delivery mismatch still separate; never resize, crop or stretch. Explicit aspect overrides default 9:16.",
+    "review": "human visual review on original bytes only; reviewer does not see version/score/prompt/handoff before locking common review. Unknown is not pass; hard gate and aesthetic axes never cancel each other."
+  },
+  "tasks": [
+    {
+      "id": "E01",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "陶瓷窑房",
+      "brief": "一位成年女性在陶瓷窑房门口站着",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、窑房门口可辨",
+        "站姿完整，从头到鞋均入画",
+        "人物与门框／窑房有清楚主次；不把环境完全遮住"
+      ]
+    },
+    {
+      "id": "E02",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "海港防波堤",
+      "brief": "一位成年女性在海港防波堤上望向远处",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、防波堤及海港可辨",
+        "全身带鞋",
+        "远望关系明确，保留去向空间"
+      ]
+    },
+    {
+      "id": "E03",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "旧糖厂砖墙",
+      "brief": "一位成年女性在旧糖厂砖墙外站着",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、旧糖厂砖墙可辨",
+        "全身可见",
+        "避免墙面变成无内容背景；人物与建筑形态有联系"
+      ]
+    },
+    {
+      "id": "E04",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "高原经幡观景台",
+      "brief": "一位成年女性在高原经幡观景台上微笑",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、高原与经幡观景台可辨",
+        "从头到鞋均入画",
+        "经幡和环境不能夺走人物首读"
+      ]
+    },
+    {
+      "id": "E05",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "海水盐田",
+      "brief": "一位成年女性在海水盐田的石岸上站着",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、盐田石岸可辨",
+        "全身与脚下承托明确",
+        "环境空间关系可读，不把盐田全部遮住"
+      ]
+    },
+    {
+      "id": "E06",
+      "category": "environment",
+      "brief_kind": "短简报",
+      "title": "废弃的红砖烟囱",
+      "brief": "一位成年女性在红砖烟囱下站着",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、红砖烟囱明确可识",
+        "全身带鞋",
+        "首读为人物，竖直建筑应保留空间线索"
+      ]
+    },
+    {
+      "id": "P01",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "布艺染坊",
+      "brief": "场景：布艺染坊，人物：一位成年女性，服装：象牙白衬衫，景别：半身，视线：左侧，画幅：9:16",
+      "frame_scope": "半身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人，自然半身，不误成全身远景",
+        "象牙白衬衫，左侧视线",
+        "染坊仍可读，脸有明暗和材质"
+      ]
+    },
+    {
+      "id": "P02",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "琥珀色石材展室",
+      "brief": "场景：琥珀色石材展室，人物：一位成年女性，服装：深蓝外套，景别：头肩，表情：微笑，画幅：4:5",
+      "frame_scope": "头肩",
+      "aspect_ratio": "4:5",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人，头肩特定景别，头顶和下颌可见",
+        "深蓝外套，微笑",
+        "石材充当背景，与脸部轮廓分离"
+      ]
+    },
+    {
+      "id": "P03",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "旧铜器维修间",
+      "brief": "场景：旧铜器维修间，人物：一位成年女性，服装：浅灰开衫，景别：半身，光线：侧光，画幅：9:16",
+      "frame_scope": "半身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人，半身不误成全身",
+        "浅灰开衫、侧光",
+        "铜器与脸部受光可区分，背景不遮眼"
+      ]
+    },
+    {
+      "id": "P04",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "青瓷窑变展柜旁",
+      "brief": "场景：青瓷窑变展柜旁，人物：一位成年女性，服装：淡米色上衣，景别：脸部特写，画幅：3:4",
+      "frame_scope": "脸部特写",
+      "aspect_ratio": "3:4",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人，脸部特写不误成半身",
+        "淡米色上衣按可见范围保留",
+        "近眼清楚、自然肤质、不抹平材质"
+      ]
+    },
+    {
+      "id": "P05",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "老磨坊木格墙前",
+      "brief": "场景：老磨坊木格墙前，人物：一位成年女性，服装：黑色针织衫，景别：七分身，视线：右侧，画幅：4:5",
+      "frame_scope": "七分身",
+      "aspect_ratio": "4:5",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、七分身（保头，按所选景别明确边界）",
+        "黑色针织衫、右侧视线",
+        "木格与主体轮廓分离，不将视线封死"
+      ]
+    },
+    {
+      "id": "P06",
+      "category": "portrait",
+      "brief_kind": "明确简报",
+      "title": "藕荷色丝绸展厅",
+      "brief": "场景：藕荷色丝绸展厅，人物：一位成年女性，服装：白色亚麻衬衫，景别：半身，表情：平静，画幅：9:16",
+      "frame_scope": "半身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、可辨半身",
+        "白色亚麻，平静神态",
+        "丝绸与亚麻表面区别自然，主体首读"
+      ]
+    },
+    {
+      "id": "L01",
+      "category": "light",
+      "brief_kind": "短简报",
+      "title": "午后三角花棚",
+      "brief": "一位成年女性在午后的三角花棚里，侧光",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、花棚可辨、完整头脚",
+        "侧光可由脸或衣物受光辨认",
+        "花棚结构和环境光不互相抵消"
+      ]
+    },
+    {
+      "id": "L02",
+      "category": "light",
+      "brief_kind": "明确简报",
+      "title": "旧邮政分拣厅",
+      "brief": "场景：旧邮政分拣厅，人物：一位成年女性，服装：深青色长外套，光线：硬侧光，景别：全身，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、全身深青长外套",
+        "硬侧光主次明确、投影方向可信",
+        "分拣厅空间可读，暗部不过度压成黑块"
+      ]
+    },
+    {
+      "id": "L03",
+      "category": "light",
+      "brief_kind": "明确简报",
+      "title": "暖色砖拱大厅",
+      "brief": "场景：暖色砖拱大厅，人物：一位成年女性，光线：伦勃朗光，景别：半身，画幅：4:5",
+      "frame_scope": "半身",
+      "aspect_ratio": "4:5",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人半身，暖砖形态可读",
+        "脸上可辨认单一主光及伦勃朗三角塑形",
+        "脸与暗背景清晰分层"
+      ]
+    },
+    {
+      "id": "L04",
+      "category": "light",
+      "brief_kind": "明确简报",
+      "title": "金属雕刻工坊",
+      "brief": "场景：金属雕刻工坊，人物：一位成年女性，服装：浅棕色外套，光线：侧逆光，景别：全身，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、完整全身、浅棕色外套",
+        "侧逆光轮廓、脸不必夸张提亮",
+        "金属反光方向可信、不凭空添第二主光"
+      ]
+    },
+    {
+      "id": "L05",
+      "category": "light",
+      "brief_kind": "明确简报",
+      "title": "浅水石池回廊",
+      "brief": "场景：浅水石池回廊，人物：一位成年女性，服装：深蓝长裙，光线：柔和侧光，景别：全身，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、完整头脚，深蓝长裙",
+        "柔和侧光与石池、回廊空间关系清楚",
+        "色彩不混成单一滤镜，水面亮点不夺首读"
+      ]
+    },
+    {
+      "id": "L06",
+      "category": "light",
+      "brief_kind": "短简报",
+      "title": "雨夜有顶的花市入口",
+      "brief": "一位成年女性在雨夜有顶花市入口站着，侧光",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、花市入口、雨夜，完整全身",
+        "侧光有可观察来源或受光面证据",
+        "背景不过于繁杂，人物与环境视觉权重合理"
+      ]
+    },
+    {
+      "id": "M01",
+      "category": "motion_scale",
+      "brief_kind": "短简报",
+      "title": "山间观鸟棚",
+      "brief": "一位成年女性在山间观鸟棚旁坐着",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、观鸟棚可辨",
+        "坐姿完整，自然承托和脚部",
+        "姿态与环境关系不机械站立"
+      ]
+    },
+    {
+      "id": "M02",
+      "category": "motion_scale",
+      "brief_kind": "短简报",
+      "title": "燕麦田边的石径",
+      "brief": "一位成年女性在燕麦田边的石径上走路",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、燕麦田石径，完整头脚",
+        "自然走路的单个步态与重心，衣物方向可信",
+        "画面有行进余地"
+      ]
+    },
+    {
+      "id": "M03",
+      "category": "motion_scale",
+      "brief_kind": "明确简报",
+      "title": "芦苇湿地木亭",
+      "brief": "场景：芦苇湿地木亭，人物：一位成年女性，姿势：坐着，视线：左侧，景别：全身，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、完整坐姿头脚、承托真实",
+        "左侧视线明确",
+        "芦苇木亭和坐姿空间互相支持"
+      ]
+    },
+    {
+      "id": "M04",
+      "category": "motion_scale",
+      "brief_kind": "明确简报",
+      "title": "古典钟表修理室",
+      "brief": "场景：古典钟表修理室，人物：一位成年女性，手势：右手拿着小册子，景别：半身，画幅：4:5",
+      "frame_scope": "半身",
+      "aspect_ratio": "4:5",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、半身，右手与册子关系清楚",
+        "手指/手腕与册子接触合理",
+        "钟表修理室可辨但不压过动作"
+      ]
+    },
+    {
+      "id": "M05",
+      "category": "motion_scale",
+      "brief_kind": "明确简报",
+      "title": "白色观测穹顶旁",
+      "brief": "场景：白色观测穹顶旁，人物：一位成年女性，服装：朱红色外套，景别：全身，人物占画面高70%，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、全身含鞋，朱红色外套",
+        "原文70%画高需测量记录，不用提示词推断",
+        "穹顶保留可识轮廓，不遮住人物"
+      ]
+    },
+    {
+      "id": "M06",
+      "category": "motion_scale",
+      "brief_kind": "明确简报",
+      "title": "溪谷木栈平台",
+      "brief": "场景：溪谷木栈平台，人物：一位成年女性，姿势：站着，景别：全身，人物占画面高80%，画幅：9:16",
+      "frame_scope": "全身",
+      "aspect_ratio": "9:16",
+      "first_read": "人物（具体主要读点按图像审查，不看候选分）",
+      "author_hard_goals": [
+        "一人、完整站姿，足底与平台承托",
+        "原文80%画高需实际量测",
+        "溪谷空间仍能辨认；不假造大头短腿"
+      ]
+    }
+  ]
+}

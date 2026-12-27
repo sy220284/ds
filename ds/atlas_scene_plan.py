@@ -11,6 +11,20 @@ from .core.literal_text import _unquoted_characters
 from .workflow import WorkflowError
 
 _LANDMARK = re.compile(r"灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰")
+# Direct facility heads denote the venue (e.g. 雪山+滑雪场), not a
+# separate whole-object landmark. Do not infer this from arbitrary suffix
+# characters: a locative/coordination relation (灯塔旁的观景台, 灯塔海边,
+# 教堂和钟楼) must retain its independent physical carrier.
+_VENUE_HEAD = re.compile(
+    r"(?:滑雪场|滑冰场|游乐园|公园|广场|观景台|咖啡馆|咖啡厅|餐厅|酒店|民宿|客栈|博物馆|展览馆|商场|车站|剧院|市集|市场|度假村|度假区)"
+    r"(?=$|[，,。；;！？!?\n\s]|(?:的|附近|旁|前|后|内|外|里|中|上|下|和|与|及))")
+_KEEP_TARGET = r"(?:" + _LANDMARK.pattern + r"|人物|主体)"
+_KEEP_LIST = _KEEP_TARGET + r"(?:(?:以及|和|与|及|、)" + _KEEP_TARGET + r")*"
+_KEEP_CLAIM = re.compile(
+    r"(?:请|确保|要求|需要|必须|务必)?(?:保留完整|完整保留|完整呈现|保持完整|完整|保留|不要遮挡|不能遮挡|不得遮挡|不遮挡|禁止遮挡)(?P<prefix>" + _KEEP_LIST + r")"
+    r"(?:(?:的)?(?:完整)?(?:轮廓|全貌|入画|可辨|可见))?$|"
+    r"(?P<suffix>" + _KEEP_LIST + r")(?:的轮廓)?(?:都|均|必须|应|须)?"
+    r"(?:完整入画|完整保留|完整可辨|完整可见|完整呈现|保持完整|保留完整|不要遮挡|不能遮挡|不得遮挡|不被遮挡|不遮挡|禁止遮挡|轮廓不重叠|不重叠|清晰入画|保留)$")
 # Both object classes need their own screen real estate.  The numbers below
 # are a framing budget, not a real aspect ratio for a particular building.
 _WIDE_LANDMARKS = {"城堡", "雪山", "山峰", "教堂"}
@@ -38,9 +52,37 @@ def scene_carriers(fields, *, goal=None):
     return "" if _UNCERTAIN.search(visible) else remove_excluded_carriers(visible, fields, goal)
 
 
+def landmark_roles_for(fields, *, goal=None):
+    """Roles of known scene carriers, in source order.
+
+    A venue modifier is context, a separately named landmark is an
+    independent object, and an exact authored keep/first-read upgrades
+    either to protected. The upgrade cannot introduce a landmark without
+    affirmative scene evidence. Repeated independent use wins over a
+    venue-only mention of the same type.
+    """
+    from .author_facts import field_text, goal_primary_targets, scoped_clauses
+    roles = {}
+    text = scene_carriers(fields, goal=goal)
+    for hit in _LANDMARK.finditer(text):
+        role = "context" if _VENUE_HEAD.match(text, hit.end()) else "independent"
+        if hit.group() not in roles or role == "independent":
+            roles[hit.group()] = role
+    if not roles:
+        return roles
+    protected = set(goal_primary_targets(goal))
+    for source in (goal, field_text(fields, "scene")):
+        for _, clause, uncertain in scoped_clauses(source):
+            if not uncertain and (match := _KEEP_CLAIM.fullmatch(clause.strip())):
+                protected.update(_LANDMARK.findall(match["prefix"] or match["suffix"]))
+    for landmark in roles.keys() & protected:
+        roles[landmark] = "protected"
+    return roles
+
+
 def landmarks_for(fields, *, goal=None):
-    """Distinct affirmative named types, in source order, not an inventory count."""
-    return tuple(dict.fromkeys(_LANDMARK.findall(scene_carriers(fields,goal=goal))))
+    """Independently visible or explicitly protected landmark types."""
+    return tuple(key for key, role in landmark_roles_for(fields, goal=goal).items() if role != "context")
 
 
 def landmark_for(fields, *, goal=None):
@@ -86,6 +128,22 @@ def geometry_parameters(params, family, ratio, landmark, exact):
         return params
     # Preserve original unrounded vertical placement for the normalized box.
     return x, .92 - target/2, round(target,4), scale, angle, lens
+
+
+def landmark_figure_width_budget(center_x, landmarks, ratio):
+    """Maximum centered figure width compatible with the same landmark margins.
+
+    The .22 minimum landmark height and normalized gaps match the downstream
+    disjoint layout witness. Try both actual sides, never assume an unknown
+    real landmark dimension.
+    """
+    left,right=center_x-.035-.045,.955-center_x-.035
+    needs=[.22*_ENVELOPES[name]/ratio for name in landmarks]
+    if len(needs)==1:
+        return 2*max(left-needs[0],right-needs[0])
+    if len(needs)==2:
+        return 2*max(min(left-needs[0],right-needs[1]),min(left-needs[1],right-needs[0]))
+    return 0.
 
 
 def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False, open_space=False):
@@ -180,6 +238,16 @@ def validate_atlas_scene_plan(scene):
             and not paired_rail_evidence(scene)):
         issues.append({"severity":"error","code":"SHOT_CURVE_CAMERA_CARRIER_CHANGED","path":"fields.camera.angle",
                        "message":"当前机位从双扶手内侧向外侧取景，但已缺少双扶手载体；请重新取景或明确修订机位。"})
+    from .visual_director import diagonal_body_plan, BODY_DIAGONAL_SOURCE
+    from .shot_language import requires_carrier, structural_carrier, method_for_frame
+    composition = fields.get("composition", {})
+    name = composition.get("value") if composition.get("status") in ("specified", "inherited", "variable") else None
+    carrier = structural_carrier(fields, name, goal=scene.get("goal")) if requires_carrier(name) else None
+    body_axis = diagonal_body_plan(scene) if name == "对角线构图" and not carrier else None
+    generated = [path for path, row in fields.items() if row.get("source") == BODY_DIAGONAL_SOURCE]
+    if generated and (not body_axis or not body_axis["generated"] or generated != [body_axis["path"]]):
+        issues.append({"severity":"error","code":"SHOT_BODY_DIAGONAL_STALE","path":"fields.composition",
+                       "message":"自动迈步方案不再受到当前对角线、动作和完整人物布局的支持，请重新选取构图或确认动作。"})
     if not str(layout.get("source","")).startswith("shot:"):
         return issues
     value = layout.get("value")
@@ -204,16 +272,30 @@ def validate_atlas_scene_plan(scene):
         if blocked:
             issues.append({"severity":"error","code":"SHOT_CURVE_PAIR_CARRIER_CHANGED","path":"fields.layout.value.controls.geometry",
                            "message":"自动双弧构图缺少当前双扶手、斜俯机位或可辨人物的分离空间，请重新取景。"})
-    from .shot_language import requires_carrier, structural_carrier, method_for_frame
-    composition = fields.get("composition", {})
-    name = composition.get("value") if composition.get("status") in ("specified", "inherited", "variable") else None
-    if requires_carrier(name) and (not structural_carrier(fields,name,goal=scene.get("goal")) or method_for_frame(fields,goal=scene.get("goal")) is None):
+    if requires_carrier(name) and (not (carrier or body_axis) or method_for_frame(fields,goal=scene.get("goal")) is None):
         issues.append({"severity":"error","code":"SHOT_STRUCTURE_REQUIRED","path":"fields.composition",
                        "message":"当前镜头的实际场景载体或位置不再满足所选构图。请明确可见结构并重新取景。"})
     planned = [anchor.get("label") for anchor in value.get("anchors",[]) if anchor.get("role")=="地标完整可辨"]
-    if planned and set(planned)!=set(landmarks_for(fields,goal=scene.get("goal"))):
+    roles = landmark_roles_for(fields, goal=scene.get("goal"))
+    required = {name for name, role in roles.items() if role != "context"}
+    # A later explicit keep/first-read request on an existing venue must
+    # not silently reuse the old single-figure complete-body shot. Keep the
+    # same strict carrier boundary for previously generated landmark boxes.
+    changed = bool(planned and set(planned) != required)
+    if (not planned and required and str(layout.get("source", "")).endswith(":auto")
+            and any(full_figure(a) for a in value.get("anchors", []) if isinstance(a, dict))):
+        changed = any(role == "protected" for role in roles.values())
+        if not changed:
+            # Only missing independent geometry needs a fresh policy check.
+            # Reuse the planning eligibility, including authored priority,
+            # back view and reference boundaries; do not rescan every ordinary
+            # candidate or change explicit legacy shot-options transactions.
+            from .composition_policy import classify_scene
+            policy = classify_scene(scene)
+            changed = not policy["facts"]["back"] and bool(eligible_landmarks(scene, policy))
+    if changed:
         issues.append({"severity":"error","code":"SHOT_LANDMARK_CARRIER_CHANGED","path":"fields.layout.value.anchors",
-                       "message":"自动规划的必保地标已不在明确的场景载体中，请重新规划或明确更改布局。"})
+                       "message":"当前场景的必保地标与自动规划的地标区域不一致，请重新规划或明确更改布局。"})
     return issues
 
 
