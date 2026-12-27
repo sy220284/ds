@@ -390,6 +390,73 @@ def _pair_relations(scene, visible, owners, anchors, head, field, add):
             f"分别指出两位人物实际视线方向并核对是否都指向可见的{label}，以及物件第一阅读点是否保持。")
 
 
+def _atlas_portrait_relations(scene, body, field, subj, part, add):
+    """Only derive marks that can be read at the actual crop and pose."""
+    from .portrait_cues import GROUND, LEVEL_VIEW, WIND, DRIFT, light_cue
+    frame = field("framing")
+    if body == "full" and part("head") and part("left_foot") and part("right_foot"):
+        from .goal_claims import goal_pieces, local_question
+        ground = next(({"path": "goal", "value": token, "span": [start, start + len(token)]}
+                       for start, token in goal_pieces(scene) if token in GROUND
+                       and not local_question(scene["goal"], start, token)), None)
+        if ground and field("layout"):
+            add("camera.ground", "environment", [ground, frame, field("layout")],
+                "脚底与画面下沿之间保留一段连续地面，鞋底轮廓完整。",
+                "脚底和下边框之间是否还能看见地面？")
+        if (composition := field("composition")) and composition["value"] == "广角环境人像":
+            add("camera.wide-portrait", "environment", [composition, frame],
+                "用广角展开周围空间，头和脚避开画幅角落，不把近端肢体贴近镜头。",
+                "环境纵深是否清楚，人物头脚有无边缘拉伸？")
+        angle = field("camera.angle")
+        if angle and isinstance(angle["value"], str) and re.fullmatch(LEVEL_VIEW, angle["value"]):
+            add("camera.level", "environment", [angle, frame],
+                "镜头不向上或向下倾斜，保持垂直线平行，在同一画幅内收全头脚。",
+                "竖线有无向上或向下汇聚，头顶和脚底是否完整？")
+        weather, motion = field("weather"), field("motion")
+        if (weather and motion and part("hair") and part("legs")
+                and not _forbidden(scene, "hair") and not _forbidden(scene, "wind")
+                and not _forbidden(scene, "cloth") and not subj("hair", _HAIR_STILL)
+                and not subj("hair_style", _HAIR_STILL)):
+            wind = WIND.fullmatch(_text(weather["value"]))
+            drift = DRIFT.fullmatch(_text(motion["value"]))
+            if wind and drift and wind[1] != wind[2] == drift[1]:
+                add("motion.wind", "motion_composition", [weather, motion, frame],
+                    f"发根贴合头部，细发梢先向{drift[1]}扬起，裙摆同向稍滞后，褶皱从腰部向下展开。",
+                    "发梢与裙摆是否顺风同向，轻重两种材质的响应有无差别？")
+    angle = field("camera.angle")
+    if (angle and body in ("half", "full", "three_quarter") and part("head") and part("face")
+            and not subj("body_orientation", "背对镜头") and not field("light", "剪影")):
+        if angle["value"] == "低机位仰拍" and part("nose"):
+            add("camera.low-up", "environment", [angle, frame],
+                "由低处向上取景，保留下颌转折，控制鼻底露出的面积，避免近端肢体过度放大。",
+                "仰角能否从下颌和肩部读出，鼻底与前景肢体是否抢眼？")
+        elif angle["value"] == "高机位俯拍":
+            add("camera.high-down", "environment", [angle, frame],
+                "从斜上方看见头顶与肩面，额头和双肩保持自然比例，避免头部因贴近镜头而膨大。",
+                "俯视角是否明确，额头是否过大、肩颈是否过度缩短？")
+    if (body not in ("half", "head", "three_quarter") or not part("face")
+            or subj("body_orientation", "背对镜头") or subj("head_pose", "头顶朝向镜头|后脑")
+            or field("focus", "(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)")):
+        return
+    profile = subj("head_pose", "正侧面")
+    if profile and part("nose") and part("mouth") and part("neck"):
+        add("portrait.profile", "environment", [profile, frame],
+            "鼻尖前留出空隙，下颌与颈部轮廓分开，背景边缘避开侧脸。",
+            "鼻尖、嘴唇和下颌是否形成连续清晰的侧面轮廓？")
+    light = field("light")
+    cue = light_cue(light["value"]) if light else None
+    if not cue:
+        return
+    name, instruction, observation = cue
+    if name == "rim":
+        if not part("hair") or not part("torso") or body == "head" or _forbidden(scene, "hair"):
+            return
+    elif (profile or subj("head_pose", "侧脸|侧面") or not all(
+            part(p) for p in ("left_eye", "right_eye", "nose", "mouth"))):
+        return
+    add("light." + name, "environment", [light, frame], instruction, observation)
+
+
 def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> dict:
     """Bounded deterministic relationship plan, sharing the frame's actual projection."""
     result = _empty()
@@ -496,6 +563,11 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
                  and (axes.body == "head" or axes.distance == "近景"))
     from .optics import is_overhead
     overhead = is_overhead(visible["fields"])
+    from .scene_context import nonphotographic_medium
+    if (actor_primary and not overhead and axes and not axes.body_conflict and not axes.distance_conflict
+            and axes.distance not in ("远景", "全景") and field("framing")
+            and not nonphotographic_medium(scene["fields"])):
+        _atlas_portrait_relations(scene, axes.body, field, subj, part, add)
     if overhead and actor_primary and part("head") and field("framing"):
         add("camera.overhead", "environment", [field("camera.angle"), field("framing")],
             "视轴垂直向下，按头肩的俯视投影组织遮挡，避免把人物压成远处的小点。" if axes and axes.body in ("half", "head") else

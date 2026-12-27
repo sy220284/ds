@@ -131,7 +131,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     overhead = is_overhead(fields)
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
-        eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
+        eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view"
+                                        or "剪影" in str(fields.get("light", {}).get("value", "")))
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
         writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
@@ -413,7 +414,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     or (path == "composition" and (value in CENTER or value in METHODS or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
                 pinned[path] = ("七分身" if value == "膝上景" else candidate_frame(value)) if path == "framing" else value
                 continue
-            if expand and path == "composition" and value == "环境人像":
+            if expand and path == "composition" and value in ("环境人像", "广角环境人像"):
                 pinned["environment_portrait"] = value
                 continue
             # A finite, non-positional background-space request does not

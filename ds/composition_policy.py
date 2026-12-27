@@ -40,7 +40,7 @@ _CUES = {
     "skin": r"磨皮|美颜|瓷娃娃|蜡像|皮肤质感|毛孔|肤质|肤色|胎记|雀斑|痣|晒斑|色斑|痘印|疤痕|旧痕",
     "text": r"文字|标题|标牌|路牌|招牌|广告|海报|书页|封面|菜单|字幕|字样|标识|印字|标注|印有|印着|写有|写着|logo|水印|书籍",
     "monochrome": r"黑白|灰阶|单色|单一色|monochrome|grayscale|black_and_white|greyscale",
-    "light": r"逆光|侧光|柔光|顶光|自然光|窗光|灯光|光线|光影|夕阳|日落|黄昏|夜景|阳光|高调|低调|背光|补光|纯白背景|黑色背景|霓虹|影棚|棚拍",
+    "light": r"伦勃朗式?光|蝴蝶光|逆光|侧光|柔光|顶光|自然光|窗光|灯光|光线|光影|夕阳|日落|黄昏|夜景|阳光|高调|低调|背光|补光|纯白背景|黑色背景|霓虹|影棚|棚拍",
     "palette": r"低饱和|高饱和|冷色调|暖色调|配色|色温|冷暖|同色系|邻近色",
     "rain": r"(?:正在|仍在)?下(?:着)?雨|雨天|大雨|暴雨|持续降雨",
     "clear_sun": r"(?:晴空|晴天|晴朗无云|无云晴日).{0,5}(?:烈日|硬日光|硬阳光|直射日光)|晴朗无云",
@@ -685,7 +685,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
                     for row in policy["evidence"])
     face_read = (role in ("ordinary_portrait","action","emotion_close")
                  and (policy["facts"]["expression"] or policy["facts"]["gaze"]
-                      or _value(fields,prefix+"expression") is not None)
+                      or _value(fields,prefix+"expression") is not None
+                      or _value(fields,prefix+"head_pose") in ("正侧面", "头顶朝向镜头"))
                  and not body_action and not body_cues and not policy["facts"]["hands"]
                  and not policy["facts"]["back"])
     authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None

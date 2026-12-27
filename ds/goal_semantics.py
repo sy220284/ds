@@ -108,6 +108,11 @@ def _conflicts(claim, entry: dict) -> bool:
     path, wanted = claim.path, claim.value
     if path == "camera.angle":
         from .optics import declared_pitch
+        from .portrait_cues import camera_height
+        wanted_height, height = camera_height(wanted), camera_height(entry.get("value"))
+        if (wanted_height and height and wanted_height != height
+                and ({wanted_height, height} <= {"低", "高"} or {wanted_height, height} <= {"腰", "胸", "眼"})):
+            return True
         expected = declared_pitch({"status": "specified", "value": wanted})
         actual_pitch = declared_pitch(entry)
         if expected is None or actual_pitch is None:

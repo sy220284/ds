@@ -258,7 +258,8 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     token = control_value("camera.angle", entry) or _SHOT_PITCH_TERMS.get(entry["value"])
     # A finite complete single-view phrase explicitly saying that the
     # optical axis is level, not merely that the camera is at eye height.
-    if token == "平视" or re.fullmatch(
+    from .portrait_cues import LEVEL_VIEW
+    if re.fullmatch(LEVEL_VIEW, entry["value"]) or token == "平视" or re.fullmatch(
             r"(?:在(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧)|从(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧))平视[。.!！]?",
             entry["value"]):
         return "level", 0., None

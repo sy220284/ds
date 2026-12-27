@@ -73,7 +73,7 @@ def control_value(path: str, entry: Any) -> str | float | None:
         return value if isinstance(value, str) and re.fullmatch(_SHOT_CLAUSE, value) else None
     if axis == "camera.angle":
         from .intent_planner import _ANGLE_CLAUSE
-        return value.removeprefix("机位") if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
+        return re.sub(r"^机位(?!与)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
     if axis == "hair":
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
@@ -247,7 +247,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                         add("camera.lens_mm", numeric, 0, len(text))
                     continue
             if axis in (None, "camera.angle") and re.fullmatch(_ANGLE_CLAUSE, text):
-                add("camera.angle", text.removeprefix("机位"), 0, len(text))
+                add("camera.angle", re.sub(r"^机位(?!与)", "", text), 0, len(text))
                 continue
 
         if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
@@ -305,7 +305,7 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
     if path == "framing":
         return new if isinstance(new, str) and re.fullmatch(_SHOT_CLAUSE, new) else None
     if path == "camera.angle":
-        value = "机位" + new if old.startswith("机位") else new
+        value = "机位" + new if old.startswith("机位") and not old.startswith("机位与") else new
         return value if re.fullmatch(_ANGLE_CLAUSE, value) else None
     if _actor_axis(path) == "hair":
         return new

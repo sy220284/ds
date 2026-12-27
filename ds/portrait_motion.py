@@ -597,6 +597,24 @@ def check_geometry(scene, framing, anchors, pieces, add):
     from .scene_context import nonphotographic_medium
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
+    from .portrait_cues import ESTABLISHING, GROUND
+    from .goal_claims import local_question
+    for start, text in pieces:
+        if text not in (*GROUND, *ESTABLISHING) or local_question(scene["goal"], start, text):
+            continue
+        if text in ESTABLISHING:
+            if framing in ("半身", "面部特写", "七分身") or any(a["box"][3] > .25 + 1e-8 for a in figures):
+                add("PORTRAIT_CROP", "layout", text, start, start + len(text),
+                    "大远景需要保留环境尺度，当前人物框过大或裁切过近。")
+        elif figures or framing in ("七分身", "半身", "面部特写", "全身"):
+            if len(figures) != 1 or not figures[0].get("keep", True):
+                add("PORTRAIT_CROP", "framing", text, start, start + len(text),
+                    "脚下留地需要保留完整人物与脚底。")
+            else:
+                _, top, _, height = figures[0]["box"]
+                if top + height >= 1 - 1e-8:
+                    add("PORTRAIT_CROP", "layout", text, start, start + len(text),
+                        "人物脚底贴边或越界，请在脚下留出可见地面。")
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
              and a.get("role") in ("人物上半身", "人物大腿以上")]

@@ -83,7 +83,13 @@ class SlotSpec:
     distinct_from: tuple[str, ...] = ()
 
 
+TRIANGLE = "atl-04-75612c4f7aa2"
+
 _SLOT_CONTRACTS = {
+    TRIANGLE: {
+        "vertex_subject": SlotSpec("entity", ("opposite_pair",)),
+        "opposite_pair": SlotSpec("entity", ("vertex_subject",)),
+    },
     "atl-04-05aa77ec19ba": {
         "line_feature": SlotSpec("line", ("destination",)),
         "destination": SlotSpec("target", ("line_feature",)),
@@ -183,6 +189,43 @@ def slot_evidence(scene, method_id, params, inventory=None):
                                    "引导线终点不同于已有第一阅读点；保留原焦点，或由作者同步修订阅读顺序。",
                                    method_id=method_id, **conflict))
     return blockers, reviews
+
+
+def actual_slot_blockers(scene, method_id, params, inventory=None):
+    """Exact shared admission facts; never infer people/objects from free prose.
+
+    Unmatched legacy explicit text is an editable proposal. Registered human
+    exemplars, in contrast, assert a known visible actor requirement. A
+    resolved identity cannot be hidden, ambiguous or used in conflicting roles.
+    """
+    if method_id not in (TRIANGLE, "atl-04-05aa77ec19ba"):
+        return []
+    from .frame_visibility import subject_part_visible
+    from .visual_method_witness import visible_actors
+    inventory = _binding_inventory(scene) if inventory is None else inventory
+    blockers = []
+    if method_id == TRIANGLE:
+        visible = visible_actors(scene) & {o["id"] for o in inventory if o["kind"] == "declared_subject" and not o["hidden"]}
+        if params.get("vertex_subject") == "两人共同关注的物件" and len(visible) < 2:
+            blockers.append(_reason("ATLAS_VISIBLE_ACTOR_REQUIRED", "vertex_subject",
+                                    "此示例须有两位实际在画人物；否则明确选择非人物焦点。", method_id=method_id,
+                                    visible_actors=len(visible), required_actors=2))
+        if params.get("opposite_pair") == "两个人物的脸部":
+            faces = {a for a in visible if subject_part_visible(scene, a, "face")}
+            if len(faces) < 2:
+                blockers.append(_reason("ATLAS_VISIBLE_FACE_REQUIRED", "opposite_pair",
+                                        "此示例须有两位实际可见的脸部；否则明确选择另两个焦点。", method_id=method_id,
+                                        visible_actors=len(faces), required_actors=2))
+    blockers.extend(hidden_binding_conflicts(scene, {"id": method_id}, params))
+    hard, _ = slot_evidence(scene, method_id, params, inventory)
+    blockers.extend(hard)
+    for key in sorted(_OBJECT_SLOTS.get(method_id, ()) & params.keys()):
+        matches = _matches([o for o in inventory if not o["hidden"]], params[key])
+        if len({_identity(o) for o in matches}) > 1:
+            blockers.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED", key,
+                                    "多个不同在画实体匹配同一称呼；请明确唯一引用。", method_id=method_id,
+                                    references=sorted({_identity(o) for o in matches})))
+    return blockers
 
 
 def project_bound_method(scene, result):

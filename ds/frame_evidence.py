@@ -124,7 +124,7 @@ def blocking_checks(source, projected, add, identity, uncovered):
                     raw = entry.get("value")
                     target = raw.get("target") if isinstance(raw, dict) and set(raw) == {"target"} else raw if raw == "camera:lens" else None
                     if (entry.get("status") in {"specified", "inherited", "variable"} and isinstance(target, str)
-                            and _canonical_existing_target(target, objects, set(names)) == actual):
+                            and _canonical_existing_target(target, set(names), source) == actual):
                         authored_sources.append("fields." + field)
             add(identity("blocking.gaze", actor, key), "blocking_gaze",
                 f"{name}：{declared}；核对可见眼、头或唇部线索，无法辨别填待确认",

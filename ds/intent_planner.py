@@ -98,7 +98,8 @@ def _predicate_place(clause: str, start: int):
 
 
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
-_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|垂直俯拍|垂直顶拍|垂直仰拍|低机位|高机位)'
+from .portrait_cues import DRIFT, ESTABLISHING, GROUND, HEIGHT_VIEW, NAMED_LIGHT, WIND, join_angle
+_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|垂直俯拍|垂直顶拍|垂直仰拍|' + HEIGHT_VIEW + r')'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 # Equivalent view is a separate control, even when unit and numeric value
 # match a physical focal length. Prefix and suffix forms retain the same
@@ -122,7 +123,7 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<shot>{_SHOT_CLAUSE})\s*(?P<ratio>{_RATIO_CLAUSE})'),
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>{_SHOT_CLAUSE})'),
 )
-_LIGHT_CLAUSE = r'(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
+_LIGHT_CLAUSE = NAMED_LIGHT + r'|(?:柔和|柔软|明亮|温暖|冷色|暖色)?(?:自然光|柔光|侧逆光|逆光|侧光|顶光|轮廓光|散射光|暖光)'
 from .author_facts import GAZE_LANDING_CLAUSE
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 _GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头|' + GAZE_LANDING_CLAUSE + r')'
@@ -698,15 +699,17 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             value = canonical_frame(value)
         row = _record(value)
         if path in fields and fields[path]['value'] != value:
-            if path == 'camera.angle' and (fields[path]['value'], value) in (('低机位', '仰拍'), ('高机位','俯拍')):
-                row['value'] = fields[path]['value'] + value
+            if path == 'camera.angle' and (joined := join_angle(fields[path]['value'], value)):
+                row['value'] = joined
             elif path == 'framing' and (joined := joined_full_distance(fields[path]['value'], value)):
                 row['value'] = joined
             elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):
                     row['value']=fields[path]['value']+'；'+value
             else:
-                conflicts.append({'code':'request_conflict','path':path,'message':'同一请求给出不同值，请选定一个。',
+                message = ("机位高度或俯仰要求冲突，请分别选定高度和镜头方向。" if path == "camera.angle"
+                           else "同一请求给出不同值，请选定一个。")
+                conflicts.append({'code':'request_conflict','path':path,'message':message,
                                   'values':[fields[path]['value'],value]})
                 return
         fields[path] = row
@@ -880,6 +883,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 identify_physical_person(physical)
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
+        if (len(owners) == 1 and clause in ("脸部没有细节", "面部没有细节")
+                and any(c in ("侧脸剪影", "人物剪影", "剪影") for c in clauses)):
+            put("light", clause, clause, append=True)
+            continue
         inline_negatives = _SIGNAL_NEGATION.findall(clause)
         if inline_negatives and len(owners) != 1:
             unresolved.append({'text':clause,'reason':'局部否定尚未绑定唯一人物；保留原句，不扩大为全局排除项。'})
@@ -911,6 +918,23 @@ def _parse_text(text: str, owners: list[str]) -> dict:
         if len(owners) == 1 and clause in ("人物为主", "以人物为主", "人物优先", "突出人物"):
             # A first-read preference is consumed from the goal, not a new
             # actor, location, or an instruction to discard the background.
+            continue
+        if len(owners) == 1 and (wind := WIND.fullmatch(clause)) and wind[1] != wind[2]:
+            put("weather", clause, clause, append=True)
+            continue
+        if len(owners) == 1 and DRIFT.fullmatch(clause):
+            put("motion", clause, clause, append=True)
+            continue
+        if len(owners) == 1 and clause in ESTABLISHING:
+            put("framing", "远景", clause)
+            continue
+        if (len(owners) == 1 and clause in ("人物很小", "环境为主")
+                and any(c in ESTABLISHING for c in clauses)
+                and not any(c in ("人物为主", "人物优先", "突出人物", "以人物为主") for c in clauses)):
+            # The environment-first policy uses these words to select a small figure.
+            continue
+        if len(owners) == 1 and clause in GROUND and "全身" in clauses:
+            # The gap is checked against the protected figure, not the focal length.
             continue
         if len(owners) == 1 and clause in scales:
             # The exact height belongs to the layout policy, not clothing or identity.
@@ -999,10 +1023,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 continue
             location = _predicate_place(clause, prefix_end) or _EXACT_LOCATION.search(clause)
             token = clause
-            if re.fullmatch(r"(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
+            if re.fullmatch(r"背对镜头|(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
                 person("body_orientation", clause, clause)
                 continue
-            if re.fullmatch(r"(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
+            if re.fullmatch(r"头顶朝向镜头|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
                 person("head_pose", clause, clause)
                 continue
             if re.fullmatch(r"戴(?:着)?(?:帽子|棒球帽|贝雷帽|草帽)",clause):
@@ -1119,9 +1143,9 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('style',clause,clause); known=True
         if re.fullmatch(r'清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|夜景|正午|黎明', clause):
             put('time_of_day',clause,clause); known=True
-        if re.fullmatch(r'百叶窗硬光投影|光带避开(?:双眼|眼睛)|(?:侧脸|人物)?剪影', clause):
+        if re.fullmatch(NAMED_LIGHT + r'|百叶窗硬光投影|光带避开(?:双眼|眼睛)|(?:侧脸|人物)?剪影', clause):
             put('light',clause,clause,append=True); known=True
-        if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
+        elif re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
@@ -1129,7 +1153,7 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('atmosphere',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):
                 put('time_of_day',m[0],clause)
-        if clause in ("三分法", "框中框", "框中框构图", "中心对称", "向心构图", "引导线", "引导线构图", "环境人像") or re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
+        if clause in ("三分法", "框中框", "框中框构图", "中心对称", "向心构图", "引导线", "引导线构图", "环境人像", "广角环境人像") or re.search(r'(?:(?:人物|主体)(?:位于|在|居)|三分线|三分位|三分构图|留白|负空间|[STVZ形]形?构图|中心构图|对称构图|对角线构图)',clause):
             put('composition',clause,clause,append=True); known=True
         if re.match(r'^(?:前景|中景|后景|背景|远景)(?:为|是|有|少量|一|些|：|:)',clause):
             put('depth',clause,clause,append=True); known=True
@@ -1779,7 +1803,9 @@ def apply_plan(plan: Any, candidate_id: str, *, scene: dict | None = None) -> di
     if rebuilt!=plan:
         raise PlanError('plan_changed','计划被改动或本地目录已更新；重新预览后再应用。')
     if rebuilt['conflicts']:
-        raise PlanError('plan_conflicts','先处理 conflicts；不会用未修改的旧场景冒充新请求结果。',details=rebuilt['conflicts'])
+        first = rebuilt["conflicts"][0]
+        detail = first.get("message") or "请检查相互冲突的要求。"
+        raise PlanError("plan_conflicts", "请先解决简报冲突。" + detail, details=rebuilt["conflicts"])
     if blocking := [q for q in rebuilt['questions'] if q.get('blocking')]:
         raise PlanError('plan_questions','先明确待确认的目标、主体或未保留的输入；不会用旧场景冒充新请求。',details=blocking)
     chosen=next((c for c in rebuilt['candidates'] if c['id']==candidate_id),None)

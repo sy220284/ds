@@ -238,7 +238,7 @@ def light_observations(scene):
 _SOURCE = "default:atlas-quality-v1"
 _GENERIC_LIGHT = "沿用场景中可解释的自然光和环境反射，亮暗自然过渡"
 _FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
-_EXPLICIT_LIGHT = re.compile(r"逆光|背光|侧光|顶光|正面光|柔光|硬光|补光|自然光|窗光|光线|光影|光束|日光|夕阳|日落|灯光|霓虹|剪影|阴天|下雨|雨天|晴天|高调|低调")
+_EXPLICIT_LIGHT = re.compile(r"伦勃朗式?光|蝴蝶光|逆光|背光|侧光|顶光|正面光|柔光|硬光|补光|自然光|窗光|光线|光影|光束|日光|夕阳|日落|灯光|霓虹|剪影|阴天|下雨|雨天|晴天|高调|低调")
 _CLOSE = {"face", "waist", "threequarter"}
 _ALLOWED = {"ordinary_portrait", "emotion_close", "environment_full_figure", "environment_establishing", "action", "full_figure"}
 

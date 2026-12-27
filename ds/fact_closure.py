@@ -120,6 +120,13 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
     if not unique:
         return result
+    from .portrait_cues import portrait_conflicts
+    portrait_conflicts(goal_words + _clauses(field_text(fields, "light")),
+                       goal_words + _clauses(field_text(fields, "weather")),
+                       goal_words + _clauses(field_text(fields, "motion")), add,
+                       framing=field_text(fields, "framing"),
+                       movement=goal_words + [field_text(fields, axis) for axis in
+                                              ("weather", "motion", prefix + "action", prefix + "pose")])
     words=goal_words+_clauses(field_text(fields,prefix+"hand_gesture"))+_clauses(field_text(fields,prefix+"action"))
     held,empty={},{}
     for word in words:

@@ -212,7 +212,7 @@ def _angle_evidence(scene,actors,inventory,mid,params,policy):
 
 def _method_evidence(scene,selection,policy,*,preset=False):
     """Finite explicit method contracts, not inference of a new geometry."""
-    from .adaptive_bindings import slot_evidence, _binding_inventory
+    from .adaptive_bindings import slot_evidence, actual_slot_blockers, _binding_inventory
     from .visual_method_witness import EMPTY_SHOT, visible_actors, eye_line_conflict, light_source_review
     from .method_optics import _CAPTURES, _FOCAL_PLANES
     from .scene_context import nonphotographic_medium, _PHOTO, _NONPHOTO
@@ -271,6 +271,10 @@ def _method_evidence(scene,selection,policy,*,preset=False):
                 reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
             slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
             blockers.extend(slot_blockers)
+            for reason in actual_slot_blockers(scene, mid, params):
+                target = reviews if reason['code']=='ATLAS_VISIBLE_BINDING_REQUIRED' else blockers
+                if reason not in target:
+                    target.append(reason)
             reviews.extend(slot_reviews)
     return blockers,reviews
 
@@ -368,6 +372,21 @@ def admit_report(scene,report,policy,selection,*,preset=False):
             static_selection=selection or ({'selections':[{'id':identity,'params':report.get('selected',{})}]} if identity else None)
             if static_selection:
                 blockers,_=_method_evidence(scene,static_selection,policy,preset=preset)
+                # Triangle's stock strings are replaceable actor examples,
+                # not an unconditional human prerequisite for nonhuman
+                # geometry. Keep a pending *catalog default* conditional;
+                # explicitly chosen human examples remain hard blockers.
+                if not preset and identity == "atl-04-75612c4f7aa2":
+                    pending_paths = {r.get("path") for r in _reasons(report)
+                                     if r.get("code") == "CATALOG_BINDING_REQUIRED"}
+                    sources = (report.get("recommended") or {}).get("sources", {})
+                    replaceable = [r for r in blockers
+                                   if r.get("code") in {"ATLAS_VISIBLE_ACTOR_REQUIRED", "ATLAS_VISIBLE_FACE_REQUIRED"}
+                                   and r.get("path") in pending_paths
+                                   and sources.get(r["path"].removeprefix("params.")) == "catalog_default"]
+                    if replaceable:
+                        report["reasons"] = [*_reasons(report), *[r for r in replaceable if r not in _reasons(report)]]
+                        blockers = [r for r in blockers if r not in replaceable]
                 if blockers:
                     info['status']=report['status']='disabled'
                     report['reasons']=[*_reasons(report),*blockers]
