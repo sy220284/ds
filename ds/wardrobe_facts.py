@@ -14,7 +14,7 @@ _SHOTS={
     '半身':'upper','上半身':'upper','半身人像':'upper','上半身人像':'upper',
     'knee_up':'knee','knee-up':'knee','膝上':'knee','膝上景':'knee','七分身':'knee','three_quarter':'knee','three-quarter':'knee',
     'close_up':'face','close-up':'face','face_close_up':'face','headshot':'face',
-    '面部特写':'face','脸部特写':'face','头像':'face',
+    '面部特写':'face','脸部特写':'face','头像':'face','头肩近景':'headshoulders','头肩特写':'headshoulders',
 }
 _REGION_PARTS={
     '双脚':{'feet'},'左脚':{'left_foot'},'右脚':{'right_foot'},'脚部':{'feet'},'足部':{'feet'},'双脚及小腿':{'feet'},'双脚至脚踝':{'feet'},
@@ -106,6 +106,7 @@ def visible_wardrobe(scene):
                 if level in ('upper','knee') and 'feet' in expanded:return True
                 if level=='upper' and 'legs' in expanded:return True
                 if level=='face' and not expanded & {'face','hair','neck','ears','left_ear','right_ear'}:return True
+                if level=='headshoulders' and not expanded & {'face','hair','neck','ears','left_ear','right_ear','shoulders','torso'}:return True
             return False
 
         for bucket in ('garments','accessories'):

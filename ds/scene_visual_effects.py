@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from .core.literal_text import _unquoted_characters
+from .palette_relations import DEFAULT_NATURAL_PALETTE
 
 # The nearby oblique staircase portrait, unlike a top-down architecture
 # survey, preserves readable person and supporting curve in the same frame.
@@ -366,11 +367,11 @@ _CONTEXT_ROLES = {
     "stairs":"spatial_carrier", "architecture":"spatial_carrier",
 }
 _EXCLUDED_CONTEXTS = {
-    "rainstreet":{"地面反光"}, "garden":{"树木"}, "window":{"窗框"},
+    "rainstreet":{"地面反光"}, "coast":{"海面","水面"}, "garden":{"树木"}, "window":{"窗框"},
     "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
     "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
     "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"},
-    "lake":{"湖面"}, "grassland":{"草地"},
+    "lake":{"湖面","水面"}, "grassland":{"草地"},
     "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
     "glass_hall":{"玻璃面"}, "museum":{"墙面"}, "facade":{"墙面"},
 }
@@ -473,8 +474,105 @@ def context_for(scene):
     return result
 
 
+# Contextual palette is a source-owned design proposal, not a new color fact.
+_PALETTE_CARRIERS = {
+    "coast": "水面与海岸", "lake": "水面与湖岸",
+    "garden": "近远植被", "flower_garden": "近远植被", "greenhouse": "近远植被", "bamboo": "近远植被",
+    "architecture": "建筑结构", "museum": "建筑结构", "facade": "建筑外墙",
+    "glass_hall": "玻璃与室内结构", "window": "窗面与室内空间",
+    "roof": "近处场地与远景", "stairs": "阶面", "bridge": "桥体",
+    "snow": "雪面", "mountain": "近远山体", "canyon": "近远地形",
+    "grassland": "近远草地", "desert": "近远地形", "library": "室内结构", "cafe": "室内结构",
+    "named_landmark": "地标轮廓", "rainstreet": "场地表面",
+}
+_NIGHT_PALETTE = "保留实际灯光的局部颜色与连续环境暗色，人物保留本色；以人物轮廓的明度差区分主次，不新增彩色光源。"
+
+
+def _palette_proposal(carrier):
+    if carrier in ("水面与海岸", "水面与湖岸"):
+        return (f"{carrier}的本色形成开阔、连续的低细节色面，以自然明度差分开水面与岸线；"
+                "人物保留已有衣装或肤色，在邻近水面色块前独立可辨，不额外添加抢眼色点。")
+    if carrier == "近远植被":
+        return ("近远植被沿其本色形成深浅色层，人物落在与邻近植被明度错开的区域；"
+                "保留已有衣装或肤色，已有高彩度小色块集中于实物，不额外增加点色。")
+    if carrier in ("建筑结构", "建筑外墙", "桥体", "阶面"):
+        return (f"{carrier}以原有色彩组成连贯的大色块，明暗交替保持结构节奏；"
+                "人物与背景交界处用已有色差或明度差分离，保留实际衣料本色。")
+    return (f"以{carrier}的本色组织连续背景色面；人物原有色彩与邻接背景以明度差分离，"
+            "未指定的背景色控制为低到中饱和；已有强调色集中于实际可见载体，不另添色点。")
+
+
+def _context_palette(context):
+    if not context:
+        return None
+    kind = context["kind"]
+    if kind in ("night", "night_shop", "night_unspecified"):
+        return _NIGHT_PALETTE
+    if kind == "street" and re.fullmatch(_EFFECTS["street"][0], context.get("cue", "")):
+        return _palette_proposal(context["cue"] + "结构")
+    carrier = _PALETTE_CARRIERS.get(kind)
+    return _palette_proposal(carrier) if carrier else None
+
+
+def _palette_allowed(policy):
+    facts = policy["facts"]
+    return not (facts["palette"] or facts["strong_color"] or facts["monochrome"])
+
+
+_OWNED_CONTEXT_PALETTES = frozenset(
+    (_NIGHT_PALETTE, *(_palette_proposal(carrier) for carrier in _PALETTE_CARRIERS.values()),
+     *(_palette_proposal(cue+"结构") for cue in _EFFECTS["street"][0].split("|")))
+)
+
+
+# A broad free side is valuable only when a second existing spatial element
+# carries the reading beyond the actor. These are proposals, not detections.
+_SPACE_CARRIERS = {"street":"场地已有的通行方向", "coast":"连续的水面", "window":"窗面与室内空间的交界",
+                   "greenhouse":"近远植被层次", "museum":"室内连续空间及墙面边界"}
+def _space_depth_text(side, carrier, step):
+    suffix = "，为可见迈步动作留出下一步的空间，不指定行进方向" if step else ""
+    return f"从人物第一阅读点过渡到{side}较大的空间，用{carrier}建立第二层阅读关系{suffix}。"
+
+_SPACE_DEPTH_VARIANTS = frozenset(_space_depth_text(side, carrier, step)
+    for side in ("左侧","右侧") for carrier in _SPACE_CARRIERS.values() for step in (False, True))
+
+
+def _wide_reader_depth(scene, context):
+    fields = scene.get("fields", {})
+    if not context or context.get("kind") not in _SPACE_CARRIERS:
+        return None
+    layout = _value(scene, "layout")
+    if not isinstance(layout, dict) or not str(fields.get("layout", {}).get("source", "")).startswith("shot:"):
+        return None
+    anchors = layout.get("anchors", [])
+    if len(anchors) != 1 or not anchors[0].get("subject") or layout.get("attention", [])[:1] != [anchors[0]["id"]]:
+        return None
+    box = anchors[0].get("box", [])
+    if len(box) != 4 or not all(type(v) in (int, float) for v in box):
+        return None
+    from .layout import _ratio
+    try:
+        ratio = float(_ratio(_value(scene, "aspect_ratio"), "aspect_ratio"))
+    except (ValueError, TypeError):
+        return None
+    if ratio <= 1:
+        return None
+    left, right = box[0], 1-box[0]-box[2]
+    if abs(left-right)<.15 or max(left,right) < max(.25,box[2]/2):
+        return None
+    from .author_facts import scoped_matches, field_text
+    from .figure_scale import full_figure
+    actor = anchors[0]["subject"]
+    prefix = "character." if actor == "main" and any(p.startswith("character.") for p in fields) else f"subjects.{actor}."
+    step = full_figure(anchors[0]) and any(hit.state=="affirmed" for hit in
+        scoped_matches(field_text(fields, prefix+"action"), r"^(?:迈步|走路|行走)$"))
+    return _space_depth_text("左侧" if left>right else "右侧", _SPACE_CARRIERS[context["kind"]], step)
+
+
 def effect_value(path, value):
     """Narrow domain for source-owned lifecycle retirement."""
+    if path == "palette":
+        return isinstance(value, str) and value in _OWNED_CONTEXT_PALETTES
     if path not in ("light", "depth"):
         return False
     if not isinstance(value, str):
@@ -484,7 +582,7 @@ def effect_value(path, value):
     if path == "depth":
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
-        known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()),
+        known = {_LANDMARK_DEPTH, *_SPACE_DEPTH_VARIANTS, *(row[1] for row in _EFFECTS.values()),
                  *(row[1] for row in _STREET_EFFECT_VARIANTS), *(row[0] for row in _LEGACY_EFFECTS.values())}
         known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH+_COAST_NO_SKY_DEPTH+_NEAR_COAST_NO_SKY_DEPTH+_NEAR_CURVE_NO_RAIL_DEPTH).split("。")[:-1])
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
@@ -510,6 +608,8 @@ def _excluded_owned_effect(scene, path, value):
     rather than losing the stale-author conflict along with that node.
     """
     from .author_facts import excluded_carriers, visual_exclusion
+    if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context_for(scene)) for t in _SPACE_DEPTH_VARIANTS):
+        return True
     if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
         return True
     if visual_exclusion(scene,"flowers"):
@@ -556,7 +656,7 @@ def stale_author_fact_effects(scene):
     Never rewrite an authored light/geometry or infer its physical source.
     """
     owned=[]
-    for path in ("light","depth"):
+    for path in ("light","depth","palette"):
         row=scene.get("fields",{}).get(path,{})
         value=row.get("value")
         if row.get("source")==_SOURCE and effect_value(path,value):
@@ -573,9 +673,13 @@ def stale_author_fact_effects(scene):
             *_EFFECTS["night"][2:4], *_EFFECTS["night_shop"][2:4],
             *_LEGACY_EFFECTS["night"][1:], *_LEGACY_EFFECTS["night_shop"][1:],
             "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"))
-        if excluded or wrong_day or _excluded_owned_effect(scene,path,value):
+        wrong_palette = False
+        if path == "palette":
+            from .composition_policy import palette_author_facts
+            wrong_palette = value != _context_palette(context) or any(palette_author_facts(scene).values())
+        if excluded or wrong_day or wrong_palette or _excluded_owned_effect(scene,path,value):
             issues.append({"severity":"error","code":"SHOT_AUTO_EFFECT_FACT_CONFLICT","path":"fields."+path,
-                           "message":"已有自动光影/空间建议与最新明确排除或夜间事实不相容；使用 revise 或重新规划，不直接投送。"})
+                           "message":"已有自动光影/空间/配色建议与最新场景事实不相容；使用 revise 或重新规划，不直接投送。"})
     return issues
 
 
@@ -584,12 +688,16 @@ def expected_effects(scene, family, policy):
     if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
             or scene.get("production", {}).get("reference_edits") or scene.get("production", {}).get("cast")):
         return context, {}
+    palette = _context_palette(context) if _palette_allowed(policy) else None
     if context["kind"] == "night_unspecified":
-        return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
+        values = {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
+        if palette:
+            values["palette"] = palette
+        return context, values
     if _excluded_effect_context(scene,context):
         return context, {}
     row = _effect_row(context)
-    values = {}
+    values = {"palette": palette} if palette else {}
     from .shot_language import METHODS
     composition = _value(scene, "composition")
     auto_method = str(scene.get("fields",{}).get("composition",{}).get("source","")).startswith("shot:")
@@ -614,6 +722,8 @@ def expected_effects(scene, family, policy):
             values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],near_depth).replace(_EFFECTS["coast"][1],coast_depth)
         elif "天空" in forbidden:
             values["depth"] = values["depth"].replace(_EFFECTS["coast"][1],_COAST_NO_SKY_DEPTH)
+    if "depth" in values and (wide_depth:=_wide_reader_depth(scene,context)):
+        values["depth"] = values["depth"] + wide_depth if context.get("components") else wide_depth
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add
@@ -660,6 +770,10 @@ def propose_scene_effects(scene, family, policy):
             # explicit or user-edited row, even if the author chose same prose.
             from .shot_language import LIGHTS
             if old.get("source") not in (_SOURCE, "direction:natural-snapshot") or old.get("value") not in (_GENERIC_LIGHT, _FACE_LIGHT, *LIGHTS.values()):
+                skipped.append(path)
+                continue
+        elif path == "palette":
+            if old.get("source") not in (_SOURCE, "direction:natural-snapshot") or old.get("value") != DEFAULT_NATURAL_PALETTE:
                 skipped.append(path)
                 continue
         elif path in fields:

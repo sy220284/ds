@@ -433,6 +433,15 @@ def explicit_body_part_exclusions(scene, actor):
 
 def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     """Shared typed/explicit scope for a required observable motion endpoint."""
+    # An actual head-and-shoulders crop excludes the lower body. It can
+    # still contain an explicitly positioned hand at the face. Keep the
+    # general visibility API author-owned; only motion endpoints consume
+    # the certified crop here.
+    from .shot_semantics import frame_axes
+    axes = frame_axes(_value(scene.get("fields", {}), "framing"))
+    if (axes and axes.body == "head_shoulders" and not axes.body_conflict
+            and part in {"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}):
+        return False
     hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
     return (subject_part_visible(scene, actor, part)
             and not any(_overlaps([part], excluded) for excluded in hidden))

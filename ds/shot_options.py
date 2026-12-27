@@ -4,7 +4,7 @@ import re
 
 from .directions import apply_direction, list_directions
 from .draft import _build_draft_scene
-from .composition_policy import classify_scene, propose_defaults, implicit_direction_defaults, unresolved_author_text, SOURCE
+from .composition_policy import classify_scene, propose_defaults, implicit_direction_defaults, unresolved_author_text, face_read_intent, SOURCE
 from .frame_coordination import require_coordination
 from .figure_scale import full_figure
 from .global_scene_controls import effective_projection_model
@@ -74,9 +74,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if large_overhead(held) and policy["exact_scale"] is None and scale == "全身" and h > .76:
         h, y = .76, .56
     optical={"status":"author_preserved","candidate_equivalent_focal_mm":None,"actual_exif":"not_inspected"}
-    crop = scale in ("七分身", "半身", "面部特写")
-    role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
-    width = h * {"七分身": .52, "半身": .64, "面部特写": .72}.get(scale, .42) / ratio
+    crop = scale in ("七分身", "半身", "面部特写", "头肩近景")
+    role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部", "头肩近景": "人物头肩"}.get(scale, "人物全身")
+    width = h * {"七分身": .52, "半身": .64, "面部特写": .72, "头肩近景": .95}.get(scale, .42) / ratio
     pose = motion.pose_kind(fields) if expand else None
     if expand:
         faces = [item for item in motion.face_claims(brief) if not item[1].startswith("头部")]
@@ -127,6 +127,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         elif len(claims)==1 and not unbound_primary:
             primary = claims[0]
             layout["attention"] = [primary, *(k for k in layout.get("attention", []) if k != primary)]
+        elif (not claims and not unbound_primary and not atlas_unresolved_text and len(layout["anchors"]) == 1
+                and not layout.get("attention") and policy["role"] in ("ordinary_portrait","action","full_figure","environment_full_figure","back_view","emotion_close")
+                and not any(fields.get(path) for path in ("visual_priority","focus")) and not brief.get("refs")
+                and not any(brief.get("production",{}).get(key) for key in ("cast","blocking","reference_edits"))):
+            layout["attention"]=[anchor["id"]]
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
@@ -141,10 +146,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view"
                                         or "剪影" in str(fields.get("light", {}).get("value", "")))
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
-        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead else "，视线附近保留干净空间"
+        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead or (expand and not policy["facts"]["gaze"]) else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
-                             "面部特写":"面部特写，完整保留发际与下颌"}[scale]
+                             "面部特写":"面部特写，完整保留发际与下颌",
+                             "头肩近景":"头肩近景，完整保留头顶、双肩及上胸"}[scale]
         # A chin-rest is an explicitly local hand/face contact; preserve
         # both endpoints in a compatible half-body crop, not an invented
         # elbow prop, visible chair seat, or feet.
@@ -344,6 +350,13 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         primary=next((a for a in actual_layout["anchors"] if actual_layout.get("attention",[])[:1]==[a["id"]]),None)
         if primary:
             receipt["planned_geometry"]["primary_read"]="face" if primary.get("role")=="面部" else "subject" if primary.get("subject") else "environment"
+            if (expand and defer_focal and primary.get("subject") and primary.get("role") != "面部"
+                    and "author_primary" not in receipt and not fields.get("focus") and not fields.get("visual_priority")
+                    and face_read_intent(brief, policy)):
+                from .frame_visibility import subject_part_visible
+                if subject_part_visible(scene, owner, "face"):
+                    receipt["planned_geometry"]["primary_read"]="face"
+                    receipt["planned_geometry"]["primary_read_scope"]="visible_face_within_subject_anchor"
         from .held_geometry import planning_group
         if group := planning_group(scene, anchor):
             receipt["joint_geometry"] = group
@@ -428,9 +441,6 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     for path in ("layout", "framing", "composition"):
         if path in fields:
             value = fields[path].get("value")
-            if (expand and path == "framing" and isinstance(value, str)
-                    and re.fullmatch(r"(?:单人|人物|拍摄)?头肩近景", value)):
-                raise WorkflowError("shot_scope_required", "已明确头肩近景；当前自动候选仅支持面部特写、半身等，不可把头肩裁成孤立面部。请手动声明头肩范围及布局，或明确改选兼容景别。", "framing")
             if expand and isinstance(value, str) and (
                     (path == "framing" and candidate_frame(value) is not None)
                     or (path == "composition" and (value in CENTER or value in METHODS or authored_side(value) or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
@@ -491,7 +501,15 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
-    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写"):
+    if expand and pinned.get("framing") == "头肩近景":
+        # Keep both shoulders and the upper chest in a real partial
+        # silhouette. A narrow aspect needs less image height to fit the
+        # wider shoulder span; never substitute a face-only region.
+        for side, x in (("left",1/3),("center",.5),("right",2/3)):
+            h = min(.78, (2*min(x,1-x)-.08)*ratio/.95)
+            if h >= min(.52, .8 * ratio/.95) or (pinned.get("composition") and h >= .32):
+                shots["headshoulders-"+side] = (x,.5,h,"头肩近景","平视",85)
+    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写", "头肩近景"):
         raise WorkflowError("shot_crop_scale", "指定完整人物画高需要从头到脚完整入画，当前人物裁切与该尺度冲突；请改选全身景别或明确局部尺寸。", "layout")
     if expand and is_environment_full(fields.get("framing",{}).get("value")):
         if policy["exact_scale"] is not None and policy["exact_scale"] > .5:
@@ -502,24 +520,26 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # Environmental portrait and establishing shot are different intents.
     # Diversity must never quietly turn a person into a scale marker. Keep
     # explicit wide shots, exact author heights, non-photographic views and
-    # unresolved first-read requests outside this soft automatic prior.
+    # only known eligible first-read targets outside this automatic prior.
+    # Unresolved first-read requests do not automatically justify a tiny figure.
     from .author_facts import goal_primary_targets
-    portrait_context = bool(expand and defer_focal and context and
+    primary_targets = goal_primary_targets(base.get("goal"))
+    named_environment_primary = bool(len(primary_targets)==1 and primary_targets[0] in landmark)
+    portrait_context = bool(expand and defer_focal and not nonphotographic_medium(base["fields"]) and
         policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure", "back_view")
-        and (context["environment_preferred"] or policy["role"] == "environment_full_figure" or landmark)
         and policy["exact_scale"] is None and "open_space" not in pinned
+        and pinned.get("composition") not in ("左侧大面积留白", "右侧大面积留白")
         and pinned.get("framing") not in ("远景", "全景")
-        and not any(raw not in ("人物", "主体") for raw in goal_primary_targets(base.get("goal")))
-        and not fields.get("visual_priority", {}).get("value")
-        and motion.pose_kind(fields) not in motion.LABELS)
-    stair_near = portrait_context and not policy["facts"]["back"] and any(
+        and not named_environment_primary)
+    stair_near = portrait_context and context and not policy["facts"]["back"] and motion.pose_kind(fields) not in motion.LABELS and any(
         part.get("kind") == "stairs" for part in context.get("components", [context])) and bool(
         re.search(r"(?:旋梯|楼梯|台阶)(?:上|的梯段)", str(fields.get("scene", {}).get("value", ""))))
     # A neighbouring higher stair tread provides a feasible oblique high
     # viewpoint without needing an architecture-scale distance. The authored
     # camera remains authoritative. The fit and actual crop still get checked.
     camera = fields.get("camera.angle", {}).get("value")
-    distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama")
+    distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama",
+                          "pixel-narrative", "low-poly-cinematic", "vaporwave-dream", "dream-mist-layers")
     if (stair_near and not landmark and not any(d in distant_directions for d in directions)
             and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))):
         from .scene_visual_effects import paired_rail_evidence
@@ -559,10 +579,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
                 if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < READABLE_FULL_FIGURE_HEIGHT:
-                    raise WorkflowError("shot_portrait_readability", "环境人像需保留可辨人物尺度；建筑大远景须明确选择。", "framing")
+                    raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景、留白或环境优先。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
-                if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):
+                if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写", "头肩近景") or params[2] > .25):
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")
@@ -589,6 +609,16 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     prepared_policy = classify_scene(prepared)
                 scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked,
                                             _prepared_policy=prepared_policy)
+                # The nominal family height can change during real landmark
+                # fitting. Check the final figure for ordinary upright views.
+                # A compressed seated/lying silhouette retains its own fit.
+                if (portrait_context or named_environment_primary) and direction not in distant_directions and motion.pose_kind(fields) not in motion.LABELS:
+                    actual_layout=scene["fields"]["layout"]["value"]
+                    anchors=actual_layout["anchors"]
+                    if named_environment_primary and any(a.get("label")==primary_targets[0] and not a.get("subject") and actual_layout.get("attention",[])[:1]==[a["id"]] for a in anchors):
+                        anchors=[]  # actual named environment first-reader, not a ranking hint
+                    if any(a.get("subject") and full_figure(a) and a["box"][3] < READABLE_FULL_FIGURE_HEIGHT for a in anchors):
+                        raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景或留白。", "framing")
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)

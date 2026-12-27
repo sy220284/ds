@@ -17,6 +17,8 @@ from .shot_language import LIGHTS, gaze_column, light_choice
 from .fact_closure import _BACK, _FACE_ABSENT
 from .author_facts import PERSON_FIRST
 
+from .palette_relations import DEFAULT_NATURAL_PALETTE
+
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
 _EYE_CLOSED = r"闭眼|闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼(?!镜|罩)|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着"
@@ -67,7 +69,7 @@ _DEFAULT_VALUES = {
     "style":"自然电影感写实摄影，保留生活抓拍的自然纹理，后期克制",
     "aesthetics":"真实动作与生活痕迹优先，装饰和特效不抢主体",
     "light":"沿用场景中可解释的自然光和环境反射，亮暗自然过渡",
-    "palette":"物体本色为主，主色低到中饱和，少量局部色作强调",
+    "palette":DEFAULT_NATURAL_PALETTE,
 }
 
 
@@ -81,7 +83,7 @@ _STRONG_COLOR_DEFAULTS = {
 
 _WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
 _VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
-_NEAR_FAMILIES = {"waist", "face", "threequarter"}
+_NEAR_FAMILIES = {"waist", "face", "threequarter", "headshoulders"}
 _BODY_FAMILIES = {"portrait", "envfull", "landmark"}
 
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
@@ -181,11 +183,12 @@ def _unquoted(text):
     return "".join(ch if index in visible else " " for index, ch in enumerate(text))
 
 
-def _cue_rows(text, path):
+def _cue_rows(text, path, keys=None):
     """Record bounded words using the same local author-fact scope."""
     from .author_facts import scoped_clauses, scoped_matches
     clauses = scoped_clauses(text)
     for key, pattern in _CUES.items():
+        if keys is not None and key not in keys:continue
         for span in scoped_matches(text, re.compile(pattern,re.I),clauses=clauses):
             if key == "full" and text[span.end:].startswith("裙"):
                 continue
@@ -236,28 +239,22 @@ def explicit_all_hands_empty(value):
     return isinstance(value,str) and bool(_EMPTY_ALL.match(_unquoted(value).strip()))
 
 
-def classify_scene(scene: dict) -> dict:
-    """Classify only recoverably scoped author/typed facts; never inspect pixels."""
-    fields = _map(scene.get("fields"))
-    production = _map(scene.get("production"))
-    prefixes = _prefixes(fields)
-    prefix = prefixes[0] if len(prefixes) == 1 else None
-    owner = (prefix.split(".")[1] if prefix.startswith("subjects.") else "main") if prefix else None
+def _author_cue_evidence(scene, fields, prefix, keys=None):
     evidence = []
     # A quoted goal clause is not author shot evidence. Still retain a writing
     # verb outside quotes as a conservative no-text veto.
     for start, piece in goal_pieces(scene):
-        rows=list(_cue_rows(piece,"goal"))
+        rows=list(_cue_rows(piece,"goal",keys))
         if local_question(scene["goal"], start, piece):
             for row in rows:row["state"]="uncertain"
         evidence.extend(rows)
     goal = scene.get("goal", "")
     from .default_visual_vetoes import exact_default_vetoes
-    vetoes = exact_default_vetoes(scene)
+    vetoes = exact_default_vetoes(scene) if keys is None or "expression" in keys else {}
     if "expression" in vetoes:
         evidence.append({"fact":"expression","path":vetoes["expression"].source,"state":"negated","token":vetoes["expression"].text})
-    if isinstance(goal,str):
-        for row in _cue_rows(goal,"goal"):
+    if isinstance(goal,str) and (keys is None or "text" in keys):
+        for row in _cue_rows(goal,"goal",{"text"}):
             if row["fact"] == "text" and row not in evidence:
                 evidence.append(row)
     for path,row in fields.items():
@@ -273,12 +270,53 @@ def classify_scene(scene: dict) -> dict:
             # Exclusion fields are constraints, not positive facts.
             continue
         for value in _strings(row.get("value")):
-            for found in _cue_rows(value,path):
+            for found in _cue_rows(value,path,keys):
                 if found["fact"] in ("full","face_crop","detail","offscreen","environment_first","environment") and path not in ("framing","scene","composition"):
                     continue
                 if found["fact"]=="person_first" and path!="composition":
                     continue
                 evidence.append(found)
+    return evidence
+
+
+def _typed_look_evidence(production, fields, typed, keys=None):
+    def admit(fact, path, token):
+        if keys is None or fact in keys:
+            typed(fact, path, token)
+    look=_map(production.get("look"))
+    if _map(look.get("subjects")):
+        admit("ornament","production.look.subjects","authored_look")
+    if look.get("palette"):
+        admit("palette","production.look.palette","authored_palette")
+    for path in ("style","aesthetics","post"):
+        value=_map(_value(fields,path))
+        if value.get("scope")=="whole_frame" and value.get("render_medium") not in (None,"photography"):
+            admit("nonphoto",path,str(value["render_medium"]))
+        if value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale"):
+            admit("monochrome",path,str(value["color_mode"]))
+
+
+def palette_author_facts(scene):
+    """Same bounded author evidence as full classification, without unrelated rules."""
+    keys = {"palette", "strong_color", "monochrome"}
+    fields = _map(scene.get("fields"))
+    prefixes = _prefixes(fields)
+    prefix = prefixes[0] if len(prefixes) == 1 else None
+    evidence = _author_cue_evidence(scene, fields, prefix, keys)
+    def typed(fact, path, token):
+        evidence.append({"fact":fact,"path":path,"state":"affirmed","token":token})
+    _typed_look_evidence(_map(scene.get("production")), fields, typed, keys)
+    return {key:any(row["fact"] == key and row["state"] == "affirmed" for row in evidence) for key in keys}
+
+
+def classify_scene(scene: dict) -> dict:
+    """Classify only recoverably scoped author/typed facts; never inspect pixels."""
+    fields = _map(scene.get("fields"))
+    production = _map(scene.get("production"))
+    prefixes = _prefixes(fields)
+    prefix = prefixes[0] if len(prefixes) == 1 else None
+    owner = (prefix.split(".")[1] if prefix.startswith("subjects.") else "main") if prefix else None
+    evidence = _author_cue_evidence(scene, fields, prefix)
     # Exact typed evidence, not aliases inferred from field names alone.
     def typed(fact,path,token):
         evidence.append({"fact":fact,"path":path,"state":"affirmed","token":token})
@@ -297,17 +335,7 @@ def classify_scene(scene: dict) -> dict:
     if production.get("blocking"):
         typed("action","production.blocking","authored_blocking")
         typed("hands","production.blocking","explicit_contact_context")
-    look=_map(production.get("look"))
-    if _map(look.get("subjects")):
-        typed("ornament","production.look.subjects","authored_look")
-    if look.get("palette"):
-        typed("palette","production.look.palette","authored_palette")
-    for path in ("style","aesthetics","post"):
-        value=_map(_value(fields,path))
-        if value.get("scope")=="whole_frame" and value.get("render_medium") not in (None,"photography"):
-            typed("nonphoto",path,str(value["render_medium"]))
-        if value.get("scope")=="whole_frame" and value.get("color_mode") in ("black_and_white","grayscale"):
-            typed("monochrome",path,str(value["color_mode"]))
+    _typed_look_evidence(production, fields, typed)
     frame=_value(fields,"framing")
     from .shot_semantics import exact_frame_axes, is_environment_full
     frame_scope = exact_frame_axes(frame)
@@ -324,7 +352,7 @@ def classify_scene(scene: dict) -> dict:
     claims=goal_claims(scene)
     exact_scale=None
     heights=figure_height_claims(scene)
-    scale_uncertain=any(row.height is None for row in heights)
+    scale_uncertain=any(row.height is None and row.excluded_height is None for row in heights)
     if not scale_uncertain:
         for height in heights:
             if height.height is not None and .01<=height.height<=.98:
@@ -380,6 +408,7 @@ def _withheld(policy, key):
 def _candidate_family(scene):
     fields=_map(scene.get("fields")); frame=_value(fields,"framing")
     if isinstance(frame,str):
+        if "头肩近景" in frame:return "headshoulders"
         if "面部特写" in frame:return "face"
         if "七分身" in frame or "膝上景" in frame:return "threequarter"
         if "半身" in frame:return "waist"
@@ -474,7 +503,8 @@ def _incompatible(scene, policy, family):
         paths(("hair_style",),"author_hair_context")
     if _withheld(policy,"skin") or any(authored(k) for k in ("skin_tone","skin_detail","skin_region")):
         paths(("skin_finish",),"author_skin_context")
-    if family=="face":paths(("pose","hand_gesture","ornament","hair_style"),"face_crop_no_body_default")
+    if family in ("face","headshoulders"):paths(("pose","hand_gesture","ornament","hair_style"),"face_crop_no_body_default")
+    if family == "headshoulders":paths(("hand_gesture",),"head_shoulders_no_unbound_hands")
     if f["monochrome"] or f["palette"]:result["palette"]="author_color_context"
     if f["light"]:result["light"]="author_light_context"
     if f["text"]:result["production.delivery.text"]="author_text_context"
@@ -549,7 +579,7 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
     # Scene-specific soft design is not portable to a different scene/crop.
     from .scene_visual_effects import effect_value, expected_effects
     _, expected = expected_effects(scene, _candidate_family(scene), policy)
-    for path in ("light", "depth"):
+    for path in ("light", "depth", "palette"):
         row = fields.get(path, {})
         if _is_new_source(row) and effect_value(path, row.get("value")) and row.get("value") != expected.get(path):
             result[path] = "scene_visual_effect_context_changed"
@@ -675,6 +705,26 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     return additions,delivery,receipt
 
 
+def face_read_intent(scene, policy):
+    fields = _map(scene.get("fields"))
+    prefix = policy["prefix"] or ""
+    role = policy["role"]
+    # A head turn alone is not a full-body movement. Prefer facial reading
+    # only if no authored action/contact or explicit full-frame intent exists.
+    body_action = any(_value(fields,prefix+axis) is not None for axis in
+                      ("pose","action","hand_gesture","interaction","body_balance","body_orientation","footwork"))
+    body_cues = any(row["fact"] == "action" and row["state"] == "affirmed"
+                    and row["token"] not in ("回头","回眸","转头","回望","head_pose")
+                    for row in policy["evidence"])
+    return (role in ("ordinary_portrait","action","emotion_close")
+                 and (policy["facts"]["expression"] or policy["facts"]["gaze"]
+                      or _value(fields,prefix+"expression") is not None
+                      or _value(fields,prefix+"head_pose") in ("正侧面", "头顶朝向镜头", "自然回头，具体转向未指定")
+                      or any(row["state"]=="affirmed" and row["token"] in ("回头","回眸","转头","回望") for row in policy["evidence"]))
+                 and not body_action and not body_cues and not policy["facts"]["hands"]
+                 and not policy["facts"]["back"])
+
+
 def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
@@ -702,19 +752,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # The direction is a soft preference, never evidence that an authored
     # first reader is a different target or that it is visible.
     prior = None if author_primary else direction_shot_prior(direction_id)
-    # A head turn alone is not a full-body movement. Prefer facial reading
-    # only if no authored action/contact or explicit full-frame intent exists.
-    body_action = any(_value(fields,prefix+axis) is not None for axis in
-                      ("pose","action","hand_gesture","interaction","body_balance","body_orientation","footwork"))
-    body_cues = any(row["fact"] == "action" and row["state"] == "affirmed"
-                    and row["token"] not in ("回头","回眸","转头","回望","head_pose")
-                    for row in policy["evidence"])
-    face_read = (role in ("ordinary_portrait","action","emotion_close")
-                 and (policy["facts"]["expression"] or policy["facts"]["gaze"]
-                      or _value(fields,prefix+"expression") is not None
-                      or _value(fields,prefix+"head_pose") in ("正侧面", "头顶朝向镜头"))
-                 and not body_action and not body_cues and not policy["facts"]["hands"]
-                 and not policy["facts"]["back"])
+    face_read = face_read_intent(scene, policy)
     authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None
     if role=="action" and not authored_frame and any(row["id"].split("/")[-1].startswith(("waist-","threequarter-")) for row in pool) and local_object_capture(scene,policy["owner"]):
         preferred = "waist"
@@ -767,6 +805,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         from .scene_visual_effects import context_for
         context = context_for(scene)
         target = context["position"] if context and context["position"] != .5 else 1/3
+    if any(row["id"].split("/")[-1].startswith("headshoulders-") for row in pool):
+        # A centre crop retains the broad shoulder silhouette at the
+        # largest compatible scale unless the author requests another side.
+        preferred = "headshoulders"
+        if direction is None and not _value(fields,"composition"):
+            target = .5
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
     def features(row):

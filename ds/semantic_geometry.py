@@ -149,13 +149,13 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
         flags.extend(("半身可见轮廓"+_size(h),"保留头顶与上半身"))
     elif role == "人物大腿以上":
         flags.extend(("七分身可见轮廓"+_size(h),"取景至大腿中下部，裁边避开膝关节，不显示脚部"))
+    elif role in ("人物头肩", "头肩"):
+        flags.extend(("头肩可见轮廓"+_size(h),"保留头顶、双肩及上胸，裁边自然"))
     elif role == "面部":
         flags.append("面部轮廓"+_size(h)+"（从发际线到下颌，不含头部外侧发丝）")
         if crop=="face" and h>=.45:
             flags.append("紧取面部特写，肩部至多在下边缘少量入画" if tight_face
                          else "以面部为近距离清晰重点，保留明确指定的裁切范围")
-        elif crop=="head" and h>=.45:
-            flags.append("头肩近景，保留已有头肩裁切范围")
         # A tiny face inside a remote figure is not a headshot.
     elif role == "地标完整可辨":
         flags.append("地标完整轮廓"+_size(h)+"，保持可辨")
@@ -166,7 +166,7 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
         flags.append("脸部作为人物局部入画，不改变原定景别")
     else:
         flags.append(_region_size(w,h))
-    if item.get("keep", True) and not full_figure(item) and role not in ("地标完整可辨",):
+    if item.get("keep", True) and not full_figure(item) and role not in ("地标完整可辨", "人物上半身", "人物大腿以上", "人物头肩", "头肩"):
         flags.append("保留该轮廓")
     elif not item.get("keep", True):
         flags.append("关系锚点，取景保留" if linked else "可裁切")

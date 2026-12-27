@@ -49,3 +49,31 @@ class RecoveredWorkflowTests(unittest.TestCase):
         ordinal=summarize_plan(plan_intent(ORDINAL+"；尚待核实一处复杂几何约束"),saved_path="plan.json")
         self.assertTrue(any(c.startswith("ds plan layout-request.json") for c in ordinal["next_commands"]))
         self.assertFalse(any("--accept-prose" in c for c in ordinal["next_commands"]))
+
+    def test_planned_reader_is_real_anchor_not_invented_face_or_gaze(self):
+        ordinary=create.create_portraits("女生在车站，半身")["options"][0]
+        fields=ordinary["scene"]["fields"]
+        self.assertEqual(fields["layout"]["value"]["attention"],["figure"])
+        self.assertFalse(any(path.endswith(".gaze") for path in fields))
+        self.assertEqual(ordinary["policy"]["planned_geometry"]["primary_read"],"subject")
+        turn=create.create_portraits("女生在车站，回头")["options"][0]
+        self.assertEqual(turn["policy"]["planned_geometry"]["primary_read_scope"],"visible_face_within_subject_anchor")
+        self.assertEqual(len(turn["scene"]["fields"]["layout"]["value"]["anchors"]),1)
+        unresolved=create.create_portraits("女生在车站，第一眼看太阳")["options"][0]
+        self.assertFalse(unresolved["scene"]["fields"]["layout"]["value"].get("attention"))
+
+    def test_wide_space_has_scene_grounded_second_read_and_stale_side_is_rejected(self):
+        from ds.scene_visual_effects import stale_author_fact_effects
+        row=create.create_portraits("女生在车站，迈步，全身，横幅16:9")["options"][0]
+        scene=row["scene"]
+        self.assertIn("第二层阅读关系",scene["fields"]["depth"]["value"])
+        self.assertIn("下一步",scene["fields"]["depth"]["value"])
+        self.assertIn("不指定行进方向",scene["fields"]["depth"]["value"])
+        changed=deepcopy(scene)
+        box=changed["fields"]["layout"]["value"]["anchors"][0]["box"]
+        box[0]=1-box[0]-box[2]
+        self.assertTrue(any(i["path"]=="fields.depth" for i in stale_author_fact_effects(changed)))
+        vertical=create.create_portraits("女生在车站，半身，4:5")["options"][0]
+        self.assertNotIn("第二层阅读关系",vertical["scene"]["fields"]["depth"]["value"])
+        garden=create.create_portraits("女生在温室花园，半身，横幅16:9")["options"][0]
+        self.assertIn("近远植被层次",garden["scene"]["fields"]["depth"]["value"])

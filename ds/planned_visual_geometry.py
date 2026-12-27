@@ -8,7 +8,7 @@ from math import ceil,floor
 
 from .figure_scale import full_figure
 
-_PARTIAL_ROLES={"人物上半身","人物大腿以上"}
+_PARTIAL_ROLES={"人物上半身","人物大腿以上","人物头肩"}
 
 
 def is_auto_photo(scene):

@@ -32,8 +32,10 @@ class SoloAtlasCreationTests(unittest.TestCase):
     def test_scale_limits_and_question_scope(self):
         for goal in ("人物占画面高度的85%还是70％", "人物占画面高度的85%吗？"):
             self.assertIsNone(figure_height_claims({"goal":goal})[0].height)
-        for goal in ("不要人物占画面高度的85%", "标牌写着“人物占画面高度的85%”"):
-            self.assertFalse(figure_height_claims({"goal": goal}))
+        negative=figure_height_claims({"goal":"不要人物占画面高度的85%"})[0]
+        self.assertIsNone(negative.height)
+        self.assertEqual(negative.excluded_height,.85)
+        self.assertFalse(figure_height_claims({"goal":"标牌写着“人物占画面高度的85%”"}))
 
     def test_old_prose_conflicts_fail_late_validation(self):
         scene = first("车站，半身")["scene"]

@@ -233,10 +233,10 @@ def head_count(scene):
 def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     """Fit a pose-specific envelope, keeping authored heights immutable."""
     family = shot.split("-")[0]
-    if scale in ("七分身","面部特写","半身"):
+    if scale in ("七分身","面部特写","半身","头肩近景"):
         if scale == "面部特写" and face_height is not None:
             height, y = face_height, .5
-        return y, height * {"七分身":.52,"面部特写":.72,"半身":.64}[scale] / ratio, height
+        return y, height * {"七分身":.52,"面部特写":.72,"半身":.64,"头肩近景":.95}[scale] / ratio, height
     if pose == "lying":
         # A horizontal body fits the width, even on a narrow portrait canvas.
         span = min(.88, 2 * min(x, 1-x) - .06)
@@ -302,11 +302,18 @@ def motion_witness(path, value, scene):
     if (fields[path].get("locked") or path in scene.get("coherence", {}).get("fixed", {})
             or scene.get("refs") or scene.get("production", {}).get("cast")
             or scene.get("production", {}).get("blocking")
-            or not path.endswith((".action", ".pose", ".expression", ".hand_gesture"))):
+            or not path.endswith((".action", ".pose", ".expression", ".hand_gesture", ".head_pose"))):
         return None
+    if path.endswith(".head_pose") and fields[path].get("source") == "intent:literal":
+        value = value.removesuffix("；具体转向未指定")
+        action = fields.get(path.rsplit(".", 1)[0] + ".action", {})
+        if (action.get("status") in ("specified", "inherited", "variable")
+                and isinstance(action.get("value"), str)
+                and re.fullmatch(_HEAD_TURN, action["value"])):
+            return None
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
-    first = next((part for part in parts if kind(part)), "")
-    k = kind(first)
+    first = next((part for part in parts if kind(part) or re.fullmatch(_HEAD_TURN, part)), "")
+    k = "head_turn" if re.fullmatch(_HEAD_TURN, first) else kind(first)
     if not first or _scoped_motion_cue(scene, _negative_motion_pattern(first, k), ("negated",)):
         return None
     prefix = path.rsplit(".",1)[0]
@@ -331,7 +338,10 @@ def motion_witness(path, value, scene):
                     isinstance(row.get("value"), str) and row["value"] in compatible_values)):
             axes[axis] = text
 
-    if "哈欠打到一半" in parts:
+    if k == "head_turn" and len(parts) == 1:
+        phase = "head_turn"
+        add("body_orientation", "头部相对肩线转向回望方向，躯干尚未完全跟转，颈肩转折自然", ("head", "shoulders", "torso"))
+    elif "哈欠打到一半" in parts:
         if _scoped_motion_cue(scene, r"口罩|捂嘴|闭嘴"):
             return None
         phase = "yawn_mid"
@@ -441,7 +451,7 @@ def motion_witnesses(scene):
     out = []
     for path,row in scene.get("fields",{}).items():
         if (path.startswith(("subjects.","character.")) and
-                path.endswith((".action",".pose",".expression",".hand_gesture")) and
+                path.endswith((".action",".pose",".expression",".hand_gesture",".head_pose")) and
                 row.get("status") in ("specified","inherited","variable") and
                 not str(row.get("source","")).startswith("default:")):
             if witness := motion_witness(path,row.get("value"),scene):
@@ -617,15 +627,15 @@ def check_geometry(scene, framing, anchors, pieces, add):
                         "人物脚底贴边或越界，请在脚下留出可见地面。")
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
-             and a.get("role") in ("人物上半身", "人物大腿以上")]
-    if framing in ("七分身","半身","面部特写"):
+             and a.get("role") in ("人物上半身", "人物大腿以上", "人物头肩")]
+    if framing in ("七分身","半身","面部特写","头肩近景"):
         lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}
         facts = actor_facts(fields)
         # General locomotion can be visible in an upper-body crop without
         # inventing a footfall. A specific stride, running or footwork is
         # still a distinct lower-limb action.
         def requires_stride(token):
-            return kind(token) == "stride" and (framing == "面部特写" or not re.fullmatch(WALK_ACTIVITY, token))
+            return kind(token) == "stride" and (framing in ("面部特写","头肩近景") or not re.fullmatch(WALK_ACTIVITY, token))
         specific_stride = any(
             requires_stride(part.strip()) for path,row in fields.items()
             if path.startswith(("subjects.","character.")) and path.endswith((".pose",".action",".hand_gesture",".footwork"))

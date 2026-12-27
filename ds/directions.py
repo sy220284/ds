@@ -7,6 +7,7 @@ from typing import Any
 import re
 
 from .workflow import WorkflowError
+from .palette_relations import DEFAULT_NATURAL_PALETTE
 
 _DIRECTIONS = {
     "natural-snapshot": {
@@ -15,7 +16,7 @@ _DIRECTIONS = {
             "style": "真实生活摄影，保留日常抓拍的自然纹理，后期克制",
             "aesthetics": "真实动作与生活痕迹优先，装饰和特效不抢主体",
             "light": "沿用场景中可解释的自然光和环境反射，亮暗自然过渡",
-            "palette": "物体本色为主，主色低到中饱和，少量局部色作强调",
+            "palette": DEFAULT_NATURAL_PALETTE,
         },
     },
     "natural-raw": {
