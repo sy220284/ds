@@ -40,11 +40,13 @@ _RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?
                       r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
                       r"左颊|右颊|脸颊|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发梢|衣服|衣料|"
                       r"服装|背景|墙面|地面|地板|窗帘|道具)(?:上|处)?")
-_RELATION_SOURCE = (r"(?:环境|门内|门外|窗内|窗外|天窗|天空|白墙|灰墙|墙面|地面|雪面|水面|"
-                    r"玻璃面|窗洞|墙壁)(?:的)?(?:反射光|反光|暖光|冷光|自然光|柔光|硬光|阳光|天光|灯光)")
+_SOURCE_LOCATIONS = ("环境","门内","门外","窗内","窗外","天窗","天空","白墙","灰墙","墙面",
+                     "地面","雪面","水面","玻璃面","窗洞","墙壁")
+_RELATION_SOURCE = (r"(?P<location>"+"|".join(_SOURCE_LOCATIONS)+r")(?:的)?"
+                    r"(?P<quality>反射光|反光|暖光|冷光|自然光|柔光|硬光|阳光|天光|灯光)")
 _RELATION_INTENSITY = r"(?:轻轻|微微|柔和地?|均匀地?|明显地?|轻微|略微)?"
 _RECEIVER_FROM = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
-                            r"(?P<source>"+_RELATION_SOURCE+r")"+_RELATION_INTENSITY+
+                            r"(?P<source>"+_RELATION_SOURCE+r")(?P<intensity>"+_RELATION_INTENSITY+r")"+
                             r"(?:照亮|提亮|补亮|有细节|保留细节|保持细节)")
 _SHADOW_RECEIVER = re.compile(r"(?P<shape>(?:小片|大片|一小片|一大片|斑驳|细碎|清晰|柔和)?"
                               r"(?:树影|枝叶投影|窗框投影|建筑投影|阴影|光斑|光带))"
@@ -61,7 +63,8 @@ def local_light_relation(text):
     if m := _RELATION_DIRECTION.fullmatch(text):
         return {"kind":"direction","role":m["role"],"direction":m["direction"]}
     if m := _RECEIVER_FROM.fullmatch(text):
-        return {"kind":"illumination","receiver":m["receiver"],"source":m["source"]}
+        return {"kind":"illumination","receiver":m["receiver"],"source":m["source"],
+                "location":m["location"],"quality":m["quality"],"intensity":m["intensity"]}
     if m := _SHADOW_RECEIVER.fullmatch(text):
         return {"kind":"placement","receiver":m["receiver"],"shape":m["shape"]}
     if m := _NAMED_RECEIVER.fullmatch(text):
@@ -70,6 +73,90 @@ def local_light_relation(text):
     if m := _NEGATIVE_FILL_RECEIVER.fullmatch(text):
         return {"kind":"named_receiver","receiver":m["receiver"],"mode":"负补光"}
     return None
+
+# Canonical projection of the same admitted local relation (no second
+# independent regex pass over neighboring objects or unsupported prose).
+_LIGHT_ROLES = {"主光":"key","补光":"fill","轮廓光":"rim","背景光":"background"}
+_LIGHT_DIRECTIONS = {"左":"left","右":"right","前":"front","后":"rear","上":"up","下":"down"}
+_RECEIVER_KEYS = {
+    "面部暗侧":"shadow_face","脸部暗侧":"shadow_face","暗侧脸颊":"shadow_face",
+    "左侧脸颊":"left_cheek","左脸颊":"left_cheek","左颊":"left_cheek",
+    "右侧脸颊":"right_cheek","右脸颊":"right_cheek","右颊":"right_cheek",
+    "面部":"face","脸部":"face","脸":"face","脸颊":"cheeks",
+    "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
+    "头发":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
+    "背景":"background","墙面":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
+_LIGHT_PATTERNS = {"伦勃朗光":"rembrandt","蝴蝶光":"butterfly","正面柔光":"front_soft","侧光分割":"split"}
+_QUALITY_KEYS = {"自然光":"natural","柔光":"soft","硬光":"hard","阳光":"sunlight","天光":"skylight","灯光":"lamp"}
+_SHADOW_CASTERS = {"树影":"树","枝叶投影":"枝叶","窗框投影":"窗框","建筑投影":"建筑"}
+
+
+def light_relation_atom(text):
+    relation=local_light_relation(text)
+    if not relation:
+        return None
+    kind=relation["kind"]
+    if kind=="direction":
+        return "light.direction",{"kind":_LIGHT_ROLES[relation["role"]],
+                    "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
+    receiver=re.sub(r"^(?:人物|主体|她|他)(?:的)?","",relation["receiver"])
+    receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
+    if receiver is None:
+        return None
+    if kind=="named_receiver":
+        mode=relation["mode"]
+        if mode=="负补光":
+            return "light.source",{"kind":"negative_fill","receiver":receiver}
+        if mode in _LIGHT_PATTERNS:
+            return "light.source",{"kind":"key","pattern":_LIGHT_PATTERNS[mode],"receiver":receiver}
+    if kind=="illumination":
+        location,quality=relation["location"],relation["quality"]
+        if quality in ("反光","反射光"):
+            value={"kind":"reflected_fill","receiver":receiver}
+            if location!="环境": # ambient reflection does not name a physical carrier
+                value["source"]=location
+            if relation["intensity"] in ("轻轻","微微","轻微","略微"):
+                value["strength"]="weak"
+            return "light.source", value
+        value={"receiver":receiver,"source":location}
+        if quality in ("暖光","冷光"):
+            value["color"]="warm" if quality=="暖光" else "cool"
+        elif quality in _QUALITY_KEYS:
+            value["quality"]=_QUALITY_KEYS[quality]
+        return "light.receiver",value
+    if kind=="placement":
+        shape=relation["shape"]
+        if caster:=next((value for suffix,value in _SHADOW_CASTERS.items() if shape.endswith(suffix)),None):
+            return "shadow",{"occluder":caster,"receiver":receiver}
+    return None
+
+
+def valid_light_relation_atom(axis, value):
+    if not isinstance(value,dict) or not all(isinstance(v,str) for v in value.values()):
+        return False
+    keys=set(value)
+    receiver=value.get("receiver")
+    if axis=="light.direction":
+        dirs=set(_LIGHT_DIRECTIONS.values()) | {a+"_"+b for a in ("left","right") for b in ("front","rear","up","down")}
+        return keys=={"kind","direction"} and value["kind"] in _LIGHT_ROLES.values() and value["direction"] in dirs
+    if receiver not in _RECEIVER_KEYS.values():
+        return False
+    if axis=="shadow":
+        return keys=={"occluder","receiver"} and value["occluder"] in _SHADOW_CASTERS.values()
+    if axis=="light.receiver":
+        return (value.get("source") in _SOURCE_LOCATIONS and
+                (keys=={"receiver","source","color"} and value["color"] in ("warm","cool")
+                 or keys=={"receiver","source","quality"} and value["quality"] in _QUALITY_KEYS.values()))
+    if axis=="light.source":
+        if value.get("kind")=="key":
+            return keys=={"kind","pattern","receiver"} and value["pattern"] in _LIGHT_PATTERNS.values()
+        if value.get("kind")=="negative_fill":
+            return keys=={"kind","receiver"}
+        if value.get("kind")=="reflected_fill":
+            return (keys <= {"kind","receiver","source","strength"} and
+                    ("source" not in value or value["source"] in _SOURCE_LOCATIONS[1:]) and
+                    ("strength" not in value or value["strength"]=="weak"))
+    return False
 
 
 def _key_direction_axes(direction):
