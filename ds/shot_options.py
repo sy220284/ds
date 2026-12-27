@@ -74,9 +74,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if large_overhead(held) and policy["exact_scale"] is None and scale == "全身" and h > .76:
         h, y = .76, .56
     optical={"status":"author_preserved","candidate_equivalent_focal_mm":None,"actual_exif":"not_inspected"}
-    crop = scale in ("七分身", "半身", "面部特写")
-    role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部"}.get(scale, "人物全身")
-    width = h * {"七分身": .52, "半身": .64, "面部特写": .72}.get(scale, .42) / ratio
+    crop = scale in ("七分身", "半身", "面部特写", "头肩近景")
+    role = {"七分身": "人物大腿以上", "半身": "人物上半身", "面部特写": "面部", "头肩近景": "人物头肩"}.get(scale, "人物全身")
+    width = h * {"七分身": .52, "半身": .64, "面部特写": .72, "头肩近景": .95}.get(scale, .42) / ratio
     pose = motion.pose_kind(fields) if expand else None
     if expand:
         faces = [item for item in motion.face_claims(brief) if not item[1].startswith("头部")]
@@ -157,7 +157,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
-                             "面部特写":"面部特写，完整保留发际与下颌"}[scale]
+                             "面部特写":"面部特写，完整保留发际与下颌",
+                             "头肩近景":"头肩近景，完整保留头顶、双肩及上胸"}[scale]
         # A chin-rest is an explicitly local hand/face contact; preserve
         # both endpoints in a compatible half-body crop, not an invented
         # elbow prop, visible chair seat, or feet.
@@ -441,9 +442,6 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     for path in ("layout", "framing", "composition"):
         if path in fields:
             value = fields[path].get("value")
-            if (expand and path == "framing" and isinstance(value, str)
-                    and re.fullmatch(r"(?:单人|人物|拍摄)?头肩近景", value)):
-                raise WorkflowError("shot_scope_required", "已明确头肩近景；当前自动候选仅支持面部特写、半身等，不可把头肩裁成孤立面部。请手动声明头肩范围及布局，或明确改选兼容景别。", "framing")
             if expand and isinstance(value, str) and (
                     (path == "framing" and candidate_frame(value) is not None)
                     or (path == "composition" and (value in CENTER or value in METHODS or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
@@ -502,7 +500,15 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
-    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写"):
+    if expand and pinned.get("framing") == "头肩近景":
+        # Keep both shoulders and the upper chest in a real partial
+        # silhouette. A narrow aspect needs less image height to fit the
+        # wider shoulder span; never substitute a face-only region.
+        for side, x in (("left",1/3),("center",.5),("right",2/3)):
+            h = min(.78, (2*min(x,1-x)-.08)*ratio/.95)
+            if h >= min(.52, .8 * ratio/.95) or (pinned.get("composition") and h >= .32):
+                shots["headshoulders-"+side] = (x,.5,h,"头肩近景","平视",85)
+    if expand and policy["exact_scale"] is not None and pinned.get("framing") in ("半身", "七分身", "面部特写", "头肩近景"):
         raise WorkflowError("shot_crop_scale", "指定完整人物画高需要从头到脚完整入画，当前人物裁切与该尺度冲突；请改选全身景别或明确局部尺寸。", "layout")
     if expand and is_environment_full(fields.get("framing",{}).get("value")):
         if policy["exact_scale"] is not None and policy["exact_scale"] > .5:
@@ -573,7 +579,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_portrait_readability", "环境人像需保留可辨人物尺度；建筑大远景须明确选择。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
-                if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):
+                if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写", "头肩近景") or params[2] > .25):
                     raise WorkflowError("shot_pinned", "大面积环境留白需要小尺度完整人物框。", "composition")
                 if expand and policy["role"]=="environment_establishing" and policy["facts"]["environment_first"] and policy["exact_scale"] is None and params[2]>.25:
                     raise WorkflowError("shot_policy_role", "环境首读要求保留环境尺度。", "framing")

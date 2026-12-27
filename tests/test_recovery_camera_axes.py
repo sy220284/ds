@@ -32,3 +32,15 @@ class RecoveryCameraAxesTests(unittest.TestCase):
         row=create_portraits("一位女生在车站，全身，低机位俯拍")["options"][0]
         row["scene"]["fields"]["camera.angle"]["value"]="俯拍"
         self.assertIn("GOAL_LITERAL_CONFLICT",{i["code"] for i in goal_literal_issues(row["scene"])})
+
+    def test_exact_angle_and_strength_require_replay_witness(self):
+        from copy import deepcopy
+        scene=create_portraits("一位女生在车站，全身，俯拍35度")["options"][0]["scene"]
+        changed=deepcopy(scene)
+        changed["fields"]["camera.angle"]["value"]="俯拍"
+        self.assertTrue(any(i["code"]=="GOAL_LITERAL_CONFLICT" for i in goal_literal_issues(changed)))
+        changed["fields"]["camera.orientation"]={"status":"specified","value":{"pitch_deg":-35}}
+        self.assertFalse(any(i["code"]=="GOAL_LITERAL_CONFLICT" for i in goal_literal_issues(changed)))
+        changed["goal"]="一位女生在车站，全身，轻微俯拍"
+        changed["fields"]["camera.angle"]["value"]="垂直俯拍"
+        self.assertTrue(any(i["code"]=="GOAL_LITERAL_CONFLICT" for i in goal_literal_issues(changed)))

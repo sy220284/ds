@@ -44,8 +44,8 @@ class FramingGuardTests(unittest.TestCase):
             self.assertTrue(plan_intent("女生在公园，"+text)["conflicts"], text)
         for text in ("头肩近景，近景","近景，头肩近景"):
             self.assertFalse(plan_intent("女生在公园，"+text)["conflicts"])
-            with self.assertRaisesRegex(WorkflowError,"不可把头肩裁成孤立面部"):
-                create_portraits("女生在公园，"+text)
+            report=create_portraits("女生在公园，"+text)
+            self.assertEqual(report["options"][0]["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"],"人物头肩")
         s=deepcopy(self.scenes["半身近景"])
         s["goal"]="女生在公园，横幅半身近景"
         self.assertFalse(compile_scene(s,delivery=True)["ok"])

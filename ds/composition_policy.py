@@ -80,7 +80,7 @@ _STRONG_COLOR_DEFAULTS = {
 
 _WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
 _VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
-_NEAR_FAMILIES = {"waist", "face", "threequarter"}
+_NEAR_FAMILIES = {"waist", "face", "threequarter", "headshoulders"}
 _BODY_FAMILIES = {"portrait", "envfull", "landmark"}
 
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
@@ -379,6 +379,7 @@ def _withheld(policy, key):
 def _candidate_family(scene):
     fields=_map(scene.get("fields")); frame=_value(fields,"framing")
     if isinstance(frame,str):
+        if "头肩近景" in frame:return "headshoulders"
         if "面部特写" in frame:return "face"
         if "七分身" in frame or "膝上景" in frame:return "threequarter"
         if "半身" in frame:return "waist"
@@ -473,7 +474,8 @@ def _incompatible(scene, policy, family):
         paths(("hair_style",),"author_hair_context")
     if _withheld(policy,"skin") or any(authored(k) for k in ("skin_tone","skin_detail","skin_region")):
         paths(("skin_finish",),"author_skin_context")
-    if family=="face":paths(("pose","hand_gesture","ornament","hair_style"),"face_crop_no_body_default")
+    if family in ("face","headshoulders"):paths(("pose","hand_gesture","ornament","hair_style"),"face_crop_no_body_default")
+    if family == "headshoulders":paths(("hand_gesture",),"head_shoulders_no_unbound_hands")
     if f["monochrome"] or f["palette"]:result["palette"]="author_color_context"
     if f["light"]:result["light"]="author_light_context"
     if f["text"]:result["production.delivery.text"]="author_text_context"
@@ -766,6 +768,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         from .scene_visual_effects import context_for
         context = context_for(scene)
         target = context["position"] if context and context["position"] != .5 else 1/3
+    if any(row["id"].split("/")[-1].startswith("headshoulders-") for row in pool):
+        # A centre crop retains the broad shoulder silhouette at the
+        # largest compatible scale unless the author requests another side.
+        preferred = "headshoulders"
+        if direction is None and not _value(fields,"composition"):
+            target = .5
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
     def features(row):

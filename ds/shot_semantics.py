@@ -23,7 +23,7 @@ TYPED_SHOTS = {
     "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full",
     "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "上半身": "half",
     "three_quarter": "three_quarter", "three-quarter": "three_quarter", "七分身": "three_quarter", "膝上景": "three_quarter",
-    "headshot": "head", "face_close_up": "head", "头肩近景": "head_shoulders", "面部特写": "head", "脸部特写": "head", "特写":"head",
+    "headshot": "head", "face_close_up": "head", "头肩近景": "head_shoulders", "头肩特写": "head_shoulders", "面部特写": "head", "脸部特写": "head", "特写":"head",
 }
 
 
@@ -34,7 +34,7 @@ TYPED_SHOTS = {
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
-SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|环境全景|全身|七分身|膝上景|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
+SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身|七分身|膝上景|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整)?(?:入画|可见|出现)")
@@ -64,7 +64,7 @@ def exact_frame_axes(value: object) -> FrameAxes | None:
         return FrameAxes("full", "远景" if "远景" in text else "全景")
     if re.fullmatch(HALF_WITH_DISTANCE, text):
         return FrameAxes("half", "近景" if "近景" in text else "中景")
-    if text == "头肩近景":
+    if text in ("头肩近景", "头肩特写"):
         return FrameAxes("head_shoulders", "近景")
     if text in _DISTANCE_ALIASES:
         return FrameAxes(distance=_DISTANCE_ALIASES[text])
@@ -174,6 +174,8 @@ def candidate_frame(value: str) -> str:
         return axes.distance
     if axes.body == "half" and axes.distance in ("近景", "中景"):
         return "半身"
+    if axes.body == "head_shoulders":
+        return "头肩近景"
     if axes.body and not axes.distance:
         return {"full":"全身", "half":"半身", "three_quarter":"七分身", "head":"面部特写"}[axes.body]
     if not axes.body and axes.distance in ("远景", "全景"):

@@ -101,7 +101,6 @@ class ExactFramingTests(unittest.TestCase):
     def test_head_and_shoulders_requires_compatible_geometry(self):
         plan = plan_intent("女生在公园，头肩近景")
         self.assertEqual(plan["candidates"][0]["scene"]["fields"]["framing"]["value"],"头肩近景")
-        with self.assertRaises(WorkflowError) as cm:
-            create_portraits("女生在公园，头肩近景")
-        self.assertIn("头肩", str(cm.exception))
-        self.assertIn("不可把头肩裁成孤立面部", str(cm.exception))
+        row=create_portraits("女生在公园，头肩近景")["options"][0]
+        self.assertEqual(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"],"人物头肩")
+        self.assertIn("保留头顶、双肩及上胸",row["prompt"])

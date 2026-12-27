@@ -233,10 +233,10 @@ def head_count(scene):
 def geometry(pose, shot, ratio, x, y, height, scale, exact, face_height=None):
     """Fit a pose-specific envelope, keeping authored heights immutable."""
     family = shot.split("-")[0]
-    if scale in ("七分身","面部特写","半身"):
+    if scale in ("七分身","面部特写","半身","头肩近景"):
         if scale == "面部特写" and face_height is not None:
             height, y = face_height, .5
-        return y, height * {"七分身":.52,"面部特写":.72,"半身":.64}[scale] / ratio, height
+        return y, height * {"七分身":.52,"面部特写":.72,"半身":.64,"头肩近景":.95}[scale] / ratio, height
     if pose == "lying":
         # A horizontal body fits the width, even on a narrow portrait canvas.
         span = min(.88, 2 * min(x, 1-x) - .06)
@@ -617,15 +617,15 @@ def check_geometry(scene, framing, anchors, pieces, add):
                         "人物脚底贴边或越界，请在脚下留出可见地面。")
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
-             and a.get("role") in ("人物上半身", "人物大腿以上")]
-    if framing in ("七分身","半身","面部特写"):
+             and a.get("role") in ("人物上半身", "人物大腿以上", "人物头肩")]
+    if framing in ("七分身","半身","面部特写","头肩近景"):
         lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}
         facts = actor_facts(fields)
         # General locomotion can be visible in an upper-body crop without
         # inventing a footfall. A specific stride, running or footwork is
         # still a distinct lower-limb action.
         def requires_stride(token):
-            return kind(token) == "stride" and (framing == "面部特写" or not re.fullmatch(WALK_ACTIVITY, token))
+            return kind(token) == "stride" and (framing in ("面部特写","头肩近景") or not re.fullmatch(WALK_ACTIVITY, token))
         specific_stride = any(
             requires_stride(part.strip()) for path,row in fields.items()
             if path.startswith(("subjects.","character.")) and path.endswith((".pose",".action",".hand_gesture",".footwork"))
