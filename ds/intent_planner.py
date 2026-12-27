@@ -19,6 +19,7 @@ from typing import Any
 from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
+from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
 from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
@@ -245,15 +246,8 @@ _RELATIVE_WARDROBE = re.compile(
 )
 # Local body endpoints establish only an authored support description.
 # They do not establish overall stance, gait phase or an environment.
-_SUPPORT_SUBJECT = r'(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足)'
-_SUPPORT_PREFIX = re.compile(r'(?:她|他|人物|主体)?(?:的)?(?:' + _SUPPORT_SUBJECT +
+_SUPPORT_PREFIX = re.compile(r'(?:她|他|人物|主体)?(?:的)?(?:' + FOOT_SUBJECT +
                              r'|(?P<balance>(?:身体)?重心))(?:的位置)?(?:在|落|踩|踏|放|支撑|着|压|移)')
-_LOCAL_SUPPORT = re.compile(
-    r'(?:她|他|人物|主体)?(?:的)?' + _SUPPORT_SUBJECT +
-    r'(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在)'
-    r'(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?'
-    r'(?:石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?'
-)
 _LOCAL_BALANCE = re.compile(
     r'(?:她|他|人物|主体)?(?:的)?(?:身体)?重心'
     r'(?:在|落在?|压在?|移向|移到|转移到|支撑在)'
@@ -668,8 +662,12 @@ _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免
 
 
 def _standalone_actor_domains(text: str) -> set[str]:
-    if _LOCAL_SUPPORT.fullmatch(text):
+    if axis := local_body_state_axis(text):
+        return {axis}
+    if GROUND_FOOT_CONTACT.fullmatch(text) or LIMB_FOOT_CONTACT.fullmatch(text):
         return {"footwork"}
+    if HAND_KNEE_CONTACT.fullmatch(text):
+        return {"hand_gesture"}
     if _LOCAL_BALANCE.fullmatch(text):
         return {"body_balance"}
     if MOUTH_LITERAL_PATTERN.fullmatch(text):
@@ -912,7 +910,16 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
                            not _NON_NEGATIVE_TERMS.match(masked))
                            or ((literal_axis := _visible_text_clause(piece.text)) and literal_axis != owner)
                            or (_PRONOUN_SUBJECT.match(masked) and not _LITERAL_CONTEXT.search(masked)))
-        starts_control = bool(owner and (independent or _standalone_control_axes(masked) - {owner}))
+        camera_boundary = False
+        if pending is not None and owner == "camera.angle":
+            from .shot_semantics import CAMERA_HEIGHT_LABELS, CAMERA_PITCH_LABELS
+            previous = source.cut(pending,start-1).strip().text
+            before = _LABEL_PREFIX.match(previous)
+            # A complete independent camera control following a labelled
+            # single axis must not become part of that label's operand.
+            camera_boundary = bool(before and before[0].rstrip('：: ').strip() in
+                                   CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS and camera_axes(masked))
+        starts_control = bool(owner and (independent or camera_boundary or _standalone_control_axes(masked) - {owner}))
         if pending is not None and ((key and not local_detail) or starts_control):
             result.extend(_split_scoped_sources(source.cut(pending,start-1).strip()))
             pending, owner = None, None
@@ -1406,6 +1413,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if not value:
                 add_unresolved({'path':path,'text':clause,'reason':'标签已明确，请填写对应的具体值。'})
                 continue
+            if path == "camera.angle":
+                from .shot_semantics import labeled_camera_value
+                key = re.split(r"[:：]",clause,maxsplit=1)[0].strip()
+                value = labeled_camera_value(key,value)
+                if value is None:
+                    add_unresolved({'path':path,'text':clause,'reason':'明确的机位高度和镜头俯仰分别需要各自的有效值；原文保留。'})
+                    continue
             if path in ('framing', 'aspect_ratio') and (partial := _token_run(_recognition_view(value))) and partial[1] is not None:
                 add_unresolved({'text':clause,'reason':'取景或画幅后的余词未明确归属；请分开填写。原文仍保留。'})
                 continue
@@ -1547,7 +1561,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     positive.append(clause)
                     continue
                 if pronoun and (predicate := actor_predicate(tail,0,owners[0])) and predicate.axis not in labelled and not _BOUND_RELATION.search(tail):
-                    person(predicate.axis,clause,clause,append=predicate.axis in ("action","hand_gesture"),bounds=raw_bounds)
+                    person(predicate.axis,clause,clause,append=predicate.axis in ("action","hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)),bounds=raw_bounds)
                     positive.append(clause)
                     continue
         # Modal/double negatives cannot be converted to an opposite action or
@@ -1662,8 +1676,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                 "服饰修饰语尚未明确或已有独立服饰字段；请核实服饰归属。原文保留。"})
             source = source.cut(relative.end()).strip()
             clause, covered, actor_only = source.text, set(), set()
-        if _SUPPORT_PREFIX.match(clause):
-            axis = ("footwork" if _LOCAL_SUPPORT.fullmatch(clause) else
+        if axis := local_body_state_axis(clause):
+            if len(owners) == 1 and axis not in labelled:
+                person(axis, clause, clause, append=True, bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"局部体态与重心关系的主体或字段归属尚未明确；保留原文。"})
+            continue
+        if (_SUPPORT_PREFIX.match(clause) or GROUND_FOOT_CONTACT.fullmatch(clause)
+                or LIMB_FOOT_CONTACT.fullmatch(clause)):
+            axis = ("footwork" if GROUND_FOOT_CONTACT.fullmatch(clause) or LIMB_FOOT_CONTACT.fullmatch(clause) else
                     "body_balance" if _LOCAL_BALANCE.fullmatch(clause) else None)
             if axis and len(owners) == 1 and axis not in labelled:
                 person(axis, clause, clause, append=True, bounds=(0,len(clause)))
@@ -1741,19 +1762,27 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # A finite place before the sole actor also establishes the
             # subject/predicate boundary, without letting the place own verbs.
             leading_actor = _IDENTITY.search(clause)
-            if (leading_actor and leading_actor.start() > 0
-                    and (_LEADING_PLACE.fullmatch(clause[:leading_actor.start()])
-                         or ((lead_place := _predicate_place(clause[:leading_actor.start()], 0))
-                             and lead_place.end() == leading_actor.start()))
-                    and "scene" not in labelled):
-                place = clause[:leading_actor.start()]
+            lead_place_end = None
+            if leading_actor and leading_actor.start() > 0:
+                prefix = clause[:leading_actor.start()]
+                if _LEADING_PLACE.fullmatch(prefix):
+                    lead_place_end = len(prefix)
+                elif lead_place := _predicate_place(prefix, 0):
+                    if lead_place.end() == len(prefix) or _REQUEST_PREAMBLE.fullmatch(prefix[lead_place.end():]):
+                        lead_place_end = lead_place.end()
+            if leading_actor and lead_place_end is not None and "scene" not in labelled:
+                place = clause[:lead_place_end]
+                if lead_place_end < leading_actor.start():
+                    # The capture verb is syntax, not part of the setting
+                    # or a physical action by the portrayed subject.
+                    cover(clause[lead_place_end:leading_actor.start()],bounds=(lead_place_end,leading_actor.start()))
                 identify_physical_person(leading_actor.group(),local_start=leading_actor.start())
-                put("scene",place,place,append=True)
+                put("scene",place,place,append=True,bounds=(0,lead_place_end))
                 start=leading_actor.end()
                 tail=clause[start:]
                 if (predicate:=actor_predicate(clause,start,owners[0])) and predicate.axis not in labelled:
                     person(predicate.axis,predicate.text,predicate.text,bounds=(predicate.start,predicate.end),
-                           append=predicate.axis in ("action","hand_gesture"))
+                           append=predicate.axis in ("action","hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)))
                 elif tail:
                     add_unresolved({"text":tail,"clause":clause,"span":[start,len(clause)],
                                        "reason":"主体位置后的复合动作尚未明确；保留原文，不复制到场景。"})
@@ -1806,7 +1835,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     identify_physical_person(clause[:identity_match.end()])
                     cover(clause[:prefix_end])
                 person(predicate.axis, predicate.text, predicate.text,bounds=(predicate.start,predicate.end),
-                       append=predicate.axis in ("action", "hand_gesture"))
+                       append=predicate.axis in ("action", "hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)))
                 if place:
                     put("scene", place, place, append=True)
                 continue
