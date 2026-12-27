@@ -453,7 +453,13 @@ def _atlas_portrait_relations(scene, body, field, subj, part, add):
 # a window frame offers one existing local edge.  The surrounding composition
 # stays fixed while the person's head and shoulders have a reason to move.
 def _context_attention(scene, visible, actor, axes, field, part, add):
-    if (not axes or axes.body not in ("half", "three_quarter")
+    # Do not perform another visibility/author-fact pass on ordinary
+    # shots without one of the supported, already selected methods.
+    from .shot_language import METHODS
+    composition = _value(visible, "composition")
+    if (not isinstance(composition, str) or METHODS.get(composition) not in
+            ("atl-04-82cdb3b49e65", "atl-04-f67358ac8452")
+            or not axes or axes.body not in ("half", "three_quarter")
             or axes.distance in ("远景", "全景") or axes.body_conflict or axes.distance_conflict
             or not all(part(name) for name in ("head", "face", "left_eye", "right_eye", "shoulders", "neck"))):
         return
@@ -497,13 +503,21 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
     if any(scoped_matches(source, static, physical_owner=True) for source in
            (scene.get("goal"), _text(_value(scene, "style")), _text(_value(scene, "aesthetics")))):
         return
-    from .portrait_cues import face_receiver_state, has_explicit_light_receiver
+    from .portrait_cues import face_receiver_state, has_explicit_light_receiver, light_cue
     if face_receiver_state(scene, actor, visible_face=part("face")) != "visible":
         return
     # Do not change the head axis of a physical facial lighting recipe, a
     # local receiver arrangement or a deliberately hidden/defocused face.
+    # An unqualified side light has no fixed left/right source, so a small
+    # head movement can preserve its side incidence. A more specific side
+    # recipe or structured light geometry is not ours to redirect.
+    light_value = _value(scene, "light")
+    if light_value is not None and not isinstance(light_value, str):
+        return
+    facial = light_cue(light_value) if light_value else None
     if (has_explicit_light_receiver(scene)
-            or scoped_matches(_text(_value(scene, "light")), r"伦勃朗|蝴蝶光|侧光分割|正面柔光|剪影|百叶窗硬光", physical_owner=True)
+            or (facial and facial[0] == "side" and light_value != "侧光")
+            or scoped_matches(_text(light_value), r"伦勃朗|蝴蝶光|侧光分割|正面柔光|剪影|百叶窗硬光", physical_owner=True)
             or _value(scene, "focus") is not None):
         return
     from .shot_language import method_for_frame
@@ -515,14 +529,18 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
         return
     carrier = method["carrier"]
     if method["id"] == "atl-04-82cdb3b49e65":
-        cue = (f"保持人物位于{carrier}的中轴，视线在一侧已有的建筑结构上短暂停留，"
-               "头部随之轻转，双眼仍可辨，肩颈自然松开，不刻意朝镜头摆姿。")
+        cue = (f"视线在一侧已有的{carrier}结构上短暂停留，头部随之轻转，双眼仍可辨，"
+               "肩颈自然松开，站位不随转头偏离中轴。")
     elif method["id"] == "atl-04-f67358ac8452" and carrier in ("窗边", "窗框", "窗前", "窗畔", "落地窗"):
         cue = ("视线自然落向已有窗面的一侧，头部随观察方向轻转，双眼仍可辨，"
                "靠窗一侧肩颈放松，不刻意朝镜头摆姿。")
     else:
         return
+    if light_value == "侧光":
+        cue = cue.replace("双眼仍可辨", "保留原有侧向受光，双眼仍可辨")
     witnesses = [field(path) for path in ("scene", "layout", "composition", "framing")]
+    if light_value == "侧光":
+        witnesses.append(field("light"))
     if not all(witnesses):
         return
     add("portrait.context-attention", "motion_composition", witnesses, cue,

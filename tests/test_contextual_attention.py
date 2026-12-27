@@ -74,6 +74,20 @@ class ContextualAttentionTests(unittest.TestCase):
         changed["fields"]["scene"]=entry("纯色墙面")
         self.assertIsNone(relation(changed))
 
+    def test_corresponding_light_preserves_visible_orientation_and_no_unknown_carrier(self):
+        source="一位20岁女生，场景：旧书店窗边；画幅：3:4；半身；光线：侧光；风格：真实摄影"
+        spec=candidate(source)
+        self.assertIn("侧向受光",relation(spec)["cue"])
+        self.assertTrue(any(row["id"]=="light.side" for row in build_visual_director(spec)["relations"]))
+        for light in ("左侧光","右侧光","硬侧光","斜侧光","正面柔光"):
+            with self.subTest(light=light):
+                self.assertIsNone(relation(candidate(source.replace("侧光",light))))
+        self.assertIsNone(relation(candidate("女生，场景：纯色背景；半身")))
+        # A location name alone is not proof of a usable center-axis subject
+        # relation. The shared classifier currently identifies a clock tower,
+        # not an admitted symmetric arcade in this candidate.
+        self.assertIsNone(relation(candidate("一位20岁女生，场景：旧石砌钟楼连廊；画幅：4:5；半身；光线：斑驳光；风格：真实摄影")))
+
     def test_existing_author_controls_veto_automatic_relation(self):
         base=candidate(ARCADE)
         for axis,value in (("gaze",{"target":"camera:lens"}),
