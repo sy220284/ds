@@ -292,17 +292,19 @@ def rounded_geometry_goals(scene, results):
     return goals
 
 
-def correction_for(results, *, ignore_failures=(), rounded_goals=None):
+def correction_for(results, *, ignore_failures=(), defer_failures=(), rounded_goals=None):
     """Repair only observed portrait failures, with all verified passes protected."""
     rounded_goals = rounded_goals or {}
     relevant=[r for r in results if r["kind"] in _KINDS or r["id"] in rounded_goals]
     failed=[r for r in relevant if r["state"]=="fail" and (r.get("note") or r["id"] in rounded_goals) and r["id"] not in ignore_failures]
+    reported = failed
+    failed = [r for r in reported if r["id"] not in defer_failures]
     if not failed:
         return {}
     preserve=[r for r in results if r["state"]=="pass"]
     def brief(row):
         return {"id":row["id"],"label":row["label"],**({"note":row["note"]} if row.get("note") else {})}
-    lines=["只修正以下已观察到的失败项，其他未检查的事实不推断为失败。"]
+    lines=["只修正以下已观察到的失败项，其他未检查的事实不推断为失败。保持原计划的作者约束和锁定事实；修正偏差不是放宽要求。"]
     from .render.scene_render import _format_visual_value
     def target(row):
         expected = row["expected"]
@@ -336,7 +338,7 @@ def correction_for(results, *, ignore_failures=(), rounded_goals=None):
     if preserve:
         lines.append("保持以下已经符合画面的设定，不为修正其他维度而改变：")
         lines.extend(dict.fromkeys(target(r) for r in preserve))
-    return {"portrait_correction":{"failed":[brief(r) for r in failed],
+    return {"portrait_correction":{"failed":[{**brief(r), **({"deferred": True} if r["id"] in defer_failures else {})} for r in reported],
             "preserve":[brief(r) for r in preserve],
             "unknown":[brief(r) for r in relevant if r["state"]=="unknown" or r["state"]=="fail" and not r.get("note")],
             "prompt":"\n".join(lines),**({"geometry_recheck_required": True} if rounded_goals else {}),"scope":"manual_observed_failures_only","actual_image":"not_inspected"}}

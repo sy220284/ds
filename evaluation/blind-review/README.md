@@ -77,3 +77,53 @@
 | X12 | coordinated | 1536×1536 | https://aka.doubaocdn.com/s/Yp3qutVymd |
 
 短链的跨时效可访问性不由仓库保证；`reveal.json` 保存同一映射供复核。下一轮若需长期归档，应把原始图片纳入明确的素材存储，而不是把短链当永久对象存储。
+
+## 下一轮：留存实际提交与不可抵消的验收
+
+历史文件不含后端逐字实际提交内容、图像 SHA 或编译器 commit，不能补猜。
+可从仓库根目录执行：
+
+```bash
+python -m tools.quality_image_regression historical > /private/history.json
+```
+
+该命令只关联现有 12 张实际图片的**已记录**链接、编译提示、匿名观察和揭盲条件；
+无法取得的数据为 `null` / `unknown`，不下载图片、不推断硬目标通过。
+下一轮须预先确定题目、版本、完整生成次数和初始参数；同一题至少三次、
+后端支持时固定种子，同样记录失败和无返回的尝试，不能只挑选好图。
+评审应先独立观察各图，再揭盲，不以总分抵消硬目标失败。
+
+1. 每个版本保留独立 SceneSpec、完整 `compile --handoff` 回执、精确 40 位 Git commit、
+   **实际送入后端的文本原始文件**（如有人工改写则记录改后的文本）、后端型号和实际参数
+   （seed、分辨率、采样等仅在已知时记录；不可用则省略）。
+2. 在生成之前导出同一验收计划（如果容器规格需要取整，先选定
+   `--artifact-aspect nearest-pixel`）；返回图片后用相同场景、回执与量化配置绑定图像：
+
+   ```bash
+   ds frame-review scene.json --handoff handoff.json --artifact-image result.png --json > plan.json
+   ```
+
+   从 plan.json 复制 `observation_template` 为 observations.json，填写实际可见依据和量化观察；
+   默认为 unknown，不能以场景规范、编译成功或回执证明实际图像通过。
+   分开查看 assessment.hard_goals 与 assessment.artistic_goals，不能相互抵消。
+   原计划不变时，前后轮使用同一 plan_id 与各自的 artifact_sha256，
+   通过 `frame-review --previous ... --previous-artifact-image ...` 对照。
+3. 保存每次可核验的真实成图记录：
+
+   ```bash
+   python -m tools.quality_image_regression record \
+     --task P1 --variant candidate --attempt 1 --compiler-commit "$COMMIT" \
+     --backend "$BACKEND" --reviewer "$REVIEWER" --parameters backend-params.json \
+     --scene scene.json --handoff handoff.json --image result.png \
+     --actual-prompt submitted.txt --observations observations.json > /private/record-P1-1.json
+   ```
+
+   未知后端参数省略 `--parameters`；如计划有 `--measure-figures`、
+   `--measure file.json` 或非默认 `--artifact-aspect`，本命令也传同样的参数。
+   记录命令成功仅说明资料可保存；须看 review.production_ready、assessment、
+   coverage、artifact_issues 等。失败和不完整观察照常保存，不当成通过。
+   该命令不是后端 attestation，也不自动审图；没有返回图像的生成尝试另记失败日志，
+   不计作成图评分。不同编译版本使用各自回执与验收计划，只有事先定义的共同硬目标和
+   同一盲评维度可作跨版本对比；不可直接合并不同检查项的 pass 数量。
+
+真实项目的 prompt、图像、观察、私有参考与回执均留在授权私有存储，不提交仓库。

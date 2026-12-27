@@ -1059,12 +1059,12 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             return frame_review_plan(_read_object(ns.scene), measurements=measurements, handoff=handoff,
                                      artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         scene, observations = _read_pair(ns.scene, ns.observed)
-        result = review_frame(scene, observations, measurements=measurements, handoff=handoff,
-                              artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         if ns.previous is not None:
-            from ..frame_review import compare_observations
-            previous = review_frame(scene, _read_object(ns.previous), measurements=measurements, handoff=handoff,
-                                    artifact_image=ns.previous_artifact_image, artifact_aspect=ns.artifact_aspect)
+            from ..frame_review import compare_observations, review_frame_pair
+            result, previous = review_frame_pair(scene, observations, _read_object(ns.previous),
+                                                measurements=measurements, handoff=handoff,
+                                                artifact_image=ns.artifact_image, previous_artifact_image=ns.previous_artifact_image,
+                                                artifact_aspect=ns.artifact_aspect)
             if artifact_mode and any(row.get("observation_binding") != "local_digest_match" or row.get("artifact_issues")
                                      for row in (previous, result)):
                 raise _CommandError("review_previous_artifact_unverified", "前后轮必须各自核对文件摘要及容器元数据后才比较。")
@@ -1074,6 +1074,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                 result["comparison"] = compare_figures(previous, result)
                 if result["comparison"]["pause_correction"]:
                     result.pop("correction_prompt", None)
+        else:
+            result = review_frame(scene, observations, measurements=measurements, handoff=handoff,
+                                  artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         return result
     if command == "manifest":
         from ..delivery_contract import audit_delivery, expected_manifest
