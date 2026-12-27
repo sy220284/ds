@@ -16,7 +16,7 @@ import tempfile
 from typing import Any
 
 from .appearance_controls import appearance_lock_owner
-from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ
+from .author_facts import SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, open_locative
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -110,6 +110,10 @@ _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
 def _predicate_place(clause: str, start: int):
     matches = [m for pattern in (_EXACT_LOCATION, _DECORATED_LOCATION)
                if (m := pattern.match(clause, start))]
+    # Prefer the existing exact parser when it has a complete source span.
+    # Open locatives add an author-owned noun, not a new catalogue scene.
+    if opened := open_locative(clause, start):
+        matches.append(opened)
     return max(matches, key=lambda m: m.end(), default=None)
 
 
@@ -397,7 +401,8 @@ def _inline_boundary(prefix: str) -> bool:
         return True
     identity = _IDENTITY.match(value)
     remainder = value[identity.end():].strip() if identity else value
-    return path is None and bool((identity and not remainder) or _EXACT_LOCATION.fullmatch(remainder))
+    return path is None and bool((identity and not remainder) or
+                                 ((place := _predicate_place(remainder, 0)) and place.end() == len(remainder)))
 
 
 def _split_inline_controls(piece: str) -> list[str]:
@@ -539,7 +544,7 @@ def _standalone_control_axes(text: str) -> set[str]:
     if (_GAZE_STANDALONE.fullmatch(text) and not _LITERAL_CONTEXT.search(text)
             and not re.search(_PERSON, text) and not re.search(_EXPRESSION_CLAUSE, text)):
         return {'gaze'}
-    if _EXACT_LOCATION.match(text):
+    if _predicate_place(text, 0):
         return {'scene'}
     if _palette_clause(text):
         return {'palette'}
@@ -939,7 +944,21 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # These established visual/material nouns are not negative operators.
         # All other unmatched negative scope stays unparsed, not guessed away.
         if not exact_mouth_literal and _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('',positive_clause)):
-            unresolved.append({'text':clause,'reason':'否定范围尚未明确；原句保留，不将其中的动作转为正向字段。'})
+            # A proven positive locative and an independent unresolved
+            # suffix are different facts. Do not let epistemic/negative
+            # predicates erase the already established location, nor admit
+            # any positive motion from the unresolved remainder.
+            identity = _IDENTITY.match(clause) if len(owners) == 1 else None
+            place = _predicate_place(clause, identity.end() if identity else 0) if identity else None
+            if (place and place.end() < len(clause) and "scene" not in labelled
+                    and not _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub('', place.group()))):
+                identify_physical_person(identity.group())
+                put("scene", place.group(), place.group(), append=True)
+                unresolved.append({'text':clause[place.end():], 'clause':clause,
+                                   'span':[place.end(),len(clause)],
+                                   'reason':'后续动作或否定范围尚未明确；保留原文，不转换为正向字段。'})
+            else:
+                unresolved.append({'text':clause,'reason':'否定范围尚未明确；原句保留，不将其中的动作转为正向字段。'})
             continue
         negative.extend(inline_negatives)
         clause = positive_clause
@@ -1016,7 +1035,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # subject/predicate boundary, without letting the place own verbs.
             leading_actor = _IDENTITY.search(clause)
             if (leading_actor and leading_actor.start() > 0
-                    and _LEADING_PLACE.fullmatch(clause[:leading_actor.start()])
+                    and (_LEADING_PLACE.fullmatch(clause[:leading_actor.start()])
+                         or ((lead_place := _predicate_place(clause[:leading_actor.start()], 0))
+                             and lead_place.end() == leading_actor.start()))
                     and "scene" not in labelled):
                 place = clause[:leading_actor.start()]
                 identify_physical_person(leading_actor.group())

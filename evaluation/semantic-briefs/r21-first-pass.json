@@ -1,0 +1,1730 @@
+{
+  "scope": "text_only_not_image_quality",
+  "commit": "6356caa04c0839cddd1550a240b921d46c1434f8",
+  "source_patch_sha256": "3df4b3a686dafae5eb03782febded64649cfe727c7c918c2d36fd0aba437c0cd",
+  "summary": {
+    "development": {
+      "count": 77,
+      "status": {
+        "ready": 76,
+        "blocked": 1
+      },
+      "ready_faithful": 76
+    },
+    "holdout": {
+      "count": 23,
+      "status": {
+        "ready": 22,
+        "blocked": 1
+      },
+      "ready_faithful": 22
+    },
+    "all": {
+      "count": 100,
+      "status": {
+        "ready": 98,
+        "blocked": 2
+      },
+      "ready_faithful": 98
+    }
+  },
+  "rows": [
+    {
+      "id": "P001",
+      "split": "development",
+      "brief": "一位女生在演唱会现场微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在演唱会现场",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P002",
+      "split": "development",
+      "brief": "一位女生在旧书店里看书",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在旧书店里",
+      "actor": "看书",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P003",
+      "split": "development",
+      "brief": "一位女生在早市漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在早市",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P004",
+      "split": "development",
+      "brief": "一位女生在古城石拱门旁回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古城石拱门旁",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P005",
+      "split": "holdout",
+      "brief": "一位女生在音乐厅里看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在音乐厅里",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P006",
+      "split": "development",
+      "brief": "一位女生在织布厂门口迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在织布厂门口",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P007",
+      "split": "development",
+      "brief": "一位女生在海洋馆内望向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在海洋馆内",
+      "actor": "望向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P008",
+      "split": "development",
+      "brief": "一位女生在玻璃花房里微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在玻璃花房里",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P009",
+      "split": "development",
+      "brief": "一位女生在茶园青石小路上迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在茶园青石小路上",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P010",
+      "split": "holdout",
+      "brief": "一位女生在城市观景平台上回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在城市观景平台上",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P011",
+      "split": "development",
+      "brief": "一位女生在露天电影院里看向右侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在露天电影院里",
+      "actor": "看向右侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P012",
+      "split": "development",
+      "brief": "一位女生在旧钟表铺门口站着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在旧钟表铺门口",
+      "actor": "站着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P013",
+      "split": "development",
+      "brief": "一位女生在河畔木栈道上行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在河畔木栈道上",
+      "actor": "行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P014",
+      "split": "development",
+      "brief": "一位女生在小型剧院入口浅笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在小型剧院入口",
+      "actor": "浅笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P015",
+      "split": "holdout",
+      "brief": "一位女生在老邮局前回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在老邮局前",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P016",
+      "split": "development",
+      "brief": "一位女生在陶瓷展馆内看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在陶瓷展馆内",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P017",
+      "split": "development",
+      "brief": "一位女生在山间索道站台望向远方",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山间索道站台",
+      "actor": "望向远方；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P018",
+      "split": "development",
+      "brief": "一位女生在渡轮甲板上微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在渡轮甲板上",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P019",
+      "split": "development",
+      "brief": "一位女生在古城墙下漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古城墙下",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P020",
+      "split": "holdout",
+      "brief": "一位女生在沙丘观景处看向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在沙丘观景处",
+      "actor": "看向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P021",
+      "split": "development",
+      "brief": "一位女生在雪山滑雪场回头",
+      "status": "blocked",
+      "code": "shot_unavailable",
+      "ready_faithful": false
+    },
+    {
+      "id": "P022",
+      "split": "development",
+      "brief": "一位女生在旧印刷厂里迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在旧印刷厂里",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P023",
+      "split": "development",
+      "brief": "一位女生在丝绸作坊中微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在丝绸作坊中",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P024",
+      "split": "development",
+      "brief": "一位女生在石板老街上回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在石板老街上",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P025",
+      "split": "holdout",
+      "brief": "一位女生在红砖厂房门前漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在红砖厂房门前",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P026",
+      "split": "development",
+      "brief": "一位女生在摄影展厅入口看向右侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在摄影展厅入口",
+      "actor": "看向右侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P027",
+      "split": "development",
+      "brief": "一位女生在城市天桥上行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在城市天桥上",
+      "actor": "行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P028",
+      "split": "development",
+      "brief": "一位女生在天文馆内望向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在天文馆内",
+      "actor": "望向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P029",
+      "split": "development",
+      "brief": "一位女生在社区便利店门口微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在社区便利店门口",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P030",
+      "split": "holdout",
+      "brief": "一位女生在山脚温泉旅馆回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山脚温泉旅馆",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P031",
+      "split": "development",
+      "brief": "一位女生在高架桥下迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在高架桥下",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P032",
+      "split": "development",
+      "brief": "一位女生在民俗博物馆里看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在民俗博物馆里",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P033",
+      "split": "development",
+      "brief": "一位女生在雨后市场入口微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在雨后市场入口",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P034",
+      "split": "development",
+      "brief": "一位女生在江边轮渡码头看向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在江边轮渡码头",
+      "actor": "看向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P035",
+      "split": "holdout",
+      "brief": "一位女生在玻璃水族馆通道里回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在玻璃水族馆通道里",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P036",
+      "split": "development",
+      "brief": "一位女生在自行车驿站旁漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在自行车驿站旁",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P037",
+      "split": "development",
+      "brief": "一位女生在开阔体育场内微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在开阔体育场内",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P038",
+      "split": "development",
+      "brief": "一位女生在老城区花店外浅笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在老城区花店外",
+      "actor": "浅笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P039",
+      "split": "development",
+      "brief": "一位女生在咖啡烘焙坊内看向右侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在咖啡烘焙坊内",
+      "actor": "看向右侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P040",
+      "split": "holdout",
+      "brief": "一位女生在山村木屋前迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山村木屋前",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P041",
+      "split": "development",
+      "brief": "一位女生在河边亲水平台回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在河边亲水平台",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P042",
+      "split": "development",
+      "brief": "一位女生在废弃仓库门口行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在废弃仓库门口",
+      "actor": "行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P043",
+      "split": "development",
+      "brief": "一位女生在森林木栈道上望向远方",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在森林木栈道上",
+      "actor": "望向远方；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P044",
+      "split": "development",
+      "brief": "一位女生在白色雕塑庭院里微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在白色雕塑庭院里",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P045",
+      "split": "holdout",
+      "brief": "一位女生在市立美术馆内看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在市立美术馆内",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P046",
+      "split": "development",
+      "brief": "一位女生在古老钟楼旁回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古老钟楼旁",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P047",
+      "split": "development",
+      "brief": "一位女生在陶艺市集漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在陶艺市集",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P048",
+      "split": "development",
+      "brief": "一位女生在游客服务中心前回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在游客服务中心前",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P049",
+      "split": "development",
+      "brief": "一位女生在电影院大厅内看向右侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在电影院大厅内",
+      "actor": "看向右侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P050",
+      "split": "holdout",
+      "brief": "一位女生在露天集市上微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在露天集市上",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P051",
+      "split": "development",
+      "brief": "一位女生在船坞旁迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在船坞旁",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P052",
+      "split": "development",
+      "brief": "一位女生在山间茶舍门前浅笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山间茶舍门前",
+      "actor": "浅笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P053",
+      "split": "development",
+      "brief": "一位女生在海边灯塔旁望向海面",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在海边灯塔旁",
+      "actor": "望向海面；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P054",
+      "split": "development",
+      "brief": "一位女生在小镇面包房门口回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在小镇面包房门口",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P055",
+      "split": "holdout",
+      "brief": "一位女生在林间石亭旁微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在林间石亭旁",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P056",
+      "split": "development",
+      "brief": "一位女生在大剧院台阶上迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在大剧院台阶上",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P057",
+      "split": "development",
+      "brief": "一位女生在机场接机大厅行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在机场接机大厅",
+      "actor": "行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P058",
+      "split": "development",
+      "brief": "一位女生在车站玻璃大厅内看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在车站玻璃大厅内",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P059",
+      "split": "development",
+      "brief": "一位女生在湖畔观鸟台上望向远方",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在湖畔观鸟台上",
+      "actor": "望向远方；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "P060",
+      "split": "holdout",
+      "brief": "一位女生在老式照相馆里浅笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在老式照相馆里",
+      "actor": "浅笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q001",
+      "split": "development",
+      "brief": "在演唱会现场，一位女生，微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在演唱会现场",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q002",
+      "split": "development",
+      "brief": "在古城石拱门旁，一位女生，回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古城石拱门旁",
+      "actor": "回头；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q003",
+      "split": "development",
+      "brief": "在海洋馆内，一位女生，望向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在海洋馆内",
+      "actor": "望向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q004",
+      "split": "holdout",
+      "brief": "在城市观景平台上，一位女生，回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在城市观景平台上",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q005",
+      "split": "development",
+      "brief": "在河畔木栈道上，一位女生，行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在河畔木栈道上",
+      "actor": "行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q006",
+      "split": "development",
+      "brief": "在陶瓷展馆内，一位女生，看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在陶瓷展馆内",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q007",
+      "split": "development",
+      "brief": "在古城墙下，一位女生，漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古城墙下",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q008",
+      "split": "holdout",
+      "brief": "在旧印刷厂里，一位女生，迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在旧印刷厂里",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q009",
+      "split": "development",
+      "brief": "在红砖厂房门前，一位女生，漫步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在红砖厂房门前",
+      "actor": "漫步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q010",
+      "split": "development",
+      "brief": "在天文馆内，一位女生，望向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在天文馆内",
+      "actor": "望向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q011",
+      "split": "development",
+      "brief": "在高架桥下，一位女生，迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在高架桥下",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q012",
+      "split": "holdout",
+      "brief": "在江边轮渡码头，一位女生，看向远处",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在江边轮渡码头",
+      "actor": "看向远处；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q013",
+      "split": "development",
+      "brief": "在开阔体育场内，一位女生，微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在开阔体育场内",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q014",
+      "split": "development",
+      "brief": "在山村木屋前，一位女生，迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山村木屋前",
+      "actor": "迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q015",
+      "split": "development",
+      "brief": "在森林木栈道上，一位女生，望向远方",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在森林木栈道上",
+      "actor": "望向远方；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q016",
+      "split": "holdout",
+      "brief": "在古老钟楼旁，一位女生，回眸",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在古老钟楼旁",
+      "actor": "回眸；具体转向未指定",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q017",
+      "split": "development",
+      "brief": "在电影院大厅内，一位女生，看向右侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在电影院大厅内",
+      "actor": "看向右侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q018",
+      "split": "development",
+      "brief": "在山间茶舍门前，一位女生，浅笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在山间茶舍门前",
+      "actor": "浅笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q019",
+      "split": "development",
+      "brief": "在林间石亭旁，一位女生，微笑",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在林间石亭旁",
+      "actor": "微笑；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "Q020",
+      "split": "holdout",
+      "brief": "在车站玻璃大厅内，一位女生，看向左侧",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在车站玻璃大厅内",
+      "actor": "看向左侧；入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A001",
+      "split": "development",
+      "brief": "一位女生在天台，安静坐着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "seated": true
+      },
+      "scene": "在天台",
+      "actor": "安静坐着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A002",
+      "split": "development",
+      "brief": "一位女生在公园，静静坐着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "seated": true
+      },
+      "scene": "在公园",
+      "actor": "静静坐着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A003",
+      "split": "holdout",
+      "brief": "一位女生在窗边，安静坐着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "seated": true
+      },
+      "scene": "在窗边",
+      "actor": "安静坐着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A004",
+      "split": "development",
+      "brief": "一位女生在花园，自然坐着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "seated": true
+      },
+      "scene": "在花园",
+      "actor": "自然坐着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A005",
+      "split": "development",
+      "brief": "一位女生在湖边，安静站着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在湖边",
+      "actor": "安静站着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A006",
+      "split": "holdout",
+      "brief": "一位女生在花房，缓缓迈步",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在花房",
+      "actor": "缓缓迈步",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A007",
+      "split": "development",
+      "brief": "一位女生在图书馆，静静看书",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在图书馆",
+      "actor": "静静看书",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A008",
+      "split": "development",
+      "brief": "一位女生在站台，慢慢行走",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在站台",
+      "actor": "慢慢行走",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A009",
+      "split": "holdout",
+      "brief": "一位女生在海边，轻轻回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在海边",
+      "actor": "轻轻回头",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "A010",
+      "split": "development",
+      "brief": "一位女生在咖啡馆，从容坐着",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "seated": true
+      },
+      "scene": "在咖啡馆",
+      "actor": "从容坐着",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C001",
+      "split": "development",
+      "brief": "一位女生在海边，全身，人物为主",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "primary": true
+      },
+      "scene": "在海边",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C002",
+      "split": "development",
+      "brief": "一位女生在窗边，半身，竖幅4:5",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true
+      },
+      "scene": "在窗边",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C003",
+      "split": "holdout",
+      "brief": "一位女生在花园，全身，低机位，镜头水平",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "camera": true
+      },
+      "scene": "在花园",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C004",
+      "split": "development",
+      "brief": "一位女生在公园，全身，腰高机位，仰拍",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "camera": true
+      },
+      "scene": "在公园",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C005",
+      "split": "development",
+      "brief": "一位女生在车站，全身，侧光",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "light": true
+      },
+      "scene": "在车站",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C006",
+      "split": "holdout",
+      "brief": "一位女生在古镇，全身，对角线构图",
+      "status": "blocked",
+      "code": "shot_structure_required",
+      "ready_faithful": false
+    },
+    {
+      "id": "C007",
+      "split": "development",
+      "brief": "一位女生在湖畔，人物占画高八成五",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "height": true
+      },
+      "scene": "在湖畔",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C008",
+      "split": "development",
+      "brief": "一位女生在街角，人物占画高85%",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "height": true
+      },
+      "scene": "在街角",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C009",
+      "split": "holdout",
+      "brief": "一位女生在森林，全身，不要回头",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "negation": true
+      },
+      "scene": "在森林",
+      "actor": "",
+      "questions": [],
+      "ready_faithful": true
+    },
+    {
+      "id": "C010",
+      "split": "development",
+      "brief": "一位女生在花房，半身，伦勃朗光",
+      "status": "ready",
+      "checks": {
+        "scene": true,
+        "actor": true,
+        "ratio": true,
+        "body": true,
+        "figure_kept": true,
+        "light": true
+      },
+      "scene": "在花房",
+      "actor": "入画的手自然放松，不持道具。",
+      "questions": [],
+      "ready_faithful": true
+    }
+  ],
+  "source_state": "working_tree_before_checkpoint",
+  "corpus_sha256": "766f76d7a352ec9e8221ecef2f8622bdd83e1e07bf0a74b842126d646615c20a"
+}

@@ -7,7 +7,7 @@ import re
 
 from .goal_claims import goal_pieces
 from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
-                           excluded_local_objects, held_object_conflicts, visible_text)
+                           excluded_local_objects, held_object_conflicts, visible_text, manner_core)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
@@ -32,7 +32,7 @@ HEADS = re.compile(r"(?:([四五六七八九十]|[4-9](?:\.\d+)?|10)头身|头�
 def kind(text):
     if not isinstance(text, str) or re.search(r'[？?“”「」"否]|不要|未必|或者|还是|图案|画作|海报', text):
         return None
-    return next((key for key, pattern in KINDS if re.fullmatch(pattern, text)), None)
+    return next((key for key, pattern in KINDS if re.fullmatch(pattern, manner_core(text))), None)
 
 
 def actor_facts(fields):
@@ -136,7 +136,7 @@ def local_object_capture(scene, owner):
         # Do not use the broad seated category ("坐在.+") as proof
         # that a transition or a leg-oriented act is local.
         value=pose.get("value")
-        if not isinstance(value,str) or not STATIC_SEATED.fullmatch(value):
+        if not isinstance(value,str) or not STATIC_SEATED.fullmatch(manner_core(value)):
             return None
     actions=[]
     for axis in ("action","hand_gesture"):
