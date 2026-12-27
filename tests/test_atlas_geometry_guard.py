@@ -327,8 +327,22 @@ class AtlasGeometryGuard(unittest.TestCase):
                 p=run_cli("create","一位女生在天台，"+text,"--count","3","--json")
                 self.assertEqual(p.returncode,0,p.stdout)
                 out=json.loads(p.stdout)
-                self.assertEqual(len(out["options"]),3)
+                self.assertEqual(out["requested_count"],3)
+                # The narrower default cannot provide all three partial
+                # shot positions without violating the protected outline.
+                # Never fake a full set by introducing an unrequested crop.
+                full=text=="人物只占画高5%"
+                self.assertEqual(len(out["options"]),3 if full else 1)
+                self.assertEqual(out["shortfall"],0 if full else 2)
+                if not full:
+                    self.assertEqual(out["status"],"partial")
+                    self.assertTrue(out["options"][0]["id"].endswith("-center"))
+                    family="waist" if text=="半身" else "face"
+                    excluded={row["id"]:row["reason"] for row in out["excluded"]}
+                    for side in ("left","right"):
+                        self.assertEqual(excluded.get(f"natural-snapshot/{family}-{side}"),"shot_width")
                 for option in out["options"]:
+                    self.assertEqual(option["scene"]["fields"]["aspect_ratio"]["value"],"9:16")
                     self.assertIn(expected,option["prompt"])
                     self.assertEqual(strict(option["scene"])[0],0)
                     if text!="人物只占画高5%":

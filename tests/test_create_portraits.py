@@ -67,18 +67,26 @@ class PortraitCreation(unittest.TestCase):
         # crop without pretending to be different full-shot families.
         signatures=set()
         mechanisms=set()
+        heights=set()
         for row in a["options"]:
             fields=row["scene"]["fields"]
             mechanism=tuple(json.dumps(fields[path]["value"],ensure_ascii=False,sort_keys=True)
                             for path in ("framing","camera.angle","light"))
             mechanisms.add(mechanism)
+            anchor=fields["layout"]["value"]["anchors"][0]
+            self.assertEqual(anchor["role"],"人物全身")
+            self.assertIn("从头到脚入画",row["prompt"])
+            heights.add(round(anchor["box"][3],4))
             signatures.add((*mechanism,json.dumps(fields["layout"]["value"],
                                                    ensure_ascii=False,sort_keys=True)))
         self.assertEqual(len(signatures),5)
-        self.assertGreaterEqual(len(mechanisms),3)
+        # With no automatic partial crop, variation must arise from
+        # complete-figure scale, position and camera mechanisms.
+        self.assertGreaterEqual(len(mechanisms),2)
+        self.assertGreaterEqual(len(heights),3)
         first = a["options"][0]
         f = first["scene"]["fields"]
-        self.assertEqual(f["aspect_ratio"]["value"], "4:5")
+        self.assertEqual(f["aspect_ratio"]["value"], "9:16")
         self.assertEqual(f["subjects.a.hair"]["value"], "披肩散发")
         self.assertNotIn("subjects.a.clothing", f)
         self.assertIn("回头", first["prompt"])
@@ -89,7 +97,8 @@ class PortraitCreation(unittest.TestCase):
 
     def test_declared_controls_and_scale(self):
         for text, prefix in (("只拍面部特写，不要全身", "face"), ("半身", "waist"), ("人物只占画高5%", "scale")):
-            result = create_portraits("一位女生在天台，"+text, count=5)
+            # Fix the width explicitly for the three-position contract.
+            result = create_portraits("一位女生在天台，"+text+"，4:5", count=5)
             self.assertEqual(result["shortfall"], 2)
             self.assertTrue(all("/"+prefix+"-" in o["id"] for o in result["options"]))
         self.assertIn("5%", result["options"][0]["prompt"])

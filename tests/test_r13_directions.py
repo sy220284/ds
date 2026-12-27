@@ -93,7 +93,22 @@ class SceneAwareDirectionTests(unittest.TestCase):
         self.assertIn("宽银幕史诗摄影", wide["prompt"])
 
     def test_epic_first_read_ranking_uses_actual_candidate_anchor(self):
-        report = create_portraits("一位女生，场景：海边，先看面部，再看海面", direction="epic-widescreen", count=3)
+        # First-read target alone does not authorize a partial crop.
+        full = create_portraits("一位女生，场景：海边，先看面部，再看海面", direction="epic-widescreen", count=3)
+        self.assertEqual(len(full["options"]),3)
+        for row in full["options"]:
+            self.assertEqual(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"],"人物全身")
+            self.assertIn("视觉焦点：先看面部，再看海面",row["prompt"])
+            layout=row["scene"]["fields"]["layout"]["value"]
+            self.assertEqual(layout.get("attention",[]),[])
+            strict=cli("compile","-","--delivery","--require-coordination","--handoff",data=row["scene"])
+            self.assertTrue(strict["ok"])
+            self.assertIn("视觉焦点：先看面部，再看海面",strict["prompt"])
+            self.assertNotIn("观画顺序：人物全身",strict["prompt"])
+            self.assertEqual(row["policy"]["author_primary"]["status"],"conditional_unbound_author_target")
+            self.assertEqual(row["ranking"]["decision"]["primary_read"],"conditional")
+        report = create_portraits("一位女生，场景：海边，先看面部，再看海面，面部特写", direction="epic-widescreen", count=3)
+        self.assertEqual(len(report["options"]),3)
         bound = report["options"][0]
         self.assertTrue(all("/face-" in row["id"] and row["policy"]["author_primary"]["status"] == "resolved"
                             for row in report["options"]))
