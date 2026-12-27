@@ -201,7 +201,7 @@ def _predicate_place(clause: str, start: int):
     return max(matches, key=lambda m: m.end(), default=None)
 
 
-from .portrait_cues import DRIFT, ESTABLISHING, GROUND, WIND
+from .portrait_cues import DRIFT, ESTABLISHING, GROUND, WIND, local_light_relation
 from .shot_semantics import CAMERA_ANGLE_CLAUSE, camera_axes, join_camera_angles as join_angle
 _ANGLE_CLAUSE = CAMERA_ANGLE_CLAUSE
 _FOCAL_UNIT = r'(?:mm|ｍｍ|毫米)'
@@ -701,6 +701,8 @@ def _standalone_actor_domains(text: str) -> set[str]:
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
+    if local_light_relation(text):
+        return {"light"}
     if support := _SUPPORT_PREFIX.match(text):
         # Even when the support target is unknown, it cannot belong to an
         # otherwise comma-list scene. Do not certify it as a complete verb.
@@ -762,7 +764,7 @@ def _complete_actor_operand(text: str, *, modifiers: bool = True) -> bool:
         return False
     if prefix := REQUIREMENT_PREFIX.match(text):
         return modifiers and _complete_actor_operand(text[prefix.end():].strip(), modifiers=False)
-    if re.fullmatch(_LIGHT_CLAUSE, text):
+    if re.fullmatch(_LIGHT_CLAUSE, text) or local_light_relation(text):
         return True
     if _SIGNAL_NEGATION.fullmatch(text) or _PERSON_EXCLUSION.fullmatch(text):
         return True
@@ -1676,6 +1678,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                 "服饰修饰语尚未明确或已有独立服饰字段；请核实服饰归属。原文保留。"})
             source = source.cut(relative.end()).strip()
             clause, covered, actor_only = source.text, set(), set()
+        if local_light_relation(clause):
+            put("light",clause,clause,append=True,bounds=(0,len(clause)))
+            continue
         if axis := local_body_state_axis(clause):
             if len(owners) == 1 and axis not in labelled:
                 person(axis, clause, clause, append=True, bounds=(0,len(clause)))
