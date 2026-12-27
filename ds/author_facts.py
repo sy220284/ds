@@ -55,7 +55,7 @@ def manner_core(text: str) -> str:
 # physical setting. The caller retains unknown text after the exact span.
 _LOCATION_PREFIX = re.compile(r"在|位于|于")
 _LOCATION_END = re.compile(
-    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
+    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
     r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
 )
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
@@ -115,6 +115,110 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
 WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
+
+
+# Current literal support: an explicit foot and either an unambiguous contact
+# verb or a concrete support surface. The relational contact is not a new
+# setting, and contact with another limb is NOT proof of ground contact.
+FOOT_SUBJECT = r"(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足|单脚|一脚|脚尖|脚掌|前脚掌|后脚掌)"
+_SUPPORT_ACTOR = r"(?:(?:她|他|人物|主体)(?:的)?)?"
+_FOOT_MANNER = r"(?:仍|已经|已|刚刚|刚|稳稳地?|牢牢地?|轻轻地?)?"
+_SUPPORT_SURFACE = (r"(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?"
+                    r"(?P<surface>石阶|台阶|楼梯|踏板|地面|平台|地板)(?:上|处)?")
+GROUND_FOOT_CONTACT = re.compile(
+    _SUPPORT_ACTOR + r"(?P<foot>" + FOOT_SUBJECT + r")" + _FOOT_MANNER +
+    r"(?:(?:贴地|接地|触地|着地|踩地|落地)|"
+    r"(?:在|落在|踩在|踏在|放在|支撑在|着地于|压在|踩实|踏实|踩稳|踏稳)" + _SUPPORT_SURFACE + r")")
+LIMB_FOOT_CONTACT = re.compile(
+    _SUPPORT_ACTOR + r"(?P<foot_side>左|右)(?:脚|足)" + _FOOT_MANNER +
+    r"(?:搭在|搁在|靠在)(?:自己(?:的)?)?(?!(?P=foot_side))(?P<ankle_side>左|右)(?:脚|足)?(?:脚踝|踝|足踝)(?:上|处)?")
+HAND_KNEE_CONTACT = re.compile(
+    _SUPPORT_ACTOR + r"(?P<hand>左手|右手|双手|两手)(?:轻轻地?|稳稳地?|自然地?)?"
+    r"(?P<verb>叠放在|放在|搭在|搁在|撑在|撑着|扶着|按在|按着)"
+    r"(?:自己(?:的)?)?(?P<knee>左|右|双|两)?膝(?:盖)?(?:上|处)?")
+
+# A canonical atom retains only the independently established endpoints.
+# Relative height, verb manner and action phase remain in the literal source.
+_FOOT_KEYS = {"左脚":"left", "左足":"left", "右脚":"right", "右足":"right",
+              "双脚":"both", "两脚":"both", "前脚":"front", "后脚":"rear",
+              "单脚":"one", "一脚":"one", "脚尖":"toe", "脚掌":"sole",
+              "前脚掌":"forefoot", "后脚掌":"hindfoot"}
+_SURFACE_KEYS = {"地面":"ground", "地板":"floor", "石阶":"step", "台阶":"step",
+                 "楼梯":"stairs", "踏板":"tread", "平台":"platform"}
+_SIDE_KEY = {"左":"left", "右":"right", "双":"both", "两":"both"}
+
+
+def foot_support_atom(text):
+    if not isinstance(text, str):
+        return None
+    if match := GROUND_FOOT_CONTACT.fullmatch(text):
+        return {"foot":_FOOT_KEYS[match["foot"]],
+                "surface":_SURFACE_KEYS[match["surface"]] if match["surface"] else "ground"}
+    if match := LIMB_FOOT_CONTACT.fullmatch(text):
+        return {"foot":_SIDE_KEY[match["foot_side"]],
+                "surface":_SIDE_KEY[match["ankle_side"]] + "_ankle"}
+    return None
+
+
+def valid_foot_support_atom(atom):
+    if not isinstance(atom, dict) or set(atom) != {"foot", "surface"}:
+        return False
+    foot, surface = atom["foot"], atom["surface"]
+    if not isinstance(foot, str) or not isinstance(surface, str):
+        return False
+    if surface in _SURFACE_KEYS.values():
+        return foot in _FOOT_KEYS.values()
+    # An ankle-to-foot relationship is not interchangeable with a floor.
+    return (foot, surface) in (("left","right_ankle"), ("right","left_ankle"))
+
+
+BODY_KNEE_TARGETS = ("left_knee","right_knee","both_knees","knee")
+
+
+def hand_knee_atom(text):
+    if not isinstance(text,str) or not (match := HAND_KNEE_CONTACT.fullmatch(text)):
+        return None
+    target = {"左":"left_knee","右":"right_knee","双":"both_knees",
+              "两":"both_knees",None:"knee"}[match["knee"]]
+    atom = {"hand":_SIDE_KEY[match["hand"][0]], "object":target}
+    if match["verb"] in ("撑在", "撑着", "扶着"):
+        atom["contact"] = "support"
+    # Resting/positioning the hand does not establish force or weight.
+    return atom
+
+# Distinguish local articulation, a relative shoulder line and a directional
+# weight transfer from a whole-body pose. They can accompany an existing seat
+# or gait without replacing it, and the two horizontal weight axes coexist.
+LOCAL_ARM_REST = re.compile(_SUPPORT_ACTOR +
+    r"(?:双臂|两臂|手臂|左臂|右臂|(?:左|右|双|两)手臂)"
+    r"(?:自然地?|放松地?|轻轻地?)?(?:垂落|下垂|垂下|垂在身体两侧)")
+LOCAL_KNEE_FLEX = re.compile(_SUPPORT_ACTOR +
+    r"(?:左|右|双|两)膝(?:盖)?(?:自然地?|轻轻地?|微微地?|略微地?|稍微地?)?"
+    r"(?:弯曲|屈曲|屈着|弯着)")
+LOCAL_SHOULDER_LINE = re.compile(_SUPPORT_ACTOR +
+    r"(?P<side>左|右)肩(?:膀)?(?:稍微|略微|微微|稍|略|微)?(?P<state>偏低|较低|低|降低)")
+LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
+    r"(?:身体)?重心(?:轻微|略微|稍微|缓缓)?(?:移|转移|偏)?(?:向|朝)(?P<direction>前|后|左|右)"
+    r"(?:方|侧)?(?:移动|转移|偏移)?")
+_LOCAL_BODY_STATES = (("pose", LOCAL_ARM_REST), ("footwork", LOCAL_KNEE_FLEX),
+                      ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION))
+
+
+def local_body_state_axis(text):
+    return next((axis for axis, pattern in _LOCAL_BODY_STATES if pattern.fullmatch(text)),None)
+
+
+def balance_direction_atom(text):
+    if match := LOCAL_SHOULDER_LINE.fullmatch(text):
+        # A movement of one shoulder ("降低") alone need not establish
+        # which shoulder is lower at the end of that movement.
+        if match["state"] != "降低":
+            return "shoulder_line", _SIDE_KEY[match["side"]]
+    if match := LOCAL_WEIGHT_DIRECTION.fullmatch(text):
+        direction = match["direction"]
+        return ("weight_depth" if direction in "前后" else "weight_lateral",
+                {"前":"forward","后":"backward","左":"left","右":"right"}[direction])
+    return None
 
 
 # Head-turn vocabulary for conservative proposal vetoes. This is not a new
@@ -182,6 +286,10 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 # A deliberately bounded proposition lexicon, distinct from broad cue search.
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
+    *_LOCAL_BODY_STATES,
+    ("hand_gesture", HAND_KNEE_CONTACT),
+    ("footwork", GROUND_FOOT_CONTACT),
+    ("footwork", LIMB_FOOT_CONTACT),
     ("hand_gesture", SHORT_HANDHELD),
     ("hand_gesture", HELD_SMALL_RELATION),
     ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
