@@ -80,7 +80,9 @@ def replaceable_shot_composition(scene):
     guides = _object(_object(layout.get("value")).get("controls")).get("geometry",[])
     paired_curve = isinstance(guides,list) and any(isinstance(r,Mapping) and r.get("kind")=="open_curve_pair" for r in guides)
     where = shot_position(shot, cx, paired_curve=shot=="high-right" and paired_curve)
-    prefix = "人物位于" + where + "，轮廓与背景分离"
+    # Both generated forms are exact source-owned phrases: an author veto
+    # may have withheld the previous automatic background separation.
+    prefixes = ("人物位于"+where+"，轮廓与背景分离","人物位于"+where)
     # R3's landmark-first suffix is owned only when it exactly matches the
     # current reading order and shot-owned composition. A user may explicitly
     # add a true carrier (thereby claiming layout, not composition); the
@@ -94,10 +96,10 @@ def replaceable_shot_composition(scene):
         from .shot_language import environment_line_detail
         known={a["id"]:a for a in anchors}
         _, unbound=goal_primary_resolution(scene.get("goal"),known)
-        if value == prefix + environment_line_detail(layout_value,unbound_primary=bool(unbound)):
+        if any(value == prefix + environment_line_detail(layout_value,unbound_primary=bool(unbound)) for prefix in prefixes):
             return True
     suffix = r"(?:，(?:人物|视线)附近保留干净空间)?(?:。(?:背景亮斑避开(?:人物轮廓|脸部边缘)|按姿态轮廓留边，避免切断关节|用环境线条引向人物，脚底贴合地面|画面边缘避开关节))?(?:；头顶留少量空间，面部大小随半身取景自然变化)?"
-    return re.fullmatch(re.escape(prefix) + suffix, value) is not None
+    return any(re.fullmatch(re.escape(prefix) + suffix, value) is not None for prefix in prefixes)
 
 
 def _same_value(left, right):
