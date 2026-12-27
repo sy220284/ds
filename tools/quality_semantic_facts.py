@@ -324,6 +324,54 @@ def _plan_admission(plan: dict, literal: dict | None, count: Any) -> str:
     return "ready"
 
 
+def _semantic_fact_check(fact, ir, text, fields, spans, issues):
+    from ds.semantic_facts import VERSION, supports_fact, candidate_value_matches
+    from ds.core.literal_text import _unquoted_characters
+    detail=_claim_details(fact)
+    if not isinstance(ir,dict) or ir.get("schema_version")!=VERSION:
+        return _check("semantic_fact","not_measured","versioned semantic projection unavailable",**detail)
+    if not supports_fact(fact["owner"],fact["axis"],fact["canonical"],fact["polarity"],fact["modality"]):
+        return _check("semantic_fact","not_measured","outside partial typed projection scope",**detail)
+    if fields is None:
+        return _check("semantic_fact","not_measured","no literal candidate",**detail)
+    rows=ir.get("facts")
+    if not isinstance(rows,list) or issues:
+        return _check("semantic_fact","fail","semantic projection or source receipt malformed",**detail)
+    outside={i for i,_ in _unquoted_characters(text)}
+    for row in rows:
+        if not isinstance(row,dict) or any(row.get(k)!=fact[k] for k in ("owner","axis","span","raw","polarity","modality")):
+            continue
+        if row.get("canonical")!=fact["canonical"]:
+            # Aspect ratios may be numerically equivalent despite spelling.
+            if fact["axis"]!="aspect_ratio":
+                continue
+            try:
+                if _ratio(row.get("canonical"))!=_ratio(fact["canonical"]):
+                    continue
+            except (TypeError,ValueError,ZeroDivisionError):
+                continue
+        owner,axis=row["owner"],row["axis"]
+        path=("camera.angle" if axis in ("camera.height","camera.pitch") else axis) if owner=="frame" else (
+              "negative" if row["polarity"]=="negative" else f"subjects.{owner}.{axis}")
+        if row.get("path")!=path or not _valid_span(text,row["span"]):
+            continue
+        lo,hi=row["span"]
+        if text[lo:hi]!=row["raw"] or not all(i in outside for i in range(lo,hi)) or not exact_path_coverage(spans,row["span"],path):
+            continue
+        if owner!="frame":
+            owners={key.split(".")[1] for key in fields if key.startswith("subjects.")}
+            if owners!={owner}:
+                continue
+        entry=fields.get(path,{})
+        if not (isinstance(entry,dict) and entry.get("status") in ACTIVE
+                and isinstance(entry.get("source"),str) and entry["source"].startswith("intent:")
+                and row.get("source")==entry["source"] and row.get("lock")==bool(entry.get("locked",False))
+                and candidate_value_matches(row,entry)):
+            continue
+        return _check("semantic_fact","pass",None,**detail,actual=row["canonical"])
+    return _check("semantic_fact","fail","no matching canonical owner, polarity and exact source with admitted field evidence",**detail)
+
+
 def evaluate_plan(case: dict, plan: dict) -> dict:
     """Legacy observable checks, explicitly separated from unavailable IR."""
     text,expected=case["brief"],case["expected"]
@@ -356,11 +404,7 @@ def evaluate_plan(case: dict, plan: dict) -> dict:
     ]
     for fact in expected["facts"]:
         detail=_claim_details(fact)
-        # No versioned complete semantic IR is exposed by the current plan
-        # contract. A proper semantic adapter is a future explicit interface;
-        # path/string/receipt hits are not substitutes for canonical facts.
-        checks.append(_check("semantic_fact","not_measured",
-                             "versioned canonical owner/polarity/modality fact unavailable",**detail))
+        checks.append(_semantic_fact_check(fact,plan.get("semantic_facts"),text,fields,spans,issues))
         proj=fact.get("projection")
         if proj is None:
             checks.extend([
@@ -406,7 +450,7 @@ def evaluate_plan(case: dict, plan: dict) -> dict:
             "plan_questions":[{"path":q.get("path"),"text":q.get("text") or q.get("message"),
                                "blocking":q.get("blocking")} for q in plan.get("questions",[])],
             "plan_conflicts":plan.get("conflicts",[]),"semantic_truth_verified":False,
-            "semantic_ir_status":"not_measured","checks":checks}
+            "semantic_ir_status":"partial" if isinstance(plan.get("semantic_facts"),dict) else "not_measured","checks":checks}
 
 
 def _actual_field(fields: dict, key: str) -> Any:
@@ -579,7 +623,7 @@ def summarize(rows: list[dict]) -> dict:
     total["semantic_truth_verified_cases"]=sum(r["semantic_truth_verified"] is True for r in rows)
     total["semantic_fact_precision"]="not_measured"
     total["semantic_fact_recall"]="not_measured"
-    total["semantic_reason"]="no versioned complete semantic fact IR; measured legacy projection and source span separately"
+    total["semantic_reason"]="partial versioned canonical facts measured individually; complete IR precision/recall not measured"
     total["images_generated"]=None if any(r.get("backend_called") is True for r in rows) else 0
     total["image_quality"]="not_inspected"
     return total

@@ -156,7 +156,9 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
         if not re.fullmatch(r"[1-9]\d{0,5}:[1-9]\d{0,5}", wanted):
             return False
         w, h = map(int, wanted.split(":"))
-        return ("横幅" in claim.token and w <= h) or ("竖幅" in claim.token and w >= h)
+        from .typed_values import ratio_directions
+        directions=ratio_directions(claim.token)
+        return ("横幅" in directions and w <= h) or ("竖幅" in directions and w >= h)
     if path in ("camera.lens_mm", "camera.equivalent_focal_mm"):
         return wanted != actual
     if path == "framing":

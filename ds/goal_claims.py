@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from .literal_text import _unquoted_characters
-from .typed_values import ARABIC_DECIMAL, NUMBER_TOKEN, bounded_integer, canonical_ratio, exact_number, narrow_numeric, ratio_literal_match
+from .typed_values import ARABIC_DECIMAL, NUMBER_TOKEN, bounded_integer, canonical_ratio, exact_number, narrow_numeric, ratio_literal_match, focal_number, ratio_directions, RATIO_DIRECTION
 
 _ACTIVE = {"specified", "inherited", "variable"}
 
@@ -75,7 +75,7 @@ def control_value(path: str, entry: Any) -> str | float | None:
         return value if isinstance(value, str) and re.fullmatch(_SHOT_CLAUSE, value) else None
     if axis == "camera.angle":
         from .intent_planner import _ANGLE_CLAUSE
-        return re.sub(r"^机位(?!与|放低|抬高|略低于)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
+        return re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
     if axis == "hair":
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
@@ -137,7 +137,7 @@ _PERCENT = rf"(?:百分之{NUMBER_TOKEN}|{NUMBER_TOKEN}\s*[%％])"
 _HEIGHT_MAGNITUDE = rf"(?:{_PERCENT}|{_CHENG}|{_FRACTION})"
 _HEIGHT_NUMBER = rf"(?:{_HEIGHT_MAGNITUDE}|{NUMBER_TOKEN})"
 _HEIGHT_PREFIX = (
-    r"(?P<negative1>不要|禁止|避免|不得|不许)?人物(?:全身|从头到脚)?"
+    r"(?P<negative1>不要|禁止|避免|不得|不许)?(?P<figure_owner>人物(?:全身|从头到脚)?|身高所)?"
     r"(?P<negative2>不要|禁止|避免|不得|不许|不)?(?:只|仅)?(?P<approx1>约|大约|大概)?"
     r"(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?"
 )
@@ -173,7 +173,7 @@ def _parse_height(text: str, *, inherited_unit: str | None = None) -> Fraction |
         value = Fraction(1,2) if left=="半" else exact_number(left)
         if value is None or value > 10 or (right and value.denominator != 1):
             return None
-        tail = Fraction(1,2) if right=="半" else bounded_integer(right) if right else 0
+        tail = 5 if right=="半" else bounded_integer(right) if right else 0
         return value/10 + Fraction(tail)/100 if tail is not None else None
     if unit == "fraction":
         if text == "一半":
@@ -240,9 +240,19 @@ def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = N
     eligible={index for index,_ in _unquoted_characters(goal)}
     masked="".join(ch if index in eligible else " " for index,ch in enumerate(goal))
     result=[]
-    for start,piece in (goal_pieces(scene) if pieces is None else pieces):
+    # An elided figure is licensed only by the immediately preceding
+    # unquoted actor clause; an environment's dimensions never become body size.
+    complete=goal_pieces(scene) if pieces is None else None
+    for start,piece in (complete if complete is not None else pieces or []):
         match=_FIGURE_HEIGHT.match(piece)
         if not match:continue
+        if not match["figure_owner"]:
+            from .intent_planner import _has_person_cue
+            if complete is None:
+                complete=goal_pieces(scene)
+            preceding=next(((i,t) for i,t in reversed(complete) if i+len(t)<=start),None)
+            if not preceding or not re.fullmatch(r"\s*[，,]\s*", goal[preceding[0]+len(preceding[1]):start]) or not _has_person_cue(preceding[1]):
+                continue
         constraint = _height_constraint(match)
         if constraint is None:
             continue
@@ -335,15 +345,15 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
             if lens and (lens.end() == len(text) or re.fullmatch(
                 r"(?:的|下的)?(?:环境肖像|肖像|人像|静物|风景|画面|取景|拍摄)", text[lens.end():]
             )):
-                numeric=float(lens[1])
-                if math.isfinite(numeric):
+                numeric=focal_number(lens[1])
+                if numeric is not None and math.isfinite(numeric):
                     phrase=lens[0][:lens.start(2)] if lens[2] else lens[0]
                     add("camera.equivalent_focal_mm", numeric, *lens.span(1), phrase=phrase)
                 if lens[2]: add("camera.angle", lens[2], *lens.span(2))
                 continue
-            if axis == "camera.equivalent_focal_mm" and re.fullmatch(r"\d+(?:\.\d+)?", text):
-                numeric=float(text)
-                if math.isfinite(numeric): add("camera.equivalent_focal_mm", numeric, 0, len(text))
+            if axis == "camera.equivalent_focal_mm" and re.fullmatch(NUMBER_TOKEN, text):
+                numeric=focal_number(text)
+                if numeric is not None and math.isfinite(numeric): add("camera.equivalent_focal_mm", numeric, 0, len(text))
                 continue
 
         if axis in (None, "camera.lens_mm", "camera.angle"):
@@ -356,8 +366,8 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                 if lens and (lens.end() == len(text) or re.fullmatch(
                     r"(?:的|下的)?(?:环境肖像|肖像|人像|静物|风景|画面|取景|拍摄)", text[lens.end():]
                 )):
-                    numeric = float(lens[1])
-                    if math.isfinite(numeric):
+                    numeric = focal_number(lens[1])
+                    if numeric is not None and math.isfinite(numeric):
                         # The numeric review evidence must survive a disjoint
                         # edit to the angle in this same compound token.
                         phrase = lens[0][:lens.start(2)] if lens[2] else lens[0]
@@ -365,13 +375,13 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                     if lens[2]:
                         add("camera.angle", lens[2], *lens.span(2))
                     continue
-                if axis == "camera.lens_mm" and re.fullmatch(r"\d+(?:\.\d+)?", text):
-                    numeric = float(text)
-                    if math.isfinite(numeric):
+                if axis == "camera.lens_mm" and re.fullmatch(NUMBER_TOKEN, text):
+                    numeric = focal_number(text)
+                    if numeric is not None and math.isfinite(numeric):
                         add("camera.lens_mm", numeric, 0, len(text))
                     continue
             if axis in (None, "camera.angle") and re.fullmatch(_ANGLE_CLAUSE, text):
-                add("camera.angle", re.sub(r"^机位(?!与|放低|抬高|略低于)", "", text), 0, len(text))
+                add("camera.angle", re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", text), 0, len(text))
                 continue
 
         if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
@@ -414,8 +424,8 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
     if path == "aspect_ratio":
         ratio = ratio_literal_match(old, explicit=True)
         if ratio is None:
-            return None
-        directions = set(re.findall(r"横幅|竖幅", old))
+            return "画幅" + new if canonical_ratio(old) is not None else None
+        directions = ratio_directions(old)
         left, right = map(int, new.split(":"))
         if len(directions) > 1 or directions and left == right:
             return None
@@ -425,11 +435,11 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
                 return None
         start, end = ratio.span("ratio")
         token = old[:start] + new + old[end:]
-        return re.sub(r"横幅|竖幅", "横幅" if left > right else "竖幅", token) if directions else token
+        return re.sub(RATIO_DIRECTION, "横幅" if left > right else "竖幅", token) if directions else token
     if path == "framing":
         return new if isinstance(new, str) and re.fullmatch(_SHOT_CLAUSE, new) else None
     if path == "camera.angle":
-        value = "机位" + new if old.startswith("机位") and not old.startswith(("机位与","机位放低","机位抬高","机位略低于")) else new
+        value = "机位" + new if old.startswith("机位") and not old.startswith(("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛")) else new
         return value if re.fullmatch(_ANGLE_CLAUSE, value) else None
     if _actor_axis(path) == "hair":
         return new
