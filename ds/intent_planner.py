@@ -2087,6 +2087,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         clause = source.text
         covered, actor_only = set(), set()
         if axis == "scene":
+            # A represented inscription is a real visible detail, not an
+            # affirmative locative. Do not satisfy the portrait setting
+            # prerequisite from a quote alone; keep its original evidence.
+            if "scene" not in fields:
+                add_unresolved({"text":clause,"reason":"画内文字载体已明确，但实际拍摄地点尚未指定。原文保留，不能将文字内容解释为场景。"})
+                continue
             put(axis,clause,clause,append=True)
         else:
             person(axis,clause,clause,append=True)
