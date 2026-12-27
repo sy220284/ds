@@ -272,15 +272,20 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
     states = {}
+    balance_states = {}
 
     def claim(phrase, path, axis):
         value = manner_core(phrase)
         state = None
+        if axis in (None, "body_balance", "pose"):
+            if relative := balance_direction_atom(value):
+                channel, direction = relative
+                balance_states.setdefault(channel, {}).setdefault(direction, (path, phrase))
         if axis in (None, "action", "pose"):
             if _AIRBORNE_PHASE.fullmatch(value):
                 states.setdefault("body_airborne", (path, phrase))
@@ -315,6 +320,10 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         else:
             claim(phrase, prefix + "action", None)
 
+    for channel, directions in balance_states.items():
+        if len(directions) > 1:
+            (_,a),(b_path,b) = directions.values()
+            add(b_path, a, b, "同一时刻的肩线或同一轴重心方向互斥；请明确当前身体关系。")
     if "airborne" in states and "grounded" in states:
         a_path, a = states["airborne"]
         g_path, g = states["grounded"]

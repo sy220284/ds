@@ -19,7 +19,7 @@ from typing import Any
 from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
-from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT
+from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
 from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
@@ -662,6 +662,8 @@ _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免
 
 
 def _standalone_actor_domains(text: str) -> set[str]:
+    if axis := local_body_state_axis(text):
+        return {axis}
     if GROUND_FOOT_CONTACT.fullmatch(text) or LIMB_FOOT_CONTACT.fullmatch(text):
         return {"footwork"}
     if HAND_KNEE_CONTACT.fullmatch(text):
@@ -1559,7 +1561,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     positive.append(clause)
                     continue
                 if pronoun and (predicate := actor_predicate(tail,0,owners[0])) and predicate.axis not in labelled and not _BOUND_RELATION.search(tail):
-                    person(predicate.axis,clause,clause,append=predicate.axis in ("action","hand_gesture"),bounds=raw_bounds)
+                    person(predicate.axis,clause,clause,append=predicate.axis in ("action","hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)),bounds=raw_bounds)
                     positive.append(clause)
                     continue
         # Modal/double negatives cannot be converted to an opposite action or
@@ -1674,6 +1676,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                 "服饰修饰语尚未明确或已有独立服饰字段；请核实服饰归属。原文保留。"})
             source = source.cut(relative.end()).strip()
             clause, covered, actor_only = source.text, set(), set()
+        if axis := local_body_state_axis(clause):
+            if len(owners) == 1 and axis not in labelled:
+                person(axis, clause, clause, append=True, bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"局部体态与重心关系的主体或字段归属尚未明确；保留原文。"})
+            continue
         if (_SUPPORT_PREFIX.match(clause) or GROUND_FOOT_CONTACT.fullmatch(clause)
                 or LIMB_FOOT_CONTACT.fullmatch(clause)):
             axis = ("footwork" if GROUND_FOOT_CONTACT.fullmatch(clause) or LIMB_FOOT_CONTACT.fullmatch(clause) else
@@ -1774,7 +1782,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 tail=clause[start:]
                 if (predicate:=actor_predicate(clause,start,owners[0])) and predicate.axis not in labelled:
                     person(predicate.axis,predicate.text,predicate.text,bounds=(predicate.start,predicate.end),
-                           append=predicate.axis in ("action","hand_gesture"))
+                           append=predicate.axis in ("action","hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)))
                 elif tail:
                     add_unresolved({"text":tail,"clause":clause,"span":[start,len(clause)],
                                        "reason":"主体位置后的复合动作尚未明确；保留原文，不复制到场景。"})
@@ -1827,7 +1835,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     identify_physical_person(clause[:identity_match.end()])
                     cover(clause[:prefix_end])
                 person(predicate.axis, predicate.text, predicate.text,bounds=(predicate.start,predicate.end),
-                       append=predicate.axis in ("action", "hand_gesture"))
+                       append=predicate.axis in ("action", "hand_gesture","body_balance","footwork") or bool(local_body_state_axis(predicate.text)))
                 if place:
                     put("scene", place, place, append=True)
                 continue

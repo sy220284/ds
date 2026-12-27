@@ -186,6 +186,40 @@ def hand_knee_atom(text):
     # Resting/positioning the hand does not establish force or weight.
     return atom
 
+# Distinguish local articulation, a relative shoulder line and a directional
+# weight transfer from a whole-body pose. They can accompany an existing seat
+# or gait without replacing it, and the two horizontal weight axes coexist.
+LOCAL_ARM_REST = re.compile(_SUPPORT_ACTOR +
+    r"(?:双臂|两臂|手臂|左臂|右臂|(?:左|右|双|两)手臂)"
+    r"(?:自然地?|放松地?|轻轻地?)?(?:垂落|下垂|垂下|垂在身体两侧)")
+LOCAL_KNEE_FLEX = re.compile(_SUPPORT_ACTOR +
+    r"(?:左|右|双|两)膝(?:盖)?(?:自然地?|轻轻地?|微微地?|略微地?|稍微地?)?"
+    r"(?:弯曲|屈曲|屈着|弯着)")
+LOCAL_SHOULDER_LINE = re.compile(_SUPPORT_ACTOR +
+    r"(?P<side>左|右)肩(?:膀)?(?:稍微|略微|微微|稍|略|微)?(?P<state>偏低|较低|低|降低)")
+LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
+    r"(?:身体)?重心(?:轻微|略微|稍微|缓缓)?(?:移|转移|偏)?(?:向|朝)(?P<direction>前|后|左|右)"
+    r"(?:方|侧)?(?:移动|转移|偏移)?")
+_LOCAL_BODY_STATES = (("pose", LOCAL_ARM_REST), ("footwork", LOCAL_KNEE_FLEX),
+                      ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION))
+
+
+def local_body_state_axis(text):
+    return next((axis for axis, pattern in _LOCAL_BODY_STATES if pattern.fullmatch(text)),None)
+
+
+def balance_direction_atom(text):
+    if match := LOCAL_SHOULDER_LINE.fullmatch(text):
+        # A movement of one shoulder ("降低") alone need not establish
+        # which shoulder is lower at the end of that movement.
+        if match["state"] != "降低":
+            return "shoulder_line", _SIDE_KEY[match["side"]]
+    if match := LOCAL_WEIGHT_DIRECTION.fullmatch(text):
+        direction = match["direction"]
+        return ("weight_depth" if direction in "前后" else "weight_lateral",
+                {"前":"forward","后":"backward","左":"left","右":"right"}[direction])
+    return None
+
 
 # Head-turn vocabulary for conservative proposal vetoes. This is not a new
 # affirmative pose parser: it just recognizes both argument orders of an
@@ -252,6 +286,7 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 # A deliberately bounded proposition lexicon, distinct from broad cue search.
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
+    *_LOCAL_BODY_STATES,
     ("hand_gesture", HAND_KNEE_CONTACT),
     ("footwork", GROUND_FOOT_CONTACT),
     ("footwork", LIMB_FOOT_CONTACT),
