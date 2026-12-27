@@ -61,6 +61,43 @@ def _owner_parts(raw,owner,owners):
     return (decoded[1] or '*') if decoded and decoded[0]==owner else None
 
 
+def palette_has_frame_scope(look):
+    """Distinguish a whole-frame color plan from explicitly bound local colors.
+
+    Use the authored look, before visibility projection: a hidden cuff must
+    not reclassify a color shared by a visible watch as a new global palette.
+    Unknown/global regions remain conservative. Merely using a color ID on
+    clothing is not enough to localize a color without a declared region.
+    """
+    palette = _obj(look).get("palette")
+    if not palette:
+        return False
+    if not isinstance(palette, dict):
+        return True
+    bound = set()
+    for wardrobe in _obj(_obj(look).get("subjects")).values():
+        for bucket in ("garments", "accessories"):
+            items = _obj(wardrobe).get(bucket, [])
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                for region, color in _obj(_obj(item).get("colors")).items():
+                    if isinstance(region, str) and isinstance(color, str):
+                        bound.add((color, region))
+    for key, color in palette.items():
+        region = _obj(color).get("region")
+        if not isinstance(region, str) or not region:
+            return True
+        # Explicit frame/background regions cannot be localized by an
+        # unrelated item using the same color ID. Other custom region names
+        # require an exact local binding, not an inferred garment name.
+        if region in ("whole_frame", "whole frame", "全局", "整幅", "全幅", "全画面", "整幅画面",
+                      "整个画面", "整张", "整体", "背景", "环境", "前景", "中景", "后景"):
+            return True
+        if region not in _REGION_PARTS and region not in _LOCATION_PARTS and (key, region) not in bound:
+            return True
+    return False
+
 def visible_wardrobe(scene):
     """Return (look copy, omitted item trace). Full source scene remains untouched.
 
