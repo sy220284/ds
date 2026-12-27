@@ -211,3 +211,104 @@ def frame_direction(value):
         if match:
             directions.add(match[1])
     return directions
+
+# A camera's physical elevation and its optical rotation are independent.
+# Only these bounded control phrases imply either axis.
+HEIGHT = r"(?:低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+LEVEL = r"(?:保持(?:镜头)?水平|镜头水平|水平|平视)"
+_PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
+_PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
+_DEGREES = r"(?:\s*\d{1,3}(?:\.\d+)?\s*(?:度|°))?"
+_PITCH_EXPRESSION = rf"(?:{LEVEL}|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES})"
+LEVEL_VIEW = rf"(?:{HEIGHT}[，, ]*)?{LEVEL}"
+CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:[，, ]*{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
+_HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位"}
+
+
+@dataclass(frozen=True)
+class CameraAxes:
+    height: str | None = None
+    direction: str | None = None
+    degrees: float | None = None
+    qualifier: str | None = None
+    conflict: bool = False
+
+
+def camera_axes(value: object) -> CameraAxes | None:
+    """Read a complete public phrase, not a keyword buried in free prose."""
+    if isinstance(value, dict):
+        value = value.get("vertical")
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if not re.fullmatch(CAMERA_ANGLE_CLAUSE, text):
+        return None
+    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高")):
+        text = text[2:]
+    height = None
+    if match := re.match(HEIGHT, text):
+        literal = match[0]
+        height = (literal[3] if literal.startswith("机位与") else "低" if literal.endswith("放低")
+                  else "高" if literal.endswith("抬高") else literal[0])
+        text = text[match.end():].lstrip("，, ")
+    if not text:
+        return CameraAxes(height=height)
+    if re.fullmatch(LEVEL, text):
+        return CameraAxes(height, "level", 0.)
+    if text == "顶视":
+        return CameraAxes(height, "down", 90., "垂直")
+    match = re.fullmatch(rf"(?P<qualifier>垂直|{_PITCH_QUANTIFIER})?(?P<direction>俯拍|仰拍|俯视|仰视|顶拍){_DEGREES}", text)
+    if not match:
+        return None
+    number = re.search(r"(\d{1,3}(?:\.\d+)?)\s*(?:度|°)", text)
+    degree = float(number[1]) if number else None
+    qualifier = match["qualifier"]
+    direction = "up" if match["direction"].startswith("仰") else "down"
+    if match["direction"] == "顶拍":
+        qualifier = "垂直"
+    if qualifier == "垂直":
+        conflict = degree is not None and abs(degree - 90.) > 1
+        return CameraAxes(height, direction, 90., qualifier, conflict)
+    if qualifier in ("轻微", "略微", "略"):
+        qualifier = "轻微"
+    if qualifier in ("明显", "斜", "陡"):
+        qualifier = "斜"
+    conflict = degree is not None and (not 0 < degree <= 90 or
+                  (qualifier == "轻微" and degree > 15) or
+                  (qualifier == "斜" and not 1 < degree < 89))
+    return CameraAxes(height, direction, degree, qualifier, conflict)
+
+
+def camera_height(value):
+    axes = camera_axes(value)
+    return axes.height if axes else None
+
+
+def camera_pitch(value):
+    axes = camera_axes(value)
+    return (axes.direction, axes.degrees, axes.qualifier) if axes and axes.direction and not axes.conflict else None
+
+
+def join_camera_angles(left, right):
+    """Combine independent witnessed axes, rejecting contradictory values."""
+    a, b = camera_axes(left), camera_axes(right)
+    if not a or not b or a.conflict or b.conflict:
+        return None
+    if any(x is not None and y is not None and x != y for x,y in
+           ((a.height,b.height),(a.direction,b.direction),(a.degrees,b.degrees),(a.qualifier,b.qualifier))):
+        return None
+    height = a.height or b.height
+    direction = a.direction or b.direction
+    degrees = a.degrees if a.degrees is not None else b.degrees
+    qualifier = a.qualifier or b.qualifier
+    prefix = _HEIGHT_NAMES.get(height,"")
+    if not direction:
+        return prefix or None
+    if direction == "level":
+        return prefix + ("，" if prefix else "") + "镜头水平"
+    suffix = ("垂直" if qualifier=="垂直" else qualifier or "") + ("仰拍" if direction=="up" else "俯拍")
+    if degrees is not None and qualifier != "垂直":
+        suffix += f"{degrees:g}度"
+    result = prefix + suffix
+    merged = camera_axes(result)
+    return result if merged and not merged.conflict else None

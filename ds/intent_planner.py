@@ -105,8 +105,9 @@ def _predicate_place(clause: str, start: int):
 
 
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
-from .portrait_cues import DRIFT, ESTABLISHING, GROUND, HEIGHT_VIEW, NAMED_LIGHT, WIND, join_angle
-_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|垂直俯拍|垂直顶拍|垂直仰拍|' + HEIGHT_VIEW + r')'
+from .portrait_cues import DRIFT, ESTABLISHING, GROUND, NAMED_LIGHT, WIND
+from .shot_semantics import CAMERA_ANGLE_CLAUSE, join_camera_angles as join_angle
+_ANGLE_CLAUSE = CAMERA_ANGLE_CLAUSE
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 # Equivalent view is a separate control, even when unit and numeric value
 # match a physical focal length. Prefix and suffix forms retain the same
@@ -697,7 +698,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .portrait_cues import named_light_tokens
     from .literal_polarity import literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
-    scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None}
+    scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None or row.excluded_height is not None}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
     clause, covered, actor_only = '', set(), set()
@@ -885,6 +886,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Epistemic uncertainty (不明手势) does not mean "exclude the
             # unknown hand gesture". Preserve it as an unanswered axis.
             unresolved.append({'text':clause,'reason':'该项尚未明确；原文保留，不转换为排除项。'})
+            continue
+        if len(owners) == 1 and clause in scales:
+            # Full-figure numerical instructions (including an explicitly
+            # excluded size) belong to the same final geometry evidence.
             continue
         if _COMPLEX_NEGATION.search(clause):
             unresolved.append({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})

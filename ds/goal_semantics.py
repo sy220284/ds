@@ -119,15 +119,16 @@ def _conflicts(claim, entry: dict) -> bool:
     path, wanted = claim.path, claim.value
     if path == "camera.angle":
         from .optics import declared_pitch
-        from .portrait_cues import camera_height
+        from .shot_semantics import camera_height
         wanted_height, height = camera_height(wanted), camera_height(entry.get("value"))
-        if (wanted_height and height and wanted_height != height
-                and ({wanted_height, height} <= {"低", "高"} or {wanted_height, height} <= {"腰", "胸", "眼"})):
+        if wanted_height and wanted_height != height:
             return True
         expected = declared_pitch({"status": "specified", "value": wanted})
         actual_pitch = declared_pitch(entry)
-        if expected is None or actual_pitch is None:
+        if expected is None:
             return False
+        if actual_pitch is None:
+            return True
         direction, degrees, _ = expected
         actual_direction, actual_degrees, _ = actual_pitch
         # Both maintained high-angle templates are oblique, not overhead.
@@ -301,13 +302,29 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
 
     heights=figure_height_claims(scene,pieces=pieces) if len(_owners(scene))==1 else []
     for evidence in heights:
-        if evidence.height is None:
+        if evidence.height is None and evidence.excluded_height is None:
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
-        elif not .01 <= evidence.height <= .98:
+        elif evidence.height is not None and not .01 <= evidence.height <= .98:
             add("GOAL_LITERAL_SCALE_RANGE","layout",evidence.text,evidence.start,evidence.end,
                 "完整人物画高需在1%至98%之间，保留安全入画边距。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
+    if heights and len(_owners(scene)) == 1:
+        declared = fields.get("layout", {})
+        owner = _owners(scene)[0]
+        actor = "main" if owner == "character." else owner
+        active = declared.get("status") in ("specified", "inherited", "variable") and isinstance(declared.get("value"), dict)
+        anchors = ([a for a in layout_for_global_prompt(scene).get("anchors", [])
+                    if a.get("subject") == actor and a.get("keep", True) and full_figure(a)]
+                   if active else [])
+        for evidence in heights:
+            if evidence.height is not None and len(anchors) != 1:
+                add("GOAL_LITERAL_CONFLICT", "layout", evidence.text, evidence.start, evidence.end,
+                    "明确人物画高必须有当前唯一必保全身人物框，缺失、未知或不适用的布局不能证明该比例。")
+            if (evidence.excluded_height is not None and len(anchors) == 1
+                    and abs(anchors[0]["box"][3] - evidence.excluded_height) <= .0050001):
+                add("GOAL_LITERAL_CONFLICT", "layout", evidence.text, evidence.start, evidence.end,
+                    "人物当前画高等于明确排除的数值，请调整人物框。")
 
     from .portrait_motion import check_chin_rest_contact, check_motion_endpoints
     check_chin_rest_contact(scene, add)

@@ -392,7 +392,8 @@ def _pair_relations(scene, visible, owners, anchors, head, field, add):
 
 def _atlas_portrait_relations(scene, body, field, subj, part, add):
     """Only derive marks that can be read at the actual crop and pose."""
-    from .portrait_cues import GROUND, LEVEL_VIEW, WIND, DRIFT, light_cue
+    from .portrait_cues import GROUND, WIND, DRIFT
+    from .shot_semantics import LEVEL_VIEW
     frame = field("framing")
     if body == "full" and part("head") and part("left_foot") and part("right_foot"):
         from .goal_claims import goal_pieces, local_question

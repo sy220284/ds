@@ -266,7 +266,9 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     token = control_value("camera.angle", entry) or _SHOT_PITCH_TERMS.get(entry["value"])
     # A finite complete single-view phrase explicitly saying that the
     # optical axis is level, not merely that the camera is at eye height.
-    from .portrait_cues import LEVEL_VIEW
+    from .shot_semantics import LEVEL_VIEW, camera_axes, camera_pitch
+    if (axis := camera_axes(entry["value"])) is not None:
+        return camera_pitch(entry["value"]) if not axis.conflict else None
     if re.fullmatch(LEVEL_VIEW, entry["value"]) or token == "平视" or re.fullmatch(
             r"(?:在(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧)|从(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧))平视[。.!！]?",
             entry["value"]):
@@ -292,6 +294,8 @@ def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
     if evidence is None:
         return False
     direction, degrees, modifier = evidence
+    if modifier == "轻微" and abs(pitch) > 15 or modifier == "斜" and not 1 < abs(pitch) < 89:
+        return True
     up = direction == "up"
     if degrees is not None:
         expected = degrees if up else -degrees
@@ -310,6 +314,10 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
         for path in _NUMERIC_FIELDS
         if (value := _value(fields, path)) is not _UNSET and not _positive(value)
     ]
+    from .shot_semantics import camera_axes
+    angle = _vertical_angle_entry(fields.get("camera.angle"))
+    if (axis := camera_axes(angle.get("value"))) is not None and axis.conflict:
+        issues.append(_issue("OPTICS_ANGLE_INTENT_CONFLICT", "camera.angle", "明确俯仰强度或方向与角度数值冲突。"))
     sensor = _value(fields, "camera.sensor")
     if sensor is not _UNSET:
         issues.extend(_sensor_issues(sensor))

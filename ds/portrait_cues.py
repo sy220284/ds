@@ -1,37 +1,6 @@
 """Single-view clauses and observable portrait cues from the solo atlas."""
 import re
 
-# Camera height and optical-axis pitch are independent (pp. 22–25).
-HEIGHT = r"(?:低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高)"
-LEVEL = r"(?:保持)?镜头水平"
-LEVEL_VIEW = rf"(?:{HEIGHT}，?)?{LEVEL}"
-HEIGHT_VIEW = rf"(?:{LEVEL_VIEW}|{HEIGHT})"
-
-
-def join_angle(a, b):
-    if not isinstance(a, str) or not isinstance(b, str):
-        return None
-    for height, pitch in ((a, b), (b, a)):
-        if re.fullmatch(HEIGHT, height) and (
-                re.fullmatch(LEVEL, pitch) or (height, pitch) in
-                (("低机位", "仰拍"), ("高机位", "俯拍"))):
-            if re.fullmatch(LEVEL, pitch):
-                if height.startswith("机位与"):
-                    height = height[3] + "高机位"
-                return height + "，" + pitch
-            return height + pitch
-    return None
-
-
-def camera_height(value):
-    if not isinstance(value, str):
-        return None
-    m = re.fullmatch(rf"({HEIGHT})(?:，?{LEVEL}|[俯仰]拍(?:\s*\d+(?:\.\d+)?\s*[°度])?)?", value)
-    if m:
-        return m[1][3] if m[1].startswith("机位与") else m[1][0]
-    return None
-
-
 ESTABLISHING = ("环境大远景", "大远景")
 GROUND = ("保留脚下地面", "鞋底下留出地面", "脚下留出地面")
 

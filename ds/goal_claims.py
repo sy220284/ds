@@ -115,11 +115,30 @@ class FigureHeightEvidence:
     start: int
     end: int
     text: str
+    excluded_height: float | None = None
 
 
-_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*(?:的\s*)?([0-9]{1,3}(?:[.][0-9]+)?)\s*[%％]")
-_FIGURE_ALTERNATIVE = re.compile(r"[\s，,、]*(?:或(?:者)?|还是)\s*[0-9]{1,3}(?:[.][0-9]+)?\s*[%％]"
-                                 r"(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
+_CN_DIGITS = "零一二三四五六七八九"
+_PERCENT = r"[0-9]{1,3}(?:[.][0-9]+)?"
+_CHENG = r"[一二三四五六七八九十]成(?:[零一二三四五六七八九半])?"
+_HEIGHT_MAGNITUDE = rf"(?:{_PERCENT}\s*[%％]|{_CHENG})"
+_HEIGHT_NUMBER = rf"(?:{_PERCENT}|{_CHENG})"
+_FIGURE_HEIGHT = re.compile(
+    r"(?P<negative1>不要|禁止|避免|不得|不许)?人物(?:全身|从头到脚)?"
+    r"(?P<negative2>不要|禁止|避免|不得|不许|不)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*(?:的\s*)?"
+    rf"(?P<negative3>不要|禁止|避免|不得|不许)?(?P<low>{_HEIGHT_NUMBER})\s*(?P<percent>[%％])?"
+    rf"(?:\s*(?P<range>[-–—至到~～])\s*(?P<high>{_HEIGHT_MAGNITUDE}))?")
+_FIGURE_ALTERNATIVE = re.compile(rf"[\s，,、]*(?:或(?:者)?|还是)\s*(?:人物(?:全身|从头到脚)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*(?:的\s*)?)?{_HEIGHT_MAGNITUDE}(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
+
+
+def _parse_height(text):
+    if "成" not in text:
+        return float(text) / 100.
+    left, right = text.split("成", 1)
+    return round((10 if left == "十" else _CN_DIGITS.index(left)) / 10. + (
+        .05 if right == "半" else _CN_DIGITS.index(right) / 100. if right else 0.), 10)
+
+
 _FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
 
 
@@ -146,6 +165,8 @@ def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = N
     for start,piece in (goal_pieces(scene) if pieces is None else pieces):
         match=_FIGURE_HEIGHT.match(piece)
         if not match:continue
+        if "成" not in match["low"] and not match["percent"] and not match["range"]:
+            continue
         end=start+match.end()
         # Local suffix only. Never scan another unrelated question to negate
         # a proven numeric declaration.
@@ -154,7 +175,14 @@ def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = N
             end+=unresolved.end()
             result.append(FigureHeightEvidence(None,start,end,goal[start:end]))
         elif match.end()==len(piece):
-            result.append(FigureHeightEvidence(float(match[1])/100,start,end,goal[start:end]))
+            value = _parse_height(match["low"])
+            negative = any(match[f"negative{i}"] for i in (1,2,3))
+            if match["range"]:
+                result.append(FigureHeightEvidence(None,start,end,goal[start:end]))
+            elif negative:
+                result.append(FigureHeightEvidence(None,start,end,goal[start:end],excluded_height=value))
+            else:
+                result.append(FigureHeightEvidence(value,start,end,goal[start:end]))
     return result
 
 

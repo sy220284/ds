@@ -323,7 +323,7 @@ def classify_scene(scene: dict) -> dict:
     claims=goal_claims(scene)
     exact_scale=None
     heights=figure_height_claims(scene)
-    scale_uncertain=any(row.height is None for row in heights)
+    scale_uncertain=any(row.height is None and row.excluded_height is None for row in heights)
     if not scale_uncertain:
         for height in heights:
             if height.height is not None and .01<=height.height<=.98:
