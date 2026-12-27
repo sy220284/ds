@@ -517,6 +517,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
                 from ..frame_coordination import validate_frame_coordination
                 issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
 
+            from ..single_frame_method_contract import single_frame_method_issues
+            issues.extend(single_frame_method_issues(checked_scene))
             from ..default_visual_vetoes import exact_default_conflicts
             issues.extend(exact_default_conflicts({**checked_scene, "goal": scene.get("goal")}))
             from ..wardrobe_facts import wardrobe_material_issues

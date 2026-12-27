@@ -90,9 +90,17 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         raise WorkflowError("shot_width", "当前画幅放不下该人物框。", "aspect_ratio")
     anchor = {"id": "figure", "subject": owner, "label": role if crop else motion.LABELS.get(pose, role), "role": role,
               "box": [x-width/2, y-h/2, width, h], "keep": True}
-    where = ("左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
-             else "左侧三分线" if x < .5 else "右侧三分线")
     layout = {"anchors": [anchor]}
+    from .scene_visual_effects import paired_rail_evidence
+    # A two-rail diagram is a soft composition target, never a claim that
+    # the generated image or an actual staircase was surveyed. Admit only
+    # when the author named both rails and the person fits between guides.
+    paired_curve = bool(expand and defer_focal and shot=="high-right" and scale=="全身" and h>=.5
+        and not landmark and paired_rail_evidence(prepared) and anchor["box"][0]>=.48 and anchor["box"][1]>.36)
+    where = ("右下区域" if paired_curve and x> .69 else "左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
+             else "左侧三分线" if x < .5 else "右侧三分线")
+    if paired_curve:
+        layout["controls"]={"geometry":[{"id":"stair-rail-pair","kind":"open_curve_pair","box":[0,0,1,1],"subject_side":"right"}]}
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
         layout = joint_landmark_layout(anchor, landmarks, ratio, family, environment_first=policy["role"]=="environment_establishing",
                                  open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
@@ -168,6 +176,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes.pop(path)
     if "camera.angle" not in fields:
         writes["camera.angle"] = angle
+        if (shot=="high-right" and scale=="全身" and "中距" in angle and "camera.orientation" not in fields
+                and "camera.orientation" not in fixed and "camera.orientation" not in brief.get("prepare",[])):
+            writes["camera.orientation"]={"pitch_deg":-40}
     equivalent = fields.get("camera.equivalent_focal_mm", {})
     if equivalent.get("status") in ("specified", "inherited", "variable"):
         optical.update(status="author_equivalent_view", equivalent_focal_mm=equivalent.get("value"),
@@ -204,7 +215,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if path == "negative" and path in fields:
             fields[path] = {**fields[path], "value": value, "source": fields[path].get("source", "brief") + " + closed-set"}
         else:
-            fields[path] = _entry(value, source + ":auto" if path == "layout" and defer_focal else source)
+            fields[path] = _entry(value, source + ":auto" if path in ("layout","camera.orientation") and defer_focal else source)
     scene = build_draft(brief)["scene"]
     if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"],goal=scene.get("goal")) is None:
         raise WorkflowError("shot_structure_required", "当前候选的实际结构与构图位置不能共同成立。", "composition")
@@ -470,14 +481,14 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # unresolved first-read requests outside this soft automatic prior.
     from .author_facts import goal_primary_targets
     portrait_context = bool(expand and defer_focal and context and
-        policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure")
+        policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure", "back_view")
         and (context["environment_preferred"] or policy["role"] == "environment_full_figure" or landmark)
         and policy["exact_scale"] is None and "open_space" not in pinned
         and pinned.get("framing") not in ("远景", "全景")
         and not any(raw not in ("人物", "主体") for raw in goal_primary_targets(base.get("goal")))
         and not fields.get("visual_priority", {}).get("value")
         and motion.pose_kind(fields) not in motion.LABELS)
-    stair_near = portrait_context and any(
+    stair_near = portrait_context and not policy["facts"]["back"] and any(
         part.get("kind") == "stairs" for part in context.get("components", [context])) and bool(
         re.search(r"(?:旋梯|楼梯|台阶)(?:上|的梯段)", str(fields.get("scene", {}).get("value", ""))))
     # A neighbouring higher stair tread provides a feasible oblique high
@@ -487,7 +498,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama")
     if (stair_near and not landmark and not any(d in distant_directions for d in directions)
             and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))):
-        shots["high-right"] = (2/3, .65, .55, "全身", "相邻上方梯段近距离明显斜俯拍，可见连续阶面，避免垂直顶拍", 35)
+        from .scene_visual_effects import paired_rail_evidence
+        x=2/3
+        if paired_rail_evidence(base) and pinned.get("composition") not in ("三分构图","三分法",*CENTER,"中心对称","对称构图"):
+            x=max(2/3,min(.72,.96-.55*.42/(2*ratio)))
+        shots["high-right"] = (x, .65, .55, "全身", "从人物斜前方较高一段楼梯中距明显斜俯拍，镜头向斜下方，人物与机位间保留连续阶面，避免贴脸或垂直顶拍", 35)
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"

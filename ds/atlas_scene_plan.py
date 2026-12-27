@@ -165,7 +165,7 @@ def joint_landmark_layout(anchor, landmarks, ratio, family, *, environment_first
 
 def validate_atlas_scene_plan(scene):
     """Catch stale generated scene carriers at the strict delivery boundary."""
-    from .scene_visual_effects import stale_author_fact_effects
+    from .scene_visual_effects import stale_author_fact_effects, paired_rail_evidence, _near_curve_view
     issues = stale_author_fact_effects(scene)
     fields = scene.get("fields", {})
     layout = fields.get("layout", {})
@@ -174,6 +174,25 @@ def validate_atlas_scene_plan(scene):
     value = layout.get("value")
     if not isinstance(value, dict):
         return issues
+    from .author_facts import excluded_carriers, scoped_matches, field_text
+    from .figure_scale import full_figure
+    if ("楼梯" in excluded_carriers(fields,scene.get("goal")) and any(full_figure(a) for a in value.get("anchors",[]) if isinstance(a,dict))
+            and any(h.state=="affirmed" for h in scoped_matches(field_text(fields,"scene"),r"(?:螺旋楼梯|旋梯|楼梯|台阶)(?:上|的梯段)",physical_owner=True))):
+        issues.append({"severity":"error","code":"SHOT_SUPPORT_EXCLUDED","path":"fields.negative",
+                       "message":"全身人物站在明确阶面，但同时排除了可见承重楼梯；请选择可隐藏足部的相容景别或修订排除。"})
+    controls=value.get("controls",{})
+    if isinstance(controls,dict) and isinstance(geometry:=controls.get("geometry"),list) and any(
+            isinstance(row,dict) and row.get("kind")=="open_curve_pair" for row in geometry):
+        from .layout_geometry import guides
+        figure=next((a.get("box") for a in value.get("anchors",[]) if isinstance(a,dict) and a.get("id")=="figure"),None)
+        paths=[path for guide in guides(controls,fields) if guide.get("kind")=="open_curve_pair" for path in guide["paths"]]
+        blocked=not paired_rail_evidence(scene) or not _near_curve_view(scene) or not isinstance(figure,list) or len(figure)!=4
+        if not blocked:
+            x,y,w,h=figure
+            blocked=any(x<=px<=x+w and y<=py<=y+h for path in paths for px,py in path)
+        if blocked:
+            issues.append({"severity":"error","code":"SHOT_CURVE_PAIR_CARRIER_CHANGED","path":"fields.layout.value.controls.geometry",
+                           "message":"自动双弧构图缺少当前双扶手、斜俯机位或可辨人物的分离空间，请重新取景。"})
     from .shot_language import requires_carrier, structural_carrier, method_for_frame
     composition = fields.get("composition", {})
     name = composition.get("value") if composition.get("status") in ("specified", "inherited", "variable") else None

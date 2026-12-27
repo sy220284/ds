@@ -57,6 +57,7 @@ _FORBIDDEN = {
     "umbrella": r"伞|透明伞|雨伞|透明雨伞",
     "neon": r"霓虹|霓虹光|霓虹反光",
     "pillar": r"立柱|柱子|建筑柱列|鸟居|柱廊",
+    "stair_shadow": r"阴影|投影|硬光|直射阳光|斜射阳光|阴影条纹",
 }
 
 
@@ -649,6 +650,28 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         add("environment.pillar-rhythm", "environment", [pillars, sunlight, subj("action", "漫步|走过|行走")],
             "立柱与斜射阳光形成交替的受光、阴影节奏，人物行动的可辨轮廓与柱列节奏保持分离。",
             "指出斜射光在柱列间的明暗节奏及人物轮廓与结构的关系。")
+
+    # Unlike general sunlight, paired rail geometry gives a real occluder and
+    # the current treads a receiver. A short authored slanted-sun brief permits
+    # a light design, not an assertion of a new lamp or measured light ratio.
+    from .scene_visual_effects import _near_curve_view, paired_rail_evidence, rail_aperture_evidence, weather_evidence, _RAIL_PAIR
+    sunlight_text = _text(_value(scene,"light"))
+    slanted_sun = re.fullmatch(r"(?P<side>(?:画面)?(?:左上方|右上方|侧上方))?(?:的)?(?:(?:明亮|强烈|温暖|午后|清晨|正午|自然)\s*)?(?:斜射阳光|阳光斜射)",sunlight_text.strip())
+    if (actor_primary and part("head") and _near_curve_view(scene) and paired_rail_evidence(scene)
+            and slanted_sun
+            and not _forbidden(scene,"stair_shadow") and not night_evidence(scene)
+            and weather_evidence(scene)["kind"] != "overcast"):
+        receiver = "石阶" if field("scene",r"石质(?:旋梯|楼梯|台阶)|石砌(?:旋梯|楼梯|台阶)|石质阶面") else "阶面"
+        apertures=rail_aperture_evidence(scene)
+        side=slanted_sun["side"] or "侧上方"
+        opposite="画面右下" if "左上" in side else "画面左下" if "右上" in side else "离开光源一侧"
+        cast=(f"栏杆间隙形成的条状投影沿{opposite}延伸在扇形{receiver}上，疏密有节奏" if apertures else
+              f"栏杆已有实体轮廓的投影沿{opposite}在扇形{receiver}上展开，受光面与遮挡暗面明确，不假定不存在的镂空间隙")
+        observation=("核对栏杆的实际间隙与条状投影是否对应" if apertures else "核对实体栏边的投影与遮挡区域，不把不明间隙当作通光证据")
+        add("environment.curve-stair-sunlight", "environment",
+            [field("scene",_RAIL_PAIR),field("light","斜射阳光|阳光斜射"),field("layout"),field("camera.angle")],
+            f"从{side}引入已声明的斜射阳光，让脸部受光面、衣物受光侧与{receiver}的亮面清楚，暗侧保留真实质感；{cast}，影线不切过眼睛，{receiver}高光不发白。",
+            f"核对脸部及衣物的实际亮暗边界，{receiver}是否仍有纹理；{observation}，方向一致并落在阶面上。")
 
     coast = field("scene", "海边|海岸|海滨")
     distant = field("framing", "远景|全景")

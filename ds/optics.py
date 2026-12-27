@@ -55,6 +55,7 @@ _SHOT_PITCH_TERMS = {
     "从远处略高的位置俯看": "俯拍",
     "低机位略向上仰拍": "仰拍",
     "高机位斜俯视，展开地面层次": "俯拍",
+    "从人物斜前方较高一段楼梯中距明显斜俯拍，镜头向斜下方，人物与机位间保留连续阶面，避免贴脸或垂直顶拍": "俯拍",
 }
 _REGISTERED_PITCH = re.compile(
     r"(?P<modifier>低机位|高机位|轻微)?(?P<direction>俯拍|仰拍)"
@@ -254,6 +255,18 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     vertical = _explicit_vertical_pitch({"camera.angle": entry})
     if vertical is not None:
         return ("up" if vertical > 0 else "down"), float(abs(vertical)), None
+    # The three maintained method renderers have explicit pitch semantics.
+    # Do not search numerical fragments in unrelated author descriptions.
+    source=entry.get("source")
+    text=entry["value"]
+    if source=="method:atl-03-2797b6b61a18" and (match:=re.fullmatch(
+            r"从人物(?:斜前上方|左斜上方|右斜上方)往下看，俯角约 (\d{1,2})°；保留[^。]+与脚的位置关系，并留出轮廓空间让头肩与身体分开。",text)):
+        return "down",float(match[1]),None
+    if source=="method:atl-03-0ed64c1f4d1f" and (match:=re.fullmatch(
+            r"把镜头放在距地面约 \d{1,3} cm、向上仰约 (\d{1,2})° 的位置，以[^。]+衬出身体外缘；[^。]+避免近端四肢夺走脸部重心。",text)):
+        return "up",float(match[1]),None
+    if source=="method:atl-03-e12a8d997102" and re.fullmatch(r"镜头光轴距人物眼睛高度约 -?\d+ cm（上为正），保持水平正拍；[^。]+。",text):
+        return "level",0.,None
     from .goal_claims import control_value
     token = control_value("camera.angle", entry) or _SHOT_PITCH_TERMS.get(entry["value"])
     # A finite complete single-view phrase explicitly saying that the

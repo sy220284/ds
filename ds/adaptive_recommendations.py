@@ -123,7 +123,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                 else:result['whole_scheme']={'selection':full,'preview':preview,'evidence':'canonical_method_compose'}
             except (MethodError,OperationError) as exc:
                 result['reasons']=_scheme_error(exc)
-                result['status']='disabled' if any(r['code']=='method_compose_overlap' for r in result['reasons']) else 'conditional'
+                result['status']='disabled' if any(r['code'] in ('method_compose_overlap','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT') for r in result['reasons']) else 'conditional'
         if atlas:
             selection=(result.get('whole_scheme') or {}).get('selection') if prefix is not None else method_selection(row['id'],report)
             admit_report(origin,result,policy,selection)
@@ -266,6 +266,9 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
                 'search':{'nodes':nodes,'complete_attempts':attempts,'max_methods':MAX_SCHEME_METHODS,
                           'max_nodes':2*MAX_SCHEME_METHODS*MAX_QUERY_NODES,
                           'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
+    from .single_frame_method_contract import selection_primary_conflicts
+    if conflicts:=selection_primary_conflicts(selection['selections']):
+        return finish('disabled',conflicts),None,None
     for index,item in enumerate(selection['selections'],1):
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
         if domain_policies is not None and item['id'] in domain_policies:
@@ -287,14 +290,14 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
         try:current=_compose_prefix(original,{'selections':resolved})
         except (MethodError,OperationError) as exc:
             reasons=_scheme_error(exc)
-            status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
+            status='disabled' if any(r['code'] in ('method_compose_overlap','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT') for r in reasons) else 'conditional'
             return finish(status,reasons),None,None
     # The complete transaction always replays through the public canonical
     # boundary. An incomplete goal prefix is never a ready recommendation.
     try:current=_compose_preview(original,{'selections':resolved})
     except (MethodError,OperationError) as exc:
         reasons=_scheme_error(exc)
-        status='disabled' if any(r['code']=='method_compose_overlap' for r in reasons) else 'conditional'
+        status='disabled' if any(r['code'] in ('method_compose_overlap','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT') for r in reasons) else 'conditional'
         report=finish(status,reasons)
         if allow_extension and reasons and all(r['code']=='goal_context_review_required' for r in reasons):
             # Keep the checked prefix only for a subsequent whole-scheme

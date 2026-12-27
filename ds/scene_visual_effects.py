@@ -13,6 +13,38 @@ _NEAR_CURVE_DEPTH = ("沿已有旋梯弧线展开近远空间，让斜向弧边�
 
 _NEAR_COAST_DEPTH = "近中景以连续阶面为主，远处海面从弧形外缘开口方向显露；若有海天交界，使它避开人物面部。"
 _NEAR_COAST_LIGHT = "利用已有开敞方向的侧光塑造人物与阶面，保留踏面和栏边的明暗节奏，远处亮海不盖过人物。"
+_COAST_NO_SKY_DEPTH = "以已有海岸线和远处水面形成空间纵深，人物与岸边轮廓错开，背景保留可辨的连续水面。"
+_COAST_NO_SKY_LIGHT = "侧向自然光塑造人物受光面与暗面，远处水面保持亮暗纹理，人物轮廓清楚。"
+_NEAR_COAST_NO_SKY_DEPTH = "近中景以连续阶面为主，远处海面从弧形外缘开口方向显露，人物轮廓避开水面边界。"
+_NEAR_CURVE_NO_RAIL_DEPTH = "沿已有旋梯弧线展开近远空间，让斜向弧边引向右下侧人物，对侧上方已有色块或远层环境作对角配重。完整人物略过半幅高度，头顶落在上三分线与画面中线之间，鞋底接近画面下缘并留出余量。台阶边线避开眼睛，鞋尖完整留在画内。"
+
+
+_RAIL_PAIR = r"内外(?:两道|两条|两侧|双道)?(?:弧形|曲线|雕花|镂空|实心|石质|石|金属|木质|木|铁艺|有立柱的){0,6}(?:扶手|栏杆)"
+
+
+def paired_rail_evidence(scene):
+    """Only name a paired carrier when positive scene evidence establishes both."""
+    from .author_facts import field_text, scoped_matches, scoped_clauses, excluded_carriers
+    fields=scene.get("fields",{})
+    if excluded_carriers(fields,scene.get("goal")) & {"楼梯","栏杆","扶手"}:
+        return False
+    for source in (scene.get("goal"), field_text(fields,"negative")):
+        for _,clause,uncertain in scoped_clauses(source):
+            if not uncertain and re.fullmatch(r"(?:不要|禁止|避免|排除|无)(?:任何|内外两道|内外)?(?:扶手|栏杆)",clause.strip()):
+                return False
+    hits=scoped_matches(field_text(fields,"scene"),_RAIL_PAIR,physical_owner=True)
+    return bool(hits and all(hit.state=="affirmed" for hit in hits))
+
+
+def rail_aperture_evidence(scene):
+    from .author_facts import field_text,scoped_matches
+    text=field_text(scene.get("fields",{}),"scene")
+    # Decoration or a railing name alone is not proof of gaps. Conflicting
+    # descriptions conservatively withhold the aperture-based effect.
+    if any(hit.state=="affirmed" for hit in scoped_matches(text,r"实心(?:石质|石|木质|金属)?(?:栏杆|扶手|护墙)|连续实体护墙",physical_owner=True)):
+        return False
+    hits=scoped_matches(text,r"镂空(?:雕花|石质|石|木质|金属){0,3}(?:栏杆|扶手)|柱间镂空|栏杆(?:有|存在)(?:可见)?间隙",physical_owner=True)
+    return bool(hits and all(hit.state=="affirmed" for hit in hits))
 
 
 def _near_curve_view(scene):
@@ -434,10 +466,10 @@ def effect_value(path, value):
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
         known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()), *(row[0] for row in _LEGACY_EFFECTS.values())}
-        known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH).split("。")[:-1])
+        known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH+_COAST_NO_SKY_DEPTH+_NEAR_COAST_NO_SKY_DEPTH+_NEAR_CURVE_NO_RAIL_DEPTH).split("。")[:-1])
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
         return bool(sentences and len(sentences)==len(set(sentences)) and set(sentences)<=known)
-    return (value == _NEAR_COAST_LIGHT or value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
+    return (value in (_NEAR_COAST_LIGHT,_COAST_NO_SKY_LIGHT) or value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
         value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
     ))
 
@@ -457,7 +489,7 @@ def _excluded_owned_effect(scene, path, value):
     rather than losing the stale-author conflict along with that node.
     """
     from .author_facts import excluded_carriers, visual_exclusion
-    if ((path == "depth" and (_NEAR_CURVE_DEPTH in value or _NEAR_COAST_DEPTH in value)) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
+    if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
         return True
     if visual_exclusion(scene,"flowers"):
         flower=_EFFECTS["flower_garden"]
@@ -474,6 +506,10 @@ def _excluded_owned_effect(scene, path, value):
         if (path=="depth" and row[1] in value) or (path=="light" and value in row[2:4]):
             return True
     forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
+    if "天空" in forbidden and (path=="depth" and any(t in value for t in (_EFFECTS["coast"][1],_NEAR_COAST_DEPTH)) or path=="light" and value==_EFFECTS["coast"][3]):
+        return True
+    if forbidden & {"栏杆","扶手"} and (path=="depth" and _NEAR_CURVE_DEPTH in value or path=="light" and value==_NEAR_COAST_LIGHT):
+        return True
     for kind, targets in _EXCLUDED_CONTEXTS.items():
         if not forbidden & targets:
             continue
@@ -548,8 +584,15 @@ def expected_effects(scene, family, policy):
         elif context["kind"] == "named_landmark" and isinstance(_value(scene,"layout"),dict) and any(
                 a.get("role")=="地标完整可辨" for a in _value(scene,"layout").get("anchors",[])):
             values["depth"] = _LANDMARK_DEPTH
-    if "depth" in values and _near_curve_view(scene):
-        values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],_NEAR_CURVE_DEPTH).replace(_EFFECTS["coast"][1],_NEAR_COAST_DEPTH)
+    from .author_facts import excluded_carriers
+    forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
+    if "depth" in values:
+        if _near_curve_view(scene):
+            near_depth=_NEAR_CURVE_NO_RAIL_DEPTH if forbidden & {"栏杆","扶手"} else _NEAR_CURVE_DEPTH
+            coast_depth=_NEAR_COAST_NO_SKY_DEPTH if "天空" in forbidden else _NEAR_COAST_DEPTH
+            values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],near_depth).replace(_EFFECTS["coast"][1],coast_depth)
+        elif "天空" in forbidden:
+            values["depth"] = values["depth"].replace(_EFFECTS["coast"][1],_COAST_NO_SKY_DEPTH)
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add
@@ -569,8 +612,11 @@ def expected_effects(scene, family, policy):
                 values["light"] = variant[1]
             elif row:
                 values["light"] = row[2] if family in _CLOSE else row[3]
-    if _near_curve_view(scene) and values.get("light") in _EFFECTS["coast"][2:4]:
-        values["light"] = _NEAR_COAST_LIGHT
+    if values.get("light") in _EFFECTS["coast"][2:4]:
+        if _near_curve_view(scene) and not forbidden & {"栏杆","扶手"}:
+            values["light"] = _NEAR_COAST_LIGHT
+        elif "天空" in forbidden or forbidden & {"栏杆","扶手"}:
+            values["light"] = _COAST_NO_SKY_LIGHT
     return context, values
 
 

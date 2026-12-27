@@ -413,6 +413,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             replayed = deepcopy(scene)
             preserve_explicit_replay(replayed, primary, selected_result)
             return replayed
+    from .default_lifecycle import retire_auto_pitch
+    retire_auto_pitch(original,candidate,writes)
     if finalize_defaults:
         from .default_lifecycle import reconcile_default_lifecycle
         reconcile_default_lifecycle(original, candidate, explicit_paths=writes)

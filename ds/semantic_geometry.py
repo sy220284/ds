@@ -466,7 +466,12 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
             words=[]
             if "pitch_deg" in axis:
                 pitch=axis["pitch_deg"]
-                words.append("镜头仰拍" if pitch>0 else "镜头俯拍" if pitch<0 else "镜头保持水平")
+                if source=="shot:high-right:auto" and pitch==-40:
+                    # The magnitude is a planned creative orientation, not
+                    # EXIF or a measured property of the reference image.
+                    words.append("约四十度明显俯角，人物头顶与肩部上方轮廓可见")
+                else:
+                    words.append("镜头仰拍" if pitch>0 else "镜头俯拍" if pitch<0 else "镜头保持水平")
             if "yaw_deg" in axis:
                 yaw=axis["yaw_deg"]
                 words.append("镜头朝右转" if yaw>0 else "镜头朝左转" if yaw<0 else "镜头朝正前方")
