@@ -912,7 +912,16 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
                            not _NON_NEGATIVE_TERMS.match(masked))
                            or ((literal_axis := _visible_text_clause(piece.text)) and literal_axis != owner)
                            or (_PRONOUN_SUBJECT.match(masked) and not _LITERAL_CONTEXT.search(masked)))
-        starts_control = bool(owner and (independent or _standalone_control_axes(masked) - {owner}))
+        camera_boundary = False
+        if pending is not None and owner == "camera.angle":
+            from .shot_semantics import CAMERA_HEIGHT_LABELS, CAMERA_PITCH_LABELS
+            previous = source.cut(pending,start-1).strip().text
+            before = _LABEL_PREFIX.match(previous)
+            # A complete independent camera control following a labelled
+            # single axis must not become part of that label's operand.
+            camera_boundary = bool(before and before[0].rstrip('：: ').strip() in
+                                   CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS and camera_axes(masked))
+        starts_control = bool(owner and (independent or camera_boundary or _standalone_control_axes(masked) - {owner}))
         if pending is not None and ((key and not local_detail) or starts_control):
             result.extend(_split_scoped_sources(source.cut(pending,start-1).strip()))
             pending, owner = None, None
@@ -1406,6 +1415,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if not value:
                 add_unresolved({'path':path,'text':clause,'reason':'标签已明确，请填写对应的具体值。'})
                 continue
+            if path == "camera.angle":
+                from .shot_semantics import labeled_camera_value
+                key = re.split(r"[:：]",clause,maxsplit=1)[0].strip()
+                value = labeled_camera_value(key,value)
+                if value is None:
+                    add_unresolved({'path':path,'text':clause,'reason':'明确的机位高度和镜头俯仰分别需要各自的有效值；原文保留。'})
+                    continue
             if path in ('framing', 'aspect_ratio') and (partial := _token_run(_recognition_view(value))) and partial[1] is not None:
                 add_unresolved({'text':clause,'reason':'取景或画幅后的余词未明确归属；请分开填写。原文仍保留。'})
                 continue
@@ -1741,14 +1757,22 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # A finite place before the sole actor also establishes the
             # subject/predicate boundary, without letting the place own verbs.
             leading_actor = _IDENTITY.search(clause)
-            if (leading_actor and leading_actor.start() > 0
-                    and (_LEADING_PLACE.fullmatch(clause[:leading_actor.start()])
-                         or ((lead_place := _predicate_place(clause[:leading_actor.start()], 0))
-                             and lead_place.end() == leading_actor.start()))
-                    and "scene" not in labelled):
-                place = clause[:leading_actor.start()]
+            lead_place_end = None
+            if leading_actor and leading_actor.start() > 0:
+                prefix = clause[:leading_actor.start()]
+                if _LEADING_PLACE.fullmatch(prefix):
+                    lead_place_end = len(prefix)
+                elif lead_place := _predicate_place(prefix, 0):
+                    if lead_place.end() == len(prefix) or _REQUEST_PREAMBLE.fullmatch(prefix[lead_place.end():]):
+                        lead_place_end = lead_place.end()
+            if leading_actor and lead_place_end is not None and "scene" not in labelled:
+                place = clause[:lead_place_end]
+                if lead_place_end < leading_actor.start():
+                    # The capture verb is syntax, not part of the setting
+                    # or a physical action by the portrayed subject.
+                    cover(clause[lead_place_end:leading_actor.start()],bounds=(lead_place_end,leading_actor.start()))
                 identify_physical_person(leading_actor.group(),local_start=leading_actor.start())
-                put("scene",place,place,append=True)
+                put("scene",place,place,append=True,bounds=(0,lead_place_end))
                 start=leading_actor.end()
                 tail=clause[start:]
                 if (predicate:=actor_predicate(clause,start,owners[0])) and predicate.axis not in labelled:

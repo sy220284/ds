@@ -381,9 +381,13 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                     if numeric is not None and math.isfinite(numeric):
                         add("camera.lens_mm", numeric, 0, len(text))
                     continue
-            if axis in (None, "camera.angle") and re.fullmatch(_ANGLE_CLAUSE, text):
-                add("camera.angle", re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", text), 0, len(text))
-                continue
+            if axis in (None, "camera.angle"):
+                from .shot_semantics import labeled_camera_value
+                key = re.split(r"[:：]",piece,maxsplit=1)[0].strip() if label else ""
+                normalized = labeled_camera_value(key,text)
+                if normalized and re.fullmatch(_ANGLE_CLAUSE, normalized):
+                    add("camera.angle", re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", normalized), 0, len(text))
+                    continue
 
         if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
             add(_subject_path(owners[0], "gaze"), target, 0, len(text))

@@ -97,6 +97,18 @@ def _exact_atoms(path, text, value):
         if axis in ("camera.lens_mm","camera.equivalent_focal_mm") and not lens:
             lens=re.fullmatch(rf"({NUMBER_TOKEN})\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?()",text,re.I)
         if path=="camera.angle":
+            if label:
+                from .shot_semantics import CAMERA_HEIGHT_LABELS, CAMERA_PITCH_LABELS, labeled_camera_value
+                key=label_match[1].strip()
+                if key in CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS:
+                    normalized=labeled_camera_value(key,text)
+                    a,b=camera_axes(normalized),camera_axes(value)
+                    if a and b and not a.conflict and not b.conflict:
+                        if key in CAMERA_HEIGHT_LABELS and a.height==b.height and a.height in _HEIGHT:
+                            return atom("camera.height",_HEIGHT[a.height])
+                        if key in CAMERA_PITCH_LABELS and _pitch(a)==_pitch(b):
+                            return atom("camera.pitch",_pitch(a))
+                    return []
             if lens and lens[2]:
                 offset+=lens.start(2)
                 text=lens[2]
