@@ -75,7 +75,9 @@ def geometry_parameters(params, family, ratio, landmark, exact):
     if family == "portrait":
         h = .80 + .06*fit
     elif family == "envfull":
-        h = .60 + .11*fit
+        # Stay below the renderer's 70% large-figure threshold even in
+        # landscape, so the balanced alternative has a distinct cue.
+        h = .60 + .09*fit
     elif family == "landmark":
         h = .30 + .12*fit
     else:
