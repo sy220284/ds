@@ -22,7 +22,12 @@ class RecoveryCameraAxesTests(unittest.TestCase):
 
     def test_strength_and_direction_cannot_hide_invalid_angle(self):
         for phrase in ("垂直俯拍45度","轻微仰拍88度","斜俯拍0.1度"):
-            fields=_parse_text(phrase,["a"])["fields"]
+            parsed=_parse_text(phrase,["a"])
+            self.assertTrue(parsed["unresolved"],phrase)
+            self.assertNotIn("camera.angle",parsed["fields"])
+            # Directly typed/imported fields still receive the same physical
+            # validity check independently of natural-language admission.
+            fields={"camera.angle":{"status":"specified","value":phrase}}
             self.assertIn("OPTICS_ANGLE_INTENT_CONFLICT",{r["code"] for r in validate_camera(fields)})
         for phrase, bad in (("腰高机位仰拍",-5),("低机位俯拍",5),("低机位水平",7),("明显俯拍",-.1)):
             fields=_parse_text(phrase,["a"])["fields"]

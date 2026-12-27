@@ -133,7 +133,7 @@ def _field_value(path: str, phrase: str) -> str:
 
 
 def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False, historical: bool = False) -> dict:
-    from .intent_planner import _parse_text, _record, _subject_path, _recognition_view, _clauses, _label
+    from .intent_planner import _parse_text, _record, _subject_path, _recognition_view, _clause_sources, _label
     from .person_defaults import complete_identity
 
     view = _recognition_view(text)
@@ -149,15 +149,10 @@ def parse_mature(text: str, owners: list[str], *, identity_ref: bool = False, hi
         # Preserve the ordinary grammar's explicit negative-list ownership.
         # A mature synonym inside such a comma list is not an affirmative
         # request merely because it matches an otherwise positive rule.
-        cursor = 0
-        for clause in _clauses(text):
-            offset = text.find(clause, cursor)
-            if offset < 0:
-                continue
-            cursor = offset + len(clause)
-            label = _label(_recognition_view(clause))
+        for source in _clause_sources(text):
+            label = _label(_recognition_view(source.text))
             if label and label[0] == "negative":
-                negative_scopes.append((offset, cursor))
+                negative_scopes.append((source.offsets[0], source.offsets[-1] + 1))
     for start, end, phrase, question in _source_tokens(text):
         # The original text may contain quoted or parenthetical wording;
         # no mature routing may claim authority over a masked literal.

@@ -1,0 +1,255 @@
+"""Versioned, deliberately partial read-only projection of admitted author facts.
+
+Unlike a second natural-language parser, this adapter starts only from
+path-bound parser witnesses corroborated by the actual literal candidate
+and its receipt. It never interprets defaults, links or unresolved clauses.
+"""
+from __future__ import annotations
+
+from fractions import Fraction
+import re
+
+from .author_facts import AuthorSpan, clause_modality
+from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object
+from .core.literal_text import _unquoted_characters
+from .literal_polarity import literal_polarities
+from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame
+from .typed_values import canonical_ratio, focal_number, NUMBER_TOKEN
+
+VERSION = "ds-semantic-facts-v1"
+AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture")
+_HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
+           "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
+           "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
+_ATOMS = {"微笑":"smile","camera:lens":"camera","左侧":"left","右侧":"right",
+          "上方":"up","下方":"down"}
+
+
+def _ratio(value):
+    try:
+        a,b = str(value).split(":")
+        q=Fraction(int(a),int(b))
+        if q > 0:
+            return f"{q.numerator}:{q.denominator}"
+    except (TypeError,ValueError,ZeroDivisionError):
+        pass
+    return None
+
+
+def _pitch(axes):
+    if axes.direction == "level":
+        return "level"
+    if axes.direction and axes.degrees is not None:
+        return {"direction":axes.direction,"degrees":axes.degrees}
+    return axes.direction
+
+
+def _camera_atoms(text, value):
+    a,b=camera_axes(text),camera_axes(value)
+    if not a or not b or a.conflict or b.conflict:
+        return []
+    rows=[]
+    # Strip a redundant field prefix only for locating a proven height
+    # token. Keep the prefix as part of a standalone pitch source phrase.
+    shift=2 if text.startswith("机位") and not text.startswith(
+        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛")) else 0
+    height=re.match(HEIGHT,text[shift:]) if a.height else None
+    if height and a.height==b.height and a.height in _HEIGHT:
+        rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
+    start=shift+height.end() if height else 0
+    while start<len(text) and text[start] in " ，,":
+        start+=1
+    if a.direction and _pitch(a)==_pitch(b):
+        rows.append(("camera.pitch",_pitch(a),start,len(text),"affirmed"))
+    return rows
+
+
+def _exact_atoms(path, text, value):
+    """Interpret only a complete witness. Return axis/value/local bounds/polarity."""
+    from .intent_planner import _label, _FRAME_PAIRS, _LENS_CLAUSE, _equivalent_lens_match
+    label=_label(text)
+    offset=0
+    if label:
+        axis,token=label
+        label_match = re.fullmatch(r"([^:：]+)[:：]\s*(.*)",text)
+        if not label_match or not token:
+            return []
+        offset=label_match.start(2) + len(label_match[2])-len(label_match[2].lstrip())
+        text=token
+    else:
+        axis=None
+    def atom(kind,canonical,start=0,end=None,polarity="affirmed"):
+        return [(kind,canonical,offset+start,offset+(len(text) if end is None else end),polarity)]
+    if path in ("aspect_ratio","framing"):
+        pair=next((m for p in _FRAME_PAIRS if (m:=p.fullmatch(text))),None)
+        token=pair["ratio" if path=="aspect_ratio" else "shot"] if pair else text
+        bounds=pair.span("ratio" if path=="aspect_ratio" else "shot") if pair else (0,len(text))
+        if path=="aspect_ratio":
+            ratio=_ratio(canonical_ratio(token,explicit=axis=="aspect_ratio"))
+            return atom(path,ratio,*bounds) if ratio and ratio==_ratio(value) else []
+        shot=directional_frame(token)
+        a,b=exact_frame_axes(shot[2] if shot else token),frame_axes(value)
+        return atom(path,a.body,*bounds) if a and b and a.body and not b.body_conflict and a.body==b.body else []
+    if path.startswith("camera."):
+        equivalent=_equivalent_lens_match(text)
+        lens=equivalent or re.fullmatch(_LENS_CLAUSE,text,re.I)
+        if axis in ("camera.lens_mm","camera.equivalent_focal_mm") and not lens:
+            lens=re.fullmatch(rf"({NUMBER_TOKEN})\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?()",text,re.I)
+        if path=="camera.angle":
+            if lens and lens[2]:
+                offset+=lens.start(2)
+                text=lens[2]
+            return [(a,v,offset+s,offset+e,p) for a,v,s,e,p in _camera_atoms(text,value)]
+        if path not in ("camera.lens_mm","camera.equivalent_focal_mm"):
+            return []
+        lens_path="camera.equivalent_focal_mm" if equivalent or axis=="camera.equivalent_focal_mm" else "camera.lens_mm"
+        number=focal_number(lens[1]) if lens else None
+        if lens and lens_path==path and type(value) in (int,float) and number is not None and number==value:
+            return atom(path,number,0,lens.start(2) if lens[2] else len(text))
+        return []
+    actor_axis=path.rsplit(".",1)[-1]
+    if actor_axis in ("scene","clothing","hand_gesture"):
+        return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
+    if actor_axis=="gaze":
+        from .goal_claims import _gaze_literal, control_value
+        target=_gaze_literal(text)
+        actual=control_value(path,{"status":"specified","value":value})
+        if target is not None and target==actual:
+            return atom("gaze",_ATOMS.get(target,target))
+    # Verify the same exact, individual literal is present in the actual
+    # field, instead of assigning every appended field value to each atom.
+    if not isinstance(value,str) or text not in [s.strip() for s in re.split(r"[，,；;。]",value)]:
+        return []
+    if actor_axis in ("gaze","expression","negative"):
+        facts=literal_polarities(text)
+        if len(facts)==1:
+            a,canonical,affirmed,raw=facts[0]
+            if raw==text and ((actor_axis==a and affirmed) or (actor_axis=="negative" and not affirmed)):
+                return atom(a,_ATOMS.get(canonical,canonical),polarity="affirmed" if affirmed else "negative")
+    if actor_axis=="pose" and (pose:=pose_atom(text)):
+        return atom("pose",pose)
+    return []
+
+
+def _covered(receipt,lo,hi,path):
+    pos=lo
+    for row in receipt.get("spans",[]):
+        a,b=row["span"]
+        if b<=pos:
+            continue
+        if a>pos or row["state"]!="structured" or path not in row["paths"]:
+            return False
+        pos=min(hi,b)
+        if pos==hi:
+            return True
+    return False
+
+
+def project(text,parsed,candidate,receipt,owners):
+    """Return partial typed facts, never a claim to full semantic coverage."""
+    result={"schema_version":VERSION,"scope":"partial_author_facts_not_image_verification",
+            "supported_axes":list(AXES),"complete":False,"facts":[]}
+    if not candidate or not receipt:
+        return result
+    fields=candidate.get("fields",{})
+    outside={i for i,_ in _unquoted_characters(text)}
+    unique=owners[0] if len(owners)==1 and owners[0]!="character." else None
+    seen=set()
+    for evidence in parsed.get("evidence",[]):
+        path=evidence.get("path")
+        field=fields.get(path,{})
+        expected=parsed.get("fields",{}).get(path,{})
+        if (not path or field.get("value")!=expected.get("value") or field.get("value") is None
+                or field.get("status") not in ("specified","inherited","variable")
+                or not str(field.get("source","")).startswith("intent:")):
+            continue
+        if path.startswith("subjects.") or path=="negative":
+            if not unique or (path!="negative" and not path.startswith(f"subjects.{unique}.")):
+                continue
+            owner=unique
+        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene"):
+            owner="frame"
+        else:
+            continue
+        for witness in evidence.get("_source_spans",[]):
+            if (not isinstance(witness,AuthorSpan) or not (0<=witness.start<witness.end<=len(text))
+                    or text[witness.start:witness.end]!=witness.text
+                    or not all(i in outside for i in range(witness.start,witness.end))
+                    or clause_modality(witness.text)
+                    or not _covered(receipt,witness.start,witness.end,path)):
+                continue
+            for axis,canonical,s,e,polarity in _exact_atoms(path,witness.text,field["value"]):
+                if witness.state!=("affirmed" if polarity=="affirmed" else "negated"):
+                    continue
+                lo,hi=witness.start+s,witness.start+e
+                key=(owner,axis,lo,hi,polarity)
+                if key in seen:
+                    continue
+                seen.add(key)
+                result["facts"].append({"owner":owner,"axis":axis,"raw":text[lo:hi],"span":[lo,hi],
+                    "canonical":canonical,"polarity":polarity,"modality":"asserted","source":field["source"],
+                    "lock":bool(field.get("locked",False)),"relation":None,"path":path})
+    result["facts"].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
+    return result
+
+
+def supports_fact(owner,axis,canonical,polarity,modality):
+    """Declare v1's measurable typed subset without consulting source text."""
+    if modality!="asserted" or polarity not in ("affirmed","negative"):
+        return False
+    if axis in ("expression","gaze","pose","clothing","hand_gesture"):
+        if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
+            return False
+        if axis=="expression":
+            return canonical=="smile"
+        if axis=="gaze":
+            return isinstance(canonical,str) and canonical in (
+                "camera","left","right","up","down","窗外","远方","远处","前方")
+        if axis=="clothing":
+            return polarity=="affirmed" and isinstance(canonical,str) and bool(garment_atoms(canonical))
+        if axis=="hand_gesture":
+            return (polarity=="affirmed" and isinstance(canonical,dict)
+                    and set(canonical)<= {"hand","object","contact"}
+                    and canonical.get("hand") in ("left","right","both")
+                    and physical_object(canonical.get("object")) is not None
+                    and canonical.get("contact") in (None,"hold","support","pinch","touch"))
+        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
+    if owner!="frame" or polarity!="affirmed":
+        return False
+    if axis=="scene":
+        return isinstance(canonical,str) and location_atom(canonical) is not None
+    if axis=="aspect_ratio":
+        return _ratio(canonical) is not None
+    if axis=="framing":
+        return canonical in ("full","half","three_quarter","head","head_shoulders")
+    if axis=="camera.height":
+        return canonical in tuple(_HEIGHT.values())
+    if axis=="camera.pitch":
+        return canonical in ("level","up","down") or (
+            isinstance(canonical,dict) and set(canonical)=={"direction","degrees"}
+            and canonical["direction"] in ("up","down") and type(canonical["degrees"]) in (int,float))
+    if axis in ("camera.lens_mm","camera.equivalent_focal_mm"):
+        return type(canonical) in (int,float)
+    return False
+
+
+def candidate_value_matches(fact,field):
+    """Independent candidate check: the path's present value must support
+    the atom. This is not permission to recover a lost source witness.
+    """
+    axis=fact["axis"]
+    value=field.get("value")
+    canonical=fact["canonical"]
+    if axis=="aspect_ratio":
+        return _ratio(value)==canonical
+    if axis=="framing":
+        a=frame_axes(value)
+        return bool(a and not a.body_conflict and a.body==canonical)
+    if axis in ("camera.height","camera.pitch"):
+        a=camera_axes(value)
+        return bool(a and not a.conflict and canonical==(_HEIGHT.get(a.height) if axis=="camera.height" else _pitch(a)))
+    if axis in ("camera.lens_mm","camera.equivalent_focal_mm"):
+        return type(value) in (int,float) and value==canonical
+    return any(a==axis and v==canonical and p==fact["polarity"]
+               for a,v,_,_,p in _exact_atoms(fact["path"],fact["raw"],value))
