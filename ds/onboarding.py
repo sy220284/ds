@@ -32,7 +32,7 @@ def example(name: str) -> dict:
     if name == "blocking":
         return {"production": {"blocking": blocking_example()}}
     if name == "params":
-        return {"actor": "a", "stair": "stair", "actor_side": "left", "actor_height": 0.12}
+        return {"actor": "a", "stair": "stair", "actor_side": "right", "actor_height": 0.55}
     if name == "selections":
         return {"selections": [
             {"id": "emotion-beat-anticipation-first", "subject": "a"},
@@ -49,14 +49,14 @@ def example(name: str) -> dict:
         "subjects.a.clothing": "奶油白棉衬衫、深蓝长裤与平底鞋，领口自然合拢。",
         "subjects.a.pose": "站在梯段上，双脚踩实台阶，身体向上层，头部自然回转。",
         "subjects.a.action": "听到身后熟悉的人唤她，停步回头回应。",
-        "camera.angle": "从较远的高处轻俯拍，保留整座旋梯与人物全身。",
+        "camera.angle": "从相邻较高梯段近距离斜俯拍，保留人物全身及一段开放旋梯弧线。",
         "camera.lens_mm": 35,
         "light": "窗外柔和侧光照亮半边楼梯，另一半保留层次清楚的阴影。",
         "palette": "灰白建筑与深蓝衣物为主，肤色保留自然暖色。",
         "material": "石质台阶、金属栏杆与哑光棉布。",
         "texture": "墙面局部剥落与细密棉布织纹，避免每处都过度锐化。",
         "style": "自然环境人像摄影。",
-        "aesthetics": "先读旋梯结构，再发现回眸的人物；人物的小体量服务建筑尺度。",
+        "aesthetics": "先读回眸的人物，再沿近侧弧线读到阶梯及开敞背景；人物神情、完整鞋尖与真实支撑优先。",
     }
     brief["fields"].update({k: {"status": "specified", "value": v} for k, v in values.items()})
     brief["production"] = {"blocking": blocking_example()}
@@ -101,7 +101,7 @@ def guide() -> dict:
             "full_plan": "ds plan --text '你的需求' --out plan.json --verbose；不带 --out 时输出完整 JSON，方便管道。",
         },
         "blocking_example": example("blocking"),
-        "scale_note": "专业旋梯样例 actor_height=0.12 指人物全身约占画高12%；远景不宜要求眼睑等微细节同时清楚。",
+        "scale_note": "环境人像样例使用 open-curve-stair-close，actor_height=0.55：从较近的上方斜俯，完整人物约占画高55%。仅明确建筑远景才选 spiral-stair-scale（默认12%）；远景不要求眼睑微细节。",
         "handoff": "此 CLI 不处理外部工具登录或凭证，也不调用生成端。最终 handoff.json 的 prompt 与明确绑定的参考图分别投送；有必需结构化布局时还须投送预检 handoff，不把审计字段当作提示词。",
     }
 

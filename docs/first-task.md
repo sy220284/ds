@@ -43,10 +43,10 @@ python -m ds assets show gaze-camera --json
 python -m ds assets show phys-breath-held-throat --json
 python -m ds start --example selections > selections.json
 python -m ds assets compose scene.json --selections selections.json > selected.json
-python -m ds template show spiral-stair-scale --json
+python -m ds template show open-curve-stair-close --json
 python -m ds start --example params > params.json
-python -m ds template preview selected.json spiral-stair-scale --params params.json
-python -m ds template apply selected.json spiral-stair-scale --params params.json > ready.json
+python -m ds template preview selected.json open-curve-stair-close --params params.json
+python -m ds template apply selected.json open-curve-stair-close --params params.json > ready.json
 ```
 
 样例选值是“欣喜期待｜回应前一刻”、看向成像镜头、轻微停住换气的可见线索。
@@ -80,7 +80,7 @@ python -m ds template apply selected.json spiral-stair-scale --params params.jso
 本例的模板参数是：
 
 ```json
-{"actor":"a","stair":"stair","actor_side":"left","actor_height":0.12}
+{"actor":"a","stair":"stair","actor_side":"right","actor_height":0.55}
 ```
 
 先看 `preview` 的差异，确认再 `apply`。如果已有构图文案，模板会拒绝静默覆盖。
@@ -100,12 +100,11 @@ DS 不调用生成服务，也不处理外部账号、凭证或工具注入方�
 如果生成器支持区域布局，可另用 `ds layout-map ready.json` 导出结构，按该生成器接口提交；
 仅靠文本提示的框位仍需成图后核查。
 
-### 特别检查：小人物与细表情的取舍
+### 特别检查：人物尺度、机位与表情
 
-`actor_height=0.12` 指**人物全身高度约为画高的12%**，不是面积12%。
-这是一张建筑尺度图，主体很小，不能同时承诺看清胸骨、唇角等微小变化。
-若任务重点是神态，要主动选择更近的景别/另一模板，而不是把“脸部清晰”硬塞进远景需求。
+`actor_height=0.55` 指**人物全身高度约为画高的55%**，不是面积55%。近距离从相邻上方梯段斜俯拍，右下人物与对侧环境形成配重；台阶线避开眼睛、鞋尖留边。
+只有明确要建筑大远景时，另选 `spiral-stair-scale`（默认12%），不能同时承诺细微表情。
 
 对实际图按 `review-plan.json` 逐项记录，未观察的项留 `unknown`。
-若人物实际占60%画高，尺度项应记失败；其他项通过不能替代这项验收。
+人物实际尺度超出当前规定的容差时，尺度项记失败；其他项通过不能替代此项验收。
 CLI 的参数校验通过，只说明规格合法，不是生成结果已经满足规格。

@@ -4,6 +4,36 @@ from __future__ import annotations
 import re
 from .core.literal_text import _unquoted_characters
 
+# The nearby oblique staircase portrait, unlike a top-down architecture
+# survey, preserves readable person and supporting curve in the same frame.
+_NEAR_CURVE_DEPTH = ("沿已有旋梯弧线展开近远空间，让斜向弧边引向右下侧人物，对侧上方已有色块或远层环境作对角配重。"
+                     "完整人物略过半幅高度，头顶落在上三分线与画面中线之间，鞋底接近画面下缘并留出余量。"
+                     "若内外扶手均可见，使其投影错开，台阶边线避开眼睛，鞋尖完整留在画内。")
+
+
+_NEAR_COAST_DEPTH = "近中景以连续阶面为主，远处海面从弧形外缘开口方向显露；若有海天交界，使它避开人物面部。"
+_NEAR_COAST_LIGHT = "利用已有开敞方向的侧光塑造人物与阶面，保留踏面和栏边的明暗节奏，远处亮海不盖过人物。"
+
+
+def _near_curve_view(scene):
+    fields = scene.get("fields", {})
+    layout = fields.get("layout", {})
+    if layout.get("source") != "shot:high-right:auto":
+        return False
+    from .author_facts import scoped_matches
+    if not any(hit.state == "affirmed" for hit in scoped_matches(str(_value(scene,"scene")), r"旋梯|螺旋楼梯", physical_owner=True)):
+        return False
+    angle = _value(scene,"camera.angle")
+    if not isinstance(angle,str) or not re.search(r"斜俯拍|俯拍|俯视|高机位",angle):
+        return False
+    value = layout.get("value")
+    if not isinstance(value,dict) or not isinstance(anchors := value.get("anchors"),list):
+        return False
+    box = next((a.get("box", []) for a in anchors if isinstance(a,dict) and a.get("id") == "figure"), [])
+    return (isinstance(box,list) and len(box)==4 and all(type(v) in (int,float) for v in box) and .52 <= box[3] <= .60 and box[0]+box[2]/2 >= .60
+            and 1/3 <= box[1] <= .5 and .88 <= box[1]+box[3] <= .96)
+
+
 # A primary spatial cue and two crop-compatible lighting variants per scene.
 # No weather, new objects, technical lighting ratios or time are inferred.
 _EFFECTS = {
@@ -404,9 +434,10 @@ def effect_value(path, value):
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
         known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()), *(row[0] for row in _LEGACY_EFFECTS.values())}
+        known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH).split("。")[:-1])
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
         return bool(sentences and len(sentences)==len(set(sentences)) and set(sentences)<=known)
-    return (value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
+    return (value == _NEAR_COAST_LIGHT or value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
         value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
     ))
 
@@ -426,6 +457,8 @@ def _excluded_owned_effect(scene, path, value):
     rather than losing the stale-author conflict along with that node.
     """
     from .author_facts import excluded_carriers, visual_exclusion
+    if ((path == "depth" and (_NEAR_CURVE_DEPTH in value or _NEAR_COAST_DEPTH in value)) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
+        return True
     if visual_exclusion(scene,"flowers"):
         flower=_EFFECTS["flower_garden"]
         if (path=="depth" and flower[1] in value) or (path=="light" and value in flower[2:4]):
@@ -515,6 +548,8 @@ def expected_effects(scene, family, policy):
         elif context["kind"] == "named_landmark" and isinstance(_value(scene,"layout"),dict) and any(
                 a.get("role")=="地标完整可辨" for a in _value(scene,"layout").get("anchors",[])):
             values["depth"] = _LANDMARK_DEPTH
+    if "depth" in values and _near_curve_view(scene):
+        values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],_NEAR_CURVE_DEPTH).replace(_EFFECTS["coast"][1],_NEAR_COAST_DEPTH)
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add
@@ -534,6 +569,8 @@ def expected_effects(scene, family, policy):
                 values["light"] = variant[1]
             elif row:
                 values["light"] = row[2] if family in _CLOSE else row[3]
+    if _near_curve_view(scene) and values.get("light") in _EFFECTS["coast"][2:4]:
+        values["light"] = _NEAR_COAST_LIGHT
     return context, values
 
 

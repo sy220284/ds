@@ -699,6 +699,18 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
             preferred = "face"
         elif "subject" in kinds and "environment" not in kinds:
             preferred = "waist"
+    # For a readable stair portrait, select the admitted nearby high view
+    # rather than the architectural overview. Respect an explicit camera
+    # direction, framing, face-first request, and named first reader.
+    camera = _value(fields,"camera.angle")
+    near_stair = bool(contextual and not prior and not author_primary and not face_read
+        and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))
+        and any(row["id"].endswith("/high-right") and .50 <= row["box"][3] <= .65
+                and row["box"][1]+row["box"][3] >= .88 for row in pool))
+    if near_stair:
+        preferred = "high"
+        if direction is None:
+            target=2/3
     placement_preference = (prior["placement"] if prior and direction is None
                             and not _value(fields,"composition") and policy["exact_scale"] is None else None)
     if placement_preference == "center":
@@ -772,7 +784,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
                   ("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored"))},
               "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
         return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
-                "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role in ("environment_establishing","environment_full_figure") or preferred in ("environment","wide","high","envfull") else "subject"),
+                "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role == "environment_establishing" or (preferred in ("environment","wide","high") and not near_stair) else "subject"),
                             "preferred_family":preferred,"direction_prior":prior,
                             "author_frame_preserved":authored_frame,
                             **({"author_primary":primary} if primary else {})}}

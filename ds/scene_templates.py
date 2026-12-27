@@ -49,7 +49,7 @@ def _choice(label: str, default: str, options: dict) -> dict:
 _ACTOR_PARAM = {"actor": _binding("subject_id", "当前场景中唯一的人物")}
 _RECIPES = {
     "spiral-stair-scale": {
-        "title": "旋梯与单人尺度",
+        "title": "建筑尺度旋梯与小人物（明确远景）",
         "parameters": {
             **_ACTOR_PARAM,
             "stair": _binding("object_id", "当前场景中能支撑人物的旋梯或环形阶道"),
@@ -694,18 +694,18 @@ def _open_stair(p: dict, names: dict, aspect: float) -> dict:
     width = h * .42 / aspect
     person, arc, landing = "tpl-open-stair-person", "tpl-open-stair-curve", "tpl-open-stair-landing"
     anchors = [
-        _anchor(person,"近处较大完整人物",_mirror_box([.36-width/2,.84-h,width,h],mirrored),"可辨动作与神情的主体","foreground",actor),
-        _anchor(arc,stair+"的开口半圈弧边",_mirror_box([.06,.14,.70,.70],mirrored),"开放曲线而非多层旋井","background"),
-        _anchor(landing,stair+"的可见落脚阶面",_mirror_box([.08,.84,.60,.09],mirrored),"脚下承重面","midground"),
+        _anchor(person,"近处较大完整人物",_mirror_box([.30-width/2,.92-h,width,h],mirrored),"可辨动作与神情的主体","foreground",actor),
+        _anchor(arc,stair+"的开口半圈弧边",_mirror_box([.06,.14,.70,.78],mirrored),"开放曲线而非多层旋井","background"),
+        _anchor(landing,stair+"的可见落脚阶面",_mirror_box([.08,.92,.60,.07],mirrored),"脚下承重面","midground"),
     ]
     return _values(
         f"在「{stair}」以开放半圈弧形台阶引出近处人物：人物位于画面{_SIDE[p['actor_side']]}侧，"
         f"全身约占画高 {h:.0%}，人物动作和神情有可读尺度。台阶转弯后向对侧的开敞背景释放空间，"
-        "不生成多层旋井，不用中央小人充当建筑比例尺；栏边绕开面部，脚落在当前阶面。",
+        "对侧上方以已有环境或色块作对角配重，不生成多层旋井，不用中央小人充当建筑比例尺；若内外扶手可见则错开，台阶边线避开眼睛，鞋尖完整，脚落在当前阶面。",
         "较近的完整人物与开放曲梯同框，保留落脚阶面和一侧开敞空间，不裁断脚部。",
         anchors,[person,arc,landing],{person:f"subject:{actor}",arc:f"object:{p['stair']}",landing:f"object:{p['stair']}"},
         geometry=[{"id":"tpl-open-stair-arc","kind":"spiral_curve","turns":.5,"rotation_deg":90,
-                   "clockwise":not mirrored,"box":_mirror_box([.06,.14,.70,.70],mirrored)}],
+                   "clockwise":not mirrored,"box":_mirror_box([.06,.14,.70,.78],mirrored)}],
         reserved=[_reserve("tpl-open-stair-clear","曲梯开口侧的低干扰空间",_mirror_box([.79,.14,.17,.64],mirrored))],
         visible=["双脚"],relations=[_relation("touch",person,landing),_relation("in_front_of",person,arc)],
     )
@@ -727,20 +727,20 @@ register_scene_templates({
         "title":"偏侧全身与可见通道", "prefix":"tpl-corridor-", "framing_policy":"full_figure",
         "parameters":{**_ACTOR_PARAM,"corridor":_binding("object_id","当前场景中承重的廊道或通路"),
                       "actor_side":_choice("人物一侧","left",_SIDE),
-                      "actor_height":_number("全身高度占画高",.48,.35,.58),
+                      "actor_height":_number("全身高度占画高",.58,.45,.66),
                       "vanishing_y":_number("透视收束点距画顶",.43,.35,.50)},
         "checks":["完整人物偏于一侧，远端收束点在对侧，不被身体挡住。",
                   "脚下地面与远端通路连续，近远透视边同向收束。",
                   "保留当前天气和材质，没有因样例擅加降雨、积水或倒影。"],
         "builder":_corridor,"check_scene":_support_check},
     "open-curve-stair-close": {
-        "title":"近人物与开放曲梯", "prefix":"tpl-open-stair-", "framing_policy":"full_figure",
+        "title":"环境人像：近人物与开放曲梯", "prefix":"tpl-open-stair-", "framing_policy":"full_figure",
         "parameters":{**_ACTOR_PARAM,"stair":_binding("object_id","当前场景中承重的开放曲梯"),
-                      "actor_side":_choice("人物与曲梯所在一侧","left",_SIDE),
-                      "actor_height":_number("全身高度占画高",.47,.32,.58)},
+                      "actor_side":_choice("人物与曲梯所在一侧","right",_SIDE),
+                      "actor_height":_number("全身高度占画高",.55,.45,.65)},
         "checks":["人物有足够大小呈现神情和动作，保留完整脚部与真实落脚点。",
                   "构图是开放半圈转弯，开口侧环境可读，不误成多层旋梯井。",
-                  "栏线避开人脸；画面有一侧呼吸空间，保持当前地点、光色和人物。"],
+                  "内外栏线若可见则错开，避开眼睛；鞋尖完整，对侧上方保留已有环境形成对角配重，保持当前地点、光色和人物。"],
         "builder":_open_stair,"check_scene":_support_check},
 })
 

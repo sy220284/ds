@@ -46,7 +46,7 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
             ("face", .62, .12, "面部特写", 85),
         ):
             shots[f"{key}-{side}"] = (x, top + height/2, height, framing, "平视", lens)
-        if role in ("ordinary_portrait","environment_full_figure") or ((landmark or context) and role=="full_figure"):
+        if role in ("ordinary_portrait","environment_full_figure") or ((landmark or context) and role in ("full_figure", "action")):
             shots[f"envfull-{side}"]=(x,.49,.64,"全身","平视",35)
         if landmark and role in ("ordinary_portrait","full_figure","environment_full_figure"):
             shots[f"landmark-{side}"]=(x,.65,.36,"全身","平视",35)
@@ -464,6 +464,30 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         for shot, params in list(shots.items()):
             if shot.startswith("environment-"):
                 shots[shot] = (*params[:3], "全景", *params[4:])
+    # Environmental portrait and establishing shot are different intents.
+    # Diversity must never quietly turn a person into a scale marker. Keep
+    # explicit wide shots, exact author heights, non-photographic views and
+    # unresolved first-read requests outside this soft automatic prior.
+    from .author_facts import goal_primary_targets
+    portrait_context = bool(expand and defer_focal and context and
+        policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure")
+        and (context["environment_preferred"] or policy["role"] == "environment_full_figure" or landmark)
+        and policy["exact_scale"] is None and "open_space" not in pinned
+        and pinned.get("framing") not in ("远景", "全景")
+        and not any(raw not in ("人物", "主体") for raw in goal_primary_targets(base.get("goal")))
+        and not fields.get("visual_priority", {}).get("value")
+        and motion.pose_kind(fields) not in motion.LABELS)
+    stair_near = portrait_context and any(
+        part.get("kind") == "stairs" for part in context.get("components", [context])) and bool(
+        re.search(r"(?:旋梯|楼梯|台阶)(?:上|的梯段)", str(fields.get("scene", {}).get("value", ""))))
+    # A neighbouring higher stair tread provides a feasible oblique high
+    # viewpoint without needing an architecture-scale distance. The authored
+    # camera remains authoritative. The fit and actual crop still get checked.
+    camera = fields.get("camera.angle", {}).get("value")
+    distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama")
+    if (stair_near and not landmark and not any(d in distant_directions for d in directions)
+            and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))):
+        shots["high-right"] = (2/3, .65, .55, "全身", "相邻上方梯段近距离明显斜俯拍，可见连续阶面，避免垂直顶拍", 35)
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"
@@ -488,6 +512,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                         or "composition" in pinned and not allows_position(
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
+                if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < .50:
+                    raise WorkflowError("shot_portrait_readability", "环境人像需保留可辨人物尺度；建筑大远景须明确选择。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
                 if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):

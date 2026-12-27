@@ -83,8 +83,15 @@ _LANDMARK_PLACE_BODY = (
     r"(?:附近|旁|边|前|后)(?:的(?:观景台|广场|平台|步道|长廊))?"
     r"(?:上|里|内|旁|边|前|后|中|下)?"
 )
+# A finite containing location plus a visible stair carrier, not an
+# unrestricted adjective or scene tail (e.g. 海边石质旋梯上回头).
+_COMPOUND_STAIR_PLACE = (
+    r"(?:海边|海岸|花园|庭院|古镇|博物馆|美术馆|图书馆)(?:的)?"
+    r"(?:石质|石砌|石雕|木质|木制|大理石|砖石|金属|石)?"
+    r"(?:螺旋楼梯|弧形楼梯|旋梯|楼梯|台阶)(?:附近|上|旁|边|前|后|下)"
+)
 _PLACE_BODY = (
-    r"(?:" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
+    r"(?:" + _COMPOUND_STAIR_PLACE + r"|" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
     + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?)"
 )
 _DECORATED_LOCATION = re.compile(r"(?:在|位于|于)" + _PLACE_BODY)
@@ -501,6 +508,8 @@ def _standalone_control_axes(text: str) -> set[str]:
         return {"style"}
     if _ONLY_FRAMING.fullmatch(text):
         return {"framing"}
+    if text == "环境人像":
+        return {"composition"}
     from .portrait_motion import FACE_SIZE, HEADS, kind
     if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
         return {"layout"}

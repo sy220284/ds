@@ -157,7 +157,7 @@ class SpatialTemplateTests(unittest.TestCase):
         self.assertEqual(layout['controls']['geometry'][0]['turns'],.5)
         code,mapped=self.command('layout-map','-',data=result)
         self.assertEqual(code,0,mapped)
-        self.assertAlmostEqual(mapped['authored_controls']['geometry_guides'][0]['paths'][0][0][1],.84)
+        self.assertAlmostEqual(mapped['authored_controls']['geometry_guides'][0]['paths'][0][0][1],.92)
         self.assertIn({'kind':'touch','a':'tpl-open-stair-person','b':'tpl-open-stair-landing'},layout['relations'])
         code,old=self.command('template','show','spiral-stair-scale')
         self.assertEqual(code,0,old)

@@ -503,14 +503,14 @@
       "reason": "容器内部视点，有厚度的开口与人物在外，和普通边框不同。"
     },
     "template:off-center-corridor": {
-      "digest": "fa6907974c5b546cbeaa5bd98947821e0df5527446cb11df01dcc2293dc4d617",
+      "digest": "e58feea95186b31dad54970351878c5ea3e32721ffdba309cc204e8f15dd6754",
       "disposition": "preserve_distinct_contract",
-      "reason": "偏侧全身、对侧灭点、连续支撑地面。"
+      "reason": "偏侧可辨完整人物（默认58%）、对侧灭点、连续支撑地面；画幅过窄不强行挤压通路。"
     },
     "template:open-curve-stair-close": {
-      "digest": "3c0bd1037ededa1a4f612aedaac066351aa72677b6395394753e6bfa873e10bf",
+      "digest": "27be0624fd8cc475c7419885bcb84ca30b772f17940df2da3f1f5a90cdb5b4f9",
       "disposition": "preserve_distinct_contract",
-      "reason": "开放半圈曲梯，上下环境可读且人物相对大；区别小尺度旋梯。"
+      "reason": "近景环境肖像：默认全身55%、右下落脚、开放弧线与对角配重，鞋尖完整；不捏造花枝与配色。"
     },
     "template:palm-far-object-alignment": {
       "digest": "96b5bdcf16d445b5c53de724cfb543e068a3eb5ef6763a7d04e07ee91f4228d0",
@@ -523,9 +523,9 @@
       "reason": "实体导线与远端独立物件，完整人物与连续上方留白。"
     },
     "template:spiral-stair-scale": {
-      "digest": "08a8ce7f93c0c7702ea7718011973f80efa3066646f005f337a0910b80ca80f4",
+      "digest": "13a083e267c9da3c46af071780bed34a313d291aba29ed323b89bf2ebb0e41c5",
       "disposition": "preserve_distinct_contract",
-      "reason": "上层弧边下看、同座旋梯转折、小体量完整人物。"
+      "reason": "明确建筑首读；小体量完整人物与整体旋梯弧线，默认12%，不用于普通环境人像。"
     },
     "template:split-waterline-continuity": {
       "digest": "e9d77dc97a74cf01f3112074d6f1517c1588b0af8cb210c0bd770234df48681f",

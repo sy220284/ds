@@ -22,6 +22,18 @@ _SPOTS = re.compile(r"(?:(?:画面|背景)(?:中|里)?)?" + _NOT +
                     r"(?:出现|添加|保留)?(?:任何|所有)?(?:背景)?(?:亮斑|光斑)(?:出现|入画)?")
 _MOUTH_BARE = re.compile(_MOUTH)
 _SPOTS_BARE = re.compile(r"(?:任何|所有)?(?:背景)?(?:亮斑|光斑)")
+_CAMERA_VETOES = {
+    "camera_down": r"(?:俯拍|俯视|俯看)",
+    "camera_up": r"(?:仰拍|仰视)",
+    "camera_high": r"高机位(?:俯拍|俯视)?",
+    "camera_low": r"低机位(?:仰拍|仰视)?",
+    "camera_top": r"(?:顶拍|顶视|垂直俯拍|垂直顶拍)",
+}
+_CAMERA_PROPOSALS = {**_CAMERA_VETOES,
+    "camera_down": r"俯拍|俯视|俯看|顶拍|顶视",
+    "camera_high": r"高机位|较高|略高|上方梯段|顶拍|顶视",
+    "camera_low": r"低机位",
+}
 
 
 @dataclass(frozen=True)
@@ -43,6 +55,9 @@ def exact_default_vetoes(scene: Any, *, declared_prefixes: Sequence[str] | None 
             text = clause.strip()
             if _SPOTS.fullmatch(text) or negative and _SPOTS_BARE.fullmatch(text):
                 result["spots"] = DefaultVeto(path,text,text)
+            for axis, pattern in _CAMERA_VETOES.items():
+                if re.fullmatch(_NOT + r"(?:采用|使用)?" + pattern, text) or negative and re.fullmatch(pattern,text):
+                    result[axis] = DefaultVeto(path,text,text)
             if len(prefixes) != 1:
                 continue
             if _MOUTH_EXCLUDED.fullmatch(text) or negative and _MOUTH_BARE.fullmatch(text):
@@ -68,6 +83,11 @@ def exact_default_conflicts(scene: Any) -> list[dict[str,str]]:
                     or (axis == "hair" and "hair" in vetoes and source == "default:person" and value == "披肩散发")
                     or (axis =="composition" and "spots" in vetoes and isinstance(source,str) and source.startswith("shot:")
                         and isinstance(value,str) and ("背景亮斑避开脸部边缘" in value or "背景亮斑避开人物轮廓" in value)))
+        if axis == "camera.angle" and isinstance(source,str) and source.startswith("shot:") and isinstance(value,str):
+            # Match its positive view declaration, not a later avoidance
+            # instruction (e.g. near oblique rather than a vertical top shot).
+            view=re.split(r"[，,；;。]",value,maxsplit=1)[0]
+            conflict = conflict or any(key in vetoes and re.search(pattern,view) for key,pattern in _CAMERA_PROPOSALS.items())
         if conflict:
             result.append({"severity":"error","code":"DEFAULT_VISUAL_CONFLICT","path":path,
                            "message":"自动视觉建议与作者明确约束冲突；请先修订该字段。"})
