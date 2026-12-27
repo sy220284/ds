@@ -136,11 +136,16 @@ class CameraIntentTests(unittest.TestCase):
         # From a scene without typed pitch, the original preset still works.
         del scene["fields"]["camera.orientation"]
         self.assertTrue(compile_scene(_apply_method(scene, vertical, subject=None, append=False))["ok"])
-        # Do not start deriving angles for all catalogue prose by lexical guessing.
+        # The exact high-angle catalogue recipe has its own explicit
+        # 35-degree parameter. Do not guess pitch from arbitrary prose, but
+        # do reject a stale independent typed pitch from a previous shot.
         current = shot("窗侧微俯", {"pitch_deg": -5})
-        # This authored high-angle recipe explicitly describes a person.
         add_subject(current, "a")
         broad = render_method("atl-03-2797b6b61a18")
+        with self.assertRaises(_CommandError) as caught:
+            _apply_method(current, broad, subject=None, append=False)
+        self.assert_conflict(caught.exception.data)
+        current["fields"]["camera.orientation"] = field({"pitch_deg": -35})
         self.assertTrue(compile_scene(_apply_method(current, broad, subject=None, append=False))["ok"])
 
 
