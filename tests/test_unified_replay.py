@@ -64,7 +64,7 @@ class UnifiedReplayTests(unittest.TestCase):
     def test_stale_unified_versions_require_explicit_recompile(self):
         scene = read("scene")
         handoff = compile_receipt(scene)
-        self.assertEqual(handoff["prompt_projection"]["version"], 6)
+        self.assertEqual(handoff["prompt_projection"]["version"], 7)
         handoff["handoff_version"] = 2
         handoff["prompt_projection"]["version"] = 4
         with self.assertRaises(FrameReviewError) as caught:
@@ -84,8 +84,8 @@ class UnifiedReplayTests(unittest.TestCase):
     def test_previous_projection_version_requires_recompile_even_with_current_receipt_shape(self):
         scene = read("scene")
         receipt = compile_receipt(scene)
-        self.assertEqual(receipt["prompt_projection"]["version"], 6)
-        receipt["prompt_projection"]["version"] = 5
+        self.assertEqual(receipt["prompt_projection"]["version"], 7)
+        receipt["prompt_projection"]["version"] = 6
         with self.assertRaises(FrameReviewError) as caught:
             frame_review_plan(scene, handoff=receipt)
         self.assertEqual(caught.exception.code, "FRAME_REVIEW_HANDOFF_STALE_VERSION")

@@ -282,9 +282,13 @@ class AtlasDefaultLifecycle(unittest.TestCase):
         self.assertNotIn("scene",error)
 
     def test_create_reframe_and_final_ratio_selections_require_real_geometry(self):
-        code,s=call("create","女生在海边","--scene-only")
+        code,s=call("create","女生在海边，半身，4:5","--scene-only")
         self.assertEqual(code,0,s)
-        self.assertEqual(s["fields"]["aspect_ratio"],record("4:5",source=SOURCE))
+        self.assertEqual(s["fields"]["aspect_ratio"],record("4:5",source="intent:literal"))
+        # Saved prior portrait: its 4:5 was a generated canvas rather than
+        # a literal goal lock. Preserve the original compatibility test.
+        s["goal"]="女生在海边"
+        s["fields"]["aspect_ratio"]=record("4:5",source=SOURCE)
         self.assertTrue(s["fields"]["layout"]["value"]["anchors"][0]["keep"])
         before=deepcopy(s)
         code,plan=call("reframe","-","--ratio","9:16","--plan",data=s)
@@ -352,6 +356,24 @@ class AtlasDefaultLifecycle(unittest.TestCase):
         self.assertNotIn("width_px",complete["production"]["delivery"])
         self.assert_compiles(complete)
         self.assertEqual(s,before)
+
+    def test_nine_sixteen_complete_frame_retires_only_incompatible_owned_canvas(self):
+        code,s=call("create","女生在海边","--scene-only")
+        self.assertEqual(code,0,s)
+        self.assertEqual(s["fields"]["aspect_ratio"],record("9:16",source=SOURCE))
+        self.assertEqual(s["production"]["delivery"]["width_px"],1080)
+        self.assertEqual(s["production"]["delivery"]["height_px"],1920)
+        self.assertEqual(s["fields"]["layout"]["value"]["anchors"][0]["role"],"人物全身")
+        code,blocked=call("reframe","-","--ratio","4:5","--plan",data=s)
+        self.assertEqual(code,2,blocked)
+        self.assertEqual(blocked["error"]["code"],"REFRAME_NO_SAFE_CROP")
+        code,plan=call("reframe","-","--ratio","3:5","--plan",data=s)
+        self.assertEqual(code,0,plan)
+        self.assertEqual(plan["clipped_anchor_ids"],[])
+        self.assertEqual(plan["dropped_anchor_ids"],[])
+        self.assertEqual(plan["default_reconciled"],{"production.delivery.size":"author_aspect_changed"})
+        self.assertNotIn("width_px",plan["scene"]["production"]["delivery"])
+        self.assert_compiles(plan["scene"])
 
     def test_round_variant_and_series_recheck_new_frame_without_touching_base(self):
         s=fresh()
