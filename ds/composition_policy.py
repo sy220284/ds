@@ -897,6 +897,18 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         fit=10 if preferred and (family==preferred or family=="scale" and policy["exact_scale"] is not None) else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))
         interval=policy.get("recommended_height")
+        # Each admitted landmark family has an independently realizable
+        # screen budget. The ordinary role interval must not charge the
+        # same alternative choice twice after the mechanism fit penalty.
+        if family in ("portrait","envfull") and receipt.get("landmark_plan") and policy["exact_scale"] is None:
+            from .atlas_scene_plan import landmark_figure_height, _ENVELOPES
+            from .layout_geometry import _ratio
+            ratio=_ratio(fields)
+            known=[a["label"] for a in receipt["landmark_plan"]["anchors"] if a.get("role")=="地标完整可辨" and a["label"] in _ENVELOPES]
+            if known and ratio is not None:
+                planned=landmark_figure_height(family,ratio,max(known,key=_ENVELOPES.__getitem__))
+                if planned is not None:
+                    interval=[round(planned,4),round(planned,4)]
         if family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and (interval and role!="ordinary_portrait" or policy["exact_scale"] is not None):
             distance=(abs(h-policy["exact_scale"]) if policy["exact_scale"] is not None else
                       max(interval[0]-h,h-interval[1],0))

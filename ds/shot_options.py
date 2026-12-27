@@ -579,7 +579,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
                 if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < READABLE_FULL_FIGURE_HEIGHT:
-                    raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景、留白或环境优先。", "framing")
+                    raise WorkflowError("shot_person_first_scale" if primary_targets in (["人物"],["主体"]) else "shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景、留白或环境优先。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
                 if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写", "头肩近景") or params[2] > .25):
@@ -618,7 +618,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     if named_environment_primary and any(a.get("label")==primary_targets[0] and not a.get("subject") and actual_layout.get("attention",[])[:1]==[a["id"]] for a in anchors):
                         anchors=[]  # actual named environment first-reader, not a ranking hint
                     if any(a.get("subject") and full_figure(a) and a["box"][3] < READABLE_FULL_FIGURE_HEIGHT for a in anchors):
-                        raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景或留白。", "framing")
+                        raise WorkflowError("shot_person_first_scale" if primary_targets in (["人物"],["主体"]) else "shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景或留白。", "framing")
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)
