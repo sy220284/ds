@@ -277,14 +277,50 @@ def visible_text(text: object) -> str:
     return "".join(visible.get(i, " ") for i in range(len(text)))
 
 
+# A condition/epistemic statement is not an affirmative or negative
+# declaration.  Only explicit grammatical markers establish modality; a
+# quoted occurrence cannot introduce a new scope.
+_CONDITION = re.compile(r"如果|假如|倘若|假设|若是|只要")
+_CONDITION_OPEN = re.compile(r"^(?:要是|若有)")
+_EPISTEMIC = re.compile(r"^(?:不知道|不知晓|不清楚|不确定|尚不明确|未确定|有待确认)")
+_MODAL_LABEL = re.compile(r"^\s*[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]")
+
+def clause_modality(text: str) -> str | None:
+    """Recognize non-assertive scopes, not their unproven propositions."""
+    value = visible_text(text).strip()
+    if label := _MODAL_LABEL.match(value):
+        value = value[label.end():].lstrip()
+    if _CONDITION.search(value) or _CONDITION_OPEN.match(value):
+        return "conditional"
+    if _EPISTEMIC.match(value):
+        return "epistemic"
+    return None
+
+
 def scoped_clauses(text: object) -> list[tuple[int,str,bool]]:
-    """Prepare exact unquoted clauses once for a group of semantic matchers."""
+    """Prepare exact unquoted clauses once for a group of semantic matchers.
+
+    A conditional protasis may govern comma-separated consequents. A sentence
+    boundary or a new explicit field terminates that unresolved scope.
+    """
     if not isinstance(text, str):
         return []
     from .goal_claims import local_question
-    return [(clause.start(),clause.group(),
-             local_question(text,clause.start(),text[clause.start():clause.end()]))
-            for clause in _BOUNDARY.finditer(visible_text(text))]
+    view = visible_text(text)
+    result = []
+    conditional = False
+    end = 0
+    for clause in _BOUNDARY.finditer(view):
+        value = clause.group()
+        if re.search(r"[。；;！？!?\n]", view[end:clause.start()]) or _MODAL_LABEL.match(value):
+            conditional = False
+        modality = clause_modality(value)
+        conditional = conditional or modality == "conditional"
+        uncertain = bool(conditional or modality or
+                         local_question(text,clause.start(),text[clause.start():clause.end()]))
+        result.append((clause.start(), value, uncertain))
+        end = clause.end()
+    return result
 
 
 def scoped_matches(text: object, pattern: str | re.Pattern, *, physical_owner=False,

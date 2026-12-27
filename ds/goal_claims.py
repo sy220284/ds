@@ -7,11 +7,13 @@ an arbitrary goal or synthesize a new intent from catalog similarity.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 import math
 import re
 from typing import Any
 
 from .literal_text import _unquoted_characters
+from .typed_values import ARABIC_DECIMAL, NUMBER_TOKEN, bounded_integer, canonical_ratio, exact_number, narrow_numeric, ratio_literal_match
 
 _ACTIVE = {"specified", "inherited", "variable"}
 
@@ -86,57 +88,133 @@ def control_value(path: str, entry: Any) -> str | float | None:
 
 
 def goal_pieces(scene: dict) -> list[tuple[int, str]]:
-    from .intent_planner import MAX_CLAUSES, MAX_TEXT, _clauses
+    """Use the planner's actual lexical source spans, not a second search."""
+    from .intent_planner import MAX_CLAUSES, MAX_TEXT, _clause_sources
     goal = scene.get("goal")
     if not isinstance(goal, str) or len(goal) > MAX_TEXT:
         return []
-    pieces = _clauses(goal)
+    pieces = _clause_sources(goal)
     if len(pieces) > MAX_CLAUSES:
         return []
     eligible = {index for index, _ in _unquoted_characters(goal)}
-    cursor = 0
     result = []
     for piece in pieces:
-        start = goal.find(piece, cursor)
-        if start == -1:
-            # Fail closed: a token with no recoverable source span is not an
-            # authorization to replace a different occurrence.
+        witness = piece.witness((0,len(piece.text)))
+        if witness is None or goal[witness.start:witness.end] != witness.text:
             return []
-        cursor = start + len(piece)
-        if all(index in eligible for index in range(start, cursor)):
-            result.append((start, piece))
+        if all(index in eligible for index in range(witness.start, witness.end)):
+            result.append((witness.start, witness.text))
     return result
 
 
 @dataclass(frozen=True)
+class HeightConstraint:
+    """A typed full-figure fraction bound, not an automatically chosen scale.
+
+    R23 must solve non-point constraints and witness them in final geometry.
+    Until then the legacy height/excluded_height adapters stay empty for
+    intervals, bounds, approximations and alternatives (fail closed).
+    """
+    operator: str
+    lower: Fraction | None
+    upper: Fraction | None
+
+
+@dataclass(frozen=True)
 class FigureHeightEvidence:
-    """Recoverable full-figure scale clause, or its unresolved alternative."""
+    """Recoverable full-figure scale clause, or its unresolved constraint."""
     height: float | None
     start: int
     end: int
     text: str
     excluded_height: float | None = None
+    constraint: HeightConstraint | None = None
 
 
-_CN_DIGITS = "零一二三四五六七八九"
-_PERCENT = r"[0-9]{1,3}(?:[.][0-9]+)?"
-_CHENG = r"[一二三四五六七八九十]成(?:[零一二三四五六七八九半])?"
-_HEIGHT_MAGNITUDE = rf"(?:{_PERCENT}\s*[%％]|{_CHENG})"
-_HEIGHT_NUMBER = rf"(?:{_PERCENT}|{_CHENG})"
-_FIGURE_HEIGHT = re.compile(
+_CHENG = rf"(?:{ARABIC_DECIMAL}|[一二两三四五六七八九十半])成(?:[零一二三四五六七八九半0-9０-９])?"
+_FRACTION = rf"(?:{NUMBER_TOKEN}分之{NUMBER_TOKEN}|一半)"
+_PERCENT = rf"(?:百分之{NUMBER_TOKEN}|{NUMBER_TOKEN}\s*[%％])"
+_HEIGHT_MAGNITUDE = rf"(?:{_PERCENT}|{_CHENG}|{_FRACTION})"
+_HEIGHT_NUMBER = rf"(?:{_HEIGHT_MAGNITUDE}|{NUMBER_TOKEN})"
+_HEIGHT_PREFIX = (
     r"(?P<negative1>不要|禁止|避免|不得|不许)?人物(?:全身|从头到脚)?"
-    r"(?P<negative2>不要|禁止|避免|不得|不许|不)?(?:只|仅|约)?(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?"
-    rf"(?P<negative3>不要|禁止|避免|不得|不许)?(?P<low>{_HEIGHT_NUMBER})\s*(?P<percent>[%％])?"
-    rf"(?:\s*(?P<range>[-–—至到~～])\s*(?P<high>{_HEIGHT_MAGNITUDE}))?")
+    r"(?P<negative2>不要|禁止|避免|不得|不许|不)?(?:只|仅)?(?P<approx1>约|大约|大概)?"
+    r"(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?"
+)
+_FIGURE_HEIGHT_PREFIX = re.compile(_HEIGHT_PREFIX)
+_FIGURE_HEIGHT = re.compile(
+    _HEIGHT_PREFIX +
+    r"(?P<negative3>不要|禁止|避免|不得|不许)?"
+    r"(?P<operator>至少|不低于|不小于|大于等于|至多|最多|不超过|不高于|小于等于|超过|低于|小于|大于|约|大约|大概)?"
+    rf"(?P<low>{_HEIGHT_NUMBER})(?:\s*(?P<range>[-–—至到~～])\s*(?P<high>{_HEIGHT_NUMBER}))?"
+    r"(?P<approx2>左右|上下|附近)?")
 _FIGURE_ALTERNATIVE = re.compile(rf"[\s，,、]*(?:或(?:者)?|还是)\s*(?:人物(?:全身|从头到脚)?(?:只|仅|约)?(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?)?{_HEIGHT_MAGNITUDE}(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
 
 
-def _parse_height(text):
-    if "成" not in text:
-        return float(text) / 100.
-    left, right = text.split("成", 1)
-    return round((10 if left == "十" else _CN_DIGITS.index(left)) / 10. + (
-        .05 if right == "半" else _CN_DIGITS.index(right) / 100. if right else 0.), 10)
+def _height_unit(text: str) -> str | None:
+    if text.startswith("百分之") or text.endswith(("%", "％")):
+        return "percent"
+    if "成" in text:
+        return "cheng"
+    if "分之" in text or text == "一半":
+        return "fraction"
+    return None
+
+
+def _parse_height(text: str, *, inherited_unit: str | None = None) -> Fraction | None:
+    text = re.sub(r"\s", "", narrow_numeric(text))
+    unit = _height_unit(text)
+    if unit == "percent":
+        number = text[3:] if text.startswith("百分之") else text[:-1]
+        value = exact_number(number)
+        return value / 100 if value is not None else None
+    if unit == "cheng":
+        left, right = text.split("成", 1)
+        value = Fraction(1,2) if left=="半" else exact_number(left)
+        if value is None or value > 10 or (right and value.denominator != 1):
+            return None
+        tail = Fraction(1,2) if right=="半" else bounded_integer(right) if right else 0
+        return value/10 + Fraction(tail)/100 if tail is not None else None
+    if unit == "fraction":
+        if text == "一半":
+            return Fraction(1,2)
+        denominator, numerator = map(exact_number, text.split("分之", 1))
+        return numerator / denominator if denominator and numerator is not None else None
+    # Only a same-quantity interval can carry an omitted unit across its
+    # endpoints. Never promote an unqualified scalar to a percentage.
+    if inherited_unit in ("percent", "cheng"):
+        value = exact_number(text)
+        return value / (100 if inherited_unit=="percent" else 10) if value is not None else None
+    return None
+
+
+def _height_constraint(match: re.Match[str]) -> HeightConstraint | None:
+    low_text, high_text = match["low"], match["high"]
+    low = _parse_height(low_text, inherited_unit=_height_unit(high_text) if high_text else None)
+    if low is None:
+        return None
+    negative = any(match[f"negative{i}"] for i in (1,2,3))
+    operator = match["operator"]
+    approximate = bool(match["approx1"] or match["approx2"] or operator in ("约","大约","大概"))
+    if high_text:
+        high = _parse_height(high_text, inherited_unit=_height_unit(low_text))
+        if high is None:
+            return None
+        # Reverse/conflicting/compound constraints remain pending. The
+        # solver must not reorder a literal interval or guess its midpoint.
+        kind = "exclude_interval" if negative else "interval"
+        if operator or approximate or high < low:
+            kind = "unresolved_interval"
+        return HeightConstraint(kind, low, high)
+    if operator in ("至少","不低于","不小于","大于等于","超过","大于"):
+        kind = "gt" if operator in ("超过","大于") else "gte"
+        return HeightConstraint("unresolved_bound" if negative or approximate else kind, low, None)
+    if operator in ("至多","最多","不超过","不高于","小于等于","低于","小于"):
+        kind = "lt" if operator in ("低于","小于") else "lte"
+        return HeightConstraint("unresolved_bound" if negative or approximate else kind, None, low)
+    if approximate:
+        return HeightConstraint("unresolved_approx" if negative else "approx", low, low)
+    return HeightConstraint("exclude" if negative else "exact", low, low)
 
 
 _FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
@@ -165,31 +243,34 @@ def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = N
     for start,piece in (goal_pieces(scene) if pieces is None else pieces):
         match=_FIGURE_HEIGHT.match(piece)
         if not match:continue
-        if "成" not in match["low"] and not match["percent"] and not match["range"]:
+        constraint = _height_constraint(match)
+        if constraint is None:
             continue
         end=start+match.end()
+        if start < 0 or goal[start:end] != piece[:match.end()] or not all(i in eligible for i in range(start,end)):
+            # Even supplied candidate slices must prove unquoted source
+            # ownership; a repeated or represented number is not a claim.
+            continue
         # Local suffix only. Never scan another unrelated question to negate
         # a proven numeric declaration.
         unresolved=_FIGURE_ALTERNATIVE.match(masked[end:]) or _FIGURE_QUESTION.match(masked[end:])
         if unresolved:
             end+=unresolved.end()
-            result.append(FigureHeightEvidence(None,start,end,goal[start:end]))
+            result.append(FigureHeightEvidence(None,start,end,goal[start:end],
+                                               constraint=HeightConstraint("choice",None,None)))
         elif match.end()==len(piece):
-            value = _parse_height(match["low"])
-            negative = any(match[f"negative{i}"] for i in (1,2,3))
-            if match["range"]:
-                result.append(FigureHeightEvidence(None,start,end,goal[start:end]))
-            elif negative:
-                result.append(FigureHeightEvidence(None,start,end,goal[start:end],excluded_height=value))
-            else:
-                result.append(FigureHeightEvidence(value,start,end,goal[start:end]))
+            value = float(constraint.lower) if constraint.lower is not None else None
+            result.append(FigureHeightEvidence(
+                value if constraint.operator=="exact" else None,start,end,goal[start:end],
+                excluded_height=value if constraint.operator=="exclude" else None,
+                constraint=constraint))
     return result
 
 
 def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> list[GoalClaim]:
     """Extract exact global controls and uniquely bound gaze/hair from goal slices."""
     from .intent_planner import (
-        _ANGLE_CLAUSE, _FRAME_PAIRS, _HAIR_PHRASE, _LENS_CLAUSE, _RATIO_CLAUSE, _SHOT_CLAUSE,
+        _ANGLE_CLAUSE, _FRAME_PAIRS, _HAIR_PHRASE, _LENS_CLAUSE, _SHOT_CLAUSE,
         _label, _owners, _ratio_value, _subject_path, _equivalent_lens_match,
     )
     from .scene_contract import _ALIAS_RE, _SUBJECT_RE
@@ -201,7 +282,17 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
     mixed = any(_ALIAS_RE.fullmatch(path) for path in fields) and any(_SUBJECT_RE.fullmatch(path) for path in fields)
     unique = len(owners) == 1 and not mixed
     claims: list[GoalClaim] = []
-    for origin, piece in (goal_pieces(scene) if pieces is None else pieces):
+    if pieces is None:
+        pieces = goal_pieces(scene)
+    else:
+        goal = scene.get("goal")
+        if not isinstance(goal, str):
+            return []
+        eligible = {index for index, _ in _unquoted_characters(goal)}
+        pieces = [(origin, piece) for origin, piece in pieces
+                  if origin >= 0 and goal[origin:origin+len(piece)] == piece
+                  and all(index in eligible for index in range(origin,origin+len(piece)))]
+    for origin, piece in pieces:
         if local_question(scene["goal"], origin, piece):
             continue
         label = _label(piece)
@@ -227,8 +318,8 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                 add("framing", oriented[2] if oriented else pair["shot"], *pair.span("shot"))
                 add("aspect_ratio", _ratio_value(pair["ratio"]), *pair.span("ratio"))
                 continue
-            if axis in (None, "aspect_ratio") and re.fullmatch(_RATIO_CLAUSE, text):
-                add("aspect_ratio", _ratio_value(text), 0, len(text))
+            if axis in (None, "aspect_ratio") and (ratio := canonical_ratio(text, explicit=axis=="aspect_ratio")) is not None:
+                add("aspect_ratio", ratio, 0, len(text))
                 continue
             if axis in (None, "framing") and (oriented := directional_frame(text)):
                 add("framing", oriented[2], 0, len(text))
@@ -311,7 +402,7 @@ def equivalent(path: str, a: Any, b: Any) -> bool:
 
 def replacement(claim: GoalClaim, entry: Any) -> str | None:
     """Render a new value in the proven token, or require explicit author review."""
-    from .intent_planner import _ANGLE_CLAUSE, _RATIO_CLAUSE, _SHOT_CLAUSE
+    from .intent_planner import _ANGLE_CLAUSE, _SHOT_CLAUSE
     path, old = claim.path, claim.token
     new = control_value(path, entry)
     if new is None:
@@ -321,7 +412,7 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
         value = str(int(new)) if new.is_integer() else str(new)
         return value if re.fullmatch(r"\d+(?:\.\d+)?", value) else None
     if path == "aspect_ratio":
-        ratio = re.fullmatch(_RATIO_CLAUSE, old)
+        ratio = ratio_literal_match(old, explicit=True)
         if ratio is None:
             return None
         directions = set(re.findall(r"横幅|竖幅", old))
@@ -332,7 +423,7 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
             old_left, old_right = map(int, claim.value.split(":"))
             if ("横幅" in directions and old_left <= old_right) or ("竖幅" in directions and old_left >= old_right):
                 return None
-        start, end = ratio.span(1)
+        start, end = ratio.span("ratio")
         token = old[:start] + new + old[end:]
         return re.sub(r"横幅|竖幅", "横幅" if left > right else "竖幅", token) if directions else token
     if path == "framing":
