@@ -54,7 +54,7 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None, _design=None):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
@@ -304,7 +304,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             from .scene_visual_effects import propose_scene_effects
             if scene_policy is None:
                 scene_policy = classify_scene(scene)
-            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], scene_policy)
+            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], scene_policy, _prepared_context=_design["physical"] if _design else None)
             # The effect proposer itself checks exact baseline ownership and
             # locks. In particular the generic natural-snapshot light is
             # replaceable whether this direction was implicit or selected.
@@ -444,7 +444,7 @@ def _same_shot(prior, scene):
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False, _design=None):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -540,8 +540,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     atlas_capture_blocked=residual_blocks_local_capture(questions)
     from .atlas_scene_plan import eligible_landmarks
     landmark = eligible_landmarks(base, policy) if expand and defer_focal else ()
-    from .scene_visual_effects import context_for
-    context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
+    from .visual_director import prepare_visual_design
+    from .scene_visual_effects import scene_context_for
+    if expand and defer_focal and _design is None:
+        _design = prepare_visual_design(base, policy=policy, unresolved=bool(atlas_unresolved_text))
+    context = scene_context_for(base, _design["physical"] if _design else None)[0] if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     # A missing shot-size declaration is not permission to crop a person.
     # A partial view must be an explicitly chosen framing or shot; interest
@@ -576,7 +579,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # only known eligible first-read targets outside this automatic prior.
     # Unresolved first-read requests do not automatically justify a tiny figure.
     from .author_facts import goal_primary_targets
-    primary_targets = goal_primary_targets(base.get("goal"))
+    primary_targets = list(_design["primary_targets"]) if _design and _design["physical"]["key"][0] == base.get("goal") else goal_primary_targets(base.get("goal"))
     named_environment_primary = bool(len(primary_targets)==1 and primary_targets[0] in landmark)
     portrait_context = bool(expand and defer_focal and not nonphotographic_medium(base["fields"]) and
         policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure", "back_view")
@@ -661,7 +664,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if expand and prepared_policy is None:
                     prepared_policy = classify_scene(prepared)
                 scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked,
-                                            _prepared_policy=prepared_policy)
+                                            _prepared_policy=prepared_policy, _design=_design)
                 # The nominal family height can change during real landmark
                 # fitting. Check the final figure for ordinary upright views.
                 # A compressed seated/lying silhouette retains its own fit.

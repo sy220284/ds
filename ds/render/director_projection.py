@@ -40,6 +40,8 @@ def local_director_rows(plan: object, rows: list[str]) -> list[str]:
             captions = ("眼神表现", "对焦与景深", "手势")
         elif identity == "portrait.hair-rhythm":
             captions = ("构图", "人物")
+        elif identity == "motion.walk-space":
+            captions = ("构图", "动作与接触")
         elif identity == "portrait.context-attention":
             captions = ("动作与接触", "人物")
         elif kind == "light_material" or identity.startswith("light."):

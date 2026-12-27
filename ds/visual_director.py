@@ -755,6 +755,63 @@ def _subject_key(light: dict, actor: str) -> dict | None:
     return key
 
 
+
+def prepare_visual_design(scene, *, policy=None, unresolved=False):
+    """One ephemeral scene design for create, candidate expansion and ranking.
+
+    Physical evidence is reused only while its source inputs remain unchanged.
+    Actual first-reader/geometry and motion visibility are resolved anew for
+    each selected frame, including strict compilation.
+    """
+    from .scene_visual_effects import prepare_scene_context
+    from .composition_policy import classify_scene
+    policy = policy if policy is not None else classify_scene(scene)
+    physical = prepare_scene_context(scene)
+    return {"physical": physical,
+            "primary_targets": tuple(goal_primary_targets(scene.get("goal"))),
+            "walk_space": walking_space_intent(scene, policy) if not unresolved and not physical["context"] else None}
+
+
+def walking_space_intent(scene, policy):
+    """A bounded walking relationship, not inferred venue furniture or action."""
+    from .author_facts import WALK_ACTIVITY, manner_core
+    from .portrait_motion import pose_kind
+    from .optics import is_overhead
+    from .default_visual_vetoes import frame_clearance_vetoes
+    from .author_facts import field_text
+    fields = scene.get("fields", {})
+    prefix = policy.get("prefix")
+    if (not prefix or policy["blocked"] or policy["role"] not in ("action", "full_figure")
+            or policy["facts"]["back"] or policy["exact_scale"] is not None
+            or scene.get("refs") or scene.get("production", {}).get("cast")
+            or scene.get("production", {}).get("blocking")
+            or is_overhead(fields) or pose_kind(fields) != "stride"
+            or any(path in fields for path in ("visual_priority", "focus", prefix+"gaze",
+                prefix+"body_orientation", prefix+"footwork", prefix+"body_balance", prefix+"interaction"))
+            or goal_primary_targets(scene.get("goal"))):
+        return None
+    if {"frame_left_space","frame_right_space"} & frame_clearance_vetoes(scene).keys():
+        return None
+    # A plain walking verb cannot override another clause about space or
+    # travel direction. Unrecognized directions remain with the author.
+    if any(re.search(r"留白|留空|留边|行进方向|(?:向|朝|往)(?:画面)?[左右]|背对|迎面|朝向|走向|走来|走远", clause)
+           for text in (scene.get("goal"),field_text(fields,"negative"))
+           for _,clause,_ in scoped_clauses(text)):
+        return None
+    comp = fields.get("composition", {})
+    if comp and comp != {"status":"unknown","value":None,"source":"plan:open"} and not str(comp.get("source", "")).startswith("shot:"):
+        return None
+    for axis in ("action", "pose"):
+        path = prefix + axis
+        row = fields.get(path, {})
+        value = row.get("value")
+        if (row.get("status") in _ACTIVE and isinstance(value, str)
+                and not str(row.get("source", "")).startswith(("shot:", "default:"))
+                and re.fullmatch(WALK_ACTIVITY, manner_core(value))):
+            return path
+    return None
+
+
 def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> dict:
     """Bounded deterministic relationship plan, sharing the frame's actual projection."""
     result = _empty()
@@ -863,6 +920,27 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             and axes.distance not in ("远景", "全景") and field("framing")
             and not nonphotographic_medium(scene["fields"])):
         _atlas_portrait_relations(scene, axes.body, field, subj, part, add)
+    # Unknown venues do not justify invented leading lines. A real walking
+    # action plus an admitted asymmetric complete-figure box can instead
+    # create directional negative space. Re-derive after every edit.
+    from .author_facts import WALK_ACTIVITY
+    from .figure_scale import full_figure
+    if (actor_primary and head and full_figure(head) and axes and axes.body == "full" and not overhead
+            and (subj("action", WALK_ACTIVITY) or subj("pose", WALK_ACTIVITY))
+            and not nonphotographic_medium(scene["fields"]) and part("torso")
+            and part("left_foot") and part("right_foot")
+            and not _value(scene, "depth") and field("layout")
+            and field("composition") and str(scene["fields"]["composition"].get("source","")).startswith("shot:")):
+        from .composition_policy import classify_scene
+        from .scene_visual_effects import context_for
+        if (walk_path := walking_space_intent(scene, classify_scene(scene))) and not context_for(scene):
+            x, _, width, height = head["box"]
+            left, right = x, 1-x-width
+            if height >= .50 and abs(left-right) >= .08:
+                side = "右" if right > left else "左"
+                add("motion.walk-space", "environment", [field(walk_path), field("layout")],
+                    f"人物行进方向朝画面{side}侧较宽的空间，脚步和身体朝向呼应留白。",
+                    "检查较宽一侧是否留在实际行进方向前方，双脚完整且步伐自然。")
     if overhead and actor_primary and part("head") and field("framing"):
         add("camera.overhead", "environment", [field("camera.angle"), field("framing")],
             "视轴垂直向下，按头肩的俯视投影组织遮挡，避免把人物压成远处的小点。" if axes and axes.body in ("half", "head") else
