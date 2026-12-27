@@ -7,6 +7,8 @@ label; other labels are not inferred.
 """
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 import re
 from typing import Any
 
@@ -27,16 +29,6 @@ _CAMERA_LABEL = "镜头"
 
 Target = tuple[str, str]
 Problem = tuple[str, str]
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _local_subject(path: str) -> str | None:

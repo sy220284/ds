@@ -18,7 +18,7 @@ _EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|文字|印花
 # Bounded visible held-object vocabulary shared by the free-text parser and
 # framing planner. Large props (e.g. umbrellas) are parseable but do not prove
 # that a torso crop will contain them. Quantifiers are paired with their noun.
-_SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
+_SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|钥匙|吊坠|戒指|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
 _HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着|持着|持|手持)"
 _HAND_WORD = r"(?:手里|手中)"
 _HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
@@ -218,16 +218,20 @@ def field_text(fields, path: str) -> str:
 
 # First-read phrases are frame-level requests, not physical scene evidence.
 # Longest verb comes first so 看到 is not parsed as 看 + 到...
+PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$"
 FIRST_READ = re.compile(r"^(?:先看|第一眼(?:看到|看|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
 
 
 def goal_primary_targets(goal: object) -> list[str]:
     """Exact affirmative first-read targets; no entity creation or guessing."""
     targets = []
+    person_emphasis=False
     for _, clause, uncertain in scoped_clauses(goal):
         if not uncertain and (match := FIRST_READ.fullmatch(clause.strip())):
             targets.append(match[1].strip())
-    return list(dict.fromkeys(targets))
+        elif not uncertain and re.fullmatch(PERSON_FIRST,clause):
+            person_emphasis=True
+    return list(dict.fromkeys(targets)) or (["人物"] if person_emphasis else [])
 
 
 # Only visual exclusions with a finite identifiable target. Do not turn a
@@ -241,9 +245,9 @@ _CARRIERS = {
     "鸟居": r"鸟居", "地面反光": r"地面反光|地面反射|地面倒影",
     "树木": r"树木|树林|树叶|枝叶|树枝",
     "桥": r"石桥|古桥|拱桥|木桥|廊桥|桥身",
-    "栏杆": r"栏杆", "楼梯": r"楼梯|旋梯|台阶",
+    "栏杆": r"栏杆", "扶手": r"扶手", "天空": r"天空", "楼梯": r"楼梯|旋梯|台阶",
     "拱门": r"拱门|门洞|拱廊", "柱廊": r"柱廊|长廊|建筑走廊",
-    "书架": r"书架", "桌面": r"桌面", "植被": r"植被", "湖面": r"湖面|湖水", "草地": r"草地", "竹竿": r"竹竿|竹子", "玻璃面": r"玻璃面|玻璃", "墙面": r"墙面|墙壁",
+    "书架": r"书架", "桌面": r"桌面", "植被": r"植被", "湖面": r"湖面|湖水", "海面": r"海面|海水", "水面": r"水面", "草地": r"草地", "竹竿": r"竹竿|竹子", "玻璃面": r"玻璃面|玻璃", "墙面": r"墙面|墙壁",
 }
 _TARGET = "|".join(f"(?:{v})" for v in _CARRIERS.values())
 _TARGET_LIST = r"(?:"+_TARGET+r")(?:(?:、|和|与|及|以及)(?:"+_TARGET+r"))*"
@@ -304,6 +308,7 @@ _HELD_OBJECT_KEYS = {
     "书": "book", "一本书":"book", "书本":"book", "书籍":"book",
     "手机":"phone", "一部手机":"phone",
     "咖啡":"coffee", "一杯咖啡":"coffee", "咖啡杯":"coffee",
+    "钥匙":"key", "吊坠":"pendant", "戒指":"ring",
     "水杯":"water_cup", "花束":"bouquet", "一朵花":"flower",
     "雨伞":"umbrella",
 }
@@ -416,13 +421,20 @@ def excluded_local_objects(fields: dict, goal: object) -> set[str]:
 # intentionally describe complete local physical clauses, not mentions in a
 # photograph, a request about a different person, or a possible future pose.
 _VISUAL_TOUCH = r"(?:(?:左手|右手|双手|手部|手)(?:指尖|食指|手指)?|(?:左|右)?(?:指尖|食指|手指))(?:轻轻|轻|自然)?(?:触碰|触摸|触着|触|抵着|抵|贴着|贴|放在)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
-_VISUAL_MOTION = r"(?:头发|发丝|长发|发梢)(?:轻轻|微微|自然)?(?:随风|被风)?(?:扬起|飘动|飞扬|飘逸|吹动|拂动)|(?:风|微风)(?:轻轻)?(?:吹动|吹起|拂动)(?:头发|发丝|长发|发梢)"
+# Motion mechanism and qualitative strength are separate. Use this same
+# exact physical predicate for render relations and conflict/visibility gates.
+_MOTION_STRENGTH = r"(?:轻轻|微微|自然|剧烈|大幅|强烈|明显|轻微)"
+_WIND_CAUSE = r"(?:随风|在风中|被风(?:吹得|吹)?|向[左右]侧?)"
+_VISUAL_MOTION = (rf"(?:头发|发丝|长发|发梢)(?:{_MOTION_STRENGTH}?{_WIND_CAUSE}?|{_WIND_CAUSE}{_MOTION_STRENGTH})"
+                  rf"(?:扬起|飘起|飘动|飘|飞扬|飘逸|吹动|吹起|吹散|拂动)|(?:风|微风){_MOTION_STRENGTH}?(?:吹动|吹起|吹散|拂动)(?:头发|发丝|长发|发梢)")
 _VISUAL_ORNAMENT = r"(?:佩戴|戴着|戴|头戴)?(?:精致|雕花|金属|古典|小巧|银色|金色|华丽|简单|细小|的){0,8}(?:发饰|头饰|发簪|发夹|发卡|头花)"
 _VISUAL_GENERIC_ORNAMENT = r"(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
 _VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(?:中|里)?)(?:有|的)?|(?:有|一簇|一束|一朵))?(?:虚化|模糊|高饱和|鲜红|红色|白色|的){0,8}(?:繁花|花朵|花瓣|花卉|花枝|鲜花|花束)"
 _VISUAL_POSITIVE = {
     "touch":_VISUAL_TOUCH,
     "wind":r"(?:"+_VISUAL_MOTION+r")(?:并保持自然弧度)?",
+    # Flowing or tousled hair is a visible shape, not proof of actual wind.
+    "hair_shape":r"(?:浓密)?(?:(?:凌乱|散乱)(?:飘逸)?|飘逸)(?:的)?(?:长发|黑发)(?:自然垂落)?",
     "metal":r"(?:"+_VISUAL_ORNAMENT+r")(?:带有细密浮雕)?|"+_VISUAL_GENERIC_ORNAMENT,
     "flowers":r"(?:"+_VISUAL_FLOWERS+r")(?:形成淡淡的色块)?",
 }

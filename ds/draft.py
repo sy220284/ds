@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 from collections.abc import Callable, Mapping
 from copy import deepcopy
+from dataclasses import dataclass
 import re
 from typing import Any
 
 from .validation.scene_schema import scene_schema
-from .validation.scene_validation import validate_scene
+from .core.scene_types import Assessment
+from .validation.scene_validation import _PreparedAssessment, _prepare_assessment, _complete_assessment
 from .onboarding import brief_help
 from .person_defaults import preset_fields
 
@@ -35,16 +39,6 @@ class DraftError(ValueError):
         self.path = path
         self.details = details
         super().__init__(message)
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _errors(report: Mapping[str, Any]) -> list[dict[str, str]]:
@@ -82,18 +76,18 @@ def _draft_dimensions(scene: dict, coverage: dict) -> dict:
     return dimension_coverage(scene, coverage["required"], coverage["missing"])
 
 
-def build_draft(
-    brief: Any,
-    *,
-    delivery_validator: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None,
-    _historical: bool = False,
-) -> dict[str, Any]:
-    """Build an editable SceneSpec and a readiness list from a structured brief.
+@dataclass
+class _DraftScaffold:
+    scene: dict[str, Any]
+    schema: dict[str, Any]
+    prepared: _PreparedAssessment
+    editable: Assessment
+    prepare: list[str]
+    scaffolded: set[str]
 
-    Required but unsupplied values and explicitly prepared optional paths are
-    unknown. A provided delivery validator may impose stricter readiness rules;
-    normal compiler validation remains the authority for editable scene shape.
-    """
+
+def _build_draft_scene(brief: Any, *, _historical: bool = False) -> _DraftScaffold:
+    """Build and check the editable scene once, independently of report views."""
     schema = scene_schema()
     if type(brief) is not dict:
         raise DraftError("draft_invalid_brief", "简报须为 JSON 对象；运行 ds start 查看填写路径。", "brief", details=brief_help())
@@ -182,17 +176,41 @@ def build_draft(
         scaffold(f"subjects.{name}.appearance")
     if profile == "product":
         scaffold("product")
-    for path in validate_scene(scene, strict=False)["coverage"]["required"]:
+    prepared = _prepare_assessment(scene)
+    pre_scaffold_count = len(pending)
+    for path in sorted(prepared.requirements):
         scaffold(path)
+    if len(pending) != pre_scaffold_count:
+        # A new authored/scaffold field set must receive a fresh preparation.
+        prepared = _prepare_assessment(scene)
 
-    editable = validate_scene(scene, strict=False)
+    editable, _ = _complete_assessment(scene, prepared, False)
     if not editable["ok"]:
         raise DraftError(
             "draft_invalid_scene", "简报填写的场景数据存在冲突或格式错误；请修正原值。",
             details={"issues": _errors(editable), "coverage": editable["coverage"]},
         )
+    return _DraftScaffold(scene, schema, prepared, editable, prepare, scaffolded)
+
+
+def build_draft(
+    brief: Any,
+    *,
+    delivery_validator: Callable[[dict[str, Any]], Mapping[str, Any]] | None = None,
+    _historical: bool = False,
+) -> dict[str, Any]:
+    """Build an editable SceneSpec and a readiness list from a structured brief.
+
+    Required but unsupplied values and explicitly prepared optional paths are
+    unknown. A provided delivery validator may impose stricter readiness rules;
+    normal compiler validation remains the authority for editable scene shape.
+    """
+    draft = _build_draft_scene(brief, _historical=_historical)
+    scene, schema, editable = draft.scene, draft.schema, draft.editable
+    pending, profile, level = scene["fields"], scene["profile"], scene.get("detail_level", "professional")
+    prepare, scaffolded = draft.prepare, draft.scaffolded
     review = (delivery_validator(scene) if delivery_validator is not None
-              else validate_scene(scene, strict=True))
+              else _complete_assessment(scene, draft.prepared, True)[0])
     review_coverage = review.get("coverage") or {}
     coverage = deepcopy(editable["coverage"])
     required = set(coverage["required"]) | set(review_coverage.get("required", ()))

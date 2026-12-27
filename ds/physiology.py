@@ -1,6 +1,8 @@
 """Optional, authored physiological cues that can be seen in a single frame."""
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 from typing import Any
 
 __all__ = ["physiology_value_problem", "format_physiology", "physiology_schema"]
@@ -47,16 +49,6 @@ def physiology_schema() -> dict[str, Any]:
         "boundary": "只呈现作者指定的可见线索；不由线索反推年龄、情绪、原因或诊断，也不由单帧断言速度、频率和时间阶段。",
         "browsing": "ds assets list --dimension physiology --summary --json；11个独立通道内选择区域、强度及静帧形态。无明确生理要求不会主动补入。",
     }
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeError:
-        return False
-    return True
 
 
 def physiology_value_problem(value: Any) -> str | None:

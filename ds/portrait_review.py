@@ -201,6 +201,14 @@ def add_shot_visual_facts(scene, add, identify, already_covered):
         "composition":"构图关系和阅读顺序相符",
         "negative":"逐项核查可观察的排除要求",
     }
+    from .visual_locks import field_lock_owner
+    from .shot_semantics import STAIR_PORTRAIT_PITCH, STAIR_PORTRAIT_LEGACY_PITCH
+    orientation=fields.get("camera.orientation",{})
+    if (orientation.get("source")=="shot:high-right:auto" and orientation.get("value") in ({"pitch_deg":STAIR_PORTRAIT_PITCH},{"pitch_deg":STAIR_PORTRAIT_LEGACY_PITCH})
+            and not field_lock_owner(scene,"camera.orientation")):
+        # This is a soft proposed viewpoint. A human can check whether the
+        # downward view is evident, not recover exact pitch from a picture.
+        labels["camera.orientation"]="明显斜俯方向及可见的头顶、肩部顶面、鞋面和踏面相符；只核对画面俯视效果，不验证精确角度"
     for path,label in labels.items():
         source="fields."+path
         row=fields.get(path,{})
@@ -220,20 +228,91 @@ def geometry_duplicate_ids(results):
             r.get("state")=="fail" and r.get("failure_scope")=="geometry" and r["expected"]["anchor"] in correcting}
 
 
-def correction_for(results, *, ignore_failures=()):
+def rounded_geometry_goals(scene, results):
+    """Use disjoint rounded intervals as qualitative evidence, not a transform.
+
+    A coupled scene may need joint recomposition rather than an independent
+    resize or move. Never relax authored targets or claim pixel measurements.
+    """
+    from .frame_measurements import acceptance_bounds
+    from .visual_locks import field_lock_owner
+    if (any(field_lock_owner(scene, path) for path in ("layout", "composition", "framing", "camera.angle"))
+            or scene.get("refs") or scene.get("production", {}).get("blocking", {}).get("actors")):
+        return {}
+    blocked = {r["expected"]["anchor"] for r in results if
+               r["kind"] == "held_group" or
+               r["kind"] == "anchor" and r["state"] == "fail" and
+               r.get("failure_scope") in ("visibility", "unknown")}
+    # Unresolved appearance/pose/contact failures may change silhouette
+    # geometry. Handle those locally before issuing directional goals.
+    if any(r["state"] == "fail" and r["kind"] not in ("anchor_measurement", "anchor")
+           for r in results):
+        return {}
+    directions = {
+        "height_fraction": ("增大画面相对占高", "缩小画面相对占高", "画高"),
+        "width_fraction": ("增大画面相对占宽", "缩小画面相对占宽", "画宽"),
+        "area_fraction": ("增大外接框相对占比", "缩小外接框相对占比", "画面"),
+        "center_x": ("横向中心向右靠近目标", "横向中心向左靠近目标", "画宽"),
+        "center_y": ("纵向中心向下靠近目标", "纵向中心向上靠近目标", "画高"),
+    }
+    controls = scene.get("fields", {}).get("layout", {}).get("value", {}).get("controls")
+    goals = {}
+    for row in results:
+        m = row.get("measurement", {})
+        e = row["expected"]
+        if (row["kind"] != "anchor_measurement" or row["state"] != "fail"
+                or not m.get("resolution") or m.get("invalid_observation")
+                or e["anchor"] in blocked or "measurement_interval" not in m):
+            continue
+        lo, hi = m["measurement_interval"]
+        lower, upper = acceptance_bounds(e)
+        below, above = hi < lower - 1e-12, lo > upper + 1e-12
+        if not (below or above):
+            continue
+        metric, anchor = e["metric"], e["anchor"]
+        coupled = bool(controls) or any(r["kind"] in ("spatial_relation", "outline_clearance") and
+                      anchor in (r["expected"].get("a"), r["expected"].get("b")) or
+                      r["kind"] in ("safe_margin", "reserved") for r in results)
+        # Any verified size/area on the same anchor prevents an independent
+        # proportional scale suggestion when another dimension is wrong.
+        if metric in ("height_fraction", "width_fraction", "area_fraction"):
+            coupled |= any(r["kind"] == "anchor_measurement" and r["expected"]["anchor"] == anchor and
+                           r["expected"]["metric"] in ("height_fraction", "width_fraction", "area_fraction") and
+                           r["expected"]["metric"] != metric for r in results)
+        unit = directions[metric][2]
+        target = (f"作者约束区间{e['hard_bounds'][0]:.2%}–{e['hard_bounds'][1]:.2%}{unit}"
+                  if "hard_bounds" in e else f"计划目标{e['target']*100:.12g}%{unit}")
+        if coupled:
+            deviation = "低于" if below else "高于"
+            goal = (f"人工舍入区间整体{deviation}允许区间；{target}。"
+                    "先复核联合框位、接触与留空约束，按原目标重建构图，不独立缩放或移动锚点")
+        else:
+            goal = f"人工舍入区间明确越界；{directions[metric][0 if below else 1]}，{target}"
+        goals[row["id"]] = goal
+    return goals
+
+
+def correction_for(results, *, ignore_failures=(), defer_failures=(), rounded_goals=None):
     """Repair only observed portrait failures, with all verified passes protected."""
-    relevant=[r for r in results if r["kind"] in _KINDS]
-    failed=[r for r in relevant if r["state"]=="fail" and r.get("note") and r["id"] not in ignore_failures]
+    rounded_goals = rounded_goals or {}
+    relevant=[r for r in results if r["kind"] in _KINDS or r["id"] in rounded_goals]
+    failed=[r for r in relevant if r["state"]=="fail" and (r.get("note") or r["id"] in rounded_goals) and r["id"] not in ignore_failures]
+    reported = failed
+    failed = [r for r in reported if r["id"] not in defer_failures]
     if not failed:
         return {}
     preserve=[r for r in results if r["state"]=="pass"]
     def brief(row):
         return {"id":row["id"],"label":row["label"],**({"note":row["note"]} if row.get("note") else {})}
-    lines=["只修正以下已观察到的失败项，其他未检查的事实不推断为失败。"]
+    lines=["只修正以下已观察到的失败项，其他未检查的事实不推断为失败。保持原计划的作者约束和锁定事实；修正偏差不是放宽要求。"]
     from .render.scene_render import _format_visual_value
     def target(row):
         expected = row["expected"]
         value = expected.get("declared", expected.get("reference", {}).get("prose"))
+        if rounded_goals and row["kind"] == "anchor_measurement" and row["state"] == "pass":
+            from .frame_measurements import acceptance_bounds
+            lo, hi = acceptance_bounds(expected)
+            return f"{row['label']}已达标，继续保持在原允许区间{lo:.2%}–{hi:.2%}"
         if row["kind"] == "attention_order" and expected.get("labels"):
             value = "第一阅读点为" + expected["labels"][0]
             if len(expected["labels"]) > 1:
@@ -249,11 +328,17 @@ def correction_for(results, *, ignore_failures=()):
             if row["kind"] == "wardrobe_color" and expected.get("color"):
                 value += "：" + expected["color"]
         return _format_visual_value(value, path=row["source"].removeprefix("fields.")).rstrip("；。 ，")
-    lines.extend(f"实际偏差：{r['note'].rstrip('；。 ，')}；修正目标：{target(r)}。" for r in failed)
+    lines.extend(f"实际偏差：{r['note'].rstrip('；。 ，')}；修正目标：{target(r)}。" for r in failed
+                 if r["id"] not in rounded_goals)
+    for r in failed:
+        if r["id"] in rounded_goals:
+            lines.append(f"{r['label']}：{rounded_goals[r['id']]}。")
+    if rounded_goals:
+        lines.append("以上仅为人工舍入观察支持的偏差与原计划目标，不是精确变换；复测完整外接框及相关关系后再执行调整，不改变原画幅或整体环境。")
     if preserve:
         lines.append("保持以下已经符合画面的设定，不为修正其他维度而改变：")
         lines.extend(dict.fromkeys(target(r) for r in preserve))
-    return {"portrait_correction":{"failed":[brief(r) for r in failed],
+    return {"portrait_correction":{"failed":[{**brief(r), **({"deferred": True} if r["id"] in defer_failures else {})} for r in reported],
             "preserve":[brief(r) for r in preserve],
             "unknown":[brief(r) for r in relevant if r["state"]=="unknown" or r["state"]=="fail" and not r.get("note")],
-            "prompt":"\n".join(lines),"scope":"manual_observed_failures_only","actual_image":"not_inspected"}}
+            "prompt":"\n".join(lines),**({"geometry_recheck_required": True} if rounded_goals else {}),"scope":"manual_observed_failures_only","actual_image":"not_inspected"}}

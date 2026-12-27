@@ -14,11 +14,14 @@ promise about pixels, diffraction, rendering, lens distortion or focus breathing
 
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 import math
 import re
 from typing import Any
 
 from .core.numeric import finite_number
+from .shot_semantics import STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, STAIR_PORTRAIT_PITCH
 
 __all__ = ["CAMERA_FIELDS", "camera_report", "camera_schema", "format_camera", "format_camera_field", "validate_camera"]
 
@@ -52,9 +55,12 @@ _VERTICAL_TOLERANCE_DEG = 1
 # Only complete, maintained generated-shot wording has direction evidence.
 # Do not infer rotation from a camera's *position* or from arbitrary clauses.
 _SHOT_PITCH_TERMS = {
+    STAIR_PORTRAIT_ANGLE: f"俯拍{abs(STAIR_PORTRAIT_PITCH)}度",
+    STAIR_PORTRAIT_PAIR_ANGLE: f"俯拍{abs(STAIR_PORTRAIT_PITCH)}度",
     "从远处略高的位置俯看": "俯拍",
     "低机位略向上仰拍": "仰拍",
     "高机位斜俯视，展开地面层次": "俯拍",
+    "从人物斜前方较高一段楼梯中距明显斜俯拍，镜头向斜下方，人物与机位间保留连续阶面，避免贴脸或垂直顶拍": "俯拍",
 }
 _REGISTERED_PITCH = re.compile(
     r"(?P<modifier>低机位|高机位|轻微)?(?P<direction>俯拍|仰拍)"
@@ -127,16 +133,6 @@ def _number(value: Any) -> bool:
 
 def _positive(value: Any) -> bool:
     return _number(value) and value > 0
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _float_or_none(value: Any) -> float | None:
@@ -254,11 +250,26 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     vertical = _explicit_vertical_pitch({"camera.angle": entry})
     if vertical is not None:
         return ("up" if vertical > 0 else "down"), float(abs(vertical)), None
+    # The three maintained method renderers have explicit pitch semantics.
+    # Do not search numerical fragments in unrelated author descriptions.
+    source=entry.get("source")
+    text=entry["value"]
+    if source=="method:atl-03-2797b6b61a18" and (match:=re.fullmatch(
+            r"从人物(?:斜前上方|左斜上方|右斜上方)往下看，俯角约 (\d{1,2})°；保留[^。]+与脚的位置关系，并留出轮廓空间让头肩与身体分开。",text)):
+        return "down",float(match[1]),None
+    if source=="method:atl-03-0ed64c1f4d1f" and (match:=re.fullmatch(
+            r"把镜头放在距地面约 \d{1,3} cm、向上仰约 (\d{1,2})° 的位置，以[^。]+衬出身体外缘；[^。]+避免近端四肢夺走脸部重心。",text)):
+        return "up",float(match[1]),None
+    if source=="method:atl-03-e12a8d997102" and re.fullmatch(r"镜头光轴距人物眼睛高度约 -?\d+ cm（上为正），保持水平正拍；[^。]+。",text):
+        return "level",0.,None
     from .goal_claims import control_value
     token = control_value("camera.angle", entry) or _SHOT_PITCH_TERMS.get(entry["value"])
     # A finite complete single-view phrase explicitly saying that the
     # optical axis is level, not merely that the camera is at eye height.
-    if token == "平视" or re.fullmatch(
+    from .shot_semantics import LEVEL_VIEW, camera_axes, camera_pitch
+    if (axis := camera_axes(entry["value"])) is not None:
+        return camera_pitch(entry["value"]) if not axis.conflict else None
+    if re.fullmatch(LEVEL_VIEW, entry["value"]) or token == "平视" or re.fullmatch(
             r"(?:在(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧)|从(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧))平视[。.!！]?",
             entry["value"]):
         return "level", 0., None
@@ -271,12 +282,20 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     return None
 
 
+def is_overhead(fields: dict) -> bool:
+    """Only a declared vertical view, never a high camera position alone."""
+    pitch = declared_pitch(fields.get("camera.angle"))
+    return bool(pitch and pitch[:2] == ("down", 90.0))
+
+
 def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
     """Does a proposed pitch contradict a complete registered angle declaration?"""
     evidence = declared_pitch(fields.get("camera.angle"))
     if evidence is None:
         return False
     direction, degrees, modifier = evidence
+    if modifier == "轻微" and abs(pitch) > 15 or modifier == "斜" and not 1 < abs(pitch) < 89:
+        return True
     up = direction == "up"
     if degrees is not None:
         expected = degrees if up else -degrees
@@ -295,6 +314,10 @@ def validate_camera(fields: Any) -> list[dict[str, str]]:
         for path in _NUMERIC_FIELDS
         if (value := _value(fields, path)) is not _UNSET and not _positive(value)
     ]
+    from .shot_semantics import camera_axes
+    angle = _vertical_angle_entry(fields.get("camera.angle"))
+    if (axis := camera_axes(angle.get("value"))) is not None and axis.conflict:
+        issues.append(_issue("OPTICS_ANGLE_INTENT_CONFLICT", "camera.angle", "明确俯仰强度或方向与角度数值冲突。"))
     sensor = _value(fields, "camera.sensor")
     if sensor is not _UNSET:
         issues.extend(_sensor_issues(sensor))

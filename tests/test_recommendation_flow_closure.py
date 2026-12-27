@@ -191,3 +191,44 @@ class RecommendationFlowClosureTests(unittest.TestCase):
                 saved.write_text(json.dumps(altered, ensure_ascii=False))
                 err = self.cli('choose',str(saved),'--number','1','--scene',str(self.source),ok=False)
                 self.assertEqual(err['error']['code'],'recommendation_report')
+
+
+class RecommendationMalformedSchemeTests(unittest.TestCase):
+    def test_choose_rejects_malformed_saved_scheme_steps(self):
+        source = Path(__file__).resolve().parents[1] / 'examples' / '00-portrait-single.json'
+        original = source.read_bytes()
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)
+            selections = path / 'selections.json'
+            selections.write_text(json.dumps({'selections': [{'id': METHOD}]}), encoding='utf-8')
+            saved = path / 'scheme.json'
+            p = run_cli('recommend', str(source), '--selections', str(selections),
+                        '--atlas', '--out', str(saved), '--json')
+            self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+            report = json.loads(saved.read_text())
+            self.assertEqual(report['report_kind'], 'scheme')
+            self.assertEqual(report['results'][0]['status'], 'conditional')
+            self.assertEqual(report['steps'][-1]['method_id'], METHOD)
+            target = path / 'should-not-exist.json'
+            args = ('choose', str(saved), '--number', '1', '--scene', str(source),
+                    '--out', str(target), '--json')
+            control = run_cli(*args)
+            self.assertEqual(control.returncode, 2, control.stdout + control.stderr)
+            self.assertEqual(control.stderr, '')
+            error = json.loads(control.stdout)['error']
+            self.assertEqual(error['code'], 'recommendation_not_ready')
+            self.assertIn('--selections', error['next_command'])
+            self.assertIn(METHOD, error['binding_schema_command'])
+            self.assertFalse(target.exists())
+            for steps in (True, 1, {'x': 1}, [None], ['not-a-step'],
+                          [{}], [{'method_id': []}], [{'method_id': ''}]):
+                with self.subTest(steps=steps):
+                    saved.write_text(json.dumps({**report, 'steps': steps},
+                                                ensure_ascii=False), encoding='utf-8')
+                    p = run_cli(*args)
+                    self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+                    self.assertEqual(p.stderr, '')
+                    self.assertEqual(json.loads(p.stdout)['error']['code'],
+                                     'recommendation_report')
+                    self.assertFalse(target.exists())
+                    self.assertEqual(source.read_bytes(), original)

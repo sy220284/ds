@@ -16,6 +16,21 @@ _AGE = re.compile(r"(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)岁
 _GENDER = re.compile(r"男性|男生|男子|男孩|男人|男士|男青年|男孩儿|女性|女生|女子|女孩|女人|女士|女青年|非二元")
 
 
+# A named past age followed directly by a temporal noun is an event-time
+# reference, not evidence of the current actor's age or roster.
+_TEMPORAL_AGE = re.compile(
+    r"(?:" + _AGE.pattern + r"|青年|童年|幼年|年轻)(?=时(?:期|代|候|光)?|之时|年代|阶段)"
+)
+
+
+def current_identity_view(text: str) -> str:
+    """Mask temporal age references at their original offsets for identity only."""
+    masked = list(text)
+    for match in _TEMPORAL_AGE.finditer(text):
+        masked[match.start():match.end()] = "\uffff" * len(match.group())
+    return "".join(masked)
+
+
 # One continuous identity phrase shares a local polarity. In “不是35岁男性”
 # neither component is an independently affirmed age/sex. Separate clauses
 # and unrelated actions retain their own scope.
@@ -28,7 +43,7 @@ _IDENTITY_PHRASE = re.compile(
 def _identity_evidence(text: str, *, physical_owner: bool = True) -> list[tuple[str, "AuthorSpan"]]:
     from .author_facts import AuthorSpan, scoped_matches
     result: list[tuple[str, AuthorSpan]] = []
-    for span in scoped_matches(text,_IDENTITY_PHRASE,physical_owner=physical_owner):
+    for span in scoped_matches(current_identity_view(text),_IDENTITY_PHRASE,physical_owner=physical_owner):
         for axis, pattern in (("age",_AGE),("gender",_GENDER),("hair",_HAIR)):
             result.extend((axis,AuthorSpan(m.group(),span.start+m.start(),
                                            span.start+m.end(),span.state))
@@ -97,7 +112,7 @@ def identity(text: str) -> str:
 def _positive_cues(text: str) -> str:
     """Mask unproven identity components while retaining group/owner wording."""
     from .author_facts import visible_text
-    masked = list(visible_text(text))
+    masked = list(current_identity_view(visible_text(text)))
     allowed = {(span.start,span.end) for _,span in _identity_evidence(text)
                if span.state=="affirmed"}
     for _,span in _identity_evidence(text,physical_owner=False):
@@ -202,6 +217,9 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
     identity_cue = single or (group[0] if group and len(prefixes) > 1 else "")
     single_goal = goal if isinstance(goal, str) and len(prefixes) == 1 else ""
     identity_evidence = _identity_evidence(single_goal)
+    from .default_visual_vetoes import exact_default_vetoes
+    tied_hair_veto = exact_default_vetoes(scene, declared_prefixes=prefixes).get("hair")
+    tied_hair = tied_hair_veto.literal if tied_hair_veto else None
     age_unclear = any(axis=="age" and span.state != "affirmed" for axis,span in identity_evidence)
     gender_unclear = any(axis=="gender" and span.state != "affirmed" for axis,span in identity_evidence)
     hair_excludes_default = any(axis=="hair" and span.state != "affirmed" and span.text in ("披肩散发","披肩长发")
@@ -234,7 +252,7 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
         style = style or _HAIR.search(single)
         if (hair not in fields and "hair" not in bound and "hair" not in actor
                 and not any(prefix + key in fields for key in ("hair_style", "hair_topology"))
-                and (style is not None or not hair_excludes_default)):
-            result[hair] = {"status": "specified", "value": style[0] if style else HAIR,
-                            "source": "brief:hair" if style else SOURCE}
+                and (style is not None or tied_hair is not None or not hair_excludes_default)):
+            result[hair] = {"status": "specified", "value": style[0] if style else tied_hair or HAIR,
+                            "source": "brief:hair" if style or tied_hair else SOURCE}
     return result

@@ -154,7 +154,7 @@ class HandoffScopeTests(unittest.TestCase):
             with self.subTest(expected=expected_scope):
                 rc, receipt = run("ds", "compile", "-", "--handoff", "--json", *flags, text=json.dumps(scene))
                 self.assertEqual(rc, code, receipt)
-                self.assertEqual(receipt["handoff_version"], 2)
+                self.assertEqual(receipt["handoff_version"], 3)
                 self.assertEqual(receipt["prompt_scope"], expected_scope)
                 self.assertEqual(receipt["status"], "admitted" if rc == 0 else "blocked")
                 self.assertEqual(receipt["ok"], rc == 0)

@@ -150,11 +150,14 @@ class SeriesBeatChangeTests(unittest.TestCase):
         reverse=load_base()
         reverse["fields"]["camera.angle"]["value"]="垂直向下拍摄"
         reverse["fields"]["camera.orientation"]["value"]={"pitch_deg":-90}
-        code,out=plan(reverse,[beat("reverse",{"camera.orientation":{"pitch_deg":-5}},[{"id":shallow}])])
+        code,out=plan(reverse,[beat("not-level",{"camera.orientation":{"pitch_deg":-5}},[{"id":shallow}])])
+        self.assertEqual(code,2,out)
+        self.assertEqual(out["issues"][0]["code"],"OPTICS_ANGLE_INTENT_CONFLICT")
+        code,out=plan(reverse,[beat("reverse",{"camera.orientation":{"pitch_deg":0}},[{"id":shallow}])])
         self.assertEqual(code,0,out)
         reverse_fields=out["scenes"][0]["fields"]
         self.assertEqual(reverse_fields["camera.angle"]["source"],"method:"+shallow)
-        self.assertEqual(reverse_fields["camera.orientation"]["value"],{"pitch_deg":-5})
+        self.assertEqual(reverse_fields["camera.orientation"]["value"],{"pitch_deg":0})
 
     def test_opposite_vertical_view_composes_atomically(self):
         base=load_base()

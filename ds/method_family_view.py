@@ -33,23 +33,32 @@ def family_details(record:dict)->dict:
 
 
 def diverse_family_order(rows:list[dict],records:dict,*,preserve_status:bool=False)->list[dict]:
-    """Keep rank of first sibling; defer subsequent same-family siblings.
+    """Spend each round on distinct families, preserving explicit hits.
 
-    This is a diversity preference, not a disabled/filtered decision. No
-    member is lost and verified ready rows cannot be demoted below conditional.
+    Shared controls do not establish visual equivalence. Every row survives,
+    and ready rows cannot be demoted below conditional ones.
     """
     if preserve_status:
         ready=[r for r in rows if r['status']=='ready']
         other=[r for r in rows if r['status']!='ready']
         return diverse_family_order(ready,records)+diverse_family_order(other,records)
-    first=[];later=[];seen=set()
+    # Explicit identity hits remain ahead of broad hits and already occupy
+    # their family's seats. Within each subsequent round preserve input rank.
+    explicit=[];other=[]
     for row in rows:
+        (explicit if row.get('match',{}).get('kind') in ('id','exact_name','alias') else other).append(row)
+    seats={}
+    for row in explicit:
+        if family:=method_family(records[row['id']]):
+            seats[family['id']]=seats.get(family['id'],0)+1
+    rounds={}
+    for row in other:
         family=method_family(records[row['id']])
-        if not family or family['id'] not in seen:
-            first.append(row)
-            if family:seen.add(family['id'])
-        else:later.append(row)
-    return first+later
+        key=family['id'] if family else row['id']
+        seat=seats.get(key,0)
+        seats[key]=seat+1
+        rounds.setdefault(seat,[]).append(row)
+    return explicit+[row for seat in sorted(rounds) for row in rounds[seat]]
 
 
 def collapse_equal_camera_looks(rows:list[dict],records:dict)->tuple[list[dict],int]:

@@ -62,14 +62,15 @@ _PARTIAL_SHOT = re.compile(
 def _partial_alias(value):
     if not isinstance(value, str):
         return False
-    from .shot_semantics import TYPED_SHOTS
+    from .shot_semantics import TYPED_SHOTS, exact_frame_axes
     from .wardrobe_facts import _SHOTS
     from .scene_templates import _FULL_FIGURE_INCOMPATIBLE
 
     text = value.strip().casefold()
-    shot = TYPED_SHOTS.get(text)
+    axis = exact_frame_axes(text)
+    shot = axis.body if axis else TYPED_SHOTS.get(text)
     if shot is not None:
-        return shot in ("head", "half", "three_quarter")
+        return shot in ("head", "half", "three_quarter", "head_shoulders")
     return (text in _SHOTS or
             re.sub(r"[-_\s]+", " ", text) in _FULL_FIGURE_INCOMPATIBLE)
 
@@ -93,6 +94,7 @@ def typed_partial_shot(value):
 _CROP_ENDPOINTS = {
     "full": {"head", "torso", "feet", "left_foot", "right_foot", "left_knee", "right_knee"},
     "head": {"head"},
+    "head_shoulders": {"head","shoulders"},
     "face": {"head", "face"},
     "half": {"head", "torso"},
     "three_quarter": {"head", "torso"},
@@ -107,7 +109,7 @@ _EXACT_CROP = re.compile(
 
 def _framing_crop(value):
     """A single established endpoint crop class, separate from shot distance."""
-    from .shot_semantics import TYPED_SHOTS
+    from .shot_semantics import TYPED_SHOTS, exact_frame_axes
     found = set()
     def check(text):
         if not isinstance(text, str):
@@ -117,12 +119,16 @@ def _framing_crop(value):
             if (shot := TYPED_SHOTS.get(clause.casefold())) is not None and shot in _CROP_ENDPOINTS:
                 found.add("face" if clause in ("面部特写","脸部特写","face_close_up") else shot)
                 continue
+            # Compound/prefixed body declarations share the endpoint axis.
+            if (axis := exact_frame_axes(clause)) and axis.body in _CROP_ENDPOINTS:
+                found.add("face" if re.fullmatch(r"(?:单人|双人|人物|拍摄)?(?:面部特写|脸部特写)", clause) else axis.body)
+                continue
             match = _EXACT_CROP.fullmatch(clause)
             if match:
                 token = match["crop"]
                 found.add("full" if token.startswith(("全身","从头到脚")) else
                           "face" if token in ("面部特写","脸部特写") else
-                          "head" if token in ("头肩特写","头肩近景") else
+                          "head_shoulders" if token in ("头肩特写","头肩近景") else
                           "three_quarter" if token in ("七分身","膝上景","膝盖以上") else "half")
     if isinstance(value, dict):
         controls = value.get("controls")
@@ -146,6 +152,8 @@ def _scope_supports_crop(scope, crop):
     head = _covers(parts, "face") or _covers(parts, "hair")
     if crop == "head":
         return head
+    if crop == "head_shoulders":
+        return head and _covers(parts, "shoulders")
     if crop in ("half", "three_quarter"):
         return head and _covers(parts, "torso")
     return crop != "full"
@@ -265,7 +273,7 @@ def figure_scope_conflicts(scene):
             # A named close crop protects its actual silhouette, not all
             # anatomy: eyes, an unrelated hand or legs may still be hidden.
             crop = ("face" if _face_crop_anchor(anchor) else
-                    {"人物上半身": "half", "人物大腿以上": "three_quarter"}.get(anchor.get("role")))
+                    {"人物上半身": "half", "人物大腿以上": "three_quarter", "人物头肩":"head_shoulders"}.get(anchor.get("role")))
             if (actor in owners and mode != "offscreen" and anchor.get("keep", True)
                     and crop is not None and (_CROP_ENDPOINTS[crop] & hidden_parts[actor] or
                         not _scope_supports_crop(scopes.get(actor, {}), crop))):

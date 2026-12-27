@@ -195,7 +195,7 @@ def _sections(scene: Mapping[str, Any], *, subject_labels: dict[str, str] | None
                 from ..palette_relations import split_palette_relations,format_palette_relations
                 value,_=split_palette_relations(value)
                 supplements+=format_palette_relations(dict(scene),original)
-        if path.endswith((".action", ".pose", ".expression", ".hand_gesture")):
+        if path.endswith((".action", ".pose", ".expression", ".hand_gesture", ".head_pose")):
             from ..portrait_motion import shot_cue
             if cue := shot_cue(path, value, scene):
                 supplements.append(cue)

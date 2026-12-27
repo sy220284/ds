@@ -82,7 +82,7 @@ class IntentSearchTests(unittest.TestCase):
     def test_template_query_and_method_query_share_intent_terms(self):
         cp, rows = cli('template', 'list', '--query', '螺旋楼梯')
         self.assertEqual(cp.returncode, 0, rows)
-        self.assertEqual(rows[0]['id'], 'spiral-stair-scale')
+        self.assertEqual(rows[0]['id'], 'open-curve-stair-close')
         cp, rows = cli('method', 'list', '--query', '回眸')
         self.assertEqual(cp.returncode, 0, rows)
         self.assertTrue(rows)

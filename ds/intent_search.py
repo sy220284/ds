@@ -46,7 +46,8 @@ _FAMILIES = (
         "asset": (("phys-breath-held-throat", "呼吸静帧的生理线索候选；不等同紧张、期待或其他情绪。"),),
     }),
     (("螺旋楼梯", "螺旋阶梯", "旋转楼梯", "环形楼梯", "旋梯"), {
-        "template": (("spiral-stair-scale", "旋梯与单人尺度模板；须另声明旋梯、人物与真实支撑关系。"),),
+        "template": (("open-curve-stair-close", "环境人像候选：仅当取景能保留一段开放曲梯与近处完整人物时选择；须绑定真实承重梯段。"),
+                     ("spiral-stair-scale", "仅在明确以建筑尺度为主、人物为小点景时选择；须绑定真实承重旋梯。")),
     }),
     (("看镜头", "看相机", "看向镜头", "对视镜头"), {
         "asset": (("gaze-camera", "视线落在成像镜头；不改变头部姿势，不是看屏幕预览。"),),
@@ -482,7 +483,7 @@ def _person_specific(row: dict) -> bool:
 
 def _brief_result(row: dict) -> dict:
     keep = {'id', 'name', 'title', 'target', 'dimension', 'catalog_kind', 'match',
-            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'expression_family', 'requirements', 'bindings', 'binding_defaults', 'parameter_choices', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status','look_review','physiology_review','wardrobe_review'}
+            'next_command', 'usage', 'context_note', 'equivalent_ids', 'effect_family', 'expression_family', 'requirements', 'bindings', 'binding_defaults', 'parameter_choices', 'matched_by', 'matched_write_paths', 'write_fields', 'actorless_parameter_status','look_review','physiology_review','wardrobe_review','applicability','family'}
     return {k: deepcopy(v) for k, v in row.items() if k in keep}
 
 
@@ -520,10 +521,9 @@ def discover_choices(query: str, *, kind: str | None = None,
     if type(details) is not bool or profile not in (None, 'portrait', 'product', 'scene'):
         raise ValueError("details 须为布尔值；profile 须为 portrait、product 或 scene。")
     from .assets import _dimension, _asset_write_paths, list_assets, load_asset_catalog
-    from .discovery import discover_methods
+    from .discovery import discover_methods, method_discovery_row
     from .methods import load_methods
-    from .actor_applicability import method_requirements
-    from .dimensions import axis_for_path, matching_write_paths, method_dimension_match
+    from .dimensions import axis_for_path, matching_write_paths
 
     axis = _dimension(dimension) if dimension is not None else None
     q=normalize(query)
@@ -571,17 +571,8 @@ def discover_choices(query: str, *, kind: str | None = None,
             results.append({**row, 'catalog_kind': 'asset',
                             'next_command': ['ds', 'assets', 'show', row['id'], '--json']})
     if selected_catalog('method'):
-        rows = []
         method_records = load_methods()
-        for item in method_records.values():
-            primary = axis_for_path(item['target'])
-            primary_match, linked = method_dimension_match(item, axis) if axis is not None else (True, [])
-            if primary_match or linked:
-                rows.append(dict(id=item['id'], name=item['name'], target=item['target'],
-                                 dimension=primary, category=item['category'], requirements=method_requirements(item),
-                                 **({'matched_by': 'primary' if primary_match else 'linked', 'matched_write_paths': linked}
-                                    if axis is not None else {}),
-                                 **{key: deepcopy(item[key]) for key in ('aesthetic_effect', 'moods', 'impact') if key in item}))
+        rows=[row for item in method_records.values() if (row:=method_discovery_row(item,axis)) is not None]
         for row in discover_methods(rows, query):
             results.append({**row, 'catalog_kind': 'method',
                             'next_command': ['ds', 'method', 'schema', row['id'], '--json']})

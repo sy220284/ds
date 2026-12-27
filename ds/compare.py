@@ -128,7 +128,7 @@ def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
                          "请先由作者用 ds revise 明确修订并保存共同的中性 goal（不指定被比较变量的取值），"
                          "核对新场景后重新 create；不会自动改写 A/B 任一侧的 goal。")
     return {
-        "schema_version": 2 if historical else 3, "kind": "ds-offline-one-factor",
+        "schema_version": 2 if historical else 4, "kind": "ds-offline-one-factor",
         "policy": {"delivery": True, "prompt_style": prompt_style,
                    "require_coordination": require_coordination},
         "factor": {"field": path, "pointer": pointer, "before": deepcopy(before), "after": deepcopy(value)},
@@ -157,9 +157,11 @@ def verify_comparison(bundle: Any) -> dict:
     """
     try:
         if (type(bundle) is not dict or bundle.get("kind") != "ds-offline-one-factor"
-                or type(bundle.get("schema_version")) is not int or bundle["schema_version"] not in (1, 2, 3)):
-            raise ValueError("需要 v1、v2 或 v3 离线单变量比较包；可从原场景重新 create。")
+                or type(bundle.get("schema_version")) is not int or bundle["schema_version"] not in (1, 2, 3, 4)):
+            raise ValueError("需要 v1、v2 或 v4 离线单变量比较包；可从原场景重新 create。")
         version = bundle["schema_version"]
+        if version == 3:
+            raise ValueError("旧统一提示词比较包 v3 不能按当前投影复核；请从原场景重新 create。")
         # Historical v1 packets are exact legacy prompts with no saved policy.
         # Re-admit both scenes under today's delivery rules; never upgrade a
         # draft by silently replacing the saved prompts or granting acceptance.

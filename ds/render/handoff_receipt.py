@@ -5,11 +5,14 @@ from collections.abc import Mapping
 from copy import deepcopy
 from hashlib import sha256
 import json
-from typing import Any
+from typing import Any, Literal
 
 from ..delivery_contract import DeliveryError, expected_manifest
 from ..frame_visibility import project_frame
 from ..core.scene_types import HandoffReceipt, SceneSpec
+
+
+HANDOFF_VERSION: Literal[3] = 3
 
 
 def _obj(value: object) -> dict[str, Any]:
@@ -27,15 +30,18 @@ def _source_sha256(source: object) -> str:
 def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
                     delivery: bool, require_coordination: bool,
                     layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None,
-                    historical: bool = False) -> HandoffReceipt:
+                    historical: bool = False, _frame: tuple[Any, Any] | None = None) -> HandoffReceipt:
     """Project a compiled result without re-rendering, relaxing or adding constraints.
 
     The receipt is an admission report, not a replacement for the editable
     SceneSpec or a call to a model. Audit fields are not additional prompt text.
     """
     admitted = bool(compiled.get('ok')) and error is None
-    if admitted and not historical and compiled.get('prompt_style') != 'unified':
-        raise ValueError('统一交付回执只接受已完成统一提示词投影的结果。')
+    if admitted and not historical:
+        from .unified_prompt import PROMPT_PROJECTION_VERSION
+        if (compiled.get('prompt_style') != 'unified'
+                or compiled.get('prompt_projection', {}).get('version') != PROMPT_PROJECTION_VERSION):
+            raise ValueError('统一交付回执只接受当前版本的统一提示词投影；请重新编译。')
     from ..flow_contract import intent_delivery_issue
 
     # "admitted" is retained as success under the requested compilation
@@ -44,7 +50,7 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
     normalized = _obj(compiled.get('scene'))
     fields = _obj(normalized.get('fields'))
     production = _obj(normalized.get('production'))
-    visible = project_frame(normalized)[0] if compiled.get('ok') else normalized
+    visible = (_frame[0] if _frame is not None else project_frame(normalized)[0]) if compiled.get('ok') else normalized
     visible_production = _obj(visible.get('production'))
     # Preserve the order of reference records: reference-edit prose refers to
     # these ordinals. Never open paths or claim the attachments were sent.
@@ -60,7 +66,7 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
         **{path: fields[path] for path in ('negative', 'continuity', 'framing') if path in fields},
     }
     result: HandoffReceipt = {
-        'handoff_version': 1 if historical else 2,
+        'handoff_version': 1 if historical else HANDOFF_VERSION,
         'ok': admitted,
         'status': 'admitted' if admitted else 'blocked',
         'prompt_scope': ('blocked' if not admitted else 'draft_preview' if pending

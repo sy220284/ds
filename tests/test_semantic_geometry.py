@@ -90,7 +90,7 @@ class SemanticGeometryTests(unittest.TestCase):
         assert not project_geometry(s,exact_layout_control=True)['required_literals']
         s['fields']['layout']['locked']=True
         r=project_geometry(s)
-        assert any('0.75' in x for x in r['required_literals'])
+        assert any('75%' in x for x in r['required_literals'])
 
     def test_declared_reserve_and_unknown_composition_are_not_new_motifs(self):
         s=scene([anchor([.3,.1,.4,.6])], reserved=[dict(id='sky',label='天空',box=[0,0,.25,.8])])

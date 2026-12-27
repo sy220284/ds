@@ -503,14 +503,14 @@
       "reason": "容器内部视点，有厚度的开口与人物在外，和普通边框不同。"
     },
     "template:off-center-corridor": {
-      "digest": "fa6907974c5b546cbeaa5bd98947821e0df5527446cb11df01dcc2293dc4d617",
+      "digest": "e58feea95186b31dad54970351878c5ea3e32721ffdba309cc204e8f15dd6754",
       "disposition": "preserve_distinct_contract",
-      "reason": "偏侧全身、对侧灭点、连续支撑地面。"
+      "reason": "偏侧可辨完整人物（默认58%）、对侧灭点、连续支撑地面；画幅过窄不强行挤压通路。"
     },
     "template:open-curve-stair-close": {
-      "digest": "3c0bd1037ededa1a4f612aedaac066351aa72677b6395394753e6bfa873e10bf",
+      "digest": "27be0624fd8cc475c7419885bcb84ca30b772f17940df2da3f1f5a90cdb5b4f9",
       "disposition": "preserve_distinct_contract",
-      "reason": "开放半圈曲梯，上下环境可读且人物相对大；区别小尺度旋梯。"
+      "reason": "近景环境肖像：默认全身55%、右下落脚、开放弧线与对角配重，鞋尖完整；不捏造花枝与配色。"
     },
     "template:palm-far-object-alignment": {
       "digest": "96b5bdcf16d445b5c53de724cfb543e068a3eb5ef6763a7d04e07ee91f4228d0",
@@ -523,9 +523,9 @@
       "reason": "实体导线与远端独立物件，完整人物与连续上方留白。"
     },
     "template:spiral-stair-scale": {
-      "digest": "08a8ce7f93c0c7702ea7718011973f80efa3066646f005f337a0910b80ca80f4",
+      "digest": "13a083e267c9da3c46af071780bed34a313d291aba29ed323b89bf2ebb0e41c5",
       "disposition": "preserve_distinct_contract",
-      "reason": "上层弧边下看、同座旋梯转折、小体量完整人物。"
+      "reason": "明确建筑首读；小体量完整人物与整体旋梯弧线，默认12%，不用于普通环境人像。"
     },
     "template:split-waterline-continuity": {
       "digest": "e9d77dc97a74cf01f3112074d6f1517c1588b0af8cb210c0bd770234df48681f",
@@ -548,27 +548,27 @@
       "reason": "窗玻璃两侧主体和目标分层，有净空，非接触或镜像。"
     },
     "visual_card:atmospheric-depth-gradient": {
-      "digest": "a34b0969b5a35bacdf30737451e18ad36f3b0532c60536f9db995da1c0789692",
+      "digest": "7750054c5760ae644da276a39141918ff93dc139504f3cad46727872d961ca73",
       "disposition": "reference_not_runnable",
       "reason": "多重山脊轮廓、边缘反差随距离衰减；视觉复核卡而非直接写入手法。"
     },
     "visual_card:circular-frame-horizon": {
-      "digest": "a6bce32b2060663169443a318a68b022ac96476528d44e18b79e0b38fb68385f",
+      "digest": "63c840d411eb154d3683d90662d76d92e8edc892fb1b9dd59036b4f89d1a525b",
       "disposition": "reference_not_runnable",
       "reason": "大近圆框和框中连续水平线；不同于普通容器向外看。"
     },
     "visual_card:continuous-texture-gradient": {
-      "digest": "ebe2b39935bb4bd2e92bf1f0d814e431d83d2ad755e76a80d2bd2245175f7996",
+      "digest": "f572c4ff37060bc08f2be1bd33593d113a3168414c9e1681b3c4502ffb489b6c",
       "disposition": "reference_not_runnable",
       "reason": "同平面重复单元和间隔，投影连续压缩。"
     },
     "visual_card:foreground-midground-background": {
-      "digest": "5512eef46b17d9a16f9145a78b68686f48bcc51b13659ab2470608f3f0223537",
+      "digest": "d4df981aca9b5f7a61941c4abc0acd850c2bed180cecf35283a1f7e74ea4de3d",
       "disposition": "reference_not_runnable",
       "reason": "三层实际遮挡/界面连续，不凭位置制造深度。"
     },
     "visual_card:ground-contact-shadow": {
-      "digest": "49aa9ff7b0a42129282871ad11ba4957a91caaa8abdb0377d66cb80def517fe6",
+      "digest": "85f0e7c7d9e8891658a31a2ea68ad91403341abe059b0e6b792a2de72cb8f233",
       "disposition": "reference_not_runnable",
       "reason": "实际支撑与接触暗部、离地投影分离；需图像证据。"
     },
@@ -578,52 +578,52 @@
       "reason": "对比六种互斥光型，单帧只能任选其一，非六灯组合。"
     },
     "visual_card:near-prop-distant-setting": {
-      "digest": "c18842640d80936548e44f4cf171e60fff850025e7289b9b1ccd703aabaf81ca",
+      "digest": "bc96538cbb31cc3385f26d8b4c1d944968b781897c61237814bffa011c0fde5d",
       "disposition": "reference_not_runnable",
       "reason": "低位近物、高位可选标记与远景错位可读，不等同一般三层。"
     },
     "visual_card:nested-arches": {
-      "digest": "5a2d58ae9bb5dd8e7eea32fe92d21b64cc8420a6b54236c50c9c249beac820a6",
+      "digest": "afe236f56807b520c87db6505e086897cde4682e12d2bbe1aaf8f118492f4c38",
       "disposition": "reference_not_runnable",
       "reason": "共轴拱脚配对、逐跨缩小，区别纹理梯度。"
     },
     "visual_card:occlusion-depth-order": {
-      "digest": "843420e1bd818b1e909e8816a62a40ab49d8aed1f616f393e8a25b43aee1a110",
+      "digest": "6d790b9b39edb8af09a06f385ec4c8286d9ccac850efac3d5fc18179d5d6b6ac",
       "disposition": "reference_not_runnable",
       "reason": "遮挡者轮廓连续、被遮挡者断开，非单纯相切。"
     },
     "visual_card:receding-s-curve": {
-      "digest": "a3606ea6688734fcf745f01dc9fa02a66a4db6b90435adc8a7820a5661f1ff31",
+      "digest": "9fb3c6844190c7a8feced1b3ddf19b3cbe3c1d8d2bccab63b66c96106a524e06",
       "disposition": "reference_not_runnable",
       "reason": "一条连续弯曲路线渐窄直达远端，区别一般引导线。"
     },
     "visual_card:receding-scale-markers": {
-      "digest": "a4fbc318c3137bc90d5ccf0d653985773169c0e24e5070f4c85f791d18d4e70b",
+      "digest": "9b2f4829212eddd088bab9baf68d5ed8389e1bce921154dd48be89c1342c568f",
       "disposition": "reference_not_runnable",
       "reason": "同类近似本体尺寸的标记共支撑面，深度尺度递减。"
     },
     "visual_card:side-backlit-steam": {
-      "digest": "b034faeb1d537b77393c669442a169799ec2a019b4b3397e40948435ef278df6",
+      "digest": "167a9835356fe6a0410031d9ab784423565f36c108c70bd246e4c3a71989b09e",
       "disposition": "reference_not_runnable",
       "reason": "具体可信热源+侧逆光+暗底透明汽丝，非普通雾束。"
     },
     "visual_card:small-subject-vast-setting": {
-      "digest": "770158dd74b9c690b0e5095015b928c72e50de18f980e4df139907a85f29630a",
+      "digest": "9f7688e85da8e58ee04caf023562a1db13df9c2aede886d16ab9eefd4e28b3ea",
       "disposition": "reference_not_runnable",
       "reason": "环境主导小主体沿路径可辨，区别放大肖像。"
     },
     "visual_card:subject-luminance-separation": {
-      "digest": "db216f16eb96564ec9de3a0426151e62f948fb6df16df248469a3a4b373d8784",
+      "digest": "c738f6a14abebb2e2bce6f9f7a209e5b8bbe0507f61e8a8a5e0830db52e86261",
       "disposition": "reference_not_runnable",
       "reason": "以受光主体与暗背景的交界明度分离，无需体积光。"
     },
     "visual_card:warm-light-island": {
-      "digest": "cc282ec4b13212356e3f759431592e02633fc7aade05ab925b0920c6cba1e801",
+      "digest": "c64e5fdbc500b218d1685c9bb4aee5e2ca4ccd2d54d58da1f58e5829994e0812",
       "disposition": "reference_not_runnable",
       "reason": "同一实景光池暖色归组、冷暗背景面积更大。"
     },
     "visual_card:woodland-light-shafts": {
-      "digest": "971ad28f67586222d3c387e4c2f03397120a23ddd99f9ed40d17da8926bf1271",
+      "digest": "d34f6d08ef10904861668628ae419639e7f8a71088f9140a6b4451ed1764bcfc",
       "disposition": "reference_not_runnable",
       "reason": "暗树间局部光束与地面亮斑有同向依据，非暖光岛或蒸汽。"
     },
@@ -651,6 +651,31 @@
       "digest": "cdca6a263d452bb77485b0db95829a1498f679e8f805913acd0ff5f15912b4cf",
       "disposition": "preserve_distinct_contract",
       "reason": "两位人物互指目光，前肩与另一人面部明确归属，非单人前景遮挡。"
+    },
+    "visual_card:cast-shadow-band": {
+      "digest": "3df04ca704ed65f8e44f738ade662822047b99e46439a6e4a485fa76a3e6fee1",
+      "disposition": "reference_not_runnable",
+      "reason": "投影边界随表面改变，重点观察遮挡物与影边。"
+    },
+    "visual_card:foreground-focus": {
+      "digest": "ac59c608ee1dddd9d6bee96ad7f05fa6da4a8033fffe96b1161ff711312a8a9d",
+      "disposition": "reference_not_runnable",
+      "reason": "清晰度交给近物，人物位于焦外。"
+    },
+    "visual_card:profile-clearance": {
+      "digest": "fa7d98535e926aea8c687d5270540a7d628455ba49a7f21ff23d530ae65d9e18",
+      "disposition": "reference_not_runnable",
+      "reason": "侧脸轮廓和背景线之间需要可见间隙。"
+    },
+    "visual_card:station-wide-portrait": {
+      "digest": "e4de7b63483bf87a46e844b0be03daa11685f62f547b0f5c43901e2bca7ba072",
+      "disposition": "reference_not_runnable",
+      "reason": "广角线条交代地点，同时保护人物脚下地面。"
+    },
+    "visual_card:vertical-overhead": {
+      "digest": "0e9dc01f7d5ece007b15041b658889d5461fd9bbd4b99d587206096162e05632",
+      "disposition": "reference_not_runnable",
+      "reason": "正顶视轴限定投影方向，独立于人物占幅。"
     }
   },
   "pair_values": {

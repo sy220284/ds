@@ -62,25 +62,30 @@ def eligible_landmark(scene, policy):
     return matches[0] if len(matches)==1 else None
 
 
+def landmark_figure_height(family, ratio, landmark):
+    """Shared proposed full-figure scale budget for one landmark class."""
+    fit = min(1.0, max(0.0, (ratio - .5)/1.3))
+    if landmark in _WIDE_LANDMARKS:
+        fit *= .7
+    if family == "portrait":
+        return .80 + .06*fit
+    if family == "envfull":
+        return .60 + .09*fit
+    if family == "landmark":
+        return .30 + .12*fit
+    return None
+
+
 def geometry_parameters(params, family, ratio, landmark, exact):
     """Distinct full-figure scale targets under the same layout contract."""
     x, y, h, scale, angle, lens = params
     if not landmark or exact is not None or scale not in _FULL:
         return params
-    # Relative space budget: a tall narrow canvas has less room for two
-    # independently readable silhouettes. A broad canvas can afford scale.
-    fit = min(1.0, max(0.0, (ratio - .5)/1.3))
-    if landmark in _WIDE_LANDMARKS:
-        fit *= .7
-    if family == "portrait":
-        h = .64 + .15*fit
-    elif family == "envfull":
-        h = .48 + .16*fit
-    elif family == "landmark":
-        h = .30 + .12*fit
-    else:
+    target=landmark_figure_height(family,ratio,landmark)
+    if target is None:
         return params
-    return x, .92 - h/2, round(h, 4), scale, angle, lens
+    # Preserve original unrounded vertical placement for the normalized box.
+    return x, .92 - target/2, round(target,4), scale, angle, lens
 
 
 def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False, open_space=False):
@@ -165,15 +170,40 @@ def joint_landmark_layout(anchor, landmarks, ratio, family, *, environment_first
 
 def validate_atlas_scene_plan(scene):
     """Catch stale generated scene carriers at the strict delivery boundary."""
-    from .scene_visual_effects import stale_author_fact_effects
+    from .scene_visual_effects import stale_author_fact_effects, paired_rail_evidence, _near_curve_view
     issues = stale_author_fact_effects(scene)
     fields = scene.get("fields", {})
     layout = fields.get("layout", {})
+    from .shot_semantics import STAIR_PORTRAIT_PAIR_ANGLE
+    angle = fields.get("camera.angle", {})
+    if (angle.get("source")=="shot:high-right" and angle.get("value")==STAIR_PORTRAIT_PAIR_ANGLE
+            and not paired_rail_evidence(scene)):
+        issues.append({"severity":"error","code":"SHOT_CURVE_CAMERA_CARRIER_CHANGED","path":"fields.camera.angle",
+                       "message":"当前机位从双扶手内侧向外侧取景，但已缺少双扶手载体；请重新取景或明确修订机位。"})
     if not str(layout.get("source","")).startswith("shot:"):
         return issues
     value = layout.get("value")
     if not isinstance(value, dict):
         return issues
+    from .author_facts import excluded_carriers, scoped_matches, field_text
+    from .figure_scale import full_figure
+    if ("楼梯" in excluded_carriers(fields,scene.get("goal")) and any(full_figure(a) for a in value.get("anchors",[]) if isinstance(a,dict))
+            and any(h.state=="affirmed" for h in scoped_matches(field_text(fields,"scene"),r"(?:螺旋楼梯|旋梯|楼梯|台阶)(?:上|的梯段)",physical_owner=True))):
+        issues.append({"severity":"error","code":"SHOT_SUPPORT_EXCLUDED","path":"fields.negative",
+                       "message":"全身人物站在明确阶面，但同时排除了可见承重楼梯；请选择可隐藏足部的相容景别或修订排除。"})
+    controls=value.get("controls",{})
+    if isinstance(controls,dict) and isinstance(geometry:=controls.get("geometry"),list) and any(
+            isinstance(row,dict) and row.get("kind")=="open_curve_pair" for row in geometry):
+        from .layout_geometry import guides
+        figure=next((a.get("box") for a in value.get("anchors",[]) if isinstance(a,dict) and a.get("id")=="figure"),None)
+        paths=[path for guide in guides(controls,fields) if guide.get("kind")=="open_curve_pair" for path in guide["paths"]]
+        blocked=not paired_rail_evidence(scene) or not _near_curve_view(scene) or not isinstance(figure,list) or len(figure)!=4
+        if not blocked:
+            x,y,w,h=figure
+            blocked=any(x<=px<=x+w and y<=py<=y+h for path in paths for px,py in path)
+        if blocked:
+            issues.append({"severity":"error","code":"SHOT_CURVE_PAIR_CARRIER_CHANGED","path":"fields.layout.value.controls.geometry",
+                           "message":"自动双弧构图缺少当前双扶手、斜俯机位或可辨人物的分离空间，请重新取景。"})
     from .shot_language import requires_carrier, structural_carrier, method_for_frame
     composition = fields.get("composition", {})
     name = composition.get("value") if composition.get("status") in ("specified", "inherited", "variable") else None

@@ -5,6 +5,7 @@ the shared registry. Typed controls derive witnesses from their actual values;
 a title, stale source ID, or an incidental object mention proves nothing.
 """
 from typing import Any
+import re
 
 GLOBAL_TERMS = {
     'camera.angle': {
@@ -57,6 +58,28 @@ GLOBAL_TERMS = {
         'library': ('图书馆','公共图书馆'),
         'market': ('街市摊位','市场摊位'),
         'platform': ('公共交通站台','车站站台'),
+        'covered_arcade': ('有顶拱廊', '有顶连续拱廊'),
+        'spiral_stair': ('旋梯', '螺旋楼梯'),
+        'glass_greenhouse': ('玻璃温室', '玻璃花房'),
+        'canyon_floor': ('峡谷', '峡谷谷底'),
+        'lake_shore': ('湖岸', '湖边', '湖畔'),
+        'arcade': ('拱廊',),
+        'stairs': ('楼梯',),
+        'greenhouse': ('温室', '花房'),
+        'arch_portal': ('拱门','拱口'),
+        'arcade_roof': ('顶面','廊顶','顶棚'),
+        'arcade_opening': ('侧向开口','侧面开口'),
+        'stair_tread': ('阶面','梯段','梯级'),
+        'stair_opening': ('内侧开口','内侧弧形开口'),
+        'stair_railing': ('栏杆','栏线'),
+        'glass_enclosure': ('玻璃','玻璃面','玻璃顶面','玻璃外壳'),
+        'glass_frame': ('框架','框架接缝'),
+        'greenhouse_vegetation': ('植物','植被','植被层'),
+        'rock_wall': ('岩壁','岩面'),
+        'lake_water': ('湖面','湖水','水面','水域'),
+        'lake_opposite_bank': ('对岸','远岸'),
+        'lake_near_bank': ('近岸',),
+        'canyon_floor_component': ('谷底','谷底地面'),
     },
     'focus': {
         'near_eye': ('近侧眼对焦','近眼合焦','眼部对焦'),
@@ -78,6 +101,9 @@ GLOBAL_PARENTS = {
     ('framing','foot_detail'): ('detail',),
     ('framing','face_detail'): ('detail',),
     ('framing','collar_detail'): ('detail',),
+    ('scene','covered_arcade'): ('arcade',),
+    ('scene','spiral_stair'): ('stairs',),
+    ('scene','glass_greenhouse'): ('greenhouse',),
 }
 GLOBAL_EXCLUSIVE = {
     'camera.angle': (('up','down'),('up','level'),('down','level'),('direct_selfie','mirror_selfie')),
@@ -209,7 +235,25 @@ for identity,key,reason in (
 ('scene-public-library','library','书架通道、借阅台、阅读位；不加读者或书名。'),
 ('scene-market-stall','market','摊台遮棚通道；货物人数沿已有设定。'),
 ('scene-transit-platform','platform','候车边界门区与安全距离；不自行添人。'),
+('scene-covered-arcade','covered_arcade','连续拱口连接顶面，侧向开口与通路分隔；不同于书架通道或无顶柱列，不绑定光源。'),
+('scene-spiral-stair','spiral_stair','阶面绕内侧开口上升，栏线随阶道弯曲且具垂直间隔；没有指定人物、旋向或机位。'),
+('scene-glass-greenhouse','glass_greenhouse','明确选择玻璃外壳、框架和内部植被通行空区；不把一般温室解释成玻璃建筑，不声明天气、反光或光源。'),
+('scene-canyon-floor','canyon_floor','两侧高起岩壁夹持谷底的狭长空间；与开敞海岸、一般坡地不同，不预设岩石颜色、河流或天气。'),
+('scene-lake-shore','lake_shore','近岸与对岸围出湖面，水陆边界双层；不同于海岸石阶及海天线，不预设倒影、浪花或天气。'),
 ):_review(identity,'scene_location',reason,('scene',key))
+
+# Exact structures present in the five selected R15 scene values. A site name
+# alone does not prove these components.
+R15_SCENE_COMPONENTS = {
+    'scene-covered-arcade': ('arch_portal','arcade_roof','arcade_opening'),
+    'scene-spiral-stair': ('stair_railing','stair_tread','stair_opening'),
+    'scene-glass-greenhouse': ('glass_enclosure','glass_frame','greenhouse_vegetation'),
+    'scene-canyon-floor': ('rock_wall','canyon_floor_component'),
+    'scene-lake-shore': ('lake_water','lake_opposite_bank','lake_near_bank'),
+}
+for identity, components in R15_SCENE_COMPONENTS.items():
+    family, reason, facts = GLOBAL_REVIEW[identity]
+    GLOBAL_REVIEW[identity] = (family, reason, (*facts, *(('scene', component) for component in components)))
 
 for identity,reason in {
 'negative-no-layout-icons':'禁止后贴角标边框和拼接，不排除现实物理边界。',
@@ -266,10 +310,37 @@ for identity,reason in {
 'texture-bound-glass-edges':'同一已声明玻璃表面厚边折射，非材质替代。',
 'material-bound-glazed-ceramic':'预先绑定真实有釉陶瓷表面。',
 'texture-bound-glaze-detail':'同一真实釉面细微起伏，不创新缺陷。',
+'material-bound-frosted-glass':'已确认半透明磨砂表面，散射使透后轮廓模糊，区别于透明玻璃的清晰透后成像。',
+'texture-bound-frosted-glass-detail':'同一磨砂半透明玻璃表面的实际细颗粒与散射细节，不改透光类别或虚构损伤。',
+'material-bound-unglazed-ceramic':'已确认无釉哑光坯体，宽缓亮暗转折区别于有釉窄亮带；不把两区釉层方法用于单一表面。',
+'texture-bound-unglazed-ceramic-detail':'同一真实无釉坯体的原有细粒起伏，不假定孔洞或人为老化。',
 'grading-neutral-material-fidelity':'中性影调、高光与暗部层次，非更改材质本色。',
 }.items():_review(identity,'surface_or_reference',reason)
 
 GLOBAL_ASSET_FACTS={identity:facts for identity,(_,_,facts) in GLOBAL_REVIEW.items()}
+
+def r15_scene_exclusions(word: str, *, typed: bool=False) -> tuple[str, ...]:
+    """Exact physical nouns, never a component modified by a new owner/detail."""
+    # Legacy literal vocabulary already handles ordinary positive and
+    # negative single terms. Add bounded exclusion syntax for the new scene
+    # facts, including explicit offscreen and homogeneous noun lists.
+    names = {phrase:key for key,aliases in GLOBAL_TERMS["scene"].items()
+             for phrase in aliases}
+    word = re.sub(r"^(?:场景|排除项|排除|负面提示)[：:]","",word)
+    match = re.fullmatch(r"(?:不要|不许|禁止|避免|排除|不得|别|勿|不能|无|没有)(?:任何|所有|出现|有|添加|保留|拍到|显示)*(.*)",word)
+    if match:
+        body=match[1]
+    elif match := re.fullmatch(r"(.+?)(?:不入画|不出现|不可见|在画外)",word):
+        body=match[1]
+    elif typed:
+        body=word
+    else:
+        return ()
+    tokens=re.split(r"、|以及|和|与|及",body)
+    if not tokens or not all(token in names for token in tokens):
+        return ()
+    return tuple(names[token] for token in tokens)
+
 GLOBAL_RETIRED={'palette-neutral-monochrome':('precision-palette-graded-achromatic','同一全幅无局部色灰阶效果；采用明确whole_frame/color_mode，保留明度和材料层次。')}
 GLOBAL_FIELD_AXES={axis:axis for axis in (
 'camera.angle','camera.orientation','camera.lens_mm','camera.aperture','camera.sensor',
@@ -347,6 +418,15 @@ def global_typed_facts(path: str, value: Any):
 
 # Frozen reviewed target/value digests. Changed content requires re-review.
 GLOBAL_ASSET_DIGESTS = {
+    'scene-covered-arcade': '9e35d6364cd55e9409d6e49dfd8bd072371fcda7cd7210abfcdfb57e6e7c8fd8',
+    'scene-spiral-stair': 'b49df7c869a6fd8a67265f9a8a1e03a76915bc5327286729abd16804f13b3781',
+    'scene-glass-greenhouse': 'bc2935f712a331a183788118e3b5d20e6ee376c586897874bd719db12b1bc59b',
+    'scene-canyon-floor': '5bac1d26e7b2a139be48a4aaee4f0db861da7dca6312a427ca266cbf14e6cede',
+    'scene-lake-shore': 'f72b0cbde5f925fa90c7456ebf07d4b6bc66cf025bf65a95b8531792eb014760',
+    'material-bound-frosted-glass': '3bba224ccb26b7c4c3346cf8624fbe896825e857e1f98a044073255b2f2527a8',
+    'texture-bound-frosted-glass-detail': 'f39bbc9677ec213ae60c757979ed56fa09b4363d67cf855c7c2af1ddaf0f7c25',
+    'material-bound-unglazed-ceramic': '777b43c639d0b6ca1dafaa53efbb4a5e1b69ecb92e4a6073d0d87973cd12ee87',
+    'texture-bound-unglazed-ceramic-detail': '56384bfa67f220b745e1e420d438836e3fdd7e331d100bfbd8ae44818c9f8787',
     'ambient-color-overcast-cool': '0caa543ad3cd09d7ec17a5d1db54bcc08487bfb8d1df0629f93e1a1fbf9944e2',
     'ambient-color-wood-warm': '95511e4d94d3e9a378c45f0e3085f9c7b5aae1fd395342c7c6c47b2413896f43',
     'angle-front-selfie-elevated': '18f8a61cbdc30dcd961804668ba49b0513c1d9bd040ae2dfa7d1b792ac745240',
@@ -486,6 +566,15 @@ def global_record_digest(row: dict) -> str:
     return hashlib.sha256(json.dumps(row,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 GLOBAL_RECORD_DIGESTS = {
+    'scene-covered-arcade': '21ba639f1da2de3e375101491f26d0c8856111a5bc58d4ce17d2b1e7b554f1f1',
+    'scene-spiral-stair': '0bcb774560c2c60da69088d6499c0013dff91206bb910ce9c9b9c6dd446cc6fd',
+    'scene-glass-greenhouse': '8ec018bbace4427d8b2933df0afeb1b78083f472d2f5a2e972773ebe9580e997',
+    'scene-canyon-floor': 'ac8ef34e1b7a16748df2c43a65a9008c499da90b92be5608b214389ec9de8383',
+    'scene-lake-shore': '7ef27d4e3e37c9aba1c4e42306d004f5d66579d0d5cc24be04f131766e0e2459',
+    'material-bound-frosted-glass': 'e3fa9efa0b51488df8a3434a963ffd01f85ce9ccb41faf7bee8cda5ed402124b',
+    'texture-bound-frosted-glass-detail': '7a6d88e72206a9c3a0b17b4a2e45db7b3c0fde6eb17a39b738095c44d788177e',
+    'material-bound-unglazed-ceramic': '4e8afe8ab6ede4c56254b21b5783b0cf0201b1de52bee6155e6313296592c6c7',
+    'texture-bound-unglazed-ceramic-detail': '44f96b5fab8fa8b29c6849effe7baaf76081392fab9b8c861ed51ca794c5577e',
     'ambient-color-overcast-cool': '3ddf3988f54c77a577fe9aa99b2ba607841921d0a43627360c199cbb5a8680f8',
     'ambient-color-wood-warm': '78d5171afc0bdcbe1b4dadfcf648c01e0ea37c5f76cc662835026c39e86ca3c8',
     'angle-front-selfie-elevated': '7adcbad84beb252f4baf17371362cf753bd808862e2bf71186092183daa0bc8a',

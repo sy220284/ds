@@ -64,7 +64,7 @@ class SeriesAdmissionTests(unittest.TestCase):
         for style in ("full", "compact", "legacy"):
             code, plan = cli_plan(base, beats(base, n=2), "--delivery", "--prompt-style", style)
             self.assertEqual(code, 0, plan)
-            self.assertEqual(plan["series_plan_version"], 3)
+            self.assertEqual(plan["series_plan_version"], 4)
             self.assertEqual(plan["baseline_sha256"], scene_digest(base))
             self.assertTrue(plan["policy"]["delivery"])
             self.assertEqual(plan["policy"]["prompt_style"], "unified")

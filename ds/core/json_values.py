@@ -23,6 +23,11 @@ def _is_text(value: object) -> TypeGuard[str]:
     return True
 
 
+def _nonempty_text(value: object) -> TypeGuard[str]:
+    """A valid JSON text scalar with at least one non-whitespace character."""
+    return _is_text(value) and bool(value.strip())
+
+
 def _sorted_keys(value: Iterable[object]) -> list[str]:
     return sorted(key for key in value if _is_text(key))
 

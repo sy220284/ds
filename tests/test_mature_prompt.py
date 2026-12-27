@@ -201,6 +201,76 @@ class MaturePromptTests(unittest.TestCase):
             p=plan_intent({"text":base+"面部特写，"+tail,"mode":"mature"},_include_choices=False)
             self.assertFalse(p["conflicts"],(tail,p["conflicts"]))
 
+    def test_mature_labeled_scene_routes_exact_author_axes(self):
+        text = ("一位20岁成年女性，场景：暗色古风室内，头肩近景，非对称构图，"
+                "双眼锐利有神，直视镜头，手指轻触下唇，浓密凌乱飘逸长发，"
+                "金属雕花宝石流苏发饰，层叠垂坠古风服饰，丝绸刺绣衣料，"
+                "红花位于画面边缘并虚化，伦勃朗光，高反差明暗对比，低饱和冷调，电影感肖像，4:5")
+        with tempfile.TemporaryDirectory() as temp:
+            plan_path, scene_path = Path(temp)/"plan.json", Path(temp)/"scene.json"
+            def run(*argv):
+                result = subprocess.run([sys.executable, "-m", "ds", *argv], cwd=ROOT,
+                                        text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                return json.loads(result.stdout)
+            p = run("plan", "--mature", "--text", text, "--out", str(plan_path), "--json")
+            run("apply-plan", str(plan_path), "--candidate", "literal", "--out", str(scene_path), "--json")
+            scene = json.loads(scene_path.read_text())
+            self.assertEqual(scene["goal"], text)
+            fields = scene["fields"]
+            expected = {"scene":"暗色古风室内；红花位于画面边缘并虚化",
+                        "subjects.a.garment_material":"丝绸刺绣衣料", "palette":"低饱和冷调"}
+            for path, value in expected.items():
+                self.assertEqual(fields[path]["value"], value)
+            for phrase, path in (("场景：暗色古风室内","scene"), ("红花位于画面边缘并虚化","scene"),
+                                 ("丝绸刺绣衣料","subjects.a.garment_material"), ("低饱和冷调","palette")):
+                row = next(r for r in p["mature_coverage"]["spans"] if r["text"] == phrase)
+                self.assertEqual(row["paths"], [path], row)
+                self.assertIn(row["state"], ("structured", "matched_asset", "matched_method"))
+            self.assertFalse(p["fact_receipt"]["discarded"])
+            full_plan=json.loads(plan_path.read_text())
+            ledger=full_plan["candidates"][0]["validation"]["dimension_coverage"]
+            self.assertTrue(ledger["evaluated"])
+            self.assertEqual(sum(ledger["counts"].values()), len(ledger["dimensions"]))
+            self.assertFalse(full_plan["questions"])
+            c = run("compile", str(scene_path), "--delivery", "--require-coordination",
+                    "--prompt-style", "compact", "--handoff", "--json")
+            prompt = c["prompt"]
+            for phrase in ("暗色古风室内","红花位于画面边缘并虚化","丝绸刺绣衣料","低饱和冷调"):
+                self.assertEqual(prompt.count(phrase), 1, prompt)
+            self.assertNotRegex(prompt, r"，\s+，")
+            self.assertNotIn("补充画面要求：场景：暗色古风室内", prompt)
+            self.assertNotIn("随风", prompt)
+            self.assertTrue(c["ok"])
+            self.assertFalse(c["backend_called"])
+            self.assertEqual(c["actual_image"],"not_inspected")
+            hair = next(r for r in c["director_plan"]["relations"] if r["id"] == "portrait.hair-rhythm")
+            self.assertEqual(hair["status"], "ready")
+            self.assertIn("发丝轮廓", hair["cue"])
+            self.assertNotIn("动势",hair["cue"])
+
+    def test_mature_label_does_not_capture_mask_or_unknown_residual(self):
+        for sep in ("，", ",", "，  "):
+            text = sep.join(("一位女生","场景：室内","木窗","头肩近景","未知细节词","非对称构图","电影感肖像"))
+            p = plan_intent({"text":text,"mode":"mature"},_include_choices=False)
+            self.assertEqual(field(p,"scene"), sep.join(("室内","木窗")))
+            self.assertTrue(any("未知细节词" in r.get("text","") for r in p["questions"]))
+        for phrase in ("‘丝绸刺绣衣料’","低饱和冷调？","不要红花位于画面边缘并虚化","如果低饱和冷调"):
+            p = plan_intent({"text":SIMPLE+"，"+phrase,"mode":"mature"},_include_choices=False)
+            self.assertIsNone(field(p,"subjects.a.garment_material"))
+            self.assertIsNone(field(p,"palette"))
+            self.assertNotIn("红花",field(p,"scene"))
+            self.assertTrue(scene_of(p)["goal"].endswith(phrase))
+
+    def test_mature_new_phrases_do_not_reverse_negative_label_list(self):
+        text=SIMPLE+"；排除项：额外发饰，丝绸刺绣衣料，低饱和冷调，红花位于画面边缘并虚化"
+        p=plan_intent({"text":text,"mode":"mature"},_include_choices=False)
+        self.assertIsNone(field(p,"subjects.a.garment_material"))
+        self.assertIsNone(field(p,"palette"))
+        self.assertNotIn("红花",field(p,"scene"))
+        for word in ("丝绸刺绣衣料","低饱和冷调","红花位于画面边缘并虚化"):
+            self.assertIn(word,field(p,"negative"))
+
     def test_cli_plan_and_apply(self):
         with tempfile.TemporaryDirectory() as temp:
             plan_path, scene_path = Path(temp)/"plan.json", Path(temp)/"scene.json"

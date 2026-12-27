@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 from .goal_claims import control_value, equivalent, figure_height_claims, goal_claims, goal_pieces
-from .shot_semantics import TYPED_SHOTS, exact_frame_axes, frame_axes
+from .shot_semantics import BODY_SHOT_LABELS as _SHOT_CLASS_WORD, TYPED_SHOTS, exact_frame_axes, frame_axes, is_environment_full, directional_frame
 
 # Contradict only unambiguously exclusive known shot scopes. A wide or medium
 # view may contain a whole subject; their wording alone cannot prove otherwise.
@@ -26,7 +26,6 @@ _DIRECTIONS = {
     "offscreen:left": (-1, 0), "offscreen:right": (1, 0),
     "offscreen:up": (0, 1), "offscreen:down": (0, -1),
 }
-_SHOT_CLASS_WORD = {"full": "全身", "half": "半身", "three_quarter": "七分身", "head": "面部特写"}
 _FACE_PARTS = ("face", "eyes", "left_eye", "right_eye", "brows", "nose", "mouth")
 _PARTS = {"正脸": "face", "面部": "face", "脸部": "face",
           "双眼": "eyes", "双目": "eyes", "双手": "hands", "双脚": "feet",
@@ -43,13 +42,26 @@ _TWO_VISIBLE = re.compile(r"(?:两个主体|两位人物|两名人物|两个人|
 
 def _shot(value: str) -> str:
     term = re.sub(r"^(?:单人|双人|人物|拍摄)", "", value)
+    if term == "头肩近景":
+        return term
+    if term == "特写":
+        return "面部特写"
     return _SHOT_CLASS_WORD.get(TYPED_SHOTS.get(term), term)
 
 
 def _framing_value(entry: dict) -> str | None:
+    if entry.get("status") in ("specified", "inherited", "variable"):
+        axes = frame_axes(entry.get("value"))
+        if axes and not axes.body_conflict and not axes.distance_conflict:
+            if axes.body == "head_shoulders":
+                return "头肩近景"
+            if axes.body in _SHOT_CLASS_WORD:
+                return _SHOT_CLASS_WORD[axes.body]
+            if axes.distance:
+                return axes.distance
     value = control_value("framing", entry)
     if value is not None:
-        return value
+        return _shot(value)
     raw = entry.get("value")
     if entry.get("status") not in ("specified", "inherited", "variable"):
         return None
@@ -102,18 +114,37 @@ def _gaze_conflict(a: str, b: str) -> bool:
     return a == "camera:lens" or b == "camera:lens"
 
 
-def _conflicts(claim, entry: dict) -> bool:
+def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None) -> bool:
     path, wanted = claim.path, claim.value
     if path == "camera.angle":
         from .optics import declared_pitch
+        from .shot_semantics import camera_height
+        wanted_height, height = camera_height(wanted), camera_height(entry.get("value"))
+        if wanted_height and wanted_height != height:
+            return True
         expected = declared_pitch({"status": "specified", "value": wanted})
         actual_pitch = declared_pitch(entry)
-        if expected is None or actual_pitch is None:
+        if expected is None:
             return False
-        direction, degrees, _ = expected
-        actual_direction, actual_degrees, _ = actual_pitch
+        if actual_pitch is None:
+            # Height-only or indeterminate position text is not itself a
+            # pitch. A declared numeric orientation can independently supply
+            # that missing axis; it is checked against the goal below.
+            return orientation_pitch is None
+        direction, degrees, qualifier = expected
+        actual_direction, actual_degrees, actual_qualifier = actual_pitch
+        # Both maintained high-angle templates are oblique, not overhead.
+        if degrees == 90 and entry.get("value") in ("从远处略高的位置俯看", "高机位斜俯视，展开地面层次"):
+            return True
+        if actual_degrees is not None:
+            from .optics import explicit_pitch_conflict
+            if explicit_pitch_conflict({"camera.angle":{"status":"specified","value":wanted}},
+                                       actual_degrees if actual_direction == "up" else -actual_degrees):
+                return True
         return (direction != actual_direction or
-                (degrees is not None and actual_degrees is not None and degrees != actual_degrees))
+                (degrees is not None and actual_degrees is not None and degrees != actual_degrees) or
+                (qualifier in ("轻微","斜") and actual_degrees is None and qualifier != actual_qualifier
+                 and (orientation_pitch is None or actual_qualifier is not None)))
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)
     if actual is None:
         return False
@@ -128,6 +159,8 @@ def _conflicts(claim, entry: dict) -> bool:
         return wanted != actual
     if path == "framing":
         left, right = exact_frame_axes(wanted), frame_axes(entry.get("value"))
+        if left and right and left.body and right.body and left.body != right.body:
+            return True
         # Preserve independent explicit distance and visible body scopes
         # when either control actually states both. Maintain legacy
         # compatibility for standalone, ambiguous distance wording.
@@ -180,7 +213,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     frame. An intermediate method selection may temporarily differ from an
     explicit new purpose before the rest of a composition is applied.
     """
-    from .intent_planner import _owners
+    from .intent_planner import _owners, _label
     from .frame_visibility import _scopes, subject_part_visible
     fields = scene["fields"]
     from .portrait_motion import local_capture_protection_issues
@@ -195,6 +228,8 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         return issues
     seen = set()
     claims = goal_claims(scene, pieces=pieces)
+    from .figure_scale import full_figure
+    from .global_layout_controls import layout_for_global_prompt
 
     def add(code, path, text, start, end, detail):
         key = (code, path, start, end)
@@ -204,16 +239,67 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         issues.append({"severity": "error", "code": code, "path": "goal", "related_path": path,
                        "source_span": [start, end], "source_text": text, "message": detail})
 
+    # Exact placement requires the actual visible actor region, not prose.
+    from .goal_claims import local_question
+    from .shot_language import authored_side, authored_pillar_between, allows_position
+    from .joint_geometry import spatial_problem
+    owners=_owners(scene)
+    visible=[a for a in layout_for_global_prompt(scene).get("anchors",[]) if a.get("keep",True)]
+    witness=None
+    if len(owners)==1:
+        owner="main" if owners[0]=="character." else owners[0]
+        actors=[a for a in visible if a.get("subject")==owner]
+        figures=[a for a in actors if full_figure(a)]
+        witness=figures[0] if len(figures)==1 else actors[0] if len(actors)==1 else None
+    def position_request(value):
+        return authored_side(value) or authored_pillar_between(value)
+    def position_matches(value):
+        if witness is None:return False
+        if authored_side(value):
+            x,_,w,_=witness["box"]
+            return allows_position(value,x+w/2,None)
+        labels=authored_pillar_between(value)
+        if not labels:return False
+        endpoints=[[a for a in visible if not a.get("subject") and a.get("label")==label] for label in labels]
+        if any(len(items)!=1 for items in endpoints):return False
+        left,right=sorted((items[0] for items in endpoints),key=lambda a:a["box"][0])
+        return not (spatial_problem("left_of",left["box"],witness["box"],1e-9)
+                    or spatial_problem("left_of",witness["box"],right["box"],1e-9))
+    def position_message(value):
+        if labels:=authored_pillar_between(value):
+            return f"作者明确人物在{labels[0]}与{labels[1]}之间；请声明这两个可辨立柱锚点与人物框，人物框应位于二者的实际横向间隙。"
+        return "作者明确人物偏左或偏右；请用对应的可见主体框证明实际位置，不改变作者原文。"
+    literal_positions=set()
+    for start,text in pieces:
+        label=_label(text)
+        value=label[1] if label and label[0]=="composition" else text
+        if not position_request(value) or local_question(scene["goal"],start,text):continue
+        literal_positions.add(value)
+        if not position_matches(value):
+            add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),position_message(value))
+    composition=fields.get("composition",{})
+    value=composition.get("value") if composition.get("status") in ("specified","inherited","variable") else None
+    if position_request(value) and value not in literal_positions and not position_matches(value):
+        issues.append({"severity":"error","code":"LAYOUT_POSITION_REQUIRED","path":"fields.layout","message":position_message(value)})
+
     # A global shot can be authored as one compound token or as adjacent
     # independent, affirmative controls. Compare their joint axes against
     # the current declaration; don't silently discard distance at _shot().
     frame_claims = [(claim, axis) for claim in claims if claim.path == "framing"
                     and (axis := exact_frame_axes(claim.value)) is not None]
+    ratio = fields.get("aspect_ratio", {}).get("value")
+    matched_ratio = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", str(ratio))
+    directed_claims = [(claim, directional_frame(claim.token)) for claim, _ in frame_claims]
+    directions = {match[1] for _, match in directed_claims if match}
+    for claim, matching in directed_claims:
+        if matching and (len(directions) > 1 or not matched_ratio or
+                ("横幅" in directions and int(matched_ratio[1]) <= int(matched_ratio[2])) or
+                ("竖幅" in directions and int(matched_ratio[1]) >= int(matched_ratio[2]))):
+            add("GOAL_LITERAL_CONFLICT", "aspect_ratio", claim.token, claim.start, claim.end,
+                "目标明确横幅或竖幅景别，与当前画幅方向不一致；请统一取景与宽高比。")
     bodies = {axis.body for _,axis in frame_claims if axis.body}
     distances = {axis.distance for _,axis in frame_claims if axis.distance}
     if bodies and distances:
-        from .figure_scale import full_figure
-        from .global_layout_controls import layout_for_global_prompt
         record=fields.get("framing",{})
         current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
         body = current.body if current else None
@@ -234,20 +320,63 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                 add("GOAL_LITERAL_CONFLICT","framing",claim.token,claim.start,claim.end,
                     "目标中的明确人物可见范围或镜头景别与当前规格冲突或缺少对应证明；请明示保留的两个独立轴。")
 
+    # The newly admitted standalone near and middle distance must not be
+    # lost at delivery even if the body crop itself is still compatible.
+    for claim, axis in frame_claims:
+        if axis.body or axis.distance not in ("近景", "中景"):
+            continue
+        record = fields.get("framing", {})
+        current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
+        if not current or current.distance != axis.distance or current.distance_conflict:
+            add("GOAL_LITERAL_CONFLICT","framing",claim.token,claim.start,claim.end,
+                "目标明确镜头景别；当前规格缺少相应的近景或中景声明。")
+    # A literal environment-wide view is not satisfied by a dominant
+    # full figure (or a close crop). Do not infer an author percentage;
+    # flag only clear subject-dominant contradiction, preserving exact
+    # authored scale controls and the existing candidate's stronger prior.
+    for claim, axis in frame_claims:
+        if not is_environment_full(claim.value):
+            continue
+        record = fields.get("framing", {})
+        current = frame_axes(record.get("value")) if record.get("status") in ("specified","inherited","variable") else None
+        anchors = layout_for_global_prompt(scene).get("anchors", [])
+        if (not current or current.distance != axis.distance or current.distance_conflict or current.body_conflict
+                or current.body in ("half", "three_quarter", "head", "head_shoulders")
+                or any(full_figure(a) and a["box"][3] > .5 for a in anchors)
+                or (len(_owners(scene)) == 1 and
+                    len(actor_anchors := [a for a in anchors if a.get("subject") and a.get("keep", True)]) == 1
+                    and (actor_anchors[0].get("role") in ("人物上半身", "人物大腿以上", "面部", "人物头肩")
+                         or actor_anchors[0]["box"][3] > .5))):
+            add("GOAL_LITERAL_CONFLICT", "framing", claim.token, claim.start, claim.end,
+                "目标明确要求环境全景；当前景别或人物占据画面大部分高度的布局与环境取景冲突。")
     # Compare standalone, unquoted instructions to the final geometry.
     # A multi-person frame does not establish which figure a bare claim names.
-    from .figure_scale import full_figure
-    from .global_layout_controls import layout_for_global_prompt
 
     heights=figure_height_claims(scene,pieces=pieces) if len(_owners(scene))==1 else []
     for evidence in heights:
-        if evidence.height is None:
+        if evidence.height is None and evidence.excluded_height is None:
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
-        elif not .01 <= evidence.height <= .98:
+        elif evidence.height is not None and not .01 <= evidence.height <= .98:
             add("GOAL_LITERAL_SCALE_RANGE","layout",evidence.text,evidence.start,evidence.end,
                 "完整人物画高需在1%至98%之间，保留安全入画边距。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
+    if heights and len(_owners(scene)) == 1:
+        declared = fields.get("layout", {})
+        owner = _owners(scene)[0]
+        actor = "main" if owner == "character." else owner
+        active = declared.get("status") in ("specified", "inherited", "variable") and isinstance(declared.get("value"), dict)
+        anchors = ([a for a in layout_for_global_prompt(scene).get("anchors", [])
+                    if a.get("subject") == actor and a.get("keep", True) and full_figure(a)]
+                   if active else [])
+        for evidence in heights:
+            if evidence.height is not None and len(anchors) != 1:
+                add("GOAL_LITERAL_CONFLICT", "layout", evidence.text, evidence.start, evidence.end,
+                    "明确人物画高必须有当前唯一必保全身人物框，缺失、未知或不适用的布局不能证明该比例。")
+            if (evidence.excluded_height is not None and len(anchors) == 1
+                    and abs(anchors[0]["box"][3] - evidence.excluded_height) <= .0050001):
+                add("GOAL_LITERAL_CONFLICT", "layout", evidence.text, evidence.start, evidence.end,
+                    "人物当前画高等于明确排除的数值，请调整人物框。")
 
     from .portrait_motion import check_chin_rest_contact, check_motion_endpoints
     check_chin_rest_contact(scene, add)
@@ -256,8 +385,26 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     if len(_owners(scene)) == 1 and "layout" in fields:
         framing = _framing_value(fields.get("framing", {}))
         from .portrait_motion import check_geometry
-        check_geometry(scene, framing, layout_for_global_prompt(scene).get("anchors", []), pieces, add)
-        if framing in ("七分身", "半身", "面部特写"):
+        actual_anchors = layout_for_global_prompt(scene).get("anchors", [])
+        # A distance-only author declaration is not a body declaration.
+        # But an actual protected sole actor crop can prove which action
+        # endpoints are outside the chosen layout for the visibility guard.
+        if framing in ("近景", "中景"):
+            actor_anchors = [a for a in actual_anchors if a.get("subject") and a.get("keep", True)]
+            if len(actor_anchors) == 1:
+                framing = {"人物上半身":"半身", "人物大腿以上":"七分身", "面部":"面部特写", "人物头肩":"头肩近景"}.get(
+                    actor_anchors[0].get("role"), framing)
+        protected = [a for a in actual_anchors if a.get("subject") and a.get("keep", True)]
+        if len(protected) == 1:
+            crop = {"人物上半身":"half", "人物大腿以上":"three_quarter", "面部":"head","人物头肩":"head_shoulders"}.get(protected[0].get("role"))
+            if full_figure(protected[0]):
+                crop = "full"
+            for claim, axis in frame_claims:
+                if crop and axis.body and (axis.body in ("full","half","three_quarter","head_shoulders","head") and crop != axis.body):
+                    add("GOAL_LITERAL_CONFLICT", "layout", claim.token, claim.start, claim.end,
+                        "目标明确人物裁切范围，而唯一必保人物锚点使用另一裁切；请重新声明相符的人物范围及锚点。")
+        check_geometry(scene, framing, actual_anchors, pieces, add)
+        if framing in ("七分身", "半身", "面部特写", "头肩近景"):
             for start, text in pieces:
                 if (start in definite_heights
                         or (framing == "半身" and re.fullmatch(r"(?:只拍|仅拍|只要)?(?:面部特写|脸部特写|大特写)", text))
@@ -278,21 +425,31 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
                         f"目标「{text}」与全身框冲突，当前中心距左边{center:.1%}，人物占画高{height:.1%}。")
 
+    orientation = fields.get("camera.orientation", {})
+    from .core.numeric import finite_number
+    orientation_pitch = (orientation["value"].get("pitch_deg") if
+        orientation.get("status") in ("specified","inherited","variable") and
+        isinstance(orientation.get("value"),dict) else None)
+    orientation_pitch = orientation_pitch if finite_number(orientation_pitch) else None
     for claim in claims:
         entry = fields.get(claim.path, {})
-        if _conflicts(claim, entry):
+        if _conflicts(claim, entry, orientation_pitch):
             add("GOAL_LITERAL_CONFLICT", claim.path, claim.token, claim.start, claim.end,
                 f"goal 中的明确控制「{claim.phrase}」与 {claim.path} 当前值冲突；请一次明确修订目标或字段，不会自动改锁。")
         if claim.path == "camera.angle":
             # An explicitly authored angle cannot be bypassed by storing a
             # vague camera.angle description alongside a contradictory pitch.
-            orientation = fields.get("camera.orientation", {})
-            if (orientation.get("status") in ("specified", "inherited", "variable")
-                    and isinstance(orientation.get("value"), dict)
-                    and type(pitch := orientation["value"].get("pitch_deg")) in (int, float)):
+            from .optics import declared_pitch
+            expected = declared_pitch({"status":"specified","value":claim.value})
+            actual_pitch = declared_pitch(entry)
+            if (expected and expected[1] is not None and
+                    (not actual_pitch or actual_pitch[1] is None) and orientation_pitch is None):
+                add("GOAL_LITERAL_CONFLICT", "camera.orientation.pitch_deg", claim.token, claim.start, claim.end,
+                    "目标明确镜头俯仰角度；当前机位文字及数值俯仰都缺少该角度的证明。")
+            if orientation_pitch is not None:
                 from .optics import explicit_pitch_conflict
                 literal_angle = {"camera.angle": {"status": "specified", "value": claim.value}}
-                if explicit_pitch_conflict(literal_angle, pitch):
+                if explicit_pitch_conflict(literal_angle, orientation_pitch):
                     add("GOAL_LITERAL_CONFLICT", "camera.orientation.pitch_deg", claim.token, claim.start, claim.end,
                         f"goal 中的明确机位「{claim.phrase}」与当前俯仰冲突；请明确修订目标或俯仰，不会自动改锁。")
 
@@ -304,7 +461,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         expanded = {item for part in parts for item in
                     (("face", "torso", "feet") if part == "all" else (part,))}
         framing = _framing_value(fields.get("framing", {}))
-        if framing in ("七分身", "半身", "面部特写", "大特写") and expanded & {"feet", "left_foot", "right_foot"}:
+        if framing in ("七分身", "半身", "面部特写", "大特写", "头肩近景") and expanded & {"feet", "left_foot", "right_foot"}:
             return False
         return all(subject_part_visible(scene, actor, part) for part in expanded)
 

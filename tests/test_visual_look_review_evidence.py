@@ -50,6 +50,36 @@ def by_source(plan):
 
 
 class VisibleLookReviewTests(unittest.TestCase):
+    def test_local_palette_scope_does_not_mask_whole_frame_color_edit(self):
+        from copy import deepcopy
+        from ds.composition_policy import classify_scene, palette_author_facts
+        from ds.scene_visual_effects import stale_author_fact_effects
+
+        # The natural scene palette and an authored, local color coexist.
+        # This includes a custom region proven by the accessory's binding.
+        original = look_scene()
+        for region in ("袖口", "表带"):
+            with self.subTest(local=region):
+                s = deepcopy(original)
+                s["production"]["look"]["palette"]["blue"]["region"] = region
+                facts = palette_author_facts(s)
+                self.assertFalse(facts["palette"])
+                self.assertEqual(facts["palette"], classify_scene(s)["facts"]["palette"])
+                self.assertTrue(compile_scene(s, delivery=True)["ok"])
+        for region in (None, "背景", "整幅", "whole_frame", "全局"):
+            with self.subTest(whole_frame=region):
+                s = deepcopy(original)
+                color = s["production"]["look"]["palette"]["blue"]
+                if region is None:
+                    color.pop("region")
+                else:
+                    color["region"] = region
+                facts = palette_author_facts(s)
+                self.assertTrue(facts["palette"])
+                self.assertEqual(facts["palette"], classify_scene(s)["facts"]["palette"])
+                self.assertTrue(any(i["path"] == "fields.palette" for i in stale_author_fact_effects(s)))
+                self.assertFalse(compile_scene(s, delivery=True)["ok"])
+
     def test_all_visible_rendered_leaf_requirements_are_required_evidence(self):
         s = look_scene()
         self.assertTrue(compile_scene(s, delivery=True)["ok"])

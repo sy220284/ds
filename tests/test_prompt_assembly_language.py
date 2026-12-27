@@ -23,13 +23,14 @@ class PromptAssemblyLanguageTests(unittest.TestCase):
             self.assertEqual(scene, out["scene"])
             yield style, out["prompt"]
 
-    def test_typed_light_direction_and_height_are_separate_grammatical_facts(self):
+    def test_unnamed_typed_light_direction_and_height_have_one_readable_title(self):
         scene = example("09-camera-light")
         for style, prompt in self.compile_all(scene):
             with self.subTest(style=style):
-                self.assertIn("由画面左前方照入，光源高于受照目标", prompt)
-                self.assertIn("由画面右前方照入，光源高于受照目标", prompt)
-                self.assertIn("由画面左后方照入，光源高于受照目标", prompt)
+                self.assertIn("主光 左前方高位：照向女性、男性", prompt)
+                self.assertIn("补光 右前方高位：照向女性、男性", prompt)
+                self.assertIn("轮廓光 左后方高位：照向男性", prompt)
+                self.assertNotIn("光源高于受照目标", prompt)
                 self.assertNotIn("高于受照目标照入", prompt)
 
     def test_named_cast_has_explicit_binding_to_subject_rows(self):

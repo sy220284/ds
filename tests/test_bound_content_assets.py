@@ -47,14 +47,14 @@ class BoundContentAssetsTests(unittest.TestCase):
             self.assertEqual(row['requirements']['empty_fields'],[row['target']])
         report=asset_coverage(catalog)
         rows={r['dimension']:r for r in report['dimensions']}
-        self.assertEqual(rows['material']['primary_assets'],2)
-        self.assertEqual(rows['texture']['primary_assets'],2)
+        self.assertEqual(rows['material']['primary_assets'],4)
+        self.assertEqual(rows['texture']['primary_assets'],4)
         self.assertEqual(rows['grading']['primary_assets'],1)
         self.assertEqual(rows['product']['primary_assets'],0)
-        self.assertEqual(rows['scene']['primary_assets'],6)
+        self.assertEqual(rows['scene']['primary_assets'],11)
         self.assertTrue(rows['product']['capability_routes'])
         self.assertFalse(rows['product']['structured_capability'])
-        self.assertEqual(report['catalog_methods'],364)
+        self.assertEqual(report['catalog_methods'],365)
 
     def test_actual_cli_atomic_material_texture_grading_roundtrip(self):
         scene=base();before=deepcopy(scene)

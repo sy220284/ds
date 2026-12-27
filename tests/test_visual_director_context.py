@@ -57,7 +57,9 @@ class VisualDirectorContextTests(unittest.TestCase):
         context = row["policy"]["scene_effects"]["context"]
         self.assertEqual({part["kind"] for part in context["components"]}, {"coast", "roof"})
         self.assertIn("地标", fields(row)["light"]["value"])
-        self.assertEqual(fields(row)["scene"]["value"], "女生站在海边灯塔旁的观景台")
+        self.assertEqual(fields(row)["scene"]["value"], "海边灯塔旁的观景台")
+        self.assertEqual(fields(row)["subjects.a.pose"]["value"], "站在海边灯塔旁的观景台")
+        self.assertEqual(row["scene"]["goal"],text)
 
     def test_confirmed_overcast_has_diffuse_not_sunny_rim_recipe(self):
         clear = first("女生在海边，晴天，竖幅4:5")
@@ -135,7 +137,8 @@ class VisualDirectorContextTests(unittest.TestCase):
     def test_unknown_night_source_is_not_scored_as_specific_light(self):
         row = first("女生在雪地，深夜，竖幅4:5")
         self.assertEqual(row["policy"]["scene_effects"]["context"]["kind"], "night_unspecified")
-        self.assertEqual(row["ranking"]["axes"]["light_color"]["score"], 0)
+        self.assertIsNone(row["ranking"]["axes"]["light_color"]["score"])
+        self.assertEqual(row["ranking"]["axes"]["light_color"]["reason"], "conditional_light_source_not_scored")
         self.assertIn("不补造日光", fields(row)["light"]["value"])
 
     def test_overcast_without_supported_location_does_not_invent_rim(self):

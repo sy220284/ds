@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
+from ..actor_applicability import actor_owners
 from ..blocking_contract import describe_blocking, describe_shared_holds
 from ..core.scene_contract import (
     APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
@@ -21,7 +22,7 @@ from ..core.literal_text import (
     _remaining_goal, _tidy_prose_boundaries,
 )
 from ..figure_scale import full_figure, figure_placement, literal_scale
-from .model_visual_language import model_actor_names, compact_goal, dedup_style, concrete_visual_text
+from .model_visual_language import model_actor_names, compact_goal, dedup_style, concrete_visual_text, explicit_actor_id
 from ..prompt_goal import _literal_goal_projection
 from ..identity_contract import describe_identity
 from ..person_labels import actor_display_names, cast_label
@@ -212,10 +213,10 @@ def _without_empty_optional_lists(value: dict, keys: tuple[str, ...]) -> dict:
             if not (key in keys and type(item) is list and len(item) == 0)}
 
 
-def _visible_labels(raw: dict, scene: dict) -> dict:
+def _visible_labels(raw: dict, scene: dict, *, names=None) -> dict:
     """Project only exact typed IDs with a known, unambiguous display label."""
     from ..frame_visibility import project_part_labels
-    raw = project_part_labels(raw, scene)
+    raw = project_part_labels(raw, scene, names=names)
     typed = _FRAMING_LISTS
     ids = {name for key in typed if isinstance(raw.get(key), list)
            for name in raw[key] if isinstance(name, str)}
@@ -258,10 +259,10 @@ def _visible_labels(raw: dict, scene: dict) -> dict:
     }}
 
 
-def _framing_text(raw: Any, scene: dict) -> str:
+def _framing_text(raw: Any, scene: dict, *, names=None) -> str:
     if type(raw) is not dict:
         return _format_visual_value(raw, path="framing")
-    raw = _visible_labels(_without_empty_optional_lists(raw, _FRAMING_LISTS), scene)
+    raw = _visible_labels(_without_empty_optional_lists(raw, _FRAMING_LISTS), scene, names=names)
     if "shot" not in raw:
         return _format_visual_value(raw, path="framing")
     # This is the known FramingSpec key, not a search and replace on scene prose.
@@ -424,18 +425,18 @@ def _compact_control_trace(layout: dict, source: dict) -> list[dict]:
 
 def _rows(compiled: Mapping[str, Any], *, compact: bool,
           semantic_trace: list[dict] | None = None,
-          exact_layout_control: bool = False) -> tuple[list[str], list[dict]]:
+          exact_layout_control: bool = False, professional: bool = False,
+          _frame: tuple[Any, Any] | None = None) -> tuple[list[str], list[dict]]:
     from ..global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
     from ..global_look_controls import split_look_controls
 
-    from ..frame_visibility import project_frame
+    from ..frame_visibility import compact_frame_view, project_frame
 
     authored_fields = compiled["scene"]["fields"]
-    declared_owners = {match[1] for path in authored_fields if (match := _SUBJECT_RE.fullmatch(path))}
-    if any(_ALIAS_RE.fullmatch(path) for path in authored_fields):
-        declared_owners.add("main")
+    declared_owners = actor_owners(authored_fields)
     single_subject = next(iter(declared_owners)) if compact and len(declared_owners) == 1 else None
-    scene, frame_trace = project_frame(compiled["scene"], compact_single_subject=compact)
+    projection = _frame if _frame is not None else project_frame(compiled["scene"])
+    scene, frame_trace = compact_frame_view(compiled["scene"], projection) if compact else projection
     scopes = (frame_trace or {}).get("subject_scopes", {})
     source_fields = scene["fields"]
     subject_labels = {identity: ("画外人物" if identity == single_subject else f"画外主体 {identity}")
@@ -446,6 +447,13 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         scene = _compact_light_names(scene)
     fields = scene["fields"]
     names = model_actor_names(scene) if compact else actor_display_names(scene)
+    # A sole unnamed visible actor already has an unambiguous person row.
+    # Model-only part labels and blocking targets may use this same noun.
+    # A stable explicit author reference or named cast is not gratuitous ID.
+    single_names = ({single_subject: "人物"} if professional and single_subject is not None
+                    and not cast_label(compiled["scene"], single_subject)
+                    and not explicit_actor_id(compiled["scene"], single_subject) else None)
+    blocking_names = names if compact and single_subject is None else single_names
     if compact and single_subject is None:
         # Source-local labels for typed bindings, not replacements in authored text.
         subject_labels.update({identity:name for identity, name in names.items() if identity not in subject_labels})
@@ -668,8 +676,8 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
             label = {"depth":"空间层次"}.get(path, _MODEL_LABELS.get(path, labels[path]))
             raw = fields[path]["value"]
             if path == "framing":
-                raw = project_global_framing(scene)
-            value = (_framing_text(raw, scene) if path == "framing" and type(raw) is dict
+                raw = project_global_framing(scene, names=single_names)
+            value = (_framing_text(raw, scene, names=single_names) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
             if (compact and path=="framing" and path not in locks and photo_groups
                     and str(fields[path].get("source","")).startswith("shot:")
@@ -755,7 +763,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
 
     def actor_motion(identity, parts):
         emit(actor_caption("动作与接触", identity), *(f"{caption(person_path(identity, key), _SUBJECT_ATTRS[key])}：{parts[key]}"
-             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action", names=names if compact and single_subject is None else None))
+             for key in ("pose", "action", "interaction") if key in parts), *_blocking_text(scene, identity, "action", names=blocking_names))
         for axis, label in BODY_MOTION_AXES.items():
             path = person_path(identity, axis)
             content = parts.get(axis)
@@ -774,19 +782,19 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
             omissions.append(_trace(f"fields.{gaze_path}.value.description", "redundant_generated_gaze", "视线自然落在画外明确方向"))
         if gaze and gaze_path in locks:
             gaze = "保持指定视线：" + gaze
-        emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=names if compact and single_subject is None else None))
+        emit(actor_caption("视线", identity), gaze, *_blocking_text(scene, identity, "gaze", names=blocking_names))
         for axis, label in FACE_MOTION_AXES.items():
             emit(caption(person_path(identity, axis), actor_caption(label, identity)), parts.get(axis))
         expression = parts.get("expression")
         if expression and person_path(identity, "expression") in locks:
             expression = "保持指定神情：" + expression
         emit(actor_caption("神情", identity), expression,
-             *_blocking_text(scene, identity, "expression", names=names if compact and single_subject is None else None))
+             *_blocking_text(scene, identity, "expression", names=blocking_names))
         emit(caption(person_path(identity, "physiology"), actor_caption("即时生理状态", identity)), parts.get("physiology"))
 
     def shared():
         emit(caption("interaction", "互动与接触"), model.get("interaction"))
-        emit("共同持物", *describe_shared_holds(scene, names=names if compact and single_subject is None else None))
+        emit("共同持物", *describe_shared_holds(scene, names=blocking_names))
     if compact:
         for identity, parts in people.items():
             actor_identity(identity, parts)
@@ -823,7 +831,15 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
             from ..global_look_controls import format_look_controls
             raw, _ = split_look_controls("light", fields[path]["value"])
             if isinstance(raw, dict) and "lights" in raw:
-                display = _join_clauses([format_light_compact(raw, subject_labels=subject_labels, visual_only=True),
+                # Only synthetic titles added by _compact_light_names are proof
+                # of direction equivalence. In particular, an author label
+                # identical to generated text cannot establish equivalence.
+                generated_ids = frozenset(
+                    light["id"] for light in source_fields["light"]["value"]["lights"]
+                    if "label" not in light and "azimuth_deg" in light
+                ) if professional else frozenset()
+                display = _join_clauses([format_light_compact(raw, subject_labels=subject_labels, visual_only=True,
+                                                             generated_direction_ids=generated_ids),
                                         *format_look_controls("light", fields[path]["value"], fields)])
                 if raw.get("checks"):
                     omissions.append(_trace("fields.light.value.checks", "review_metadata", raw["checks"]))
@@ -839,7 +855,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                     for piece in replaced:
                         omissions.append(_trace(f"fields.{other}.value", "visible_design_projection", piece))
                     if path == "style":
-                        second, dropped = dedup_style(display, second)
+                        second, dropped = dedup_style(display, second, professional=professional)
                         for piece in dropped:
                             omissions.append({**_trace(f"fields.{other}.value", "exact_style_already_rendered", piece),
                                               "represented_by": ["style"]})
@@ -931,6 +947,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         rest = rows[1:] if rows and rows[0].startswith(("视觉焦点：", "补充画面要求：")) else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
+        if semantic and reduced and required_geometry:
+            from ..prompt_goal import _exact_figure_goal_projection
+            reduced, represented = _exact_figure_goal_projection(reduced, required_geometry, "\n".join(rest))
+            goal_omissions.extend(represented)
         solo_anchors = [a for a in layout.get("anchors", []) if a.get("subject")] if layout else []
         if auto_layout and reduced and len(solo_anchors) == 1:
             # An exact, affirmative standalone source claim can be represented
@@ -962,7 +982,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                         retained.append(original)
                 reduced = "".join(retained).strip(" ，,；;。")
         if compact and reduced:
-            reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names)
+            reduced, extra_omissions = compact_goal(reduced, fields, model, "\n".join(rest), names, professional=professional)
             goal_omissions.extend(extra_omissions)
         if goal_omissions or brief_source:
             rows = quick_goal_rows(reduced) + rest

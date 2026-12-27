@@ -10,6 +10,8 @@ import re
 from typing import Any
 from .core.domain_errors import OperationError
 
+DEFAULT_NATURAL_PALETTE = '物体本色为主，主色低到中饱和，少量局部色作强调'
+
 KEY='palette_relations'
 RELATIONS={
     'area_balance':'沿用已声明主辅点色及明确面积；若未分配面积，主色明显占据最大连续面、辅色次之、已有点色只占少量；不补造缺席色相',

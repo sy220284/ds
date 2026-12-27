@@ -15,8 +15,9 @@ def record(value, **extra):
 
 
 def fresh():
-    # Build a typed core portrait and materialize only policy-owned values.
-    # This fixture does not depend on the separate candidate ranking engine.
+    # Test the lifecycle of a saved prior v1 scene, including historical
+    # acting rows no longer emitted for sparse scenes. Keep current neutral
+    # safety defaults and exact old provenance for replay/lock tests.
     s={"schema_version":1,"profile":"portrait","detail_level":"core","goal":"女生在海边",
        "fields":{"scene":record("海边"),"composition":record("中近景人像，人物偏右"),
                  "framing":record("半身"),"aspect_ratio":record("4:5",source=SOURCE),
@@ -25,6 +26,8 @@ def fresh():
                  "subjects.a.hair":record("披肩散发",source="default:person")}}
     updates,delivery,_=propose_defaults(s,candidate_family="waist")
     s["fields"].update(updates)
+    from legacy_atlas_acting import historical_acting
+    historical_acting(s)
     s["production"]={"delivery":delivery}
     assert s["fields"]["subjects.a.hand_gesture"]["source"]==SOURCE
     assert s["production"]["delivery"]["source"]==SOURCE

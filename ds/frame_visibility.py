@@ -123,14 +123,14 @@ def _token(raw, owners=()):
     return None
 
 
-def project_part_labels(value, scene):
+def project_part_labels(value, scene, *, names=None):
     """Translate only declared, typed framing-list body parts, never free prose."""
     if not isinstance(value, dict):
         return value
     owners = {subject[0] for path in _obj(scene.get('fields')) if (subject := _subject(path))}
     from .person_labels import actor_display_names
 
-    names = actor_display_names(scene, fallback="人物")
+    names = actor_display_names(scene, fallback="人物") if names is None else names
 
     def label(raw):
         owner = _token(raw, owners)
@@ -433,6 +433,15 @@ def explicit_body_part_exclusions(scene, actor):
 
 def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     """Shared typed/explicit scope for a required observable motion endpoint."""
+    # An actual head-and-shoulders crop excludes the lower body. It can
+    # still contain an explicitly positioned hand at the face. Keep the
+    # general visibility API author-owned; only motion endpoints consume
+    # the certified crop here.
+    from .shot_semantics import frame_axes
+    axes = frame_axes(_value(scene.get("fields", {}), "framing"))
+    if (axes and axes.body == "head_shoulders" and not axes.body_conflict
+            and part in {"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}):
+        return False
     hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
     return (subject_part_visible(scene, actor, part)
             and not any(_overlaps([part], excluded) for excluded in hidden))
@@ -638,6 +647,56 @@ def _stage_visible(scene, actor, raw):
     return True
 
 
+def _scope_description(scene, scopes, *, compact_single_subject=False):
+    """Render only the generated visibility clause from original facts."""
+    labels=[]
+    owners = _owners(scene)
+    single = next(iter(owners)) if compact_single_subject and len(owners) == 1 else None
+    cast_labels = _obj(_obj(scene.get('production')).get('cast'))
+    for actor,spec in scopes.items():
+        if actor == single:
+            label = _obj(cast_labels.get(actor)).get('label')
+            name = ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物'
+        else:
+            name = f'人物 {actor} '
+        if spec['mode']=='partial':
+            # Explicit item permission is not a request for the rest of
+            # the ear/face. State its precise exception in the model text.
+            required_ears={part for owner,_,parts in required_ear_items(scene) if owner==actor
+                           for part in parts if ear_part_visible(scene,actor,part,explicit_item=True)
+                           and not _covers(spec['parts'],part)}
+            detail='、'.join(_PARTS[p] for p in spec['parts'])
+            if required_ears:
+                detail+='及明确必入画的' + ('双耳' if len(required_ears)==2 else _PARTS[next(iter(required_ears))]) + '配饰局部'
+            labels.append(f"{name}本镜仅显示{detail}，其余部位在画外")
+        elif spec['mode']=='offscreen':labels.append(f'{name}本镜在画外，不入画')
+        else:labels.append(f'{name}本镜入画')
+    if labels:
+        # Keep original descriptive text exactly, with a separate explicit scope clause.
+        original_description = _obj(_value(_obj(scene.get('fields')), 'framing')).get('description')
+        if original_description is not None and not isinstance(original_description, str):
+            return [original_description, *labels]
+        else:
+            return '；'.join([*([original_description] if original_description else []), *labels])
+    return None
+
+
+def compact_frame_view(scene, projection):
+    """Adapt one generated display label without projecting visibility again.
+
+    Both views share the same omissions and visible facts. Only the generated
+    framing description can differ; never replace text inside authored prose.
+    """
+    visible, trace = projection
+    scopes = (trace or {}).get("subject_scopes", {})
+    if not scopes or len(_owners(scene)) != 1:
+        return visible, trace
+    projected = deepcopy(visible)
+    projected["fields"]["framing"]["value"]["description"] = _scope_description(
+        scene, scopes, compact_single_subject=True)
+    return projected, trace
+
+
 def project_frame(scene, *, compact_single_subject=False):
     """Return a model-facing copy plus an explicit omission trace; never mutate input.
 
@@ -790,35 +849,9 @@ def project_frame(scene, *, compact_single_subject=False):
         if key in nested:
             framing[key]=list(dict.fromkeys([*framing.get(key,[]),*nested.pop(key)]))
     if 'controls' in framing and not nested:framing.pop('controls')
-    labels=[]
-    owners = {owner[0] for path in scene['fields'] if (owner := _subject(path))}
-    single = next(iter(owners)) if compact_single_subject and len(owners) == 1 else None
-    cast_labels = _obj(_obj(scene.get('production')).get('cast'))
-    for actor,spec in scopes.items():
-        if actor == single:
-            label = _obj(cast_labels.get(actor)).get('label')
-            name = ' '.join(label.split()) if isinstance(label, str) and label.strip() else '人物'
-        else:
-            name = f'人物 {actor} '
-        if spec['mode']=='partial':
-            # Explicit item permission is not a request for the rest of
-            # the ear/face. State its precise exception in the model text.
-            required_ears={part for owner,_,parts in required_ear_items(scene) if owner==actor
-                           for part in parts if ear_part_visible(scene,actor,part,explicit_item=True)
-                           and not _covers(spec['parts'],part)}
-            detail='、'.join(_PARTS[p] for p in spec['parts'])
-            if required_ears:
-                detail+='及明确必入画的' + ('双耳' if len(required_ears)==2 else _PARTS[next(iter(required_ears))]) + '配饰局部'
-            labels.append(f"{name}本镜仅显示{detail}，其余部位在画外")
-        elif spec['mode']=='offscreen':labels.append(f'{name}本镜在画外，不入画')
-        else:labels.append(f'{name}本镜入画')
-    if labels:
-        # Keep original descriptive text exactly, with a separate explicit scope clause.
-        original_description = framing.get('description')
-        if original_description is not None and not isinstance(original_description, str):
-            framing['description'] = [original_description, *labels]
-        else:
-            framing['description'] = '；'.join([*([original_description] if original_description else []), *labels])
+    owners = _owners(scene)
+    if scopes:
+        framing['description'] = _scope_description(scene, scopes, compact_single_subject=compact_single_subject)
     p=_obj(projected.get('production'))
     cast=_obj(p.get('cast'))
     for actor,record in list(cast.items()):

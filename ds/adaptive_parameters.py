@@ -162,6 +162,27 @@ def _propagate(domains, constraints):
     return None,[_reason('SEARCH_LIMIT','约束传播已达安全上限；需明确更多参数。','params')]
 
 
+def recipe_write_blockers(scene,method,subject,*,sparse=False,selected=None):
+    """The invariant write guard shared by parameter search and candidate budgeting.
+
+    Unknown actor ownership, optional no-op and unselected sparse recipes are
+    not proven impossible. No validation or parameter enumeration is done here.
+    """
+    needs_subject=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
+    if (sparse and not selected) or (needs_subject and subject is None) or method['id']=='atl-24-c3831e358467':
+        return []
+    from .appearance_controls import appearance_lock_owner
+    for template in (method['target'],*method.get('writes',{})):
+        path=resolve_method_path(scene['fields'],template,subject)
+        existing=scene['fields'].get(path,{})
+        owner=appearance_lock_owner(scene,path)
+        if owner or existing.get('locked') is True:
+            return [_reason('locked_field','该字段或其身份所有者已锁定。',path,related_path=owner or path)]
+        if existing.get('status')=='not_applicable':
+            return [_reason('not_applicable','该字段已明确不适用。',path)]
+    return []
+
+
 def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     from .validation.scene_validation import validate_scene
     reasons=[]
@@ -194,18 +215,8 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     if any(key not in selected for key in actor_params):
         reasons.append(_reason('ACTOR_ROLE_CONFIRMATION_REQUIRED','请明确确认各角色归属；候选 ID 不代表已指定角色。','params',
                                actor_parameters=[k for k in actor_params if k not in selected]))
-    # Same field-level owner protection as canonical method apply. The special
-    # optional-mark recipe may legally do nothing, so leave its gate to apply.
-    if (not sparse or selected) and (not needs_subject or subject is not None) and method['id']!='atl-24-c3831e358467':
-        from .appearance_controls import appearance_lock_owner
-        for template in (method['target'],*method.get('writes',{})):
-            path=resolve_method_path(scene['fields'],template,subject)
-            existing=scene['fields'].get(path,{})
-            owner=appearance_lock_owner(scene,path)
-            if owner or existing.get('locked') is True:
-                return roster,[ _reason('locked_field','该字段或其身份所有者已锁定。',path,related_path=owner or path)],True
-            if existing.get('status')=='not_applicable':
-                return roster,[_reason('not_applicable','该字段已明确不适用。',path)],True
+    if blockers := recipe_write_blockers(scene,method,subject,sparse=sparse,selected=selected):
+        return roster,blockers,True
     if not sparse or selected:
         from .adaptive_context import context_conflicts, parameter_hints
         from .adaptive_bindings import pending_bindings, hidden_binding_conflicts, actual_slot_blockers

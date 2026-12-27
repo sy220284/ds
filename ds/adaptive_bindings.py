@@ -55,7 +55,10 @@ _ENUM_EXEMPLARS={
 
 # Explicit slot candidate roles. Suggestions identify existing typed entities;
 # neither a label nor its presence proves that it is the correct narrative role.
+FILTERED_PATCHES = 'ds-light-filtered-patches'
+
 _OBJECT_SLOTS={
+    FILTERED_PATCHES: {'source','filter','receiver'},
     'atl-01-3ebfb6c88887':{'background_clue'},
     'atl-01-0d5b8076f24c':{'near_element','far_element'},
     'atl-01-f2704a9ceb23':{'near_anchor'},
@@ -86,6 +89,11 @@ class SlotSpec:
 TRIANGLE = "atl-04-75612c4f7aa2"
 
 _SLOT_CONTRACTS = {
+    FILTERED_PATCHES: {
+        "source": SlotSpec("directional_light", ("filter","receiver")),
+        "filter": SlotSpec("partial_occluder", ("source","receiver")),
+        "receiver": SlotSpec("receiving_surface", ("source","filter")),
+    },
     TRIANGLE: {
         "vertex_subject": SlotSpec("entity", ("opposite_pair",)),
         "opposite_pair": SlotSpec("entity", ("vertex_subject",)),
@@ -115,6 +123,10 @@ def _carrier_role(row):
     if binding.startswith(("subject:", "reflection:subject:")):
         return "actor"
     role = row.get("role")
+    if row.get("kind") == "layout_anchor" and not binding.startswith("reflection:"):
+        typed = {"定向光源":"directional_light", "疏孔遮光体":"partial_occluder", "承影面":"receiving_surface"}
+        if role in typed:
+            return typed[role]
     if role in _LINE_ROLES:
         return "line"
     if role in _OPENING_ROLES:
@@ -124,6 +136,8 @@ def _carrier_role(row):
 
 def _role_compatible(spec, row):
     role = _carrier_role(row)
+    if spec.role in {"directional_light", "partial_occluder", "receiving_surface"}:
+        return role == spec.role
     if spec.role == "line":
         return role == "line"
     if spec.role == "opening":
@@ -191,6 +205,34 @@ def slot_evidence(scene, method_id, params, inventory=None):
     return blockers, reviews
 
 
+def _filtered_patch_negative_conflicts(scene, params, inventory):
+    """Recognize only explicit, complete bans of these exact carrier labels/effect."""
+    from .coherence import _clauses, _descriptions
+    fields = scene.get("fields", {})
+    banned = set()
+    for path in ("negative", "framing", "goal"):
+        entry = fields.get(path, {})
+        value = scene.get("goal") if path == "goal" else (
+            entry.get("value") if entry.get("status") in {"specified", "inherited", "variable"} else None)
+        for text in _descriptions(value):
+            banned.update(_clauses(text))
+    def excluded(label):
+        return any(prefix + label in banned for prefix in
+                   ("不出现", "不要出现", "禁止出现", "不得出现", "不展示", "不要", "禁止")) or any(
+                       label + suffix in banned for suffix in ("不入画", "不得入画"))
+    issues = []
+    for key in sorted(_OBJECT_SLOTS[FILTERED_PATCHES] & params.keys()):
+        matches = _matches(inventory, params[key])
+        for label in sorted({row["label"] for row in matches}):
+            if excluded(label):
+                issues.append(_reason("LIGHT_CARRIER_EXPLICIT_EXCLUSION", key,
+                    "作者明确禁止显示此光路载体；不能同时要求其在画。", label=label))
+    if any(excluded(effect) for effect in ("斑驳投光", "局部亮斑", "局部亮斑与相连的暗块")):
+        issues.append(_reason("LIGHT_CARRIER_EXPLICIT_EXCLUSION", "light",
+            "作者明确禁止该斑驳受光效果；不能同时选择此方法。"))
+    return issues
+
+
 def actual_slot_blockers(scene, method_id, params, inventory=None):
     """Exact shared admission facts; never infer people/objects from free prose.
 
@@ -198,6 +240,29 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
     exemplars, in contrast, assert a known visible actor requirement. A
     resolved identity cannot be hidden, ambiguous or used in conflicting roles.
     """
+    if method_id == FILTERED_PATCHES:
+        inventory = _binding_inventory(scene) if inventory is None else inventory
+        issues = []
+        # Exact anchor references, not label lookups or untyped scene nouns.
+        layout = scene.get("fields",{}).get("layout",{}).get("value")
+        anchors = {a["id"]:a for a in layout.get("anchors",[])} if isinstance(layout,dict) else {}
+        for key in sorted(_OBJECT_SLOTS[method_id] & params.keys()):
+            ref = params[key]
+            if not isinstance(ref,str) or not ref.startswith("anchor:"):
+                issues.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED",key,
+                    "需要实际可见锚点的明确 anchor:ID 引用，不能用示例或自由文本确认光路。"))
+            elif anchors.get(ref[7:],{}).get("keep",True) is False:
+                issues.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED",key, "非保留锚点不能证明承光关系。"))
+        hard, pending = slot_evidence(scene,method_id,params,inventory)
+        issues.extend(hard)
+        issues.extend(pending)
+        issues.extend(hidden_binding_conflicts(scene,{"id":method_id},params))
+        issues.extend(_filtered_patch_negative_conflicts(scene, params, inventory))
+        active = scene.get("fields",{}).get("light",{})
+        if active.get("status") in {"specified","inherited","variable"} and active.get("source") != "method:"+method_id:
+            issues.append(_reason("LIGHT_CARRIER_AUTHOR_LIGHT","light",
+                "先由作者确认并修订已有光线；此载体手法不会替换已有作者光线。"))
+        return issues
     if method_id not in (TRIANGLE, "atl-04-05aa77ec19ba"):
         return []
     from .frame_visibility import subject_part_visible
@@ -304,11 +369,47 @@ def registered_binding_matches(path, text, source):
     return candidates
 
 
+def validate_filtered_patch_value(scene, value, source):
+    """A carrier-bound light recipe exclusively owns its complete text.
+
+    It cannot safely combine with another light recipe: the three anchors are
+    the sole declared transport path, and the template excludes extra sources.
+    Legacy user prose is not interpreted. A registered raw-ID recipe is not
+    ordinary user prose even if its source marker has been lost.
+    """
+    from .linked_method_contract import _matches
+    from .core.domain_errors import OperationError
+    token = "method:" + FILTERED_PATCHES
+    owned = isinstance(source, str) and token in {part.strip() for part in source.split(" + ")}
+    text = value.get("description") if isinstance(value, dict) else value
+    if not owned:
+        if not isinstance(text, str) or "anchor:" not in text:
+            return
+        matches, _ = _matches(FILTERED_PATCHES, text, parameters=True)
+        if not any(any(isinstance(v, str) and v.startswith("anchor:") for v in params.values())
+                   for _, _, params in matches):
+            return
+    if source != token or not isinstance(value, str):
+        raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED",
+            "载体光路方法须独占完整光线文字及对应来源；不能以结构对象、混合来源或无来源文字代替。",
+            path="light")
+    matches, complete = _matches(FILTERED_PATCHES, value, parameters=True)
+    if not complete or len(matches) != 1 or matches[0][:2] != (0, len(value)):
+        raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED",
+            "光路方法缺少唯一完整的绑定参数，或混入了其他光线文字。", path="light")
+    params = matches[0][2]
+    if issues := actual_slot_blockers(scene, FILTERED_PATCHES, params):
+        issue = issues[0]
+        raise OperationError(issue["code"], issue["message"], path=issue["path"])
+
+
 def project_registered_binding_text(scene, path, text, source):
     """Presentation-only round-trip of old raw binding text. The source
     SceneSpec and fingerprint retain the exact original instruction.
     """
     from .methods import render_method
+    if path == "light":
+        validate_filtered_patch_value(scene, text, source)
     for start,stop,identity,params in reversed(registered_binding_matches(path,text,source)):
         result=project_bound_method(scene,render_method(identity,params))
         text=text[:start]+result["instruction"]+text[stop:]
@@ -399,8 +500,24 @@ def binding_options(scene,method,key):
     if scene is None or spec is None:return []
     # Keep the documented inventory shape for existing untyped slots; typed
     # slots expose the role evidence used by Atlas, not interchangeable nouns.
+    inventory = _binding_inventory(scene)
+    visible = [option for option in inventory if not option["hidden"]]
+    options = [option for option in visible if _role_compatible(spec, option)]
+    if method["id"] == FILTERED_PATCHES:
+        # This new method deliberately accepts exact anchor references only.
+        # The selector value must therefore be the reference, not the label.
+        # Filter independently unusable candidates with the same admission and
+        # model-facing label constraints used by actual method application.
+        options = [
+            {**option, "value": option["reference"]}
+            for option in options
+            if option["kind"] == "layout_anchor"
+            and not actual_slot_blockers(scene, FILTERED_PATCHES, {key: option["reference"]}, inventory)
+            and not option["label"].startswith(("anchor:", "subject:", "object:", "reflection:"))
+            and len({_identity(row) for row in _matches(visible, option["label"])}) == 1
+        ]
     return [{k:v for k,v in option.items() if k!='hidden' and (spec.role!='entity' or k not in ('role','box'))}
-            for option in _binding_inventory(scene) if not option['hidden'] and _role_compatible(spec, option)][:24]
+            for option in options][:24]
 
 
 def hidden_binding_conflicts(scene,method,selected):

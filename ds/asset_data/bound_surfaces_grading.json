@@ -186,6 +186,190 @@
       }
     },
     {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "玻璃",
+        "磨砂半透明玻璃",
+        "商品",
+        "可见表面",
+        "填空",
+        "磨砂玻璃"
+      ],
+      "id": "material-bound-frosted-glass",
+      "name": "已声明物件｜磨砂半透明玻璃材质表面",
+      "target": "material",
+      "description": "作者须明确确认该物原有材质与表层；只填写空字段，绑定已声明且明确可见的物件主要表面，不替换已有材质、不改变商品身份或新增光源；另有表层须单独声明。",
+      "value": {
+        "description": "保留{prop_label}的既有材质表现。",
+        "controls": {
+          "surfaces": [
+            {
+              "id": "{prop}",
+              "region": "{prop_label}的主要表面",
+              "material": "磨砂半透明玻璃",
+              "finish": "磨砂，保留原有半透明散射；已可见的透后轮廓模糊，而非透明清晰成像"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "material"
+        ]
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "玻璃",
+        "磨砂半透明玻璃",
+        "商品",
+        "可见表面",
+        "填空",
+        "磨砂玻璃"
+      ],
+      "id": "texture-bound-frosted-glass-detail",
+      "name": "已声明物件｜磨砂半透明玻璃纹理辨识",
+      "target": "texture",
+      "description": "引用同一已声明且明确可见的材质表面 ID；明确材质为“磨砂半透明玻璃”才适用。作者须确认原有细节，只填写空纹理字段，不虚构物理参数。",
+      "value": {
+        "description": "保留{prop_label}真实表面可读细节。",
+        "controls": {
+          "surfaces": [
+            {
+              "surface_id": "{prop}",
+              "detail": "保留磨砂面原有可见颗粒细节；已存在的透后轮廓模糊程度随实际厚薄和距离呈现，不新增划痕或改为全不透明"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "texture"
+        ],
+        "surface_materials": {
+          "{prop}": "磨砂半透明玻璃"
+        }
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "陶瓷",
+        "无釉哑光陶瓷",
+        "商品",
+        "可见表面",
+        "填空",
+        "无釉陶瓷",
+        "哑光陶瓷"
+      ],
+      "id": "material-bound-unglazed-ceramic",
+      "name": "已声明物件｜无釉哑光陶瓷材质表面",
+      "target": "material",
+      "description": "作者须明确确认该物原有材质与表层；只填写空字段，绑定已声明且明确可见的物件主要表面，不替换已有材质、不改变商品身份或新增光源；另有表层须单独声明。",
+      "value": {
+        "description": "保留{prop_label}的既有材质表现。",
+        "controls": {
+          "surfaces": [
+            {
+              "id": "{prop}",
+              "region": "{prop_label}的主要表面",
+              "material": "无釉哑光陶瓷",
+              "finish": "无釉哑光，受光转折宽缓，保留原有坯体底色，不形成釉面窄亮带"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "material"
+        ]
+      }
+    },
+    {
+      "bindings": {
+        "prop": "prop"
+      },
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "curated-bound-surfaces-v1"
+      },
+      "tags": [
+        "陶瓷",
+        "无釉哑光陶瓷",
+        "商品",
+        "可见表面",
+        "填空",
+        "无釉陶瓷",
+        "哑光陶瓷"
+      ],
+      "id": "texture-bound-unglazed-ceramic-detail",
+      "name": "已声明物件｜无釉哑光陶瓷纹理辨识",
+      "target": "texture",
+      "description": "引用同一已声明且明确可见的材质表面 ID；明确材质为“无釉哑光陶瓷”才适用。作者须确认原有细节，只填写空纹理字段，不虚构物理参数。",
+      "value": {
+        "description": "保留{prop_label}真实表面可读细节。",
+        "controls": {
+          "surfaces": [
+            {
+              "surface_id": "{prop}",
+              "detail": "沿坯体轮廓保留实际可见的细粒与质地起伏；不新增孔洞、开片、污渍或磨损"
+            }
+          ]
+        }
+      },
+      "requirements": {
+        "visible": [
+          "object:{prop}"
+        ],
+        "fields": {
+          "production.blocking.objects.{prop}.kind": "prop"
+        },
+        "empty_fields": [
+          "texture"
+        ],
+        "surface_materials": {
+          "{prop}": "无釉哑光陶瓷"
+        }
+      }
+    },
+    {
       "id": "grading-neutral-material-fidelity",
       "name": "中性影调｜材质辨色优先",
       "target": "grading",

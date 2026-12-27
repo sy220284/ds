@@ -56,7 +56,9 @@ def lower_lip_touch_checks(source, projected, add, identity, uncovered):
         if not field_frame_visible(source, path):
             continue
         where = "fields." + path
-        if not (visible("mouth") and any(visible(part) for part in ("left_hand", "right_hand"))):
+        from .literal_portrait_review import lip_visibility_declared
+        if not (visible("mouth") and any(visible(part) for part in ("left_hand", "right_hand"))
+                or lip_visibility_declared(source, actor)):
             uncovered.append({"path": where, "reason": "明确触唇动作仍在当前画面规格，但未确认唇部与至少一只手实际可见；不能仅凭手势描述验收接触。"})
             continue
         add(identity("portrait.contact", actor, "lower_lip"), "contact",

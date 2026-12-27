@@ -77,7 +77,9 @@ def replaceable_shot_composition(scene):
     if (layout.get("source") == source + ":auto"
             and value == automatic_method(scene["fields"], shot.split("-")[0], cx,goal=scene.get("goal"))):
         return True
-    where = "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
+    guides = _object(_object(layout.get("value")).get("controls")).get("geometry",[])
+    paired_curve = isinstance(guides,list) and any(isinstance(r,Mapping) and r.get("kind")=="open_curve_pair" for r in guides)
+    where = "右下区域" if shot == "high-right" and cx>.69 and paired_curve else "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
     prefix = "人物位于" + where + "，轮廓与背景分离"
     # R3's landmark-first suffix is owned only when it exactly matches the
     # current reading order and shot-owned composition. A user may explicitly
@@ -149,6 +151,26 @@ def _retire_unbound_auto_method(before, after, explicit):
     return True
 
 
+def retire_auto_pitch(before,after,explicit_paths=()):
+    """Withdraw only an exact generated stair pitch after a camera edit.
+
+    A user-owned or locked orientation remains a binding independent control.
+    This is used both by a transaction prefix and the final reconciler.
+    """
+    explicit=set(explicit_paths)
+    from .visual_locks import field_lock_owner
+    from .shot_semantics import STAIR_PORTRAIT_PITCH, STAIR_PORTRAIT_LEGACY_PITCH
+    old=_record(before,"camera.orientation"); current=_record(after,"camera.orientation")
+    if ("camera.orientation" in explicit or old.get("source")!="shot:high-right:auto"
+            or current.get("source")!=old.get("source") or old.get("value") not in ({"pitch_deg":STAIR_PORTRAIT_PITCH},{"pitch_deg":STAIR_PORTRAIT_LEGACY_PITCH})
+            or not _same_value(old.get("value"),current.get("value"))
+            or field_lock_owner(before,"camera.orientation") or field_lock_owner(after,"camera.orientation")
+            or _same_value(_record(before,"camera.angle").get("value"),_record(after,"camera.angle").get("value"))):
+        return False
+    after["fields"].pop("camera.orientation",None)
+    return True
+
+
 def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_delivery=False):
     """Retire only unchanged, unlocked atlas defaults in the final transaction.
 
@@ -160,6 +182,7 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     from .portrait_motion import reflow_generated_pose
     reflow_generated_pose(before, after, explicit)
     retired_structure = _retire_unbound_auto_method(before,after,explicit)
+    retired_pitch = retire_auto_pitch(before,after,explicit)
     for path in explicit:
         if replaceable_default(before, path):
             claim_field(after, path)
@@ -170,12 +193,12 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     old_fields = _object(before.get("fields"))
     # Fast and byte-compatible path for every pre-atlas specification.
     if not any(_owned(row) for row in fields.values() if isinstance(row, Mapping)) and delivery.get("source") != SOURCE:
-        return {"composition":"scene_structure_retired"} if retired_structure else {}
+        return {**({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
 
     from .composition_policy import inapplicable_defaults
 
     incompatible = inapplicable_defaults(after)
-    removed = {"composition":"scene_structure_retired"} if retired_structure else {}
+    removed = {**({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
     for path, reason in incompatible.items():
         if path.startswith("production.delivery."):
             continue

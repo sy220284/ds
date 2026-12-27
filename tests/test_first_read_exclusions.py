@@ -57,7 +57,9 @@ class FirstReadExclusionTests(unittest.TestCase):
             with self.subTest(lead=lead):
                 row = first(BASE + "，" + lead)
                 layout = fields(row)["layout"]["value"]
-                self.assertEqual(fields(row)["scene"]["value"], "女生站在教堂和钟楼之间")
+                self.assertEqual(fields(row)["scene"]["value"], "教堂和钟楼之间")
+                self.assertIn("女生站在教堂和钟楼之间", row["scene"]["goal"])
+                self.assertEqual(fields(row)["subjects.a.pose"]["value"], "站在教堂和钟楼之间")
                 self.assertEqual(layout["attention"][0], "landmark-2")
                 confirmed = call("confirm-intent", "-", "--accept-prose", data=row["scene"])
                 result = strict(confirmed)
@@ -72,7 +74,9 @@ class FirstReadExclusionTests(unittest.TestCase):
 
     def test_excluding_other_landmark_does_not_block(self):
         row = first(BASE + "，不要钟楼入画，第一眼看教堂")
-        self.assertEqual(fields(row)["scene"]["value"], "女生站在教堂和钟楼之间")
+        self.assertEqual(fields(row)["scene"]["value"], "教堂和钟楼之间")
+        self.assertIn("女生站在教堂和钟楼之间", row["scene"]["goal"])
+        self.assertEqual(fields(row)["subjects.a.pose"]["value"], "站在教堂和钟楼之间")
         scene = call("confirm-intent", "-", "--accept-prose", data=row["scene"])
         result = strict(scene)
         self.assertEqual(result.returncode, 0, result.stdout)

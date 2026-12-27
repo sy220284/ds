@@ -250,16 +250,17 @@ def candidate_summary(report, saved_path):
                      **{p: fields.get(p, {}).get("value") for p in
                         ("framing", "composition", "aspect_ratio", "camera.angle", "light", "style")},
                      "planned_box": anchor.get("box"),
+                     "prompt_scope": option.get("prompt_scope"),
+                     "warnings": option["policy"].get("portrait_warnings", []),
                      "ranking": {key: rank[key] for key in ("score", "decision", "reasons") if key in rank}})
     return {"view": "summary", "saved_report": saved_path,
             "status": report["status"], "delivery_status": report["delivery_status"],
             "requested_count": report["requested_count"], "shortfall": report["shortfall"],
             "questions": report["questions"], "options": rows,
             "excluded_count": len(report["excluded"]), "actual_image": "not_inspected",
-            "next_commands": [f"ds choose {quote(saved_path)} --number 1 --out scene.json",
-                              "ds recommend scene.json --atlas --out recommendations.json --json",
-                              "ds compile scene.json --delivery --require-coordination --handoff --json"],
-            "delivery_hint": "精修选择后，编译和复核请使用最新已选规格；仅有待确认原文时先 confirm-intent。"}
+            "next_commands": ([f"ds choose {quote(saved_path)} --number 1 --out scene.json"]
+                              if rows else []),
+            "delivery_hint": "先按实际序号选择，输出摘要给出后续命令。精修后使用最新已选规格；有待确认原文时先核对。"}
 
 
 def choose_candidate(report, *, identity=None, number=None, accept_prose=False):
@@ -303,7 +304,7 @@ def recommendation_summary(report):
         if not isinstance(value, dict):
             return value
         summary = {key: deepcopy(value[key]) for key in (
-            "id", "name", "target", "dimension", "status", "reasons", "subject", "recommended", "flow_replay_unavailable", "next_command", "binding_parameters", "binding_hint", "binding_schema_command"
+            "id", "name", "target", "dimension", "status", "reasons", "subject", "recommended", "flow_replay_unavailable", "next_command", "binding_parameters", "binding_hint", "binding_schema_command", "applicability", "family", "same_effect_reference_ids", "camera_look_selected_effect"
         ) if key in value}
         hints={name:deepcopy(row["scene_carrier_candidates"]) for name,row in value.get("parameters",{}).items()
                if isinstance(row,dict) and row.get("scene_carrier_candidates")}
@@ -314,10 +315,11 @@ def recommendation_summary(report):
     disabled = report.get("disabled", [])
     preferred = report.get("preferred", next((x for x in results if isinstance(x,dict) and x.get("status")=="ready"),None))
     return {"view": "summary", "status": report.get("status"), "applied": False,
-            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "unexamined", "note", "reasons") if k in report},
+            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "reference_only_total", "unexamined", "note", "reasons") if k in report},
             **({"search":{k:report["search"][k] for k in ("static_evaluated","static_disabled","evaluated","max_candidates","bounded")
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],
+            "reference_only": [row(x) for x in report.get("reference_only", [])],
             "disabled_count": len(disabled) if isinstance(disabled, list) else 0,
             "disabled": [row(x) for x in disabled[:6]] if isinstance(disabled, list) else [],
             "preferred": row(preferred), "alternatives": [row(x) for x in report.get("alternatives", [])],
@@ -474,6 +476,15 @@ def choose_recommendation(report, scene, *, identity=None, number=None, source_p
     if (not isinstance(rows, list) or len(rows)>12 or not all(isinstance(row,dict) for row in rows)
             or (identity is None)==(number is None)):
         raise OperationError("recommendation_report", "推荐报告格式错误。")
+    # A saved scheme report is untrusted input. Check the step records before
+    # the conditional-selection error can construct its binding guidance from
+    # the last step. Malformed steps must not crash or produce a bogus command.
+    if "steps" in report:
+        steps = report["steps"]
+        if (type(steps) is not list or not all(type(step) is dict
+                and isinstance(step.get("method_id"), str) and step["method_id"].strip()
+                for step in steps)):
+            raise OperationError("recommendation_report", "推荐组合步骤格式错误；重新运行 recommend --out。")
     row = (next((r for r in rows if r.get("id")==identity), None) if identity is not None
            else rows[number-1] if 1 <= number <= len(rows) else None)
     if row is not None and (not isinstance(row.get("reasons", []), list)

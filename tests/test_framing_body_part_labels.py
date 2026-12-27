@@ -39,8 +39,8 @@ class FramingBodyPartLabelTests(unittest.TestCase):
         for style in ('full', 'compact', 'legacy'):
             code, out = run('compile', '-', '--delivery', '--prompt-style', style, '--json', data=json.dumps(scene))
             self.assertEqual(code, 0, out)
-            self.assertIn('人物 main的左手', out['prompt'])
-            self.assertIn('人物 main的面部', out['prompt'])
+            self.assertIn('人物的左手', out['prompt'])
+            self.assertIn('人物的面部', out['prompt'])
             self.assertIn(sentence, out['prompt'])
             self.assertIn('已写好的窗沿', out['prompt'])
             self.assertEqual(out['scene'], scene)

@@ -61,7 +61,21 @@ class PortraitCreation(unittest.TestCase):
         a = create_portraits(GOAL, count=5)
         self.assertEqual(a["shortfall"], 0)
         self.assertFalse(a["backend_called"])
-        self.assertEqual(len({x["id"].split("/")[1].split("-")[0] for x in a["options"]}), 5)
+        # A family label is a retrieval hint, not an independent visual
+        # mechanism. Different actual frame/angle/light and composition
+        # geometry are the witnesses; complementary positions may share a
+        # crop without pretending to be different full-shot families.
+        signatures=set()
+        mechanisms=set()
+        for row in a["options"]:
+            fields=row["scene"]["fields"]
+            mechanism=tuple(json.dumps(fields[path]["value"],ensure_ascii=False,sort_keys=True)
+                            for path in ("framing","camera.angle","light"))
+            mechanisms.add(mechanism)
+            signatures.add((*mechanism,json.dumps(fields["layout"]["value"],
+                                                   ensure_ascii=False,sort_keys=True)))
+        self.assertEqual(len(signatures),5)
+        self.assertGreaterEqual(len(mechanisms),3)
         first = a["options"][0]
         f = first["scene"]["fields"]
         self.assertEqual(f["aspect_ratio"]["value"], "4:5")

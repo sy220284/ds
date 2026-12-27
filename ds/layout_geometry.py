@@ -7,9 +7,9 @@ from . import layout_ratio_geometry as ratio_geometry
 
 BASE = 'fields.layout.value.controls.geometry'
 NAMES = {'parallel_lines':'平行斜线簇', 'nested_arches':'嵌套拱形', 'golden_triangle':'黄金三角',
-         'golden_spiral':'黄金螺旋', 'spiral_curve':'逐圈收束的旋线', 'finite_diagonal':'端点明确的单线引导', 'root_two':'根号二矩形分割', 'asymmetric_cross':'非对称交叉构图'}
+         'golden_spiral':'黄金螺旋', 'spiral_curve':'逐圈收束的旋线', 'open_curve_pair':'双弧阶面引导', 'finite_diagonal':'端点明确的单线引导', 'root_two':'根号二矩形分割', 'asymmetric_cross':'非对称交叉构图'}
 PARAMS = {'parallel_lines':{'count','angle_deg','spacing'}, 'nested_arches':{'count','shrink'},
-          'golden_triangle':{'diagonal'}, 'golden_spiral':{'turns','rotation_deg','clockwise'}, 'spiral_curve':{'turns','rotation_deg','clockwise'}, 'finite_diagonal':{'diagonal'},
+          'golden_triangle':{'diagonal'}, 'golden_spiral':{'turns','rotation_deg','clockwise'}, 'spiral_curve':{'turns','rotation_deg','clockwise'}, 'open_curve_pair':{'subject_side'}, 'finite_diagonal':{'diagonal'},
           'root_two':{'levels'}, 'asymmetric_cross':{'at','weights'}}
 NAMES.update(ratio_geometry.NAMES)
 PARAMS.update(ratio_geometry.PARAMS)
@@ -22,7 +22,7 @@ def schema() -> dict:
         'defaults':{**ratio_geometry.DEFAULTS,'parallel_lines':{'count':3,'angle_deg':35,'spacing':.15},
         'nested_arches':{'count':3,'shrink':.72},'golden_triangle':{'diagonal':'down'}, 'finite_diagonal':{'diagonal':'down'},
         'golden_spiral':{'turns':2,'rotation_deg':0,'clockwise':True},
-        'spiral_curve':{'turns':1.5,'rotation_deg':90,'clockwise':True},
+        'spiral_curve':{'turns':1.5,'rotation_deg':90,'clockwise':True},'open_curve_pair':{'subject_side':'right'},
         'root_two':{'levels':2},'asymmetric_cross':{'at':[.4,.4],'weights':[1,2,1,3]}},
         'scope':'single-frame construction intent, not generated pixels; reframe requires explicit redesign'}
 
@@ -68,6 +68,7 @@ def validate(controls:dict,fields:dict)->list[dict]:
             if key in row and (not _num(row[key]) or not lo<=row[key]<=hi or (integer and type(row[key]) is not int)):
                 errors.append(_error(path+'.'+key,f'{key} 须在 {lo}–{hi} 内'+('，且为整数。' if integer else '。')))
         if 'diagonal' in row and row['diagonal'] not in ('down','up'):errors.append(_error(path+'.diagonal','diagonal 选 down 或 up。'))
+        if 'subject_side' in row and row['subject_side'] not in ('left','right'):errors.append(_error(path+'.subject_side','subject_side 选 left 或 right。'))
         if 'clockwise' in row and type(row['clockwise']) is not bool:errors.append(_error(path+'.clockwise','clockwise 须为布尔值。'))
         if 'at' in row and (not _seq(row['at'],2) or any(not .05<=v<=.95 for v in row['at'])):
             errors.append(_error(path+'.at','交点须在局部区域内侧 0.05–0.95。'))
@@ -118,6 +119,22 @@ def _build(row,aspect):
         for p in ([[w,0],[0,h]] if row.get('diagonal','down')=='down' else [[0,0],[w,h]]):
             t=((p[0]-a[0])*d[0]+(p[1]-a[1])*d[1])/norm
             paths.append([p,[a[0]+t*d[0],a[1]+t*d[1]]])
+    elif kind=='open_curve_pair':
+        # Two nonintersecting open visual guides, not concentric golden
+        # spirals or calculated survey geometry. In local normalized units
+        # the foreground rail finishes before the subject-side corridor;
+        # the far rail lies above the standing figure's planned head zone.
+        curves=(((0.0,1.0),(.05,.70),(.22,.41),(.45,.47)),
+                ((.05,.16),(.32,.065),(.68,.18),(.99,.36)))
+        mirrored=row.get('subject_side','right')=='left'
+        for points in curves:
+            path=[]
+            for i in range(33):
+                t=i/32; u=1-t; weights=(u**3,3*u*u*t,3*u*t*t,t**3)
+                px=sum(a*p[0] for a,p in zip(weights,points)); py=sum(a*p[1] for a,p in zip(weights,points))
+                path.append([(1-px if mirrored else px)*w,py*h])
+            paths.append(path)
+        extra['roles']=['inner_foreground_curve','outer_background_curve']
     elif kind=='spiral_curve':
         turns=row.get('turns',1.5); count=max(12,round(turns*48))
         sign=1 if row.get('clockwise',True) else -1
@@ -204,6 +221,9 @@ def format_clauses(controls,fields, *, compact=False):
         elif kind=='nested_arches':prefix+=f"，{row.get('count',3)} 重拱门共用底部中轴，向内尺度逐重乘 {row.get('shrink',.72):g}，顶部拱弧与两侧立柱连续"
         elif kind=='finite_diagonal':prefix+='，单线连接'+('该区域左上端与右下端' if row.get('diagonal','down')=='down' else '该区域左下端与右上端')
         elif kind=='golden_triangle':prefix+='，主对角线连接'+('左上与右下' if row.get('diagonal','down')=='down' else '左下与右上')+'，其余两角向主线落垂足，以三角分区组织主次'
+        elif kind=='open_curve_pair':
+            near, far = ('右','左') if row.get('subject_side','right')=='left' else ('左','右')
+            prefix+=f"，内侧扶手由{near}下角伸入并向中部弯折，外侧扶手从上部延伸到{far}侧，双弧之间保留连续扇形阶面和{far}下人物落脚区，曲线不交叉、不遮脸"
         elif kind=='spiral_curve':prefix+=f"，以{row.get('turns',1.5):g}圈逐层收束，保留中心开口，起始方向 {row.get('rotation_deg',90):g}°，"+('顺时针' if row.get('clockwise',True) else '逆时针')
         elif kind=='golden_spiral':prefix+=f"，由外向内旋转 {row.get('turns',2):g} 圈，每四分之一圈半径缩至约 0.618 倍，"+('顺时针' if row.get('clockwise',True) else '逆时针')+f"，起始方向 {row.get('rotation_deg',0):g}°"
         elif kind=='root_two':prefix+=f"，区域内先居中放入实像宽高比 √2 的矩形，再沿长边对半分割 {row.get('levels',2)} 层，子矩形旋转后保持同类比例"

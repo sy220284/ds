@@ -462,26 +462,26 @@ def _target_label(target: str, anchors: dict, bindings: dict, blocking: dict, ac
     return f"{original}的倒影" if target.startswith("reflection:") else original
 
 
-def project_global_framing(scene: Any) -> Any:
+def project_global_framing(scene: Any, *, names=None) -> Any:
     """Return original framing or a human-labelled copy of its explicit lists."""
     from .frame_visibility import project_part_labels
 
     fields, layout, anchors, blocking, _, controls = _structure(scene)
     value = _val(fields, "framing")
     if not anchors or type(value) is not dict:
-        return project_part_labels(value, scene)
+        return project_part_labels(value, scene, names=names)
     bindings = _bindings(anchors, controls)
     from .person_labels import actor_display_names
 
-    actor_names = actor_display_names(_mapping(scene))
+    actor_names = actor_display_names(_mapping(scene)) if names is None else names
     remaining = deepcopy(value)
     for side in ("visible", "excluded"):
         if type(value.get(side)) is not list:
             continue
-        names: list = []
+        display_labels: list = []
         for raw in value[side]:
             if "controls" not in layout and not _text(raw).startswith("anchor:"):
-                names.append(raw)
+                display_labels.append(raw)
                 continue
             candidates = _token_anchors(raw, anchors, bindings)
             if candidates:
@@ -493,10 +493,10 @@ def project_global_framing(scene: Any) -> Any:
             else:
                 labels = [raw]
             for label in labels:
-                if label not in names:
-                    names.append(label)
-        remaining[side] = names
-    return project_part_labels(remaining, scene)
+                if label not in display_labels:
+                    display_labels.append(label)
+        remaining[side] = display_labels
+    return project_part_labels(remaining, scene, names=names)
 
 
 def _protected(fields: dict, layout: dict, anchors: dict, controls: dict, *, anchor_only: bool = False, objects: dict | None = None) -> tuple[set[str], set[str]]:

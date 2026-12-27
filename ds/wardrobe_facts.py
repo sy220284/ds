@@ -14,7 +14,7 @@ _SHOTS={
     '半身':'upper','上半身':'upper','半身人像':'upper','上半身人像':'upper',
     'knee_up':'knee','knee-up':'knee','膝上':'knee','膝上景':'knee','七分身':'knee','three_quarter':'knee','three-quarter':'knee',
     'close_up':'face','close-up':'face','face_close_up':'face','headshot':'face',
-    '面部特写':'face','脸部特写':'face','头像':'face',
+    '面部特写':'face','脸部特写':'face','头像':'face','头肩近景':'headshoulders','头肩特写':'headshoulders',
 }
 _REGION_PARTS={
     '双脚':{'feet'},'左脚':{'left_foot'},'右脚':{'right_foot'},'脚部':{'feet'},'足部':{'feet'},'双脚及小腿':{'feet'},'双脚至脚踝':{'feet'},
@@ -61,6 +61,43 @@ def _owner_parts(raw,owner,owners):
     return (decoded[1] or '*') if decoded and decoded[0]==owner else None
 
 
+def palette_has_frame_scope(look):
+    """Distinguish a whole-frame color plan from explicitly bound local colors.
+
+    Use the authored look, before visibility projection: a hidden cuff must
+    not reclassify a color shared by a visible watch as a new global palette.
+    Unknown/global regions remain conservative. Merely using a color ID on
+    clothing is not enough to localize a color without a declared region.
+    """
+    palette = _obj(look).get("palette")
+    if not palette:
+        return False
+    if not isinstance(palette, dict):
+        return True
+    bound = set()
+    for wardrobe in _obj(_obj(look).get("subjects")).values():
+        for bucket in ("garments", "accessories"):
+            items = _obj(wardrobe).get(bucket, [])
+            if not isinstance(items, list):
+                continue
+            for item in items:
+                for region, color in _obj(_obj(item).get("colors")).items():
+                    if isinstance(region, str) and isinstance(color, str):
+                        bound.add((color, region))
+    for key, color in palette.items():
+        region = _obj(color).get("region")
+        if not isinstance(region, str) or not region:
+            return True
+        # Explicit frame/background regions cannot be localized by an
+        # unrelated item using the same color ID. Other custom region names
+        # require an exact local binding, not an inferred garment name.
+        if region in ("whole_frame", "whole frame", "全局", "整幅", "全幅", "全画面", "整幅画面",
+                      "整个画面", "整张", "整体", "背景", "环境", "前景", "中景", "后景"):
+            return True
+        if region not in _REGION_PARTS and region not in _LOCATION_PARTS and (key, region) not in bound:
+            return True
+    return False
+
 def visible_wardrobe(scene):
     """Return (look copy, omitted item trace). Full source scene remains untouched.
 
@@ -106,6 +143,7 @@ def visible_wardrobe(scene):
                 if level in ('upper','knee') and 'feet' in expanded:return True
                 if level=='upper' and 'legs' in expanded:return True
                 if level=='face' and not expanded & {'face','hair','neck','ears','left_ear','right_ear'}:return True
+                if level=='headshoulders' and not expanded & {'face','hair','neck','ears','left_ear','right_ear','shoulders','torso'}:return True
             return False
 
         for bucket in ('garments','accessories'):

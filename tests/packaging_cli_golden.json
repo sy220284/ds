@@ -7,7 +7,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "3651bcdfeeafb4b34d57d24f0b216debd3ba226a3ac5473ff003a1641b0ba21e",
+      "stdout": "596d48be247dd9930c73649d7fc82263ec365c73d67c90b4427b212faaded0db",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "schema_help": {
@@ -27,7 +27,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "cc68325fc82690522f34f5d6d75dad968a9d4d6a4bb1450164d79a9ab328b5bc",
+      "stdout": "b3c4c0d928128afbe3b6ce77428cf3980ea4b89d2e3620d55ea067128d395cf9",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "method_help": {
@@ -76,7 +76,7 @@
       ],
       "input": null,
       "status": 2,
-      "stdout": "0b2208069dedd32296235216313830e1b3c4e455e5d142ccbd2d828e6c42a765",
+      "stdout": "aa747e253b412ae288cd9ee9893945c41409ef43ee561078f18b4449006dabb8",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "duplicate": {
@@ -160,10 +160,50 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "aa8da023465ce0ed2a5878a2e3f66c877f1601e8f4c878c86d055dc07d6a1371",
+      "stdout": "746b4af2e5333abf48228ffda085fc5dd8dd2df5b2771bd386bfd88ee93d51a5",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "start_help_current": {
+      "args": [
+        "start",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "a0c0f2187745ae137ef854f691ed3caf374b66bab89644800b8a974da71d70ce",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "start_guide_current": {
+      "args": [
+        "start"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "3f233e3fa2f41f53a18ff6126a3465b8a9734c171f47343ba81e0dfdb0506b2a",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "start_guide_json_current": {
+      "args": [
+        "start",
+        "--json"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "3a41cc1cb61359ecfb9642e4a3febb20f870b37801336cddf4ef24c5bb47297d",
+      "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "choose_help_current": {
+      "args": [
+        "choose",
+        "--help"
+      ],
+      "input": null,
+      "status": 0,
+      "stdout": "df6d232a9bf2108851ef9b722ffb46694e2a9312ae7791be0b6630e0e49fe571",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   },
   "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2",
-  "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged"
+  "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged",
+  "intentional_cli_change": "Root help groups all commands; canonical four-step start uses create/choose/strict compile --out/frame-review. Existing usage_error code/status retained; COMMAND metavar changes invalid command text. compile/choose help describes durable output."
 }

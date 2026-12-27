@@ -339,14 +339,14 @@ def composition_evidence(scene):
         return None, None
     layers = []
     skeleton = {}
+    seen = set()
     for row, _ in parsed:
-        bindings = {key: tokens[0] if isinstance(tokens, list) and len(tokens) == 1 else tokens
-                    for key, tokens in row['bindings'].items()}
-        normalized = {
-            'method': row['method'], 'params': row['params'], 'bindings': bindings,
-            'placements': sorted(row.get('placements', []), key=lambda item: item['anchor']),
-        }
-        layers.append({'role': row['role'], 'scope': row['scope'], **normalized})
+        identity = _layer_signature(row)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        normalized = _effective_layer(row)
+        layers.append({'role': row['role'], **normalized})
         if row['role'] != 'skeleton' or skeleton is None:
             continue
         scope = row['scope']
@@ -354,7 +354,7 @@ def composition_evidence(scene):
             skeleton = None
             continue
         axis_key = {_SYMMETRY: 'axis', _THIRDS: 'subject_line'}.get(row['method'])
-        skeleton[scope] = {**normalized, 'axis': row['params'].get(axis_key)}
+        skeleton[scope] = {**{k:v for k,v in normalized.items() if k!='scope'}, 'axis': row['params'].get(axis_key)}
     return {'layers': layers, 'intent': intent}, skeleton
 
 
@@ -378,9 +378,22 @@ def _position_claims(item, anchors):
     return claims
 
 
+def _effective_layer(row):
+    """Same visual identity for rendering, review and series evidence.
+
+    Ordered carrier arrays for counted depth methods are declarations, not
+    syntactic aliases of a single grouped region.
+    """
+    bindings = {key: raw[0] if isinstance(raw,list) and len(raw)==1 and not (
+        key=="carriers" and row["method"] in {"ds-spatial-layered-foreground",_DEEP}) else raw
+        for key,raw in row["bindings"].items()}
+    return {"method":row["method"], "scope":row["scope"], "params":row["params"],
+            "bindings":bindings, "placements":sorted(row.get("placements",[]),key=lambda item:item["anchor"])}
+
+
 def _layer_signature(row):
     # Role names organize output; repeating the same effective method does not add facts.
-    return json.dumps({k:v for k,v in row.items() if k not in {'id','role'}},sort_keys=True,ensure_ascii=False)
+    return json.dumps(_effective_layer(row),sort_keys=True,ensure_ascii=False)
 
 
 def _binding_review(scene, parsed):

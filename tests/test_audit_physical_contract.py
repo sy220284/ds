@@ -116,15 +116,17 @@ class PhysicalAuditTests(unittest.TestCase):
 
     def test_angle_compatibility_uses_only_declared_direction_and_numeric_evidence(self):
         for goal, angle, ok in (
-            ("仰拍15度","仰拍",True),
+            ("仰拍15度","仰拍",False),  # Direction alone does not witness a precise angle.
             ("仰拍","仰拍15度",True),
             ("仰拍15度",{"vertical":"仰拍15°","horizontal":"侧面"},True),
-            ("低机位",{"vertical":"俯拍15度","horizontal":"侧面"},True),
-            ("俯拍15度",{"vertical":"低机位","horizontal":"侧面"},True),
+            ("低机位",{"vertical":"俯拍15度","horizontal":"侧面"},False),  # Pitch does not imply height.
+            ("低机位",{"vertical":"低机位俯拍15度","horizontal":"侧面"},True),
+            ("低机位","低机位",True),
+            ("俯拍15度",{"vertical":"低机位","horizontal":"侧面"},False),  # Height does not imply pitch.
             ("仰拍15度",{"vertical":"俯拍","horizontal":"侧面"},False),
             ("仰拍15度",{"vertical":"高机位仰拍25度","horizontal":"侧面"},False),
             ("俯拍15度",{"vertical":"顶视","horizontal":"侧面"},False),
-            ("俯拍15度",{"vertical":"不是仰拍15度","horizontal":"侧面"},True),
+            ("俯拍15度",{"vertical":"不是仰拍15度","horizontal":"侧面"},False),  # Negation is not evidence of a specific opposite pitch.
         ):
             with self.subTest(goal=goal,angle=angle):
                 source=scene()
@@ -132,6 +134,24 @@ class PhysicalAuditTests(unittest.TestCase):
                 source["fields"]["camera.angle"]=field(angle)
                 result=compile_scene(source,delivery=True)
                 self.assertEqual(result["ok"],ok,result["issues"])
+
+    def test_numeric_pitch_witness_does_not_assert_height_or_override_direction(self):
+        for goal, angle, pitch, ready in (
+            ("俯拍15度", {"vertical":"低机位","horizontal":"侧面"}, -15, True),
+            ("俯拍15度", "不是仰拍15度", -15, True),
+            ("俯拍15度", "低机位", 15, False),
+            ("低机位", "俯拍15度", -15, False),
+            ("俯拍15度", "仰拍", -15, False),
+            ("轻微俯拍", "俯拍", -10, True),
+            ("轻微俯拍", "俯拍", -30, False),
+        ):
+            with self.subTest(goal=goal,angle=angle,pitch=pitch):
+                source=angle_scene(angle,pitch)
+                source["goal"]="女生在窗边，"+goal
+                result=compile_scene(source,delivery=True)
+                self.assertEqual(result["ok"],ready,result["issues"])
+                if not ready:
+                    self.assertTrue(codes(result) & {"GOAL_LITERAL_CONFLICT","OPTICS_ANGLE_INTENT_CONFLICT"})
 
     def test_left_relation_cycles_are_not_made_feasible_by_tolerance(self):
         for relations in (

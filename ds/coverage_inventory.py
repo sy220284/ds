@@ -17,10 +17,16 @@ def _scope_review_data() -> dict:
 
 def _scope_review(method: dict) -> dict | None:
     data = _scope_review_data()
+    # Non-atlas or extension categories are not a reviewed numeric atlas
+    # batch. Their feasibility remains discoverable as unreviewed.
+    category = method.get('category')
+    if not (type(category) is int or isinstance(category, str) and category.isdecimal()):
+        return None
+    category = int(category)
     override = data['overrides'].get(method['id'])
     if override:
-        return {**override, 'reviewed_at': data['reviewed_at'], 'review_batch': int(method['category'])}
-    batch = next((row for row in data['batches'] if row['category'] == int(method['category'])), None)
+        return {**override, 'reviewed_at': data['reviewed_at'], 'review_batch': category}
+    batch = next((row for row in data['batches'] if row['category'] == category), None)
     if batch is None:
         return None
     return {'scope': batch['scope'], 'note': batch['note'],

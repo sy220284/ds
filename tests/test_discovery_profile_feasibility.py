@@ -30,7 +30,7 @@ class DiscoveryProfileFeasibilityTests(unittest.TestCase):
             self.assertEqual(replay.returncode,0,replay.stdout+replay.stderr)
             result=json.loads(replay.stdout)
             self.assertEqual(result["query"],"-螺旋楼梯")
-            self.assertEqual(result["results"][0]["id"],"spiral-stair-scale")
+            self.assertEqual(result["results"][0]["id"],"open-curve-stair-close")
             self.assertEqual(result["results"][0]["matched_write_paths"],[hint["dimension"]])
 
     def test_rack_focus_has_no_actorless_distinct_endpoint_choice(self):

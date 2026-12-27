@@ -112,7 +112,11 @@ class CompositionE2ETests(unittest.TestCase):
             record = exact[f"fields.{path}.value"]
             self.assertEqual(record["value"], before["fields"][path]["value"])
             self.assertIn(record["cue"], prompt)
-        self.assertEqual(self.ok("compile", PORTRAIT, output_json=False), prompt)
+        preview=self.run_cli("compile",PORTRAIT)
+        self.assertEqual(preview.returncode,0,preview.stderr)
+        self.assertEqual(preview.stdout.rstrip("\n"),prompt)
+        self.assertIn("specification_preview",preview.stderr)
+        self.assertIn("--delivery --require-coordination",preview.stderr)
 
     def test_portrait_prompt_keeps_each_look_and_action_under_its_subject(self):
         expected = read(PORTRAIT)["fields"]

@@ -1,9 +1,9 @@
 """Offline single-portrait proposals using the same planner and delivery validators as the CLI."""
 from copy import deepcopy
-from .compiler import compile_scene
+from .compiler import _compile_with_projection
 from .directions import list_directions, direction_default_ratio, _wide_ratio
 from .frame_coordination import require_coordination
-from .intent_planner import plan_intent, apply_plan
+from .intent_planner import plan_intent, _select_current_plan
 from .render.render_service import prepare_render_prompt
 from .shot_options import shot_options
 from .workflow import WorkflowError
@@ -50,14 +50,24 @@ def _prompt_fact_projection(receipt, rendered):
             "unverified_count":sum(row["state"] == "not_literal_verified" for row in spans)}
 
 
+def _manual_plan_error(error, plan, scene):
+    """Keep the exact source and direct the author to existing plan commands."""
+    details = deepcopy(error.details or {})
+    if error.path in scene["fields"]:
+        details["author_field"] = deepcopy(scene["fields"][error.path])
+    details["planning"] = {"request": deepcopy(plan["request"]), "question_count": len(plan["questions"]),
+                           "auto_admitted": False, "next_command": "ds plan REQUEST.json --json"}
+    return WorkflowError(error.code, str(error).removeprefix(f"{error.path}: ") if error.path else str(error), error.path, details=details)
+
+
 def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     if not 1 <= count <= 8:
         raise WorkflowError("create_count", "候选数为 1 至 8。", "count")
-    plan = plan_intent({"text": text})
+    plan = plan_intent({"text": text}, _include_choices=False)
     if plan["constraints"]["profile"] != "portrait" or plan["constraints"]["subject_count"] != 1:
         raise WorkflowError("create_subject", "请明确一位人物和场景，多人或无人场景请使用 plan。", "text")
     from .flow_contract import attach_intent_review, preview_scene
-    scene, _review = preview_scene(apply_plan(plan, "literal"))
+    scene, _review = preview_scene(_select_current_plan(plan, "literal"))
     fields = scene["fields"]
     styled = bool(fields.get("style", {}).get("value"))
     policy_input=scene
@@ -67,7 +77,12 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             policy_input=deepcopy(scene)
             policy_input["fields"]["style"]={"status":"specified","value":registered["fields"]["style"],"source":"direction:"+direction}
     policy=classify_scene(policy_input)
-    defaults=_defaults(scene,policy,direction)
+    try:
+        defaults=_defaults(scene,policy,direction)
+    except WorkflowError as exc:
+        if exc.code in ("create_scene", "create_ratio", "create_policy_blocked"):
+            raise _manual_plan_error(exc, plan, scene) from exc
+        raise
     if styled and direction is not None:
         raise WorkflowError("create_style", "已指定风格，请勿另选方向。", "direction")
     if styled:
@@ -78,6 +93,11 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         # An explicit monochrome request can use the existing compatible
         # direction; it is not a generic portrait-color default.
         explore=["documentary-monochrome"]
+    elif (policy["role"] == "special_portrait" and not policy["facts"]["monochrome"]
+          and {r["token"] for r in policy["evidence"]
+               if r["fact"] == "special" and r["state"] == "affirmed"} == {"剪影"}
+          and fields.get("light", {}).get("value")):
+        explore=["natural-snapshot"]
     elif policy["role"] in ("nonphoto","special_portrait"):
         raise WorkflowError("create_style_required", "已声明特殊或非摄影表现，未唯一解析成风格；请填写「风格：…」或选择相容方向。", "style",details={"policy":policy})
     else:
@@ -88,7 +108,13 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,
               atlas_unresolved_text=bool(plan["questions"]),
               atlas_capture_blocked=residual_blocks_local_capture(plan["questions"]))
-    preview = shot_options(scene, avoid=avoid, **args)
+    try:
+        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, **args)
+        candidate_scenes = preview.pop("_candidate_scenes")
+    except WorkflowError as exc:
+        if exc.code in ("shot_protected", "shot_scope_required", "shot_structure_required", "shot_unavailable"):
+            raise _manual_plan_error(exc, plan, scene) from exc
+        raise
     options = []
     # Style owns its selected medium, palette and locks, not whether a known
     # photographic location participates in scene/camera planning. The
@@ -103,20 +129,23 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             visual_fields = {**visual_fields, "style": {"status": "specified", "value": chosen["fields"]["style"]}}
     contextual = not nonphotographic_medium(visual_fields)
     direction_prior = None if chosen_direction == "natural-snapshot" else chosen_direction
-    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior):
-        selected = shot_options(scene, select=row["id"], **args)
-        compiled = require_coordination(compile_scene(selected, delivery=True))
+    ranked=rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"])
+    if not ranked:
+        raise WorkflowError("shot_unavailable", "没有满足作者首读与取景要求的候选；请检查原要求或明确修改。",
+                            "select", details={"excluded":preview["excluded"],"requested_count":count})
+    for row, explanation in ranked:
+        selected = candidate_scenes[row["id"]]
+        compiled, frame = _compile_with_projection(selected, delivery=True)
+        compiled = require_coordination(compiled)
         if not compiled["ok"]:
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
                                 details={"issues": compiled["issues"][:6]})
-        rendered = prepare_render_prompt(compiled, "compact", None)
-        from .unified_mode import dimension_coverage
+        rendered = prepare_render_prompt(compiled, "compact", None, _frame=frame)
         selected = attach_intent_review(selected, plan["questions"])
         options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"],
                         "prompt_scope": "draft_preview" if plan["questions"] else "specification_ready", "policy":row["policy"], "ranking":explanation,
                         "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered),
-                        "dimension_coverage":dimension_coverage(compiled["scene"], compiled["coverage"]["required"],
-                                                                 compiled["coverage"]["missing"])})
+                        "dimension_coverage":rendered["prompt_projection"]["dimension_coverage"]})
     return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
             "status": "complete" if len(options) == count else "partial", "delivery_status": "needs_confirmation" if plan["questions"] else "ready", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}
