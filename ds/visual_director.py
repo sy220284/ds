@@ -496,7 +496,8 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
     # "静态" and explicitly posed/camera-facing intent do not have to be
     # stored as a facial field to stop a context-generated motion proposal.
     negative = _text(_value(scene, "negative"))
-    if any(scoped_matches(source, r"转头|回头|视线|眼神|目光|看向|注视|侧脸|侧头|肩|姿态|动作|表情|神情", physical_owner=True)
+    from .author_facts import HEAD_ORIENTATION_CUE
+    if any(scoped_matches(source, HEAD_ORIENTATION_CUE + r"|视线|眼神|目光|看向|注视|肩|姿态|动作|表情|神情", physical_owner=True)
            for source in (negative, scene.get("goal"))):
         return
     static = r"静态|静止|不动|正面摆拍|摆拍肖像|只看镜头|面向镜头|面对镜头|固定姿势"

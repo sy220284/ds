@@ -38,6 +38,23 @@ LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|"+PHONE_US
 # not a named footfall, contact side or phase.
 WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
+
+# Head-turn vocabulary for conservative proposal vetoes. This is not a new
+# affirmative pose parser: it just recognizes both argument orders of an
+# explicit head/face movement instruction, including "头部不要转动".
+# The physical noun is required for the longer verbs: turning a camera,
+# light or other scene object is independent of the person's head.
+_HEAD_ROTATION_VERB = r"(?:转动|转过|旋转|扭转|扭动|偏转|轻转|微转)"
+_HEAD_ROTATION_NOUN = r"(?:头部|脸部|脑袋|头(?![盔顶发饰巾像套])|脸(?!谱))"
+_HEAD_ROTATION_MODIFIER = (r"(?:不(?:要|许|得|能|可以?|应|必)?|禁止|避免|别|勿|无需)?"
+                           r"(?:轻轻|微微|稍微|略微|轻微|轻|微|略|稍)?")
+HEAD_ORIENTATION_CUE = (
+    r"(?:回头|回眸|回望|转头|扭头|偏头|侧头|侧脸|侧过脸|"
+    + _HEAD_ROTATION_VERB + r"(?:一下|一点|少许)?" + _HEAD_ROTATION_NOUN
+    + r"|(?:(?<!\w)|(?:人物|主体|女生|女性|女子|她|他)(?:的)?|让|把)"
+    + _HEAD_ROTATION_NOUN + _HEAD_ROTATION_MODIFIER + r"(?:" + _HEAD_ROTATION_VERB + r"|转向|转|扭))"
+)
+
 # The same finite target vocabulary serves parsing, exact projection and
 # goal/field conflict checks. A landing predicate needs an explicit gaze
 # noun: "落在窗外" alone could describe light, fabric or an object.
