@@ -263,7 +263,7 @@ _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 _AIRBORNE_PHASE = re.compile(r"(?:腾空|跳起|跃起)")
 _GROUNDED_PHASE = re.compile(JUMP_PREP + "|" + LAND)
 _FEET_AIRBORNE = re.compile(r"(?:双脚|两脚)(?:仍|已经|已|完全)?离地")
-_FOOT_CONTACT = re.compile(r"(?:双脚|两脚|单脚|一脚|左脚|右脚|脚尖|脚掌|前脚掌|后脚掌)(?:仍|已经|已|刚)?(?:贴地|接地|触地|着地|踩地|落地)")
+
 
 
 def support_phase_conflicts(fields, goal_words, prefix, add):
@@ -272,15 +272,20 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
     states = {}
+    balance_states = {}
 
     def claim(phrase, path, axis):
         value = manner_core(phrase)
         state = None
+        if axis in (None, "body_balance", "pose"):
+            if relative := balance_direction_atom(value):
+                channel, direction = relative
+                balance_states.setdefault(channel, {}).setdefault(direction, (path, phrase))
         if axis in (None, "action", "pose"):
             if _AIRBORNE_PHASE.fullmatch(value):
                 states.setdefault("body_airborne", (path, phrase))
@@ -294,7 +299,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif _FOOT_CONTACT.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))
@@ -315,6 +320,10 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         else:
             claim(phrase, prefix + "action", None)
 
+    for channel, directions in balance_states.items():
+        if len(directions) > 1:
+            (_,a),(b_path,b) = directions.values()
+            add(b_path, a, b, "同一时刻的肩线或同一轴重心方向互斥；请明确当前身体关系。")
     if "airborne" in states and "grounded" in states:
         a_path, a = states["airborne"]
         g_path, g = states["grounded"]
@@ -567,7 +576,7 @@ _NAMED_LEG_ENDPOINT = re.compile(r"(?P<side>左|右|双|两)(?P<part>小腿|大�
 
 def _footwork_endpoints(value):
     """Finite foot/knee evidence; unknown side supplies alternatives, not both."""
-    from .author_facts import scoped_clauses, scoped_matches
+    from .author_facts import scoped_clauses, scoped_matches, GROUND_FOOT_CONTACT
     from .frame_visibility import literal_body_part_exclusions
     if isinstance(value, dict):
         value = value.get("description")
@@ -591,7 +600,7 @@ def _footwork_endpoints(value):
             endpoints = knees if match["part"] in ("小腿","大腿","腿","膝盖","膝") else feet
             side = match["side"]
             required.update(endpoints if side in ("双","两") else (endpoints[0 if side=="左" else 1],))
-        if kind(text) == "foot":
+        if kind(text) == "foot" or GROUND_FOOT_CONTACT.fullmatch(text):
             alternatives.add(feet)
         elif re.fullmatch(r"(?:屈膝|膝盖弯曲|膝部弯曲)", text):
             alternatives.add(knees)
@@ -656,6 +665,17 @@ def check_motion_endpoints(scene, add):
             named, local = _footwork_endpoints(source)
             req.update(named)
             alternatives.update(local)
+            from .author_facts import hand_knee_atom
+            for part in parts:
+                if contact := hand_knee_atom(part):
+                    hand, knee = contact["hand"], contact["object"]
+                    req.update(("left_hand", "right_hand") if hand == "both" else (hand + "_hand",))
+                    if knee == "both_knees":
+                        req.update(("left_knee", "right_knee"))
+                    elif knee == "knee":
+                        alternatives.add(("left_knee", "right_knee"))
+                    else:
+                        req.add(knee)
             if "系鞋带" in parts:
                 alternatives.add(feet)
         if not req and not alternatives:
