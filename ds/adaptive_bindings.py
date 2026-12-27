@@ -454,6 +454,16 @@ def pending_bindings(scene,method,selected,hints):
     return rows
 
 
+def _subject_hint(fields: dict, identity: str) -> str | None:
+    """人类语指代：外观描述的第一个片段，避免机器 ref（subject:x）进提示词。"""
+    entry = fields.get(f"subjects.{identity}.appearance")
+    if isinstance(entry, dict) and isinstance(entry.get("value"), str):
+        hint = entry["value"].split("，")[0].split(",")[0].strip()
+        if hint:
+            return hint[:24]
+    return None
+
+
 def enum_pending(scene,method,values,selected):
     if scene is None:return []
     return [_reason('CATALOG_BINDING_REQUIRED',k,'该枚举指定了具体场景示例，请明确确认。') for k,options in _ENUM_EXEMPLARS.get(method['id'],{}).items()
@@ -484,7 +494,7 @@ def _binding_inventory(scene):
                         'source':f'production.blocking.objects.{identity}.label','reference':ref,'hidden':ref in excluded_refs})
     for identity in sorted(subjects):
         ref='subject:'+identity;cast=scene.get('production',{}).get('cast',{}).get(identity,{})
-        label=cast.get('label') or ref
+        label=cast.get('label') or _subject_hint(fields, identity) or ref
         options.append({'kind':'declared_subject','id':identity,'label':label,'value':label,
                         'source':f'production.cast.{identity}.label' if cast.get('label') else 'fields',
                         'reference':ref,'hidden':identity in hidden or ref in excluded_refs})

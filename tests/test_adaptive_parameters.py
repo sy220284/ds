@@ -159,3 +159,11 @@ class AdaptiveParameterTests(unittest.TestCase):
         self.assertEqual(distinct['status'],'conditional')
         self.assertEqual(distinct['recommended']['parameters']['actor_a'],'a')
         self.assertEqual(distinct['recommended']['parameters']['actor_b'],'b')
+
+
+    def test_declared_subject_binding_uses_human_hint_not_machine_ref(self):
+        # 回归护栏：cast 标签缺失时绑定值用外观描述摘要，机器 ref（subject:x）不进提示词。
+        from ds.adaptive_bindings import _subject_hint
+        fields={'subjects.a.appearance':{'value':'一个女生，20岁','status':'specified'}}
+        self.assertEqual(_subject_hint(fields,'a'),'一个女生')
+        self.assertIsNone(_subject_hint({},'a'))
