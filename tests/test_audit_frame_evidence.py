@@ -83,7 +83,9 @@ class AuditFrameEvidenceTests(unittest.TestCase):
         self.assertFalse(review_frame(s,observations(p))["production_ready"])
 
     def test_explicitly_hidden_accepted_feature_cannot_be_a_visible_criterion(self):
-        s=accepted("女生在海边，嘴角凝住")
+        # Explicitly choose the half-body layout before hiding the mouth;
+        # the new default full-figure geometry cannot be silently cropped.
+        s=accepted("女生在海边，半身，嘴角凝住")
         s["fields"]["framing"]={"status":"specified","value":{
             "description":"半身", "excluded":["subject:a.mouth"]}}
         p,rows=plan_rows(s)

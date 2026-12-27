@@ -52,16 +52,19 @@ class FlowReviewTests(unittest.TestCase):
             self.assertEqual(result['qualitative_comparison']['previous_frame_id'],'before')
 
     def test_qualitative_anchor_failure_without_numeric_measurement_produces_repair(self):
-        scene=create_portraits('雨后的街角，一个女生回头微笑')['options'][0]['scene']
-        plan=frame_review_plan(scene)
-        r=review_frame(scene,{'plan_id':plan['plan_id'],'items':[
-            {'id':'layout.anchor:figure','state':'fail','note':'左侧头发和肩膀裁掉'},
-            {'id':'portrait.lighting','state':'pass','note':'侧光与地面反射明确'}]})
-        correction=r['portrait_correction']
-        self.assertIn('左侧头发和肩膀裁掉',correction['prompt'])
-        self.assertIn('完整入画',correction['prompt'])
-        self.assertIn('portrait.lighting',[x['id'] for x in correction['preserve']])
-        self.assertIn('雨后环境的开敞天光从侧面塑形',correction['prompt'])
-        self.assertNotIn('指出实际亮暗区域',correction['prompt'])
-        self.assertNotIn('correction_prompt',r)
-        self.assertFalse(r['production_ready'])
+        for suffix,expected in (('', '以开敞环境光分出街景层次；若地面仍有环境反射，让人物轮廓避开地面亮形'),
+                                ('，半身，4:5', '雨后环境的开敞天光从侧面塑形')):
+            with self.subTest(suffix=suffix):
+                scene=create_portraits('雨后的街角，一个女生回头微笑'+suffix)['options'][0]['scene']
+                plan=frame_review_plan(scene)
+                r=review_frame(scene,{'plan_id':plan['plan_id'],'items':[
+                    {'id':'layout.anchor:figure','state':'fail','note':'左侧头发和肩膀裁掉'},
+                    {'id':'portrait.lighting','state':'pass','note':'侧光与地面反射明确'}]})
+                correction=r['portrait_correction']
+                self.assertIn('左侧头发和肩膀裁掉',correction['prompt'])
+                self.assertIn('完整入画',correction['prompt'])
+                self.assertIn('portrait.lighting',[x['id'] for x in correction['preserve']])
+                self.assertIn(expected,correction['prompt'])
+                self.assertNotIn('指出实际亮暗区域',correction['prompt'])
+                self.assertNotIn('correction_prompt',r)
+                self.assertFalse(r['production_ready'])

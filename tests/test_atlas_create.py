@@ -21,9 +21,11 @@ class AtlasCreateTests(unittest.TestCase):
             with self.subTest(text=text):
                 report=make(text); option=report['options'][0]; scene=option['scene']
                 self.assertEqual(report['policy']['role'],'ordinary_portrait')
-                self.assertIn('/waist-',option['id'])
+                self.assertIn('/portrait-',option['id'])
+                self.assertIn('从头到脚入画',option['prompt'])
                 fields=scene['fields']
-                self.assertEqual(fields['aspect_ratio'],record('4:5',source=SOURCE))
+                self.assertEqual(fields['aspect_ratio'],record('9:16',source=SOURCE))
+                self.assertEqual(fields['layout']['value']['anchors'][0]['role'],'人物全身')
                 self.assertEqual(fields['subjects.a.hair']['value'],'披肩散发')
                 self.assertNotIn('subjects.a.clothing',fields)
                 # The sparse scene does not specify a facial event, gaze
@@ -31,14 +33,27 @@ class AtlasCreateTests(unittest.TestCase):
                 for axis in ("expression", "gaze", "pose", "hair_style"):
                     self.assertNotIn("subjects.a."+axis, fields)
                 self.assertIn("不主动新增局部标记", fields["subjects.a.skin_finish"]["value"])
-                self.assertEqual(scene['production']['delivery']['width_px'],1024)
-                self.assertEqual(scene['production']['delivery']['height_px'],1280)
-                self.assertEqual(scene['production']['delivery']['text'],{'mode':'none'})
+                self.assertEqual(scene['production']['delivery']['width_px'],1080)
+                self.assertEqual(scene['production']['delivery']['height_px'],1920)
+                # Full-body environment context is not automatically stripped
+                # of real signage; no-text remains a near-shot default.
+                self.assertNotIn('text',scene['production']['delivery'])
                 self.assertEqual(option['policy']['status'],'applied')
                 self.assertFalse(report['backend_called'])
                 self.assertEqual(option['ranking']['actual_image'],'not_inspected')
                 strict=run_cli('compile','-','--delivery','--require-coordination','--prompt-style','compact','--json',data=json.dumps(scene,ensure_ascii=False))
                 self.assertEqual(strict.returncode,0,strict.stdout)
+
+    def test_close_portrait_historical_delivery_and_text_policy(self):
+        for aspect, width, height in (("4:5",1024,1280),("9:16",1080,1920)):
+            with self.subTest(aspect=aspect):
+                row=make("女生在天台，半身，"+aspect)["options"][0]
+                delivery=row["scene"]["production"]["delivery"]
+                self.assertEqual((delivery["width_px"],delivery["height_px"]),(width,height))
+                self.assertEqual(delivery["text"],{"mode":"none"})
+        printed=make("女生在天台，半身，穿印有HELLO的T恤")["options"][0]
+        self.assertNotIn("text",printed["scene"]["production"]["delivery"])
+        self.assertIn("HELLO",printed["prompt"])
 
     def test_mouth_eye_mask_print_and_environment_scale(self):
         for text,forbidden in (('女生在海边抿嘴',('subjects.a.expression','subjects.a.physiology')),

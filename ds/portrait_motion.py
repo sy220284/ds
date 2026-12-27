@@ -320,6 +320,10 @@ def motion_witness(path, value, scene):
     owner = prefix.split(".",1)[1] if prefix.startswith("subjects.") else "main"
     axes = {}
     phase = None
+    from .figure_scale import full_figure
+    anchors = fields.get("layout",{}).get("value",{})
+    anchors = anchors.get("anchors",[]) if isinstance(anchors,dict) else []
+    own = [a for a in anchors if a.get("subject")==owner]
     from .frame_visibility import explicit_body_part_exclusions, motion_part_visible
     from .visual_locks import direct_lock_owner
     excluded = explicit_body_part_exclusions(scene, owner)
@@ -396,7 +400,8 @@ def motion_witness(path, value, scene):
         phase_evidence = r"脚跟|脚尖|前脚掌|后脚掌|支撑脚|重心|腾空|落地|触地|着地|贴地|接地|抬脚|脚底|侧向迈步|横向迈步"
         authored_axes = any(axis in fields and not str(fields[axis].get("source", "")).startswith("default:")
                             for axis in (prefix + ".footwork", prefix + ".body_balance"))
-        if (len(parts) == 1 and not authored_axes and visible("feet")
+        if (len(parts) == 1 and len(own) == 1 and full_figure(own[0])
+                and not authored_axes and visible("feet")
                 and not _scoped_motion_cue(scene, phase_evidence, ("affirmed", "negated", "uncertain"))):
             add("footwork", "前脚刚踏实，后脚脚跟抬起、前脚掌仍贴地", ("feet",))
             add("body_balance", "重心正向前方支撑脚平稳转移，身体尚未腾空", ("feet", "torso"))
@@ -429,10 +434,6 @@ def motion_witness(path, value, scene):
         add("hand_gesture","取景保留袋口与两侧手腕，手指藏在袋内")
     # A local hint must survive the same crop as the actor. A seated half
     # portrait does not need a visible knee or a seat-contact point below frame.
-    from .figure_scale import full_figure
-    anchors = fields.get("layout",{}).get("value",{})
-    anchors = anchors.get("anchors",[]) if isinstance(anchors,dict) else []
-    own = [a for a in anchors if a.get("subject")==owner]
     if len(own)==1 and not full_figure(own[0]):
         axes.pop("footwork",None)
         if phase=="seated_supported" or own[0].get("role")=="面部":

@@ -23,7 +23,8 @@ class MutationContractTests(unittest.TestCase):
         s = create_portraits('雨后街角，一个女生回头微笑')['options'][0]['scene']
         s['fields']['aspect_ratio']['status'] = 'variable'
         before = deepcopy(s)
-        for ratio in ('16:9', '9:16', '3:2', '1:1'):
+        self.assertEqual(s['fields']['aspect_ratio']['value'], '9:16')
+        for ratio in ('16:9', '4:5', '3:2', '1:1'):
             with self.subTest(ratio=ratio):
                 report = variants(s, {'aspect_ratio':[ratio]}, count=1, seed=1,
                                   report=True, validator=lambda c:validate_scene(c,delivery=True))

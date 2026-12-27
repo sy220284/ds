@@ -12,9 +12,20 @@ class CleanSkinDefaults(unittest.TestCase):
         self.assertEqual(r.returncode,0,r.stdout)
         o=json.loads(r.stdout)["options"][0]
         self.assertIn("肤色均匀",o["prompt"])
-        self.assertIn("细小毛孔",o["prompt"])
+        # Full-body defaults cannot promise microscopic visible pores;
+        # retain a natural, uniform finish and never invent local marks.
+        self.assertIn("从头到脚入画",o["prompt"])
+        self.assertIn("不主动新增局部标记",o["prompt"])
+        self.assertNotIn("细小毛孔",o["prompt"])
         self.assertNotIn("雀斑",o["prompt"])
         self.assertNotIn("subjects.a.skin_detail",o["scene"]["fields"])
+        close=run_cli("create","女生在海边，半身","--json")
+        self.assertEqual(close.returncode,0,close.stdout)
+        row=json.loads(close.stdout)["options"][0]
+        self.assertIn("肤色均匀",row["prompt"])
+        self.assertIn("细小毛孔",row["prompt"])
+        self.assertNotIn("雀斑",row["prompt"])
+        self.assertNotIn("subjects.a.skin_detail",row["scene"]["fields"])
 
     def test_positive_local_mark_choices_retired_from_recipe(self):
         r=run_cli("method","schema","atl-24-c3831e358467","--json")

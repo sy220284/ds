@@ -55,10 +55,16 @@ class PortraitCuesTests(unittest.TestCase):
         self.assertNotIn("三角亮面", first("窗边，半身，正侧面，伦勃朗光")["prompt"])
 
     def test_profile_and_overhead(self):
-        side = first("海边，正侧面，侧光")
+        # Facial-profile cues require a readable facial crop, but asking for
+        # head rotation alone must not silently change the new full-frame default.
+        complete = first("海边，正侧面，侧光")
+        self.assertIn("/portrait-", complete["id"])
+        self.assertIn("头颈姿态：正侧面", complete["prompt"])
+        self.assertIn("从头到脚入画", complete["prompt"])
+        side = first("海边，正侧面，侧光，半身")
         self.assertIn("waist-", side["id"])
         self.assertIn("鼻尖前留出空隙", side["prompt"])
-        top = first("车站，垂直俯拍，头顶朝向镜头")
+        top = first("车站，垂直俯拍，头顶朝向镜头，半身")
         self.assertIn("waist-", top["id"])
         self.assertNotIn("视线：", top["prompt"])
         self.assertIn("视轴垂直向下", top["prompt"])

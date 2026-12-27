@@ -133,13 +133,20 @@ class AtlasScenePlanningTests(unittest.TestCase):
                            ("女生在拱廊，框中框","shot_method_evidence")):
             with self.subTest(goal=goal):
                 scene = create_portraits(goal)["options"][0]["scene"]
-                reframed = reframe_scene(scene,"3:4")
+                # With the narrower default canvas, 3:5 is a feasible new
+                # aspect retaining both protected anchors; 3:4 now cannot
+                # retain the vertical extent for the lighthouse candidate.
+                self.assertEqual(scene["fields"]["aspect_ratio"]["value"],"9:16")
+                target = "3:5" if "灯塔" in goal else "3:4"
+                reframed = reframe_scene(scene,target)
+                self.assertEqual(reframed["fields"]["aspect_ratio"]["value"],target)
                 self.assertTrue(compile_scene(reframed,delivery=True)["ok"])
                 self.assertTrue(any(c["kind"]==kind and c["required"] for c in frame_review_plan(reframed)["requirements"]))
                 if "灯塔" in goal:
                     self.assertEqual({a["id"] for a in reframed["fields"]["layout"]["value"]["anchors"]},{"figure","landmark"})
-                    with self.assertRaises(LayoutError):
-                        reframe_scene(scene,"9:21")
+                    for blocked in ("9:21","3:4"):
+                        with self.assertRaises(LayoutError):
+                            reframe_scene(scene,blocked)
 
     def test_labelled_person_retains_scene_and_intent(self):
         row = create_portraits("人物：女生；场景：教堂前；景别：全身")
