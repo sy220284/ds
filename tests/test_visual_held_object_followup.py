@@ -32,14 +32,38 @@ class VisualHeldObjectFollowup(unittest.TestCase):
                 row=scene['fields'].get('subjects.a.hand_gesture',{})
                 self.assertNotEqual(row.get('source'),'intent:literal')
 
-    def test_local_phone_and_coffee_not_forced_to_full_body_when_crop_is_feasible(self):
-        for text in ('女生在海边玩手机，竖幅4:5','女生在深夜街道手里握着咖啡，4:5'):
+    def test_local_phone_and_coffee_default_complete_body_and_explicit_half_preserved(self):
+        from ds.figure_scale import full_figure
+        for text in ('女生在海边玩手机','女生在深夜街道手里握着咖啡'):
             with self.subTest(text=text):
-                report=create_portraits(text,count=5)
+                for suffix, ratio in (('', '9:16'), ('，4:5', '4:5')):
+                    report=create_portraits(text+suffix,count=5)
+                    self.assertEqual(report['delivery_status'],'ready')
+                    self.assertEqual(len(report['options']),5)
+                    for option in report['options']:
+                        scene=option['scene']
+                        self.assertEqual(scene['fields']['aspect_ratio']['value'],ratio)
+                        anchor=next(a for a in scene['fields']['layout']['value']['anchors'] if a.get('subject')=='a')
+                        self.assertTrue(full_figure(anchor),option['id'])
+                        self.assertNotIn('不持道具',option['prompt'])
+                        self.assertNotIn('subjects.a.gaze',scene['fields'])
+                        self.assertTrue(compile_scene(scene,delivery=True)['ok'])
+                        if '玩手机' in text:
+                            self.assertEqual(scene['fields']['subjects.a.action']['value'],'玩手机')
+                            self.assertIn('玩手机',option['prompt'])
+                        else:
+                            self.assertEqual(scene['fields']['subjects.a.hand_gesture']['value'],'手里握着咖啡')
+                            self.assertIn('完整保留持物手与所持物',option['prompt'])
+                # Explicit half-body remains legal when the local contact
+                # fits; bind the previous near-field semantics to this shot.
+                report=create_portraits(text+'，半身，4:5',count=5)
+                self.assertEqual(report['delivery_status'],'ready')
+                self.assertGreaterEqual(len(report['options']),1)
                 first=report['options'][0]
-                self.assertTrue(first['id'].split('/')[-1].startswith(('waist-','threequarter-')))
+                self.assertTrue(all(o['scene']['fields']['framing']['value']=='半身' for o in report['options']))
+                self.assertEqual(report['shortfall'],5-len(report['options']))
                 self.assertNotIn('不持道具',first['prompt'])
-                self.assertTrue(any(o['id'].split('/')[-1].startswith('portrait-') for o in report['options']))
+                self.assertTrue(compile_scene(first['scene'],delivery=True)['ok'])
                 if '玩手机' in text:
                     self.assertIn('手机与使用关系完整入画',first['prompt'])
                     self.assertNotIn('持物手',first['prompt'])
@@ -77,25 +101,25 @@ class VisualHeldObjectFollowup(unittest.TestCase):
 
     def test_passive_hold_frees_gaze_but_attention_action_and_author_override_win(self):
         from ds.composition_policy import inapplicable_defaults
-        coffee=create_portraits('女生在深夜街道手里握着咖啡，4:5',count=1)['options'][0]['scene']
+        coffee=create_portraits('女生在深夜街道手里握着咖啡，半身，4:5',count=1)['options'][0]['scene']
         gaze=coffee['fields']['subjects.a.gaze']
         self.assertEqual(gaze['source'],'default:atlas-quality-v1')
         self.assertTrue(gaze['value']['target'].startswith('offscreen:'))
         self.assertNotIn('subjects.a.gaze',inapplicable_defaults(coffee))
-        phone=create_portraits('女生在海边玩手机，4:5',count=1)['options'][0]['scene']
+        phone=create_portraits('女生在海边玩手机，半身，4:5',count=1)['options'][0]['scene']
         self.assertNotIn('subjects.a.gaze',phone['fields'])
         # A later exact action change must retire stale offscreen gaze; it
         # cannot compete with the new hands/attention task.
         coffee['fields']['subjects.a.action']={'status':'specified','value':'玩手机','source':'intent:literal'}
         self.assertIn('subjects.a.gaze',inapplicable_defaults(coffee))
-        explicit=create_portraits('女生在深夜街道手里握着咖啡，眼睛看向镜头，4:5',count=1)['options'][0]['scene']
+        explicit=create_portraits('女生在深夜街道手里握着咖啡，半身，眼睛看向镜头，4:5',count=1)['options'][0]['scene']
         self.assertEqual(explicit['fields']['subjects.a.gaze']['value']['target'],'camera:lens')
         self.assertEqual(explicit['fields']['subjects.a.gaze']['source'],'intent:literal')
 
     def test_visible_historical_and_action_grounded_defaults_get_real_review_rows(self):
         from ds.frame_review import review_frame
         for text,axes in (('女生在咖啡馆，4:5',('gaze','expression','pose','hair_style')),
-                          ('女生在深夜街道手里握着咖啡，4:5',('gaze',))):
+                          ('女生在深夜街道手里握着咖啡，半身，4:5',('gaze',))):
             with self.subTest(text=text):
                 scene=create_portraits(text,count=1)['options'][0]['scene']
                 if "咖啡馆" in text:

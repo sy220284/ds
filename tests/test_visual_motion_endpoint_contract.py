@@ -277,13 +277,17 @@ class MotionEndpointContract(unittest.TestCase):
 
     def test_walking_no_fixed_landing_side_and_turn_does_not_choose_gaze(self):
         row=option(BASE+"，行走，全身")
-        self.assertIn("足部支撑关系",row["prompt"])
+        self.assertIn("前脚刚踏实，后脚脚跟抬起、前脚掌仍贴地",row["prompt"])
+        self.assertIn("重心正向前方支撑脚平稳转移",row["prompt"])
         self.assertNotIn("前脚掌先触地",row["prompt"])
         self.assertFalse(any(s in row["prompt"] for s in ("左脚先","右脚先","脚跟先","脚尖先")))
         w=row["policy"]["motion_plan"][0]
         self.assertEqual(w["phase"], "walking")
         plan=frame_review_plan(row["scene"])
-        self.assertTrue(any(r["expected"].get("phase")=="walking" for r in plan["requirements"]))
+        review_axes={r["expected"]["axis"]:r["expected"]["declared"]
+                     for r in plan["requirements"] if r["expected"].get("phase")=="walking"}
+        self.assertEqual(review_axes,w["axes"])
+        self.assertEqual(set(review_axes),{"footwork","body_balance"})
         row=option(BASE+"，回头，半身")
         self.assertNotIn("视线",row["scene"]["fields"].get("subjects.a.head_pose",{}).get("value",""))
         self.assertNotIn("朝左回转",row["prompt"])

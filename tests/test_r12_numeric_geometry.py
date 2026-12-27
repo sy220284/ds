@@ -190,7 +190,7 @@ class R12NumericGeometry(unittest.TestCase):
         config={"anchors":{a:{m:.1 for m in METRICS} for a in ("figure","panel","wall")}}
         with TemporaryDirectory() as tmp:
             root=Path(tmp)
-            image=root/"frame.png"; image.write_bytes(png(size=(9,16)))
+            image=root/"frame.png"; image.write_bytes(png(size=(1080,1920)))
             measure=root/"measure.json"; measure.write_text(json.dumps(config))
             handoff=root/"handoff.json"
             code, receipt=self.cli(s,"compile","-","--delivery","--require-coordination","--handoff","--prompt-style","compact")

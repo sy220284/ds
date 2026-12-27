@@ -109,7 +109,7 @@ class R12ReplayEvidence(unittest.TestCase):
         with TemporaryDirectory() as folder:
             root = Path(folder)
             image = root / "synthetic.png"
-            image.write_bytes(png(size=(9,16)))
+            image.write_bytes(png(size=(1080,1920)))
             args = ("--artifact-image", str(image))
             code, plan = self.plan(source, receipt, folder, *args)
             self.assertEqual(code, 0, plan)

@@ -208,7 +208,8 @@ class SeriesAdmissionTests(unittest.TestCase):
         row = plan["shots"][0]
         self.assertTrue(row["frame_review"]["coverage"]["coverage_complete"])
         self.assertTrue(row["frame_review"]["spec_ready"])
-        data = png()
+        # The generated portrait contract now plans an exact 9:16 canvas.
+        data = png(size=(1080, 1920))
         with TemporaryDirectory() as folder:
             Path(folder, "shot.png").write_bytes(data)
             receipt = {"series_plan_id": plan["series_plan_id"], "shots": [{

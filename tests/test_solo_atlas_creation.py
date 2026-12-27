@@ -67,9 +67,13 @@ class SoloAtlasCreationTests(unittest.TestCase):
         self.assertGreater(height(row), .5)
 
     def test_local_light_and_focus(self):
-        row = first("窗边，百叶窗硬光投影，光带避开眼睛")
+        full = first("窗边，百叶窗硬光投影，光带避开眼睛")
+        self.assertIn("全身", full["scene"]["fields"]["framing"]["value"])
+        self.assertIn("百叶窗硬光投影；光带避开眼睛", full["prompt"])
+        self.assertNotIn("窗缝亮带随面颊起伏", full["prompt"])
+        row = first("窗边，半身，百叶窗硬光投影，光带避开眼睛")
         self.assertIn("窗缝亮带", row["prompt"])
-        self.assertNotIn("窗缝亮带", first("窗边，柔光")["prompt"])
+        self.assertNotIn("窗缝亮带", first("窗边，半身，柔光")["prompt"])
         row = first("车站，剪影")
         self.assertIn("主体暗面", row["prompt"])
         self.assertGreater(height(row), .5)
