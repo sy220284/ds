@@ -34,7 +34,7 @@ class MaturePromptTests(unittest.TestCase):
         self.assertIn("繁花", field(p, "scene"))
         self.assertIn("近景", field(p, "framing"))
         self.assertNotEqual(field(p, "framing"), "面部特写")
-        self.assertEqual(field(p, "aspect_ratio"), "4:5")
+        self.assertEqual(field(p, "aspect_ratio"), "9:16")
         for path, literal in {
             "subjects.a.gaze_expression": "双眼锐利有神",
             "subjects.a.hand_gesture": "手指轻轻放在下嘴唇上",
@@ -61,7 +61,7 @@ class MaturePromptTests(unittest.TestCase):
         p = plan_intent({"text": SIMPLE, "mode": "mature"})
         scene = apply_plan(p, "literal")
         self.assertEqual(scene, scene_of(p))
-        self.assertEqual(field(p, "aspect_ratio"), "4:5")
+        self.assertEqual(field(p, "aspect_ratio"), "9:16")
         from ds.compiler import compile_scene
         compiled = compile_scene(scene, delivery=True)
         self.assertTrue(compiled["ok"], compiled)

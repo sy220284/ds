@@ -1611,7 +1611,8 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
     if mature and base is None and parsed.get('mature_lip_contact') and 'occlusion' not in requested:
         requested['occlusion'] = {'status':'specified','value':'触唇手指及其与下唇接触处清楚可见','source':'derived:mature:lip-contact'}
     if mature and base is None and profile == 'portrait' and len(owners) == 1 and 'aspect_ratio' not in requested:
-        requested['aspect_ratio'] = {'status':'specified','value':'4:5','source':'default:mature:portrait'}
+        from .delivery_contract import DEFAULT_PORTRAIT_ASPECT
+        requested['aspect_ratio'] = {'status':'specified','value': '4:5' if _historical else DEFAULT_PORTRAIT_ASPECT,'source':'default:mature:portrait'}
     if base is None:
         brief={'goal':text, 'profile':profile,'detail_level':detail_level,'fields':requested}
         # Real subjects (even one whose ID is 'character') and the historical

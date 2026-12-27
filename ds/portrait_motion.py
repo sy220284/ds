@@ -390,9 +390,18 @@ def motion_witness(path, value, scene):
         add("hand_gesture","手臂与对侧腿同步前摆", ("arms","hands"))
     elif re.fullmatch(_WALK, first):
         phase = "walking"
-        # The author established walking, not a named leading side or a
-        # contact/flight instant. Keep a compatible support relationship.
-        add("footwork", "双腿动作与行进方向协调，足部支撑关系清楚", ("feet",))
+        # A complete visible figure can describe one grounded walking
+        # instant, not a fixed left/right pose. A current foot/weight
+        # declaration or explicit local phase remains the author's choice.
+        phase_evidence = r"脚跟|脚尖|前脚掌|后脚掌|支撑脚|重心|腾空|落地|触地|抬脚|脚底|侧向迈步|横向迈步"
+        authored_axes = any(axis in fields and not str(fields[axis].get("source", "")).startswith("default:")
+                            for axis in (prefix + ".footwork", prefix + ".body_balance"))
+        if (len(parts) == 1 and not authored_axes and visible("feet")
+                and not _scoped_motion_cue(scene, phase_evidence, ("affirmed", "negated", "uncertain"))):
+            add("footwork", "前脚刚踏实，后脚脚跟抬起、前脚掌仍贴地", ("feet",))
+            add("body_balance", "重心正向前方支撑脚平稳转移，身体尚未腾空", ("feet", "torso"))
+        else:
+            add("footwork", "双腿动作与行进方向协调，足部支撑关系清楚", ("feet",))
     elif first == "系鞋带":
         phase = "tie_shoelace"
         add("body_orientation","上身俯向鞋面")

@@ -46,10 +46,13 @@ class IntentDecisionFactsTests(unittest.TestCase):
 
 
 class IntentDecisionRankingTests(unittest.TestCase):
-    def test_emotion_and_head_turn_prefer_readable_face(self):
+    def test_emotion_and_head_turn_keep_face_as_reader_without_implicit_crop(self):
         row = create_portraits("雨后的街角，一个女生回头微笑")["options"][0]
-        self.assertIn(row["id"].split("/")[-1].split("-")[0], {"waist", "face"})
+        self.assertEqual(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"], "人物全身")
         self.assertEqual(row["ranking"]["decision"]["primary_read"], "face")
+        explicit = create_portraits("雨后的街角，一个女生回头微笑，半身，4:5")["options"][0]
+        self.assertEqual(explicit["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"], "人物上半身")
+        self.assertEqual(explicit["ranking"]["decision"]["primary_read"], "face")
 
     def test_explicit_directions_have_distinct_visual_strategies(self):
         brief = "一位女生，场景：雨后街角"
@@ -70,7 +73,7 @@ class IntentDecisionRankingTests(unittest.TestCase):
 
 class IntentDecisionProjectionTests(unittest.TestCase):
     def test_automatic_geometry_translates_layout_and_keeps_exact_box(self):
-        row = create_portraits("一位女生，场景：雨后街角，全身")["options"][0]
+        row = create_portraits("一位女生，场景：雨后街角，全身，4:5")["options"][0]
         self.assertEqual(row["prompt"].count("完整人物轮廓占据画面大部分高度"),1)
         self.assertIn("从头到脚入画",row["prompt"])
         self.assertNotRegex(row["prompt"], r"画高\s*\d+%")
@@ -83,8 +86,8 @@ class IntentDecisionProjectionTests(unittest.TestCase):
         self.assertEqual(len(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"]), 4)
         self.assertIn("planned_geometry", row["policy"])
 
-    def test_automatic_half_portrait_has_single_height_band_and_no_gaze_dup(self):
-        row = create_portraits("一位女生，场景：雨后街角")["options"][0]
+    def test_explicit_half_portrait_has_single_height_band_and_no_gaze_dup(self):
+        row = create_portraits("一位女生，场景：雨后街角，半身，4:5")["options"][0]
         self.assertEqual(row["prompt"].count("半身可见轮廓占据画面大部分高度"),1)
         self.assertNotRegex(row["prompt"], r"画高\s*\d+%")
         anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
@@ -99,7 +102,7 @@ class IntentDecisionProjectionTests(unittest.TestCase):
         self.assertNotIn("视线自然落在画外明确方向", row["prompt"])
         self.assertEqual(row["prompt"].count("视线："),0)
         self.assertNotIn("subjects.a.gaze",row["scene"]["fields"])
-        explicit=create_portraits("一位女生，场景：雨后街角，半身，直视镜头")["options"][0]
+        explicit=create_portraits("一位女生，场景：雨后街角，半身，4:5，直视镜头")["options"][0]
         self.assertEqual(explicit["prompt"].count("视线："),1)
         self.assertEqual(explicit["scene"]["fields"]["subjects.a.gaze"]["value"]["target"],"camera:lens")
 
@@ -232,7 +235,7 @@ class IntentDecisionStyleTests(unittest.TestCase):
 
     def test_direction_switch_can_repair_old_format_without_overwriting_ratio(self):
         from ds.directions import list_directions,switch_direction
-        scene = create_portraits("一位女生，场景：雨后街角",direction="film-35mm")["options"][0]["scene"]
+        scene = create_portraits("一位女生，场景：雨后街角，4:5",direction="film-35mm")["options"][0]["scene"]
         old = next(d for d in list_directions() if d["id"]=="epic-widescreen")
         for path,value in old["fields"].items():
             scene["fields"][path]={"status":"specified","value":value,"source":"direction:epic-widescreen"}

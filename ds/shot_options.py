@@ -532,6 +532,16 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
+    # A missing shot-size declaration is not permission to crop a person.
+    # A partial view must be an explicitly chosen framing or shot; interest
+    # in a face, gaze, or particular direction alone remains a full figure.
+    partial_frames = ("半身", "七分身", "面部特写", "头肩近景")
+    explicit_partial = (pinned.get("framing") in partial_frames
+                        or policy["facts"]["face_crop"]
+                        or (select is not None and select.rsplit("/", 1)[-1].split("-", 1)[0]
+                            in ("waist", "threequarter", "face", "headshoulders")))
+    if expand and not explicit_partial:
+        shots = {name: params for name, params in shots.items() if params[3] not in partial_frames}
     if expand and pinned.get("framing") == "头肩近景":
         # Keep both shoulders and the upper chest in a real partial
         # silhouette. A narrow aspect needs less image height to fit the

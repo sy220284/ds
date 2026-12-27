@@ -214,8 +214,10 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
 
     old_delivery = _delivery(before)
     if not explicit_delivery and old_delivery.get("source") == delivery.get("source") == SOURCE:
-        for path, expected in (("production.delivery.text", {"text": {"mode": "none"}}),
-                               ("production.delivery.size", {"width_px": 1024, "height_px": 1280})):
+        from .delivery_contract import owned_portrait_canvas
+        size = {key: old_delivery.get(key) for key in ("width_px", "height_px")}
+        owned_size = (("production.delivery.size", size),) if owned_portrait_canvas(*size.values()) else ()
+        for path, expected in (("production.delivery.text", {"text": {"mode": "none"}}), *owned_size):
             keys = expected.keys()
             if (path in incompatible and all(key in old_delivery and key in delivery
                                              and _same_value(old_delivery[key], expected[key])
