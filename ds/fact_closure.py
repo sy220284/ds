@@ -123,6 +123,8 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
     if not unique:
         return result
+    from .portrait_motion import support_phase_conflicts
+    support_phase_conflicts(fields, goal_words, prefix, add)
     # One named-light/motion conflict path for both intent planning and
     # strict final admission; use the real actor and current crop.
     from .portrait_cues import portrait_conflicts, hair_receiver_conflict

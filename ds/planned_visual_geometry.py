@@ -50,12 +50,43 @@ def author_face_bounds(scene, anchor):
     return [max(lo for lo,_ in limits),min(hi for _,hi in limits)]
 
 
+def author_height_bounds(scene,anchor):
+    """Current connected component of an authored full-figure scale domain.
+
+    Recompute from immutable source claims and the admitted body frame, not
+    a receipt or manually widened review interval. Open endpoints are moved
+    inward only by arithmetic epsilon for the closed measurement contract.
+    """
+    if not scene or not full_figure(anchor) or scene.get("profile")!="portrait":
+        return None
+    from .frame_visibility import _owners
+    from .goal_claims import figure_height_claims
+    from .joint_geometry import ranged_height, height_domains, height_in_domain, EPS
+    if set(_owners(scene))!={anchor.get("subject")}:
+        return None
+    constraints=[c.constraint for c in figure_height_claims(scene)]
+    if not any(ranged_height(c) for c in constraints):
+        return None
+    domain=height_domains(constraints)
+    if not domain:
+        return None
+    h=anchor["box"][3]
+    for band in domain:
+        if height_in_domain(h,[band]):
+            lo,hi,left,right=band
+            return [lo if left else lo+2*EPS,hi if right else hi-2*EPS]
+    return None
+
+
 def anchor_metrics(anchor, scene=None):
     """Predeclared targets shared by visual projection and candidate review."""
     if not anchor.get("keep",True):
         return None
     if full_figure(anchor):
-        return figure_metrics(anchor)
+        values=figure_metrics(anchor)
+        if (bounds:=author_height_bounds(scene,anchor)) is not None:
+            values["height_fraction"]={"tolerance":values["height_fraction"],"hard_bounds":bounds}
+        return values
     role=anchor.get("role")
     if role=="地标完整可辨":
         return {"height_fraction":.04,"center_x":.04,"center_y":.04}
@@ -131,6 +162,17 @@ def margin_cue(box):
     relation=("上方留边少于下方" if bottom-top>=.035 else
               "上方留边多于下方" if top-bottom>=.035 else "上下留边接近")
     return f"上方{upper}、下方{lower}，{relation}"
+
+
+def visible_box_margin_cue(anchor):
+    """Do not describe an authored partial-body boundary as a full-body margin."""
+    box=anchor["box"]
+    cue=margin_cue(box)
+    if anchor.get("role") in ("人物上半身","人物大腿以上") and abs(box[1]+box[3]-1.)<=1e-8:
+        upper=cue.split("、下方",1)[0]
+        boundary="腰部附近" if anchor["role"]=="人物上半身" else "大腿中下部"
+        return upper+"，画面下边缘在"+boundary+"取景，身躯自然连续延出下边缘"
+    return cue
 
 
 def full_height_cue(anchor,metrics):

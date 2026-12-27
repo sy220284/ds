@@ -356,9 +356,16 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     # Compare standalone, unquoted instructions to the final geometry.
     # A multi-person frame does not establish which figure a bare claim names.
 
-    heights=figure_height_claims(scene,pieces=pieces) if len(_owners(scene))==1 else []
+    from .joint_geometry import ranged_height, height_domains, height_in_domain
+    all_heights=figure_height_claims(scene,pieces=pieces)
+    heights=all_heights if len(_owners(scene))==1 else []
+    if len(_owners(scene))!=1:
+        for evidence in all_heights:
+            if ranged_height(evidence.constraint):
+                add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
+                    "完整人物画高范围必须绑定唯一可见人物；多人或无人画面不能自动推定该范围的主体。")
     for evidence in heights:
-        if evidence.height is None and evidence.excluded_height is None:
+        if evidence.height is None and evidence.excluded_height is None and not ranged_height(evidence.constraint):
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
         elif evidence.height is not None and not .01 <= evidence.height <= .98:
@@ -371,8 +378,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         actor = "main" if owner == "character." else owner
         active = declared.get("status") in ("specified", "inherited", "variable") and isinstance(declared.get("value"), dict)
         anchors = ([a for a in layout_for_global_prompt(scene).get("anchors", [])
-                    if a.get("subject") == actor and a.get("keep", True) and full_figure(a)]
+                    if a.get("subject") == actor and a.get("keep", True) and full_figure(a)
+                     and a.get("role") not in ("面部","人物头肩","头肩","人物上半身","人物大腿以上")]
                    if active else [])
+        range_claim=next((c for c in heights if ranged_height(c.constraint)),None)
+        if range_claim is not None:
+            # One complete intersection, including any exact or excluded
+            # point, prevents separate historical point tolerances from
+            # falsely admitting a mathematically contradictory joint brief.
+            bands=height_domains([c.constraint for c in heights])
+            if bands is not None and (len(anchors)!=1 or not bands or not height_in_domain(anchors[0]["box"][3],bands)):
+                add("GOAL_LITERAL_CONFLICT","layout",range_claim.text,range_claim.start,range_claim.end,
+                    "当前唯一必保全身人物框必须共同满足全部作者画高约束；局部裁切、缺失框、空交集或边界冲突都不能证明该要求。")
         for evidence in heights:
             if evidence.height is not None and len(anchors) != 1:
                 add("GOAL_LITERAL_CONFLICT", "layout", evidence.text, evidence.start, evidence.end,
@@ -522,14 +539,18 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         # A multi-actor bare ratio does not identify which actor was intended.
         from .portrait_motion import face_claims
         for evidence in heights:
-            if (evidence.height is not None and 0 < evidence.height <= 1
+            if ((evidence.height is not None and 0 < evidence.height <= 1
+                    or ranged_height(evidence.constraint))
                     and literal_proportion_scope_hidden(scene,actor,"whole")):
                 scope_issue(evidence.text,evidence.start,evidence.end)
         for start, text, lo, hi in face_claims(scene):
             if (0 < lo <= hi <= 1 and
                     literal_proportion_scope_hidden(scene,actor,"head" if text.startswith("头部") else "face")):
                 scope_issue(text,start,start+len(text))
+        from .figure_scale import FOOTWEAR_FRAME_REQUIREMENT
         for start, piece in pieces:
+            if FOOTWEAR_FRAME_REQUIREMENT.fullmatch(piece) and not visible_parts(actor,["feet"]):
+                scope_issue(piece,start,start+len(piece))
             if match := _VISIBLE.fullmatch(piece):
                 part_words = re.split(r"和|与|及|、", match["parts"])
                 parts = [_PARTS[word.removeprefix("完整")] for word in part_words]

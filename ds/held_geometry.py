@@ -187,6 +187,13 @@ def correction_group_problem(results, geometry, corrected):
                             low,high=max(low,1.),min(high,1.)
                         elif metric=="height_fraction" and expected["author_height_fixed"]:
                             low,high=max(low,scale),min(high,scale)
+                        elif metric=="height_fraction" and "hard_bounds" in r["expected"]:
+                            # Reuse the current chosen component of the real
+                            # author domain. The prospective union may change
+                            # the soft target, never leave that hard range.
+                            a,b=r["expected"]["hard_bounds"]
+                            low=max(low,a/source[metric])
+                            high=min(high,b/source[metric])
                         elif metric!="height_fraction":
                             low=max(low,(max(0.,target-tol)/source[metric])**(1/power))
                             high=min(high,((target+tol)/source[metric])**(1/power))

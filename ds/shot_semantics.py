@@ -20,6 +20,13 @@ STAIR_PORTRAIT_LEGACY_PITCH = -40
 
 # Existing ordinary environment-portrait planning floor; not pixel saliency.
 READABLE_FULL_FIGURE_HEIGHT = .50
+# Existing explicit partial-view floor (the measure is visible crop height,
+# not body height). A narrow side portrait is not a tiny full-figure shot.
+READABLE_PARTIAL_HEIGHT = .32
+# Existing .65 lower fit threshold for ordinary right/left portrait framing,
+# now also bounds a standing waist/thigh crop that must reach the bottom edge.
+# This is an editorial/readability prior, not a physical body-size law.
+READABLE_TORSO_CROP_HEIGHT = .65
 
 
 TYPED_SHOTS = {

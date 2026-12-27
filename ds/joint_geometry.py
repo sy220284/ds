@@ -4,6 +4,7 @@ Plans and observations use the same rectangular arithmetic. This module
 never supplies missing coordinates, infers a silhouette or reads an image.
 """
 from math import hypot
+from fractions import Fraction
 
 EPS = 1e-12
 BOX_METRICS = ("center_x", "center_y", "width_fraction", "height_fraction")
@@ -207,3 +208,84 @@ def union_covers_box(target, occluders):
         x, y, w, h = box
         return x, y, x+w, y+h
     return union_covers_edges(edges(target), [edges(box) for box in occluders])
+
+
+# Full-figure height corresponds to a complete visible body envelope. These
+# are the existing hard admission limits, not an aesthetic scale estimate.
+
+_RANGE_OPERATORS = frozenset(("interval","exclude_interval","gte","lte","gt","lt"))
+
+
+def ranged_height(constraint):
+    return constraint is not None and constraint.operator in _RANGE_OPERATORS
+
+
+def _band_intersection(a,b):
+    lo,hi=max(a[0],b[0]),min(a[1],b[1])
+    left=(a[2] if lo==a[0] else True) and (b[2] if lo==b[0] else True)
+    right=(a[3] if hi==a[1] else True) and (b[3] if hi==b[1] else True)
+    return (lo,hi,left,right) if lo<hi or lo==hi and left and right else None
+
+
+def height_domains(constraints):
+    """Intersect exact author bounds before geometry. None means unsupported.
+
+    Rational endpoints stay exact while testing domain feasibility. Closed
+    or open bounds and negative intervals remain distinct, even when a
+    resulting connected component happens to have zero width.
+    """
+    low,high=Fraction(1,100),Fraction(98,100)
+    bands=[(low,high,True,True)]
+    for c in constraints:
+        if c is None:
+            return None
+        op,a,b=c.operator,c.lower,c.upper
+        if op in ("exact","interval") and a is not None and b is not None:
+            choices=[(a,b,True,True)]
+        elif op in ("gte","gt") and a is not None:
+            choices=[(a,high,op=="gte",True)]
+        elif op in ("lte","lt") and b is not None:
+            choices=[(low,b,True,op=="lte")]
+        elif op=="exclude_interval" and a is not None and b is not None:
+            choices=[(low,a,True,False),(b,high,False,True)]
+        elif op=="exclude" and a is not None:
+            # Preserve the historical exact-exclusion tolerance. A negative
+            # interval, unlike an excluded point, has no added tolerance.
+            radius=Fraction("0.0050001")
+            choices=[(low,a-radius,True,False),(a+radius,high,False,True)]
+        else:
+            return None
+        bands=[result for first in bands for second in choices
+               if (result:=_band_intersection(first,second)) is not None]
+    return [[float(lo),float(hi),left,right] for lo,hi,left,right in bands]
+
+
+def height_in_domain(value,bands):
+    return any((value>=lo-EPS if closed_lo else value>lo+EPS) and
+               (value<=hi+EPS if closed_hi else value<hi-EPS)
+               for lo,hi,closed_lo,closed_hi in bands)
+
+
+def choose_height(bands, preferred, maximum, minimum=.01):
+    """Nearest feasible design scale; a strict edge needs an interior design.
+
+    The preferred scale is a prior, not an authored point. No arbitrary
+    tolerance for approximate wording and no midpoint treated as author fact.
+    """
+    candidates=[]
+    for lo,hi,closed_lo,closed_hi in bands:
+        a,b=max(lo,minimum),min(hi,maximum)
+        if a>b+EPS:
+            continue
+        value=min(b,max(a,preferred))
+        if not height_in_domain(value,[(lo,hi,closed_lo,closed_hi)]):
+            if b-a<=2*EPS:
+                continue
+            # An interior design choice close to the preferred edge, at
+            # most the existing one-percent frame margin from that edge.
+            # This step is not an author tolerance or an inferred constraint.
+            step=min(.01,(b-a)/2)
+            value=a+step if preferred<=a else b-step
+        if height_in_domain(value,[(lo,hi,closed_lo,closed_hi)]):
+            candidates.append(value)
+    return min(candidates,key=lambda h:abs(h-preferred),default=None)

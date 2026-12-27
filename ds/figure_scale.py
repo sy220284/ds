@@ -3,6 +3,10 @@ import re
 
 from .core.literal_text import _unquoted_characters
 
+# A finite footwear edge requirement belongs to visible feet, not clothing
+# appearance or an independently measured shoe. Scope remains actor-bound.
+FOOTWEAR_FRAME_REQUIREMENT = re.compile(r"(?:保留(?:完整)?鞋尖|鞋尖(?:完整)?入画)")
+
 # Never infer body size from a face, a prop or a partial crop.
 def full_figure(anchor):
     return bool(anchor.get("subject") and anchor.get("keep", True) and (

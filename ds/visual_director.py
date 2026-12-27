@@ -574,12 +574,33 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
     # shots without one of the supported, already selected methods.
     from .shot_language import METHODS
     composition = _value(visible, "composition")
-    if (not isinstance(composition, str) or METHODS.get(composition) not in
-            ("atl-04-82cdb3b49e65", "atl-04-f67358ac8452")
-            or not axes or axes.body not in ("half", "three_quarter")
+    if (not isinstance(composition, str) or not axes or axes.body not in ("half","three_quarter","full")
             or axes.distance in ("远景", "全景") or axes.body_conflict or axes.distance_conflict
             or not all(part(name) for name in ("head", "face", "left_eye", "right_eye", "shoulders", "neck"))):
         return
+    full = axes.body == "full"
+    if not full and METHODS.get(composition) not in ("atl-04-82cdb3b49e65","atl-04-f67358ac8452"):
+        return
+    if full:
+        from .scene_visual_effects import site_exclusion_unbound
+        if site_exclusion_unbound(scene):
+            return
+        # An authored depth/first-reader relationship is not permission to
+        # assign a different environmental attention target.
+        if (any(target not in ("人物","主体","人物全身") for target in goal_primary_targets(scene.get("goal")))
+                or _value(scene,"visual_priority") is not None
+                or _value(scene,"depth") is not None
+                and scene["fields"].get("depth",{}).get("source")!="default:atlas-quality-v1"):
+            return
+        from .figure_scale import full_figure
+        frame = _obj(_value(visible,"layout"))
+        anchors = frame.get("anchors",[])
+        box = _obj(anchors[0]).get("box",[]) if len(anchors)==1 else []
+        if (len(anchors)!=1 or not full_figure(anchors[0]) or not isinstance(box,list) or len(box)!=4
+                or not all(type(v) in (int,float) for v in box) or box[3]<.5
+                or not str(scene["fields"].get("layout",{}).get("source","")).startswith("shot:")
+                or not all(part(name) for name in ("torso","left_foot","right_foot"))):
+            return
     production = _obj(scene.get("production"))
     if scene.get("refs") or any(production.get(k) for k in ("cast", "blocking", "reference_edits", "timeline", "look")):
         return
@@ -643,13 +664,52 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
     # prompt, including exclusion and source checks. No method or carrier
     # means no new target, and no arbitrary fixed left/right.
     method = method_for_frame(visible["fields"], goal=scene.get("goal"))
-    if not method or not method.get("carrier"):
+    if full:
+        # Reuse the current physical context and actual asymmetric frame.
+        # This is a single read-time acting proposal, not an identity fact
+        # or an extra scene asset; no walking route or object contact is
+        # manufactured from a location name.
+        from .scene_visual_effects import context_for, reader_side, _SPACE_CARRIERS, _near_curve_view
+        context = context_for(scene)
+        side_info = reader_side(visible)
+        side = side_info[0] if side_info else None
+        kind = context["kind"] if context else None
+        carrier = method.get("carrier") if method else None
+        if _near_curve_view(scene) and kind == "stairs" and side:
+            carrier = context["cue"]
+            cue = (f"在{carrier}当前踏面短暂停留，双脚各有稳定支撑，身体略朝弧线延展的一侧转向，"
+                   "视线随高处曲线自然轻抬，保持头肩与踏面边缘分开。")
+        elif method and method["id"] == "atl-04-82cdb3b49e65" and carrier:
+            cue = (f"视线在一侧已有的{carrier}结构上短暂停留，头部随之轻转，"
+                   "双脚稳落当前支撑面，肩颈自然松开，站位不偏离中轴。")
+        elif side and (carrier or kind in _SPACE_CARRIERS):
+            if method and method["id"]=="atl-04-f67358ac8452":
+                cue = (f"肩线与{carrier}开口边缘错开，身体微侧向画面{side}，视线越过近处开口边缘，"
+                       "重心自然落在支撑脚，另一脚放松。")
+            elif method and method["id"]=="atl-04-05aa77ec19ba":
+                cue = (f"身体沿{carrier}连续边缘的方向微转，视线顺着已有线索望向画面{side}深处，"
+                       "一脚稳稳支撑，另一脚放松，保持完整轮廓。")
+            else:
+                carrier = carrier or _SPACE_CARRIERS[kind]
+                if kind in ("garden","flower_garden"):
+                    carrier = context["cue"]+"植被"
+                elif kind=="mountain":
+                    carrier = context["cue"]+"轮廓"
+                cue = (f"身体微侧向画面{side}的{carrier}，视线在该侧短暂停留，"
+                       "肩线随观察方向自然错开，重心稳落支撑脚，另一脚放松。")
+        elif method and method["id"] == "atl-04-05aa77ec19ba" and carrier:
+            cue = (f"视线沿已有{carrier}的连续边缘向纵深方向短暂停留，头肩随之轻转，"
+                   "双脚稳定接地，人物轮廓与通路边缘错开。")
+        else:
+            return
+    elif not method or not method.get("carrier"):
         return
-    carrier = method["carrier"]
-    if method["id"] == "atl-04-82cdb3b49e65":
+    elif method["id"] == "atl-04-82cdb3b49e65":
+        carrier = method["carrier"]
         cue = (f"视线在一侧已有的{carrier}结构上短暂停留，头部随之轻转，双眼仍可辨，"
                "肩颈自然松开，站位不随转头偏离中轴。")
-    elif method["id"] == "atl-04-f67358ac8452" and carrier in ("窗边", "窗框", "窗前", "窗畔", "落地窗"):
+    elif method["id"] == "atl-04-f67358ac8452" and method["carrier"] in ("窗边", "窗框", "窗前", "窗畔", "落地窗"):
+        carrier = method["carrier"]
         cue = ("视线自然落向已有窗面的一侧，头部随观察方向轻转，双眼仍可辨，"
                "靠窗一侧肩颈放松，不刻意朝镜头摆姿。")
     else:
@@ -662,7 +722,8 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
     if not all(witnesses):
         return
     add("portrait.context-attention", "motion_composition", witnesses, cue,
-        f"核对视线是否落在已有{carrier}的方向，头部与肩颈是否自然响应，双眼是否仍可辨，构图主轴有无保留。")
+        (f"核对人物朝向与已有{carrier}的空间关系、脚下支撑和完整轮廓，是否保留可辨环境。"
+         if full else f"核对视线是否落在已有{carrier}的方向，头部与肩颈是否自然响应，双眼是否仍可辨，构图主轴有无保留。"))
 
 
 def _select_relations(result: dict, scene: dict) -> dict:
@@ -920,20 +981,21 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             and axes.distance not in ("远景", "全景") and field("framing")
             and not nonphotographic_medium(scene["fields"])):
         _atlas_portrait_relations(scene, axes.body, field, subj, part, add)
-    # Unknown venues do not justify invented leading lines. A real walking
-    # action plus an admitted asymmetric complete-figure box can instead
-    # create directional negative space. Re-derive after every edit.
+    # An actual walking action plus an admitted asymmetric complete-figure
+    # box can create directional negative space with or without a known
+    # venue. No invented leading line or action. Re-derive after every edit.
     from .author_facts import WALK_ACTIVITY
     from .figure_scale import full_figure
+    planned_depth = _value(scene,"depth")
     if (actor_primary and head and full_figure(head) and axes and axes.body == "full" and not overhead
             and (subj("action", WALK_ACTIVITY) or subj("pose", WALK_ACTIVITY))
             and not nonphotographic_medium(scene["fields"]) and part("torso")
             and part("left_foot") and part("right_foot")
-            and not _value(scene, "depth") and field("layout")
+            and (not planned_depth or scene["fields"].get("depth",{}).get("source")=="default:atlas-quality-v1")
+            and not (isinstance(planned_depth,str) and "不指定行进方向" in planned_depth) and field("layout")
             and field("composition") and str(scene["fields"]["composition"].get("source","")).startswith("shot:")):
         from .composition_policy import classify_scene
-        from .scene_visual_effects import context_for
-        if (walk_path := walking_space_intent(scene, classify_scene(scene))) and not context_for(scene):
+        if walk_path := walking_space_intent(scene, classify_scene(scene)):
             x, _, width, height = head["box"]
             left, right = x, 1-x-width
             if height >= .50 and abs(left-right) >= .08:

@@ -130,6 +130,22 @@ def geometry_parameters(params, family, ratio, landmark, exact):
     return x, .92 - target/2, round(target,4), scale, angle, lens
 
 
+def landmark_figure_width_budget(center_x, landmarks, ratio):
+    """Maximum centered figure width compatible with the same landmark margins.
+
+    The .22 minimum landmark height and normalized gaps match the downstream
+    disjoint layout witness. Try both actual sides, never assume an unknown
+    real landmark dimension.
+    """
+    left,right=center_x-.035-.045,.955-center_x-.035
+    needs=[.22*_ENVELOPES[name]/ratio for name in landmarks]
+    if len(needs)==1:
+        return 2*max(left-needs[0],right-needs[0])
+    if len(needs)==2:
+        return 2*max(min(left-needs[0],right-needs[1]),min(left-needs[1],right-needs[0]))
+    return 0.
+
+
 def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False, open_space=False):
     """Reserve a second disjoint area using the actual proposed figure box.
 

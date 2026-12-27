@@ -288,10 +288,19 @@ def visible_text(text: object) -> str:
 # quoted occurrence cannot introduce a new scope.
 _CONDITION = re.compile(r"如果|假如|倘若|假设|若是")
 _CONDITION_OPEN = re.compile(r"^(?:要是|若有)")
+# 单字「若」既能引出条件，也能组成比况式状态词。「若X若Y」
+# 的四字复叠与「若有所X」的状态短语不应由开头两字断为条件。
+# 后者单独使用仍可能是未完成的条件，只有明确视觉描述字段、
+# 或后接状态修饰标记时才具有可信的比况/描写归属。
+_WEAK_IF = re.compile(r"(?:^|(?<=她)|(?<=他)|(?<=人物)|(?<=主体))若")
+_COMPARATIVE_REPEAT = re.compile(r"^若[㐀-鿿]若[㐀-鿿](?=$|[的地般似且而但却并，,；;。！？!?\s])")
+_COMPARATIVE_STATE = re.compile(r"^若有所[㐀-鿿](?=$|[的地般似且而但却并，,；;。！？!?\s])")
+_DESCRIPTIVE_SUFFIX = re.compile(r"[的地般似]")
+
 # Result connectives cannot be a syllable of a lexical noun ("便利店",
 # "原则") or the intensifier in "那么冷". 那么 is evidence only after
 # a comma, when it introduces the consequent rather than modifies a word.
-_CONSEQUENT = r"(?:就(?!近|地|是|位|绪)|(?<!原|规|准|法)则|(?<!方|随)便(?!利|宜|捷|当)|(?<=[，,])那么)"
+_CONSEQUENT = r"(?:就(?!近|地|是|位|绪)|(?<!原|规|准|法)则|(?<!方|随)便(?!利|宜|捷|当|于|携)|(?<=[，,])那么)"
 _CONSEQUENT_OPEN = r"(?:" + _CONSEQUENT + r"|那么)"
 _EPISTEMIC = re.compile(r"^(?:不知道|不知晓|不清楚|不确定|尚不明确|未确定|有待确认)")
 _MODAL_LABEL = re.compile(r"^\s*[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]")
@@ -312,12 +321,46 @@ def explicit_light_exclusion(text: str) -> bool:
     return bool(_LIGHT_EXCLUSION.fullmatch(text))
 
 
+def _has_consequent(tail: str, continuation: str) -> bool:
+    """A weak opening needs an overt consequential relation, not 若 alone."""
+    return bool(re.match(r".+?"+_CONSEQUENT+r"\s*[^，,。；;！？!?\s]+",tail)
+                or re.match(r"[，,]\s*"+_CONSEQUENT_OPEN+r"\s*[^，,。；;！？!?\s]+",continuation))
+
+
 def clause_modality(text: str, *, continuation: str = "") -> str | None:
     """Recognize non-assertive scopes, not their unproven propositions."""
     value = visible_text(text).strip()
+    described_axis = None
     if label := _MODAL_LABEL.match(value):
+        from .field_labels import INTENT_LABELS
+        key=label.group().strip().rstrip("：:").strip()
+        described_axis=INTENT_LABELS.get(key)
         value = value[label.end():].lstrip()
-    if _CONDITION.search(value) or _CONDITION_OPEN.match(value):
+    if _CONDITION.search(value):
+        return "conditional"
+    lexical_open = False
+    if weak := _WEAK_IF.search(value):
+        repeat = _COMPARATIVE_REPEAT.match(value)
+        state = _COMPARATIVE_STATE.match(value)
+        lexical = repeat or state
+        # A syntactic modifier marker is positive proof of a comparison
+        # or manner phrase. A later 就 in its target description is not
+        # evidence that the lexical 若 introduced a protasis.
+        if lexical and _DESCRIPTIVE_SUFFIX.match(value,lexical.end()):
+            lexical_open = True
+            # A later independent 若 clause is still hypothetical.
+            if any(_has_consequent(value[m.end():],continuation)
+                   for m in _WEAK_IF.finditer(value,lexical.end())):
+                return "conditional"
+        elif _has_consequent(value[weak.end():], continuation):
+            return "conditional"
+        else:
+            # A complete lexical comparative does not establish a condition
+            # merely because its first two characters equal 若有. Keep a free
+            # ambiguous 若有所X protasis unsettled rather than guessing.
+            lexical_open = bool(repeat or (state and described_axis in
+                                ("expression","gaze_expression","mouth_expression","eyelids")))
+    if not lexical_open and _CONDITION_OPEN.match(value):
         return "conditional"
     if only := re.search(r"只要", value):
         tail = value[only.end():].strip()
@@ -437,7 +480,7 @@ def goal_primary_targets(goal: object) -> list[str]:
 _CARRIERS = {
     "灯塔": r"灯塔", "教堂": r"教堂", "钟楼": r"钟楼", "塔楼": r"塔楼", "城堡": r"城堡",
     "雪山": r"雪山", "山峰": r"山峰",
-    "窗框": r"窗框|窗边|窗畔|窗前|落地窗|窗户",
+    "窗框": r"拱形窗(?:框)?|拱窗|窗框|窗边|窗畔|窗前|落地窗|窗户", "城门":r"(?:古)?城门",
     "鸟居": r"鸟居", "地面反光": r"地面反光|地面反射|地面倒影",
     "树木": r"树木|树林|树叶|枝叶|树枝",
     "桥": r"石桥|古桥|拱桥|木桥|廊桥|桥身",

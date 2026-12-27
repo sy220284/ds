@@ -267,7 +267,7 @@ def _scope_relation(first: dict, second: dict, *, first_bound: bool = False,
     return "same"
 
 
-def _physical_issues(active: dict, object_labels: dict | None = None) -> list[dict[str, str]]:
+def _physical_issues(active: dict, object_labels: dict | None = None, *, light_routes: Any = None) -> list[dict[str, str]]:
     errors = []
     surface_rows = active.get("material", {}).get("surfaces", [])
     surfaces = {row["id"]: row for row in surface_rows}
@@ -325,6 +325,39 @@ def _physical_issues(active: dict, object_labels: dict | None = None) -> list[di
         compare(surface, hue, f"fields.palette.value.controls.colors.{index}.color",
                 "GLOBAL_LOOK_COLOR_CONFLICT", "同一物件的同一区域、同一层不能同时为两个不同的纯固有色；请区分色面或明确混合色。",
                 bound="surface_id" in row)
+    def check_transport(region, endpoint, path, code, message):
+        # Transport rows name a visible physical region, not a surface ID.
+        # Only an exact unique region with the same owner/layer can be
+        # compared. A same-name coating or object is not assumed to be
+        # the same surface; let the author disambiguate that relation.
+        named = [(i,row) for i,row in enumerate(surface_rows)
+                 if row["region"].strip() == region.strip()]
+        endpoints = [(i,row) for i,row in named if row.get(endpoint[0]) == endpoint[1]]
+        if not endpoints:
+            return
+        index, surface = endpoints[0]
+        related = f"fields.material.value.controls.surfaces.{index}.{endpoint[0]}"
+        if len(named) != 1 or _scope_relation({"region":region}, surface) != "same":
+            review(path, "该光路/反射与不透光或不反光的同名表面尚未唯一对应；请明确介质或反射源的具体区域及层。", related)
+        else:
+            errors.append({**_issue(path,message,code), "related_path":related})
+
+    if isinstance(light_routes, list):
+        for index,row in enumerate(light_routes):
+            # global_scene_controls owns the shape, source ID and relative
+            # direction. A projected caustic explicitly uses a transmitting
+            # medium, unlike an unspecified reflection from opaque glass.
+            if (isinstance(row, dict) and row.get("effect") == "projected_caustic"
+                    and row.get("medium") in ("glass","water") and _text(row.get("medium_region"))):
+                check_transport(row["medium_region"], ("opacity",1),
+                                f"fields.scene.value.controls.light_interactions.{index}.medium_region",
+                                "GLOBAL_LOOK_LIGHT_TRANSMISSION_CONFLICT",
+                                "同一透光介质已声明完全不透光，不能再要求通过它投射焦散亮纹；请明确透光区域或修订光路。")
+    for index,row in enumerate(active.get("light", {}).get("reflections", [])):
+        check_transport(row["source"], ("reflectivity",0),
+                        f"fields.light.value.controls.reflections.{index}.source",
+                        "GLOBAL_LOOK_LIGHT_REFLECTION_CONFLICT",
+                        "同一表面已声明零反光，不能再把它作为可见反射来源；请明确其他反射面或修订表面参数。")
     return errors
 
 
@@ -385,7 +418,10 @@ def validate_global_look(fields: Any, *, scene: dict | None = None) -> list[dict
                         adjustments.add(item["kind"])
     labels = {identity: row["label"] for identity, row in objects.items()
               if isinstance(row, dict) and _text(row.get("label"))} if scene is not None else None
-    return errors + (_physical_issues(active, labels) if not errors else [])
+    scene_value = _active(fields, "scene")
+    scene_controls = scene_value.get("controls") if isinstance(scene_value, dict) else None
+    light_routes = scene_controls.get("light_interactions") if isinstance(scene_controls, dict) else None
+    return errors + (_physical_issues(active, labels, light_routes=light_routes) if not errors else [])
 
 
 def _row_prose(row: dict, mapping: dict) -> list[str]:
@@ -401,7 +437,9 @@ def _unit_prose(row: dict) -> list[str]:
     ):
         if key in row:
             value = row[key]
-            tier = tiers[0 if value < .34 else 1 if value < .67 else 2]
+            endpoint = {"opacity": {0:"完全透光", 1:"完全不透光"},
+                        "reflectivity": {0:"不反光", 1:"完全反光"}}.get(key,{})
+            tier = endpoint.get(value, tiers[0 if value < .34 else 1 if value < .67 else 2])
             out.append(f"{label}：{tier}（参考 {value:g}/1）")
     return out
 
