@@ -161,7 +161,9 @@ def _value(fields, path):
 
 
 def _is_new_source(row):
-    return _map(row).get("source") == SOURCE
+    # The source is a concrete director proposal, not a typed author fact.
+    from .visual_director import BODY_DIAGONAL_SOURCE
+    return _map(row).get("source") in (SOURCE, BODY_DIAGONAL_SOURCE)
 
 
 def _strings(value):

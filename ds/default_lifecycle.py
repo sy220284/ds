@@ -31,6 +31,11 @@ def _owned(record):
 def replaceable_default(scene, path):
     """An atlas-owned active field without an explicit visual lock or fixed owner."""
     record = _record(scene, path)
+    from .visual_director import BODY_DIAGONAL_SOURCE, BODY_DIAGONAL_ACTION
+    if (path.endswith(".action") and record.get("source") == BODY_DIAGONAL_SOURCE
+            and record.get("status") in _ACTIVE and record.get("value") == BODY_DIAGONAL_ACTION):
+        from .visual_locks import field_lock_owner
+        return field_lock_owner(scene, path) is None
     if not _owned(record):
         return False
     from .composition_policy import owned_default_value
@@ -111,7 +116,9 @@ def _same_value(left, right):
 def claim_field(scene, path):
     """An explicit same-value choice is still an author choice."""
     row = _record(scene, path)
-    if row.get("source") == SOURCE:
+    from .visual_director import BODY_DIAGONAL_SOURCE, BODY_DIAGONAL_ACTION
+    if (row.get("source") == SOURCE or path.endswith(".action")
+            and row.get("source") == BODY_DIAGONAL_SOURCE and row.get("value") == BODY_DIAGONAL_ACTION):
         row.pop("source", None)
         if row.get("status") == "inherited":
             row["status"] = "specified"
@@ -173,6 +180,35 @@ def retire_auto_pitch(before,after,explicit_paths=()):
     return True
 
 
+def _retire_body_diagonal(before, after, explicit):
+    """A generated walking proposal is owned by its original composition/site.
+
+    It is not an author edit; never remove a changed, claimed or locked action.
+    The caller reflows its generated box after retiring the motion. If the
+    author's method still has no carrier, strict validation requests a replan.
+    """
+    from .visual_director import BODY_DIAGONAL_SOURCE, BODY_DIAGONAL_ACTION, diagonal_body_plan
+    from .visual_locks import field_lock_owner
+    from .shot_language import structural_carrier
+    fields = _object(after.get("fields"))
+    dropped = {}
+    for path, old in _object(before.get("fields")).items():
+        current = _record(after, path)
+        if (not path.endswith(".action") or path in explicit or
+                old.get("source") != BODY_DIAGONAL_SOURCE or old.get("value") != BODY_DIAGONAL_ACTION
+                or old.get("status") not in _ACTIVE or current.get("status") not in _ACTIVE
+                or current.get("source") != BODY_DIAGONAL_SOURCE or current.get("value") != BODY_DIAGONAL_ACTION
+                or field_lock_owner(before, path) or field_lock_owner(after, path)):
+            continue
+        name = _record(after, "composition").get("value")
+        if (name != "对角线构图" or not _same_value(_record(before, "scene").get("value"), _record(after, "scene").get("value"))
+                or structural_carrier(fields, name, goal=after.get("goal"))
+                or diagonal_body_plan(after, propose=True) is None):
+            fields.pop(path)
+            dropped[path] = "director_body_diagonal_retired"
+    return dropped
+
+
 def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_delivery=False):
     """Retire only unchanged, unlocked atlas defaults in the final transaction.
 
@@ -181,6 +217,7 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     Return removed paths and the policy's concrete incompatibility reasons.
     """
     explicit = set(explicit_paths)
+    retired_body = _retire_body_diagonal(before, after, explicit)
     from .portrait_motion import reflow_generated_pose
     reflow_generated_pose(before, after, explicit)
     retired_structure = _retire_unbound_auto_method(before,after,explicit)
@@ -195,12 +232,12 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
     old_fields = _object(before.get("fields"))
     # Fast and byte-compatible path for every pre-atlas specification.
     if not any(_owned(row) for row in fields.values() if isinstance(row, Mapping)) and delivery.get("source") != SOURCE:
-        return {**({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
+        return {**retired_body, **({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
 
     from .composition_policy import inapplicable_defaults
 
     incompatible = inapplicable_defaults(after)
-    removed = {**({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
+    removed = {**retired_body, **({"composition":"scene_structure_retired"} if retired_structure else {}),**({"camera.orientation":"camera_angle_replaced"} if retired_pitch else {})}
     for path, reason in incompatible.items():
         if path.startswith("production.delivery."):
             continue

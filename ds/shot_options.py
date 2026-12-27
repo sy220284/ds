@@ -67,6 +67,13 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if landmark:
         params = geometry_parameters(params, family, ratio, landmark, policy["exact_scale"])
     x, y, h, scale, angle, lens = params
+    body_axis = None
+    if (expand and fields.get("composition", {}).get("value") == "对角线构图"
+            and not structural_carrier(fields, "对角线构图", goal=brief.get("goal"))):
+        from .visual_director import diagonal_body_plan, BODY_DIAGONAL_SOURCE
+        body_axis = diagonal_body_plan(brief, propose=True) if not atlas_unresolved_text else None
+        if body_axis and scale == "全身" and body_axis["path"] not in fields:
+            fields[body_axis["path"]] = _entry(body_axis["action"], BODY_DIAGONAL_SOURCE)
     # A visible opened umbrella needs space above the body. This is a
     # framing prior for automatic near/full choices, not a guessed prop box.
     from .held_geometry import held_members, large_overhead
@@ -97,7 +104,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if (expand and defer_focal and not landmark and policy["exact_scale"] is None
             and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
             and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
-            and author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")):
+            and (body_axis or author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"))):
         side_min = .06
         authored = authored_side(author_composition)
         stride_side = stride_full and abs(x-.5) >= 1e-8
@@ -493,8 +500,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     if expand and authored_side(pinned.get("composition")) and atlas_unresolved_text:
         raise WorkflowError("shot_protected", "人物偏左/右已明确，但原文仍有待核实的条件；先明确取景和布局，再自动规划。", "composition")
     if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"],goal=base.get("goal")):
-        raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线），请补充场景载体或改选手法。", "composition",
-                            details={"status":"conditional", "method":pinned["composition"]})
+        from .visual_director import diagonal_body_plan
+        if not diagonal_body_plan(base, propose=True) or atlas_unresolved_text:
+            raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线）或相容的全身对角线动作，请补充载体或改选手法。", "composition",
+                                details={"status":"conditional", "method":pinned["composition"]})
     if not fields.get("aspect_ratio", {}).get("value"):
         raise WorkflowError("shot_ratio", "明确画幅后再计算人物框。", "fields.aspect_ratio")
     ratio = float(_ratio(fields.get("aspect_ratio", {}).get("value"), "fields.aspect_ratio"))
