@@ -181,8 +181,8 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
-    from .author_facts import scoped_matches
-    from .intent_planner import _ENVIRONMENT
+    from .author_facts import scoped_matches, scoped_clauses, open_locative
+    from .intent_planner import _ENVIRONMENT, _IDENTITY
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
         "海边": r"海边|海岸|临海|海滨|海滩|沙滩",
@@ -196,8 +196,27 @@ def _location_evidence(text: object) -> set[str]:
     }
     lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
     pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
-    return {lookup.get(span.text, span.text) for span in scoped_matches(text,pattern,physical_owner=True)
-            if span.state=="affirmed"}
+    clauses = scoped_clauses(text)
+    result = {lookup.get(span.text, span.text) for span in scoped_matches(
+        text, pattern, physical_owner=True, clauses=clauses) if span.state == "affirmed"}
+    # Consume the same open locative boundary as the intent parser. A novel
+    # place is still an author fact, even when no atlas synonym describes it.
+    # Only a clause-leading or unique actor-leading locative is admitted;
+    # a gaze destination or represented/quoted location is not a setting.
+    for origin, clause, uncertain in clauses:
+        if uncertain:
+            continue
+        identity = _IDENTITY.match(clause)
+        start = identity.end() if identity else 0
+        place = open_locative(clause, start)
+        if place is None or re.search(pattern, place.group()):
+            continue
+        spans = scoped_matches(text, re.compile(re.escape(place.group())),
+                              physical_owner=True, clauses=clauses)
+        if any(span.start == origin + start and span.end == origin + place.end()
+               and span.state == "affirmed" for span in spans):
+            result.add("literal:" + re.sub(r"^(?:在|位于|于)", "", place.group()))
+    return result
 
 
 def _r15_enclosing_place(goal: str, source: str, proposed: set[str]) -> set[str]:

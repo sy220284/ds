@@ -34,6 +34,78 @@ BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|
 PHONE_USE = r"(?:玩|看)手机"
 LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|"+PHONE_USE+r"|"+BOOK_READING+r")")
 
+# Manner modifies how an affirmative predicate is performed, not its
+# physical category. Preserve the whole author slice in the field.
+_MANNER = re.compile(r"(?:安静地?|静静地?|自然地?|从容地?|缓缓地?|慢慢地?|轻轻地?|平静地?)")
+
+
+def manner_core(text: str) -> str:
+    match = _MANNER.match(text)
+    return text[match.end():] if match else text
+
+
+# Open noun boundary: morphological place endings and relative positions,
+# not a list of registered places or atlas assets. Require a locative verb
+# and never turn represented/uncertain text or an actor predicate into a
+# physical setting. The caller retains unknown text after the exact span.
+_LOCATION_PREFIX = re.compile(r"在|位于|于")
+_LOCATION_END = re.compile(
+    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|里|内|外|旁|前|后|边|上|下|中)"
+    r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
+)
+_LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
+_OPEN_LOCATION = re.compile(r"(?:在|位于|于)[㐀-鿿A-Za-z0-9·・]{2,48}")
+_LOCATION_NONPLACE = re.compile(
+    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|随便|什么|"
+    r"看向|望向|看着|注视|看书|看手机|微笑|浅笑|大笑|回头|回眸|回望|转头|"
+    r"迈步|漫步|行走|步行|站着|坐着|坐在|站在|穿着|身穿|拿着|手持|"
+    r"照亮|照射|投射|拍摄|拍照|对焦|安静|静静|从容|缓缓|慢慢|轻轻|"
+    r"不要|没有|不是|禁止|或者|还是|而且|以及|然后|并且"
+)
+
+
+def open_locative(text: str, start: int = 0) -> re.Match | None:
+    """An exact, affirmative place span at a proven actor/statement boundary.
+
+    Unknown location names are opaque source text, not environmental
+    affordances. Never classify a bare arbitrary string as a place.
+    """
+    prefix = _LOCATION_PREFIX.match(text, start)
+    if not prefix:
+        return None
+    # 在 also marks progressive aspect; a verb-led remainder cannot
+    # establish a location. Optical relations alone are not settings.
+    remaining = text[prefix.end():]
+    if re.match(r"等待|考虑|思考|想念|准备|正在|进行", remaining):
+        return None
+    # Test longest grammatical noun boundary, without consuming predicates.
+    # Endpos makes the match's source coordinates identical to the caller.
+    longest = None
+    for end in range(min(len(text), prefix.end() + 48), prefix.end() + 1, -1):
+        value = text[prefix.end():end]
+        if not _LOCATION_TEXT.fullmatch(value) or not _LOCATION_END.search(value):
+            continue
+        # Hand-relative positions belong to the actor, not the physical
+        # setting. Use the same owner vocabulary as the held-object parser.
+        if _LOCATION_NONPLACE.search(value) or re.search(_HAND_WORD, value):
+            continue
+        if text[end:end+1] == "着":  # do not split a verb from aspect marker
+            continue
+        if re.fullmatch(r"(?:[冷暖柔强弱明亮]*)(?:光线|阳光|日光|灯光|月光|自然光|反射光|阴影|光影|风雨|风|雨|雪|雾|雨雾|晨雾)(?:中|下|里|内)", value):
+            continue
+        candidate = _OPEN_LOCATION.fullmatch(text, start, end)
+        if candidate:
+            if longest is None:
+                longest = candidate
+            # An independently recognized affirmative actor predicate is
+            # stronger grammatical evidence of an endpoint than maximum
+            # noun length. Share actor_predicate rather than a new verb
+            # list; never record this syntax-only witness as an author fact.
+            if end < len(text) and actor_predicate(text, end, "locative-boundary"):
+                return candidate
+    return longest
+
+
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
 WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
@@ -133,6 +205,19 @@ def actor_predicate(clause: str, start: int, owner: str) -> ActorPredicate | Non
     field. The returned source slice is also the parser's receipt phrase.
     """
     tail = clause[start:]
+    core = manner_core(tail)
+    # Known manner + a physically meaningful base (including an ordinary
+    # standing/reading predicate, without guessing hand contact).
+    if core != tail or core in ("站着", "站立"):
+        simple = (("pose", STATIC_SEATED), ("pose", re.compile(r"站着|站立")),
+                  ("action", re.compile(r"迈步|跨步|看书|" + WALK_ACTIVITY)),
+                  ("head_pose", re.compile(r"回头|回眸|回望|转头")),
+                  ("expression", re.compile(r"微笑|浅笑|大笑")))
+        for axis, pattern in (*_PREDICATES, *simple):
+            if pattern.fullmatch(core):
+                spans = scoped_matches(clause, re.compile(re.escape(tail)), physical_owner=True)
+                if any(span.start == start and span.end == len(clause) and span.state == "affirmed" for span in spans):
+                    return ActorPredicate(owner, axis, tail, start, len(clause), "affirmed")
     for axis, pattern in _PREDICATES:
         if pattern.fullmatch(tail):
             for span in scoped_matches(clause, pattern, physical_owner=True):
