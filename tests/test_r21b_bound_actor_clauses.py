@@ -41,7 +41,10 @@ class BoundActorClauses(unittest.TestCase):
             with self.subTest(raw=raw):
                 text="一位女生在站台，"+raw+"，不看镜头"
                 plan,fields=parse(text)
-                self.assertIn(raw,str(fields["subjects.a.gaze"]["value"]))
+                # Established simple nominal phrases use a normalized action
+                # value; the exact nominal form is still proved by receipt.
+                expected = raw[2:] if raw.startswith(("目光看向","视线看向")) else raw
+                self.assertIn(expected,str(fields["subjects.a.gaze"]["value"]))
                 self.assertNotEqual(fields["subjects.a.gaze"]["value"],{"target":"camera:lens"})
                 self.assertTrue(exact_receipt(plan,raw,"subjects.a.gaze"))
                 self.assertFalse(plan["conflicts"],plan["conflicts"])

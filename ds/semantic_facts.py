@@ -9,7 +9,8 @@ from __future__ import annotations
 from fractions import Fraction
 import re
 
-from .author_facts import AuthorSpan, STATIC_SEATED, manner_core, clause_modality
+from .author_facts import AuthorSpan, clause_modality
+from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
 from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame
@@ -17,9 +18,10 @@ from .typed_values import canonical_ratio, focal_number, NUMBER_TOKEN
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
-           "略低于腰":{"relative_to":"waist","relation":"slightly_below"}}
+           "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
+           "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
 _ATOMS = {"微笑":"smile","camera:lens":"camera","左侧":"left","右侧":"right",
           "上方":"up","下方":"down"}
 
@@ -51,7 +53,7 @@ def _camera_atoms(text, value):
     # Strip a redundant field prefix only for locating a proven height
     # token. Keep the prefix as part of a standalone pitch source phrase.
     shift=2 if text.startswith("机位") and not text.startswith(
-        ("机位与","机位放低","机位抬高","机位略低于")) else 0
+        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛")) else 0
     height=re.match(HEIGHT,text[shift:]) if a.height else None
     if height and a.height==b.height and a.height in _HEIGHT:
         rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
@@ -107,6 +109,14 @@ def _exact_atoms(path, text, value):
             return atom(path,number,0,lens.start(2) if lens[2] else len(text))
         return []
     actor_axis=path.rsplit(".",1)[-1]
+    if actor_axis in ("scene","clothing","hand_gesture"):
+        return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
+    if actor_axis=="gaze":
+        from .goal_claims import _gaze_literal, control_value
+        target=_gaze_literal(text)
+        actual=control_value(path,{"status":"specified","value":value})
+        if target is not None and target==actual:
+            return atom("gaze",_ATOMS.get(target,target))
     # Verify the same exact, individual literal is present in the actual
     # field, instead of assigning every appended field value to each atom.
     if not isinstance(value,str) or text not in [s.strip() for s in re.split(r"[，,；;。]",value)]:
@@ -117,12 +127,8 @@ def _exact_atoms(path, text, value):
             a,canonical,affirmed,raw=facts[0]
             if raw==text and ((actor_axis==a and affirmed) or (actor_axis=="negative" and not affirmed)):
                 return atom(a,_ATOMS.get(canonical,canonical),polarity="affirmed" if affirmed else "negative")
-    if actor_axis=="pose":
-        core=manner_core(text)
-        if STATIC_SEATED.fullmatch(core):
-            return atom("pose","seated")
-        if core in ("站着","站立"):
-            return atom("pose","standing")
+    if actor_axis=="pose" and (pose:=pose_atom(text)):
+        return atom("pose",pose)
     return []
 
 
@@ -162,7 +168,7 @@ def project(text,parsed,candidate,receipt,owners):
             if not unique or (path!="negative" and not path.startswith(f"subjects.{unique}.")):
                 continue
             owner=unique
-        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm"):
+        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene"):
             owner="frame"
         else:
             continue
@@ -192,7 +198,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     """Declare v1's measurable typed subset without consulting source text."""
     if modality!="asserted" or polarity not in ("affirmed","negative"):
         return False
-    if axis in ("expression","gaze","pose"):
+    if axis in ("expression","gaze","pose","clothing","hand_gesture"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
         if axis=="expression":
@@ -200,9 +206,19 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         if axis=="gaze":
             return isinstance(canonical,str) and canonical in (
                 "camera","left","right","up","down","窗外","远方","远处","前方")
-        return polarity=="affirmed" and canonical in ("seated","standing")
+        if axis=="clothing":
+            return polarity=="affirmed" and isinstance(canonical,str) and bool(garment_atoms(canonical))
+        if axis=="hand_gesture":
+            return (polarity=="affirmed" and isinstance(canonical,dict)
+                    and set(canonical)<= {"hand","object","contact"}
+                    and canonical.get("hand") in ("left","right","both")
+                    and physical_object(canonical.get("object")) is not None
+                    and canonical.get("contact") in (None,"hold","support","pinch","touch"))
+        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
     if owner!="frame" or polarity!="affirmed":
         return False
+    if axis=="scene":
+        return isinstance(canonical,str) and location_atom(canonical) is not None
     if axis=="aspect_ratio":
         return _ratio(canonical) is not None
     if axis=="framing":

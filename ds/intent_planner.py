@@ -1524,7 +1524,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     gaze_text = re.sub(r"^(?:视线|目光|眼神)", "", tail)
                 facts = literal_polarities(gaze_text)
                 if (gaze or any(f[0]=="gaze" and f[2] for f in facts)) and "gaze" not in labelled:
-                    value = clause
+                    # Keep the established standalone gaze value contract; the
+                    # whole authored nominal phrase still owns its source span.
+                    # Longer relations (越过镜头, 落在...) retain their full wording.
+                    value = (gaze_text if gaze and not pronoun and _GAZE_STANDALONE.fullmatch(tail)
+                             else clause)
                     if any(f[:3]==("gaze","camera:lens",True) for f in facts):
                         value = {"target":"camera:lens","description":clause}
                     person("gaze",value,clause,bounds=raw_bounds)

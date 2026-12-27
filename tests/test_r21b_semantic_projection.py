@@ -47,7 +47,9 @@ class SemanticProjection(unittest.TestCase):
         case=sample(text,[expected])
         self.assertEqual(get(evaluate_plan(case,p),"semantic_fact")[0]["status"],"pass")
         for key,value in (("owner","b"),("canonical","laugh"),("span",[text.rindex("微笑"),text.rindex("微笑")+2])):
-            altered=deepcopy(p); altered["semantic_facts"]["facts"][0][key]=value
+            altered=deepcopy(p)
+            target=next(row for row in altered["semantic_facts"]["facts"] if row["axis"]=="expression")
+            target[key]=value
             self.assertEqual(get(evaluate_plan(case,altered),"semantic_fact")[0]["status"],"fail")
 
     def test_additive_projection_does_not_break_existing_apply(self):
