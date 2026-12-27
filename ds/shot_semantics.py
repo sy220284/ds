@@ -27,6 +27,9 @@ TYPED_SHOTS = {
 }
 
 
+BODY_SHOT_LABELS = {"full": "全身", "half": "半身", "three_quarter": "七分身",
+                    "head": "面部特写", "head_shoulders": "头肩近景"}
+
 # The legacy public framing string can express two independent declarations:
 # how much of the person is visible and how far the scene is framed. Keep the
 # exact finite grammar here rather than asking each consumer to substring-match

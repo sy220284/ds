@@ -13,7 +13,7 @@ from typing import Any
 from .actor_applicability import scene_actor_ids
 from .coherence import _active, _clauses, _descriptions
 from .frame_visibility import _scopes, _token, _owners, field_frame_visible
-from .shot_semantics import TYPED_SHOTS as _TYPED_SHOTS, exact_frame_axes
+from .shot_semantics import BODY_SHOT_LABELS as _SHOT_LABELS, TYPED_SHOTS as _TYPED_SHOTS, exact_frame_axes
 
 _FULL = "atl-02-3daa593fc128"
 _HEAD = "atl-02-d75a4d2a92ee"
@@ -28,11 +28,10 @@ _NEVER_TIED = frozenset(("全头长发未扎起", "所有头发均未扎起", "�
 # These are affirmative current-shot declarations, not words inside an
 # action, sign, reflection, future sequence or arbitrary description.
 _AUTHORED_SHOT = re.compile(
-    r"(?:竖幅|横幅)?(?:单人|人物)?(?P<shot>全身|全身人像|七分身|膝上景|半身|半身人像|头肩近景|面部特写|脸部特写)"
+    r"(?:竖幅|横幅)?(?:单人|人物)?(?P<shot>全身|全身人像|七分身|膝上景|膝上|半身|半身人像|头肩近景|头肩特写|面部特写|脸部特写)"
     r"(?:[，,]保留.+)?"
 )
-_SHOT_LABELS = {"full":"全身", "half":"半身", "three_quarter":"七分身", "head":"头肩／面部"}
-_HEAD_CLAUSE = re.compile(r"画框收紧为(?:头肩近景|脸部特写|脸和一侧肩部)")
+_HEAD_CLAUSE = re.compile(r"画框收紧为(?P<crop>头肩近景|脸部特写|脸和一侧肩部)")
 _FULL_CONTINUATION = re.compile(
     r"头顶余量约占画高 [0-9]+%，鞋底以下约占 [0-9]+%，横向(?:朝行进方向多留一些|两侧均衡，保留完整站姿|朝正在交流的对象多留一些)"
 )
@@ -86,8 +85,8 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
     for clause in clauses:
         if found := _AUTHORED_SHOT.fullmatch(clause):
             mark(_TYPED_SHOTS[found["shot"]], "framing")
-        elif (axis := exact_frame_axes(clause)) and axis.body and axis.distance:
-            mark("head" if axis.body == "head_shoulders" else axis.body, "framing")
+        elif (axis := exact_frame_axes(clause)) and axis.body:
+            mark(axis.body, "framing")
     sources = _sources(entry)
     registered = False
     for first, second in zip(clauses, clauses[1:]):
@@ -95,9 +94,9 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
                 and _FULL_CONTINUATION.fullmatch(second)):
             mark("full", "framing")
             registered = True
-        if ("method:"+_HEAD in sources and _HEAD_CLAUSE.fullmatch(first)
+        if ("method:"+_HEAD in sources and (near := _HEAD_CLAUSE.fullmatch(first))
                 and _HEAD_CONTINUATION.fullmatch(second)):
-            mark("head", "framing")
+            mark(_TYPED_SHOTS.get(near["crop"], "head"), "framing")
             registered = True
     return paths, affirmative, registered
 
