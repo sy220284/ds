@@ -68,6 +68,7 @@ class Issue(TypedDict):
     code: str
     path: str
     message: str
+    method_ids: NotRequired[list[str]]
 
 
 def is_issue_records(value: object) -> TypeGuard[list[Issue]]:

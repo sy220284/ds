@@ -72,7 +72,7 @@ def _exact_figure_goal_projection(goal: str, required: list[str], rendered: str)
         removed.append((start,end,claim.text))
     if not removed:
         return goal, []
-    omissions = [{"path":"goal", "reason":"exact_literal_already_rendered", "value": text,
+    omissions: list[GoalOmission] = [{"path":"goal", "reason":"exact_literal_already_rendered", "value": text,
                   "represented_by":["layout"]} for _,_,text in removed]
     for start,end,_ in reversed(removed):
         goal = goal[:start] + goal[end:]

@@ -77,3 +77,28 @@ class RecoveredWorkflowTests(unittest.TestCase):
         self.assertNotIn("第二层阅读关系",vertical["scene"]["fields"]["depth"]["value"])
         garden=create.create_portraits("女生在温室花园，半身，横幅16:9")["options"][0]
         self.assertIn("近远植被层次",garden["scene"]["fields"]["depth"]["value"])
+
+    def test_ordinal_file_guidance_replays_through_actual_cli(self):
+        from pathlib import Path
+        import json, subprocess, sys, tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder)
+            def run(*args, expected=0):
+                p=subprocess.run([sys.executable,"-m","ds",*map(str,args),"--json"],capture_output=True,text=True)
+                self.assertEqual(p.returncode,expected,p.stdout)
+                return json.loads(p.stdout)
+            request=root/"request.json";request.write_text(json.dumps({"text":ORDINAL},ensure_ascii=False))
+            plan=root/"plan.json";source=root/"scene.json"
+            summary=run("plan",request,"--out",plan)
+            self.assertIn("fields.layout",summary["layout_request_guidance"]["instruction"])
+            run("apply-plan",plan,"--candidate","literal","--out",source)
+            self.assertFalse(run("compile",source,"--delivery","--require-coordination","--handoff",expected=2)["ok"])
+            layout={"anchors":[
+                {"id":"p2","label":"第二根立柱","role":"立柱","box":[.06,.02,.13,.95],"keep":True},
+                {"id":"figure","label":"人物全身","role":"人物全身","subject":"a","box":[.32,.14,.34,.74],"keep":True},
+                {"id":"p3","label":"第三根立柱","role":"立柱","box":[.78,.02,.13,.95],"keep":True}]}
+            request2=root/"layout-request.json";request2.write_text(json.dumps({"goal":ORDINAL,"fields":{"layout":{"status":"specified","source":"user","value":layout}}},ensure_ascii=False))
+            p2=root/"layout-plan.json";selected=root/"selected.json"
+            run("plan",request2,"--scene",source,"--out",p2)
+            run("apply-plan",p2,"--candidate","literal","--scene",source,"--out",selected)
+            self.assertTrue(run("compile",selected,"--delivery","--require-coordination","--handoff")["ok"])

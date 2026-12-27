@@ -1873,7 +1873,14 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
                            **({'default_lifecycle':deepcopy(candidate['default_lifecycle'])}
                               if 'default_lifecycle' in candidate else {}),
                            **({'goal_change':deepcopy(candidate['goal_change']), 'change_status':candidate['change_status']} if 'goal_change' in candidate else {})})
+    next_commands = _plan_next_commands(plan,saved_path=saved_path,source_path=source_path)
+    layout_guidance = {}
+    if any(command.startswith("ds plan layout-request.json") for command in next_commands):
+        layout_guidance = {"layout_request_guidance": {
+            "file": "layout-request.json",
+            "instruction": "使用原 goal 与 fields.layout={status:specified, source:user, value:{anchors:[...]}}；用户声明实际可见立柱与人物的不同 ID、标签、归属及 0–1 box=[x,y,w,h]，keep=true。锚点应取自实际构图；示意文字不是坐标，不自动生成立柱。先 plan 查看并明确选择，再严格编译。"}}
     return {'view':'summary','saved_plan':saved_path,'scope':plan['scope'],
+            **layout_guidance,
             'constraints':deepcopy(plan['constraints']), 'candidates':candidates,
             **({'fact_receipt':deepcopy(plan['fact_receipt'])} if 'fact_receipt' in plan else {}),
             **({'mature_coverage':deepcopy(plan['mature_coverage'])} if 'mature_coverage' in plan else {}),
@@ -1882,7 +1889,7 @@ def summarize_plan(plan: dict, *, saved_path: str, source_path: str | None = Non
                        for c in plan['choices'][:5]],
             'choice_count':len(plan['choices']),
             'details':'完整来源、差异及候选保存在 saved_plan；--verbose 输出完整计划。',
-            'next_commands':_plan_next_commands(plan,saved_path=saved_path,source_path=source_path),
+            'next_commands':next_commands,
             'note':'ready 只表示提示词规则通过，不是成图验收；专业细节按需补充。'}
 
 
