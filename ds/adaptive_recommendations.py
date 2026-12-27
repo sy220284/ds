@@ -267,7 +267,7 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
                           'max_nodes':2*MAX_SCHEME_METHODS*MAX_QUERY_NODES,
                           'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
     from .single_frame_method_contract import selection_primary_conflicts
-    if conflicts:=selection_primary_conflicts(selection['selections']):
+    if conflicts:=selection_primary_conflicts(selection['selections'],original):
         return finish('disabled',conflicts),None,None
     for index,item in enumerate(selection['selections'],1):
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}

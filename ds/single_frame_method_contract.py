@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from .core.numeric import finite_number
 from .figure_scale import full_figure
+from .actor_applicability import actor_owners
 
 _ACTIVE={"specified","inherited","variable"}
 _PRIMARY_GROUPS={
@@ -35,12 +36,13 @@ def _ids(row):
     return tuple(m[1] for token in source.split(" + ") if (m:=re.fullmatch(r"method:([a-z0-9-]+)",token))) if isinstance(source,str) else ()
 
 
-def selection_primary_conflicts(selections):
+def selection_primary_conflicts(selections, scene=None):
     """A set of mutually exclusive whole-frame methods cannot be solved by binding."""
+    multiple_actors = isinstance(scene,dict) and len(actor_owners(scene.get("fields"))) > 1
     ids={row.get("id") for row in selections if isinstance(row,dict) and isinstance(row.get("id"),str)}
-    return [{"severity":"error","code":"METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
+    return [{"severity":"error","code":"FRAME_SHOT_SCALE_CONFLICT" if path=="framing" else "METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
              "message":"同一画面的主要景别、视角、构图轴或主光方案不能叠加相互竞争的完整配方；选择替换或互补效果。","method_ids":sorted(ids&group)}
-            for path,group in _PRIMARY_GROUPS.items() if len(ids&group)>1]
+            for path,group in _PRIMARY_GROUPS.items() if len(ids&group)>1 and not (path=="framing" and multiple_actors)]
 
 
 def single_frame_method_issues(scene):
@@ -48,11 +50,14 @@ def single_frame_method_issues(scene):
     if not isinstance(fields,dict):return []
     issues=[]
     for path,group in _PRIMARY_GROUPS.items():
+        # Global framing labels do not resolve the crop of each actor.
+        # A foreground close-up and background full figure can coexist.
+        if path=="framing" and len(actor_owners(fields))>1:continue
         row=fields.get(path,{})
         if not isinstance(row,dict) or row.get("status") not in _ACTIVE:continue
         active=[identity for identity in _ids(row) if identity in group]
         if len(set(active))>1:
-            issues.append({"severity":"error","code":"METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
+            issues.append({"severity":"error","code":"FRAME_SHOT_SCALE_CONFLICT" if path=="framing" else "METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
                            "message":"同一画面的主要景别、视角、构图轴或主光方案不能叠加相互竞争的完整配方；选择替换或改用互补的辅助效果。","method_ids":list(dict.fromkeys(active))})
     layout=fields.get("layout",{}); framing=fields.get("framing",{})
     if not isinstance(layout,dict) or layout.get("status") not in _ACTIVE or not isinstance(layout.get("value"),dict):return issues

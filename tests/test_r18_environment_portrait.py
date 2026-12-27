@@ -166,6 +166,17 @@ class EnvironmentPortraitReferenceTests(unittest.TestCase):
                 result=compile_scene(changed,delivery=True)
                 self.assertFalse(result['ok'])
 
+    def test_rail_viewpoint_requires_current_carrier_even_after_layout_replaced(self):
+        from ds.compiler import compile_scene
+        brief='女生，场景：海边石质旋梯上，内外两道弧形石扶手；环境人像；1:1'
+        scene=create_portraits(brief)['options'][0]['scene']
+        fields=scene['fields']
+        fields['layout']['source']='user'
+        fields['layout']['value'].pop('controls',None)
+        fields['scene']['value']='海边石质旋梯上，无扶手'
+        result=compile_scene(scene,delivery=True)
+        self.assertIn('SHOT_CURVE_CAMERA_CARRIER_CHANGED',{i['code'] for i in result['issues']})
+
     def test_environment_exclusion_and_named_contexts_are_coherent(self):
         from ds.workflow import WorkflowError
         for place in ('花园','湖岸','竹林','草甸','玻璃大厅'):

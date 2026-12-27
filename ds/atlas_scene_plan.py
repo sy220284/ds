@@ -169,6 +169,12 @@ def validate_atlas_scene_plan(scene):
     issues = stale_author_fact_effects(scene)
     fields = scene.get("fields", {})
     layout = fields.get("layout", {})
+    from .shot_semantics import STAIR_PORTRAIT_PAIR_ANGLE
+    angle = fields.get("camera.angle", {})
+    if (angle.get("source")=="shot:high-right" and angle.get("value")==STAIR_PORTRAIT_PAIR_ANGLE
+            and not paired_rail_evidence(scene)):
+        issues.append({"severity":"error","code":"SHOT_CURVE_CAMERA_CARRIER_CHANGED","path":"fields.camera.angle",
+                       "message":"当前机位从双扶手内侧向外侧取景，但已缺少双扶手载体；请重新取景或明确修订机位。"})
     if not str(layout.get("source","")).startswith("shot:"):
         return issues
     value = layout.get("value")
