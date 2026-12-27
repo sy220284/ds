@@ -392,6 +392,17 @@ class LegacyIntentAdmissionTests(unittest.TestCase):
         source = json.loads((ROOT/'tests/fixtures/intent/legacy-accepted-hard-conflict.json').read_text())
         self.assertEqual(source['provenance']['intent_review']['goal'],source['goal'])
         self.assertEqual(source['provenance']['intent_review']['state'],'accepted')
+        # The archived geometry also predates the lower-frame boundary
+        # contract. It must not be quietly accepted as a valid new scene.
+        preview=compile_scene(source)
+        self.assertFalse(preview['ok'])
+        self.assertIn('PORTRAIT_CROP',[i['code'] for i in preview['issues']])
+        # Independently isolate the old hard-conflict gate: repair only the
+        # geometry on a copy, retaining the original conflicting goal and
+        # accepted review. A non-delivery preview may then compile.
+        source=deepcopy(source)
+        box=source['fields']['layout']['value']['anchors'][0]['box']
+        box[1]=1.-box[3]
         self.assertTrue(compile_scene(source)['ok'])
         strict = compile_scene(source,delivery=True)
         self.assertFalse(strict['ok'])

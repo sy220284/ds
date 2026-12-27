@@ -171,9 +171,11 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # The visible torso/thigh region normally continues through the
         # lower image edge. A foreground gap cannot hide a real lower body;
         # this auto planner has no measured occluder or side-profile width.
-        # Keep the existing body envelope and preferred head clearance.
+        # Keep the selected visible size and body envelope; translating the
+        # bottom to the frame edge must not enlarge the body. The old upper
+        # clearance and lower clearance cannot both survive that translation.
         unit_width=width/h
-        preferred=min(.98, 1-(y-h/2))
+        preferred=h
         clearance={"left":.06,"right":.06,"top":.01,"bottom":0.}
         if author_composition in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
             clearance["left" if author_composition.startswith("左") else "right"]=1/3 if "大面积" in author_composition else .25
@@ -189,6 +191,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         base_box=(-unit_width/2,-1.,unit_width,1.)
         fit=fit_group_at_scale(base_box,(0.,0.),(x,1.),center_bands,clearance,preferred,(.01,.98))
         face_floor=max((lo for _,_,lo,_ in motion.face_claims(brief)),default=0.)
+        if face_floor>preferred+1e-9:
+            raise WorkflowError("PORTRAIT_PROPORTION",
+                "指定的脸或头部画高超出所选半身/七分身可见框；请调整比例或景别，不能靠自动放大人物框满足该值。",
+                "layout",details={"parent_visible_height":preferred,"child_minimum_height":face_floor})
         minimum=max(READABLE_TORSO_CROP_HEIGHT,face_floor)
         if fit is None or fit["scale"] < minimum-1e-9:
             maximum=fit["max_scale"] if fit else 0.
