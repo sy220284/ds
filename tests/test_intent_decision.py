@@ -90,7 +90,10 @@ class IntentDecisionProjectionTests(unittest.TestCase):
         anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
         self.assertEqual(anchor["role"],"人物上半身")
         self.assertAlmostEqual(anchor["box"][3],.80)
-        self.assertAlmostEqual(anchor["box"][0]+anchor["box"][2]/2,1/3)
+        x, _, w, _ = anchor["box"]
+        self.assertLess(x+w/2,.45)
+        self.assertGreaterEqual(x,.06-1e-8)
+        self.assertNotIn("左侧三分线",row["prompt"])
         self.assertEqual(row["policy"]["planned_geometry"]["box"],anchor["box"])
         self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertNotIn("视线自然落在画外明确方向", row["prompt"])

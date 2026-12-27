@@ -51,7 +51,7 @@ def replaceable_shot_composition(scene):
     """
     import re
     from .visual_locks import field_lock_owner
-    from .shot_language import automatic_method
+    from .shot_language import automatic_method, shot_position
     row = _record(scene, "composition")
     layout = _record(scene, "layout")
     source = row.get("source")
@@ -72,14 +72,14 @@ def replaceable_shot_composition(scene):
     x, _, w, _ = box
     cx = x + w / 2
     shot = source.removeprefix("shot:")
-    if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
+    if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|headshoulders|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
         return False
     if (layout.get("source") == source + ":auto"
             and value == automatic_method(scene["fields"], shot.split("-")[0], cx,goal=scene.get("goal"))):
         return True
     guides = _object(_object(layout.get("value")).get("controls")).get("geometry",[])
     paired_curve = isinstance(guides,list) and any(isinstance(r,Mapping) and r.get("kind")=="open_curve_pair" for r in guides)
-    where = "右下区域" if shot == "high-right" and cx>.69 and paired_curve else "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
+    where = shot_position(shot, cx, paired_curve=shot=="high-right" and paired_curve)
     prefix = "人物位于" + where + "，轮廓与背景分离"
     # R3's landmark-first suffix is owned only when it exactly matches the
     # current reading order and shot-owned composition. A user may explicitly

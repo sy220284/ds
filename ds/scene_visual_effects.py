@@ -569,6 +569,34 @@ def _wide_reader_depth(scene, context):
     return _space_depth_text("左侧" if left>right else "右侧", _SPACE_CARRIERS[context["kind"]], step)
 
 
+_ARCHITECTURE_HEAD_SPACE = "头肩后保留连续背景，已有结构边线与交接点避开头肩；若上方已有构件入画，发顶与其轮廓之间留出可辨空隙。"
+
+
+def _architecture_head_space(scene):
+    """Near portraits in a witnessed architectural space; no invented fixtures."""
+    fields = scene.get("fields", {})
+    layout = fields.get("layout", {})
+    from .planned_visual_geometry import is_auto_photo
+    if not is_auto_photo(scene) or not str(fields.get("composition", {}).get("source", "")).startswith("shot:"):
+        return False
+    value = layout.get("value")
+    if not isinstance(value, dict) or not isinstance(value.get("anchors"), list):
+        return False
+    figures = [a for a in value["anchors"] if isinstance(a, dict) and a.get("subject") and a.get("keep", True)]
+    if len(figures) != 1:
+        return False
+    figure = figures[0]
+    box = figure.get("box")
+    from .core.numeric import finite_number
+    if (figure.get("role") not in ("人物上半身", "人物头肩", "人物大腿以上", "人物全身")
+            or not isinstance(box, list) or len(box) != 4 or not all(finite_number(v) for v in box)
+            or box[3] < .6):
+        return False
+    from .frame_visibility import motion_part_visible
+    owner = figure["subject"]
+    return motion_part_visible(scene, owner, "head") and motion_part_visible(scene, owner, "shoulders")
+
+
 def effect_value(path, value):
     """Narrow domain for source-owned lifecycle retirement."""
     if path == "palette":
@@ -582,7 +610,7 @@ def effect_value(path, value):
     if path == "depth":
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
-        known = {_LANDMARK_DEPTH, *_SPACE_DEPTH_VARIANTS, *(row[1] for row in _EFFECTS.values()),
+        known = {_LANDMARK_DEPTH, _ARCHITECTURE_HEAD_SPACE, *_SPACE_DEPTH_VARIANTS, *(row[1] for row in _EFFECTS.values()),
                  *(row[1] for row in _STREET_EFFECT_VARIANTS), *(row[0] for row in _LEGACY_EFFECTS.values())}
         known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH+_COAST_NO_SKY_DEPTH+_NEAR_COAST_NO_SKY_DEPTH+_NEAR_CURVE_NO_RAIL_DEPTH).split("。")[:-1])
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
@@ -608,6 +636,10 @@ def _excluded_owned_effect(scene, path, value):
     rather than losing the stale-author conflict along with that node.
     """
     from .author_facts import excluded_carriers, visual_exclusion
+    if path=="depth" and _ARCHITECTURE_HEAD_SPACE in value and not (
+            _architecture_head_space(scene) and any(part["kind"]=="architecture" and part["state"]=="affirmed"
+                    for part in scene_visual_evidence(scene)["components"])):
+        return True
     if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context_for(scene)) for t in _SPACE_DEPTH_VARIANTS):
         return True
     if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
@@ -722,6 +754,10 @@ def expected_effects(scene, family, policy):
             values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],near_depth).replace(_EFFECTS["coast"][1],coast_depth)
         elif "天空" in forbidden:
             values["depth"] = values["depth"].replace(_EFFECTS["coast"][1],_COAST_NO_SKY_DEPTH)
+    if ("depth" in values and _EFFECTS["architecture"][1] in values["depth"]
+            and _architecture_head_space(scene)):
+        values["depth"] = values["depth"].replace(_EFFECTS["architecture"][1],
+                                               _EFFECTS["architecture"][1]+_ARCHITECTURE_HEAD_SPACE)
     if "depth" in values and (wide_depth:=_wide_reader_depth(scene,context)):
         values["depth"] = values["depth"] + wide_depth if context.get("components") else wide_depth
     authored_goal = _visible(scene.get("goal", ""))

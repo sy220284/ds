@@ -447,6 +447,106 @@ def _atlas_portrait_relations(scene, body, field, subj, part, add):
             "鼻尖、嘴唇和下颌是否形成连续清晰的侧面轮廓？")
 
 
+
+# A frame-derived attention cue uses a *visible carrier*, not a scene-name
+# template.  Symmetric architecture offers two existing side structures;
+# a window frame offers one existing local edge.  The surrounding composition
+# stays fixed while the person's head and shoulders have a reason to move.
+def _context_attention(scene, visible, actor, axes, field, part, add):
+    # Do not perform another visibility/author-fact pass on ordinary
+    # shots without one of the supported, already selected methods.
+    from .shot_language import METHODS
+    composition = _value(visible, "composition")
+    if (not isinstance(composition, str) or METHODS.get(composition) not in
+            ("atl-04-82cdb3b49e65", "atl-04-f67358ac8452")
+            or not axes or axes.body not in ("half", "three_quarter")
+            or axes.distance in ("远景", "全景") or axes.body_conflict or axes.distance_conflict
+            or not all(part(name) for name in ("head", "face", "left_eye", "right_eye", "shoulders", "neck"))):
+        return
+    production = _obj(scene.get("production"))
+    if scene.get("refs") or any(production.get(k) for k in ("cast", "blocking", "reference_edits", "timeline", "look")):
+        return
+    from .scene_context import nonphotographic_medium
+    if nonphotographic_medium(scene["fields"]):
+        return
+    # Explicit current acting/attention, even unknown or not_applicable,
+    # takes precedence over a proposal. The only exception is our existing
+    # neutral hand-gesture default, which is not an action.
+    fields = scene["fields"]
+    fixed = _obj(_obj(scene.get("coherence")).get("fixed"))
+    from .appearance_controls import appearance_lock_owner
+    from .composition_policy import SOURCE, owned_default_value, _author_cue_evidence
+    prefix = stored_actor_path(fields, f"subjects.{actor}.gaze").rsplit(".", 1)[0] + "."
+    for axis in ("pose","action","interaction","gaze","gaze_expression","head_pose","body_balance",
+                 "body_orientation","expression","eyelids","physiology","mouth_expression",
+                 "brow_expression","cheek_expression","jaw_expression","footwork","hand_gesture"):
+        path = prefix + axis
+        row = _obj(fields.get(path))
+        if path in fixed or appearance_lock_owner(scene,path) or row.get("locked"):
+            return
+        if path in fields and not (axis == "hand_gesture" and row.get("source") == SOURCE
+                                   and owned_default_value(path, row.get("value"))):
+            return
+    # Reuse the existing bounded author-fact matcher rather than classify
+    # the same scene again. Negated and uncertain cues also veto a suggestion.
+    if _author_cue_evidence(scene, fields, prefix,
+            {"special", "back", "offscreen", "detail", "action", "hands", "eyes",
+             "mask", "gaze", "expression", "environment_first", "nonphoto"}):
+        return
+    # "静态" and explicitly posed/camera-facing intent do not have to be
+    # stored as a facial field to stop a context-generated motion proposal.
+    negative = _text(_value(scene, "negative"))
+    if any(scoped_matches(source, r"转头|回头|视线|眼神|目光|看向|注视|侧脸|侧头|肩|姿态|动作|表情|神情", physical_owner=True)
+           for source in (negative, scene.get("goal"))):
+        return
+    static = r"静态|静止|不动|正面摆拍|摆拍肖像|只看镜头|面向镜头|面对镜头|固定姿势"
+    if any(scoped_matches(source, static, physical_owner=True) for source in
+           (scene.get("goal"), _text(_value(scene, "style")), _text(_value(scene, "aesthetics")))):
+        return
+    from .portrait_cues import face_receiver_state, has_explicit_light_receiver, light_cue
+    if face_receiver_state(scene, actor, visible_face=part("face")) != "visible":
+        return
+    # Do not change the head axis of a physical facial lighting recipe, a
+    # local receiver arrangement or a deliberately hidden/defocused face.
+    # An unqualified side light has no fixed left/right source, so a small
+    # head movement can preserve its side incidence. A more specific side
+    # recipe or structured light geometry is not ours to redirect.
+    light_value = _value(scene, "light")
+    if light_value is not None and not isinstance(light_value, str):
+        return
+    facial = light_cue(light_value) if light_value else None
+    if (has_explicit_light_receiver(scene)
+            or (facial and facial[0] == "side" and light_value != "侧光")
+            or scoped_matches(_text(light_value), r"伦勃朗|蝴蝶光|侧光分割|正面柔光|剪影|百叶窗硬光", physical_owner=True)
+            or _value(scene, "focus") is not None):
+        return
+    from .shot_language import method_for_frame
+    # This returns the same geometric method/actual carrier shown in the
+    # prompt, including exclusion and source checks. No method or carrier
+    # means no new target, and no arbitrary fixed left/right.
+    method = method_for_frame(visible["fields"], goal=scene.get("goal"))
+    if not method or not method.get("carrier"):
+        return
+    carrier = method["carrier"]
+    if method["id"] == "atl-04-82cdb3b49e65":
+        cue = (f"视线在一侧已有的{carrier}结构上短暂停留，头部随之轻转，双眼仍可辨，"
+               "肩颈自然松开，站位不随转头偏离中轴。")
+    elif method["id"] == "atl-04-f67358ac8452" and carrier in ("窗边", "窗框", "窗前", "窗畔", "落地窗"):
+        cue = ("视线自然落向已有窗面的一侧，头部随观察方向轻转，双眼仍可辨，"
+               "靠窗一侧肩颈放松，不刻意朝镜头摆姿。")
+    else:
+        return
+    if light_value == "侧光":
+        cue = cue.replace("双眼仍可辨", "保留原有侧向受光，双眼仍可辨")
+    witnesses = [field(path) for path in ("scene", "layout", "composition", "framing")]
+    if light_value == "侧光":
+        witnesses.append(field("light"))
+    if not all(witnesses):
+        return
+    add("portrait.context-attention", "motion_composition", witnesses, cue,
+        f"核对视线是否落在已有{carrier}的方向，头部与肩颈是否自然响应，双眼是否仍可辨，构图主轴有无保留。")
+
+
 def _select_relations(result: dict, scene: dict) -> dict:
     """One bounded selection after all eligible relations have been collected.
 
@@ -706,6 +806,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         if cue := face_cue or body_cue:
             name, instruction, observation = cue
             add("light." + name, "environment", [named, field("framing"), clothing if body_cue else None], instruction, observation)
+    if actor_primary and head and not overhead and face_readable:
+        _context_attention(scene, visible, actor, axes, field, part, add)
     sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
     focus = field("focus", _FOCUS) if face else None
     # An explicitly different or unresolved focus is not permission to

@@ -19,7 +19,7 @@ from .goal_semantics import literal_proportion_scope_hidden
 from .held_geometry import planning_group
 from .layout_geometry import guides
 from .optics import camera_report, format_camera_field
-from .planned_visual_geometry import anchor_metrics, hold_cue, margin_cue
+from .planned_visual_geometry import anchor_metrics, hold_cue, is_auto_photo, margin_cue
 from .portrait_motion import face_claims
 from .render.model_visual_language import model_actor_names
 from .shot_semantics import frame_axes
@@ -95,6 +95,35 @@ def _size(height: float) -> str:
     if height < .70:
         return "中等至较大尺度" if height >= .55 else "中等尺度"
     return "占据画面大部分高度"
+
+
+def _portrait_clearance(item: dict, scene: dict, *, hard_layout: bool) -> str:
+    """Render the visible narrow space of this plan, not a measured pixel claim."""
+    box = item["box"]
+    result = margin_cue(box)
+    role = item.get("role")
+    owner = item.get("subject")
+    if hard_layout or not is_auto_photo(scene) or not owner or not item.get("keep", True) or box[3] < .60 or role not in (
+            "人物全身", "人物上半身", "人物大腿以上", "人物头肩", "头肩"):
+        return result
+    from .frame_visibility import motion_part_visible
+    if .05 <= box[1] < .12 and motion_part_visible(scene, owner, "head"):
+        result = result.replace("上方短留边", "头顶上方留出一条清楚的背景窄带")
+    if not motion_part_visible(scene, owner, "shoulders"):
+        return result
+    x, _, w, _ = box
+    left, right = x, max(0., 1-x-w)
+    if .035 <= left < .12 and .035 <= right < .12:
+        result += "，两侧肩臂与画边之间均留出可辨的窄带背景"
+    elif .035 <= right < .12 and left-right >= .035:
+        result += "，右侧肩臂与画边之间留出可辨的窄带背景"
+    elif .035 <= left < .12 and right-left >= .035:
+        result += "，左侧肩臂与画边之间留出可辨的窄带背景"
+    elif 0 < right < .035 and left-right >= .035:
+        result += "，右侧肩臂与画边之间仅留极窄空隙"
+    elif 0 < left < .035 and right-left >= .035:
+        result += "，左侧肩臂与画边之间仅留极窄空隙"
+    return result
 
 
 def _percent(value: int | float) -> str:
@@ -246,7 +275,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
         path = f"{_BASE}.anchors.{index}.box"
         prose = _anchor_cue(item,shot,crop=crop,focal=identity==primary,linked=identity in linked,tight_face=tight_face)
         if (item.get("keep",True) or identity in linked) and anchor_metrics(item,view):
-            prose += "，"+margin_cue(item["box"])
+            prose += "，"+_portrait_clearance(item, view, hard_layout=hard_layout)
         group = planning_group(view,item)
         if group:
             prose += "；"+hold_cue(group)

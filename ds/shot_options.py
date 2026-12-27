@@ -16,7 +16,7 @@ from .workflow import WorkflowError
 from . import portrait_motion as motion
 from .shot_semantics import (candidate_frame, is_environment_full, STAIR_PORTRAIT_PITCH,
                              STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, READABLE_FULL_FIGURE_HEIGHT)
-from .shot_language import CENTER, METHODS, authored_side, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
+from .shot_language import CENTER, METHODS, authored_side, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier, shot_position
 
 # Relative figure center and height; angles describe view, not actor movement.
 _SHOTS = {
@@ -87,6 +87,34 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("PORTRAIT_POSE", "横卧姿态在此画幅放不下指定画高，请放宽占比或改用横幅。", "layout")
         y, width, h = motion.geometry(pose, shot, ratio, x, y, h, scale,
                                       shot.startswith("scale-"), face_height)
+    # The nominal thirds centre must not put a large, complete silhouette
+    # against the nearer frame edge. Move the centre inward first; preserve
+    # the selected crop and height. Only a narrow centre candidate may need
+    # a small aspect-ratio fit. Explicit geometry and deliberate wide/face
+    # framings stay governed by their own contracts.
+    author_composition = fields.get("composition", {}).get("value")
+    if (expand and defer_focal and not landmark and policy["exact_scale"] is None
+            and not nonphotographic_medium(fields) and pose not in motion.LABELS
+            and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
+            and author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")):
+        side_min = .06
+        authored = authored_side(author_composition)
+        if abs(x-.5) < 1e-8 or authored:
+            # A very narrow canvas can require reducing the fit height;
+            # preserve the crop and at least a substantial portrait instead
+            # of turning it into a distant figure.
+            available = 1 - 2*side_min - (.10 if authored else 0)
+            if width > available and h*available/width >= .65:
+                h, width = h*available/width, available
+        if width <= 1-2*side_min+1e-8:
+            low = side_min+width/2
+            high = 1-low
+            fitted = max(low, min(high, x))
+            if x != .5 and abs(fitted-.5) < .045:
+                raise WorkflowError("shot_width", "当前画幅的偏侧人物轮廓缺少有效留边，请选中轴或更宽画幅。", "aspect_ratio")
+            x = fitted
+        elif x != .5:
+            raise WorkflowError("shot_width", "当前画幅的偏侧人物轮廓缺少有效留边，请选中轴或更宽画幅。", "aspect_ratio")
     if width / 2 > min(x, 1-x) or h / 2 > min(y, 1-y) + 1e-8:
         raise WorkflowError("shot_width", "当前画幅放不下该人物框。", "aspect_ratio")
     anchor = {"id": "figure", "subject": owner, "label": role if crop else motion.LABELS.get(pose, role), "role": role,
@@ -98,8 +126,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     # when the author named both rails and the person fits between guides.
     paired_curve = bool(expand and defer_focal and shot=="high-right" and scale=="全身" and h>=.5
         and not landmark and paired_rail_evidence(prepared) and anchor["box"][0]>=.48 and anchor["box"][1]>.36)
-    where = ("右下区域" if paired_curve and x> .69 else "左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
-             else "左侧三分线" if x < .5 else "右侧三分线")
+    where = shot_position(shot, x, paired_curve=paired_curve)
     if paired_curve:
         layout["controls"]={"geometry":[{"id":"stair-rail-pair","kind":"open_curve_pair","box":[0,0,1,1],"subject_side":"right"}]}
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):

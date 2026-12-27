@@ -8,7 +8,7 @@ from .compact_prompt import _rows
 from .director_projection import local_director_rows
 from ..unified_mode import dimension_coverage
 
-PROMPT_PROJECTION_VERSION = 5
+PROMPT_PROJECTION_VERSION = 6
 
 
 def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = False,
