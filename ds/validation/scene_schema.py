@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..person_defaults import AGE, GENDER, HAIR
+from ..delivery_contract import DEFAULT_PORTRAIT_ASPECT
 from ..core.scene_contract import (
     _ACTIVE, _ALIAS_RE, _ASPECT_RE, _BASE_REQUIRED, _BLOCK_LABELS,
     _COMMON_PATHS, _CORE_REQUIRED, _ENTRY_KEYS, _OPTIONAL_SUBJECT_ATTRS,
@@ -30,7 +31,7 @@ def scene_schema() -> dict[str, Any]:
         "schema_version": 1,
         "portrait_workflow": {
             "create": {"input": "single_person_text", "max_count": 8, "default_direction": "natural-snapshot",
-                       "default_aspect_ratio": "4:5", "output": ["scene", "prompt"], "backend_called": False},
+                       "default_aspect_ratio": DEFAULT_PORTRAIT_ASPECT, "output": ["scene", "prompt"], "backend_called": False},
             "shot-options": {"expand": "--expand", "history_limit": 32, "select": "direction/shot"},
             "frame-review": {"flag": "--measure-figures", "unit": "fraction_of_frame",
                              "metrics": ["center_x", "center_y", "height_fraction"],

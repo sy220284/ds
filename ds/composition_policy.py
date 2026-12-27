@@ -10,7 +10,7 @@ from copy import deepcopy
 import re
 
 from .core.scene_contract import _ACTIVE, _SUBJECT_RE, _ALIAS_RE
-from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_claims, local_question
+from .goal_claims import goal_pieces, goal_claims, figure_height_claims, local_question
 from .literal_text import _unquoted_characters
 from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
@@ -18,6 +18,7 @@ from .fact_closure import _BACK, _FACE_ABSENT
 from .author_facts import PERSON_FIRST
 
 from .palette_relations import DEFAULT_NATURAL_PALETTE
+from .delivery_contract import DEFAULT_PORTRAIT_ASPECT, portrait_canvas_size
 
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
@@ -57,7 +58,7 @@ _SOFT_ACTOR = ("expression", "physiology", "gaze", "pose", "hand_gesture", "orna
 
 
 _DEFAULT_VALUES = {
-    "aspect_ratio":"4:5",
+    "aspect_ratio":DEFAULT_PORTRAIT_ASPECT,
     "gaze":{"target":"offscreen:left","description":"视线自然落在画外明确方向，不直视镜头。"},
     "ornament":"不额外添加随身包或装饰性配饰，保留明确指定的随身物。",
     "expression": "眉眼舒展，唇部放松微张，抓住神情刚起的一刻。",
@@ -134,6 +135,7 @@ def owned_default_value(path,value) -> bool:
     """Additional proof for lifecycle: compare to an actual emitted value."""
     key=path.rsplit(".",1)[-1] if isinstance(path,str) and path.startswith(("subjects.","character.")) else path
     if key == "light" and (value == _LOCAL_FACE_LIGHT or value in LIGHTS.values()):return True
+    if key == "aspect_ratio" and value == "4:5":return True  # previous owned default
     if key in _PREVIOUS and value == _PREVIOUS[key]:return True
     if key in _VARIANTS and value == _VARIANTS[key]:return True
     if key in _STRONG_COLOR_DEFAULTS and value == _STRONG_COLOR_DEFAULTS[key]:return True
@@ -461,6 +463,19 @@ def _passive_hold_gaze(scene, policy, family):
                 and local_object_capture(scene,policy["owner"]))
 
 
+def _canvas_mismatch(scene):
+    fields = _map(scene.get("fields"))
+    ratio = _value(fields, "aspect_ratio")
+    if ratio is None:
+        return False
+    expected = portrait_canvas_size(ratio)
+    if expected is None:
+        return True
+    delivery = _map(_map(scene.get("production")).get("delivery"))
+    size = delivery.get("width_px"), delivery.get("height_px")
+    return delivery.get("source") == SOURCE and size != (None, None) and size != expected
+
+
 def _incompatible(scene, policy, family):
     """Dependencies invalidate soft defaults only, not explicit author values."""
     f=policy["facts"];prefix=policy["prefix"];fields=_map(scene.get("fields"));production=_map(scene.get("production"))
@@ -509,8 +524,7 @@ def _incompatible(scene, policy, family):
     if f["monochrome"] or f["palette"]:result["palette"]="author_color_context"
     if f["light"]:result["light"]="author_light_context"
     if f["text"]:result["production.delivery.text"]="author_text_context"
-    ratio=_value(fields,"aspect_ratio")
-    if ratio is not None and not equivalent("aspect_ratio",ratio,"4:5"):result["production.delivery.size"]="author_aspect_changed"
+    if _canvas_mismatch(scene):result["production.delivery.size"]="author_aspect_changed"
     if production.get("cast") or production.get("reference_edits") or scene.get("refs"):
         paths(_SOFT_ACTOR,"author_reference_or_identity")
     return result
@@ -574,8 +588,7 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
     if f["special"] and any(r["token"]=="剪影" and r["state"]=="affirmed" for r in policy["evidence"]):
         result["light"]="author_silhouette"
     if f["text"]:result["production.delivery.text"]="author_text_context"
-    ratio=_value(fields,"aspect_ratio")
-    if ratio is not None and not equivalent("aspect_ratio",ratio,"4:5"):
+    if _canvas_mismatch(scene):
         result["production.delivery.size"]="author_aspect_changed"
     # Scene-specific soft design is not portable to a different scene/crop.
     from .scene_visual_effects import effect_value, expected_effects
@@ -621,6 +634,24 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             additions[path]={"status":"specified","value":value,"source":SOURCE};return
         receipt["skipped"].append({"path":path,"reason":reason})
     def actor(axis,value):fill(prefix+axis,value)
+    # Planned canvas size is independent of the actor's visible local
+    # anatomy. Keep old 4:5 explicit-size defaults in their prior scope.
+    delivery=None
+    canvas=_value(fields,"aspect_ratio")
+    size=portrait_canvas_size(canvas)
+    ordinary_near=family in _NEAR_FAMILIES and policy["role"]=="ordinary_portrait"
+    if (size and (size==portrait_canvas_size(DEFAULT_PORTRAIT_ASPECT) or ordinary_near)
+            and "delivery" not in production and not _withheld(policy,"size")):
+        delivery={"count":1,"independent":True,"width_px":size[0],"height_px":size[1],"source":SOURCE}
+        if ordinary_near and not _withheld(policy,"text") and "negative" not in fields:
+            delivery["text"]={"mode":"none"}
+        elif ordinary_near:
+            receipt["skipped"].append({"path":"production.delivery.text","reason":"author_text_context"})
+    else:receipt["skipped"].append({"path":"production.delivery","reason":"author_geometry_or_delivery"})
+    def finish():
+        receipt["applied"]=[*additions,*(["production.delivery"] if delivery else [])]
+        if receipt["applied"]:receipt["status"]="applied"
+        return additions,delivery,receipt
     if policy["role"]=="environment_establishing":
         # At an independently readable full-figure scale, omission of
         # additional bags is visible without specifying expression, skin
@@ -634,10 +665,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
                 # the general close-portrait role guard above.
                 unsuitable.pop(prefix+"ornament",None)
                 actor("ornament",_DEFAULT_VALUES["ornament"])
-        receipt["applied"] = list(additions)
-        if additions:
-            receipt["status"] = "applied"
-        return additions,None,receipt
+        return finish()
     if policy["role"]=="emotion_close":
         # Clean, neutral skin appearance is distinct from inventing facial
         # expression or body detail. Eyes-closed close-ups may still have visible
@@ -646,10 +674,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         # _incompatible above. Do not add physical or identity details.
         if family == "face" and not policy["facts"]["special"]:
             actor("skin_finish", _DEFAULT_VALUES["skin_finish"])
-        receipt["applied"] = list(additions)
-        if additions:
-            receipt["status"] = "applied"
-        return additions, None, receipt
+        return finish()
     # Independent appearance constraints survive ordinary visible body and
     # action crops. They may not construct a new pose or perform an action.
     near = family in _NEAR_FAMILIES
@@ -669,9 +694,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             if candidate_shot and candidate_shot.endswith("-left"):
                 gaze["target"]="offscreen:right"
             actor("gaze",gaze)
-        receipt["applied"] = list(additions)
-        if additions: receipt["status"] = "applied"
-        return additions,None,receipt
+        return finish()
     # All face- and body-local cues need the selected crop to expose that area.
     if ordinary_near:
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
@@ -694,16 +717,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         # Retain legacy lifecycle ownership of the old value, not emission.
     else:
         for axis in _SOFT_ACTOR:receipt["skipped"].append({"path":prefix+axis,"reason":"candidate_crop_not_close_ordinary_portrait"})
-    delivery=None
-    if _value(fields,"aspect_ratio")=="4:5" and "delivery" not in production and not _withheld(policy,"size"):
-        delivery={"count":1,"independent":True,"width_px":1024,"height_px":1280,"source":SOURCE}
-        if not _withheld(policy,"text") and "negative" not in fields:
-            delivery["text"]={"mode":"none"}
-        else:receipt["skipped"].append({"path":"production.delivery.text","reason":"author_text_context"})
-    else:receipt["skipped"].append({"path":"production.delivery","reason":"author_geometry_or_delivery"})
-    receipt["applied"]=[*additions,*(["production.delivery"] if delivery else [])]
-    if receipt["applied"]:receipt["status"]="applied"
-    return additions,delivery,receipt
+    return finish()
 
 
 def face_read_intent(scene, policy):
@@ -731,7 +745,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
     direction = _value(fields, prefix+"gaze")
     target = gaze_column(direction)
-    preferred={"ordinary_portrait":"waist","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
+    preferred={"ordinary_portrait":"portrait","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     context_requires_environment = False
     if contextual:
         from .atlas_scene_plan import eligible_landmarks
@@ -814,6 +828,11 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             target = .5
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
+    # A soft family prior cannot ask for a partial view excluded by the
+    # complete-figure default. Preserve context-driven legal full options.
+    families = {row["id"].split("/")[-1].split("-")[0] for row in pool}
+    if preferred in ("waist", "face", "threequarter", "headshoulders") and preferred not in families:
+        preferred = "portrait" if "portrait" in families else "envfull" if "envfull" in families else None
     def features(row):
         x,_,w,h=row["box"]
         return row["id"].split("/")[-1].split("-")[0],x+w/2,h,row["camera.angle"]
@@ -927,7 +946,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         light_reason=("author_light_preserved_not_scored" if _active(fields.get("light"))
                       else "conditional_light_source_not_scored" if unverified
                       else "candidate_lighting_plan_not_scored" if lighting else "unknown_not_scored")
-        vista_room=bool(vista and family=="waist" and abs(x-.5)>.1)
+        vista_room=bool(vista and family in ("waist", "portrait", "envfull", "landmark") and abs(x-.5)>.1)
         axes={"intent":{"score":fit,"max":10 if preferred else 0,
                         "reason":"preferred_shot_mechanism" if fit else "alternative_or_unspecified_mechanism"},
               "hierarchy":{"score":None,"max":None,"reason":"bound_first_reader" if scene_read in ("face","subject","environment") else "no_bound_reader_evidence"},

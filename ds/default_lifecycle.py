@@ -51,7 +51,7 @@ def replaceable_shot_composition(scene):
     """
     import re
     from .visual_locks import field_lock_owner
-    from .shot_language import automatic_method
+    from .shot_language import automatic_method, shot_position
     row = _record(scene, "composition")
     layout = _record(scene, "layout")
     source = row.get("source")
@@ -72,15 +72,17 @@ def replaceable_shot_composition(scene):
     x, _, w, _ = box
     cx = x + w / 2
     shot = source.removeprefix("shot:")
-    if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
+    if not re.fullmatch(r"(?:(?:portrait|environment|waist|threequarter|face|headshoulders|envfull|landmark|scale)-(?:left|center|right)|wide-left|center-low|high-right)", shot):
         return False
     if (layout.get("source") == source + ":auto"
             and value == automatic_method(scene["fields"], shot.split("-")[0], cx,goal=scene.get("goal"))):
         return True
     guides = _object(_object(layout.get("value")).get("controls")).get("geometry",[])
     paired_curve = isinstance(guides,list) and any(isinstance(r,Mapping) and r.get("kind")=="open_curve_pair" for r in guides)
-    where = "右下区域" if shot == "high-right" and cx>.69 and paired_curve else "左下三分点" if shot == "wide-left" else "画面中轴" if abs(cx-.5)<1e-8 else "左侧三分线" if cx<.5 else "右侧三分线"
-    prefix = "人物位于" + where + "，轮廓与背景分离"
+    where = shot_position(shot, cx, paired_curve=shot=="high-right" and paired_curve)
+    # Both generated forms are exact source-owned phrases: an author veto
+    # may have withheld the previous automatic background separation.
+    prefixes = ("人物位于"+where+"，轮廓与背景分离","人物位于"+where)
     # R3's landmark-first suffix is owned only when it exactly matches the
     # current reading order and shot-owned composition. A user may explicitly
     # add a true carrier (thereby claiming layout, not composition); the
@@ -94,10 +96,10 @@ def replaceable_shot_composition(scene):
         from .shot_language import environment_line_detail
         known={a["id"]:a for a in anchors}
         _, unbound=goal_primary_resolution(scene.get("goal"),known)
-        if value == prefix + environment_line_detail(layout_value,unbound_primary=bool(unbound)):
+        if any(value == prefix + environment_line_detail(layout_value,unbound_primary=bool(unbound)) for prefix in prefixes):
             return True
     suffix = r"(?:，(?:人物|视线)附近保留干净空间)?(?:。(?:背景亮斑避开(?:人物轮廓|脸部边缘)|按姿态轮廓留边，避免切断关节|用环境线条引向人物，脚底贴合地面|画面边缘避开关节))?(?:；头顶留少量空间，面部大小随半身取景自然变化)?"
-    return re.fullmatch(re.escape(prefix) + suffix, value) is not None
+    return any(re.fullmatch(re.escape(prefix) + suffix, value) is not None for prefix in prefixes)
 
 
 def _same_value(left, right):
@@ -212,8 +214,10 @@ def reconcile_default_lifecycle(before, after, *, explicit_paths=(), explicit_de
 
     old_delivery = _delivery(before)
     if not explicit_delivery and old_delivery.get("source") == delivery.get("source") == SOURCE:
-        for path, expected in (("production.delivery.text", {"text": {"mode": "none"}}),
-                               ("production.delivery.size", {"width_px": 1024, "height_px": 1280})):
+        from .delivery_contract import owned_portrait_canvas
+        size = {key: old_delivery.get(key) for key in ("width_px", "height_px")}
+        owned_size = (("production.delivery.size", size),) if owned_portrait_canvas(*size.values()) else ()
+        for path, expected in (("production.delivery.text", {"text": {"mode": "none"}}), *owned_size):
             keys = expected.keys()
             if (path in incompatible and all(key in old_delivery and key in delivery
                                              and _same_value(old_delivery[key], expected[key])

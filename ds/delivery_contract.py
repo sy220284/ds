@@ -18,6 +18,18 @@ _KEYS = {
     "quality", "resolution_preset", "source",
 }
 _PRESETS = {"2k": 2048, "4k": 3840, "8k": 7680}
+DEFAULT_PORTRAIT_ASPECT = "9:16"
+_PORTRAIT_CANVASES = {(9,16): (1080,1920), (4,5): (1024,1280)}
+
+
+def portrait_canvas_size(aspect_ratio: Any) -> tuple[int, int] | None:
+    """Default planned output sizes, not a backend capability claim."""
+    return _PORTRAIT_CANVASES.get(_reduced_aspect(aspect_ratio))
+
+
+def owned_portrait_canvas(width: Any, height: Any) -> bool:
+    return type(width) is int and type(height) is int and (width, height) in _PORTRAIT_CANVASES.values()
+
 _PRESET_PATH = f"{_PATH}.resolution_preset"
 _MAX_PRESET_OVERSHOOT_PERCENT = 5
 _FORMATS = ("png", "jpeg", "webp")
@@ -91,7 +103,7 @@ def delivery_schema() -> dict[str, Any]:
             "maximum_overshoot_percent": _MAX_PRESET_OVERSHOOT_PERCENT,
             "explicit_dimensions": "optional pair must match the calculated dimensions",
         },
-        "source": {"optional": True, "choices": ["default:atlas-quality-v1"], "scope": "generated 1024×1280 size and/or no-text policy only"},
+        "source": {"optional": True, "choices": ["default:atlas-quality-v1"], "scope": "generated 1080×1920 or 1024×1280 size and/or no-text policy only"},
         "aspect_rule": "declared dimensions must match active SceneSpec aspect_ratio exactly",
         "audit_scope": "provided_metadata_only",
     }
@@ -206,11 +218,11 @@ def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
     if "source" in spec:
         size = (spec.get("width_px"), spec.get("height_px"))
         if (spec["source"] != "default:atlas-quality-v1"
-                or (size != (None, None) and size != (1024, 1280))
+                or (size != (None, None) and not owned_portrait_canvas(*size))
                 or ("text" in spec and spec["text"] != {"mode": "none"})
                 or (size == (None, None) and "text" not in spec) or "resolution_preset" in spec):
             issues.append(_issue("DELIVERY_SOURCE", f"{_PATH}.source",
-                                 "Atlas 缺省来源只标注未经修改的 1024×1280 和/或无字计划；作者修订须去掉来源。"))
+                                 "Atlas 缺省来源只标注未经修改的 1080×1920、1024×1280 和/或无字计划；作者修订须去掉来源。"))
     if not _int(spec.get("count"), _MAX_COUNT):
         issues.append(_issue("DELIVERY_COUNT", f"{_PATH}.count", f"成品数量须为 1 至 {_MAX_COUNT} 的整数。"))
     if type(spec.get("independent")) is not bool:

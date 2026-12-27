@@ -17,14 +17,20 @@ class VisualCrossStageR1(unittest.TestCase):
                 witness=motion_witness(path,scene["fields"][path]["value"],scene)
                 self.assertIsNotNone(witness)
                 self.assertEqual(witness["phase"],"walking")
-                self.assertIn("足部支撑关系",report["options"][0]["prompt"])
+                self.assertEqual(set(witness["axes"]),{"footwork","body_balance"})
+                self.assertIn("前脚刚踏实，后脚脚跟抬起、前脚掌仍贴地",witness["axes"]["footwork"])
+                self.assertIn("重心正向前方支撑脚平稳转移",witness["axes"]["body_balance"])
+                for axis_text in witness["axes"].values():
+                    self.assertIn(axis_text,report["options"][0]["prompt"])
                 self.assertTrue(compile_scene(scene,delivery=True)["ok"])
     def test_general_walking_half_body_does_not_force_hidden_footfall(self):
         report=create_portraits("女生在鸟居长廊中漫步，半身，4:5",count=1)
         scene=report["options"][0]["scene"]
         self.assertEqual(scene["fields"]["subjects.a.action"]["value"],"漫步")
         self.assertIn("半身",scene["fields"]["framing"]["value"])
-        self.assertNotIn("足部支撑关系",report["options"][0]["prompt"])
+        for cue in ("足部支撑关系", "前脚刚踏实", "后脚脚跟抬起", "支撑脚平稳转移", "尚未腾空"):
+            self.assertNotIn(cue, report["options"][0]["prompt"])
+        self.assertIsNone(motion_witness("subjects.a.action", scene["fields"]["subjects.a.action"]["value"], scene))
         self.assertTrue(compile_scene(scene,delivery=True)["ok"])
     def test_physical_motion_needing_complete_body_remains_guarded(self):
         for action in ("奔跑","倒退着走","跨步"):

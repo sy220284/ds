@@ -95,12 +95,12 @@ class GeometryPromptContractTests(unittest.TestCase):
         self.assertIn("36%–40%",line(compact(s)))
 
     def test_face_and_half_ranges_are_visible_crop_not_full_figure(self):
-        face=create("女生在窗边，面部特写，合上双眼")
+        face=create("女生在窗边，面部特写，合上双眼，4:5")
         self.assertIn("面部轮廓中等至较大尺度（从发际线到下颌，不含头部外侧发丝）",line(face))
         self.assertIn("紧取面部特写，肩部至多在下边缘少量入画",line(face))
         self.assertNotIn("从头到脚",line(face))
         self.assertNotRegex(line(face),r"画高\s*\d+%")
-        half=create("一位女生，场景：雨后街角，半身")
+        half=create("一位女生，场景：雨后街角，半身，4:5")
         self.assertIn("半身可见轮廓占据画面大部分高度，保留头顶与上半身",line(half))
         self.assertNotRegex(line(half),r"画高\s*\d+%")
         for row,role,expected in ((face,"面部",(.57,.67)),(half,"人物上半身",(.77,.83))):
@@ -112,6 +112,18 @@ class GeometryPromptContractTests(unittest.TestCase):
             self.assertAlmostEqual(anchor["box"][3]+tol,expected[1])
         self.assertNotIn("从头到脚",line(half))
         self.assertIn("figure",half["policy"]["review_measurements"]["anchors"])
+        # The default 9:16 is narrower: the protected central upper-body
+        # outline must fit horizontally instead of insisting on the 4:5 height.
+        narrow=create("一位女生，场景：雨后街角，半身")
+        anchor=narrow["scene"]["fields"]["layout"]["value"]["anchors"][0]
+        self.assertEqual(narrow["scene"]["fields"]["aspect_ratio"]["value"],"9:16")
+        self.assertEqual(anchor["role"],"人物上半身")
+        self.assertEqual(anchor["box"],narrow["policy"]["planned_geometry"]["box"])
+        self.assertAlmostEqual(anchor["box"][2],.88)
+        self.assertAlmostEqual(anchor["box"][3],.7734375)
+        self.assertAlmostEqual(narrow["policy"]["review_measurements"]["anchors"]["figure"]["height_fraction"],.03)
+        self.assertNotIn("从头到脚",line(narrow))
+
 
     def test_explicit_face_range_not_overwritten(self):
         row=create("女生在窗边，面部特写，面部占画高55–60%")

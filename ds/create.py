@@ -8,6 +8,7 @@ from .render.render_service import prepare_render_prompt
 from .shot_options import shot_options
 from .workflow import WorkflowError
 from .composition_policy import SOURCE, classify_scene, rank_candidates
+from .delivery_contract import DEFAULT_PORTRAIT_ASPECT
 
 
 def _defaults(scene, policy, direction=None):
@@ -23,8 +24,8 @@ def _defaults(scene, policy, direction=None):
     # permission to guess; shot-options direct JSON preserves author unknowns.
     if ratio is None or ratio=={"status":"unknown","value":None}:
         if any(row["fact"] in ("ratio","size") for row in policy["evidence"]):
-            raise WorkflowError("create_ratio", "请明确画幅，例如 4:5。", "aspect_ratio",details={"policy":policy})
-        value = direction_default_ratio(direction) or "4:5"
+            raise WorkflowError("create_ratio", "请明确画幅，例如 9:16。", "aspect_ratio",details={"policy":policy})
+        value = direction_default_ratio(direction) or DEFAULT_PORTRAIT_ASPECT
         fields["aspect_ratio"]={"status":"specified","value":value,"source":f"direction:{direction}" if direction_default_ratio(direction) else SOURCE if policy["role"]=="ordinary_portrait" else "create:geometry"}
         defaults["aspect_ratio"]=value
     elif direction_default_ratio(direction) and not _wide_ratio(ratio.get("value")):

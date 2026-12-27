@@ -17,7 +17,10 @@ class VisualRefinement(unittest.TestCase):
         self.assertEqual(fields["scene"]["value"], "在雨后街角")
         self.assertIn("回头", fields["subjects.a.head_pose"]["value"])
         self.assertIn("微笑", fields["subjects.a.expression"]["value"])
-        self.assertIn("/waist-", row["id"])
+        self.assertIn("/portrait-", row["id"])
+        self.assertEqual(fields["aspect_ratio"]["value"], "9:16")
+        self.assertEqual(fields["layout"]["value"]["anchors"][0]["role"],"人物全身")
+        self.assertIn("从头到脚入画", row["prompt"])
 
     def test_exact_height_and_nonpositional_environment_whitespace(self):
         row = self.create("女生在海边，人物只占画高5%，大面积海天留白")

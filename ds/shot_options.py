@@ -16,7 +16,7 @@ from .workflow import WorkflowError
 from . import portrait_motion as motion
 from .shot_semantics import (candidate_frame, is_environment_full, STAIR_PORTRAIT_PITCH,
                              STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, READABLE_FULL_FIGURE_HEIGHT)
-from .shot_language import CENTER, METHODS, authored_side, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
+from .shot_language import CENTER, METHODS, authored_side, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier, shot_position
 
 # Relative figure center and height; angles describe view, not actor movement.
 _SHOTS = {
@@ -87,6 +87,36 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("PORTRAIT_POSE", "横卧姿态在此画幅放不下指定画高，请放宽占比或改用横幅。", "layout")
         y, width, h = motion.geometry(pose, shot, ratio, x, y, h, scale,
                                       shot.startswith("scale-"), face_height)
+    # The nominal thirds centre must not put a large, complete silhouette
+    # against the nearer frame edge. Move the centre inward first; preserve
+    # the selected crop and height. Only a narrow centre candidate may need
+    # a small aspect-ratio fit. Explicit geometry and deliberate wide/face
+    # framings stay governed by their own contracts.
+    author_composition = fields.get("composition", {}).get("value")
+    stride_full = pose in ("stride", "backstep") and family in ("portrait", "envfull")
+    if (expand and defer_focal and not landmark and policy["exact_scale"] is None
+            and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
+            and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
+            and author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")):
+        side_min = .06
+        authored = authored_side(author_composition)
+        stride_side = stride_full and abs(x-.5) >= 1e-8
+        if abs(x-.5) < 1e-8 or authored or stride_side:
+            # A very narrow canvas can require a modestly more distant
+            # viewpoint for a complete walking silhouette. Preserve the
+            # pose and crop, not merely a nominal thirds centre.
+            available = 1 - 2*side_min - (.10 if authored or stride_side else 0)
+            if width > available and h*available/width >= .65:
+                h, width = h*available/width, available
+        if width <= 1-2*side_min+1e-8:
+            low = side_min+width/2
+            high = 1-low
+            fitted = max(low, min(high, x))
+            if x != .5 and abs(fitted-.5) < .045:
+                raise WorkflowError("shot_width", "当前画幅的偏侧人物轮廓缺少有效留边，请选中轴或更宽画幅。", "aspect_ratio")
+            x = fitted
+        elif x != .5:
+            raise WorkflowError("shot_width", "当前画幅的偏侧人物轮廓缺少有效留边，请选中轴或更宽画幅。", "aspect_ratio")
     if width / 2 > min(x, 1-x) or h / 2 > min(y, 1-y) + 1e-8:
         raise WorkflowError("shot_width", "当前画幅放不下该人物框。", "aspect_ratio")
     anchor = {"id": "figure", "subject": owner, "label": role if crop else motion.LABELS.get(pose, role), "role": role,
@@ -98,8 +128,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     # when the author named both rails and the person fits between guides.
     paired_curve = bool(expand and defer_focal and shot=="high-right" and scale=="全身" and h>=.5
         and not landmark and paired_rail_evidence(prepared) and anchor["box"][0]>=.48 and anchor["box"][1]>.36)
-    where = ("右下区域" if paired_curve and x> .69 else "左下三分点" if shot == "wide-left" else "画面中轴" if x == .5
-             else "左侧三分线" if x < .5 else "右侧三分线")
+    where = shot_position(shot, x, paired_curve=paired_curve)
     if paired_curve:
         layout["controls"]={"geometry":[{"id":"stair-rail-pair","kind":"open_curve_pair","box":[0,0,1,1],"subject_side":"right"}]}
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
@@ -132,7 +161,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 and not any(fields.get(path) for path in ("visual_priority","focus")) and not brief.get("refs")
                 and not any(brief.get("production",{}).get(key) for key in ("cast","blocking","reference_edits"))):
             layout["attention"]=[anchor["id"]]
-    writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
+    from .default_visual_vetoes import exact_default_vetoes, frame_clearance_vetoes
+    vetoes = frame_clearance_vetoes(prepared)
+    separate = "，轮廓与背景分离" if "frame_head_background" not in vetoes else ""
+    writes = {"layout": layout, "composition": f"人物位于{where}"+separate,
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
@@ -146,7 +178,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view"
                                         or "剪影" in str(fields.get("light", {}).get("value", "")))
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
-        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead or (expand and not policy["facts"]["gaze"]) else "，视线附近保留干净空间"
+        if "frame_head_background" not in vetoes:
+            writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead or (expand and not policy["facts"]["gaze"]) else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
                              "面部特写":"面部特写，完整保留发际与下颌",
@@ -169,10 +202,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
-            from .default_visual_vetoes import exact_default_vetoes
-            if "spots" not in exact_default_vetoes(prepared):
+            if "frame_head_background" not in vetoes and "spots" not in exact_default_vetoes(prepared):
                 writes["composition"] += "。背景亮斑避开人物轮廓" if overhead or (expand and prepared_policy["role"]=="back_view") else "。背景亮斑避开脸部边缘"
-            if expand and not overhead and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
+            if expand and not overhead and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"] and not ({"frame_head_background","frame_top_space"} & vetoes.keys()):
                 writes["composition"] += ("；头顶留少量空间，面部大小随半身取景自然变化" if defer_focal else "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化")
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
@@ -188,7 +220,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # Grounded proposal only; unresolved author text still requires
         # admission. Keep multi-landmark layouts and safe local capture.
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
-            writes["composition"] = picked
+            if "frame_head_background" not in vetoes or picked == "中心对称":
+                writes["composition"] = picked
     for path in ("framing", "composition"):
         if path in fields:
             writes.pop(path)
@@ -501,6 +534,17 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     from .scene_visual_effects import context_for
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
+    # A missing shot-size declaration is not permission to crop a person.
+    # A partial view must be an explicitly chosen framing or shot; interest
+    # in a face, gaze, or particular direction alone remains a full figure.
+    if expand:
+        partial_frames = ("半身", "七分身", "面部特写", "头肩近景")
+        explicit_partial = (pinned.get("framing") in partial_frames
+                            or policy["facts"]["face_crop"]
+                            or (select is not None and select.rsplit("/", 1)[-1].split("-", 1)[0]
+                                in ("waist", "threequarter", "face", "headshoulders")))
+        if not explicit_partial:
+            shots = {name: params for name, params in shots.items() if params[3] not in partial_frames}
     if expand and pinned.get("framing") == "头肩近景":
         # Keep both shoulders and the upper chest in a real partial
         # silhouette. A narrow aspect needs less image height to fit the

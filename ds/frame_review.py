@@ -141,6 +141,11 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
         reject("INVALID", "需要有效的 compile --handoff JSON 及其绑定策略。")
     if handoff["handoff_version"] == 2:
         reject("STALE_VERSION", "旧统一提示词回执无法按当前投影复核；请从原场景重新 compile --handoff。", "handoff.handoff_version")
+    if handoff["handoff_version"] == HANDOFF_VERSION and handoff["ok"]:
+        from .render.unified_prompt import PROMPT_PROJECTION_VERSION
+        projection_version = _obj(handoff.get("prompt_projection")).get("version")
+        if type(projection_version) is int and 1 <= projection_version < PROMPT_PROJECTION_VERSION:
+            reject("STALE_VERSION", "旧统一提示词投影无法按当前版本复核；请从原场景重新 compile --handoff。", "handoff.prompt_projection.version")
     if handoff.get("source_scene_sha256") != _source_sha256(source):
         reject("SOURCE_MISMATCH", "交付回执不对应当前场景；请重新编译。", "handoff.source_scene_sha256")
 
