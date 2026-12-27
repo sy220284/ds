@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from copy import deepcopy
 from .core.literal_text import _unquoted_characters
 from .palette_relations import DEFAULT_NATURAL_PALETTE
 
@@ -422,10 +423,10 @@ def scene_visual_evidence(scene):
             "weather":weather_evidence(scene), "scene_text":text}
 
 
-def context_for(scene):
+def context_for(scene, *, _evidence=None):
     """Choose a compatible primary context while retaining other evidence."""
     from .author_facts import scoped_matches, excluded_carriers
-    evidence = scene_visual_evidence(scene)
+    evidence = _evidence if _evidence is not None else scene_visual_evidence(scene)
     text = evidence["scene_text"]
     night = evidence["night"]
     night_cue = next((row["cue"] for row in evidence["night_evidence"] if row["state"]==night), "夜间")
@@ -472,6 +473,35 @@ def context_for(scene):
         result["components"]=available
         result["environment_preferred"] = any(_EFFECTS[part["kind"]][5] for part in available)
     return result
+
+
+def _scene_context_key(scene):
+    """Only inputs actually read by scene_visual_evidence / context_for.
+
+    The explicit flower veto is the sole frame-dependent input here.
+    Layout, pose, light and resolved primary readers are *not* cached by
+    this key: their candidate-specific checks must still run.
+    """
+    from .author_facts import field_text, visual_exclusion
+    fields = scene.get("fields", {})
+    return (scene.get("goal"), *(field_text(fields,p) for p in
+            ("scene","negative","time_of_day","weather","atmosphere")),
+            visual_exclusion(scene,"flowers"))
+
+
+def prepare_scene_context(scene):
+    """Request-local physical evidence; no mutable scene or validation cache."""
+    evidence = scene_visual_evidence(scene)
+    return {"key": _scene_context_key(scene), "evidence": evidence,
+            "context": context_for(scene, _evidence=evidence)}
+
+
+def scene_context_for(scene, prepared=None):
+    # A changed goal, scene, time/weather or negative must use fresh evidence.
+    # Return private data so a receipt/candidate cannot mutate another one.
+    if prepared is None or prepared["key"] != _scene_context_key(scene):
+        prepared = prepare_scene_context(scene)
+    return deepcopy(prepared["context"]), deepcopy(prepared["evidence"])
 
 
 # Contextual palette is a source-owned design proposal, not a new color fact.
@@ -633,7 +663,7 @@ def _excluded_effect_context(scene, context):
     return bool(forbidden & _EXCLUDED_CONTEXTS.get(context["kind"],set()))
 
 
-def _excluded_owned_effect(scene, path, value):
+def _excluded_owned_effect(scene, path, value, *, context, evidence):
     """Detect raw edits that exclude a carrier previously used by a plan.
 
     Context selection ignores the now forbidden node. Check exact old recipes
@@ -650,9 +680,9 @@ def _excluded_owned_effect(scene, path, value):
         return True
     if path=="depth" and _ARCHITECTURE_HEAD_SPACE in value and not (
             _architecture_head_space(scene,vetoes) and any(part["kind"]=="architecture" and part["state"]=="affirmed"
-                    for part in scene_visual_evidence(scene)["components"])):
+                    for part in evidence["components"])):
         return True
-    if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context_for(scene)) for t in _SPACE_DEPTH_VARIANTS):
+    if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context) for t in _SPACE_DEPTH_VARIANTS):
         return True
     if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
         return True
@@ -660,7 +690,7 @@ def _excluded_owned_effect(scene, path, value):
         flower=_EFFECTS["flower_garden"]
         if (path=="depth" and flower[1] in value) or (path=="light" and value in flower[2:4]):
             return True
-    components=scene_visual_evidence(scene)["components"]
+    components=evidence["components"]
     exterior={part["kind"] for part in components if part["state"]=="exterior"}
     current={part["kind"] for part in components if part["state"]=="affirmed"}
     # A different concrete authored site also retires an exact interior
@@ -685,7 +715,7 @@ def _excluded_owned_effect(scene, path, value):
     if path=="light":
         if "窗框" in forbidden and value==_STRUCTURAL_LIGHTS["窗框"]:
             return True
-        kinds={row["kind"] for row in scene_visual_evidence(scene)["components"] if row["state"]=="excluded"}
+        kinds={row["kind"] for row in evidence["components"] if row["state"]=="excluded"}
         relevant = {"框中框":{"window","architecture"}, "中心对称":{"architecture"},
                     "引导线":{"architecture","bridge","stairs","street"}}
         if any(value==_STRUCTURAL_LIGHTS[name] and kinds & contexts for name,contexts in relevant.items()):
@@ -707,10 +737,10 @@ def stale_author_fact_effects(scene):
             owned.append((path,value))
     if not owned:
         return []
-    from .author_facts import night_evidence
-    context = context_for(scene)
+    evidence = scene_visual_evidence(scene)
+    context = context_for(scene, _evidence=evidence)
     excluded = _excluded_effect_context(scene,context)
-    dark = night_evidence(scene)
+    dark = evidence["night"]
     issues=[]
     for path,value in owned:
         wrong_day = (path=="light" and dark and value not in (
@@ -721,14 +751,14 @@ def stale_author_fact_effects(scene):
         if path == "palette":
             from .composition_policy import palette_author_facts
             wrong_palette = value != _context_palette(context) or any(palette_author_facts(scene).values())
-        if excluded or wrong_day or wrong_palette or _excluded_owned_effect(scene,path,value):
+        if excluded or wrong_day or wrong_palette or _excluded_owned_effect(scene,path,value,context=context,evidence=evidence):
             issues.append({"severity":"error","code":"SHOT_AUTO_EFFECT_FACT_CONFLICT","path":"fields."+path,
                            "message":"已有自动光影/空间/配色建议与最新场景事实不相容；使用 revise 或重新规划，不直接投送。"})
     return issues
 
 
-def expected_effects(scene, family, policy):
-    context = context_for(scene)
+def expected_effects(scene, family, policy, *, _context_evidence=None):
+    context, evidence = _context_evidence if _context_evidence is not None else scene_context_for(scene)
     if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
             or scene.get("production", {}).get("reference_edits") or scene.get("production", {}).get("cast")):
         return context, {}
@@ -782,7 +812,7 @@ def expected_effects(scene, family, policy):
     # Explicit light or weather is an authored direction, not permission to add
     # another source. In those cases preserve the existing light.
     if not policy["facts"]["eyes"] and not policy["facts"]["mask"] and not policy["facts"]["back"]:
-        weather=weather_evidence(scene)
+        weather=evidence["weather"]
         # The weather changes the quality of a proposed existing source,
         # never proves a new hard lamp. Typed/author light always wins in
         # propose_scene_effects, including incompatible or locked light.
@@ -794,6 +824,7 @@ def expected_effects(scene, family, policy):
             variant = specific_light(scene)
             if variant and context["kind"] not in ("night","night_shop"):
                 values["light"] = variant[1]
+                context = {**context, "lighting_variant": variant[0]}
             elif row:
                 values["light"] = row[2] if family in _CLOSE else row[3]
     if values.get("light") in _EFFECTS["coast"][2:4]:
@@ -804,8 +835,9 @@ def expected_effects(scene, family, policy):
     return context, values
 
 
-def propose_scene_effects(scene, family, policy):
-    context, values = expected_effects(scene, family, policy)
+def propose_scene_effects(scene, family, policy, *, _prepared_context=None):
+    context_evidence = scene_context_for(scene, _prepared_context)
+    context, values = expected_effects(scene, family, policy, _context_evidence=context_evidence)
     if not context:
         return {}, None
     from .visual_locks import field_lock_owner
@@ -833,10 +865,9 @@ def propose_scene_effects(scene, family, policy):
             skipped.append(path)
             continue
         updates[path] = {"status": "specified", "value": value, "source": _SOURCE}
-    if variant := specific_light(scene):
-        if updates.get("light", {}).get("value") == variant[1]:
-            context = {**context, "lighting_variant": variant[0]}
-    evidence=scene_visual_evidence(scene)
+    if "light" not in updates and str(context.get("lighting_variant", "")).startswith(("landmark:", "structure:")):
+        context = {k: v for k,v in context.items() if k != "lighting_variant"}
+    evidence=context_evidence[1]
     receipt = {"context": context, "applied": list(updates), "skipped": skipped,
                "evidence":{key:evidence[key] for key in ("components","night","night_evidence","weather")},
                "actual_image": "not_inspected", "scope": "creative_design_not_scene_fact_or_measurement"}

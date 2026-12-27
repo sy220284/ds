@@ -161,7 +161,9 @@ def _value(fields, path):
 
 
 def _is_new_source(row):
-    return _map(row).get("source") == SOURCE
+    # The source is a concrete director proposal, not a typed author fact.
+    from .visual_director import BODY_DIAGONAL_SOURCE
+    return _map(row).get("source") in (SOURCE, BODY_DIAGONAL_SOURCE)
 
 
 def _strings(value):
@@ -740,20 +742,21 @@ def face_read_intent(scene, policy):
                  and not policy["facts"]["back"])
 
 
-def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None):
+def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None, _design=None):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
     direction = _value(fields, prefix+"gaze")
     target = gaze_column(direction)
     preferred={"ordinary_portrait":"portrait","emotion_close":"face","environment_full_figure":"envfull","environment_establishing":"environment","action":"portrait","full_figure":"portrait"}.get(role)
     context_requires_environment = False
+    context = None
     if contextual:
         from .atlas_scene_plan import eligible_landmarks
         landmark = eligible_landmarks(scene, policy)
         if landmark and role in ("ordinary_portrait", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
             preferred = "envfull"
-        from .scene_visual_effects import context_for
-        context = context_for(scene)
+        from .scene_visual_effects import scene_context_for
+        context = scene_context_for(scene, _design["physical"] if _design else None)[0]
         if context and not policy["blocked"]:
             if role == "ordinary_portrait" and context["environment_preferred"] and _value(fields, "framing") is None:
                 preferred = "envfull"
@@ -817,8 +820,9 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     if placement_preference == "center":
         target = .5
     elif placement_preference == "side" and target == .5 and not context_requires_environment:
-        from .scene_visual_effects import context_for
-        context = context_for(scene)
+        if not contextual:
+            from .scene_visual_effects import scene_context_for
+            context = scene_context_for(scene, _design["physical"] if _design else None)[0]
         target = context["position"] if context and context["position"] != .5 else 1/3
     if any(row["id"].split("/")[-1].startswith("headshoulders-") for row in pool):
         # A centre crop retains the broad shoulder silhouette at the
@@ -828,6 +832,12 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
             target = .5
     if pose_kind(fields) == "lying" and direction is None:
         target = .5
+    if contextual and context is None and not prior and not author_primary and target == .5:
+        from .visual_director import walking_space_intent
+        if (_design["walk_space"] if _design is not None else walking_space_intent(scene, policy)):
+            # Choose a feasible side, not a crop or smaller body by default.
+            target = 1/3
+
     # A soft family prior cannot ask for a partial view excluded by the
     # complete-figure default. Preserve context-driven legal full options.
     families = {row["id"].split("/")[-1].split("-")[0] for row in pool}
