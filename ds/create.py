@@ -109,8 +109,10 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     args=dict(expand=True,explore=explore,closed=closed,atlas_implicit_direction=implicit,defer_focal=True,
               atlas_unresolved_text=bool(plan["questions"]),
               atlas_capture_blocked=residual_blocks_local_capture(plan["questions"]))
+    from .visual_director import prepare_visual_design
+    design = prepare_visual_design(scene, policy=policy, unresolved=bool(plan["questions"]))
     try:
-        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, **args)
+        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, _design=design, **args)
         candidate_scenes = preview.pop("_candidate_scenes")
     except WorkflowError as exc:
         if exc.code in ("shot_protected", "shot_scope_required", "shot_structure_required", "shot_unavailable"):
@@ -130,7 +132,7 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             visual_fields = {**visual_fields, "style": {"status": "specified", "value": chosen["fields"]["style"]}}
     contextual = not nonphotographic_medium(visual_fields)
     direction_prior = None if chosen_direction == "natural-snapshot" else chosen_direction
-    ranked=rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"])
+    ranked=rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"], _design=design)
     if not ranked:
         raise WorkflowError("shot_unavailable", "没有满足作者首读与取景要求的候选；请检查原要求或明确修改。",
                             "select", details={"excluded":preview["excluded"],"requested_count":count})
