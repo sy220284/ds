@@ -7,6 +7,15 @@ They are not searched as substrings of descriptions or used to infer framing.
 from dataclasses import dataclass
 import re
 
+# One proposed camera contract for the steep, but not vertical, stair portrait.
+# The angle is a design target, not an inferred EXIF or a reference measurement.
+STAIR_PORTRAIT_PITCH = -55
+STAIR_PORTRAIT_ANGLE = ("从人物斜前上方较高梯段作中距明显斜俯拍，镜头明显高于人物头顶，"
+                        "朝人物脚下的阶面取景，踏面明显宽于踢面；保留全身和环境，不是垂直顶拍")
+STAIR_PORTRAIT_PAIR_ANGLE = STAIR_PORTRAIT_ANGLE + "；沿内侧扶手上方斜向外侧下层梯段看，近侧弧面进入前景"
+STAIR_PORTRAIT_LEGACY_PITCH = -40
+
+
 TYPED_SHOTS = {
     "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full",
     "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "上半身": "half",

@@ -202,12 +202,13 @@ def add_shot_visual_facts(scene, add, identify, already_covered):
         "negative":"逐项核查可观察的排除要求",
     }
     from .visual_locks import field_lock_owner
+    from .shot_semantics import STAIR_PORTRAIT_PITCH, STAIR_PORTRAIT_LEGACY_PITCH
     orientation=fields.get("camera.orientation",{})
-    if (orientation.get("source")=="shot:high-right:auto" and orientation.get("value")=={"pitch_deg":-40}
+    if (orientation.get("source")=="shot:high-right:auto" and orientation.get("value") in ({"pitch_deg":STAIR_PORTRAIT_PITCH},{"pitch_deg":STAIR_PORTRAIT_LEGACY_PITCH})
             and not field_lock_owner(scene,"camera.orientation")):
         # This is a soft proposed viewpoint. A human can check whether the
         # downward view is evident, not recover exact pitch from a picture.
-        labels["camera.orientation"]="明显斜俯方向及可见的头顶、肩部和踏面相符；只核对画面俯视效果，不验证精确角度"
+        labels["camera.orientation"]="明显斜俯方向及可见的头顶、肩部顶面、鞋面和踏面相符；只核对画面俯视效果，不验证精确角度"
     for path,label in labels.items():
         source="fields."+path
         row=fields.get(path,{})

@@ -466,7 +466,10 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
             words=[]
             if "pitch_deg" in axis:
                 pitch=axis["pitch_deg"]
-                if source=="shot:high-right:auto" and pitch==-40:
+                from .shot_semantics import STAIR_PORTRAIT_PITCH, STAIR_PORTRAIT_LEGACY_PITCH
+                if source=="shot:high-right:auto" and pitch==STAIR_PORTRAIT_PITCH:
+                    words.append("较陡的斜俯视角，头顶、肩部顶面与鞋面可见，人体保持自然俯视透视而非正面平拍")
+                elif source=="shot:high-right:auto" and pitch==STAIR_PORTRAIT_LEGACY_PITCH:
                     # The magnitude is a planned creative orientation, not
                     # EXIF or a measured property of the reference image.
                     words.append("约四十度明显俯角，人物头顶与肩部上方轮廓可见")

@@ -118,8 +118,14 @@ class EnvironmentPortraitReferenceTests(unittest.TestCase):
         scene=row['scene']; f=scene['fields']; layout=f['layout']['value']
         self.assertTrue(row['id'].endswith('/high-right'))
         self.assertIn('中距',f['camera.angle']['value'])
-        self.assertEqual(f['camera.orientation']['value']['pitch_deg'],-40)
-        self.assertIn('约四十度明显俯角',row['prompt'])
+        self.assertEqual(f['camera.orientation']['value']['pitch_deg'],-55)
+        self.assertIn('较陡的斜俯视角',row['prompt'])
+        self.assertIn('镜头明显高于人物头顶',row['prompt'])
+        self.assertIn('朝人物脚下的阶面',row['prompt'])
+        self.assertIn('踏面明显宽于踢面',row['prompt'])
+        self.assertIn('鞋面可见',row['prompt'])
+        self.assertIn('沿内侧扶手上方',row['prompt'])
+        self.assertNotIn('沿内侧扶手上方',create_portraits('女生在旋梯上，环境人像')['options'][0]['prompt'])
         box=figure(row)['box']
         self.assertGreaterEqual(box[0]+box[2]/2,.70)
         pair=guides(layout['controls'],f)[0]

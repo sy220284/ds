@@ -19,6 +19,7 @@ import re
 from typing import Any
 
 from .core.numeric import finite_number
+from .shot_semantics import STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, STAIR_PORTRAIT_PITCH
 
 __all__ = ["CAMERA_FIELDS", "camera_report", "camera_schema", "format_camera", "format_camera_field", "validate_camera"]
 
@@ -52,6 +53,8 @@ _VERTICAL_TOLERANCE_DEG = 1
 # Only complete, maintained generated-shot wording has direction evidence.
 # Do not infer rotation from a camera's *position* or from arbitrary clauses.
 _SHOT_PITCH_TERMS = {
+    STAIR_PORTRAIT_ANGLE: f"俯拍{abs(STAIR_PORTRAIT_PITCH)}度",
+    STAIR_PORTRAIT_PAIR_ANGLE: f"俯拍{abs(STAIR_PORTRAIT_PITCH)}度",
     "从远处略高的位置俯看": "俯拍",
     "低机位略向上仰拍": "仰拍",
     "高机位斜俯视，展开地面层次": "俯拍",

@@ -14,7 +14,8 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_semantics import candidate_frame, is_environment_full
+from .shot_semantics import (candidate_frame, is_environment_full, STAIR_PORTRAIT_PITCH,
+                             STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE)
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -175,10 +176,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if path in fields:
             writes.pop(path)
     if "camera.angle" not in fields:
-        writes["camera.angle"] = angle
-        if (shot=="high-right" and scale=="全身" and "中距" in angle and "camera.orientation" not in fields
+        writes["camera.angle"] = STAIR_PORTRAIT_PAIR_ANGLE if paired_curve and angle==STAIR_PORTRAIT_ANGLE else angle
+        if (shot=="high-right" and scale=="全身" and angle==STAIR_PORTRAIT_ANGLE and "camera.orientation" not in fields
                 and "camera.orientation" not in fixed and "camera.orientation" not in brief.get("prepare",[])):
-            writes["camera.orientation"]={"pitch_deg":-40}
+            writes["camera.orientation"]={"pitch_deg":STAIR_PORTRAIT_PITCH}
     equivalent = fields.get("camera.equivalent_focal_mm", {})
     if equivalent.get("status") in ("specified", "inherited", "variable"):
         optical.update(status="author_equivalent_view", equivalent_focal_mm=equivalent.get("value"),
@@ -502,7 +503,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         x=2/3
         if paired_rail_evidence(base) and pinned.get("composition") not in ("三分构图","三分法",*CENTER,"中心对称","对称构图"):
             x=max(2/3,min(.72,.96-.55*.42/(2*ratio)))
-        shots["high-right"] = (x, .65, .55, "全身", "从人物斜前方较高一段楼梯中距明显斜俯拍，镜头向斜下方，人物与机位间保留连续阶面，避免贴脸或垂直顶拍", 35)
+        shots["high-right"] = (x, .65, .55, "全身", STAIR_PORTRAIT_ANGLE, 35)
     facts = motion.actor_facts(fields) if expand else set()
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"

@@ -152,16 +152,17 @@ def _retire_unbound_auto_method(before, after, explicit):
 
 
 def retire_auto_pitch(before,after,explicit_paths=()):
-    """Withdraw only the exact generated forty-degree pitch after a camera edit.
+    """Withdraw only an exact generated stair pitch after a camera edit.
 
     A user-owned or locked orientation remains a binding independent control.
     This is used both by a transaction prefix and the final reconciler.
     """
     explicit=set(explicit_paths)
     from .visual_locks import field_lock_owner
+    from .shot_semantics import STAIR_PORTRAIT_PITCH, STAIR_PORTRAIT_LEGACY_PITCH
     old=_record(before,"camera.orientation"); current=_record(after,"camera.orientation")
     if ("camera.orientation" in explicit or old.get("source")!="shot:high-right:auto"
-            or current.get("source")!=old.get("source") or old.get("value")!={"pitch_deg":-40}
+            or current.get("source")!=old.get("source") or old.get("value") not in ({"pitch_deg":STAIR_PORTRAIT_PITCH},{"pitch_deg":STAIR_PORTRAIT_LEGACY_PITCH})
             or not _same_value(old.get("value"),current.get("value"))
             or field_lock_owner(before,"camera.orientation") or field_lock_owner(after,"camera.orientation")
             or _same_value(_record(before,"camera.angle").get("value"),_record(after,"camera.angle").get("value"))):
