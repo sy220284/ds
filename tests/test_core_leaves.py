@@ -4,10 +4,13 @@ Goldens in core_leaf_golden.json were captured on 91f031039cdccc284f775f9dc48c43
 with Python 3.14.11 using the real CLI commands in this test, before extraction.
 They cover public synthetic examples only. Intentional later contract changes must
 update these expectations deliberately, not silently regenerate the goldens.
-R19/R20: the eight saved scenes and handoff preserve identical semantic output
-except projection version 5 -> 7. Schema intentionally changes the default
-aspect to 9:16 and documents the additional generated 1080×1920 delivery size.
-Blocked output and all saved scene prompts remain unchanged.
+R19/R20: the eight saved scenes and handoff preserve semantic output except
+the projection version. Schema intentionally changes the default aspect to 9:16
+and documents the generated 1080×1920 delivery size.
+R25: verified prior hashes against the pre-change checkout and compared full
+JSON on each alias. Only projection version 7 -> 8 and the duplicate inner
+pose caption in 00-portrait-single/16-layered-composition (and matching handoff)
+change. Schema, scene facts, trace constraints, and blocked output are unchanged.
 """
 
 import ast

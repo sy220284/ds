@@ -72,7 +72,7 @@ def allows_position(value, x, gaze):
 
 
 _CARRIER_PATTERNS = {
-    "atl-04-f67358ac8452": r"拱廊|拱门|门洞|窗框|窗边|窗前|窗畔|落地窗|柱廊|鸟居|洞口|洞穴入口",
+    "atl-04-f67358ac8452": r"拱形窗(?:框)?|拱窗|拱廊|拱门|门洞|窗框|窗边|窗前|窗畔|落地窗|柱廊|鸟居|洞口|洞穴入口",
     "atl-04-7d2bebc94d76": r"楼梯|旋梯|斜坡|坡道|石桥|古桥|拱桥|木桥|廊桥|栏杆|斜边",
     "atl-04-82cdb3b49e65": r"拱廊|柱廊|长廊|建筑走廊|对称建筑|鸟居|对称拱门",
     "pattern-radial": r"拱廊|柱廊|长廊|建筑走廊|放射状地砖|放射线|同心圆",
@@ -115,7 +115,9 @@ def automatic_method(fields, family, x, *, goal=None):
     from .atlas_scene_plan import landmark_for
     if x == .5 and not landmark_for(fields,goal=goal) and structural_carrier(fields, "中心对称",goal=goal):
         return "中心对称"
-    if family in ("waist", "threequarter", "envfull") and structural_carrier(fields, "框中框",goal=goal):
+    frame_carrier = structural_carrier(fields, "框中框",goal=goal)
+    if frame_carrier and (family in ("waist", "threequarter", "envfull")
+                          or family=="portrait" and frame_carrier in ("拱窗","拱形窗","拱形窗框","拱门","门洞")):
         return "框中框"
     if family in ("portrait", "envfull", "landmark", "environment", "center") and structural_carrier(fields, "引导线",goal=goal):
         return "引导线"

@@ -77,7 +77,7 @@ class TypedValueTests(unittest.TestCase):
         self.assertIn("50mm镜头", edited["goal"])
         self.assertIn("9:16", edited["goal"])
 
-    def test_unsupported_scale_constraints_preserve_intent_without_choosing_a_point(self):
+    def test_scale_constraints_preserve_intent_without_assigning_author_point(self):
         for expression, op, lo, hi in (
             ("80%-85%", "interval", Fraction(4,5), Fraction(17,20)),
             ("八到九成", "interval", Fraction(4,5), Fraction(9,10)),
@@ -96,11 +96,21 @@ class TypedValueTests(unittest.TestCase):
                 self.assertIsNone(claim.excluded_height)
                 self.assertEqual(claim.constraint.operator, op)
                 self.assertEqual((claim.constraint.lower, claim.constraint.upper), (lo,hi))
-                with self.assertRaises(WorkflowError) as caught:
-                    create_portraits(text)
-                self.assertIn("scale_choice_required", {
-                    x["reason"] for x in caught.exception.details["policy"]["blocked"]
-                })
+                if op in ("interval","gte","lte"):
+                    report=create_portraits(text)
+                    self.assertEqual(report["delivery_status"],"ready")
+                    self.assertIsNone(report["policy"]["exact_scale"])
+                    scene=report["options"][0]["scene"]
+                    h=scene["fields"]["layout"]["value"]["anchors"][0]["box"][3]
+                    self.assertTrue(lo is None or h>=float(lo)-1e-9)
+                    self.assertTrue(hi is None or h<=float(hi)+1e-9)
+                    self.assertTrue(compile_scene(scene,delivery=True)["ok"])
+                else:
+                    with self.assertRaises(WorkflowError) as caught:
+                        create_portraits(text)
+                    self.assertIn("scale_choice_required", {
+                        x["reason"] for x in caught.exception.details["policy"]["blocked"]
+                    })
 
     def test_fractional_height_projects_without_rounding_to_another_value(self):
         text = "女生在公园，全身，人物占画高三分之二"
@@ -123,7 +133,7 @@ class TypedValueTests(unittest.TestCase):
 
     def test_non_point_height_is_still_blocked_at_strict_replay(self):
         scene = create_portraits("女生在公园，全身，人物占画高85%")["options"][0]["scene"]
-        for phrase in ("人物约占画高85%", "不要人物占画高80%-85%", "人物占画高90%-80%"):
+        for phrase in ("人物约占画高85%", "人物占画高90%-80%"):
             with self.subTest(phrase=phrase):
                 revised = deepcopy(scene)
                 revised["goal"] = "女生在公园，全身，" + phrase
@@ -133,6 +143,11 @@ class TypedValueTests(unittest.TestCase):
                 self.assertFalse(compile_scene(revised, delivery=True)["ok"])
                 self.assertIn("GOAL_LITERAL_SCALE_CHOICE_REQUIRED",
                               {i["code"] for i in goal_literal_issues(revised)})
+        excluded=deepcopy(scene)
+        excluded["goal"]="女生在公园，全身，不要人物占画高80%-85%"
+        self.assertFalse(compile_scene(excluded,delivery=True)["ok"])
+        self.assertIn("GOAL_LITERAL_CONFLICT",{i["code"] for i in goal_literal_issues(excluded)})
+
 
     def test_decimal_ratio_requires_explicit_aspect_grammar_and_invalid_ratio_fails(self):
         for phrase in ("0.9:1.6", "画幅0:4", "画幅99999:1"):

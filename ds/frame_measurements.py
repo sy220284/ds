@@ -42,20 +42,20 @@ def requirements(policy,anchors,*,scene=None):
             raise _error('为选中的 height_fraction、width_fraction、center_x、center_y 或 area_fraction 填写容差。',path)
         anchor=anchors[anchor_id];box=anchor['box']
         for metric,configured in sorted(metrics.items()):
-            from .planned_visual_geometry import author_face_bounds
-            bounds=author_face_bounds(scene,anchor) if metric=="height_fraction" else None
+            from .planned_visual_geometry import author_face_bounds, author_height_bounds
+            bounds=(author_face_bounds(scene,anchor) or author_height_bounds(scene,anchor)) if metric=="height_fraction" else None
             tolerance=configured
             if type(configured) is dict:
                 claimed=configured.get("hard_bounds")
                 if (set(configured)!={"hard_bounds","tolerance"} or
                     type(claimed) is not list or len(claimed)!=2 or not all(_number(x) for x in claimed) or
                     bounds is None or claimed != bounds):
-                    raise _error('hard_bounds 仅能与当前明确作者面部占高原文区间一致，不可任意声明或放宽。',path+'.'+metric)
+                    raise _error('hard_bounds 仅能与当前明确作者人物或面部占高原文区间一致，不可任意声明或放宽。',path+'.'+metric)
                 tolerance=configured["tolerance"]
             if not _number(tolerance):raise _error('容差须为0至1的有限数值，例如0.02表示2个百分点。',path+'.'+metric)
             label,calculate=METRICS[metric];target=calculate(box)
             if bounds is not None and not bounds[0]-1e-12 <= target <= bounds[1]+1e-12:
-                raise _error('面部量化目标超出明确作者区间，先调整画面规格。',path+'.'+metric)
+                raise _error('人物或面部量化目标超出明确作者区间，先调整画面规格。',path+'.'+metric)
             rows.append({'id':f'layout.measure:{quote(anchor_id,safe="-_.")}:{metric}',
                          'kind':'anchor_measurement','label':f"{anchor['label']}·{label}",
                          'expected':{'anchor':anchor_id,'metric':metric,'target':target,'tolerance':tolerance,

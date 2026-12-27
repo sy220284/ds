@@ -44,6 +44,7 @@ def _exact_figure_goal_projection(goal: str, required: list[str], rendered: str)
     the strongest existing hard constraint label.
     """
     from .goal_claims import figure_height_claims, goal_pieces
+    from .joint_geometry import ranged_height
     hard_rows = [row for row in rendered.splitlines() if row.startswith("必须遵守的精确约束：")]
     if not required or not hard_rows:
         return goal, []
@@ -55,7 +56,7 @@ def _exact_figure_goal_projection(goal: str, required: list[str], rendered: str)
     separators = "，,；;。"
     for claim in figure_height_claims(context, pieces=pieces):
         index = by_span.get((claim.start, claim.end))
-        if (claim.height is None or claim.text not in required or index is None or index in connected
+        if ((claim.height is None and not ranged_height(claim.constraint)) or claim.text not in required or index is None or index in connected
                 or goal.count(claim.text) != 1
                 or not any(claim.text in row for row in hard_rows)):
             continue
@@ -80,7 +81,7 @@ def _exact_figure_goal_projection(goal: str, required: list[str], rendered: str)
 
 
 def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str | None, *,
-                             declared_fields: dict | None = None) -> tuple[str, list[GoalOmission]]:
+                             declared_fields: dict | None = None, professional: bool = False) -> tuple[str, list[GoalOmission]]:
     """Deduplicate only exact planner literals with current emitted evidence.
 
     No fuzzy similarity, substring erasure, or re-parsing into new scene facts.
@@ -157,6 +158,19 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                 # clause to a labelled field. The exact current rendered
                 # component still proves the original labelled slice.
                 paths = [path]
+            elif (professional and path in ("camera.lens_mm", "camera.equivalent_focal_mm") and path in represented
+                  and any(row.startswith("必须遵守的精确约束：") and model[path] in row
+                          for row in rendered.splitlines())):
+                # The label supplies the optical axis: a numeric value under
+                # 等效焦距 is not a physical focal-length token. Re-use the
+                # complete label parser and current *emitted* exact value.
+                # Never remove a suffix, a compound, or a numeric mention in
+                # another field solely because its number matches.
+                parsed = _parse_text(clause, [])
+                matched = parsed["fields"]
+                if (set(matched) == {path} and not parsed["unresolved"] and not parsed["conflicts"]
+                        and matched[path]["value"] == represented[path]):
+                    paths = [path]
             elif (label[0] == 'appearance' and path in represented
                     and fields[path].get("source") == "intent:literal + default:person"):
                 from .person_defaults import complete_identity

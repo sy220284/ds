@@ -19,7 +19,7 @@ from .goal_semantics import literal_proportion_scope_hidden
 from .held_geometry import planning_group
 from .layout_geometry import guides
 from .optics import camera_report, format_camera_field
-from .planned_visual_geometry import anchor_metrics, hold_cue, is_auto_photo, margin_cue
+from .planned_visual_geometry import anchor_metrics, hold_cue, is_auto_photo, visible_box_margin_cue
 from .portrait_motion import face_claims
 from .render.model_visual_language import model_actor_names
 from .shot_semantics import frame_axes
@@ -100,7 +100,7 @@ def _size(height: float) -> str:
 def _portrait_clearance(item: dict, scene: dict, *, hard_layout: bool) -> str:
     """Render the visible narrow space of this plan, not a measured pixel claim."""
     box = item["box"]
-    result = margin_cue(box)
+    result = visible_box_margin_cue(item)
     role = item.get("role")
     owner = item.get("subject")
     if hard_layout or not is_auto_photo(scene) or not owner or not item.get("keep", True) or box[3] < .60 or role not in (
@@ -181,7 +181,7 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
         if distance in ("远景","全景"):
             flags.append(f"保持{distance}，不为脸部细节拉近裁切")
     elif role == "人物上半身":
-        flags.extend(("半身可见轮廓"+_size(h),"保留头顶与上半身"))
+        flags.extend(("半身可见轮廓"+_size(h),"保留头顶与上半身，腰部以下不入画，不拉伸人体"))
     elif role == "人物大腿以上":
         flags.extend(("七分身可见轮廓"+_size(h),"取景至大腿中下部，裁边避开膝关节，不显示脚部"))
     elif role in ("人物头肩", "头肩"):
@@ -211,12 +211,12 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
 
 
 def _hard_literal(result: dict, path: str, value: Any, phrase: str, source: Any,
-                  *, controlled: bool, **extra: Any) -> None:
+                  *, controlled: bool, reason: str = "author_exact_constraint", **extra: Any) -> None:
     if not controlled and phrase not in result["required_literals"]:
         result["required_literals"].append(phrase)
     _record(result["trace"], path, value, phrase, source=source,
             precision="exact_internal" if controlled else "literal_required",
-            reason="author_exact_constraint", **extra)
+            reason=reason, **extra)
 
 
 def _relation_tolerance(relation: dict) -> str:
@@ -370,7 +370,15 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
     # even if strict admission blocks it or geometry cannot enforce it.
     owners=_owners(scene)
     owner=next(iter(owners)) if len(owners)==1 else None
+    from .joint_geometry import ranged_height
     for claim in figure_height_claims(scene):
+        if ranged_height(claim.constraint):
+            # An admitted design point is not the author's exact number.
+            # Keep the original inequality/range under the hard literal row.
+            _hard_literal(result,"goal",{"operator":claim.constraint.operator,
+                          "lower":float(claim.constraint.lower) if claim.constraint.lower is not None else None,
+                          "upper":float(claim.constraint.upper) if claim.constraint.upper is not None else None},
+                          claim.text,"goal",controlled=False,reason="author_height_domain",span=[claim.start,claim.end],scope="whole")
         if claim.height is not None:
             conflict=bool(owner and literal_proportion_scope_hidden(scene,owner,"whole"))
             targets=[a for a in actors if a.get("subject")==owner and full_figure(a)]

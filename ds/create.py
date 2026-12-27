@@ -132,11 +132,18 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             visual_fields = {**visual_fields, "style": {"status": "specified", "value": chosen["fields"]["style"]}}
     contextual = not nonphotographic_medium(visual_fields)
     direction_prior = None if chosen_direction == "natural-snapshot" else chosen_direction
-    ranked=rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"], _design=design)
+    # Rank the admitted pool, then stop at count distinct model-facing
+    # prompts. Different family names can collapse to the same physical
+    # geometry and prompt (e.g. a fitted reclining figure). A truthful
+    # shortfall is better than reissuing the same image plan as novelty.
+    ranked=rank_candidates(preview["options"],len(preview["options"]),scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"], _design=design)
     if not ranked:
         raise WorkflowError("shot_unavailable", "没有满足作者首读与取景要求的候选；请检查原要求或明确修改。",
                             "select", details={"excluded":preview["excluded"],"requested_count":count})
+    seen_prompts = {}
     for row, explanation in ranked:
+        if len(options) >= count:
+            break
         selected = candidate_scenes[row["id"]]
         compiled, frame = _compile_with_projection(selected, delivery=True)
         compiled = require_coordination(compiled)
@@ -144,6 +151,13 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
                                 details={"issues": compiled["issues"][:6]})
         rendered = prepare_render_prompt(compiled, "compact", None, _frame=frame)
+        prompt = rendered["prompt"]
+        if prompt in seen_prompts:
+            preview["excluded"].append({"id":row["id"],"reason":"shot_duplicate_prompt","status":"disabled",
+                                         "message":"与已选候选的实际交付提示词相同，不重复补数。",
+                                         "duplicate_of":seen_prompts[prompt]})
+            continue
+        seen_prompts[prompt] = row["id"]
         selected = attach_intent_review(selected, plan["questions"])
         options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"],
                         "prompt_scope": "draft_preview" if plan["questions"] else "specification_ready", "policy":row["policy"], "ranking":explanation,

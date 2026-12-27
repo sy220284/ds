@@ -102,7 +102,7 @@ _EFFECTS = {
         "斜向开阔天光分出近处场地和远处环境的明暗层次，人物与背景轮廓分离。",
         1 / 3, False),
     "garden": (
-        r"公园|森林|林间|园林|花径",
+        r"公园|森林|林间|园林|花径|(?:茶园|茶田|果园|葡萄园)(?!主题|风格|壁画|模型)",
         "用近远植被的层次围出主读区域，人物与背景枝叶错位，保留可辨认的环境纵深。",
         "从植被间可利用的侧向环境光塑形，人物受光侧清楚，背景植被形成较暗的深浅色层。",
         "选择有方向的环境天光，近远植被的受光面与暗面交替，人物所在层次清楚。",
@@ -125,6 +125,18 @@ _EFFECTS = {
         "以有方向的环境光塑造建筑与人物的受光面，保留明暗切面和柔和反射，脸部可辨。",
         "让建筑结构的受光面与阴影区沿透视方向形成明暗节奏，人物轮廓落在清晰的亮暗交界。",
         .5, True),
+    "gate": (
+        r"城门(?!主题|风格|壁画|模型)",
+        "保留城门具有辨识度的轮廓和邻接建筑平面，人物与城门边界错位，不把城门轮廓挡在身后。",
+        "选已有斜侧环境光，使人物与城门受光面形成明暗分离；保留城门本身材质层次。",
+        "让城门现有的受光与暗面保持大块层次，人物轮廓落在与邻接城门表面明度不同的位置。",
+        2 / 3, False),
+    "aperture": (
+        r"(?:拱形窗(?:框)?|拱窗|门洞|拱门)(?!主题|风格|壁画|模型)",
+        "保留已声明开口的可辨轮廓及其与人物的空间关系，开口边缘避开脸部和肩颈。",
+        "选已有斜侧环境光，以开口边缘与人物受光面的不同明度分出近远层次。",
+        "让可见开口的边缘和人物轮廓在相邻明暗区中分别可读，不假定另一个光源。",
+        2 / 3, False),
     "bridge": (
         r"石桥|古桥|拱桥|木桥|廊桥|桥上",
         "利用桥身的连续边缘组织纵深，人物与桥线错位，保留桥与周围真实环境的关系。",
@@ -296,7 +308,7 @@ def specific_light(scene):
     if method and method.get("carrier"):
         name = {"atl-04-f67358ac8452":"框中框", "atl-04-82cdb3b49e65":"中心对称",
                 "atl-04-05aa77ec19ba":"引导线"}.get(method["id"])
-        if name == "框中框" and "窗" in method["carrier"]:
+        if name == "框中框" and method["carrier"] in ("窗边","窗框","窗前","窗畔","落地窗"):
             name = "窗框"
         if name in _STRUCTURAL_LIGHTS:
             return "structure:"+name, _STRUCTURAL_LIGHTS[name]
@@ -365,9 +377,10 @@ _CONTEXT_ROLES = {
     "library":"main_location", "cafe":"main_location", "greenhouse":"main_location",
     "bamboo":"main_location", "flower_garden":"main_location", "glass_hall":"spatial_carrier", "museum":"spatial_carrier",
     "roof":"spatial_carrier", "window":"spatial_carrier", "bridge":"spatial_carrier",
-    "stairs":"spatial_carrier", "architecture":"spatial_carrier",
+    "stairs":"spatial_carrier", "architecture":"spatial_carrier", "gate":"spatial_carrier", "aperture":"spatial_carrier",
 }
 _EXCLUDED_CONTEXTS = {
+    "gate":{"城门"}, "aperture":{"窗框","拱门"},
     "rainstreet":{"地面反光"}, "coast":{"海面","水面"}, "garden":{"树木"}, "window":{"窗框"},
     "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
     "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
@@ -376,6 +389,12 @@ _EXCLUDED_CONTEXTS = {
     "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
     "glass_hall":{"玻璃面"}, "museum":{"墙面"}, "facade":{"墙面"},
 }
+
+
+def _context_exclusion_targets(kind, cue):
+    if kind == "aperture":
+        return {"窗框"} if "窗" in cue else {"拱门"}
+    return _EXCLUDED_CONTEXTS.get(kind,set())
 
 
 def scene_visual_evidence(scene):
@@ -410,7 +429,7 @@ def scene_visual_evidence(scene):
             match=next(iter(affirmative),None)
         if match:
             containing = next((part for origin,part,_ in clauses if origin<=match.start<origin+len(part)), "")
-            state = ("excluded" if excluded & _EXCLUDED_CONTEXTS.get(key,set()) else
+            state = ("excluded" if excluded & _context_exclusion_targets(key,match.text) else
                      "conditional" if complex_clause.search(containing) else
                      "exterior" if key in interior_kinds and exterior_suffix.match(text[match.end:]) else "affirmed")
             components.append({"kind":key,"cue":match.text, "role":_CONTEXT_ROLES.get(key,"main_location"),
@@ -509,6 +528,7 @@ _PALETTE_CARRIERS = {
     "coast": "水面与海岸", "lake": "水面与湖岸",
     "garden": "近远植被", "flower_garden": "近远植被", "greenhouse": "近远植被", "bamboo": "近远植被",
     "architecture": "建筑结构", "museum": "建筑结构", "facade": "建筑外墙",
+    "gate": "城门轮廓", "aperture": "开口边缘",
     "glass_hall": "玻璃与室内结构", "window": "窗面与室内空间",
     "roof": "近处场地与远景", "stairs": "阶面", "bridge": "桥体",
     "snow": "雪面", "mountain": "近远山体", "canyon": "近远地形",
@@ -558,19 +578,46 @@ _OWNED_CONTEXT_PALETTES = frozenset(
 # A broad free side is valuable only when a second existing spatial element
 # carries the reading beyond the actor. These are proposals, not detections.
 _SPACE_CARRIERS = {"street":"场地已有的通行方向", "coast":"连续的水面", "window":"窗面与室内空间的交界",
-                   "greenhouse":"近远植被层次", "museum":"室内连续空间及墙面边界"}
+                   "greenhouse":"近远植被层次", "museum":"室内连续空间及墙面边界",
+                   "garden":"近远植被层次","flower_garden":"近远植被层次",
+                   "gate":"城门轮廓","aperture":"开口边缘","mountain":"远近地形","bridge":"桥体连续边缘"}
 def _space_depth_text(side, carrier, step):
     suffix = "，为可见迈步动作留出下一步的空间，不指定行进方向" if step else ""
     return f"从人物第一阅读点过渡到{side}较大的空间，用{carrier}建立第二层阅读关系{suffix}。"
 
-_SPACE_DEPTH_VARIANTS = frozenset(_space_depth_text(side, carrier, step)
-    for side in ("左侧","右侧") for carrier in _SPACE_CARRIERS.values() for step in (False, True))
+def _vertical_reader_depth(side,carrier):
+    return f"画面{side}较大的空间保留可辨的{carrier}，其主要边界与人物轮廓错开。"
 
 
-def _wide_reader_depth(scene, context):
+_SPACE_DEPTH_VARIANTS = frozenset(
+    (*(_space_depth_text(side, carrier, step)
+       for side in ("左侧","右侧") for carrier in _SPACE_CARRIERS.values() for step in (False, True)),
+     *(_vertical_reader_depth(side,carrier)
+       for side in ("左侧","右侧") for carrier in _SPACE_CARRIERS.values())))
+
+
+
+def site_exclusion_unbound(scene):
+    """A scene-object exclusion needs a real binding before adding attention.
+
+    Body exclusions keep the existing part visibility checks. A free or
+    unbound environment/object token is not permission to guess which
+    physical feature remains visible.
+    """
+    from .frame_visibility import _lists, _token, _owners
+    framing=_value(scene,"framing")
+    return isinstance(framing,dict) and any(
+        _token(token,_owners(scene)) is None for token in _lists(framing,"excluded"))
+
+
+def reader_side(scene):
+    """Actual spacious side of an admitted readable single-figure layout.
+
+    Existing horizontal relation keeps its original thresholds. A vertical
+    frame can also have a meaningful wider side when the complete upright
+    person remains readable; never manufacture room by shrinking the box.
+    """
     fields = scene.get("fields", {})
-    if not context or context.get("kind") not in _SPACE_CARRIERS:
-        return None
     layout = _value(scene, "layout")
     if not isinstance(layout, dict) or not str(fields.get("layout", {}).get("source", "")).startswith("shot:"):
         return None
@@ -585,18 +632,41 @@ def _wide_reader_depth(scene, context):
         ratio = float(_ratio(_value(scene, "aspect_ratio"), "aspect_ratio"))
     except (ValueError, TypeError):
         return None
-    if ratio <= 1:
+    from .figure_scale import full_figure
+    if ratio <= 1 and (not full_figure(anchors[0]) or box[3] < .5 or site_exclusion_unbound(scene)):
         return None
     left, right = box[0], 1-box[0]-box[2]
-    if abs(left-right)<.15 or max(left,right) < max(.25,box[2]/2):
+    threshold=max(.25,box[2]*(.5 if ratio>1 else .45))
+    if abs(left-right)<.15 or max(left,right)<threshold:
         return None
+    return ("左侧" if left>right else "右侧", ratio>1)
+
+
+def _wide_reader_depth(scene, context):
+    if not context or context.get("kind") not in _SPACE_CARRIERS or not (reading := reader_side(scene)):
+        return None
+    side,horizontal = reading
+    # Only new, affirmatively named physical site carriers justify the new
+    # persisted vertical relation. Ordinary established coastal/bridge/
+    # mountain depth remains frame-independent across safe reframes; their
+    # optional read-time acting relation can still use the actual side.
+    parts=context.get("components",[context])
+    site_carrier=any(part["kind"] in ("gate","aperture") or
+                     part["kind"]=="garden" and part.get("cue") in ("茶园","茶田","果园","葡萄园")
+                     for part in parts)
+    if not horizontal:
+        return _vertical_reader_depth(side,_SPACE_CARRIERS[context["kind"]]) if site_carrier else None
+    if not site_carrier and context["kind"] not in ("street","coast","window","greenhouse","museum"):
+        return None
+    fields = scene.get("fields", {})
+    anchor = _value(scene,"layout")["anchors"][0]
+    actor = anchor["subject"]
     from .author_facts import scoped_matches, field_text
     from .figure_scale import full_figure
-    actor = anchors[0]["subject"]
     prefix = "character." if actor == "main" and any(p.startswith("character.") for p in fields) else f"subjects.{actor}."
-    step = full_figure(anchors[0]) and any(hit.state=="affirmed" for hit in
+    step = full_figure(anchor) and any(hit.state=="affirmed" for hit in
         scoped_matches(field_text(fields, prefix+"action"), r"^(?:迈步|走路|行走)$"))
-    return _space_depth_text("左侧" if left>right else "右侧", _SPACE_CARRIERS[context["kind"]], step)
+    return _space_depth_text(side, _SPACE_CARRIERS[context["kind"]], step)
 
 
 _ARCHITECTURE_HEAD_SPACE = "头肩后保留连续背景，已有结构边线与交接点避开头肩；若上方已有构件入画，发顶与其轮廓之间留出可辨空隙。"
@@ -660,7 +730,7 @@ def _excluded_effect_context(scene, context):
         return False
     from .author_facts import excluded_carriers
     forbidden = excluded_carriers(scene.get("fields",{}),scene.get("goal"))
-    return bool(forbidden & _EXCLUDED_CONTEXTS.get(context["kind"],set()))
+    return bool(forbidden & _context_exclusion_targets(context["kind"], context.get("cue","")))
 
 
 def _excluded_owned_effect(scene, path, value, *, context, evidence):
@@ -693,6 +763,10 @@ def _excluded_owned_effect(scene, path, value, *, context, evidence):
     components=evidence["components"]
     exterior={part["kind"] for part in components if part["state"]=="exterior"}
     current={part["kind"] for part in components if part["state"]=="affirmed"}
+    for kind in {"gate","aperture"} - current:
+        row=_EFFECTS[kind]
+        if path=="depth" and row[1] in value or path=="light" and value in row[2:4]:
+            return True
     # A different concrete authored site also retires an exact interior
     # proposal, rather than trusting its prior automatic source forever.
     stale_interiors=exterior | ({"library","cafe","museum","glass_hall"}-current if current else set())
@@ -706,6 +780,8 @@ def _excluded_owned_effect(scene, path, value, *, context, evidence):
     if forbidden & {"栏杆","扶手"} and (path=="depth" and _NEAR_CURVE_DEPTH in value or path=="light" and value==_NEAR_COAST_LIGHT):
         return True
     for kind, targets in _EXCLUDED_CONTEXTS.items():
+        if kind=="aperture":
+            continue  # exact component loss is checked above
         if not forbidden & targets:
             continue
         row=_EFFECTS[kind]
@@ -806,7 +882,11 @@ def expected_effects(scene, family, policy, *, _context_evidence=None):
                 values["depth"] = values["depth"].replace(_EFFECTS["architecture"][1],
                                                        _EFFECTS["architecture"][1]+_ARCHITECTURE_HEAD_SPACE)
             if wide_depth:=_wide_reader_depth(scene,context):
-                values["depth"] = values["depth"] + wide_depth if context.get("components") else wide_depth
+                # Keep independent physical carriers in a mixed site. A
+                # single new vertical side relation can replace generic depth
+                # rather than repeat it. Preserve the coastal horizon guard.
+                values["depth"] = values["depth"] + wide_depth if context.get("components") or (
+                    context["kind"]=="coast" and wide_depth.startswith("画面")) else wide_depth
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add
