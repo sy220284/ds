@@ -144,20 +144,17 @@ def _existing_targets(fields: dict, actor: str) -> list[str]:
     return explicit
 
 
-def _canonical_existing_target(value: str, objects: dict, subjects: set) -> str | None:
-    shaped = gaze_target_key(value,subjects)
+def _canonical_existing_target(value: str, subjects: set, scene: dict) -> str | None:
+    from .relations import gaze_object_labels, gaze_object_aliases
+    shaped = gaze_target_key(value, subjects, gaze_object_labels(scene), gaze_object_aliases(scene))
     if shaped is None:
         return None  # Existing invalid references belong to the base compiler.
     kind,key = shaped
-    if kind == "subject":
-        return f"subject:{key}"
+    if kind in ("subject", "object"):
+        return f"{kind}:{key}"
     if kind == "camera":
         return _CAMERA
-    if key in _OFFSCREEN or key.startswith("object:"):
-        return key
-    matches = [identity for identity,item in objects.items() if item["label"] == key]
-    # Only an exact, unique authored object label can join the two namespaces.
-    return f"object:{matches[0]}" if len(matches) == 1 else key
+    return key
 
 
 def _validate_support(support: Any, path: str, actor: str, objects: dict, subjects: set, issues: list) -> None:
@@ -187,7 +184,7 @@ def _validate_hands(hands: Any, path: str, actor: str, objects: dict, subjects: 
 
 
 def _validate_gaze(gaze: Any, path: str, actor: str, objects: dict, subjects: set, fields: dict,
-                   issues: list) -> None:
+                   issues: list, scene: dict) -> None:
     if not isinstance(gaze,dict) or not gaze:
         issues.append(_issue("BLOCKING_INVALID_GAZE",path,"视线声明须包含目标或可见的头眼面部状态。"))
         return
@@ -198,7 +195,7 @@ def _validate_gaze(gaze: Any, path: str, actor: str, objects: dict, subjects: se
         if target is not None and any(
             existing is not None and existing != target
             for raw in _existing_targets(fields,actor)
-            if (existing := _canonical_existing_target(raw,objects,subjects)) is not None
+            if (existing := _canonical_existing_target(raw,subjects,scene)) is not None
         ):
             issues.append(_issue("BLOCKING_GAZE_CONFLICT",loc,"此目标与主体或全局已明确登记的视线目标不同，请统一。"))
     for name, values in (("head_direction",_DIRECTIONS),("eye_direction",_DIRECTIONS),
@@ -348,7 +345,7 @@ def validate_blocking(scene: Any) -> list[dict[str,str]]:
         if "contacts" in actor:
             issues.extend(validate_contacts(actor, identity, objects, subjects, f"{path}.contacts"))
         if "gaze" in actor:
-            _validate_gaze(actor["gaze"],f"{path}.gaze",identity,objects,subjects,fields,issues)
+            _validate_gaze(actor["gaze"],f"{path}.gaze",identity,objects,subjects,fields,issues,scene)
     if "shared_holds" in policy:
         _validate_shared_holds(policy["shared_holds"], objects, subjects, actors, issues)
     issues.extend(validate_action_stages(scene))
