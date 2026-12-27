@@ -94,7 +94,11 @@ class IntentDecisionProjectionTests(unittest.TestCase):
         self.assertEqual(row["policy"]["planned_geometry"]["box"],anchor["box"])
         self.assertNotIn("身体中线距左边",row["prompt"])
         self.assertNotIn("视线自然落在画外明确方向", row["prompt"])
-        self.assertEqual(row["prompt"].count("视线："),1)
+        self.assertEqual(row["prompt"].count("视线："),0)
+        self.assertNotIn("subjects.a.gaze",row["scene"]["fields"])
+        explicit=create_portraits("一位女生，场景：雨后街角，半身，直视镜头")["options"][0]
+        self.assertEqual(explicit["prompt"].count("视线："),1)
+        self.assertEqual(explicit["scene"]["fields"]["subjects.a.gaze"]["value"]["target"],"camera:lens")
 
     def test_explicit_scale_remains_only_explicit_numeric_instruction(self):
         row = create_portraits("一位女生，场景：海边，人物占画高5%")["options"][0]

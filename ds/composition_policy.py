@@ -286,7 +286,8 @@ def _typed_look_evidence(production, fields, typed, keys=None):
     look=_map(production.get("look"))
     if _map(look.get("subjects")):
         admit("ornament","production.look.subjects","authored_look")
-    if look.get("palette"):
+    from .wardrobe_facts import palette_has_frame_scope
+    if palette_has_frame_scope(look):
         admit("palette","production.look.palette","authored_palette")
     for path in ("style","aesthetics","post"):
         value=_map(_value(fields,path))

@@ -22,10 +22,13 @@ READABLE_FULL_FIGURE_HEIGHT = .50
 TYPED_SHOTS = {
     "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full",
     "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "上半身": "half",
-    "three_quarter": "three_quarter", "three-quarter": "three_quarter", "七分身": "three_quarter", "膝上景": "three_quarter",
+    "three_quarter": "three_quarter", "three-quarter": "three_quarter", "七分身": "three_quarter", "膝上景": "three_quarter", "膝上": "three_quarter",
     "headshot": "head", "face_close_up": "head", "头肩近景": "head_shoulders", "头肩特写": "head_shoulders", "面部特写": "head", "脸部特写": "head", "特写":"head",
 }
 
+
+BODY_SHOT_LABELS = {"full": "全身", "half": "半身", "three_quarter": "七分身",
+                    "head": "面部特写", "head_shoulders": "头肩近景"}
 
 # The legacy public framing string can express two independent declarations:
 # how much of the person is visible and how far the scene is framed. Keep the
@@ -34,7 +37,7 @@ TYPED_SHOTS = {
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
-SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身|七分身|膝上景|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
+SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身|七分身|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整)?(?:入画|可见|出现)")

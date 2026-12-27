@@ -102,3 +102,22 @@ class RecoveredWorkflowTests(unittest.TestCase):
             run("plan",request2,"--scene",source,"--out",p2)
             run("apply-plan",p2,"--candidate","literal","--scene",source,"--out",selected)
             self.assertTrue(run("compile",selected,"--delivery","--require-coordination","--handoff")["ok"])
+
+    def test_bare_knee_crop_is_exact_control_not_clothing_word(self):
+        from ds.shot_semantics import candidate_frame
+        self.assertEqual(candidate_frame("膝上"),"七分身")
+        self.assertIsNone(candidate_frame("裙摆到膝上"))
+        row=create.create_portraits("女生在温室花园，膝上，4:5")["options"][0]
+        self.assertEqual(row["scene"]["fields"]["framing"]["value"],"膝上")
+        self.assertEqual(row["scene"]["fields"]["layout"]["value"]["anchors"][0]["role"],"人物大腿以上")
+        self.assertTrue(compile_scene(row["scene"],delivery=True)["ok"])
+
+    def test_pose_alias_routes_to_actual_crop_guard(self):
+        from ds.workflow import WorkflowError
+        brief="一位女生，场景：复古列车窗边；半身；姿态：倚靠车窗；画幅：4:5"
+        plan=plan_intent(brief)
+        self.assertFalse(plan["questions"])
+        self.assertEqual(plan["candidates"][0]["scene"]["fields"]["subjects.a.pose"]["value"],"倚靠车窗")
+        with self.assertRaises(WorkflowError) as exc:
+            create.create_portraits(brief)
+        self.assertTrue(any(row["reason"]=="shot_action" for row in exc.exception.details["excluded"]))

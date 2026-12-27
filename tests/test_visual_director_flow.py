@@ -80,10 +80,17 @@ class DirectorFlowTests(unittest.TestCase):
                        data=None)
         option = created["options"][0]
         receipt = compile_style(option["scene"])
-        cues = [r["cue"] for r in receipt["director_plan"]["relations"] if r["status"] == "ready"]
-        self.assertEqual(len(cues), 1)
-        self.assertIn("伞", cues[0])
-        self.assertEqual(option["prompt"].count(cues[0]), 1)
+        ready = [r for r in receipt["director_plan"]["relations"] if r["status"] == "ready"]
+        relations = {r["id"]: r["cue"] for r in ready}
+        # The actual level camera/complete-body framing is independent of
+        # the rain-umbrella color/light interaction. Preserve both once.
+        self.assertEqual(len(relations), len(ready))
+        self.assertEqual(set(relations), {"environment.rain-umbrella", "camera.level"})
+        self.assertIn("伞", relations["environment.rain-umbrella"])
+        self.assertIn("镜头不向上或向下倾斜", relations["camera.level"])
+        for cue in relations.values():
+            self.assertEqual(option["prompt"].count(cue), 1)
+            self.assertEqual(receipt["prompt"].count(cue), 1)
         mono = compile_style(fixture(style="黑白纪实摄影", palette="纯黑白灰阶", grading=None))
         self.assertFalse(any(r["kind"] == "color_depth" for r in mono["director_plan"]["relations"]))
         negative = compile_style(fixture(negative="不要花朵；不要红雾", scene="暗色背景", grading=None))

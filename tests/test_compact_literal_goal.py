@@ -59,6 +59,24 @@ class CompactLiteralGoalTests(unittest.TestCase):
         self.assertIn(extra.rstrip('。'), out['prompt'])
         self.assertIn('视觉焦点：他终于找回了少年时的耐心', out['prompt'])
         self.assertEqual(out['prompt'].count('写实纪实摄影'), 1)
+        # A reference to youth describes memory, not the actor's present age.
+        appearance=out['scene']['fields']['subjects.a.appearance']['value']
+        self.assertIn('65岁',appearance)
+        self.assertNotIn('少年',appearance)
+        self.assertEqual(out['prompt'].count('少年时的耐心'),1)
+
+    def test_age_in_memory_is_not_current_identity_or_a_new_person(self):
+        text = '一位35岁女生在窗边，半身，4:5，中心构图，写实摄影。她回忆起16岁时的勇气，少年时代的梦想仍然清晰。'
+        plan=plan_intent(text)
+        self.assertFalse(plan['conflicts'],plan['conflicts'])
+        appearance=plan['candidates'][0]['scene']['fields']['subjects.a.appearance']['value']
+        self.assertIn('35岁',appearance)
+        self.assertNotIn('16岁',appearance)
+        self.assertNotIn('少年',appearance)
+        self.assertEqual(plan['constraints']['subject_count'],1)
+        out,_=self.compile(text)
+        self.assertIn('16岁时的勇气',out['prompt'])
+        self.assertIn('少年时代的梦想',out['prompt'])
 
     def test_no_fuzzy_removal_or_erasure_of_literal_print(self):
         extra = '远方应该像一封迟来的信；木牌写着“横幅16:9，35mm平视”；配色有回忆的温度'
