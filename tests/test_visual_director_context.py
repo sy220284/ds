@@ -57,7 +57,9 @@ class VisualDirectorContextTests(unittest.TestCase):
         context = row["policy"]["scene_effects"]["context"]
         self.assertEqual({part["kind"] for part in context["components"]}, {"coast", "roof"})
         self.assertIn("地标", fields(row)["light"]["value"])
-        self.assertEqual(fields(row)["scene"]["value"], "女生站在海边灯塔旁的观景台")
+        self.assertEqual(fields(row)["scene"]["value"], "海边灯塔旁的观景台")
+        self.assertEqual(fields(row)["subjects.a.pose"]["value"], "站在海边灯塔旁的观景台")
+        self.assertEqual(row["scene"]["goal"],text)
 
     def test_confirmed_overcast_has_diffuse_not_sunny_rim_recipe(self):
         clear = first("女生在海边，晴天，竖幅4:5")
