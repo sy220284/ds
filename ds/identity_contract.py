@@ -10,12 +10,13 @@ import re
 import unicodedata
 from typing import Any, NamedTuple
 
+from .core.json_values import _nonempty_text as _text
+from .actor_applicability import actor_owners
 from .wardrobe_controls import WARDROBE_AXES
 from .appearance_controls import APPEARANCE_AXES, appearance_lock_owner, disabled_marks_instruction
 
 __all__ = ["audit_identity", "describe_identity", "validate_identity"]
 
-_SUBJECT = re.compile(r"subjects\.([a-z0-9][a-z0-9_-]{0,47})\.[a-z_]+")
 _SLUG = re.compile(r"[a-z0-9][a-z0-9_-]{0,95}")
 _FEATURES = {"face": "面部", "body": "体型", "hair": "发型", "marks": "辨识标记"}
 _CAST_KEYS = {*_FEATURES, "id", "revision", "label", "fixed", "approved_changes"}
@@ -61,31 +62,12 @@ def _obj(value: Any) -> dict:
     return value if type(value) is dict else {}
 
 
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
-
-
 def _norm(value: str) -> str:
     return " ".join(unicodedata.normalize("NFC", value).split())
 
 
 def _subject_keys(scene: dict) -> dict[str, str]:
-    owners = {}
-    for path in _obj(scene.get("fields")):
-        if type(path) is not str:
-            continue
-        subject = _SUBJECT.fullmatch(path)
-        if subject:
-            owners[subject[1]] = f"subjects.{subject[1]}"
-        elif path.startswith("character."):
-            owners["main"] = "character"
-    return owners
+    return actor_owners(_obj(scene.get("fields")))
 
 
 def _detail(value: Any, depth: int = 0) -> bool:

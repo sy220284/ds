@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .core.json_values import _nonempty_text as _text
 from .appearance_controls import APPEARANCE_AXES
 from .body_motion import BODY_MOTION_AXES
 from .wardrobe_controls import WARDROBE_AXES
@@ -32,16 +33,6 @@ _ALIAS = re.compile(rf"character\.(?:{_SUBJECT_ATTR})")
 
 def _issue(code: str, path: str, message: str, **details: str) -> dict[str, str]:
     return {"severity": "error", "code": code, "path": path, "message": message, **details}
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _active_value(fields: dict, path: str) -> Any:

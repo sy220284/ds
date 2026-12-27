@@ -75,7 +75,7 @@ _BODY_FAMILIES = {"portrait", "envfull", "landmark"}
 _LOCAL_FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
 
 
-def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=None, unresolved=False):
+def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=None, unresolved=False, _policy=None):
     """Return only natural-snapshot rows traceably seeded, not author values.
 
     Called only by create's implicit route, never by explicit --direction.
@@ -84,7 +84,7 @@ def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=
          for path,row in _map(scene.get("fields")).items() if path in ("style","aesthetics","light","palette")
          and _map(row).get("source")=="direction:natural-snapshot"}
     fields = scene["fields"]
-    policy = classify_scene(scene)
+    policy = _policy if _policy is not None else classify_scene(scene)
     if policy["role"] != "ordinary_portrait":
         out = {path: row for path, row in out.items() if path == "light"}
     fixed = scene.get("coherence", {}).get("fixed", {})
@@ -544,9 +544,9 @@ def unresolved_author_text(scene:dict) -> bool:
     return bool(parsed["unresolved"] or parsed["conflicts"])
 
 
-def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, unresolved_text=False):
+def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, unresolved_text=False, _policy=None):
     """Pure suggestions for one selected shot, never replace input fields."""
-    policy=classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
+    policy=_policy if _policy is not None else classify_scene(scene); fields=_map(scene.get("fields")); production=_map(scene.get("production")); prefix=policy["prefix"]
     receipt={"version":VERSION,"source":SOURCE,"role":policy["role"],"status":"skipped","applied":[],"skipped":[],"unresolved_author_text":bool(unresolved_text),"actual_image":"not_inspected"}
     if policy["blocked"] or policy["role"] not in (*_VISIBLE_ROLES, "environment_establishing") or not prefix or scene.get("refs") or production.get("cast") or production.get("reference_edits") or production.get("timeline"):
         receipt["skipped"].append({"path":"portrait","reason":"no_fresh_visible_scope_or_required_fact"})

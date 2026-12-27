@@ -133,6 +133,7 @@ class DispatchTests(unittest.TestCase):
             return {"ok": True, "issues": [], "coverage": {}, "prompt": "雨中的人，侧光勾勒湿发。", "scene": scene, "sections": []}
 
         core.compile_scene = compile_scene
+        core._compile_with_projection = lambda *args, **kwargs: (core.compile_scene(*args, **kwargs), None)
         with patch.dict(sys.modules, {"ds.compiler": core}):
             code, out = capture_main("compile", "-", stdin='{"goal":"雨中人物"}')
             self.assertEqual((code, out), (0, "雨中的人，侧光勾勒湿发。\n"))
@@ -147,6 +148,7 @@ class DispatchTests(unittest.TestCase):
 
         core = ModuleType("ds.compiler")
         core.compile_scene = lambda scene, *, strict: {"ok": True, "issues": [], "coverage": {}, "prompt": "雨🙂夜", "scene": scene, "sections": []}
+        core._compile_with_projection = lambda *args, **kwargs: (core.compile_scene(*args, **kwargs), None)
         with patch.dict(sys.modules, {"ds.compiler": core}):
             code, out = capture_main("compile", "-", "--max-chars", "3", stdin="{}")
             self.assertEqual((code, out), (0, "雨🙂夜\n"))
@@ -171,6 +173,7 @@ class DispatchTests(unittest.TestCase):
 
         core.validate_scene = validate_scene
         core.compile_scene = lambda scene, strict: {**validate_scene(scene, strict=strict), "prompt": None, "scene": scene, "sections": []}
+        core._compile_with_projection = lambda *args, **kwargs: (core.compile_scene(*args, **kwargs), None)
         with patch.dict(sys.modules, {"ds.compiler": core}):
             code, out = capture_main("validate", "-", stdin="{}")
             self.assertEqual(code, 0)

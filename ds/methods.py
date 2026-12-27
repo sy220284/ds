@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 from copy import deepcopy
 from functools import lru_cache
 from importlib import resources
@@ -42,16 +44,6 @@ class MethodError(ValueError):
         self.parameter = parameter
         self.method_id = method_id
         super().__init__(message)
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _number(value: Any) -> bool:

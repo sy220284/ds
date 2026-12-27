@@ -30,7 +30,7 @@ def _source_sha256(source: object) -> str:
 def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
                     delivery: bool, require_coordination: bool,
                     layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None,
-                    historical: bool = False) -> HandoffReceipt:
+                    historical: bool = False, _frame: tuple[Any, Any] | None = None) -> HandoffReceipt:
     """Project a compiled result without re-rendering, relaxing or adding constraints.
 
     The receipt is an admission report, not a replacement for the editable
@@ -50,7 +50,7 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
     normalized = _obj(compiled.get('scene'))
     fields = _obj(normalized.get('fields'))
     production = _obj(normalized.get('production'))
-    visible = project_frame(normalized)[0] if compiled.get('ok') else normalized
+    visible = (_frame[0] if _frame is not None else project_frame(normalized)[0]) if compiled.get('ok') else normalized
     visible_production = _obj(visible.get('production'))
     # Preserve the order of reference records: reference-edit prose refers to
     # these ordinals. Never open paths or claim the attachments were sent.

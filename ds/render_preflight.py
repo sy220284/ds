@@ -191,20 +191,22 @@ def _preflight_size(scene: Any, backend: Any) -> dict[str, Any]:
     )
 
 
-def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
+def _layout_inputs(scene: Any, policy: dict, *, _frame: tuple[Any, Any] | None = None) -> tuple[dict, list[dict]]:
     """Gather only requested authored controls; no data is sent to a renderer."""
     fields = scene.get("fields", {}) if type(scene) is dict else {}
     entry = fields.get("layout", {}) if type(fields) is dict else {}
     if type(entry) is not dict or entry.get("status") not in _ACTIVE:
         return {}, []
 
-    from .validation.scene_validation import validate_scene
+    from .validation.scene_validation import _assess
     from .global_layout_controls import (
         _bindings, _protected, _structure, global_layout_report, layout_for_global_prompt,
     )
     from .spatial import spatial_anchor_ids
 
-    checked = validate_scene(scene, strict=False)
+    # Check the exact normalized source again, not the already projected view.
+    # Optional report capabilities and dimension ledgers cannot affect admission.
+    checked, _ = _assess(scene, False)
     if not checked["ok"]:
         return {}, [row for row in checked["issues"] if row["severity"] == "error"]
 
@@ -229,7 +231,7 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
                          f"「{labels}」同时被要求入画保留和出画。"),
                 "anchor_ids": conflicts,
             }]
-    scene, _ = project_frame(scene)
+    scene = _frame[0] if _frame is not None else project_frame(scene)[0]
     authored = {}
     if "geometry" in policy:
         authored["geometry"] = global_layout_report(scene).get("geometry_guides", [])
@@ -246,7 +248,8 @@ def _layout_inputs(scene: Any, policy: dict) -> tuple[dict, list[dict]]:
     return authored, []
 
 
-def preflight_render(scene: Any, backend: Any, *, layout_policy: Any = None) -> dict[str, Any]:
+def preflight_render(scene: Any, backend: Any, *, layout_policy: Any = None,
+                     _frame: tuple[Any, Any] | None = None) -> dict[str, Any]:
     """Check supplied evidence offline, optionally requiring structured inputs.
 
     A conditioned capability describes what the named adapter can receive.
@@ -270,7 +273,7 @@ def preflight_render(scene: Any, backend: Any, *, layout_policy: Any = None) -> 
 
     capability = backend.get("layout_controls", {})
     features, evidence = capability.get("features", {}), capability.get("evidence")
-    inputs, problems = _layout_inputs(scene, layout_policy)
+    inputs, problems = _layout_inputs(scene, layout_policy, _frame=_frame)
     if problems:
         report["issues"].append({
             **_issue("BACKEND_LAYOUT_INVALID_SCENE", "fields.layout", "场景有无效规格，不能导出结构化布局。"),

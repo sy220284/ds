@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .core.scene_types import CompileResult, GoalOmission, PromptBlock, Section
+from typing import Any
 
 from . import person_defaults as _person_defaults
 from .validation.scene_schema import scene_schema as scene_schema
@@ -100,17 +101,25 @@ __all__ = ["compile_scene", "scene_schema", "validate_scene"]
 
 def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False) -> CompileResult:
     """Compile visual-first Chinese prose without discarding active fields."""
+    return _compile_with_projection(scene, strict, delivery=delivery)[0]
+
+
+def _compile_with_projection(scene: object, strict: bool = True, *, delivery: bool = False
+                             ) -> tuple[CompileResult, tuple[Any, Any] | None]:
+    """Compile once and retain the request-local view outside the wire result."""
     result, normalized_scene = _assess(scene, strict or delivery, delivery)
     sections: list[Section] = []
     blocks: list[PromptBlock] = []
     production_text = {}
     frame_projection = None
+    frame_view = None
     goal_omissions: list[GoalOmission] = []
     director_plan = None
     if result["ok"] and normalized_scene is not None:
         from .frame_visibility import project_frame
 
-        visible_scene, frame_projection = project_frame(normalized_scene)
+        frame_view = project_frame(normalized_scene)
+        visible_scene, frame_projection = frame_view
         from .visual_director import build_visual_director
         director_plan = build_visual_director(dict(normalized_scene), visible_scene=visible_scene)
         visible_sections, model_text = _sections(visible_scene)
@@ -149,4 +158,4 @@ def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False)
         compiled["goal_projection"] = {"omitted": goal_omissions}
     if frame_projection is not None:
         compiled["frame_projection"] = frame_projection
-    return compiled
+    return compiled, frame_view

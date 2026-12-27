@@ -1155,17 +1155,17 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                     ("--strict", ns.strict), ("--delivery", ns.delivery),
                     ("--require-coordination", ns.require_coordination)) if active))
             return result
-        from ..compiler import compile_scene
+        from ..compiler import _compile_with_projection
 
-        result = (compile_scene(scene, delivery=True) if ns.delivery
-                  else compile_scene(scene, strict=True))
+        result, frame = (_compile_with_projection(scene, delivery=True) if ns.delivery
+                         else _compile_with_projection(scene, strict=True))
         if ns.require_coordination:
             from ..frame_coordination import require_coordination
             result = require_coordination(result)
         error = None
         try:
             result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
-                                            layout_policy=policy)
+                                            layout_policy=policy, _frame=frame)
             if result.get("ok") and ns.max_chars is not None:
                 actual = len(result["prompt"])
                 if actual > ns.max_chars:
@@ -1178,7 +1178,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.handoff:
             from ..render.handoff_receipt import handoff_receipt
             return handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
-                                   require_coordination=ns.require_coordination, layout_policy=policy, error=error)
+                                   require_coordination=ns.require_coordination, layout_policy=policy, error=error, _frame=frame)
         if not result.get("ok") and not ns.include_source:
             from ..diagnostic_output import omit_compile_source
             result = omit_compile_source(result, scene)

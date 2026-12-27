@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from copy import deepcopy
 from typing import Any
 
+from ..actor_applicability import actor_owners
 from ..blocking_contract import describe_blocking, describe_shared_holds
 from ..core.scene_contract import (
     APPEARANCE_AXES, BODY_MOTION_AXES, WARDROBE_AXES, SCENE_PRECISION_AXES, FACE_MOTION_AXES,
@@ -424,18 +425,18 @@ def _compact_control_trace(layout: dict, source: dict) -> list[dict]:
 
 def _rows(compiled: Mapping[str, Any], *, compact: bool,
           semantic_trace: list[dict] | None = None,
-          exact_layout_control: bool = False, professional: bool = False) -> tuple[list[str], list[dict]]:
+          exact_layout_control: bool = False, professional: bool = False,
+          _frame: tuple[Any, Any] | None = None) -> tuple[list[str], list[dict]]:
     from ..global_layout_controls import format_global_layout_controls, layout_for_global_prompt, project_global_framing
     from ..global_look_controls import split_look_controls
 
-    from ..frame_visibility import project_frame
+    from ..frame_visibility import compact_frame_view, project_frame
 
     authored_fields = compiled["scene"]["fields"]
-    declared_owners = {match[1] for path in authored_fields if (match := _SUBJECT_RE.fullmatch(path))}
-    if any(_ALIAS_RE.fullmatch(path) for path in authored_fields):
-        declared_owners.add("main")
+    declared_owners = actor_owners(authored_fields)
     single_subject = next(iter(declared_owners)) if compact and len(declared_owners) == 1 else None
-    scene, frame_trace = project_frame(compiled["scene"], compact_single_subject=compact)
+    projection = _frame if _frame is not None else project_frame(compiled["scene"])
+    scene, frame_trace = compact_frame_view(compiled["scene"], projection) if compact else projection
     scopes = (frame_trace or {}).get("subject_scopes", {})
     source_fields = scene["fields"]
     subject_labels = {identity: ("画外人物" if identity == single_subject else f"画外主体 {identity}")

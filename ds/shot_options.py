@@ -3,14 +3,14 @@ from copy import deepcopy
 import re
 
 from .directions import apply_direction, list_directions
-from .draft import build_draft
+from .draft import _build_draft_scene
 from .composition_policy import classify_scene, propose_defaults, implicit_direction_defaults, unresolved_author_text, SOURCE
 from .frame_coordination import require_coordination
 from .figure_scale import full_figure
 from .global_scene_controls import effective_projection_model
 from .layout import _ratio
 from .scene_context import nonphotographic_medium
-from .scene_validation import validate_scene
+from .validation.scene_validation import _assess
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
@@ -54,13 +54,13 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
     source = "shot:" + shot
     from .atlas_scene_plan import eligible_landmarks, geometry_parameters, joint_landmark_layout, _ENVELOPES
-    policy = classify_scene(brief) if expand else None
+    policy = (_prepared_policy if _prepared_policy is not None else classify_scene(brief)) if expand else None
     landmarks = eligible_landmarks(brief, policy) if expand and defer_focal else ()
     landmark = max(landmarks,key=_ENVELOPES.__getitem__) if landmarks else None
     family = shot.split("-")[0]
@@ -127,7 +127,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         writes["framing"] += "；伞面上方及两侧保留空间，人物和整把伞均完整入画"
     capture = None
     if crop:
-        prepared_policy=classify_scene(prepared) if expand else None
+        prepared_policy=policy
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
         writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture else "，视线附近保留干净空间"
@@ -217,10 +217,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             fields[path] = {**fields[path], "value": value, "source": fields[path].get("source", "brief") + " + closed-set"}
         else:
             fields[path] = _entry(value, source + ":auto" if path in ("layout","camera.orientation") and defer_focal else source)
-    scene = build_draft(brief)["scene"]
+    scene = _build_draft_scene(brief).scene
     if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"],goal=scene.get("goal")) is None:
         raise WorkflowError("shot_structure_required", "当前候选的实际结构与构图位置不能共同成立。", "composition")
-    checked = require_coordination(validate_scene(scene, delivery=True))
+    checked = require_coordination(_assess(scene, True, True)[0])
     if not checked["ok"]:
         raise WorkflowError("shot_incomplete", "候选未通过交付检查。", "fields",
                             details={"issues": [i for i in checked["issues"] if i["severity"] == "error"][:6]})
@@ -230,52 +230,57 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # direction rows; explicit --direction still keeps its authored fixed
         # design. Check the candidate first so a quality suggestion cannot mask
         # invalid original geometry or author intent.
-        if atlas_implicit_direction and classify_scene(scene)["role"] in ("ordinary_portrait", "action", "emotion_close", "full_figure", "environment_full_figure", "environment_establishing"):
+        scene_policy = classify_scene(scene) if atlas_implicit_direction else None
+        if atlas_implicit_direction and scene_policy["role"] in ("ordinary_portrait", "action", "emotion_close", "full_figure", "environment_full_figure", "environment_establishing"):
             candidate=deepcopy(scene)
             updates=implicit_direction_defaults(candidate, candidate_family=shot.split("-")[0],
-                                                candidate_side=shot.split("-")[-1], unresolved=atlas_unresolved_text)
+                                                candidate_side=shot.split("-")[-1], unresolved=atlas_unresolved_text, _policy=scene_policy)
             if updates:
                 candidate["fields"].update(updates)
                 fixed=candidate.get("coherence",{}).get("fixed",{})
                 for path in updates:fixed.pop(path,None)
-                if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
+                if require_coordination(_assess(candidate, True, True)[0])["ok"]:
                     scene=candidate
+                    scene_policy = None
         effect_receipt = None
         if atlas_implicit_direction or (defer_focal and not nonphotographic_medium(scene["fields"])):
             from .scene_visual_effects import propose_scene_effects
-            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], classify_scene(scene))
+            if scene_policy is None:
+                scene_policy = classify_scene(scene)
+            effects, effect_receipt = propose_scene_effects(scene, shot.split("-")[0], scene_policy)
             # The effect proposer itself checks exact baseline ownership and
             # locks. In particular the generic natural-snapshot light is
             # replaceable whether this direction was implicit or selected.
             if effects:
                 candidate = deepcopy(scene)
                 candidate["fields"].update(effects)
-                if require_coordination(validate_scene(candidate, delivery=True))["ok"]:
+                if require_coordination(_assess(candidate, True, True)[0])["ok"]:
                     scene = candidate
+                    scene_policy = None
                 else:
                     effect_receipt["skipped"].extend(effect_receipt["applied"])
                     effect_receipt["applied"] = []
-        additions,delivery,receipt=propose_defaults(scene,candidate_family=shot.split("-")[0],candidate_shot=shot,unresolved_text=atlas_unresolved_text)
+        additions,delivery,receipt=propose_defaults(scene,candidate_family=shot.split("-")[0],candidate_shot=shot,unresolved_text=atlas_unresolved_text, _policy=scene_policy)
         if effect_receipt is not None:
             receipt["scene_effects"] = effect_receipt
         candidate=deepcopy(scene)
         candidate["fields"].update(additions)
         if delivery:candidate.setdefault("production",{})["delivery"]=delivery
-        if require_coordination(validate_scene(candidate,delivery=True))["ok"]:
+        if require_coordination(_assess(candidate, True, True)[0])["ok"]:
             scene=candidate
         else:
             # Only discard our fresh soft proposals; keep the admitted base.
             receipt["applied"]=[]
             for path,row in additions.items():
                 candidate=deepcopy(scene);candidate["fields"][path]=row
-                report=require_coordination(validate_scene(candidate,delivery=True))
+                report=require_coordination(_assess(candidate, True, True)[0])
                 if report["ok"]:
                     scene=candidate;receipt["applied"].append(path)
                 else:
                     receipt["skipped"].append({"path":path,"reason":"proposal_failed_joint_admission","issues":[i["code"] for i in report["issues"] if i["severity"]=="error"]})
             if delivery:
                 candidate=deepcopy(scene);candidate.setdefault("production",{})["delivery"]=delivery
-                report=require_coordination(validate_scene(candidate,delivery=True))
+                report=require_coordination(_assess(candidate, True, True)[0])
                 if report["ok"]:
                     scene=candidate;receipt["applied"].append("production.delivery")
                 else:receipt["skipped"].append({"path":"production.delivery","reason":"proposal_failed_joint_admission"})
@@ -371,7 +376,7 @@ def _same_shot(prior, scene):
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -397,7 +402,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if brief.get("fields", {}).get(path) == {"status": "unknown", "value": None, "source": "plan:open"}:
             del brief["fields"][path]
     original = apply_direction(brief)
-    base = build_draft(original)["scene"]
+    base = _build_draft_scene(original).scene
     fields = original.get("fields", {})
     owners = {p.split(".")[1] for p in base["fields"] if p.startswith("subjects.")}
     if any(p.startswith("character.") for p in base["fields"]):
@@ -434,9 +439,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         raise WorkflowError("shot_ratio", "明确画幅后再计算人物框。", "fields.aspect_ratio")
     ratio = float(_ratio(fields.get("aspect_ratio", {}).get("value"), "fields.aspect_ratio"))
     for index, prior in enumerate(avoid):
-        if not validate_scene(prior, strict=True)["ok"]:
+        if not _assess(prior, True)[0]["ok"]:
             raise WorkflowError("shot_history", "历史场景需要通过严格检查。", f"avoid.{index}")
     options, excluded = [], []
+    retained_scenes = {} if _retain_scenes else None
     styled = "direction" in brief or "style" in fields
     if explore and (styled or len(explore) > 8 or len(set(explore)) != len(explore)
                     or set(explore) - {row["id"] for row in list_directions()}):
@@ -519,6 +525,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 shots["scale-"+side] = (x, min(.95-h/2, 2/3) if h < .5 else .5, h,
                                        pinned.get("framing", "远景" if h < .4 else "全身"), "平视", 35 if h < .4 else 50)
     for direction in directions:
+        prepared = original if styled else None
+        prepared_policy = None
         for shot, params in shots.items():
             name = f"{direction or 'custom'}/{shot}"
             if select and name != select:
@@ -553,8 +561,12 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_symmetry", "此单人对称方向要求主体位于中轴。", "composition")
                 if direction == "isometric-diorama" and shot != "high-right":
                     raise WorkflowError("shot_projection", "等距微缩场景仅推荐高位斜俯视。", "camera.angle")
-                prepared = original if styled else apply_direction({**brief, "direction": direction})
-                scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked)
+                if prepared is None:
+                    prepared = apply_direction({**brief, "direction": direction})
+                if expand and prepared_policy is None:
+                    prepared_policy = classify_scene(prepared)
+                scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked,
+                                            _prepared_policy=prepared_policy)
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)
@@ -567,10 +579,12 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             if matches:
                 excluded.append({"id": name, "reason": "similar_shot", "history_indices": matches, **({"status":"disabled"} if expand else {})})
                 continue
-            if select:
+            if select or retained_scenes is not None:
                 if review:
                     scene["provenance"] = deepcopy(source_provenance)
-                return scene
+                if select:
+                    return scene
+                retained_scenes[name] = scene
             values = scene["fields"]
             options.append({"id": name, "box": values["layout"]["value"]["anchors"][0]["box"],
                             **{p: values.get(p,{}).get("value") for p in ("framing", "composition", "camera.angle", "camera.lens_mm", "camera.equivalent_focal_mm")},
@@ -593,4 +607,4 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                                 "framing", details={"excluded":excluded})
         raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查所选 ID、简报和历史。",
                             "select", details={"excluded": excluded})
-    return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"delivery_status":"needs_confirmation"} if pending_intent else {}), **({"policy":policy} if expand else {})}
+    return {"options": options, "excluded": excluded, "actual_image": "not_inspected", **({"_candidate_scenes": retained_scenes} if retained_scenes is not None else {}), **({"delivery_status":"needs_confirmation"} if pending_intent else {}), **({"policy":policy} if expand else {})}

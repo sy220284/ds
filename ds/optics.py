@@ -14,6 +14,8 @@ promise about pixels, diffraction, rendering, lens distortion or focus breathing
 
 from __future__ import annotations
 
+from .core.json_values import _nonempty_text as _text
+
 import math
 import re
 from typing import Any
@@ -131,16 +133,6 @@ def _number(value: Any) -> bool:
 
 def _positive(value: Any) -> bool:
     return _number(value) and value > 0
-
-
-def _text(value: Any) -> bool:
-    if type(value) is not str or not value.strip():
-        return False
-    try:
-        value.encode("utf-8")
-    except UnicodeEncodeError:
-        return False
-    return True
 
 
 def _float_or_none(value: Any) -> float | None:
