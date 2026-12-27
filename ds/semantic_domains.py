@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from .core.literal_text import _unquoted_characters
-from .author_facts import _HELD_OBJECT_KEYS, _CARRIERS, manner_core
+from .author_facts import _HELD_OBJECT_KEYS, _CARRIERS, manner_core, hand_knee_atom
 
 
 def pieces(text):
@@ -95,6 +95,8 @@ def hand_atom(text):
     from .intent_planner import _HAND_START,_hand_parts
     if not isinstance(text,str):
         return None
+    if contact := hand_knee_atom(text):
+        return contact
     # This parser already admits bounded hand/verb/opaque object phrases.
     # Decompose only a single proven hand predicate with an unambiguous noun.
     if _hand_parts(text) != [text] or not (match:=_HAND_START.match(text)):

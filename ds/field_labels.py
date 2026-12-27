@@ -2,7 +2,7 @@
 INTENT_LABELS = {
     '场景':'scene', '环境':'scene', '地点':'scene', '天气':'atmosphere', '空气层次':'atmosphere', '构图':'composition', '景别':'framing', '画幅':'aspect_ratio', '实际画幅':'aspect_ratio',
     '宽高比':'aspect_ratio', '比例':'aspect_ratio', '画面比例':'aspect_ratio', '光线':'light', '光影':'light', '配色':'palette', '材质':'material',
-    '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle',
+    '纹理':'texture', '画面质感':'texture', '画面材质':'texture', '实物材质':'material', '画风':'style', '风格':'style', '审美':'aesthetics', '机位':'camera.angle', '机位高度':'camera.angle', '相机高度':'camera.angle', '镜头俯仰':'camera.angle', '俯仰角':'camera.angle',
     '服装':'clothing', '服饰':'clothing', '服装材质':'garment_material', '服装面料':'garment_material', '衣料':'garment_material', '发型':'hair', '外貌':'appearance', '主体':'appearance', '人物':'appearance', '姿势':'pose', '姿态':'pose', '动作':'action',
     '服装轮廓':'silhouette', '服装结构':'clothing_detail', '领肩袖':'clothing_detail',
     '服装配色':'garment_palette', '衣服配色':'garment_palette', '服装纹样':'garment_pattern', '服装图案':'garment_pattern',
