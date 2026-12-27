@@ -93,17 +93,19 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     # a small aspect-ratio fit. Explicit geometry and deliberate wide/face
     # framings stay governed by their own contracts.
     author_composition = fields.get("composition", {}).get("value")
+    stride_full = pose in ("stride", "backstep") and family in ("portrait", "envfull")
     if (expand and defer_focal and not landmark and policy["exact_scale"] is None
-            and not nonphotographic_medium(fields) and pose not in motion.LABELS
+            and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
             and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
             and author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")):
         side_min = .06
         authored = authored_side(author_composition)
-        if abs(x-.5) < 1e-8 or authored:
-            # A very narrow canvas can require reducing the fit height;
-            # preserve the crop and at least a substantial portrait instead
-            # of turning it into a distant figure.
-            available = 1 - 2*side_min - (.10 if authored else 0)
+        stride_side = stride_full and abs(x-.5) >= 1e-8
+        if abs(x-.5) < 1e-8 or authored or stride_side:
+            # A very narrow canvas can require a modestly more distant
+            # viewpoint for a complete walking silhouette. Preserve the
+            # pose and crop, not merely a nominal thirds centre.
+            available = 1 - 2*side_min - (.10 if authored or stride_side else 0)
             if width > available and h*available/width >= .65:
                 h, width = h*available/width, available
         if width <= 1-2*side_min+1e-8:
@@ -535,13 +537,14 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # A missing shot-size declaration is not permission to crop a person.
     # A partial view must be an explicitly chosen framing or shot; interest
     # in a face, gaze, or particular direction alone remains a full figure.
-    partial_frames = ("半身", "七分身", "面部特写", "头肩近景")
-    explicit_partial = (pinned.get("framing") in partial_frames
-                        or policy["facts"]["face_crop"]
-                        or (select is not None and select.rsplit("/", 1)[-1].split("-", 1)[0]
-                            in ("waist", "threequarter", "face", "headshoulders")))
-    if expand and not explicit_partial:
-        shots = {name: params for name, params in shots.items() if params[3] not in partial_frames}
+    if expand:
+        partial_frames = ("半身", "七分身", "面部特写", "头肩近景")
+        explicit_partial = (pinned.get("framing") in partial_frames
+                            or policy["facts"]["face_crop"]
+                            or (select is not None and select.rsplit("/", 1)[-1].split("-", 1)[0]
+                                in ("waist", "threequarter", "face", "headshoulders")))
+        if not explicit_partial:
+            shots = {name: params for name, params in shots.items() if params[3] not in partial_frames}
     if expand and pinned.get("framing") == "头肩近景":
         # Keep both shoulders and the upper chest in a real partial
         # silhouette. A narrow aspect needs less image height to fit the

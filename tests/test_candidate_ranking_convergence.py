@@ -5,7 +5,7 @@ from ds.create import create_portraits
 
 class CandidateRankingConvergenceTests(unittest.TestCase):
     def test_authored_window_light_does_not_lose_rank_points(self):
-        text='女生在窗边，半身'
+        text='女生在窗边，半身，4:5'
         auto=create_portraits(text,count=3)['options']
         self.assertEqual(len(auto),3)
         expected={r['id']:r['ranking']['score'] for r in auto}
