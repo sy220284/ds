@@ -112,6 +112,44 @@ class CliConvergenceTests(unittest.TestCase):
             self.assertIsNone(receipt["prompt"])
             self.assertIn("COORDINATION_REVIEW_REQUIRED", {row["code"] for row in receipt["issues"]})
 
+    def test_empty_creation_report_cannot_select_or_claim_readiness(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+        from test_cli import capture_main
+
+        excluded = [{"id": "synthetic/none", "reason": "shot_person_first_reader",
+                     "status": "disabled", "message": "没有符合实际首读的布局"}]
+        report = {"options": [], "questions": [], "delivery_status": "ready",
+                  "requested_count": 1, "shortfall": 1, "status": "partial",
+                  "excluded": excluded, "defaults": {}, "actual_image": "not_inspected"}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for flags in (("--scene-only", "--json"), ("--json",), (),
+                          ("--accept-prose", "--json"),
+                          ("--out", str(root / "candidates.json"), "--json"),
+                          ("--project", str(root / "history"), "--remember", "--json")):
+                with self.subTest(flags=flags), patch("ds.create.create_portraits", return_value=deepcopy(report)):
+                    code, text = capture_main("create", "合成无解简报", *flags)
+                    self.assertEqual(code, 2, text)
+                    response = json.loads(text)
+                    self.assertFalse(response["ok"])
+                    self.assertEqual(response["error"]["code"], "shot_unavailable")
+                    self.assertEqual(response["error"]["details"]["excluded"], excluded)
+                    self.assertNotIn("scene", response)
+                    self.assertNotIn("prompt", response)
+                    self.assertEqual(list(root.iterdir()), [])
+
+    def test_actual_unavailable_geometry_uses_same_error_protocol(self):
+        result = run_cli("create", "女生在海边，1:3，全身，人物全身占画高85%",
+                         "--scene-only", "--json")
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        response = json.loads(result.stdout)
+        self.assertFalse(response["ok"])
+        self.assertEqual(response["error"]["code"], "shot_unavailable")
+        self.assertTrue(response["error"]["details"]["excluded"])
+        self.assertNotIn("scene", response)
+        self.assertNotIn("prompt", response)
+
     def test_empty_export_target_does_not_fall_back_to_preview(self):
         from test_coherent_frame import rooftop
 
@@ -158,6 +196,15 @@ class CliConvergenceTests(unittest.TestCase):
             self.assertEqual(summary["layout_control"], {"regions": "required"})
             self.assertEqual(receipt["policy"]["layout_control"], {"regions": "required"})
             self.assertTrue(receipt["render_preflight"]["layout_preflight"]["handoff"]["regions"])
+            self.assertTrue(summary["preflight_present"])
+            self.assertIn("PREFLIGHT_UNVERIFIED", summary["note"])
+            plan = run_cli("frame-review", str(source), "--handoff", str(handoff), "--json")
+            self.assertEqual(plan.returncode, 0, plan.stdout)
+            review = json.loads(plan.stdout)
+            self.assertFalse(review["spec_ready"])
+            self.assertFalse(review["handoff_admission"]["preflight_replayed"])
+            self.assertIn("FRAME_REVIEW_HANDOFF_PREFLIGHT_UNVERIFIED",
+                          {item["code"] for item in review["spec_issues"]})
             profile.write_text(json.dumps(backend("prompt_only")))
             blocked_path = root / "blocked.json"
             blocked = run_cli(*options, "--out", str(blocked_path))

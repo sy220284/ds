@@ -1039,6 +1039,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             history.extend(_read_object(str(p)) for p in recent)
         result = create_portraits(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
                                   avoid=history)
+        # A zero-candidate report is not a selectable or deliverable scene,
+        # even if a producer reported a partial or ready status. Use the
+        # same business-error protocol as an empty shot_options pool.
+        if not result["options"]:
+            from ..workflow import WorkflowError
+            raise WorkflowError("shot_unavailable", "没有符合条件的候选，请检查简报和排除原因。", "select",
+                                details={"excluded": result.get("excluded", []),
+                                         "questions": result.get("questions", []),
+                                         "shortfall": result.get("shortfall", ns.count)})
         if ns.accept_prose and result["delivery_status"] == "needs_confirmation":
             from ..flow_contract import confirm_intent
             for option in result["options"]:
@@ -1321,15 +1330,23 @@ def _saved_handoff_summary(receipt: dict, path: str, scene_path: str) -> dict:
 
     commands = ([f"ds frame-review {quote(scene_path)} --handoff {quote(path)} --json"]
                 if scene_path != "-" else [])
+    preflight_present = "render_preflight" in receipt
+    note = ("完整参考绑定、投送条件与审计保存在回执；有参考或结构化条件时不能仅投送 prompt。"
+            "保留同一源场景；外部成图后用 --artifact-image 指定实际文件并录入观察复查。")
+    if preflight_present or receipt["policy"]["layout_control"]:
+        note += (" 单图回执不含可重放的 backend profile，frame-review 只重放规格及提示词，"
+                 "将标记 FRAME_REVIEW_HANDOFF_PREFLIGHT_UNVERIFIED，不能直接确认 production_ready。"
+                 "保留 backend profile 和原始预检记录，不要移除预检以绕过验收。")
     return {"view": "summary", "saved_handoff": path, "prompt_scope": receipt["prompt_scope"],
             "coordination_status": receipt["coordination_status"],
             "prompt": receipt["prompt"],
             "reference_count": len(receipt["refs"]),
             "layout_control": receipt["policy"]["layout_control"],
+            "preflight_present": preflight_present,
             "warnings": [{key: issue[key] for key in ("code", "path", "message") if key in issue}
                          for issue in receipt["issues"] if issue.get("severity") == "warning"],
             "next_commands": commands, "actual_image": "not_inspected",
-            "note": "完整参考绑定、投送条件与审计保存在回执；有参考或结构化条件时不能仅投送 prompt。保留同一源场景；外部成图后用 --artifact-image 指定实际文件并录入观察复查。"}
+            "note": note}
 
 
 def _warn_goal_change(before: dict, after: dict, operation: str) -> None:
