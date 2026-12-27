@@ -62,25 +62,30 @@ def eligible_landmark(scene, policy):
     return matches[0] if len(matches)==1 else None
 
 
+def landmark_figure_height(family, ratio, landmark):
+    """Shared proposed full-figure scale budget for one landmark class."""
+    fit = min(1.0, max(0.0, (ratio - .5)/1.3))
+    if landmark in _WIDE_LANDMARKS:
+        fit *= .7
+    if family == "portrait":
+        return .64 + .15*fit
+    if family == "envfull":
+        return .48 + .16*fit
+    if family == "landmark":
+        return .30 + .12*fit
+    return None
+
+
 def geometry_parameters(params, family, ratio, landmark, exact):
     """Distinct full-figure scale targets under the same layout contract."""
     x, y, h, scale, angle, lens = params
     if not landmark or exact is not None or scale not in _FULL:
         return params
-    # Relative space budget: a tall narrow canvas has less room for two
-    # independently readable silhouettes. A broad canvas can afford scale.
-    fit = min(1.0, max(0.0, (ratio - .5)/1.3))
-    if landmark in _WIDE_LANDMARKS:
-        fit *= .7
-    if family == "portrait":
-        h = .64 + .15*fit
-    elif family == "envfull":
-        h = .48 + .16*fit
-    elif family == "landmark":
-        h = .30 + .12*fit
-    else:
+    target=landmark_figure_height(family,ratio,landmark)
+    if target is None:
         return params
-    return x, .92 - h/2, round(h, 4), scale, angle, lens
+    # Preserve original unrounded vertical placement for the normalized box.
+    return x, .92 - target/2, round(target,4), scale, angle, lens
 
 
 def landmark_layout(anchor, landmark, ratio, family, *, environment_first=False, open_space=False):

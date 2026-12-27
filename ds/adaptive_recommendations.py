@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from .adaptive_parameters import recommend_parameters, _recommend_parameters, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
 from .methods import load_methods, MethodError
-from .actor_applicability import method_requirements
 
 MAX_CANDIDATES=24
 MAX_RESULTS=12
@@ -48,51 +47,50 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                                 'max_methods':MAX_SCHEME_METHODS},
                                *prefix['reasons']]}
     records=load_methods()
-    from .method_family_view import diverse_family_order, family_details,collapse_equal_camera_looks
+    from .method_family_view import diverse_family_order,collapse_equal_camera_looks
     if query is not None:
         from .intent_search import discover_choices
-        discovered=discover_choices(query,kind='method',dimension=dimension,limit=len(records) if atlas else MAX_CANDIDATES)
+        discovered=discover_choices(query,kind='method',dimension=dimension,limit=len(records))
         choices=discovered['results'];total=discovered['total']
         suggestions=discovered['suggestions']
     else:
-        from .dimensions import axis_for_path, method_dimension_match, resolve_method_dimension
-        from .discovery import discover_methods
+        from .dimensions import resolve_method_dimension
+        from .discovery import discover_methods, method_discovery_row
         axis=resolve_method_dimension(dimension,{p for m in records.values() for p in (m['target'],*m.get('writes',{}))})
-        options=[]
-        for m in records.values():
-            primary,linked=method_dimension_match(m,axis)
-            if primary or linked:
-                options.append({'id':m['id'],'name':m['name'],'category':m['category'],'target':m['target'],
-                                'dimension':axis_for_path(m['target']),'requirements':method_requirements(m),
-                                'matched_by':'primary' if primary else 'linked','matched_write_paths':linked})
-        options=discover_methods(options,'')
+        options=discover_methods([row for item in records.values() if (row:=method_discovery_row(item,axis)) is not None],'')
         if atlas:
             # Only reorder the actual registered inventory. No new candidates
             # or relaxed constraints; keep search bounded by the same limits.
             options.sort(key=lambda row:role_preference(row['id'],policy))
-        options=diverse_family_order(options,records)
-        choices=options if atlas else options[:MAX_CANDIDATES];total=len(options);suggestions=[]
+        choices=options;total=len(options);suggestions=[]
     available=[]; disabled=[]; nodes=attempts=0; binding_required=0
     static_evaluated=static_disabled=0
-    if atlas:
-        from .atlas_recommendation import static_method_blockers
-        feasible=[]
-        # The declared roster/visibility checks are independent of the
-        # parameter budget. For a composed prefix use the actual intermediate
-        # scene; final whole-scheme admission still compares to its origin.
-        for row in choices:
-            static_evaluated+=1
-            reasons=static_method_blockers(scene,records[row['id']])
-            if reasons:
-                static_disabled+=1
-                disabled.append({**row,'status':'disabled','reasons':reasons,'recommended':None,
-                                 'parameters':{},'catalog_baseline':None,'subject':None,
-                                 'atlas':{'canonical_status':'not_evaluated','status':'disabled',
-                                          'actual_image':'not_inspected','classification':policy,
-                                          'validation':None,'scope':'parameter_independent_static_evidence'}})
-            else:
-                feasible.append(row)
-        choices=feasible[:MAX_CANDIDATES]
+    from .atlas_recommendation import static_method_blockers
+    feasible=[]; reference_only=[]
+    # Scope is an existing review of the instruction body, not guessed from
+    # the title. Deliberate explicit requests still reach the exact advisor.
+    # Unknown scopes remain candidates, not presumed forbidden.
+    for row in choices:
+        method=records[row['id']]
+        row={**row,'next_command':['ds','method','schema',method['id'],'--json']}
+        explicit=row.get('match',{}).get('kind') in ('id','exact_name','alias')
+        if row['applicability']['single_frame'] is False and not explicit:
+            reference_only.append({**row,'status':'reference_only','recommended':None})
+            continue
+        static_evaluated+=1
+        # Keep exact ordinary queries on the full parameter advisor. Broad
+        # browsing and atlas use parameter-independent exclusions first.
+        reasons=static_method_blockers(scene,method,subject=subject,atlas=atlas) if atlas or not explicit else []
+        if reasons:
+            static_disabled+=1
+            disabled.append({**row,'status':'disabled','reasons':reasons,'recommended':None,
+                             'parameters':{},'catalog_baseline':None,'subject':subject if any('{subject}' in p for p in (method['target'],*method.get('writes',{}))) else None,
+                             **({'atlas':{'canonical_status':'not_evaluated','status':'disabled',
+                                         'actual_image':'not_inspected','classification':policy,
+                                         'validation':None,'scope':'parameter_independent_static_evidence'}} if atlas else {})})
+        else:
+            feasible.append(row)
+    choices=diverse_family_order(feasible,records)[:MAX_CANDIDATES]
     for row in choices:
         method=records[row['id']]
         scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
@@ -103,7 +101,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
             report=recommend_parameters(row['id'],{},scene=scene,subject=subject if scoped else None)
         nodes+=report['search']['nodes'];attempts+=report['search']['complete_attempts']
         binding_required+=bool(report['binding_review']['pending'])
-        result={**row,**family_details(method),'status':report['status'],'reasons':report['reasons'],'subject':report['subject'],
+        result={**row,'status':report['status'],'reasons':report['reasons'],'subject':report['subject'],
                 'recommended':report['recommended'],'parameters':report['parameters'],'catalog_baseline':report['catalog_baseline']}
         # A sparse appearance no-op must not win as an active recommendation.
         if report['parameter_mode']=='sparse' and (result['status']=='ready' or _deferred_goal_only(result)) and not report['selected']:
@@ -137,32 +135,32 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         available.sort(key=atlas_rank)
     else:
         available.sort(key=lambda row:_rank_candidate(row,records[row['id']]))
-    if query is None:
-        available=diverse_family_order(available,records,preserve_status=True)
+    available=diverse_family_order(available,records,preserve_status=True)
     available_total=len(available)
     available,same_effect_reference_count=collapse_equal_camera_looks(available,records)
     ready=[r for r in available if r['status']=='ready']
     if atlas:
-        base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled else 'disabled',
+        base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled+len(reference_only) else 'disabled',
                              ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
-    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas','family','camera_look_selected_effect','same_effect_reference_ids') if k in row}
+    def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas','family','applicability','camera_look_selected_effect','same_effect_reference_ids') if k in row}
     from .adaptive_bindings import catalog_coverage
     unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready
     return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
             'status':'conditional' if unresolved_prefix or (atlas and available and not ready) else 'matches' if available else 'no_available_match',
             **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':available[:limit],
-            'disabled':disabled,'available_total':available_total,'available_effect_total':len(available),
+            'disabled':disabled,'reference_only':reference_only,'reference_only_total':len(reference_only),'available_total':available_total,'available_effect_total':len(available),
             'same_effect_reference_count':same_effect_reference_count,'total_matches':total,
             'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
             'ranking':{'actual_image':'not_inspected','evidence':'rule_based_only',
                        'order':(base['atlas']['ranking_order'] if atlas else ['feasibility','registered_intent_match','preserve_active_field_values','minimize_field_edits','prefer_catalog_or_scene_values','stable_id']),
                        'note':'首选是当前已验证候选中的规格偏好，不是实图审美最优。',
-                       'family_diversity':query is None},
-            'unexamined':max(0,total-len(choices)-static_disabled), 'suggestions':suggestions,
+                       'family_diversity':True,
+                       'family_note':'保留明确编号、名称和别名及可行状态排序；其余共享控制族先展示不同族的代表，不认为同族画面等价。'},
+            'unexamined':max(0,total-len(choices)-static_disabled-len(reference_only)), 'suggestions':suggestions,
             'search':{'evaluated':len(choices),'max_candidates':MAX_CANDIDATES,'nodes':nodes,'complete_attempts':attempts,
-                      **({'static_evaluated':static_evaluated,'static_disabled':static_disabled} if atlas else {}),
+                      'static_evaluated':static_evaluated,'static_disabled':static_disabled,
                       'max_nodes':MAX_CANDIDATES*MAX_QUERY_NODES,'max_complete_attempts':MAX_CANDIDATES*MAX_QUERY_ATTEMPTS,'bounded':True},
-            'note':'默认结果不显示已证明不适用项；disabled 保留原因。未检索项不代表禁用。仅验证已知规格，不验证实图。'}
+            'note':'默认结果不显示已证明不适用项；disabled 保留原因。reference_only 是已复核的跨帧、运动设计或合成等专用条目，仍可精确查询。未检索项不代表禁用。仅验证已知规格，不验证实图。'}
 
 
 def _rank_candidate(row,method):

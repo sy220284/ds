@@ -14,8 +14,8 @@ from .scene_validation import validate_scene
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_semantics import (candidate_frame, is_environment_full, STAIR_PORTRAIT_PITCH,
-                             STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE)
+from .shot_semantics import (candidate_frame, frame_axes, is_environment_full, STAIR_PORTRAIT_PITCH,
+                             STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, READABLE_FULL_FIGURE_HEIGHT)
 from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
@@ -119,6 +119,17 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             # order. Keep all other anchors, boxes and safety constraints.
             primary = claims[0]
             layout["attention"] = [primary, *(key for key in layout["attention"] if key!=primary)]
+        elif not claims and not unbound_primary and policy["facts"]["person_first"] and not fields.get("visual_priority") and anchor.get("subject"):
+            author_axes=frame_axes(fields.get("framing",{}).get("value"))
+            explicit_small=(policy["exact_scale"] is not None or
+                            bool(author_axes and author_axes.distance=="远景") or
+                            bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",str(fields.get("composition",{}).get("value")))))
+            if len(layout["anchors"])==1 or explicit_small:
+                # Explicit person priority can use the sole actor, or an
+                # author-pinned far/small actor with independent reading
+                # order. Do not re-label ordinary small environmental
+                # alternatives just to make them pass the ranking gate.
+                layout["attention"]=[anchor["id"],*(k for k in layout.get("attention",[]) if k!=anchor["id"])]
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
@@ -324,6 +335,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                               "subject" if primary.get("subject") else "environment"))
         anchor = scene["fields"]["layout"]["value"]["anchors"][0]
         receipt["planned_geometry"]={"candidate":shot,"box":deepcopy(anchor["box"]),"scope":"normalized_visible_box_not_measured_pixels"}
+        actual_layout=scene["fields"]["layout"]["value"]
+        primary=next((a for a in actual_layout["anchors"] if actual_layout.get("attention",[])[:1]==[a["id"]]),None)
+        if primary:
+            receipt["planned_geometry"]["primary_read"]="face" if primary.get("role")=="面部" else "subject" if primary.get("subject") else "environment"
         from .held_geometry import planning_group
         if group := planning_group(scene, anchor):
             receipt["joint_geometry"] = group
@@ -528,7 +543,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                         or "composition" in pinned and not allows_position(
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
-                if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < .50:
+                if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < READABLE_FULL_FIGURE_HEIGHT:
                     raise WorkflowError("shot_portrait_readability", "环境人像需保留可辨人物尺度；建筑大远景须明确选择。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")

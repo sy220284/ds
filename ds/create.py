@@ -103,7 +103,11 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
             visual_fields = {**visual_fields, "style": {"status": "specified", "value": chosen["fields"]["style"]}}
     contextual = not nonphotographic_medium(visual_fields)
     direction_prior = None if chosen_direction == "natural-snapshot" else chosen_direction
-    for row, explanation in rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior):
+    ranked=rank_candidates(preview["options"],count,scene,contextual=contextual,direction_id=direction_prior,excluded=preview["excluded"])
+    if not ranked:
+        raise WorkflowError("shot_unavailable", "没有满足作者首读与取景要求的候选；请检查原要求或明确修改。",
+                            "select", details={"excluded":preview["excluded"],"requested_count":count})
+    for row, explanation in ranked:
         selected = shot_options(scene, select=row["id"], **args)
         compiled = require_coordination(compile_scene(selected, delivery=True))
         if not compiled["ok"]:

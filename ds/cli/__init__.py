@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -460,9 +459,7 @@ def _source_call(func, *args, **kwargs):
 
 def _method_command(ns: argparse.Namespace) -> Any:
     from ..methods import load_methods, method_schema, render_method
-    from ..actor_applicability import method_requirements
-    from ..dimensions import (_DIMENSION_NAMES, _DIMENSION_ALIASES, axis_for_path as _axis,
-                             method_dimension_match)
+    from ..dimensions import _DIMENSION_NAMES, _DIMENSION_ALIASES, axis_for_path as _axis
 
     action = ns.method_action
     if action == "coverage":
@@ -501,29 +498,18 @@ def _method_command(ns: argparse.Namespace) -> Any:
         dimension = _resolve_method_dimension(raw, set(groups)) if raw is not None else None
         return method_coverage_view(rows, summary=getattr(ns, "summary", False), dimension=dimension)
     if action == "list":
-        from ..discovery import discover_methods
-        from ..method_family_view import family_details, method_family
+        from ..discovery import discover_methods, method_discovery_row
+        from ..method_family_view import method_family
 
         recipes = load_methods()
         paths = {path for item in recipes.values() for path in (item["target"], *item.get("writes", {}))}
         dimension = _resolve_method_dimension(ns.dimension, paths) if ns.dimension is not None else None
-        rows = [{"id": item["id"], "name": item["name"], "category": item["category"],
-                 "target": item["target"], "dimension": _axis(item["target"]),
-                 "requirements": method_requirements(item),
-                 **family_details(item),
-                 **({key: deepcopy(item[key]) for key in ("aesthetic_effect", "moods", "impact") if key in item})}
-                for item in recipes.values()
+        rows = [row for item in recipes.values()
                 if (not ns.category or item["category"] == ns.category)
                 and (not ns.family or (method_family(item) or {}).get("id")==ns.family)
                 and (not ns.mood or any(ns.mood in mood for mood in item.get("moods", [])))
                 and (not ns.impact or item.get("impact") == ns.impact)
-                and (not dimension or any(method_dimension_match(item, dimension)))]
-        if dimension:
-            for row in rows:
-                method = recipes[row["id"]]
-                primary_match, matched_writes = method_dimension_match(method, dimension)
-                row.update(matched_by="primary" if primary_match else "linked",
-                           matched_write_paths=matched_writes)
+                and (row:=method_discovery_row(item, dimension)) is not None]
         return discover_methods(rows, ns.query)
     if action == "schema":
         schema = method_schema(ns.id)

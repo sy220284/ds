@@ -135,7 +135,8 @@ class VisualDirectorContextTests(unittest.TestCase):
     def test_unknown_night_source_is_not_scored_as_specific_light(self):
         row = first("女生在雪地，深夜，竖幅4:5")
         self.assertEqual(row["policy"]["scene_effects"]["context"]["kind"], "night_unspecified")
-        self.assertEqual(row["ranking"]["axes"]["light_color"]["score"], 0)
+        self.assertIsNone(row["ranking"]["axes"]["light_color"]["score"])
+        self.assertEqual(row["ranking"]["axes"]["light_color"]["reason"], "conditional_light_source_not_scored")
         self.assertIn("不补造日光", fields(row)["light"]["value"])
 
     def test_overcast_without_supported_location_does_not_invent_rim(self):

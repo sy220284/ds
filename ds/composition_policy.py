@@ -25,6 +25,7 @@ _CUES = {
     "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
     "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
     "face_crop": r"面部特写|脸部特写|头像特写|大头照",
+    "person_first": r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$",
     "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
     "full": r"从头到脚|全身(?:人像|肖像)?|全景",
@@ -258,6 +259,8 @@ def classify_scene(scene: dict) -> dict:
         for value in _strings(row.get("value")):
             for found in _cue_rows(value,path):
                 if found["fact"] in ("full","face_crop","detail","offscreen","environment_first","environment") and path not in ("framing","scene","composition"):
+                    continue
+                if found["fact"]=="person_first" and path!="composition":
                     continue
                 evidence.append(found)
     # Exact typed evidence, not aliases inferred from field names alone.
@@ -647,7 +650,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
     return additions,delivery,receipt
 
 
-def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
+def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, excluded=None):
     """Select legal candidates only. Weight evidence, then explore diversity."""
     policy=classify_scene(scene);role=policy["role"];fields=_map(scene.get("fields"));prefix=policy["prefix"] or ""
     direction = _value(fields, prefix+"gaze")
@@ -699,6 +702,19 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
             preferred = "face"
         elif "subject" in kinds and "environment" not in kinds:
             preferred = "waist"
+    # A resolved explicit first read is stronger than later emphasis, even
+    # a standalone positive person-first wording. Unresolved author targets
+    # remain conditional rather than being replaced with a default reader.
+    if author_primary:
+        kinds={r.get("kind") for r in author_primary if r["status"]=="resolved"}
+        person_first=bool(kinds and kinds<={"face","subject"})
+    else:
+        person_first=policy["facts"]["person_first"]
+    if (contextual and person_first and role in ("full_figure","ordinary_portrait","environment_full_figure")
+            and not face_read and policy["exact_scale"] is None
+            and _value(fields,"framing") in (None,"全身","全景")
+            and any((r.get("policy") or {}).get("landmark_plan") for r in pool)):
+        preferred="portrait"
     # For a readable stair portrait, select the admitted nearby high view
     # rather than the architectural overview. Respect an explicit camera
     # direction, framing, face-first request, and named first reader.
@@ -729,93 +745,159 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     vista = (contextual and role == "ordinary_portrait" and not _value(fields, prefix+"gaze")
              and not _value(fields, "composition")
              and re.fullmatch(r"(?:在|位于)?(?:海边|海岸|山谷|山谷里)", str(_value(fields, "scene"))))
-    used_lights = set()
+    if vista and target==.5:
+        target=1/3
+
+    def reading(row):
+        receipt=row.get("policy") or {}
+        landmark_plan=receipt.get("landmark_plan")
+        primary=receipt.get("author_primary")
+        if primary:
+            return primary.get("kind") if primary["status"]=="resolved" else "conditional"
+        if landmark_plan:
+            if landmark_plan.get("primary_status")=="conditional_unbound_author_target":
+                return "conditional"
+            return "environment" if landmark_plan["primary"]!="figure" else "subject"
+        return (receipt.get("planned_geometry") or {}).get("primary_read")
+
+    def admission_failure(row):
+        """Only hard authored reading decisions exclude legal alternatives.
+
+        A person-first full-figure landmark proposal uses the existing
+        environment-full scale budget for its actual aspect ratio/carrier.
+        This is a planned readable figure, not a claim that tall background
+        architecture cannot be higher. Explicit scale takes precedence.
+        """
+        if not person_first:
+            return None
+        receipt=row.get("policy") or {}
+        landmark_plan=receipt.get("landmark_plan")
+        if reading(row)=="environment" or landmark_plan and landmark_plan.get("primary")!="figure":
+            return "shot_person_first_reader"
+        from .shot_semantics import frame_axes, READABLE_FULL_FIGURE_HEIGHT
+        authored_axes=frame_axes(_value(fields,"framing"))
+        explicit_distance=bool(authored_axes and authored_axes.distance=="远景")
+        explicit_open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",
+                                              str(_value(fields,"composition"))))
+        if policy["exact_scale"] is not None or explicit_distance or explicit_open_space:
+            # An authored distance, exact height or required empty region can
+            # still give its first read to a small figure. Priority != scale.
+            return None
+        if pose_kind(fields)=="lying":
+            # A reclining figure's screen height alone does not establish
+            # smallness; its admitted horizontal extent is independent.
+            return None
+        if not landmark_plan:
+            actual_axes=frame_axes(row.get("framing"))
+            if actual_axes and actual_axes.body not in ("half","three_quarter","head","head_shoulders") and (
+                    actual_axes.body=="full" or actual_axes.distance in ("全景","远景")):
+                return "shot_person_first_scale" if row["box"][3]+1e-9<READABLE_FULL_FIGURE_HEIGHT else None
+            return None  # do not infer full-body height from partial/unknown crop
+        figure=next((a for a in landmark_plan["anchors"] if a.get("subject")),None)
+        other=[a for a in landmark_plan["anchors"] if a.get("role")=="地标完整可辨"]
+        if not figure:
+            return "shot_person_first_reader"
+        from .figure_scale import full_figure
+        if not full_figure(figure) or not other:
+            return None
+        from .atlas_scene_plan import landmark_figure_height, _ENVELOPES
+        from .layout_geometry import _ratio
+        ratio=_ratio(fields)
+        known=[a["label"] for a in other if a.get("label") in _ENVELOPES]
+        if ratio is None or not known:
+            return None   # no proven invalid scale, avoid false exclusion
+        landmark=max(known,key=_ENVELOPES.__getitem__)
+        minimum=round(landmark_figure_height("envfull",ratio,landmark),4)
+        return "shot_person_first_scale" if figure["box"][3]+1e-9<minimum else None
+
     def explain(row):
         family,x,h,_=features(row)
-        landmark_plan = (row.get("policy") or {}).get("landmark_plan")
-        scene_read = ("conditional" if landmark_plan.get("primary_status")=="conditional_unbound_author_target"
-                      else "environment" if landmark_plan["primary"] == "landmark" else "subject") if landmark_plan else None
-        primary = (row.get("policy") or {}).get("author_primary")
-        if primary:
-            scene_read = primary.get("kind") if primary["status"] == "resolved" else "conditional"
-        intent=30 if family==preferred or family=="scale" and policy["exact_scale"] is not None else 15 if preferred else 0
-        hierarchy=25 if preferred and (family==preferred or family=="scale") else 10 if preferred else 0
+        receipt=row.get("policy") or {}
+        primary=receipt.get("author_primary")
+        scene_read=reading(row)
+        # The preferred framing/role mechanism gets one contribution only.
+        # Hierarchy is a binding constraint above, not another copy of the
+        # family score. Context is already used in preferred/target selection.
+        fit=10 if preferred and (family==preferred or family=="scale" and policy["exact_scale"] is not None) else 0
         position_score=10*(1-min(1,abs(x-target)*1.5))
         interval=policy.get("recommended_height")
-        if family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and interval and role!="ordinary_portrait":
-            distance=max(interval[0]-h, h-interval[1], 0)
-            if policy.get("exact_scale") is not None:distance=abs(h-policy["exact_scale"])
-            scale_score=10*(1-min(1,distance/.35))
+        if family in ("portrait","environment","envfull","landmark","scale","wide","center","high") and (interval and role!="ordinary_portrait" or policy["exact_scale"] is not None):
+            distance=(abs(h-policy["exact_scale"]) if policy["exact_scale"] is not None else
+                      max(interval[0]-h,h-interval[1],0))
+            geometry=position_score+10*(1-min(1,distance/.35))
+            geometry_max=20
             geometry_reason="planned_box_position_and_role_height"
-        elif family in ("waist","face","threequarter") and role in ("ordinary_portrait","emotion_close"):
-            scale_score=10 if family==preferred else 6
-            geometry_reason="planned_visible_crop_box_not_full_body_height"
         else:
-            scale_score=5
-            geometry_reason="planned_box_no_role_height_evidence"
-        geometry=position_score+scale_score
-        known_light=int(_active(fields.get("light")))+int(_active(fields.get("palette")))
-        lighting = (row.get("policy") or {}).get("lighting_plan")
-        # A scene-grounded plan takes precedence over the generic shot recipe;
-        # only actual admitted plans earn points, with a small novelty bonus.
-        light = 0
-        # A conditional safety instruction with no particular light source
-        # does not demonstrate a designed direction/separation. Neither a
-        # good unknown-source warning nor unknown authored light is a bad
-        # image; no candidate-level light points are claimed in either case.
-        unverified_light = isinstance(lighting,str) and lighting.startswith(("scene:night_unspecified:", "scene:night_shop:"))
-        if isinstance(lighting, str) and lighting.startswith("scene:") and not unverified_light:
-            light = 12 + 3 * (lighting not in used_lights)
-        elif lighting in LIGHTS:
-            close = family in ("waist", "face", "threequarter")
-            scale_match = (close if lighting in ("rim", "side") else
-                           not close and ((lighting == "depth") == (h <= .4)))
-            light = (12 if scale_match else 8) + 3 * (lighting not in used_lights)
-        context=10 if policy["facts"]["action"] and not face_read and family in ("portrait","environment","envfull","scale") else 5 if role=="ordinary_portrait" and family=="waist" else 0
-        if prior and not authored_frame:
-            context = max(context, 10 if family == prior["family"] else 0)
-        vista_room = bool(vista and lighting and family == "waist" and abs(x-.5) > .1)
-        if vista_room:
-            context = 9
-        axes={"intent":{"score":intent,"max":30,"reason":"role_fit" if intent==30 else "alternative_or_unspecified_role"},
-              "hierarchy":{"score":hierarchy,"max":25,"reason":"role_reading_fit" if hierarchy==25 else "alternative_or_unknown_reading"},
-              "geometry":{"score":round(geometry,4),"max":20,"reason":geometry_reason,"gaze_side_known":target!=.5},
-              "light_color":{"score":light,"max":15,"reason":("conditional_light_source_not_scored" if unverified_light else
-                  ("reused_" + lighting if lighting in used_lights else lighting) or ("author_constraints_present_but_no_candidate_level_witness" if known_light else "unknown_not_scored"))},
-              "context":{"score":context,"max":10,"reason":"vista_negative_space" if vista_room else "role_context_fit" if context else "unknown_not_scored"}}
-        return {"version":VERSION,"score":round(sum(x["score"] for x in axes.values()),4),"axes":axes,"actual_image":"not_inspected","kind":"bounded_heuristic_not_aesthetic_probability",
-                "decision":{"primary_read":scene_read or ("face" if face_read else "environment" if role == "environment_establishing" or (preferred in ("environment","wide","high") and not near_stair) else "subject"),
+            # A visible partial crop is not the full-body height and is not
+            # scored using another family proxy for that absent measurement.
+            geometry=position_score
+            geometry_max=10
+            geometry_reason="planned_box_position_only"
+        lighting=receipt.get("lighting_plan")
+        unverified=isinstance(lighting,str) and lighting.startswith(("scene:night_unspecified:","scene:night_shop:"))
+        light_reason=("author_light_preserved_not_scored" if _active(fields.get("light"))
+                      else "conditional_light_source_not_scored" if unverified
+                      else "candidate_lighting_plan_not_scored" if lighting else "unknown_not_scored")
+        vista_room=bool(vista and family=="waist" and abs(x-.5)>.1)
+        axes={"intent":{"score":fit,"max":10 if preferred else 0,
+                        "reason":"preferred_shot_mechanism" if fit else "alternative_or_unspecified_mechanism"},
+              "hierarchy":{"score":None,"max":None,"reason":"bound_first_reader" if scene_read in ("face","subject","environment") else "no_bound_reader_evidence"},
+              "geometry":{"score":round(geometry,4),"max":geometry_max,"reason":geometry_reason,"gaze_side_known":target!=.5},
+              "light_color":{"score":None,"max":None,"reason":light_reason,"plan":lighting},
+              "context":{"score":None,"max":None,"reason":"vista_negative_space" if vista_room else "context_used_in_mechanism_and_position_not_scored_again"}}
+        return {"version":"atlas-ranking-v2","score":round(fit+geometry,4),"axes":axes,"actual_image":"not_inspected",
+                "kind":"bounded_heuristic_not_aesthetic_probability","score_scope":"planned_mechanism_and_geometry_fit_only",
+                "decision":{"person_first":person_first,"primary_read":scene_read or ("face" if face_read else "environment" if role == "environment_establishing" or (preferred in ("environment","wide","high") and not near_stair) else "subject"),
                             "preferred_family":preferred,"direction_prior":prior,
                             "author_frame_preserved":authored_frame,
                             **({"author_primary":primary} if primary else {})}}
-    # If an exact authored target can be bound, never fill the requested
-    # count with unbound alternatives merely for shot-family novelty.
-    # The normal partial-count result is more truthful in that case.
-    resolved_pool = [row for row in pool
-                     if (row.get("policy") or {}).get("author_primary", {}).get("status") == "resolved"]
-    remaining=list(resolved_pool or pool);chosen=[];out=[]
+
+    # Admit before ranking. Exact bound readers win over unresolved ones,
+    # and explicitly person-first landmark plans cannot be outvoted by
+    # novel environmental shots. A truthful shortfall beats a false match.
+    resolved_pool=[r for r in pool if (r.get("policy") or {}).get("author_primary",{}).get("status")=="resolved"]
+    remaining=[]
+    for row in pool:
+        reason=("shot_author_primary_unbound" if resolved_pool and row not in resolved_pool else admission_failure(row))
+        if reason is None:
+            remaining.append(row)
+        elif excluded is not None:
+            excluded.append({"id":row["id"],"reason":reason,
+                             "status":"conditional" if reason=="shot_author_primary_unbound" else "disabled",
+                             "message":{"shot_author_primary_unbound":"已有能绑定作者首读的候选，不用未绑定候选补数。",
+                                        "shot_person_first_reader":"人物为主要求实际布局人物首读，不用地标首读候选补数。",
+                                        "shot_person_first_scale":"人物为主要求保留当前画幅与场景下的可读人物尺度，不用远景小人物补数。"}[reason]})
+    explanations={r["id"]:explain(r) for r in remaining}
+    chosen=[];out=[]
+    def score(r):return explanations[r["id"]]["score"]
+    def mechanism(r):
+        _,_,h,angle=features(r)
+        plan=r.get("policy") or {}
+        method=plan.get("composition_method") or {}
+        return (str(r.get("framing")),round(h,2),str(angle),method.get("id"),plan.get("lighting_plan"))
     while remaining and len(out)<count:
-        used={features(r)[0] for r in chosen}
-        fresh=[r for r in remaining if features(r)[0] not in used] or remaining
-        positions = [round(features(previous)[1], 3) for previous in chosen]
-        def key(row):
-            family,x,h,angle=features(row)
-            novelty=min((abs(x-cx)+abs(h-ch)+.25*(angle!=ca) for _,cx,ch,ca in map(features,chosen)),default=0)
-            # The first shot retains the original optimum. Later choices can
-            # trade position score for a new column, never a worse role match.
-            spread = 0
-            if chosen and direction is None and policy["exact_scale"] is None:
-                spread = 12 / (1 + positions.count(round(x, 3)) ** 2)
-            primary = (row.get("policy") or {}).get("author_primary", {})
-            # A candidate with an actual bound first reader outranks one
-            # in which the same authored target is unresolved. The latter
-            # remains a conditional preview, not an aesthetic success.
-            return (int(primary.get("status") == "resolved"),
-                    explain(row)["score"] + novelty + spread)
-        best = max(fresh, key=key)
+        best_score=max(map(score,remaining))
+        # First choice is the absolute best planned fit. Later portraits can
+        # trade only a bounded soft preference for diversity: one adjacent
+        # column (2.5 points) for exact scale/person priority; otherwise
+        # one editorial mechanism preference (10 points). Authored "全身"
+        # preserves body visibility, not a single prescribed screen height.
+        # No novelty points
+        # alter intrinsic fit and no hard author intent is ever traded.
+        if not chosen:
+            best=max(remaining,key=score)
+        else:
+            comparable=[r for r in remaining if score(r)>=best_score-(2.5 if person_first or policy["exact_scale"] is not None else 10)]
+            used={mechanism(r) for r in chosen}
+            columns={round(features(r)[1],3) for r in chosen}
+            def novelty(r):
+                _,x,h,angle=features(r)
+                separation=min(abs(x-cx)+abs(h-ch)+.25*(angle!=ca) for _,cx,ch,ca in map(features,chosen))
+                return (direction is None and round(x,3) not in columns,
+                        mechanism(r) not in used,
+                        score(r),separation)
+            best=max(comparable,key=novelty)
         remaining.remove(best)
         chosen.append(best)
-        out.append((best, explain(best)))
-        if plan := (best.get("policy") or {}).get("lighting_plan"):
-            used_lights.add(plan)
+        out.append((best,explanations[best["id"]]))
     return out

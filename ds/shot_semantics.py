@@ -15,6 +15,9 @@ STAIR_PORTRAIT_ANGLE = ("从人物斜前上方较高梯段作中距明显斜俯�
 STAIR_PORTRAIT_PAIR_ANGLE = STAIR_PORTRAIT_ANGLE + "；沿内侧扶手上方斜向外侧下层梯段看，近侧弧面进入前景"
 STAIR_PORTRAIT_LEGACY_PITCH = -40
 
+# Existing ordinary environment-portrait planning floor; not pixel saliency.
+READABLE_FULL_FIGURE_HEIGHT = .50
+
 
 TYPED_SHOTS = {
     "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full",

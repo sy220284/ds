@@ -104,7 +104,7 @@ def _why(code,path,message,**details):
     return {'code':code,'path':path,'message':message,**details}
 
 
-def static_method_blockers(scene, method):
+def static_method_blockers(scene, method, *, subject=None, atlas=True):
     """Cheap parameter-independent proofs used before the dry-run budget.
 
     Do not classify an enum default, author-owned value, missing slot or
@@ -119,6 +119,16 @@ def static_method_blockers(scene, method):
     if not actor_count_matches(roster,{'min_actors':minimum,'max_actors':requirements.get('max_actors',64)}):
         return [_why('method_actor_count','fields','当前声明主体数量不满足该手法。',
                      min_actors=minimum,actual_actors=len(roster))]
+    from .adaptive_parameters import recipe_write_blockers
+    scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
+    # Explicit invalid subject requests still go to the canonical parameter
+    # advisor for its precise diagnostic.
+    if not scoped or subject in roster:
+        if blockers:=recipe_write_blockers(scene,method,subject if scoped else None,
+                                           sparse=method.get('parameter_policy')=='explicit'):
+            return blockers
+    if not atlas:
+        return []
     mid=method['id']
     if mid==EMPTY_SHOT and visible_actors(scene):
         return [_why('ATLAS_EMPTY_SHOT_ACTOR_CONFLICT','fields.framing.value',

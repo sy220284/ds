@@ -94,6 +94,28 @@ def origin_for(identifier: str) -> dict[str, str | None]:
     return {"origin": "builtin", "source_method_id": None}
 
 
+def method_discovery_row(record: dict, axis: str | None = None) -> dict | None:
+    """Project one executable catalog record for list, discover and recommend.
+
+    Scope and shared-control families come from the same reviewed contracts as
+    method schema. Linked writes remain distinct from the primary target.
+    """
+    from copy import deepcopy
+    from .actor_applicability import method_requirements
+    from .coverage_inventory import method_applicability
+    from .dimensions import axis_for_path, method_dimension_match
+    from .method_family_view import family_details
+    primary,linked=method_dimension_match(record,axis) if axis is not None else (True,[])
+    if not (primary or linked):
+        return None
+    return {'id':record['id'],'name':record['name'],'category':record['category'],
+            'target':record['target'],'dimension':axis_for_path(record['target']),
+            'requirements':method_requirements(record),'applicability':method_applicability(record),
+            **family_details(record),
+            **({'matched_by':'primary' if primary else 'linked','matched_write_paths':linked} if axis is not None else {}),
+            **{key:deepcopy(record[key]) for key in ('aesthetic_effect','moods','impact') if key in record}}
+
+
 def discover_methods(rows: list[dict], query: str) -> list[dict]:
     """Rank runnable rows already filtered by the requested category/axis."""
     raw, key = _text(query), _phrase(query)
