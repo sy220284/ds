@@ -56,7 +56,7 @@ _LOCATION_END = re.compile(
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
 _OPEN_LOCATION = re.compile(r"(?:在|位于|于)[㐀-鿿A-Za-z0-9·・]{2,48}")
 _LOCATION_NONPLACE = re.compile(
-    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|镜头|相机|不知道|不明|未知|某种|随便|什么|"
+    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|随便|什么|"
     r"看向|望向|看着|注视|看书|看手机|微笑|浅笑|大笑|回头|回眸|回望|转头|"
     r"迈步|漫步|行走|步行|站着|坐着|坐在|站在|穿着|身穿|拿着|手持|"
     r"照亮|照射|投射|拍摄|拍照|对焦|安静|静静|从容|缓缓|慢慢|轻轻|"
@@ -80,20 +80,30 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
         return None
     # Test longest grammatical noun boundary, without consuming predicates.
     # Endpos makes the match's source coordinates identical to the caller.
+    longest = None
     for end in range(min(len(text), prefix.end() + 48), prefix.end() + 1, -1):
         value = text[prefix.end():end]
         if not _LOCATION_TEXT.fullmatch(value) or not _LOCATION_END.search(value):
             continue
-        if _LOCATION_NONPLACE.search(value):
+        # Hand-relative positions belong to the actor, not the physical
+        # setting. Use the same owner vocabulary as the held-object parser.
+        if _LOCATION_NONPLACE.search(value) or re.search(_HAND_WORD, value):
             continue
         if text[end:end+1] == "着":  # do not split a verb from aspect marker
             continue
-        if re.fullmatch(r"(?:[冷暖柔强弱明亮]*)(?:光线|阳光|日光|灯光|月光|自然光|反射光|阴影)(?:中|下|里|内)", value):
+        if re.fullmatch(r"(?:[冷暖柔强弱明亮]*)(?:光线|阳光|日光|灯光|月光|自然光|反射光|阴影|光影|风雨|风|雨|雪|雾|雨雾|晨雾)(?:中|下|里|内)", value):
             continue
         candidate = _OPEN_LOCATION.fullmatch(text, start, end)
         if candidate:
-            return candidate
-    return None
+            if longest is None:
+                longest = candidate
+            # An independently recognized affirmative actor predicate is
+            # stronger grammatical evidence of an endpoint than maximum
+            # noun length. Share actor_predicate rather than a new verb
+            # list; never record this syntax-only witness as an author fact.
+            if end < len(text) and actor_predicate(text, end, "locative-boundary"):
+                return candidate
+    return longest
 
 
 # A shared bounded general-walking predicate: it establishes locomotion,

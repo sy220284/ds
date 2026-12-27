@@ -1,7 +1,7 @@
 {
   "scope": "text_only_not_image_quality",
-  "commit": "6356caa04c0839cddd1550a240b921d46c1434f8",
-  "source_patch_sha256": "3df4b3a686dafae5eb03782febded64649cfe727c7c918c2d36fd0aba437c0cd",
+  "commit": "ac5e51cf10b4d0d4d514205fc0e051d612db13fb",
+  "source_patch_sha256": "8d18631a32568f93ec5be9d2b94f460f934cdca9f6c22b3b2217b02bd2875f67",
   "summary": {
     "development": {
       "count": 77,
@@ -1725,6 +1725,6 @@
       "ready_faithful": true
     }
   ],
-  "source_state": "working_tree_before_checkpoint",
+  "source_state": "working_tree_before_regression_fix_checkpoint",
   "corpus_sha256": "766f76d7a352ec9e8221ecef2f8622bdd83e1e07bf0a74b842126d646615c20a"
 }

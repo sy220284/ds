@@ -35,6 +35,17 @@ class OpenLocatives(unittest.TestCase):
         self.assertEqual(result["delivery_status"], "ready")
         self.assertEqual(result["options"][0]["scene"]["fields"]["scene"]["value"], "在旧钟表铺门口")
 
+    def test_open_location_preserves_owned_held_object_predicate(self):
+        for place in ("海边", "旧书店里"):
+            for tail in ("手里有一朵花", "手中握着咖啡"):
+                with self.subTest(place=place, tail=tail):
+                    text = "一位女生在" + place + tail
+                    result = create_portraits(text)
+                    self.assertEqual(result["delivery_status"], "ready")
+                    fields = result["options"][0]["scene"]["fields"]
+                    self.assertEqual(fields["scene"]["value"], "在" + place)
+                    self.assertIn(tail, fields["subjects.a.hand_gesture"]["value"])
+
     def test_location_ending_remains_separate_from_gaze_destination(self):
         _, fields = parsed("一位女生在公园看向窗边")
         self.assertEqual(fields["scene"]["value"], "在公园")
@@ -67,6 +78,13 @@ class OpenLocatives(unittest.TestCase):
 
     def test_progressive_or_optical_relation_is_not_a_place(self):
         for text in ("一位女生在等待车站朋友", "一位女生在光线下微笑"):
+            with self.subTest(text=text):
+                plan, fields = parsed(text)
+                self.assertFalse(fields.get("scene", {}).get("value"), (text, fields, plan["questions"]))
+
+    def test_frame_and_weather_relations_are_not_physical_places(self):
+        for text in ("一位女生在画外", "一位女生位于画面中央", "一位女生在构图中",
+                     "一位女生在风中微笑", "一位女生在雨中漫步", "一位女生在光影中微笑"):
             with self.subTest(text=text):
                 plan, fields = parsed(text)
                 self.assertFalse(fields.get("scene", {}).get("value"), (text, fields, plan["questions"]))
