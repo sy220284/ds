@@ -107,21 +107,27 @@ def _portrait_clearance(item: dict, scene: dict, *, hard_layout: bool) -> str:
             "人物全身", "人物上半身", "人物大腿以上", "人物头肩", "头肩"):
         return result
     from .frame_visibility import motion_part_visible
-    if .05 <= box[1] < .12 and motion_part_visible(scene, owner, "head"):
+    from .default_visual_vetoes import frame_clearance_vetoes
+    vetoes = frame_clearance_vetoes(scene)
+    if "frame_head_background" in vetoes:
+        return result
+    if "frame_top_space" not in vetoes and .05 <= box[1] < .12 and motion_part_visible(scene, owner, "head"):
         result = result.replace("上方短留边", "头顶上方留出一条清楚的背景窄带")
     if not motion_part_visible(scene, owner, "shoulders"):
         return result
     x, _, w, _ = box
     left, right = x, max(0., 1-x-w)
-    if .035 <= left < .12 and .035 <= right < .12:
+    left_allowed = "frame_left_space" not in vetoes
+    right_allowed = "frame_right_space" not in vetoes
+    if left_allowed and right_allowed and .035 <= left < .12 and .035 <= right < .12:
         result += "，两侧肩臂与画边之间均留出可辨的窄带背景"
-    elif .035 <= right < .12 and left-right >= .035:
+    elif right_allowed and .035 <= right < .12 and (left-right >= .035 or not left_allowed):
         result += "，右侧肩臂与画边之间留出可辨的窄带背景"
-    elif .035 <= left < .12 and right-left >= .035:
+    elif left_allowed and .035 <= left < .12 and (right-left >= .035 or not right_allowed):
         result += "，左侧肩臂与画边之间留出可辨的窄带背景"
-    elif 0 < right < .035 and left-right >= .035:
+    elif right_allowed and 0 < right < .035 and left-right >= .035:
         result += "，右侧肩臂与画边之间仅留极窄空隙"
-    elif 0 < left < .035 and right-left >= .035:
+    elif left_allowed and 0 < left < .035 and right-left >= .035:
         result += "，左侧肩臂与画边之间仅留极窄空隙"
     return result
 

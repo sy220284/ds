@@ -572,12 +572,16 @@ def _wide_reader_depth(scene, context):
 _ARCHITECTURE_HEAD_SPACE = "头肩后保留连续背景，已有结构边线与交接点避开头肩；若上方已有构件入画，发顶与其轮廓之间留出可辨空隙。"
 
 
-def _architecture_head_space(scene):
+def _architecture_head_space(scene, vetoes=None):
     """Near portraits in a witnessed architectural space; no invented fixtures."""
     fields = scene.get("fields", {})
     layout = fields.get("layout", {})
     from .planned_visual_geometry import is_auto_photo
     if not is_auto_photo(scene) or not str(fields.get("composition", {}).get("source", "")).startswith("shot:"):
+        return False
+    from .default_visual_vetoes import frame_clearance_vetoes
+    vetoes = frame_clearance_vetoes(scene) if vetoes is None else vetoes
+    if {"frame_head_background","frame_top_space"} & vetoes.keys():
         return False
     value = layout.get("value")
     if not isinstance(value, dict) or not isinstance(value.get("anchors"), list):
@@ -636,8 +640,16 @@ def _excluded_owned_effect(scene, path, value):
     rather than losing the stale-author conflict along with that node.
     """
     from .author_facts import excluded_carriers, visual_exclusion
+    from .default_visual_vetoes import frame_clearance_vetoes
+    # This caller has already proved exact source ownership; a newly
+    # contrary author instruction cannot reuse an old automatic background
+    # relation. An ordinary revise may retire it, while raw edits must not
+    # deliver an unreviewed opposite plan. Explicit depth is never removed.
+    vetoes = frame_clearance_vetoes(scene) if path=="depth" else {}
+    if "frame_head_background" in vetoes:
+        return True
     if path=="depth" and _ARCHITECTURE_HEAD_SPACE in value and not (
-            _architecture_head_space(scene) and any(part["kind"]=="architecture" and part["state"]=="affirmed"
+            _architecture_head_space(scene,vetoes) and any(part["kind"]=="architecture" and part["state"]=="affirmed"
                     for part in scene_visual_evidence(scene)["components"])):
         return True
     if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context_for(scene)) for t in _SPACE_DEPTH_VARIANTS):
@@ -754,12 +766,17 @@ def expected_effects(scene, family, policy):
             values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],near_depth).replace(_EFFECTS["coast"][1],coast_depth)
         elif "天空" in forbidden:
             values["depth"] = values["depth"].replace(_EFFECTS["coast"][1],_COAST_NO_SKY_DEPTH)
-    if ("depth" in values and _EFFECTS["architecture"][1] in values["depth"]
-            and _architecture_head_space(scene)):
-        values["depth"] = values["depth"].replace(_EFFECTS["architecture"][1],
-                                               _EFFECTS["architecture"][1]+_ARCHITECTURE_HEAD_SPACE)
-    if "depth" in values and (wide_depth:=_wide_reader_depth(scene,context)):
-        values["depth"] = values["depth"] + wide_depth if context.get("components") else wide_depth
+    if "depth" in values:
+        from .default_visual_vetoes import frame_clearance_vetoes
+        vetoes = frame_clearance_vetoes(scene)
+        if "frame_head_background" in vetoes:
+            values.pop("depth")
+        else:
+            if _EFFECTS["architecture"][1] in values["depth"] and _architecture_head_space(scene,vetoes):
+                values["depth"] = values["depth"].replace(_EFFECTS["architecture"][1],
+                                                       _EFFECTS["architecture"][1]+_ARCHITECTURE_HEAD_SPACE)
+            if wide_depth:=_wide_reader_depth(scene,context):
+                values["depth"] = values["depth"] + wide_depth if context.get("components") else wide_depth
     authored_goal = _visible(scene.get("goal", ""))
     scene_text = _visible(_value(scene, "scene"))
     # Explicit light or weather is an authored direction, not permission to add

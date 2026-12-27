@@ -159,7 +159,10 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 and not any(fields.get(path) for path in ("visual_priority","focus")) and not brief.get("refs")
                 and not any(brief.get("production",{}).get(key) for key in ("cast","blocking","reference_edits"))):
             layout["attention"]=[anchor["id"]]
-    writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
+    from .default_visual_vetoes import exact_default_vetoes, frame_clearance_vetoes
+    vetoes = frame_clearance_vetoes(prepared)
+    separate = "，轮廓与背景分离" if "frame_head_background" not in vetoes else ""
+    writes = {"layout": layout, "composition": f"人物位于{where}"+separate,
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
         writes["framing"] = f"{scale}，从头到脚完整入画"
@@ -173,7 +176,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view"
                                         or "剪影" in str(fields.get("light", {}).get("value", "")))
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
-        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead or (expand and not policy["facts"]["gaze"]) else "，视线附近保留干净空间"
+        if "frame_head_background" not in vetoes:
+            writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead or (expand and not policy["facts"]["gaze"]) else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
                              "面部特写":"面部特写，完整保留发际与下颌",
@@ -196,10 +200,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
-            from .default_visual_vetoes import exact_default_vetoes
-            if "spots" not in exact_default_vetoes(prepared):
+            if "frame_head_background" not in vetoes and "spots" not in exact_default_vetoes(prepared):
                 writes["composition"] += "。背景亮斑避开人物轮廓" if overhead or (expand and prepared_policy["role"]=="back_view") else "。背景亮斑避开脸部边缘"
-            if expand and not overhead and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
+            if expand and not overhead and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"] and not ({"frame_head_background","frame_top_space"} & vetoes.keys()):
                 writes["composition"] += ("；头顶留少量空间，面部大小随半身取景自然变化" if defer_focal else "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化")
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
@@ -215,7 +218,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # Grounded proposal only; unresolved author text still requires
         # admission. Keep multi-landmark layouts and safe local capture.
         if picked := automatic_method(fields, family, x,goal=brief.get("goal")):
-            writes["composition"] = picked
+            if "frame_head_background" not in vetoes or picked == "中心对称":
+                writes["composition"] = picked
     for path in ("framing", "composition"):
         if path in fields:
             writes.pop(path)

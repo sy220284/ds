@@ -109,6 +109,37 @@ class ContextualAttentionTests(unittest.TestCase):
         spec["coherence"]={"fixed":{"subjects.a.gaze":{"target":"camera:lens"}}}
         self.assertIsNone(relation(spec))
 
+    def test_actual_cli_head_turn_negation_aliases_preserve_author(self):
+        text=ARCADE.replace("；光线：斑驳光", "")
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, constraint in enumerate(("不要转动头部","不要扭转头部","不要扭头","不要转动脸部")):
+                with self.subTest(constraint=constraint):
+                    report=Path(tmp)/f"create{i}.json"
+                    scene=Path(tmp)/f"scene{i}.json"
+                    def call(*args):
+                        proc=run_cli(*map(str,args),"--json")
+                        self.assertEqual(proc.returncode,0,proc.stdout+proc.stderr)
+                        return json.loads(proc.stdout)
+                    call("create",text+"；"+constraint,"--count",1,"--out",report)
+                    call("choose",report,"--number",1,"--out",scene)
+                    receipt=call("compile",scene,"--delivery","--require-coordination","--handoff")
+                    self.assertIn(constraint,receipt["prompt"])
+                    self.assertFalse(any(row["id"]==IDENTITY for row in receipt.get("director_plan",{}).get("relations",[])))
+                    self.assertNotIn("头部随之轻转",receipt["prompt"])
+
+    def test_head_motion_semantics_scoped_to_the_actual_person(self):
+        spec=candidate(ARCADE)
+        for clause in ("头部不要转动","脸部不要扭转","不要转动头部","头部不能转动","不要让头部转动","头部不要微微转动","头部不要转"):
+            with self.subTest(clause=clause):
+                changed=deepcopy(spec)
+                changed["fields"]["negative"]=entry(clause)
+                self.assertIsNone(relation(changed))
+        for clause in ("不要转动灯具","镜头不要转动","招牌写着“不要转动头部”"):
+            with self.subTest(clause=clause):
+                changed=deepcopy(spec)
+                changed["fields"]["negative"]=entry(clause)
+                self.assertIsNotNone(relation(changed))
+
     def test_negative_special_and_hidden_scopes_veto(self):
         base=candidate(ARCADE)
         self.assertIsNotNone(relation(base))

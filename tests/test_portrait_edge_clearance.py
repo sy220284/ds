@@ -93,6 +93,73 @@ class PortraitEdgeClearanceTests(unittest.TestCase):
         # No invented fixture/architecture for a scene with no such carrier.
         self.assertNotIn("已有结构边线与交接点避开头肩", create_portraits(PIER)["options"][0]["prompt"])
 
+    def test_author_veto_beats_automatic_clearance_through_cli(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for i,clause in enumerate(("不要让头肩后面有背景", "不要背景结构避开头部")):
+                report=Path(directory) / f"veto-{i}.json"
+                scene=Path(directory) / f"veto-scene-{i}.json"
+                created=run_cli("create",ARCH+"；"+clause,"--count","1","--out",str(report),"--json")
+                self.assertEqual(created.returncode,0,created.stdout)
+                chosen=run_cli("choose",str(report),"--number","1","--out",str(scene),"--json")
+                self.assertEqual(chosen.returncode,0,chosen.stdout)
+                result=run_cli("compile",str(scene),"--delivery","--require-coordination","--handoff","--json")
+                self.assertEqual(result.returncode,0,result.stdout)
+                prompt=json.loads(result.stdout)["prompt"]
+                self.assertIn(clause,prompt)
+                self.assertNotIn("头肩后保留连续背景",prompt)
+                self.assertNotIn("已有结构边线与交接点避开头肩",prompt)
+                self.assertNotIn("头顶上方留出一条清楚的背景窄带",prompt)
+            # An ordinary model-ready half-body anchor with positive top
+            # clearance cannot promise a genuinely zero head margin.
+            blocked=run_cli("create",ARCH+"；不要头顶留白","--count","1","--json")
+            self.assertEqual(blocked.returncode,2,blocked.stdout)
+            self.assertIn("头顶",blocked.stdout)
+            # General negative space remains a separate concept from exact
+            # shoulder-to-edge contact; do not add the contradicted soft cue.
+            row=create_portraits(PIER+"；不要右边留白")["options"][0]
+            self.assertIn("不要右边留白",row["prompt"])
+            self.assertNotIn("右侧肩臂与画边之间留出可辨的窄带背景",row["prompt"])
+            blocked=run_cli("create",PIER+"；不要右侧肩臂与画边留空","--count","1","--json")
+            self.assertEqual(blocked.returncode,2,blocked.stdout)
+            self.assertIn("肩臂",blocked.stdout)
+            # Older context-specific depth recipes are not another route
+            # for an opposite automatic head/background instruction.
+            roof=create_portraits("女生在天台，半身，不要背景结构避开头部")["options"][0]
+            self.assertIn("不要背景结构避开头部",roof["prompt"])
+            self.assertNotIn("边缘线避开头部",roof["prompt"])
+            self.assertNotIn("轮廓与背景分离",roof["prompt"])
+
+    def test_veto_scoping_and_persisted_conflict(self):
+        from copy import deepcopy
+        from ds.default_visual_vetoes import frame_clearance_vetoes
+        from ds.scene_visual_effects import stale_author_fact_effects
+        base=create_portraits(ARCH)["options"][0]["scene"]
+        for phrase in ("展示牌写着“不要头顶留白”", "不要头顶留白的照片", "是否不要头顶留白？"):
+            quoted=deepcopy(base)
+            quoted["goal"]+="；"+phrase
+            self.assertNotIn("frame_top_space",frame_clearance_vetoes(quoted))
+        stale=deepcopy(base)
+        stale["goal"]+="；不要背景结构避开头部"
+        self.assertTrue(any(i["path"]=="fields.depth" for i in stale_author_fact_effects(stale)))
+        blocked=deepcopy(base)
+        blocked["goal"]+="；不要头顶留白"
+        self.assertFalse(compile_scene(blocked,delivery=True)["ok"])
+        with tempfile.TemporaryDirectory() as directory:
+            changes=Path(directory)/"changes.json"
+            changes.write_text(json.dumps({"goal":stale["goal"]},ensure_ascii=False),encoding="utf-8")
+            revised=run_cli("revise","-","--changes",str(changes),"--json",data=json.dumps(base,ensure_ascii=False))
+            self.assertEqual(revised.returncode,0,revised.stdout)
+            updated=json.loads(revised.stdout)
+            self.assertEqual(updated["goal"],stale["goal"])
+            self.assertNotIn("depth",updated["fields"])
+            self.assertIn("头肩后保留连续背景",base["fields"]["depth"]["value"])
+            result=run_cli("compile","-","--delivery","--require-coordination","--handoff","--json",
+                           data=json.dumps(updated,ensure_ascii=False))
+            self.assertEqual(result.returncode,0,result.stdout)
+            prompt=json.loads(result.stdout)["prompt"]
+            self.assertIn("不要背景结构避开头部",prompt)
+            self.assertNotIn("头肩后保留连续背景",prompt)
+
     def test_actual_create_choose_delivery(self):
         with tempfile.TemporaryDirectory() as directory:
             for prefix, brief, expected in (("pier", PIER, "右侧肩臂与画边之间"),
