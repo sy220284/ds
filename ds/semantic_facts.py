@@ -15,10 +15,11 @@ from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
 from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame
 from .typed_values import canonical_ratio, focal_number, NUMBER_TOKEN
+from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -120,6 +121,10 @@ def _exact_atoms(path, text, value):
         if lens and lens_path==path and type(value) in (int,float) and number is not None and number==value:
             return atom(path,number,0,lens.start(2) if lens[2] else len(text))
         return []
+    if path == "light":
+        if text in {part for part,_,_ in pieces(value)} and (relation := light_relation_atom(text)):
+            return atom(*relation)
+        return []
     actor_axis=path.rsplit(".",1)[-1]
     if actor_axis == "footwork":
         if text in {part for part,_,_ in pieces(value)} and (contact := foot_support_atom(text)):
@@ -184,7 +189,7 @@ def project(text,parsed,candidate,receipt,owners):
             if not unique or (path!="negative" and not path.startswith(f"subjects.{unique}.")):
                 continue
             owner=unique
-        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene"):
+        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene","light"):
             owner="frame"
         else:
             continue
@@ -235,6 +240,8 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
     if owner!="frame" or polarity!="affirmed":
         return False
+    if axis in ("light.direction","light.source","light.receiver","shadow"):
+        return valid_light_relation_atom(axis,canonical)
     if axis=="scene":
         return isinstance(canonical,str) and location_atom(canonical) is not None
     if axis=="aspect_ratio":
