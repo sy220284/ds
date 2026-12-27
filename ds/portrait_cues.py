@@ -30,6 +30,140 @@ _REMBRANDT_ALIAS = re.compile(rf"{_STRENGTH}伦勃朗")
 _NAMED_ITEM = rf"{_STRENGTH}(?:{_LIGHT_TOKEN}|伦勃朗)"
 _NAMED_LIST = re.compile(rf"{_NAMED_ITEM}(?:\s*[＋+与和]\s*{_NAMED_ITEM})*")
 
+# Explicit optical relations are separate from the named-light recipe.
+# Bind only complete affirmative clauses: a direction is not a new lamp,
+# a receiving surface is not a source, and qualitative strength is not EV.
+_RELATION_DIRECTION = re.compile(
+    r"(?P<role>主光|补光|轮廓光|背景光)(?:从|来自|由)(?:画面)?"
+    r"(?P<direction>[左右](?:[前后上下])?|[前后上下])(?:方|侧)(?:来|照来|射来|照入|射入)?")
+_RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?)?"
+                      r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
+                      r"左颊|右颊|脸颊|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发梢|衣服|衣料|"
+                      r"服装|背景|墙面|地面|地板|窗帘|道具)(?:上|处)?")
+_SOURCE_LOCATIONS = ("环境","门内","门外","窗内","窗外","天窗","天空","白墙","灰墙","墙面",
+                     "地面","雪面","水面","玻璃面","窗洞","墙壁")
+_RELATION_SOURCE = (r"(?P<location>"+"|".join(_SOURCE_LOCATIONS)+r")(?:的)?"
+                    r"(?P<quality>反射光|反光|暖光|冷光|自然光|柔光|硬光|阳光|天光|灯光)")
+_RELATION_INTENSITY = r"(?:轻轻|微微|柔和地?|均匀地?|明显地?|轻微|略微)?"
+_RECEIVER_FROM = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
+                            r"(?P<source>"+_RELATION_SOURCE+r")(?P<intensity>"+_RELATION_INTENSITY+r")"+
+                            r"(?:照亮|提亮|补亮|有细节|保留细节|保持细节)")
+_SHADOW_RECEIVER = re.compile(r"(?P<shape>(?:小片|大片|一小片|一大片|斑驳|细碎|清晰|柔和)?"
+                              r"(?:树影|枝叶投影|窗框投影|建筑投影|阴影|光斑|光带))"
+                              r"(?:落在|投在|投到|照在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
+_NAMED_RECEIVER = re.compile(r"(?P<mode>伦勃朗(?:式)?(?:主)?光|蝴蝶(?:主)?光|正面柔光|侧光分割)"
+                             r"(?:照亮|照在|落在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
+_NEGATIVE_FILL_RECEIVER = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:保持|使用|采用)负补光")
+
+
+def local_light_relation(text):
+    """One exact authored relation, without inferring a second source or EV."""
+    if not isinstance(text,str):
+        return None
+    if m := _RELATION_DIRECTION.fullmatch(text):
+        return {"kind":"direction","role":m["role"],"direction":m["direction"]}
+    if m := _RECEIVER_FROM.fullmatch(text):
+        return {"kind":"illumination","receiver":m["receiver"],"source":m["source"],
+                "location":m["location"],"quality":m["quality"],"intensity":m["intensity"]}
+    if m := _SHADOW_RECEIVER.fullmatch(text):
+        return {"kind":"placement","receiver":m["receiver"],"shape":m["shape"]}
+    if m := _NAMED_RECEIVER.fullmatch(text):
+        mode=m["mode"].replace("式","").replace("主","")
+        return {"kind":"named_receiver","receiver":m["receiver"],"mode":mode}
+    if m := _NEGATIVE_FILL_RECEIVER.fullmatch(text):
+        return {"kind":"named_receiver","receiver":m["receiver"],"mode":"负补光"}
+    return None
+
+# Canonical projection of the same admitted local relation (no second
+# independent regex pass over neighboring objects or unsupported prose).
+_LIGHT_ROLES = {"主光":"key","补光":"fill","轮廓光":"rim","背景光":"background"}
+_LIGHT_DIRECTIONS = {"左":"left","右":"right","前":"front","后":"rear","上":"up","下":"down"}
+_RECEIVER_KEYS = {
+    "面部暗侧":"shadow_face","脸部暗侧":"shadow_face","暗侧脸颊":"shadow_face",
+    "左侧脸颊":"left_cheek","左脸颊":"left_cheek","左颊":"left_cheek",
+    "右侧脸颊":"right_cheek","右脸颊":"right_cheek","右颊":"right_cheek",
+    "面部":"face","脸部":"face","脸":"face","脸颊":"cheeks",
+    "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
+    "头发":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
+    "背景":"background","墙面":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
+_LIGHT_PATTERNS = {"伦勃朗光":"rembrandt","蝴蝶光":"butterfly","正面柔光":"front_soft","侧光分割":"split"}
+_QUALITY_KEYS = {"自然光":"natural","柔光":"soft","硬光":"hard","阳光":"sunlight","天光":"skylight","灯光":"lamp"}
+_SHADOW_CASTERS = {"树影":"树","枝叶投影":"枝叶","窗框投影":"窗框","建筑投影":"建筑"}
+
+
+def light_relation_atom(text):
+    relation=local_light_relation(text)
+    if not relation:
+        return None
+    kind=relation["kind"]
+    if kind=="direction":
+        return "light.direction",{"kind":_LIGHT_ROLES[relation["role"]],
+                    "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
+    receiver=re.sub(r"^(?:人物|主体|她|他)(?:的)?","",relation["receiver"])
+    receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
+    if receiver is None:
+        return None
+    if kind=="named_receiver":
+        mode=relation["mode"]
+        if mode=="负补光":
+            return "light.source",{"kind":"negative_fill","receiver":receiver}
+        if mode in _LIGHT_PATTERNS:
+            return "light.source",{"kind":"key","pattern":_LIGHT_PATTERNS[mode],"receiver":receiver}
+    if kind=="illumination":
+        location,quality=relation["location"],relation["quality"]
+        if quality in ("反光","反射光"):
+            value={"kind":"reflected_fill","receiver":receiver}
+            if location!="环境": # ambient reflection does not name a physical carrier
+                value["source"]=location
+            if relation["intensity"] in ("轻轻","微微","轻微","略微"):
+                value["strength"]="weak"
+            return "light.source", value
+        value={"receiver":receiver,"source":location}
+        if quality in ("暖光","冷光"):
+            value["color"]="warm" if quality=="暖光" else "cool"
+        elif quality in _QUALITY_KEYS:
+            value["quality"]=_QUALITY_KEYS[quality]
+        return "light.receiver",value
+    if kind=="placement":
+        shape=relation["shape"]
+        if caster:=next((value for suffix,value in _SHADOW_CASTERS.items() if shape.endswith(suffix)),None):
+            return "shadow",{"occluder":caster,"receiver":receiver}
+    return None
+
+
+def valid_light_relation_atom(axis, value):
+    if not isinstance(value,dict) or not all(isinstance(v,str) for v in value.values()):
+        return False
+    keys=set(value)
+    receiver=value.get("receiver")
+    if axis=="light.direction":
+        dirs=set(_LIGHT_DIRECTIONS.values()) | {a+"_"+b for a in ("left","right") for b in ("front","rear","up","down")}
+        return keys=={"kind","direction"} and value["kind"] in _LIGHT_ROLES.values() and value["direction"] in dirs
+    if receiver not in _RECEIVER_KEYS.values():
+        return False
+    if axis=="shadow":
+        return keys=={"occluder","receiver"} and value["occluder"] in _SHADOW_CASTERS.values()
+    if axis=="light.receiver":
+        return (value.get("source") in _SOURCE_LOCATIONS and
+                (keys=={"receiver","source","color"} and value["color"] in ("warm","cool")
+                 or keys=={"receiver","source","quality"} and value["quality"] in _QUALITY_KEYS.values()))
+    if axis=="light.source":
+        if value.get("kind")=="key":
+            return keys=={"kind","pattern","receiver"} and value["pattern"] in _LIGHT_PATTERNS.values()
+        if value.get("kind")=="negative_fill":
+            return keys=={"kind","receiver"}
+        if value.get("kind")=="reflected_fill":
+            return (keys <= {"kind","receiver","source","strength"} and
+                    ("source" not in value or value["source"] in _SOURCE_LOCATIONS[1:]) and
+                    ("strength" not in value or value["strength"]=="weak"))
+    return False
+
+
+def _key_direction_axes(direction):
+    return {axis: next(c for c in direction if c in pair)
+            for axis,pair in (("lateral","左右"),("depth","前后"),("vertical","上下"))
+            if any(c in pair for c in direction)}
+
 
 def named_light_claims(value):
     """Exact locally affirmed named mechanisms and unaltered source tokens."""
@@ -37,6 +171,10 @@ def named_light_claims(value):
     claims = []
     for word in _clauses(value):
         word = re.sub(r"^(?:光线|布光|主光)[:：]\s*", "", word)
+        relation=local_light_relation(word)
+        if relation and relation["kind"]=="named_receiver":
+            claims.append((relation["mode"],word))
+            continue
         if not _NAMED_LIST.fullmatch(word):
             continue
         parts = [match[0] for match in re.finditer(_NAMED_ITEM, word)]
@@ -161,9 +299,32 @@ def hair_receiver_conflict(scene, prefix):
 
 def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
     evidence = {}
+    direction_axes = {}
     for word in lights:
         for mode, original in named_light_claims(word):
             evidence.setdefault(mode, original)
+        word = re.sub(r"^(?:光线|布光)[:：]\s*", "", word)
+        relation=local_light_relation(word)
+        if relation and relation["kind"]=="direction" and relation["role"]=="主光":
+            for axis,direction in _key_direction_axes(relation["direction"]).items():
+                previous=direction_axes.setdefault(axis,{})
+                if previous and direction not in previous:
+                    add("light",next(iter(previous.values())),word,
+                        "同一未分配角色的主光在同一方向轴相互冲突，请选择主光方向或明确不同光源角色。")
+                previous.setdefault(direction,word)
+    # A role-bound key and legacy unbound lateral mode share the same
+    # direction constraint unless a distinct fill/background role was named.
+    for mode, original in evidence.items():
+        if mode not in ("左侧光","右侧光","左侧逆光","右侧逆光"):
+            continue
+        named_axes = {"lateral":mode[0]}
+        if mode.endswith("逆光"):
+            named_axes["depth"]="后"
+        for axis,direction in named_axes.items():
+            for other,word in direction_axes.get(axis,{}).items():
+                if direction!=other:
+                    add("light",word,original,
+                        "已声明主光方向与未另分角色的侧光方向冲突，请说明是否为不同光源。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
     if conflict := _named_key_conflict(evidence):
         add("light", *conflict)
@@ -244,6 +405,9 @@ def has_explicit_light_receiver(scene):
     localized = re.compile(r"(?:"+light+r").{0,12}"+placement+r".{0,6}(?:"+receiver+r")|(?:"+receiver+r").{0,6}(?:上|处|附近)?(?:有|出现|形成|保留)(?:.{0,6})(?:"+light+r")")
     for source in (scene.get("goal"), field_text(scene["fields"], "light"), field_text(scene["fields"], "negative")):
         for _, clause, _ in scoped_clauses(source):
+            if relation := local_light_relation(clause.strip()):
+                if "receiver" in relation:
+                    return True
             # A single locally bounded author relation, whether affirmed,
             # negated or uncertain. Original text remains authoritative.
             if localized.search(clause) or (re.search(light, clause) and re.search(receiver, clause) and re.search(limit, clause)):
