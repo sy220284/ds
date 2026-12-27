@@ -1,7 +1,7 @@
 """Editorial cue summaries only; reference media is never bundled."""
 
 _SINGLE = {"kind": "single_frame", "panel_count": 1, "rows": 1, "columns": 1, "panels": []}
-_ATLAS = "atlas-duo-single-refined"
+_ATLAS = "atlas-solo-refined-v1"
 
 CARDS = (
     {
@@ -53,7 +53,7 @@ CARDS = (
     {
         "id": "nested-arches",
         "title": "嵌套拱形与递远节奏",
-        "source": {"catalog": _ATLAS, "page": 49, "description": "仰看玻璃顶，弧形钢梁沿中央顶脊层层缩小"},
+        "source": {"catalog": _ATLAS, "page": 117, "description": "仰看玻璃顶，弧形钢梁沿中央顶脊层层缩小"},
         "layout": _SINGLE,
         "composition_cues": [
             "从连续跨拱下方仰取，沿顶脊布置贯穿中心的主轴。",
@@ -80,7 +80,7 @@ CARDS = (
     {
         "id": "circular-frame-horizon",
         "title": "圆形内框与一条水平线",
-        "source": {"catalog": _ATLAS, "page": 50, "description": "船舱圆窗内露出海平面，窗外冷光和舱内暖灯并存"},
+        "source": {"catalog": _ATLAS, "page": 118, "description": "船舱圆窗内露出海平面，窗外冷光和舱内暖灯并存"},
         "layout": _SINGLE,
         "composition_cues": [
             "让较大的近处圆框围住远处视野；水平线穿过圆的内部，圆外保留前景边料。",
@@ -108,7 +108,7 @@ CARDS = (
     {
         "id": "woodland-light-shafts",
         "title": "暗底承托的林间斜光",
-        "source": {"catalog": _ATLAS, "page": 73, "description": "溪边人物被树林包围，斜光在暗树间掠过并照亮部分地物"},
+        "source": {"catalog": _ATLAS, "page": 124, "description": "溪边人物被树林包围，斜光在暗树间掠过并照亮部分地物"},
         "layout": _SINGLE,
         "composition_cues": [
             "将暗树干组织成有疏有密的侧边层次，给斜向光路留一段可连续辨识的暗底。",
@@ -139,7 +139,7 @@ CARDS = (
     {
         "id": "warm-light-island",
         "title": "共享小面积暖光，冷环境退后",
-        "source": {"catalog": _ATLAS, "page": 85, "description": "夜间长椅的两个人共享局部暖光，周围环境偏暗冷"},
+        "source": {"catalog": _ATLAS, "page": 97, "description": "雪巷中提灯照亮人物和衣摆，远处街灯退入冷色环境"},
         "layout": _SINGLE,
         "composition_cues": [
             "把同一暖光覆盖的对象组织成一个紧凑阅读组，周围留出更大面积低亮度环境。",
@@ -154,7 +154,7 @@ CARDS = (
             "shared_source": "同一光池内所有被照对象必须能追溯到同一个主光。",
         },
         "replaceable_slots": {
-            "subjects": "人数不作模板；可换成单人、物体或多个需被归组的对象。",
+            "subjects": "可换成单人或静物，局部暖光同时联系主体与近处环境。",
             "environment": "站台可换成街口、候车亭、门廊或其他有冷暗外域的地方。",
             "light_fixture": "光源可在画外或画内，仍须说明亮区的来源与边界。",
         },
@@ -170,7 +170,7 @@ CARDS = (
     {
         "id": "side-backlit-steam",
         "title": "暗背景上的侧逆暖汽",
-        "source": {"catalog": _ATLAS, "page": 97, "description": "热面在暗木桌上，细汽从碗口升起并渐渐散入暗背景"},
+        "source": {"catalog": _ATLAS, "page": 138, "description": "热面在暗木桌上，细汽从碗口升起并渐渐散入暗背景"},
         "layout": _SINGLE,
         "composition_cues": [
             "近处容器交代汽的来处；蒸汽向上有伸展空间，主要段落叠在低亮度背景上。",
@@ -218,7 +218,7 @@ def _spatial_card(card_id, title, page, description, *, composition, light, lock
 
 CARDS += (
     _spatial_card(
-        "foreground-midground-background", "前中后景的交叠", 99,
+        "foreground-midground-background", "前中后景的交叠", 58,
         "虚化叶尖、清楚的登山者与远雪山，三层同时可见。",
         composition=["画边近物局部挡住中景外缘；主角再挡住远景的一部分。留出读脸或读动作所需的清楚区域。"],
         light=["保持主角和远景的局部反差差异，并让近景遮挡仍有自己的色而不被做成黑边。"],
@@ -229,7 +229,7 @@ CARDS += (
         failures=["近物遮住关键五官或道具；主背景被虚化成纯色，远景层失效。"],
     ),
     _spatial_card(
-        "receding-scale-markers", "沿共同支撑面的尺度递减", 100,
+        "receding-scale-markers", "沿共同支撑面的尺度递减", 59,
         "行者沿同一上升山路，从前景的大身影缩为远处小标记。",
         composition=["选同类、近似实际大小的标记顺着同一路径排列；各自底部要与当地支撑面接触。"],
         light=["保留距离自然带来的对比衰减，但最远标记和所在路径仍需分开。"],
@@ -240,7 +240,7 @@ CARDS += (
         failures=["远端标记悬在路外、尺寸逆跳，或近端大物只是换成另一种尺寸却没有纵深。"],
     ),
     _spatial_card(
-        "atmospheric-depth-gradient", "空气透视与逐层减反差", 101,
+        "atmospheric-depth-gradient", "空气透视与逐层减反差", 60,
         "近山仍有深色树纹，几重远山隔雾变浅、变低反差。",
         composition=["将多条不完全平行的山脊轮廓在高度上错开；每层留出独立的边缘或谷间间隙。"],
         light=["由近到远减弱局部反差与边缘细节；远处天光可以暖，但不能给远山重新描硬边。"],
@@ -251,7 +251,7 @@ CARDS += (
         failures=["每条轮廓同黑同锐，变成剪纸叠层；或全图蒙一层等浓度白雾。"],
     ),
     _spatial_card(
-        "occlusion-depth-order", "通过轮廓中断标明遮挡顺序", 102,
+        "occlusion-depth-order", "通过轮廓中断标明遮挡顺序", 61,
         "近处暗松枝遮住浅色坡面和远树，交点能分辨谁在前。",
         composition=["让前景实物真正跨过后方形体，交点上近物轮廓连续、远物轮廓被截断。",
                      "避开只擦边的相切；需要明确三个层次时安排两处可比交点。"],
@@ -262,7 +262,7 @@ CARDS += (
         failures=["前后轮廓沿同一条边粘住；暗枝把整个后层盖掉，交点无法辨认。"],
     ),
     _spatial_card(
-        "subject-luminance-separation", "以局部受光把主体从暗底分出来", 103,
+        "subject-luminance-separation", "以局部受光把主体从暗底分出来", 62,
         "林间人物面部与外侧发缘被照亮，身后的树群整体偏暗。",
         composition=["先让脸或关键动作落在偏暗的背景块前；保留周边有秩序的明暗，不把亮斑全挤在眼鼻。"],
         light=["依据背景局部明度布光，优先让主体脸面、相邻发缘与环境分开；体积光不是必需。"],
@@ -273,7 +273,7 @@ CARDS += (
         failures=["只用鲜亮服色、灰度中人与背景融为一体；或亮斑比眼神、动作更抢眼。"],
     ),
     _spatial_card(
-        "receding-s-curve", "连续弯曲路径把视线送到远处", 104,
+        "receding-s-curve", "连续弯曲路径把视线送到远处", 63,
         "明河从画面下方转向数次，向远山谷口逐渐收窄。",
         composition=["画面下方安排较宽的入口；连续弯曲由近向远变窄，远端出路要能追到。",
                      "把两侧地貌作为弯道的支撑，别让裁切或前景反复打断主要路径。"],
@@ -285,7 +285,7 @@ CARDS += (
         failures=["画边反复截断同一动线，宽度无缘由地增减，或出现多条无法选定的主路径。"],
     ),
     _spatial_card(
-        "continuous-texture-gradient", "同一面纹理从粗间隔压到细密", 105,
+        "continuous-texture-gradient", "同一面纹理从粗间隔压到细密", 142,
         "广场砖缝近处疏大有表面细节，远处密成细线，通向远建筑。",
         composition=["用同一连续平面贯通画底和远处基座；重复纹理由近到远逐行压缩。"],
         light=["让近处接缝和表面起伏可见，远处保留纹理整体层次；亮区不能截成无信息条带。"],
@@ -297,7 +297,7 @@ CARDS += (
         failures=["同一尺寸贴图贯穿近远，或中间出现突变的纹理尺度和透视方向。"],
     ),
     _spatial_card(
-        "ground-contact-shadow", "用贴地与离地的阴影区分受力", 106,
+        "ground-contact-shadow", "用贴地与离地的阴影区分受力", 154,
         "前鞋贴石路，后鞋抬跟，后跟与地面之间留出可见距离。",
         composition=["给实际接缝留足画面面积；若有抬起部位，让其与地面间的空隙清楚可见。"],
         light=["最紧的接触暗部贴在真实接触点；离地部位允许投影分离。各投影按同一主光方向解释。"],
@@ -308,7 +308,7 @@ CARDS += (
         failures=["两只鞋都像悬空，或人为一条黑描边让抬起后跟也看似贴地。"],
     ),
     _spatial_card(
-        "small-subject-vast-setting", "大环境中保留一个小主体的方向", 107,
+        "small-subject-vast-setting", "大环境中保留一个小主体的方向", 143,
         "山雾和坡面占主要面积，一名远行者靠山径与雾的交界可辨。",
         composition=["让地貌占据画面的主要空间，把单个小主体落在路径或可辨的方向线附近；不要靠放大主体解读。"],
         light=["用主体与相邻雾或地表的局部差别保住轮廓；其余大区域保有原本的环境层次。"],
@@ -319,7 +319,7 @@ CARDS += (
         failures=["人太大变成环境肖像，或小到与岩石、树影混在一起；路径没有任何方向信息。"],
     ),
     _spatial_card(
-        "near-prop-distant-setting", "不同高度留出近物与远景上下文", 109,
+        "near-prop-distant-setting", "不同高度留出近物与远景上下文", 83,
         "低处长椅与箱子完整可读，后方水面和站台，画面上部另有钟面锚点。",
         composition=["以低位近物触发阅读，后景从它上方和侧面露出。必要时加一个高位标记平衡低位近物。",
                      "高位标记不必处在最远处；它的空间层次与它的画面高度分开布置。"],
@@ -331,5 +331,60 @@ CARDS += (
                "upper_anchor": "钟可换路牌，高位标记不是必填，但若保留需留出独立轮廓。"},
         acceptance=["低处近物、后景地点和可选上部标记互不糊在一起，都能指出自己在讲什么。"],
         failures=["近物挡住后方地点，或上部标记与远物粘边；把画面位置高误当成真实距离远。"],
+    ),
+)
+
+# Single-frame relationships with observable checks; no new scene objects
+# are introduced by browsing a card.
+CARDS += (
+    _spatial_card(
+        "station-wide-portrait", "保住全身的广角环境肖像", 8,
+        "站台两侧的边线延伸到人物身后，鞋下留有地面。",
+        composition=["以人物为第一落点，借两侧既有边线交代地点。全身从头顶到鞋底完整入画。"],
+        light=["让人物和紧邻背景的明暗错开，避免远端亮口抢走视线。"],
+        locks={"body_clearance": "脚底接触面和头顶有余量。", "depth": "边线指向主体附近并避开脸。"},
+        slots={"setting": "可用已有长廊、道路或站台。"},
+        acceptance=["缩小仍能辨认动作和通道走向，脚下保留连续地面。"],
+        failures=["只为容纳背景而缩小人物，或让广角边缘拉长头脸。"],
+    ),
+    _spatial_card(
+        "vertical-overhead", "正上方垂直取景", 24,
+        "视轴朝向地面，头肩遮住部分躯干。",
+        composition=["先定位头肩的投影，再检查手脚在俯视方向上的遮挡。"],
+        light=["用地面受光差异和接触影区分身体与支撑面。"],
+        locks={"axis": "镜头垂直向下，远近独立选择。"},
+        slots={"support": "任何已声明的水平支撑面。"},
+        acceptance=["地面铺开，遮挡顺序能解释头肩与下肢的投影。"],
+        failures=["改成远处斜俯，或者维持平视时的腿长与眼神。"],
+    ),
+    _spatial_card(
+        "cast-shadow-band", "硬光投影落点", 39,
+        "窗缝把光切成明暗条带，阴影贴合面部起伏。",
+        composition=["先指定需要读清的部位，再移动光带边界避开它。"],
+        light=["以已有缝隙遮挡定向硬光，亮带落在受光面，暗处保留材质。"],
+        locks={"shadow_source": "遮挡物、入射方向和影边能相互解释。"},
+        slots={"occluder": "用场景中已有的百叶、栏杆或窗框。"},
+        acceptance=["沿面部或衣料起伏能读到光带形变。"],
+        failures=["等宽条纹像贴纸一样跨过人物与背景。"],
+    ),
+    _spatial_card(
+        "foreground-focus", "近物清晰与人物虚化", 67,
+        "前景手持物边缘清楚，人物在后景虚化。",
+        composition=["让近物避开眼部轮廓，保留手指与物件的接触点。"],
+        light=["高光限于材质受光边，不让脸与物件同时争夺最高反差。"],
+        locks={"focus_plane": "焦点留给前景物件，后方脸部可辨但柔化。"},
+        slots={"object": "只选择已声明并有接触关系的近物。"},
+        acceptance=["首先能辨认前景纹理，再读到人物。"],
+        failures=["人眼锐利而物件边缘失焦，或前景遮住整个表情。"],
+    ),
+    _spatial_card(
+        "profile-clearance", "侧脸轮廓与鼻尖净空", 311,
+        "侧脸前方留出干净的天空，鼻唇轮廓清楚。",
+        composition=["检查鼻尖、睫毛和下巴与画框及背景线的最小间隙。"],
+        light=["以局部明暗差分开侧脸，不必整圈勾亮。"],
+        locks={"profile": "主要侧脸轮廓与背景结构不相切。"},
+        slots={"background": "已有的整块墙面、天空或暗底。"},
+        acceptance=["缩小后依旧能从轮廓辨认人物朝向。"],
+        failures=["水平线穿过鼻尖或下巴贴住画边。"],
     ),
 )

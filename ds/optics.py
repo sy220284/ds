@@ -274,7 +274,8 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     token = control_value("camera.angle", entry) or _SHOT_PITCH_TERMS.get(entry["value"])
     # A finite complete single-view phrase explicitly saying that the
     # optical axis is level, not merely that the camera is at eye height.
-    if token == "平视" or re.fullmatch(
+    from .portrait_cues import LEVEL_VIEW
+    if re.fullmatch(LEVEL_VIEW, entry["value"]) or token == "平视" or re.fullmatch(
             r"(?:在(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧)|从(?:人物|主体)(?:左前侧|右前侧|正前方|左侧|右侧))平视[。.!！]?",
             entry["value"]):
         return "level", 0., None
@@ -285,6 +286,12 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
                 float(angle["degrees"]) if angle["degrees"] is not None else None,
                 angle["modifier"])
     return None
+
+
+def is_overhead(fields: dict) -> bool:
+    """Only a declared vertical view, never a high camera position alone."""
+    pitch = declared_pitch(fields.get("camera.angle"))
+    return bool(pitch and pitch[:2] == ("down", 90.0))
 
 
 def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:

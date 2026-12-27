@@ -18,7 +18,7 @@ LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|�
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
 STRETCH = r"(?:伸懒腰|伸展身体|伸个懒腰)"
-UPPER = r"(?:双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
+UPPER = r"(?:(?:左手|右手|一手)(?:轻轻|轻)?(?:拨开|拨动|撩起)(?:发丝|头发)|双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
 FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
@@ -597,6 +597,24 @@ def check_geometry(scene, framing, anchors, pieces, add):
     from .scene_context import nonphotographic_medium
     fields = scene["fields"]
     figures = [a for a in anchors if full_figure(a)]
+    from .portrait_cues import ESTABLISHING, GROUND
+    from .goal_claims import local_question
+    for start, text in pieces:
+        if text not in (*GROUND, *ESTABLISHING) or local_question(scene["goal"], start, text):
+            continue
+        if text in ESTABLISHING:
+            if framing in ("半身", "面部特写", "七分身") or any(a["box"][3] > .25 + 1e-8 for a in figures):
+                add("PORTRAIT_CROP", "layout", text, start, start + len(text),
+                    "大远景需要保留环境尺度，当前人物框过大或裁切过近。")
+        elif figures or framing in ("七分身", "半身", "面部特写", "全身"):
+            if len(figures) != 1 or not figures[0].get("keep", True):
+                add("PORTRAIT_CROP", "framing", text, start, start + len(text),
+                    "脚下留地需要保留完整人物与脚底。")
+            else:
+                _, top, _, height = figures[0]["box"]
+                if top + height >= 1 - 1e-8:
+                    add("PORTRAIT_CROP", "layout", text, start, start + len(text),
+                        "人物脚底贴边或越界，请在脚下留出可见地面。")
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
              and a.get("role") in ("人物上半身", "人物大腿以上")]

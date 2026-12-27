@@ -112,7 +112,7 @@ _EFFECTS = {
         "窗光在窗面与室内之间形成方向明确的亮暗分区，人物轮廓和室内空间可辨。",
         2 / 3, False),
     "street": (
-        r"街角|街道|街巷|车站|站台|巷口",
+        r"街角|街道|街头|街巷|车站|站台|巷口",
         "沿街道或通道的既有方向组织纵深，人物避开背景线条与轮廓的相切。",
         "选择来自开敞方向的侧光，受光面与街景暗面错开，背景亮部保留结构。",
         "沿街景既有的明暗分区形成纵深，人物轮廓在受光与阴影交界附近清楚可辨。",
@@ -300,7 +300,7 @@ def light_observations(scene):
 _SOURCE = "default:atlas-quality-v1"
 _GENERIC_LIGHT = "沿用场景中可解释的自然光和环境反射，亮暗自然过渡"
 _FACE_LIGHT = "沿用场景中可解释的自然光和环境反射，主要人物面部局部明暗自然可辨，背景亮形不抢主读"
-_EXPLICIT_LIGHT = re.compile(r"逆光|背光|侧光|顶光|正面光|柔光|硬光|补光|自然光|窗光|光线|光影|光束|日光|夕阳|日落|灯光|霓虹|剪影|阴天|下雨|雨天|晴天|高调|低调")
+_EXPLICIT_LIGHT = re.compile(r"伦勃朗式?光|蝴蝶光|逆光|背光|侧光|顶光|正面光|柔光|硬光|补光|自然光|窗光|光线|光影|光束|日光|夕阳|日落|灯光|霓虹|剪影|阴天|下雨|雨天|晴天|高调|低调")
 _CLOSE = {"face", "waist", "threequarter"}
 _ALLOWED = {"ordinary_portrait", "emotion_close", "environment_full_figure", "environment_establishing", "action", "full_figure"}
 
