@@ -538,9 +538,9 @@ def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: b
         # contradictions must not hide the author-source diagnostic:
         # changing one of two current values may still violate the goal.
         # Other structural/visibility errors continue to short-circuit.
-        shot_axis_errors = {"FRAME_DISTANCE_CONFLICT", "FRAME_SHOT_SCALE_CONFLICT"}
+        source_diagnostic_safe_errors = {"FRAME_DISTANCE_CONFLICT", "FRAME_SHOT_SCALE_CONFLICT", "SHOT_AUTO_EFFECT_FACT_CONFLICT"}
         if (strict or delivery) and not any(
-                row["severity"] == "error" and row["code"] not in shot_axis_errors for row in issues):
+                row["severity"] == "error" and row["code"] not in source_diagnostic_safe_errors for row in issues):
             from ..goal_semantics import goal_literal_issues
             issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
         if not any(row["severity"] == "error" for row in issues):
@@ -551,7 +551,16 @@ def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: b
             issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
 
         from ..single_frame_method_contract import single_frame_method_issues
-        issues.extend(single_frame_method_issues(checked_scene))
+        for method_issue in single_frame_method_issues(checked_scene):
+            # A concrete crop contradiction may already have a more precise
+            # author/typed diagnostic. Keep that path and enrich its method
+            # evidence instead of reporting a second competing diagnosis.
+            same = next((row for row in issues if row["code"] == method_issue["code"]
+                         and row["path"] == method_issue["path"]), None)
+            if same is not None and method_issue["code"] == "FRAME_SHOT_SCALE_CONFLICT":
+                same["method_ids"] = method_issue["method_ids"]
+            else:
+                issues.append(method_issue)
         from ..default_visual_vetoes import exact_default_conflicts
         issues.extend(exact_default_conflicts({**checked_scene, "goal": scene.get("goal")}))
         from ..wardrobe_facts import wardrobe_material_issues

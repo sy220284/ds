@@ -203,7 +203,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     frame. An intermediate method selection may temporarily differ from an
     explicit new purpose before the rest of a composition is applied.
     """
-    from .intent_planner import _owners
+    from .intent_planner import _owners, _label
     from .frame_visibility import _scopes, subject_part_visible
     fields = scene["fields"]
     from .portrait_motion import local_capture_protection_issues
@@ -228,6 +228,49 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         seen.add(key)
         issues.append({"severity": "error", "code": code, "path": "goal", "related_path": path,
                        "source_span": [start, end], "source_text": text, "message": detail})
+
+    # Exact placement requires the actual visible actor region, not prose.
+    from .goal_claims import local_question
+    from .shot_language import authored_side, authored_pillar_between, allows_position
+    from .joint_geometry import spatial_problem
+    owners=_owners(scene)
+    visible=[a for a in layout_for_global_prompt(scene).get("anchors",[]) if a.get("keep",True)]
+    witness=None
+    if len(owners)==1:
+        owner="main" if owners[0]=="character." else owners[0]
+        actors=[a for a in visible if a.get("subject")==owner]
+        figures=[a for a in actors if full_figure(a)]
+        witness=figures[0] if len(figures)==1 else actors[0] if len(actors)==1 else None
+    def position_request(value):
+        return authored_side(value) or authored_pillar_between(value)
+    def position_matches(value):
+        if witness is None:return False
+        if authored_side(value):
+            x,_,w,_=witness["box"]
+            return allows_position(value,x+w/2,None)
+        labels=authored_pillar_between(value)
+        if not labels:return False
+        endpoints=[[a for a in visible if not a.get("subject") and a.get("label")==label] for label in labels]
+        if any(len(items)!=1 for items in endpoints):return False
+        left,right=sorted((items[0] for items in endpoints),key=lambda a:a["box"][0])
+        return not (spatial_problem("left_of",left["box"],witness["box"],1e-9)
+                    or spatial_problem("left_of",witness["box"],right["box"],1e-9))
+    def position_message(value):
+        if labels:=authored_pillar_between(value):
+            return f"作者明确人物在{labels[0]}与{labels[1]}之间；请声明这两个可辨立柱锚点与人物框，人物框应位于二者的实际横向间隙。"
+        return "作者明确人物偏左或偏右；请用对应的可见主体框证明实际位置，不改变作者原文。"
+    literal_positions=set()
+    for start,text in pieces:
+        label=_label(text)
+        value=label[1] if label and label[0]=="composition" else text
+        if not position_request(value) or local_question(scene["goal"],start,text):continue
+        literal_positions.add(value)
+        if not position_matches(value):
+            add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),position_message(value))
+    composition=fields.get("composition",{})
+    value=composition.get("value") if composition.get("status") in ("specified","inherited","variable") else None
+    if position_request(value) and value not in literal_positions and not position_matches(value):
+        issues.append({"severity":"error","code":"LAYOUT_POSITION_REQUIRED","path":"fields.layout","message":position_message(value)})
 
     # A global shot can be authored as one compound token or as adjacent
     # independent, affirmative controls. Compare their joint axes against

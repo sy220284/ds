@@ -1,0 +1,51 @@
+"""Reconstructed transaction and author placement regressions."""
+import unittest
+from copy import deepcopy
+from unittest.mock import patch
+
+from ds import create, intent_planner
+from ds.compiler import compile_scene
+from ds.intent_planner import plan_intent, apply_plan, summarize_plan
+
+ORDINAL = "一位30岁女性，场景：美术馆白色柱廊；画幅：3:4；全身；服装：黑色西装；动作：迈步；构图：人物位于第二根与第三根立柱之间；光线：侧光；风格：真实摄影"
+SIDE = "一位30岁女性，场景：温室花园；画幅：4:5；半身；服装：浅蓝色棉质衬衫；视线：看向左侧；构图：人物位于画面偏右的位置；光线：侧光；风格：真实摄影"
+
+class RecoveredWorkflowTests(unittest.TestCase):
+    def test_fresh_create_uses_one_plan(self):
+        with patch.object(intent_planner, "plan_intent", wraps=intent_planner.plan_intent) as planner:
+            with patch.object(create, "plan_intent", planner):
+                result=create.create_portraits("女生在车站，半身")
+        self.assertEqual(len(result["options"]), 1)
+        self.assertEqual(planner.call_count, 1)
+        self.assertFalse(planner.call_args.kwargs["_include_choices"])
+
+    def test_author_side_is_actual_visible_geometry(self):
+        report=create.create_portraits(SIDE)
+        self.assertEqual(report["delivery_status"],"ready")
+        s=report["options"][0]["scene"]
+        self.assertEqual(s["fields"]["composition"]["value"],"人物位于画面偏右的位置")
+        x,y,w,h=s["fields"]["layout"]["value"]["anchors"][0]["box"]
+        self.assertGreater(x+w/2,.5)
+        wrong=deepcopy(s)
+        wrong["fields"]["layout"]["value"]["anchors"][0]["box"][0]=0
+        self.assertFalse(compile_scene(wrong,delivery=True)["ok"])
+
+    def test_ordinal_requires_actual_user_provided_pillars(self):
+        plan=plan_intent(ORDINAL)
+        self.assertFalse(plan["candidates"][0]["ready"])
+        s=apply_plan(plan,"literal")
+        self.assertFalse(compile_scene(s,delivery=True)["ok"])
+        s["fields"]["layout"]={"status":"specified","source":"user","value":{"anchors":[
+            {"id":"p2","label":"第二根立柱","role":"立柱","box":[.06,.02,.13,.95],"keep":True},
+            {"id":"figure","label":"人物全身","role":"人物全身","subject":"a","box":[.32,.14,.34,.74],"keep":True},
+            {"id":"p3","label":"第三根立柱","role":"立柱","box":[.78,.02,.13,.95],"keep":True}]}}
+        self.assertTrue(compile_scene(s,delivery=True)["ok"])
+        s["fields"]["layout"]["value"]["anchors"][0]["label"]="另一立柱"
+        self.assertFalse(compile_scene(s,delivery=True)["ok"])
+
+    def test_plan_guidance_distinguishes_structured_position(self):
+        side=summarize_plan(plan_intent(SIDE), saved_path="plan.json")
+        self.assertIn("ds shot-options scene.json --expand --json",side["next_commands"])
+        ordinal=summarize_plan(plan_intent(ORDINAL+"；尚待核实一处复杂几何约束"),saved_path="plan.json")
+        self.assertTrue(any(c.startswith("ds plan layout-request.json") for c in ordinal["next_commands"]))
+        self.assertFalse(any("--accept-prose" in c for c in ordinal["next_commands"]))

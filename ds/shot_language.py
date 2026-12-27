@@ -29,7 +29,24 @@ def gaze_column(gaze):
     return .5
 
 
+def authored_side(value):
+    """Exact qualitative position, not an inferred golden point."""
+    if isinstance(value,str) and (match := re.fullmatch(r"(?:人物|主体)(?:位于|在)画面偏([左右])(?:的?位置)?",value.strip())):
+        return match[1]
+    return None
+
+
+def authored_pillar_between(value):
+    """Exact ordinal column anchors, not a guessed spatial position."""
+    if not isinstance(value,str):return None
+    match=re.fullmatch(r"(?:人物|主体)(?:位于|在)(第[一二三四五六七八九十0-9]{1,3}根)(?:立柱)?"
+                       r"(?:与|和)(第[一二三四五六七八九十0-9]{1,3}根)立柱之间",value.strip())
+    return tuple(part+"立柱" for part in match.groups()) if match and match[1]!=match[2] else None
+
+
 def allows_position(value, x, gaze):
+    if side := authored_side(value):
+        return x < .5 if side=="左" else x > .5
     if value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"):
         return x > .5 if value.startswith("左") else x < .5
     if value in CENTER or value in ("中心对称", "对称构图"):

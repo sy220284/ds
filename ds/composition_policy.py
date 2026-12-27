@@ -15,6 +15,7 @@ from .literal_text import _unquoted_characters
 from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
 from .fact_closure import _BACK, _FACE_ABSENT
+from .author_facts import PERSON_FIRST
 
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
@@ -26,7 +27,7 @@ _CUES = {
     "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
     "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
     "face_crop": r"面部特写|脸部特写|头像特写|大头照",
-    "person_first": r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$",
+    "person_first": PERSON_FIRST,
     "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
     "full": r"从头到脚|全身(?:人像|肖像)?|全景|裙摆(?:向[左右]|随风|飘|扬起)",

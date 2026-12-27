@@ -14,9 +14,9 @@ from .validation.scene_validation import _assess
 from .series import audit_series
 from .workflow import WorkflowError
 from . import portrait_motion as motion
-from .shot_semantics import (candidate_frame, frame_axes, is_environment_full, STAIR_PORTRAIT_PITCH,
+from .shot_semantics import (candidate_frame, is_environment_full, STAIR_PORTRAIT_PITCH,
                              STAIR_PORTRAIT_ANGLE, STAIR_PORTRAIT_PAIR_ANGLE, READABLE_FULL_FIGURE_HEIGHT)
-from .shot_language import CENTER, METHODS, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
+from .shot_language import CENTER, METHODS, authored_side, allows_position, lighting_evidence, method_for_frame, automatic_method, requires_carrier, structural_carrier
 
 # Relative figure center and height; angles describe view, not actor movement.
 _SHOTS = {
@@ -124,22 +124,9 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             # Preserve fit/keep/relative constraints; don't create a second
             # automatic first reader or a new object.
             layout["attention"] = []
-        elif len(claims)==1 and layout.get("attention"):
-            # Author's known primary beats the automatic role/crop reading
-            # order. Keep all other anchors, boxes and safety constraints.
+        elif len(claims)==1 and not unbound_primary:
             primary = claims[0]
-            layout["attention"] = [primary, *(key for key in layout["attention"] if key!=primary)]
-        elif not claims and not unbound_primary and policy["facts"]["person_first"] and not fields.get("visual_priority") and anchor.get("subject"):
-            author_axes=frame_axes(fields.get("framing",{}).get("value"))
-            explicit_small=(policy["exact_scale"] is not None or
-                            bool(author_axes and author_axes.distance=="远景") or
-                            bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",str(fields.get("composition",{}).get("value")))))
-            if len(layout["anchors"])==1 or explicit_small:
-                # Explicit person priority can use the sole actor, or an
-                # author-pinned far/small actor with independent reading
-                # order. Do not re-label ordinary small environmental
-                # alternatives just to make them pass the ranking gate.
-                layout["attention"]=[anchor["id"],*(k for k in layout.get("attention",[]) if k!=anchor["id"])]
+            layout["attention"] = [primary, *(k for k in layout.get("attention", []) if k != primary)]
     writes = {"layout": layout, "composition": f"人物位于{where}，轮廓与背景分离",
               "framing": f"{scale}，从头到脚完整入画，为随身物件留足边距"}
     if pose is not None or not any(p.endswith((".hand_gesture", ".action", ".pose")) for p in fields):
@@ -446,7 +433,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 raise WorkflowError("shot_scope_required", "已明确头肩近景；当前自动候选仅支持面部特写、半身等，不可把头肩裁成孤立面部。请手动声明头肩范围及布局，或明确改选兼容景别。", "framing")
             if expand and isinstance(value, str) and (
                     (path == "framing" and candidate_frame(value) is not None)
-                    or (path == "composition" and (value in CENTER or value in METHODS or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
+                    or (path == "composition" and (value in CENTER or value in METHODS or authored_side(value) or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
                 pinned[path] = candidate_frame(value) if path == "framing" else value
                 continue
             if expand and path == "composition" and value in ("环境人像", "广角环境人像"):
@@ -459,7 +446,9 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     and re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", value)):
                 pinned["open_space"] = value
                 continue
-            raise WorkflowError("shot_protected", "请使用未指定布局、构图和景别的简报。", path)
+            raise WorkflowError("shot_protected", "当前自动候选无法验证这一作者字段；请保留原值，并补足可核对的布局或范围。", path)
+    if expand and authored_side(pinned.get("composition")) and atlas_unresolved_text:
+        raise WorkflowError("shot_protected", "人物偏左/右已明确，但原文仍有待核实的条件；先明确取景和布局，再自动规划。", "composition")
     if expand and requires_carrier(pinned.get("composition")) and not structural_carrier(fields, pinned["composition"],goal=base.get("goal")):
         raise WorkflowError("shot_structure_required", "该构图需要明确可见的实际结构（如拱门、窗框、楼梯或连续边线），请补充场景载体或改选手法。", "composition",
                             details={"status":"conditional", "method":pinned["composition"]})

@@ -40,9 +40,15 @@ def selection_primary_conflicts(selections, scene=None):
     """A set of mutually exclusive whole-frame methods cannot be solved by binding."""
     multiple_actors = isinstance(scene,dict) and len(actor_owners(scene.get("fields"))) > 1
     ids={row.get("id") for row in selections if isinstance(row,dict) and isinstance(row.get("id"),str)}
-    return [{"severity":"error","code":"FRAME_SHOT_SCALE_CONFLICT" if path=="framing" else "METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
-             "message":"同一画面的主要景别、视角、构图轴或主光方案不能叠加相互竞争的完整配方；选择替换或互补效果。","method_ids":sorted(ids&group)}
+    return [_primary_issue(path, sorted(ids&group))
             for path,group in _PRIMARY_GROUPS.items() if len(ids&group)>1 and not (path=="framing" and multiple_actors)]
+
+
+def _primary_issue(path, method_ids):
+    return {"severity":"error","code":"FRAME_SHOT_SCALE_CONFLICT" if path=="framing" else "METHOD_SINGLE_FRAME_PRIMARY_CONFLICT",
+            "path":path if path=="framing" else "fields."+path,
+            "message":"同一画面的主要景别、视角、构图轴或主光方案不能叠加相互竞争的完整配方；选择替换或互补效果。",
+            "method_ids":method_ids, "related_paths":[]}
 
 
 def single_frame_method_issues(scene):
@@ -57,8 +63,8 @@ def single_frame_method_issues(scene):
         if not isinstance(row,dict) or row.get("status") not in _ACTIVE:continue
         active=[identity for identity in _ids(row) if identity in group]
         if len(set(active))>1:
-            issues.append({"severity":"error","code":"FRAME_SHOT_SCALE_CONFLICT" if path=="framing" else "METHOD_SINGLE_FRAME_PRIMARY_CONFLICT","path":"fields."+path,
-                           "message":"同一画面的主要景别、视角、构图轴或主光方案不能叠加相互竞争的完整配方；选择替换或改用互补的辅助效果。","method_ids":list(dict.fromkeys(active))})
+            issues.append(_primary_issue(path, list(dict.fromkeys(active))))
+
     layout=fields.get("layout",{}); framing=fields.get("framing",{})
     if not isinstance(layout,dict) or layout.get("status") not in _ACTIVE or not isinstance(layout.get("value"),dict):return issues
     if not isinstance(framing,dict) or framing.get("status") not in _ACTIVE:return issues

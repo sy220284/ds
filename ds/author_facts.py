@@ -218,16 +218,20 @@ def field_text(fields, path: str) -> str:
 
 # First-read phrases are frame-level requests, not physical scene evidence.
 # Longest verb comes first so 看到 is not parsed as 看 + 到...
+PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$"
 FIRST_READ = re.compile(r"^(?:先看|第一眼(?:看到|看|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
 
 
 def goal_primary_targets(goal: object) -> list[str]:
     """Exact affirmative first-read targets; no entity creation or guessing."""
     targets = []
+    person_emphasis=False
     for _, clause, uncertain in scoped_clauses(goal):
         if not uncertain and (match := FIRST_READ.fullmatch(clause.strip())):
             targets.append(match[1].strip())
-    return list(dict.fromkeys(targets))
+        elif not uncertain and re.fullmatch(PERSON_FIRST,clause):
+            person_emphasis=True
+    return list(dict.fromkeys(targets)) or (["人物"] if person_emphasis else [])
 
 
 # Only visual exclusions with a finite identifiable target. Do not turn a
@@ -422,7 +426,7 @@ _VISUAL_TOUCH = r"(?:(?:左手|右手|双手|手部|手)(?:指尖|食指|手指)
 _MOTION_STRENGTH = r"(?:轻轻|微微|自然|剧烈|大幅|强烈|明显|轻微)"
 _WIND_CAUSE = r"(?:随风|在风中|被风(?:吹得|吹)?|向[左右]侧?)"
 _VISUAL_MOTION = (rf"(?:头发|发丝|长发|发梢)(?:{_MOTION_STRENGTH}?{_WIND_CAUSE}?|{_WIND_CAUSE}{_MOTION_STRENGTH})"
-                  rf"(?:扬起|飘起|飘动|飞扬|飘逸|吹动|吹起|吹散|拂动)|(?:风|微风){_MOTION_STRENGTH}?(?:吹动|吹起|吹散|拂动)(?:头发|发丝|长发|发梢)")
+                  rf"(?:扬起|飘起|飘动|飘|飞扬|飘逸|吹动|吹起|吹散|拂动)|(?:风|微风){_MOTION_STRENGTH}?(?:吹动|吹起|吹散|拂动)(?:头发|发丝|长发|发梢)")
 _VISUAL_ORNAMENT = r"(?:佩戴|戴着|戴|头戴)?(?:精致|雕花|金属|古典|小巧|银色|金色|华丽|简单|细小|的){0,8}(?:发饰|头饰|发簪|发夹|发卡|头花)"
 _VISUAL_GENERIC_ORNAMENT = r"(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
 _VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(?:中|里)?)(?:有|的)?|(?:有|一簇|一束|一朵))?(?:虚化|模糊|高饱和|鲜红|红色|白色|的){0,8}(?:繁花|花朵|花瓣|花卉|花枝|鲜花|花束)"

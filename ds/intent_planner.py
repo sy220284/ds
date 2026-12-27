@@ -36,7 +36,7 @@ _AGE_PHRASE = _NUMBER + '岁'
 _ALIAS_OWNER = 'character.'
 _HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马尾|马尾|盘发|发髻|丸子头|银发|白发|黑色长发|黑发|金色长发|金发|长发'
 _HAIR_DESCRIPTION = r'(?:纯黑|乌黑|黑色|深棕色|浅棕色|棕色|金色|银色)?(?:超长发|及腰长发|齐肩长发|披肩散发|长发|短发|高马尾|低马尾|马尾)(?:空气刘海|齐刘海|八字刘海|斜刘海|无刘海)?'
-_IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:' + _HAIR_PHRASE + r')?'
+_IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:年轻|中年|年迈|年长)?(?:' + _HAIR_PHRASE + r')?'
 _IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
 _PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人)'
 _COUNT_NUMBER = r'(?<![0-9一二三四五六七八九十百千万零两])(?:[0-9]+|[一二三四五六七八九十百千万零两]+)'
@@ -58,7 +58,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|螺旋楼梯|弧形楼梯|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|螺旋楼梯|弧形楼梯|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -77,23 +77,32 @@ _EXACT_LOCATION = re.compile(r'(?:在|位于)(?:(?:深夜|凌晨|半夜|午夜|�
 # and a finite adjacent viewing/support location. Keep the full proven
 # locative, but never extend it into an arbitrary trailing clause. The plain
 # single-place grammar below is still available for unrelated contexts.
+_NAMED_LANDMARK = r"(?:灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰)"
 _LANDMARK_PLACE_BODY = (
-    r"(?:海边|海岸|山顶|山谷|山野|峡谷|古镇|广场|街道)"
-    r"(?:灯塔|教堂|钟楼|塔楼|城堡|雪山|山峰)"
+    r"(?:海边|海岸|山顶|山谷|山野|峡谷|古镇|广场|街道)" + _NAMED_LANDMARK +
     r"(?:附近|旁|边|前|后)(?:的(?:观景台|广场|平台|步道|长廊))?"
     r"(?:上|里|内|旁|边|前|后|中|下)?"
+    + r"|" + _NAMED_LANDMARK + r"(?:和|与)" + _NAMED_LANDMARK + r"之间"
 )
-# A finite containing location plus a visible stair carrier, not an
-# unrestricted adjective or scene tail (e.g. 海边石质旋梯上回头).
 _COMPOUND_STAIR_PLACE = (
-    r"(?:海边|海岸|花园|庭院|古镇|博物馆|美术馆|图书馆)(?:的)?"
+    r"(?:(?:海边|海岸|花园|庭院|古镇|博物馆|美术馆|图书馆)(?:的)?)?"
     r"(?:石质|石砌|石雕|木质|木制|大理石|砖石|金属|石)?"
     r"(?:螺旋楼梯|弧形楼梯|旋梯|楼梯|台阶)(?:附近|上|旁|边|前|后|下)"
 )
+_COMPOUND_GENERIC_PLACE = (
+    r"(?:(?:昏暗|明亮|黑暗)的?)?(?:现代|古老|老式|老|旧)?(?:美术馆|博物馆|建筑|图书馆)(?:的)?"
+    r"(?:白色|黑色|灰色|石质|木质)?(?:柱廊|走廊|长廊)(?:上|内|里|尽头)?"
+    r"|(?:延伸入(?:海|湖面)的)?(?:白色|木质|石质)?(?:栈桥|码头)(?:尽头|上|边|旁)?"
+    r"|玻璃(?:车站|火车站)(?:内|里|入口|出口)?"
+    r"|(?:老式?|旧)?公寓(?:的)?(?:窗边|窗前|窗畔)"
+    r"|(?:混凝土|水泥)建筑(?:的)?(?:楼梯|旋梯)(?:平台|上|旁)"
+    r"|(?:海边|海岸|湖边|公园)(?:的)?(?:木凳|木椅|长椅)(?:上|旁)"
+)
 _PLACE_BODY = (
-    r"(?:" + _COMPOUND_STAIR_PLACE + r"|" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
+    r"(?:" + _COMPOUND_GENERIC_PLACE + r"|" + _COMPOUND_STAIR_PLACE + r"|" + _LANDMARK_PLACE_BODY + r"|(?:朱红色|红色|白色|灰色|古老|老式|旧|高大|现代)?(?:"
     + _ENVIRONMENT.pattern + r")(?:长廊|建筑|平台)?(?:附近|门口|入口|出口|上|里|内|旁|边|前|后|中|下)?)"
 )
+_LOCATED_ACTOR = re.compile(r"(?P<action>(?:独自)?(?P<verb>坐在|站在|穿过|走过|经过|步入|走进)(?P<place>" + _PLACE_BODY + r"))")
 _DECORATED_LOCATION = re.compile(r"(?:在|位于|于)" + _PLACE_BODY)
 _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
 
@@ -1013,6 +1022,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 continue
             identity_match = _IDENTITY.match(clause)
             prefix_end = identity_match.end() if identity_match else 0
+            if identity_match and (located := _LOCATED_ACTOR.fullmatch(clause[prefix_end:])):
+                identify_physical_person(identity_match.group())
+                axis="pose" if located["verb"] in ("坐在","站在") else "action"
+                if axis not in labelled:
+                    person(axis,located["action"],located["action"],append=True)
+                if "scene" not in labelled:
+                    put("scene",located["place"],located["place"],append=True)
+                if all(i in covered or clause[i].isspace() for i in range(len(clause))):
+                    continue
             # An established static seat can coexist with a finite local
             # hand/object action. The pose may not consume the predicate.
             if (seat:=SEATED_SUPPORT_PREFIX.match(clause,prefix_end)) and seat.end() < len(clause):
@@ -1204,6 +1222,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 known=True
             if m := re.search(r'(?:坐在|站在|倚靠|蹲在)(.+?)(?=回头|回眸|回望|转头|修补|阅读|整理|编织|擦拭|微笑|大笑|浅笑|看镜头|看向|看着|注视|对视镜头|看相机|$)',clause):
                 if 'pose' not in labelled: person('pose',m[0],m[0],append=True)
+                prefix=clause[:m.start()]
+                if ('scene' not in labelled and (not prefix or all(i in covered or prefix[i].isspace() for i in range(len(prefix))))
+                        and not re.search(r"画作|图案|文字|印有",prefix) and (located:=_LOCATED_ACTOR.fullmatch(m[0]))):
+                    put("scene",located["place"],located["place"],append=True)
                 known=True
             action = re.search(r'(?:修补|阅读|整理|编织|擦拭)(.+)',clause)
             ambiguous_action = bool(action and re.search(r'看向|看着|注视|看镜头|看相机|对视镜头', action[1]))
@@ -1258,7 +1280,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
-        elif any(not set(range(m.start(),m.end())) <= actor_only for m in _ENVIRONMENT.finditer(clause)) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
+        elif (not _IDENTITY.search(clause) and not re.match(r"她|他|人物|主体",clause)
+                and any(not set(range(m.start(),m.end())) <= actor_only for m in _ENVIRONMENT.finditer(clause))) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True
         if _product_context(text) and re.fullmatch(r'(?:(?:拍|拍摄))?一(?:部|个|只|台).+',clause):
@@ -1773,7 +1796,19 @@ def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: st
     source_arg = (' --scene '+shlex.quote(source_path or 'SOURCE.json')) if plan.get('source_scene') is not None else ''
     commands = [f"ds apply-plan {shlex.quote(saved_path)} --candidate {selection['id']}{source_arg} --out scene.json"]
     from .flow_contract import intent_delivery_issue
-    if intent_delivery_issue(selection["scene"], delivery=True):
+    from .shot_language import authored_side, authored_pillar_between
+    from .shot_semantics import candidate_frame
+    chosen_fields = selection["scene"]["fields"]
+    def active_value(path):
+        entry = chosen_fields.get(path, {})
+        return entry.get("value") if entry.get("status") in _ACTIVE else None
+    composition=active_value("composition")
+    position_missing=(plan.get("plan_version")!=1 and bool(authored_side(composition) or authored_pillar_between(composition))
+        and any(row["severity"]=="error" and (row["code"]=="LAYOUT_POSITION_REQUIRED" or
+               (row["code"]=="GOAL_LITERAL_CONFLICT" and row.get("related_path")=="layout"))
+               for row in selection["validation"]["issues"]))
+    pending=intent_delivery_issue(selection["scene"],delivery=True)
+    if pending and not position_missing:
         commands.append("ds confirm-intent scene.json --accept-prose --out confirmed.json")
     if selection['ready']:
         style = ' --prompt-style compact' if plan.get('plan_version') == 1 else ''
@@ -1786,6 +1821,23 @@ def _plan_next_commands(plan: dict, *, saved_path: str = 'PLAN', source_path: st
         # These two frequent required axes have real, scene-aware method
         # recommendations. After the draft is saved, preview their choices
         # without setting either field or granting application permission.
+        if (position_missing and authored_side(composition) and not plan["questions"] and not pending
+                and len(_owners(selection["scene"]))==1 and "layout" not in chosen_fields
+                and active_value("scene") and active_value("aspect_ratio")
+                and candidate_frame(active_value("framing")) is not None):
+            commands.extend(["ds shot-options scene.json --expand --json",
+                             "ds shot-options scene.json --expand --select CANDIDATE --json > selected.json",
+                             "ds compile selected.json --delivery --require-coordination --handoff --json"])
+        elif position_missing:
+            layout_entry=chosen_fields.get("layout")
+            editable=layout_entry is not None and not layout_entry.get("locked") and "layout" not in selection["scene"].get("coherence",{}).get("fixed",{})
+            if layout_entry is None:
+                commands.extend(["ds plan layout-request.json --scene scene.json --out layout-plan.json --json",
+                                 "ds apply-plan layout-plan.json --candidate literal --scene scene.json --out selected.json"])
+            elif editable:
+                commands.append("ds revise scene.json --changes layout-changes.json --json > selected.json")
+            if not pending and (layout_entry is None or editable):
+                commands.append("ds compile selected.json --delivery --require-coordination --handoff --json")
         missing = {row['path'] for row in selection['next'] if row['code'] == 'MISSING_REQUIRED'}
         for path in ('composition', 'style'):
             if path in missing:
@@ -1840,13 +1892,18 @@ def apply_plan(plan: Any, candidate_id: str, *, scene: dict | None = None) -> di
     rebuilt=plan_intent(plan.get('request'),scene=scene,_historical=plan['plan_version']==1)
     if rebuilt!=plan:
         raise PlanError('plan_changed','计划被改动或本地目录已更新；重新预览后再应用。')
-    if rebuilt['conflicts']:
-        first = rebuilt["conflicts"][0]
+    return _select_current_plan(rebuilt, candidate_id)
+
+
+def _select_current_plan(plan: dict, candidate_id: str) -> dict:
+    """Select a freshly computed transaction plan; persisted input must replay."""
+    if plan['conflicts']:
+        first = plan["conflicts"][0]
         detail = first.get("message") or "请检查相互冲突的要求。"
-        raise PlanError("plan_conflicts", "请先解决简报冲突。" + detail, details=rebuilt["conflicts"])
-    if blocking := [q for q in rebuilt['questions'] if q.get('blocking')]:
+        raise PlanError("plan_conflicts", "请先解决简报冲突。" + detail, details=plan["conflicts"])
+    if blocking := [q for q in plan['questions'] if q.get('blocking')]:
         raise PlanError('plan_questions','先明确待确认的目标、主体或未保留的输入；不会用旧场景冒充新请求。',details=blocking)
-    chosen=next((c for c in rebuilt['candidates'] if c['id']==candidate_id),None)
+    chosen=next((c for c in plan['candidates'] if c['id']==candidate_id),None)
     if chosen is None:
         raise PlanError('plan_unknown_candidate','没有这个可用候选；请核对 candidates 和 conflicts。')
     return deepcopy(chosen['scene'])
