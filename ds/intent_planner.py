@@ -694,6 +694,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     clauses = _clauses(text, routed_starts=routed_starts)
     from .goal_claims import figure_height_claims
     from .portrait_motion import kind, HEADS, face_claims
+    from .portrait_cues import named_light_tokens
+    from .literal_polarity import literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     scales = {row.text for row in figure_height_claims({"goal": text}) if row.height is not None}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
@@ -1166,7 +1168,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put('style',clause,clause); known=True
         if re.fullmatch(r'清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|夜景|正午|黎明', clause):
             put('time_of_day',clause,clause); known=True
-        if re.fullmatch(NAMED_LIGHT + r'|百叶窗硬光投影|光带避开(?:双眼|眼睛)|(?:侧脸|人物)?剪影', clause):
+        if named_light_tokens(clause) or re.fullmatch(r"百叶窗硬光投影|光带避开(?:双眼|眼睛)", clause):
             put('light',clause,clause,append=True); known=True
         elif re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
@@ -1221,6 +1223,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 if re.fullmatch(r'(?:人物)?(?:看镜头|看向镜头|对视镜头|看相机)',clause) or clause.endswith(('看镜头','看向镜头','看相机','对视镜头')):
                     gaze_phrase=re.search(r'看向镜头|看镜头|对视镜头|看相机',clause)[0]
                     person('gaze',{'target':'camera:lens'},gaze_phrase); known=True
+                elif (direct := next((word for axis,target,affirmed,word in literal_polarities(clause)
+                                     if axis=="gaze" and target=="camera:lens" and affirmed), None)):
+                    # Shared exact gaze fact (including 直视镜头) rather than
+                    # another interpretation of general prose. Preserve the
+                    # author's expression/intensity as the description.
+                    person('gaze',{'target':'camera:lens','description':direct},direct); known=True
                 elif gaze:=re.search(r'(?:看着|看向|注视)(.+)',clause) or re.fullmatch(_GAZE_CLAUSE,clause):
                     if 'gaze' not in labelled:
                         phrase = clause if re.fullmatch(r'(?:视线|目光)' + re.escape(gaze[0]), clause) else gaze[0]
@@ -1308,7 +1316,6 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                               "values":[explicit.text,excluded.text]})
         # Only an already resolved unique subject can share scope with an
         # unqualified exact negative instruction. Do not compare across actors.
-        from .literal_polarity import literal_polarities, polarity_conflict
         exclusions = [fact for clause in negative for fact in literal_polarities(clause) if not fact[2]]
         for axis in ('gaze', 'expression'):
             path = _subject_path(owners[0], axis)

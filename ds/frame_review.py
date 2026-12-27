@@ -9,7 +9,7 @@ import re
 from typing import Any
 from urllib.parse import quote
 
-__all__ = ["FrameReviewError", "frame_review_plan", "frame_review_schema", "review_frame"]
+__all__ = ["FrameReviewError", "frame_review_plan", "frame_review_schema", "review_frame", "review_frame_pair"]
 
 _VERSION = 1
 _SCOPE = "manual_visual_observations"
@@ -23,6 +23,27 @@ _RELATION_LABELS = {
 }
 _EDGE_LABELS = {"left": "左", "right": "右", "top": "上", "bottom": "下"}
 _EXPECTATION_NOTE_LIMIT = 2048
+# The distinction is evidence-based, not a distinction between geometric
+# numbers and every qualitative check. A visible light direction, selected
+# composition carrier, or declared event/reaction is an authored/admitted
+# requirement even when the observation is qualitative. Only holistic
+# aesthetic attainment is evaluated on the artistic axis.
+_ARTISTIC_KINDS = frozenset({"aesthetic_attainment"})
+
+
+def _acceptance_axis(row: dict) -> str:
+    if not row["required"]:
+        return "optional"
+    return "artistic" if row["kind"] in _ARTISTIC_KINDS else "hard_goal"
+
+
+def _observation_template(plan: dict) -> dict:
+    template = {"plan_id": plan["plan_id"],
+                "items": [{"id": row["id"], "state": "unknown"} for row in plan["requirements"]]}
+    if plan.get("media_read"):
+        template["artifact_sha256"] = plan["artifact"]["sha256"]
+    return template
+
 
 
 class FrameReviewError(ValueError):
@@ -50,7 +71,8 @@ def frame_review_schema() -> dict[str, Any]:
                          "unit": "fraction of frame; tolerance is absolute difference"},
         "status": ["passed", "failed", "incomplete", "not_configured", "not_reviewable"],
         "rules": [
-            "每项由观察者填写；缺项和 unknown 不算通过。",
+            "每项由观察者填写；缺项和 unknown 不算通过。直接复制 observation_template 后按实际图像填写，不从 SceneSpec 推断 pass。",
+            "hard_goal、artistic、optional 分开报告。明确光线、构图手法及事件证据即使是定性观察也属于硬目标；整体审美达成不能抵消硬目标失败。前后轮使用同一计划。",
             "mood、grading 和 secondary_read 只在作者明确声明时生成审美达成检查，pass 须附可见依据 note，不把主观词自动当成成图事实。",
             "事件/主次/元素职责使用观察者的可见依据验收；evidence_required 项仅填 pass 而无 note 按 unknown；无事件的静态画面不强制剧情。",
             "只有可选项允许 not_applicable，并须说明原因。",
@@ -491,9 +513,13 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
         identity = sha256(_compact_json(identity_input)).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
         raise FrameReviewError("FRAME_REVIEW_INVALID_SCENE", "场景必须是有效 JSON。", "scene") from error
+    # Acceptance axis is a derived view, not a change to authored criteria or
+    # existing receipt identity. Optional criteria are not hard author goals.
+    for row in rows:
+        row["acceptance_axis"] = _acceptance_axis(row)
     artifact, artifact_issues = (inspect_frame_artifact(source_scene, artifact_image, file_contract)
                                  if file_contract is not None else (None, []))
-    return {"version": _VERSION, "scope": _SCOPE, "plan_id": identity,
+    plan = {"version": _VERSION, "scope": _SCOPE, "plan_id": identity,
             "media_read": bool(artifact and artifact["status"] == "inspected"),
             "pixel_analysis": False, "backend_called": False,
             **({"artifact_contract": file_contract, "artifact": artifact,
@@ -506,6 +532,8 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
             "spec_ready": admission["ok"] and not handoff_issues,
             "spec_issues": [row for row in admission["issues"] if row["severity"] == "error"] + handoff_issues,
             **({"handoff_admission": handoff_info} if handoff_info is not None else {})}
+    plan["observation_template"] = _observation_template(plan)
+    return plan
 
 
 def _observation(node: Any, plan: dict) -> tuple[dict, str | None, str | None]:
@@ -563,6 +591,26 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
     plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
                              artifact_image=artifact_image, artifact_aspect=artifact_aspect)
+    return _review_with_plan(scene, observations, plan, measurements=measurements)
+
+
+def review_frame_pair(scene: Any, observations: Any, previous: Any, *, measurements: Any = None,
+                      handoff: Any = None, artifact_image: Any = None, previous_artifact_image: Any = None,
+                      artifact_aspect: Any = None) -> tuple[dict, dict]:
+    """Evaluate two observations under one source-derived plan, binding each file independently."""
+    from .frame_artifact import inspect_frame_artifact
+    plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
+                             artifact_image=artifact_image, artifact_aspect=artifact_aspect)
+    earlier = deepcopy(plan)
+    if "artifact_contract" in plan:
+        artifact, issues = inspect_frame_artifact(scene, previous_artifact_image, plan["artifact_contract"])
+        earlier.update(artifact=artifact, artifact_issues=issues, media_read=artifact["status"] == "inspected")
+        earlier["observation_template"] = _observation_template(earlier)
+    return (_review_with_plan(scene, observations, plan, measurements=measurements),
+            _review_with_plan(scene, previous, earlier, measurements=measurements))
+
+
+def _review_with_plan(scene: Any, observations: Any, plan: dict, *, measurements: Any = None) -> dict:
     records, frame_id, image_digest = _observation(observations, plan)
     from .frame_measurements import impossible_figures, observed_joint_issues, observed_occlusion_uncertainties
     invalid_figures = impossible_figures(plan["requirements"], records)
@@ -630,8 +678,8 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
             })
     status = ("not_configured" if not results else "failed" if counts["fail"] else "incomplete" if counts["unknown"]
               else "passed" if counts["pass"] else "not_reviewable")
-    artistic = [row for row in results if row["kind"] in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition", "shot_method_evidence", "shot_light_evidence"}]
-    structural = [row for row in results if row["kind"] not in {"aesthetic_attainment", "event_coherence", "portrait_lighting", "portrait_composition", "shot_method_evidence", "shot_light_evidence"}]
+    artistic = [row for row in results if row["kind"] in _ARTISTIC_KINDS]
+    structural = [row for row in results if row["kind"] not in _ARTISTIC_KINDS]
     def group_status(rows):
         states = [row["state"] for row in rows]
         return ("not_configured" if not rows else "failed" if "fail" in states
@@ -651,19 +699,29 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
                 row.get("measurement", {}).pop(key, None)
     from .portrait_review import correction_for, geometry_duplicate_ids, rounded_geometry_goals
     duplicate_ids = geometry_duplicate_ids(results) if "correction_prompt" in feedback else set()
+    if "joint_replan" in feedback:
+        # The solver has proved this single spatial relation is the only
+        # required failure; do not issue a second generic repair for it.
+        duplicate_ids |= set(joint_issues)
     bound_observations = ("artifact_contract" not in plan or
                           plan["media_read"] and image_digest == plan["artifact"]["sha256"])
     rounded_goals = (rounded_geometry_goals(scene, results)
                      if bound_observations and not feedback and not invalid_figures and
                      not joint_issues and not uncertain_occlusions else {})
-    portrait_feedback = correction_for(results, ignore_failures=duplicate_ids, rounded_goals=rounded_goals)
+    failures = [r for r in results if r["state"] == "fail"]
+    stage = next((axis for axis in ("hard_goal", "artistic", "optional")
+                  if any(r["acceptance_axis"] == axis for r in failures)), "none")
+    deferred = {r["id"] for r in failures if r["acceptance_axis"] != stage}
+    portrait_feedback = correction_for(results, ignore_failures=duplicate_ids, defer_failures=deferred,
+                                       rounded_goals=rounded_goals)
     if duplicate_ids and "correction_prompt" in feedback:
         feedback["correction_prompt"] += " 同一锚点已声明仅位置/尺度失败，与数值纠偏一起复核；完成后重新验证完整可见和接触端点。"
-    if portrait_feedback and "correction_prompt" in feedback:
+    if portrait_feedback and ("correction_prompt" in feedback or "joint_replan" in feedback):
         # Existing geometric repair protects original pose/appearance. If a
         # portrait criterion failed, that blanket instruction can preserve an
         # error. Re-measure after the scoped qualitative repair instead.
-        feedback.pop("correction_prompt")
+        feedback.pop("correction_prompt", None)
+        feedback.pop("joint_replan", None)
         feedback.pop("correction_actions", None)
         portrait_feedback["portrait_correction"]["geometry_recheck_required"] = True
         portrait_feedback["portrait_correction"]["prompt"] += "\n完成上述局部修正后重新测量框位；本轮暂不执行可能与动作修正冲突的尺度编辑。"
@@ -683,8 +741,22 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
                                     "message": "文件内容与观察时绑定的摘要不同，请查看当前图像后重交。"})
         else:
             artifact_binding = "local_digest_match"
+    # Unbound/stale bytes cannot support a repair recommendation. Keep
+    # review results and diagnostics so the user can correct the observation.
+    if artifact_mode and (artifact_binding != "local_digest_match" or artifact_issues):
+        feedback.pop("correction_prompt", None)
+        feedback.pop("correction_actions", None)
+        feedback.pop("joint_replan", None)
+        portrait_feedback = {}
+        for row in results:
+            for key in ("correction", "target_to_observed_ratio", "correction_scale", "correction_target"):
+                row.get("measurement", {}).pop(key, None)
+        stage = "verify_artifact"
+        deferred = {r["id"] for r in failures}
     artifact_ready = bool(artifact_binding == "local_digest_match" and not artifact_issues and manual)
-    return {**plan, **feedback, **portrait_feedback, "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
+    return {**plan, **feedback, **portrait_feedback,
+            "correction_priority": {"stage": stage, "deferred": sorted(deferred)},
+            "ok": status == "passed", "ready": status == "passed", "ready_scope": "configured_manual_checks_only", "frame_id": frame_id,
             "manual_production_ready": manual, "artifact_delivery_ready": artifact_ready,
             "observation_binding": artifact_binding,
             **({"artifact_issues": artifact_issues} if artifact_mode else {}),
@@ -693,7 +765,11 @@ def review_frame(scene: Any, observations: Any, *, measurements: Any = None, han
                                        if artifact_mode else "strict_delivery_coordination_and_configured_manual_checks_only"),
             "backend_called": False,
             "assessment": {"structural_observations": group_status(structural),
-                           "artistic_observations": group_status(artistic), "actual_image_quality": "not_inspected"},
+                           "artistic_observations": group_status(artistic),
+                           "hard_goals": group_status([r for r in results if r["acceptance_axis"] == "hard_goal"]),
+                           "artistic_goals": group_status([r for r in results if r["acceptance_axis"] == "artistic"]),
+                           "optional_observations": group_status([r for r in results if r["acceptance_axis"] == "optional"]),
+                           "actual_image_quality": "not_inspected"},
             "status": status, "counts": counts, "results": results, "issues": issues}
 
 
@@ -701,11 +777,20 @@ def compare_observations(previous: dict, current: dict) -> dict:
     """Compare actual submitted states, not inferred changes in image pixels."""
     if previous["plan_id"] != current["plan_id"]:
         raise FrameReviewError("FRAME_REVIEW_STALE_PLAN", "两轮须对应同一验收计划。", "observations.plan_id")
+    if any("artifact_contract" in report and
+           (report.get("observation_binding") != "local_digest_match" or report.get("artifact_issues"))
+           for report in (previous, current)):
+        raise FrameReviewError("FRAME_REVIEW_ARTIFACT_COMPARISON_UNVERIFIED",
+                               "前后轮必须各自核对图像摘要和容器元数据。", "artifact_image")
     before = {r["id"]: r["state"] for r in previous["results"]}
     after = {r["id"]: r["state"] for r in current["results"]}
     changed = [{"id":key,"before":before[key],"after":after[key]}
                for key in sorted(before) if before[key] != after[key]]
+    by_axis = {r["id"]: r.get("acceptance_axis") or _acceptance_axis(r) for r in current["results"]}
+    hard_changes = [r for r in changed if by_axis[r["id"]] == "hard_goal"]
     return {"scope":"manual_observation_state_comparison",
+            "hard_goal_regressions": [r["id"] for r in hard_changes if r["before"] == "pass" and r["after"] == "fail"],
+            "hard_goal_evidence_lost": [r["id"] for r in hard_changes if r["before"] == "pass" and r["after"] != "pass" and r["after"] != "fail"],
             "previous_frame_id":previous.get("frame_id"),"current_frame_id":current.get("frame_id"),
             "changed":changed,
             "improved":[r["id"] for r in changed if r["before"]=="fail" and r["after"]=="pass"],

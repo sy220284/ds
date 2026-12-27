@@ -19,7 +19,7 @@ def canonical_prompt_style(style: str) -> str:
 def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style: str,
                            backend: dict[str, Any] | None, *, beat_index: int | None = None,
                            layout_policy: dict[str, str] | None = None,
-                           historical: bool = False) -> CompileResult | dict[str, Any]:
+                           historical: bool = False, _frame: tuple[Any, Any] | None = None) -> CompileResult | dict[str, Any]:
     if historical:
         if prompt_style not in HISTORICAL_PROMPT_STYLES:
             raise ValueError("历史回执的提示词样式无效。")
@@ -31,7 +31,7 @@ def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style
     if backend is not None:
         from ..render_preflight import preflight_render
 
-        preflight = preflight_render(compiled["scene"], backend, layout_policy=layout_policy)
+        preflight = preflight_render(compiled["scene"], backend, layout_policy=layout_policy, _frame=_frame)
         if not preflight["ok"]:
             position = {} if beat_index is None else {"beat_index": beat_index}
             message = ("必需的布局控制未通过，不输出纯文字提示词作为替代。"
@@ -46,7 +46,7 @@ def prepare_render_prompt(compiled: CompileResult | dict[str, Any], prompt_style
         # This offline preflight never proves actual acceptance of exact
         # authored coordinates by a backend. Keep precise hard literals even
         # when structured conditioning is declared, and replay the same text.
-        compiled = unified_prompt(compiled, exact_layout_control=False)
+        compiled = unified_prompt(compiled, exact_layout_control=False, _frame=_frame)
     elif isinstance(compiled.get("prompt_blocks"), list) and compiled["prompt_blocks"]:
         if prompt_style == "compact":
             from .compact_prompt import compact_prompt

@@ -417,7 +417,12 @@ def excluded_local_objects(fields: dict, goal: object) -> set[str]:
 # intentionally describe complete local physical clauses, not mentions in a
 # photograph, a request about a different person, or a possible future pose.
 _VISUAL_TOUCH = r"(?:(?:左手|右手|双手|手部|手)(?:指尖|食指|手指)?|(?:左|右)?(?:指尖|食指|手指))(?:轻轻|轻|自然)?(?:触碰|触摸|触着|触|抵着|抵|贴着|贴|放在)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
-_VISUAL_MOTION = r"(?:头发|发丝|长发|发梢)(?:轻轻|微微|自然)?(?:随风|被风)?(?:扬起|飘动|飞扬|飘逸|吹动|拂动)|(?:风|微风)(?:轻轻)?(?:吹动|吹起|拂动)(?:头发|发丝|长发|发梢)"
+# Motion mechanism and qualitative strength are separate. Use this same
+# exact physical predicate for render relations and conflict/visibility gates.
+_MOTION_STRENGTH = r"(?:轻轻|微微|自然|剧烈|大幅|强烈|明显|轻微)"
+_WIND_CAUSE = r"(?:随风|在风中|被风(?:吹得|吹)?|向[左右]侧?)"
+_VISUAL_MOTION = (rf"(?:头发|发丝|长发|发梢)(?:{_MOTION_STRENGTH}?{_WIND_CAUSE}?|{_WIND_CAUSE}{_MOTION_STRENGTH})"
+                  rf"(?:扬起|飘起|飘动|飞扬|飘逸|吹动|吹起|吹散|拂动)|(?:风|微风){_MOTION_STRENGTH}?(?:吹动|吹起|吹散|拂动)(?:头发|发丝|长发|发梢)")
 _VISUAL_ORNAMENT = r"(?:佩戴|戴着|戴|头戴)?(?:精致|雕花|金属|古典|小巧|银色|金色|华丽|简单|细小|的){0,8}(?:发饰|头饰|发簪|发夹|发卡|头花)"
 _VISUAL_GENERIC_ORNAMENT = r"(?:佩戴|戴着|戴)?(?:雕花)?金属(?:饰品|首饰|配饰)"
 _VISUAL_FLOWERS = r"(?:(?:画(?:面)?(?:边缘|边侧|缘)|画边|前景|背景(?:中|里)?)(?:有|的)?|(?:有|一簇|一束|一朵))?(?:虚化|模糊|高饱和|鲜红|红色|白色|的){0,8}(?:繁花|花朵|花瓣|花卉|花枝|鲜花|花束)"

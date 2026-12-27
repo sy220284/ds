@@ -113,9 +113,9 @@ _EFFECTS = {
         2 / 3, False),
     "street": (
         r"街角|街道|街头|街巷|车站|站台|巷口",
-        "沿街道或通道的既有方向组织纵深，人物避开背景线条与轮廓的相切。",
-        "选择来自开敞方向的侧光，受光面与街景暗面错开，背景亮部保留结构。",
-        "沿街景既有的明暗分区形成纵深，人物轮廓在受光与阴影交界附近清楚可辨。",
+        "沿场地既有通行方向展开纵深，背景结构线与人物轮廓错开。",
+        "若现场有可用侧向亮区，让人物面颊受光面与场地暗面错开，背景亮部保留结构。",
+        "沿场地已有的明暗分区形成纵深，人物轮廓与相邻背景分开。",
         1 / 3, False),
     "architecture": (
         r"鸟居|柱廊|拱廊|长廊|建筑走廊|寺庙",
@@ -223,8 +223,27 @@ _EFFECTS = {
 
 }
 
+def _effect_row(context):
+    """One shared passage/light mechanism; name only the witnessed site."""
+    row = _EFFECTS.get(context["kind"])
+    if row and context["kind"] == "street" and re.fullmatch(row[0], context.get("cue", "")):
+        # Street and station share directional circulation, but the latter
+        # is not permission to invent an exterior street or an open sky.
+        return (row[0], *(text.replace("场地", context["cue"]) for text in row[1:4]), *row[4:])
+    return row
+
+
+# All variants come from the existing closed street carrier grammar, never
+# arbitrary source strings. Exact historical ownership remains replayable.
+_STREET_EFFECT_VARIANTS = tuple(_effect_row({"kind":"street", "cue":cue})
+                                for cue in _EFFECTS["street"][0].split("|"))
+
+
 # Exact R12 source-owned proposals remain recognizable for lifecycle retirement.
 _LEGACY_EFFECTS = {'night': ('以近处人物与远处灯光的大小和亮暗差建立夜景纵深，远层亮点避开人物头部轮廓。', '利用夜间环境亮区形成侧前方光线，面颊受光侧可辨，背光面保留深色层次，远处灯光不与脸部重合。', '以夜间环境亮区映出人物轮廓，近远亮点有层次，远处灯光不淹没主体。'), 'night_shop': ('利用店门附近已有亮区与外部暗区建立空间；若有其他灯点，让它们与人物头部轮廓错开。', '选现场已有的店铺或夜间亮区作为受光来源，面颊和阴影侧保留层次；没有可用亮源时不补造灯具。', '利用已有店门附近亮区与外部暗区的明暗分隔人物轮廓；若无明确亮源，不假定远处灯点或日光。'), 'rainstreet': ('利用雨后街景中可见的地面反射与通道方向组织纵深，人物与反光亮区错位。', '雨后环境的开敞天光从侧面塑形，人物与暗处街景分开，地面反射作为低处光亮层次。', '开敞天光与地面环境反射形成上下层次，人物轮廓避开地面亮形。')}
+_LEGACY_EFFECTS["street"] = ("沿街道或通道的既有方向组织纵深，人物避开背景线条与轮廓的相切。",
+                             "选择来自开敞方向的侧光，受光面与街景暗面错开，背景亮部保留结构。",
+                             "沿街景既有的明暗分区形成纵深，人物轮廓在受光与阴影交界附近清楚可辨。")
 
 # The named-anchor target comes from the actual proposed layout, not focal
 # length or an assumed photograph.  Light variants are qualitative and
@@ -465,12 +484,14 @@ def effect_value(path, value):
     if path == "depth":
         # A combined depth plan is only owned if *every* exact sentence was
         # one of our known proposals; arbitrary user prose can't be retired.
-        known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()), *(row[0] for row in _LEGACY_EFFECTS.values())}
+        known = {_LANDMARK_DEPTH, *(row[1] for row in _EFFECTS.values()),
+                 *(row[1] for row in _STREET_EFFECT_VARIANTS), *(row[0] for row in _LEGACY_EFFECTS.values())}
         known.update(part+"。" for part in (_NEAR_CURVE_DEPTH+_NEAR_COAST_DEPTH+_COAST_NO_SKY_DEPTH+_NEAR_COAST_NO_SKY_DEPTH+_NEAR_CURVE_NO_RAIL_DEPTH).split("。")[:-1])
         sentences = [part+"。" for part in value.split("。")[:-1]] if value.endswith("。") else []
         return bool(sentences and len(sentences)==len(set(sentences)) and set(sentences)<=known)
     return (value in (_NEAR_COAST_LIGHT,_COAST_NO_SKY_LIGHT) or value == "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。" or any(value in row[1:] for row in _LEGACY_EFFECTS.values()) or any(
-        value == candidate for row in _EFFECTS.values() for candidate in (row[2:4] if path == "light" else (row[1],))
+        value == candidate for row in (*_EFFECTS.values(), *_STREET_EFFECT_VARIANTS)
+        for candidate in (row[2:4] if path == "light" else (row[1],))
     ))
 
 
@@ -567,7 +588,7 @@ def expected_effects(scene, family, policy):
         return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
     if _excluded_effect_context(scene,context):
         return context, {}
-    row = _EFFECTS.get(context["kind"])
+    row = _effect_row(context)
     values = {}
     from .shot_language import METHODS
     composition = _value(scene, "composition")
@@ -577,7 +598,7 @@ def expected_effects(scene, family, policy):
             if context.get("components"):
                 # Only distinct, actual named scene roles. Don't sum multiple
                 # competing light directions or create new scene objects.
-                parts=[_EFFECTS[part["kind"]][1] for part in context["components"]]
+                parts=[_effect_row(part)[1] for part in context["components"]]
                 values["depth"] = "".join(dict.fromkeys(parts))
             else:
                 values["depth"] = row[1]

@@ -92,12 +92,18 @@ class VisualHeldObjectFollowup(unittest.TestCase):
         self.assertEqual(explicit['fields']['subjects.a.gaze']['value']['target'],'camera:lens')
         self.assertEqual(explicit['fields']['subjects.a.gaze']['source'],'intent:literal')
 
-    def test_visible_emitted_defaults_get_real_review_rows_not_permanent_uncovered(self):
+    def test_visible_historical_and_action_grounded_defaults_get_real_review_rows(self):
         from ds.frame_review import review_frame
         for text,axes in (('女生在咖啡馆，4:5',('gaze','expression','pose','hair_style')),
                           ('女生在深夜街道手里握着咖啡，4:5',('gaze',))):
             with self.subTest(text=text):
                 scene=create_portraits(text,count=1)['options'][0]['scene']
+                if "咖啡馆" in text:
+                    # A saved old-default scene must still have complete
+                    # review obligations, even though new sparse scenes no
+                    # longer get these ungrounded acting fields.
+                    from legacy_atlas_acting import historical_acting
+                    historical_acting(scene)
                 plan=frame_review_plan(scene)
                 for axis in axes:
                     source='fields.subjects.a.'+axis

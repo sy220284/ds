@@ -58,7 +58,8 @@ def _derived_visual_sources(scene: Mapping[str, Any], visible: Mapping[str, Any]
     return sources
 
 
-def dimension_coverage(scene: Mapping[str, Any], required: list[str], missing: list[str]) -> dict[str, Any]:
+def dimension_coverage(scene: Mapping[str, Any], required: list[str], missing: list[str], *,
+                       visible_scene: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """Evaluate each advertised dimension against validated actual source.
 
     Exact values/locks remain in SceneSpec; the ledger only points to them.
@@ -72,7 +73,7 @@ def dimension_coverage(scene: Mapping[str, Any], required: list[str], missing: l
     from .visual_locks import field_lock_owner
 
     fields = scene["fields"]
-    visible, _ = project_frame(scene)
+    visible = visible_scene if visible_scene is not None else project_frame(scene)[0]
     shown_fields = visible["fields"]
     derived = _derived_visual_sources(scene, visible)
     actors = sorted(scene_actor_ids(dict(scene)))

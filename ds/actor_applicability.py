@@ -51,12 +51,12 @@ def actor_owners(fields: object) -> dict[str, str]:
     named = {}
     legacy = False
     for path in fields:
-        if not isinstance(path, str):
-            continue
-        if member := _SUBJECT_RE.fullmatch(path):
-            named[member[1]] = f"subjects.{member[1]}"
-        elif _ALIAS_RE.fullmatch(path):
-            legacy = True
+        if parts := actor_path_parts(path):
+            actor, _ = parts
+            if path.startswith("character."):
+                legacy = True
+            else:
+                named[actor] = f"subjects.{actor}"
     if legacy:
         return {} if named else {"main": "character"}
     return named

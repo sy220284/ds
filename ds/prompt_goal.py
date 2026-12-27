@@ -34,6 +34,51 @@ def _goal_clauses(text: str) -> list[tuple[str, str]]:
     return result
 
 
+def _exact_figure_goal_projection(goal: str, required: list[str], rendered: str) -> tuple[str, list[GoalOmission]]:
+    """Move only complete, independently proved scale wording to its hard row.
+
+    The general goal parser preserves labelled comma-list clauses as a unit.
+    A source-grounded figure claim may be a separately recognised clause
+    within such a list; use its actual span, never a substring replacement.
+    The source goal remains unchanged and the exact phrase is rendered under
+    the strongest existing hard constraint label.
+    """
+    from .goal_claims import figure_height_claims, goal_pieces
+    hard_rows = [row for row in rendered.splitlines() if row.startswith("必须遵守的精确约束：")]
+    if not required or not hard_rows:
+        return goal, []
+    context = {"goal": goal}
+    pieces = goal_pieces(context)
+    connected = _connected_clause_indices([piece for _, piece in pieces])
+    by_span = {(start, start+len(piece)): i for i, (start, piece) in enumerate(pieces)}
+    removed = []
+    separators = "，,；;。"
+    for claim in figure_height_claims(context, pieces=pieces):
+        index = by_span.get((claim.start, claim.end))
+        if (claim.height is None or claim.text not in required or index is None or index in connected
+                or goal.count(claim.text) != 1
+                or not any(claim.text in row for row in hard_rows)):
+            continue
+        left, right = goal[:claim.start].rstrip(), goal[claim.end:].lstrip()
+        if (left and left[-1] not in separators or right and right[0] not in separators):
+            continue
+        # Remove the separator on just one side. Do not consume authored
+        # adjacent clauses, question/exclamation punctuation or connectors.
+        start, end = claim.start, claim.end
+        if left:
+            start = len(left)-1
+        elif right:
+            end = len(goal)-len(right)+1
+        removed.append((start,end,claim.text))
+    if not removed:
+        return goal, []
+    omissions = [{"path":"goal", "reason":"exact_literal_already_rendered", "value": text,
+                  "represented_by":["layout"]} for _,_,text in removed]
+    for start,end,_ in reversed(removed):
+        goal = goal[:start] + goal[end:]
+    return goal.strip(" ，,；;。"), omissions
+
+
 def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str | None, *,
                              declared_fields: dict | None = None) -> tuple[str, list[GoalOmission]]:
     """Deduplicate only exact planner literals with current emitted evidence.

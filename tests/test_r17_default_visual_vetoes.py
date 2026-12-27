@@ -27,7 +27,8 @@ class DefaultVisualVetoes(unittest.TestCase):
                 self.assertNotIn(absent,h["prompt"])
                 self.assertEqual(s["goal"],"女生在公园，半身，"+clause)
     def test_replay_stale_scene_rejected(self):
-        base=scene("女生在公园，半身")
+        from legacy_atlas_acting import historical_acting
+        base=historical_acting(scene("女生在公园，半身"))
         for clause in ("不要微张嘴","扎起头发","不要任何光斑"):
             s=deepcopy(base)
             s["goal"]+="，"+clause
@@ -48,7 +49,8 @@ class DefaultVisualVetoes(unittest.TestCase):
         from tempfile import TemporaryDirectory
         from pathlib import Path
         import hashlib
-        base=scene("女生在公园，半身")
+        from legacy_atlas_acting import historical_acting
+        base=historical_acting(scene("女生在公园，半身"))
         stale=deepcopy(base)
         stale["goal"]+="，不要微张嘴"
         cli("confirm-intent","-","--accept-prose",data=stale,ok=False)
@@ -76,7 +78,8 @@ class DefaultVisualVetoes(unittest.TestCase):
 
     def test_exact_source_scoping_and_negative_field(self):
         from ds.default_visual_vetoes import exact_default_vetoes
-        base=scene("女生在公园，半身")
+        from legacy_atlas_acting import historical_acting
+        base=historical_acting(scene("女生在公园，半身"))
         for clause in ("不要大张嘴","招牌写着“不要微张嘴”","不要微张嘴的照片",
                        "是否扎起头发","她扎起头发的照片","不要任何光斑的照片",
                        "先微张嘴再合上","其他人物不要微张嘴"):

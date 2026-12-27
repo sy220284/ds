@@ -19,12 +19,12 @@ class ShotLanguageTests(unittest.TestCase):
             positions.add(round(x + width/2, 3))
             lights.add(row["policy"]["lighting_plan"])
             self.assertIn(fields["light"]["value"], row["prompt"])
-            self.assertGreater(row["ranking"]["axes"]["light_color"]["score"], 0)
+            self.assertIsNone(row["ranking"]["axes"]["light_color"]["score"])
+            self.assertEqual(row["ranking"]["axes"]["light_color"]["plan"],row["policy"]["lighting_plan"])
             self.assertNotIn("subjects.a.physiology", fields)
         self.assertEqual(positions, {.333, .5, .667})
         self.assertGreaterEqual(len(lights), 2)
         self.assertNotIn(None, lights)
-        self.assertEqual({row["ranking"]["axes"]["light_color"]["score"] for row in rows}, {12, 15})
 
     def test_open_vista_reserves_room_only_when_free(self):
         row = create_portraits("女生在海边")["options"][0]
@@ -48,7 +48,8 @@ class ShotLanguageTests(unittest.TestCase):
             row = create_portraits("女生在"+place+"，强烈的侧逆光，"+name)["options"][0]
             self.assertEqual(row["scene"]["fields"]["light"]["value"], "强烈的侧逆光")
             self.assertIsNone(row["policy"]["lighting_plan"])
-            self.assertEqual(row["ranking"]["axes"]["light_color"]["score"], 0)
+            self.assertIsNone(row["ranking"]["axes"]["light_color"]["score"])
+            self.assertEqual(row["ranking"]["axes"]["light_color"]["reason"], "author_light_preserved_not_scored")
             method = row["policy"]["composition_method"]
             self.assertIn(cue, method["instruction"])
             self.assertIn(method["instruction"], row["prompt"])

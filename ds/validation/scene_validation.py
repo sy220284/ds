@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+from dataclasses import dataclass
 
 from ..core.domain_errors import OperationError
 from ..facial_controls import face_value_problem
@@ -328,7 +329,24 @@ def _requirements(profile: str, fields: dict, members: set[str], aliased: bool, 
     return required
 
 
-def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
+@dataclass
+class _PreparedAssessment:
+    """One normalized input and the rules common to all admission policies.
+
+    The later policy checks still run independently: strict rejection can
+    short-circuit a guard that must run for an editable baseline scene.
+    """
+    issues: LegacyIssues
+    fields: SceneFields
+    requirements: dict[str, bool]
+    shape_ok: bool
+    refs: list[JSONValue] | None
+    production: JSONValue
+    aliases: bool
+    checked_scene: dict[str, Any] | None
+
+
+def _prepare_assessment(scene: object) -> _PreparedAssessment:
     from ..global_layout_controls import validate_global_layout
     from ..global_look_controls import split_look_controls, validate_global_look
     from ..global_scene_controls import validate_global_scene
@@ -339,6 +357,8 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
     shape_ok = False
     refs = None
     production = None
+    aliases = False
+    checked_scene: dict[str, Any] | None = None
 
     if type(scene) is not dict:
         issues.append(_issue("INVALID_SCENE", "$", "场景规格须为 JSON 对象。"))
@@ -440,7 +460,6 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
 
 
             from ..coherence import validate_coherence
-            from ..readiness import validate_readiness, validate_spatial_contract
 
             if "coherence" in scene and scene["coherence"] is None:
                 issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
@@ -471,69 +490,84 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             from ..camera_look import validate_camera_look
             issues.extend(validate_camera_look(checked_scene))
             issues.extend(validate_global_layout(checked_scene))
-            if not any(i["severity"] == "error" for i in issues):
-                from ..global_layout_controls import frame_fit_issues
-                from ..scene_templates import guide_issues
-                # Permit editing a source frame before cropping; never export an invalid fit.
-                composition_entry = fields.get("composition")
-                composition = composition_entry["value"] if composition_entry is not None else None
-                if strict or delivery or (isinstance(composition, dict) and "plan" in composition):
-                    issues.extend(frame_fit_issues(checked_scene))
-                issues.extend(guide_issues(checked_scene))
-            from ..composition_plan import validate_composition_plan
-            issues.extend(validate_composition_plan(checked_scene))
-            from ..frame_visibility import validate_frame_visibility
+    return _PreparedAssessment(issues, fields, requirements, shape_ok, refs, production, aliases, checked_scene)
 
-            visibility_issues = validate_frame_visibility(checked_scene)
-            issues.extend(visibility_issues)
-            if not any(row["severity"] == "error" for row in issues):
-                from ..figure_scale import figure_scope_conflicts
-                issues.extend(figure_scope_conflicts({**checked_scene, "goal": scene.get("goal")}))
-                from ..atlas_scene_plan import validate_atlas_scene_plan
-                issues.extend(validate_atlas_scene_plan({**checked_scene, "goal": scene.get("goal")}))
-            if not visibility_issues:
-                from ..catalog_semantic_guards import validate_catalog_semantics
 
-                issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}, strict=strict or delivery))
-                from ..directions import direction_format_issues
-                issues.extend(direction_format_issues(checked_scene))
-            # Final author controls carry exact source spans and concrete
-            # field-related paths. Give their diagnostic precedence, while
-            # the general vocabulary/asset gate still runs for otherwise
-            # admissible strict scenes and all non-strict mutations.
-            # The exact global shot axes are already normalized. Their
-            # contradictions must not hide the author-source diagnostic:
-            # changing one of two current values may still violate the goal.
-            # Other structural/visibility errors continue to short-circuit.
-            shot_axis_errors = {"FRAME_DISTANCE_CONFLICT", "FRAME_SHOT_SCALE_CONFLICT"}
-            if (strict or delivery) and not any(
-                    row["severity"] == "error" and row["code"] not in shot_axis_errors for row in issues):
-                from ..goal_semantics import goal_literal_issues
-                issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
-            if not any(row["severity"] == "error" for row in issues):
-                from ..semantic_vocabulary import vocabulary_scene_issues
-                issues.extend(vocabulary_scene_issues({**checked_scene, "goal": scene.get("goal")}))
-            if not any(row["severity"] == "error" for row in issues):
-                from ..frame_coordination import validate_frame_coordination
-                issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
+def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: bool,
+                         delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
+    issues = list(prepared.issues)
+    fields, requirements = prepared.fields, prepared.requirements
+    shape_ok, refs, production, aliases = prepared.shape_ok, prepared.refs, prepared.production, prepared.aliases
+    if prepared.checked_scene is not None:
+        # Delivery can replace its reference list; it cannot affect the
+        # baseline checked scene or normalized authored reference records.
+        assert type(scene) is dict
+        checked_scene = dict(prepared.checked_scene)
+        from ..readiness import validate_readiness, validate_spatial_contract
+        if not any(i["severity"] == "error" for i in issues):
+            from ..global_layout_controls import frame_fit_issues
+            from ..scene_templates import guide_issues
+            # Permit editing a source frame before cropping; never export an invalid fit.
+            composition_entry = fields.get("composition")
+            composition = composition_entry["value"] if composition_entry is not None else None
+            if strict or delivery or (isinstance(composition, dict) and "plan" in composition):
+                issues.extend(frame_fit_issues(checked_scene))
+            issues.extend(guide_issues(checked_scene))
+        from ..composition_plan import validate_composition_plan
+        issues.extend(validate_composition_plan(checked_scene))
+        from ..frame_visibility import validate_frame_visibility
 
-            from ..single_frame_method_contract import single_frame_method_issues
-            issues.extend(single_frame_method_issues(checked_scene))
-            from ..default_visual_vetoes import exact_default_conflicts
-            issues.extend(exact_default_conflicts({**checked_scene, "goal": scene.get("goal")}))
-            from ..wardrobe_facts import wardrobe_material_issues
-            issues.extend(wardrobe_material_issues({**checked_scene, "goal": scene.get("goal")}))
-            from ..face_guards import validate_face_guards
+        visibility_issues = validate_frame_visibility(checked_scene)
+        issues.extend(visibility_issues)
+        if not any(row["severity"] == "error" for row in issues):
+            from ..figure_scale import figure_scope_conflicts
+            issues.extend(figure_scope_conflicts({**checked_scene, "goal": scene.get("goal")}))
+            from ..atlas_scene_plan import validate_atlas_scene_plan
+            issues.extend(validate_atlas_scene_plan({**checked_scene, "goal": scene.get("goal")}))
+        if not visibility_issues:
+            from ..catalog_semantic_guards import validate_catalog_semantics
 
-            issues.extend(validate_face_guards(fields, production))
-            if delivery:
-                if "production" in checked_scene:
-                    from ..production import references_for_delivery
+            issues.extend(validate_catalog_semantics({**checked_scene, "goal": scene.get("goal")}, strict=strict or delivery))
+            from ..directions import direction_format_issues
+            issues.extend(direction_format_issues(checked_scene))
+        # Final author controls carry exact source spans and concrete
+        # field-related paths. Give their diagnostic precedence, while
+        # the general vocabulary/asset gate still runs for otherwise
+        # admissible strict scenes and all non-strict mutations.
+        # The exact global shot axes are already normalized. Their
+        # contradictions must not hide the author-source diagnostic:
+        # changing one of two current values may still violate the goal.
+        # Other structural/visibility errors continue to short-circuit.
+        shot_axis_errors = {"FRAME_DISTANCE_CONFLICT", "FRAME_SHOT_SCALE_CONFLICT"}
+        if (strict or delivery) and not any(
+                row["severity"] == "error" and row["code"] not in shot_axis_errors for row in issues):
+            from ..goal_semantics import goal_literal_issues
+            issues.extend(goal_literal_issues({**checked_scene, "goal": scene["goal"]}))
+        if not any(row["severity"] == "error" for row in issues):
+            from ..semantic_vocabulary import vocabulary_scene_issues
+            issues.extend(vocabulary_scene_issues({**checked_scene, "goal": scene.get("goal")}))
+        if not any(row["severity"] == "error" for row in issues):
+            from ..frame_coordination import validate_frame_coordination
+            issues.extend(validate_frame_coordination({**checked_scene, "goal": scene.get("goal")}))
 
-                    checked_scene["refs"] = references_for_delivery(checked_scene)
-                issues.extend(validate_readiness(checked_scene))
-            else:
-                issues.extend(validate_spatial_contract(fields))
+        from ..single_frame_method_contract import single_frame_method_issues
+        issues.extend(single_frame_method_issues(checked_scene))
+        from ..default_visual_vetoes import exact_default_conflicts
+        issues.extend(exact_default_conflicts({**checked_scene, "goal": scene.get("goal")}))
+        from ..wardrobe_facts import wardrobe_material_issues
+        issues.extend(wardrobe_material_issues({**checked_scene, "goal": scene.get("goal")}))
+        from ..face_guards import validate_face_guards
+
+        issues.extend(validate_face_guards(fields, production))
+        if delivery:
+            if "production" in checked_scene:
+                from ..production import references_for_delivery
+
+                checked_scene["refs"] = references_for_delivery(checked_scene)
+            issues.extend(validate_readiness(checked_scene))
+        else:
+            issues.extend(validate_spatial_contract(fields))
+
 
     derived: dict[str, list[str]] = {}
     if shape_ok and not any(row["severity"] == "error" for row in issues):
@@ -620,13 +654,18 @@ def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assess
             "coordination_status": coordination_status(issues)}, normalized_scene
 
 
+def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
+    return _complete_assessment(scene, _prepare_assessment(scene), strict, delivery)
+
+
 def validate_scene(scene: object, strict: bool = False, *, delivery: bool = False,
                    _dimension_ledger: bool = False) -> ValidationResult:
     """Check type, modality coverage and explicitly structured conflicts."""
     from ..capabilities import capability_readiness
 
-    result, normalized = _assess(scene, strict or delivery, delivery)
-    baseline = _assess(scene, False)[0] if strict or delivery else result
+    prepared = _prepare_assessment(scene)
+    result, normalized = _complete_assessment(scene, prepared, strict or delivery, delivery)
+    baseline = _complete_assessment(scene, prepared, False)[0] if strict or delivery else result
     answer: ValidationResult = {**result, 'capabilities': capability_readiness(normalized or scene, result, baseline)}
     if normalized is not None and baseline["ok"] and (
             _dimension_ledger or normalized.get("detail_level") == "unified"):
