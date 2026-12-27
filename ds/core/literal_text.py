@@ -94,7 +94,7 @@ def _opening_clauses(text: str) -> Iterator[tuple[str, int]]:
 # This intentionally errs toward retaining prose (not interpreting syntax).
 _DEPENDENT_START = (
     "但", "然而", "不过", "却", "而是", "而非", "而不是", "反而", "相反", "并非", "并不是",
-    "因此", "因而", "所以", "从而", "于是", "否则", "不然",
+    "因此", "因而", "所以", "从而", "以此", "于是", "否则", "不然",
     "同时", "与此同时", "并且", "而且", "随后", "然后", "接着", "继而", "随即",
     "再看", "再把", "再让",
 )

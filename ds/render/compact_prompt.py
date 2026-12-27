@@ -946,6 +946,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         rest = rows[1:] if rows and rows[0].startswith(("视觉焦点：", "补充画面要求：")) else rows
         reduced, goal_omissions = _literal_goal_projection(goal, fields, model, "\n".join(rest),
                                                           declared_fields=compiled["scene"]["fields"])
+        if semantic and reduced and required_geometry:
+            from ..prompt_goal import _exact_figure_goal_projection
+            reduced, represented = _exact_figure_goal_projection(reduced, required_geometry, "\n".join(rest))
+            goal_omissions.extend(represented)
         solo_anchors = [a for a in layout.get("anchors", []) if a.get("subject")] if layout else []
         if auto_layout and reduced and len(solo_anchors) == 1:
             # An exact, affirmative standalone source claim can be represented

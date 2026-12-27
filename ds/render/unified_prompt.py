@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from .compact_prompt import _rows
-from .director_projection import director_prompt_row
+from .director_projection import local_director_rows
 from ..unified_mode import dimension_coverage
 
 PROMPT_PROJECTION_VERSION = 5
@@ -22,10 +22,8 @@ def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = 
     trace: list[dict] = []
     rows, omissions = _rows(compiled, compact=True, semantic_trace=trace,
                             exact_layout_control=exact_layout_control, professional=True)
+    rows = local_director_rows(compiled.get("director_plan"), rows)
     output = "\n".join(rows)
-    if row := director_prompt_row(compiled.get("director_plan"), output):
-        rows.append(row)
-        output = "\n".join(rows)
     coverage = compiled["coverage"]
     decisions = dimension_coverage(compiled["scene"], coverage["required"], coverage["missing"])
     return {

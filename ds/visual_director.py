@@ -25,7 +25,6 @@ _SHARP = r"(?:双眼|眼神|目光|眼睛).{0,6}(?:锐利|凌厉|有神|清晰|�
 _FOCUS = r"(?:面部|脸部|眼部|眼睛|双眼)(?:精准|清晰|精确)?(?:对焦|合焦|清晰)"
 _RELAX = r"慵懒|松弛|悠然"
 _TOUCH = r"(?:指尖|食指|手指|手部|手).{0,12}(?:触|放在|抵|贴)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
-_HAIR_MOTION = r"(?:飘逸|飘动|扬起|飞扬|随风|散乱|凌乱|吹动|拂动)"
 _HAIR_STILL = r"(?:静止|纹丝不动|不飘动|不扬起|整齐贴服|禁止风吹|无风)"
 _ASYM = r"非对称|不对称|斜向构图|对角线构图"
 _DIRECTIONAL_LIGHT = r"伦勃朗(?:式)?光|侧光|侧上方|斜侧光|侧逆光|从画面一侧.{0,12}照亮"
@@ -391,6 +390,96 @@ def _pair_relations(scene, visible, owners, anchors, head, field, add):
             f"分别指出两位人物实际视线方向并核对是否都指向可见的{label}，以及物件第一阅读点是否保持。")
 
 
+def _select_relations(result: dict, scene: dict) -> dict:
+    """One bounded selection after all eligible relations have been collected.
+
+    Explicit goal evidence outranks derived advice. Within that tier, protect
+    the named focal point, then concrete cross-element mechanisms before
+    support/ambient cues. The ID is only a stable tie-break, not registration
+    order. Conditional facts never spend the model-facing budget.
+    """
+    goal = scene.get("goal")
+    primary = result["primary"]
+
+    def rank(row):
+        goal_paths = set()
+        authored_paths = set()
+        locked_paths = set()
+        primary_witness = False
+        for witness in row["evidence"]:
+            path = witness["path"]
+            value = _text(witness["value"])
+            if path == "goal":
+                goal_paths.add(path)
+            elif path.startswith("fields."):
+                entry = _obj(scene["fields"].get(path[7:-6]))
+                source = entry.get("source")
+                fixed = _obj(_obj(scene.get("coherence")).get("fixed"))
+                if entry.get("locked") or path[7:-6] in fixed:
+                    locked_paths.add(path)
+                elif (isinstance(source, str) and source
+                        and not source.startswith(("default:", "direction:", "policy:", "scene-effect:",
+                                                   "shot:", "create:", "plan:"))):
+                    authored_paths.add(path)
+            if value:
+                # Match affirmative, intact clauses, not generic word overlap
+                # or a negated/quoted occurrence of a witness.
+                for _, clause, uncertain in scoped_clauses(value):
+                    clause = clause.strip()
+                    if not uncertain and clause and _affirmed(goal, re.escape(clause)):
+                        goal_paths.add(path)
+                if primary and _affirmed(value, re.escape(primary)):
+                    primary_witness = True
+        identity = row["id"]
+        direct = (row["kind"] in {"focus_gesture", "interaction"}
+                  or identity == "product.surface-light"
+                  or identity.startswith("light."))
+        concrete = (identity.startswith("environment.") or row["kind"] == "light_material"
+                    or identity.startswith("camera.")
+                    or identity in {"color.edge-depth", "color.bound-haze", "focus.foreground", "motion.wind", "portrait.profile"})
+        return (-len(goal_paths), not (primary_witness or (primary and direct)),
+                not (direct or concrete), not locked_paths, -len(authored_paths), identity)
+
+    ready = sorted((r for r in result["relations"] if r["status"] == "ready"), key=rank)[:_MAX_READY]
+    conditional = sorted((r for r in result["relations"] if r["status"] == "conditional"), key=lambda r:r["id"])
+
+    # One system owner for a contact's readability. Keep the hair-specific
+    # occlusion instruction and retain contact advice if its principal relation
+    # did not win budget. No authored field or clause is rewritten.
+    selected = {r["id"]:r for r in ready}
+    focus = selected.get("portrait.focus-gesture")
+    hair = selected.get("portrait.hair-rhythm")
+    if focus and hair and "触唇" in focus["cue"]:
+        hair["cue"] = hair["cue"].replace("触唇接触点与周围轮廓清楚可辨。", "")
+    # A selected named principal already owns facial shaping; keep only
+    # the complementary visible-material response from the general relation.
+    material = selected.get("portrait.light-material")
+    if material and set(selected) & {"light.rembrandt", "light.butterfly", "light.front-soft",
+                                      "light.split", "light.negative-fill", "light.side"}:
+        _, _, material["cue"] = material["cue"].partition("。")
+    result["relations"] = ready + conditional
+    result["counts"] = {"ready": len(ready), "conditional": len(conditional)}
+    return result
+
+
+def _subject_key(light: dict, actor: str) -> dict | None:
+    """Resolve one actual key, never borrow a background or prop's direction."""
+    keys = [item for item in light.get("lights", []) if isinstance(item, dict)
+            and item.get("role") == "key"]
+    keys = [item for item in keys if (target := _obj(item.get("target"))).get("kind") == "scene"
+            or (target.get("kind") == "subject" and target.get("id") == actor)
+            or (target.get("kind") == "subjects" and actor in target.get("ids", []))]
+    if len(keys) != 1:
+        return None
+    key = keys[0]
+    azimuth, elevation = key.get("azimuth_deg"), key.get("elevation_deg")
+    if type(azimuth) not in (int, float) or type(elevation) not in (int, float):
+        return None
+    if not (15 <= abs(azimuth) <= 105 and -60 <= elevation <= 60):
+        return None
+    return key
+
+
 def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> dict:
     """Bounded deterministic relationship plan, sharing the frame's actual projection."""
     result = _empty()
@@ -432,14 +521,11 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         status = "ready" if cue and observation else "conditional"
         if len({w["path"] for w in unique}) < (2 if status == "ready" else 1):
             return
-        if status == "ready" and result["counts"]["ready"] >= _MAX_READY:
-            return
         relation = {"id": identity, "kind": kind, "status": status,
                     "evidence": unique, "cue": cue, "observation": observation}
         if reason:
             relation["reason"] = reason
         result["relations"].append(relation)
-        result["counts"][status] += 1
 
     # Respect every actually declared first-read source. Unbound, conflicting
     # or projected-out anchors cannot authorize a competing focal relationship.
@@ -474,7 +560,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             priority_goal = _confirmed_goal(scene, FIRST_READ.pattern)
         add("primary.unresolved", "priority", [field("visual_priority"), field("layout"), priority_goal],
             None, None, "当前声明的第一阅读点尚未唯一对应可见目标或与现有顺序冲突，不能改指定另一重心。")
-        return result
+        return _select_relations(result, scene)
     head = anchors.get(candidates[0]) if candidates else None
     if head:
         result["primary"] = head["label"]
@@ -486,7 +572,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
                 _product_relations(scene, visible, head, field, add)
             else:
                 _pair_relations(scene, visible, owners, anchors, head, field, add)
-        return result
+        return _select_relations(result, scene)
 
     actor = next(iter(owners))
     actor_primary = _portrait_primary(head, actor)
@@ -495,8 +581,34 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     close = bool(axes and not (axes.body_conflict or axes.distance_conflict)
                  and axes.distance not in {"远景", "全景"}
                  and (axes.body == "head" or axes.distance == "近景"))
-    face = part("face") and close
+    from .portrait_cues import face_receiver_state, light_cue, named_light_tokens
+    from .scene_context import nonphotographic_medium
+    named = field("light")
+    silhouette = bool(named and any("剪影" in token for token in named_light_tokens(named["value"])))
+    visible_face = part("face")
+    face_readable = (visible_face and face_receiver_state(scene, actor, visible_face=visible_face) == "visible"
+                     and not silhouette)
+    face = face_readable and close
     eyes = face and part("left_eye") and part("right_eye")
+    # The named recipe comes from the same #58 owner as its hard conflict
+    # rules, and receives only actual visible endpoints. A named face mode
+    # cannot borrow visibility from a back-facing or defocused face.
+    named_frame = bool(axes and not (axes.body_conflict or axes.distance_conflict)
+                       and axes.body in ("half", "head", "head_shoulders", "three_quarter")
+                       and axes.distance not in ("远景", "全景"))
+    if actor_primary and named and named_frame and field("framing") and not nonphotographic_medium(scene["fields"]):
+        cue = light_cue(named["value"])
+        if cue:
+            name, instruction, observation = cue
+            if name == "rim":
+                applicable = bool(axes.body != "head" and part("hair") and part("torso")
+                                  and not _forbidden(scene, "hair") and not subj("hair", r"光头|秃头|无头发|没有头发"))
+            else:
+                applicable = (face_readable and part("left_eye") and part("right_eye") and part("nose") and part("mouth")
+                              and not subj("head_pose", r"正侧面|侧脸|侧面")
+                              and not field("focus", r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)"))
+            if applicable:
+                add("light." + name, "environment", [named, field("framing")], instruction, observation)
     sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
     focus = field("focus", _FOCUS) if face else None
     # An explicitly different or unresolved focus is not permission to
@@ -517,20 +629,22 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         if not result["primary"]:
             result["primary"] = "眼神" if sharp else "面部"
         if sharp and pose and gesture:
-            cue = "慵懒姿态保持松弛，眼神依然锐利有神；触唇动作轻而清楚，作为眼神之外的细小节奏，不遮住眼睛。"
+            cue = "慵懒姿态保持松弛，眼神依然锐利有神，虹膜与眼睑边缘清楚；触唇动作轻而清楚，作为眼神之外的细小节奏，不遮住眼睛。"
         elif gesture:
-            cue = ("锐利眼神保持清楚，触唇动作作为细小的第二重节奏，接触点不被眼部重心吞没。"
+            cue = ("锐利眼神保持清楚，虹膜与眼睑边缘可辨；触唇动作作为细小的第二重节奏，接触点不被眼部重心吞没。"
                    if sharp else "面部保持清晰焦点，触唇动作保留细小的接触节奏，不遮挡面部。")
         else:
-            cue = "姿态的松弛与眼神的锐利形成张力，眼神保持清楚，不随慵懒姿态变得困倦。"
+            cue = "姿态的松弛与眼神的锐利形成张力，虹膜和眼睑边缘清楚，不随慵懒姿态变得困倦。"
         add("portrait.focus-gesture", "focus_gesture", [gaze, pose if sharp else None, gesture],
             cue, "观察眼神或面部的清晰性、已声明的姿态或触唇动作是否各自可辨，并说明它们的视觉主次。")
 
-    hair = subj("hair", _HAIR_MOTION) or subj("hair_style", _HAIR_MOTION)
-    moving_hair = bool(hair and visual_positive(_text(hair["value"]), "wind"))
-    shaped_hair = bool(hair and visual_positive(_text(hair["value"]), "hair_shape"))
-    if not (moving_hair or shaped_hair):
-        hair = None
+    # Use the same affirmative physical fact as the conflict gate. A broad
+    # identity hairstyle must not override separately declared current motion.
+    hair_witnesses = [w for axis in ("hair", "hair_style") if (w := subj(axis))]
+    hair = next((w for w in hair_witnesses if visual_positive(_text(w["value"]), "wind")), None)
+    moving_hair = hair is not None
+    if not hair:
+        hair = next((w for w in hair_witnesses if visual_positive(_text(w["value"]), "hair_shape")), None)
     asym = field("composition", _ASYM) if not _forbidden(scene, "asym") else None
     if (actor_primary and close and part("hair") and hair and not _forbidden(scene, "hair")
             and not _forbidden(scene, "wind") and not _affirmed(_text(hair["value"]), _HAIR_STILL)
@@ -553,7 +667,15 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             cue, observation)
 
     light = field("light", _SIDE_LIGHT)
+    typed = field("light")
+    key = _subject_key(_obj(typed["value"]), actor) if typed else None
+    if key:
+        light = typed
+    elif typed and "lights" in _obj(typed["value"]):
+        light = None
     if light and effect_value("light", light["value"]):
+        light = None
+    if light and not key and re.search(r"(?:背景|道具|墙面|地面|窗帘).{0,5}(?:受光|侧光)|(?:侧光|主光).{0,5}(?:只照|仅照|照亮)(?:背景|道具|墙面|地面|窗帘)", _text(light["value"])):
         light = None
     ornament = subj("ornament", _METAL) if part("accessories") and not _forbidden(scene, "metal") else None
     if ornament and not visual_positive(_text(ornament["value"]), "metal"):
@@ -568,16 +690,25 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         cloth = None
     texture = subj("hair", _HAIR_TEXTURE) if part("hair") and not _forbidden(scene, "hair") else None
     if actor_primary and face and light and (ornament or cloth or texture):
-        directional = _affirmed(_text(light["value"]), _DIRECTIONAL_LIGHT)
-        cue = ("沿已声明的光向表现脸部明暗转折，暗侧保留可辨细节。"
-               if directional else "让已有明暗反差在脸部形成清晰转折，暗侧保留可辨细节。")
+        directional = bool(key or _affirmed(_text(light["value"]), _DIRECTIONAL_LIGHT))
+        if key:
+            from .lighting import _direction_parts
+            direction, _ = _direction_parts(key["azimuth_deg"], key["elevation_deg"])
+            transition = "柔和" if key.get("quality") in {"soft", "diffuse"} else "清楚"
+            cue = f"现有主光从{direction}照向人物，迎光侧面颊较亮，背光侧保留{transition}明暗转折。"
+        else:
+            cue = ("沿已声明的光向表现脸部明暗转折，暗侧保留可辨细节。"
+                   if directional else "让已有明暗反差在脸部形成清晰转折，暗侧保留可辨细节。")
         if ornament:
             cue += "金属饰品的高光保持局部、清楚，不压住脸部明暗。"
         if cloth:
-            cue += ("可见衣料的纹理用同一受光方向呈现，不另造光源。"
-                    if directional else "可见衣料的纹理与已有明暗关系相协调。")
+            if directional and _affirmed(_text(cloth["value"]), r"丝绸|丝缎|绸缎"):
+                cue += "可见丝绸受光面呈柔和延伸的光泽，与金属局部亮点区分。" if ornament else "可见丝绸受光面呈柔和延伸的光泽。"
+            else:
+                cue += ("可见衣料表面明暗随同一受光方向变化。"
+                        if directional else "可见衣料纹理保留其原有明暗层次。")
         if texture:
-            cue += "可见发丝的明暗与面部受光相呼应。"
+            cue += "可见发束在受光侧较亮，暗侧保持发束间的层次。" if directional else "可见发丝保留原有明暗层次。"
         add("portrait.light-material", "light_material", [light, ornament, cloth, texture],
             cue, "指出脸部与各实际可见材质的受光面、暗部及高光，核对它们共享光向而仍有不同质感。")
 
@@ -605,7 +736,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
                 "已明确红雾观感，但区域尚未明确绑定；不能把画边繁花当作红雾的实际位置。")
         elif face and actor_primary and cool:
             add("color.bound-haze", "color_depth", [field("post"), cool],
-                "红雾只在已绑定的区域形成低饱和陪衬，面部保留自然色与清晰层次。",
+                "红雾在已绑定区域保留已声明的色彩强度与浓度，渐退边界与面部清晰层次分开。",
                 "指出已绑定红雾区域与面部之间的颜色分离，并确认没有全画面色罩。")
     if not mono and actor_primary and face and cool and flowers and _affirmed(_text(flowers["value"]), "虚化|模糊"):
         if not any(row["id"] == "color.bound-haze" for row in result["relations"]):
@@ -715,4 +846,4 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             "楼梯平台的受光与阴影节奏衬托走过的人物，在黑白灰阶中用轮廓明暗而不是色彩保持动作可读。",
             "指出平台实际受光、阴影以及人物行动轮廓的关系，核对黑白画面中动作清楚可辨。")
 
-    return result
+    return _select_relations(result, scene)

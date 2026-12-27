@@ -28,8 +28,11 @@ _EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:空着|空手|不持物|不拿东�
 _CLOSED = r"(?:闭眼|闭目|合眼|双眼紧闭|双眼闭合|眼睛闭合|眼睛紧闭|闭上双眼)"
 _CAMERA = r"(?:看向镜头|看镜头|看相机|看向相机|注视镜头|直视镜头|对视镜头)"
 _CLOSED_GAZE = re.compile(_CLOSED+_CAMERA)
-_FACE_ABSENT = re.compile(r"(?:脸|脸部|面部|正脸)完全不可见")
-_BACK = re.compile(r"(?:背对镜头|后脑勺朝向镜头)")
+# Compose equivalent receiver/orientation forms at the shared fact owner.
+_CAMERA_VIEW = r"(?:镜头|相机)"
+_FACE_ABSENT = re.compile(r"(?:脸|脸部|面部|正脸)(?:完全)?(?:不可见|不入画|在画外)")
+_HEAD_BACK = re.compile(r"后脑勺朝向" + _CAMERA_VIEW)
+_BACK = re.compile(r"(?:背(?:对|向)|后脑勺朝向)" + _CAMERA_VIEW)
 _PIXEL = re.compile(r"(?:(?:分辨率|尺寸|画布)[：:]?\s*)?(?P<w>[1-9]\d{0,5})\s*[×xX]\s*(?P<h>[1-9]\d{0,5})(?:\s*像素)?")
 _RATIO = re.compile(r"(?:(?:横幅|竖幅|画幅|宽高比)[：:]?\s*)?(?P<w>[1-9]\d{0,5})\s*[:：/]\s*(?P<h>[1-9]\d{0,5})")
 _LABEL = re.compile(r"^(?:人物|外貌|发型|服装|时段|手势|动作|视线|排除项|排除|负面提示)[：:]\s*")
@@ -120,6 +123,20 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
     if not unique:
         return result
+    # One named-light/motion conflict path for both intent planning and
+    # strict final admission; use the real actor and current crop.
+    from .portrait_cues import portrait_conflicts, hair_receiver_conflict
+    scene = {"fields": fields, "goal": goal}
+    actor = "main" if prefix == "character." else prefix.split(".")[1]
+    portrait_conflicts(goal_words + _clauses(field_text(fields, "light")),
+                       goal_words + _clauses(field_text(fields, "weather")),
+                       goal_words + _clauses(field_text(fields, "motion")), add,
+                       framing=field_text(fields, "framing"),
+                       scene=scene, actor=actor,
+                       movement=goal_words + [field_text(fields, axis) for axis in
+                                              ("weather", "motion", prefix + "action", prefix + "pose")])
+    if pair := hair_receiver_conflict(scene, prefix):
+        add(prefix+"hair", pair[0], pair[1], "当前主体已声明无发，不能同时要求该主体发丝随风飘动。")
     words=goal_words+_clauses(field_text(fields,prefix+"hand_gesture"))+_clauses(field_text(fields,prefix+"action"))
     held,empty={},{}
     for word in words:
@@ -158,7 +175,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         add(prefix+"gaze",closed,gaze_goal or actual,"已明确双眼闭合，不能同时注视外部目标。")
     direct_goal=next((w for w in goal_words if _gaze_literal(literal(w))=="camera:lens"),None)
     direct=bool(direct_goal) or actual=="camera:lens"
-    pose_words=goal_words+_clauses(field_text(fields,prefix+"pose"))+_clauses(field_text(fields,prefix+"head_pose"))
+    pose_words=goal_words+_clauses(field_text(fields,prefix+"pose"))+_clauses(field_text(fields,prefix+"head_pose"))+_clauses(field_text(fields,prefix+"body_orientation"))
     if direct and any(_BACK.fullmatch(literal(w)) for w in pose_words) and (absent:=next((w for w in pose_words if _FACE_ABSENT.fullmatch(literal(w))),None)):
         # Only a definitely unavailable face plus stated rear view; do not
         # reject an ordinary body-back turn or infer a mirror from no source.

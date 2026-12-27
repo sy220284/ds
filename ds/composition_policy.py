@@ -14,6 +14,7 @@ from .goal_claims import goal_pieces, goal_claims, equivalent, figure_height_cla
 from .literal_text import _unquoted_characters
 from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
+from .fact_closure import _BACK, _FACE_ABSENT
 
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
@@ -21,7 +22,7 @@ _EYE_CLOSED = r"闭眼|闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼�
 _CUES = {
     "nonphoto": r"水彩|水墨|油画|版画|版印|插画|动漫|漫画|卡通|黏土|微缩模型|像素画|3D渲染|三维渲染",
     "special": r"证件照|商务肖像|定妆照|婚纱|广告海报|剪影|静物|产品图",
-    "back": r"背影|背对(?:镜头|相机|观众)|人物不露脸|脸不可见|面部不可见|遮住脸",
+    "back": r"背影|背对观众|人物不露脸|遮住脸|" + _BACK.pattern + "|" + _FACE_ABSENT.pattern,
     "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
     "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
     "face_crop": r"面部特写|脸部特写|头像特写|大头照",
@@ -41,6 +42,7 @@ _CUES = {
     "monochrome": r"黑白|灰阶|单色|单一色|monochrome|grayscale|black_and_white|greyscale",
     "light": r"逆光|侧光|柔光|顶光|自然光|窗光|灯光|光线|光影|夕阳|日落|黄昏|夜景|阳光|高调|低调|背光|补光|纯白背景|黑色背景|霓虹|影棚|棚拍",
     "palette": r"低饱和|高饱和|冷色调|暖色调|配色|色温|冷暖|同色系|邻近色",
+    "strong_color": r"高饱和|鲜红(?:色)?(?:的)?(?:花朵|繁花|花瓣)|(?:浓烈|浓郁|浓重|浓厚)(?:的)?(?:暗红|红色|红)(?:的)?雾",
     "rain": r"(?:正在|仍在)?下(?:着)?雨|雨天|大雨|暴雨|持续降雨",
     "clear_sun": r"(?:晴空|晴天|晴朗无云|无云晴日).{0,5}(?:烈日|硬日光|硬阳光|直射日光)|晴朗无云",
     "ratio": r"画幅[:： ]?(?:未知|待定|不适用|未定|无要求)|横幅|横构图|竖幅|竖构图|方幅|正方形|宽画幅|宽屏|(?<!头身比)(?<!\d)\d+\s*[:：/]\s*\d+",
@@ -67,6 +69,14 @@ _DEFAULT_VALUES = {
 }
 
 
+# An implicit photographic medium is compatible with a strong authored
+# accent or effect, but its low-saturation/restraint defaults are not.
+_STRONG_COLOR_DEFAULTS = {
+    "style": "自然电影感写实摄影，保留生活抓拍的自然纹理",
+    "aesthetics": "真实动作与生活痕迹优先",
+    "palette": "保留已明确的颜色及其强度",
+}
+
 _WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
 _VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
 _NEAR_FAMILIES = {"waist", "face", "threequarter"}
@@ -82,11 +92,15 @@ def implicit_direction_defaults(scene, *, candidate_family=None, candidate_side=
     """
     out={path:{"status":"specified","value":deepcopy(_DEFAULT_VALUES[path]),"source":SOURCE}
          for path,row in _map(scene.get("fields")).items() if path in ("style","aesthetics","light","palette")
-         and _map(row).get("source")=="direction:natural-snapshot"}
+         and _map(row).get("source")=="direction:natural-snapshot" and not _map(row).get("locked")}
     fields = scene["fields"]
     policy = classify_scene(scene)
-    if policy["role"] != "ordinary_portrait":
+    if policy["role"] != "ordinary_portrait" and not policy["facts"]["strong_color"]:
         out = {path: row for path, row in out.items() if path == "light"}
+    if policy["facts"]["strong_color"]:
+        for path, value in _STRONG_COLOR_DEFAULTS.items():
+            if path in out and not fields[path].get("locked"):
+                out[path]["value"] = value
     fixed = scene.get("coherence", {}).get("fixed", {})
     if "light" in out:
         if ("light" in fixed or fields["light"].get("locked") or unresolved
@@ -118,6 +132,7 @@ def owned_default_value(path,value) -> bool:
     if key == "light" and (value == _LOCAL_FACE_LIGHT or value in LIGHTS.values()):return True
     if key in _PREVIOUS and value == _PREVIOUS[key]:return True
     if key in _VARIANTS and value == _VARIANTS[key]:return True
+    if key in _STRONG_COLOR_DEFAULTS and value == _STRONG_COLOR_DEFAULTS[key]:return True
     if key=="skin_finish" and value in (_WIDE_SKIN,"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。"):return True
     from .scene_visual_effects import effect_value
     if effect_value(key,value):return True
@@ -619,20 +634,21 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
             if axis == "physiology":
                 receipt["skipped"].append({"path": prefix+axis, "reason":"explicit_physiology_only"})
+            elif axis in ("expression", "gaze", "pose", "hair_style"):
+                # A scene label and a close crop explain which anatomy is
+                # visible, not the action, emotion, eye target or wind state.
+                # Preserve author/locked values and action-grounded branches;
+                # do not manufacture the same micro-pose in every location.
+                receipt["skipped"].append({"path": prefix+axis, "reason":"no_grounded_motion_or_attention"})
             elif unresolved_text:
                 receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
-            elif axis == "gaze" and (_withheld(policy,"gaze") or _withheld(policy,"eyes")):
-                receipt["skipped"].append({"path":prefix+"gaze","reason":"author_gaze_or_eye_context"})
-            elif family=="face" and axis in ("pose","hand_gesture","ornament","hair_style"):
+            elif family=="face" and axis in ("hand_gesture","ornament"):
                 receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
             else:
-                value=deepcopy(_DEFAULT_VALUES[axis])
-                if axis in _VARIANTS and candidate_shot and candidate_shot.endswith("-right"):
-                    value=_VARIANTS[axis]
-                if axis=="gaze" and isinstance(candidate_shot,str) and candidate_shot.endswith("-left"):
-                    value["target"]="offscreen:right"
-                actor(axis,value)
-        fill("texture",_DEFAULT_VALUES["texture"])
+                actor(axis,deepcopy(_DEFAULT_VALUES[axis]))
+        # Skin finish already has a concrete, scoped proposal above. A new
+        # generic texture instruction says nothing about a visible receiver.
+        # Retain legacy lifecycle ownership of the old value, not emission.
     else:
         for axis in _SOFT_ACTOR:receipt["skipped"].append({"path":prefix+axis,"reason":"candidate_crop_not_close_ordinary_portrait"})
     delivery=None

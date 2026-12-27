@@ -26,8 +26,11 @@ class AtlasCreateTests(unittest.TestCase):
                 self.assertEqual(fields['aspect_ratio'],record('4:5',source=SOURCE))
                 self.assertEqual(fields['subjects.a.hair']['value'],'披肩散发')
                 self.assertNotIn('subjects.a.clothing',fields)
-                self.assertEqual(fields['subjects.a.expression']['source'],SOURCE)
-                self.assertIn('微张',fields['subjects.a.expression']['value'])
+                # The sparse scene does not specify a facial event, gaze
+                # target, body movement or wind; retain neutral appearance.
+                for axis in ("expression", "gaze", "pose", "hair_style"):
+                    self.assertNotIn("subjects.a."+axis, fields)
+                self.assertIn("不主动新增局部标记", fields["subjects.a.skin_finish"]["value"])
                 self.assertEqual(scene['production']['delivery']['width_px'],1024)
                 self.assertEqual(scene['production']['delivery']['height_px'],1280)
                 self.assertEqual(scene['production']['delivery']['text'],{'mode':'none'})
@@ -82,7 +85,7 @@ class AtlasCreateTests(unittest.TestCase):
                 self.assertNotIn('主色低到中饱和',row['prompt'])
                 self.assertNotIn('production.delivery',row['policy']['owned'])
 
-    def test_expanded_typed_eyelids_remain_locked_and_gaze_room_matches_candidate_side(self):
+    def test_expanded_typed_eyelids_remain_locked_and_gaze_not_inferred_from_candidate_side(self):
         base={'goal':'女生在海边','profile':'portrait','detail_level':'core','fields':{'scene':record('海边'),'aspect_ratio':record('4:5'),'subjects.a.eyelids':record({'state':'closed'},locked=True)}}
         def select(data, suffix):
             result=run_cli('shot-options','-','--expand','--explore','natural-snapshot','--select','natural-snapshot/'+suffix,'--json',data=json.dumps(data,ensure_ascii=False))
@@ -93,10 +96,9 @@ class AtlasCreateTests(unittest.TestCase):
         self.assertNotIn('subjects.a.gaze',selected['fields'])
         self.assertNotIn('subjects.a.expression',selected['fields'])
         del base['fields']['subjects.a.eyelids']
-        for side,target in (('left','offscreen:right'),('right','offscreen:left')):
+        for side in ('left','right'):
             selected=select(base,'waist-'+side)
-            self.assertEqual(selected['fields']['subjects.a.gaze']['value']['target'],target)
-            self.assertEqual(selected['fields']['subjects.a.gaze']['source'],SOURCE)
+            self.assertNotIn('subjects.a.gaze',selected['fields'])
 
     def test_scale_alternative_is_conditional_not_a_chosen_exact_scale(self):
         for text in ('女生在海边，人物只占画高5%，还是8%？','女生在海边，人物只占画高5%，或8%'):
@@ -152,7 +154,7 @@ class AtlasCreateTests(unittest.TestCase):
                     self.assertNotEqual(option['scene']['fields'].get('subjects.a.'+axis,{}).get('source'),SOURCE)
                 self.assertTrue(any(row['fact']=='eyes' and row['state']=='affirmed' for row in report['policy']['evidence']))
         ordinary=make('女生在海边')['options'][0]
-        self.assertEqual(ordinary['scene']['fields']['subjects.a.gaze']['source'],SOURCE)
+        self.assertNotIn('subjects.a.gaze',ordinary['scene']['fields'])
         for text in ('女生在海边，合上双眼？','女生在海边，牌子写着“合上双眼”','女生在海边，不要合上双眼'):
             with self.subTest(text=text):
                 report=make(text)
