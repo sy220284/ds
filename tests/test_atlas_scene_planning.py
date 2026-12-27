@@ -177,8 +177,13 @@ class AtlasScenePlanningTests(unittest.TestCase):
         report = create_portraits("女生在灯塔海边，全身，横幅16:9",count=3)
         options = report["options"]
         prompt=options[0]["prompt"]
-        self.assertIn("完整人物与周围空间同时可见，从头到脚入画",prompt)
-        self.assertIn("灯塔：画面偏左，地标完整轮廓中等至较大尺度，保持可辨",prompt)
+        self.assertGreaterEqual(options[0]["policy"]["planned_geometry"]["box"][3], .8)
+        self.assertIn("完整人物轮廓占据画面大部分高度，从头到脚入画", prompt)
+        self.assertIn("灯塔：画面偏左，纵向中心偏上，地标完整轮廓中等尺度，保持可辨", prompt)
+        balanced = next(row for row in options if "/envfull-" in row["id"])
+        self.assertLess(balanced["policy"]["planned_geometry"]["box"][3], .7)
+        self.assertIn("完整人物与周围空间同时可见，从头到脚入画", balanced["prompt"])
+        self.assertIn("地标完整轮廓中等至较大尺度，保持可辨", balanced["prompt"])
         self.assertIn("人物全身和灯塔轮廓不重叠",prompt)
         self.assertNotRegex(prompt,r"画高\s*\d+%")
         self.assertNotIn("身体中线距左边",options[0]["prompt"])

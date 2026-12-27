@@ -117,8 +117,8 @@ class FigureHeightEvidence:
     text: str
 
 
-_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*([0-9]{1,3}(?:[.][0-9]+)?)\s*[%％]")
-_FIGURE_ALTERNATIVE = re.compile(r"[\s，,、]*(?:或(?:者)?|还是)\s*[0-9]{1,3}(?:[.][0-9]+)?%"
+_FIGURE_HEIGHT = re.compile(r"人物(?:全身|从头到脚)?(?:只|仅|约)?占(?:画面高度|画面高|画高|高度|高)\s*(?:的\s*)?([0-9]{1,3}(?:[.][0-9]+)?)\s*[%％]")
+_FIGURE_ALTERNATIVE = re.compile(r"[\s，,、]*(?:或(?:者)?|还是)\s*[0-9]{1,3}(?:[.][0-9]+)?\s*[%％]"
                                  r"(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
 _FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
 

@@ -19,11 +19,11 @@ def portrait():
 class R10AssemblyVocabularyTests(unittest.TestCase):
     def test_all_catalog_groups_explicitly_reviewed_with_frozen_records(self):
         records=assembly_inventory_review()
-        self.assertEqual(len(records),130)
+        self.assertEqual(len(records),135)
         self.assertTrue(all(r and r["audit_state"]=="reviewed" for r in records.values()),
                         [key for key,r in records.items() if not r or r["audit_state"]!="reviewed"])
         self.assertEqual(sum(r["disposition"]=="family_role" for r in records.values()),22)
-        self.assertEqual(sum(r["disposition"]=="reference_not_runnable" for r in records.values()),16)
+        self.assertEqual(sum(r["disposition"]=="reference_not_runnable" for r in records.values()),21)
 
     def test_grouped_mood_mechanisms_are_one_choice_but_explicit_axes_preserved(self):
         cases={"恢宏":("mood-monumental","aesthetics-scale-and-awe"),

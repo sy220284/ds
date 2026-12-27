@@ -58,7 +58,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|花园|湖边|湖畔|长廊|街头|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -98,7 +98,7 @@ def _predicate_place(clause: str, start: int):
 
 
 _RATIO_CLAUSE = r'(?:画幅|宽高比|输出比例|横幅|竖幅)?\s*(\d+(?:\.\d+)?\s*[:：/]\s*\d+(?:\.\d+)?)(?:\s*(?:横幅|竖幅))?'
-_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|低机位|高机位)'
+_ANGLE_CLAUSE = r'(?:机位)?(?:(?:低机位|高机位|轻微)?(?:俯拍|仰拍)(?:\s*\d{1,2}(?:\.\d+)?\s*(?:度|°))?|平视|顶视|垂直俯拍|垂直顶拍|垂直仰拍|低机位|高机位)'
 _LENS_CLAUSE = r'(?:(?:使用|采用)?)(\d+(?:\.\d+)?)\s*(?:mm|毫米)(?:定焦)?(?:镜头)?(' + _ANGLE_CLAUSE + r')?'
 # Equivalent view is a separate control, even when unit and numeric value
 # match a physical focal length. Prefix and suffix forms retain the same
@@ -451,7 +451,7 @@ _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 _EMPTY_HANDS_CONTROL = re.compile(r"(?:双手|两手|入画的手)(?:自然放松|自然|放松)?(?:空着|空手|空置)")
 _SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|皮肤细腻|自然肤质|皮肤质感自然)")
 # Finite standalone phrases; do not consume depicted garments or props as actor facts.
-_SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
+_SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|毛衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
 _SHORT_WAVE = re.compile(r"(?:举起|抬起)(?:左手|右手|一只手)(?:向(?:朋友|远处|对方))?挥手")
 _SHORT_HELD = SHORT_HANDHELD
 _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身|七分身|全身|远景|近景)")
@@ -502,7 +502,8 @@ def _standalone_control_axes(text: str) -> set[str]:
     if _ONLY_FRAMING.fullmatch(text):
         return {"framing"}
     from .portrait_motion import FACE_SIZE, HEADS, kind
-    if FACE_SIZE.fullmatch(text) or re.fullmatch(r"人物(?:全身|从头到脚)?(?:只|仅)?占(?:画高|高)\d+(?:\.\d+)?[%％]",text):
+    from .goal_claims import _FIGURE_HEIGHT
+    if FACE_SIZE.fullmatch(text) or _FIGURE_HEIGHT.fullmatch(text):
         return {"layout"}
     if HEADS.fullmatch(text):
         return {"appearance"}
@@ -907,6 +908,10 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             if "appearance" not in labelled:
                 identity_fragments.append(clause)
                 continue
+        if len(owners) == 1 and clause in ("人物为主", "以人物为主", "人物优先", "突出人物"):
+            # A first-read preference is consumed from the goal, not a new
+            # actor, location, or an instruction to discard the background.
+            continue
         if len(owners) == 1 and clause in scales:
             # The exact height belongs to the layout policy, not clothing or identity.
             continue
@@ -1002,6 +1007,20 @@ def _parse_text(text: str, owners: list[str]) -> dict:
                 continue
             if re.fullmatch(r"戴(?:着)?(?:帽子|棒球帽|贝雷帽|草帽)",clause):
                 person("ornament", clause, clause)
+                continue
+            if ("hand_gesture" not in labelled and "focus" not in labelled
+                    and (detail := re.fullmatch(r"手[里中]的(钥匙|吊坠|戒指|手机|水杯|咖啡杯|花束)(?:清晰|合焦|对焦)", clause))):
+                person("hand_gesture", "手持" + detail[1], clause)
+                put("focus", clause, clause, append=True)
+                continue
+            if "focus" not in labelled and re.fullmatch(r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)", clause):
+                put("focus", clause, clause, append=True)
+                continue
+            if clause in ("正侧面", "正侧脸") and "head_pose" not in labelled:
+                person("head_pose", clause, clause)
+                continue
+            if clause in ("目光向右", "目光向左") and "gaze" not in labelled:
+                person("gaze", {"target": clause[-1] + "侧"}, clause)
                 continue
             if clause == "眼睛看向镜头":
                 person("gaze", {"target":"camera:lens"}, clause)
@@ -1100,6 +1119,8 @@ def _parse_text(text: str, owners: list[str]) -> dict:
             put('style',clause,clause); known=True
         if re.fullmatch(r'清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|夜景|正午|黎明', clause):
             put('time_of_day',clause,clause); known=True
+        if re.fullmatch(r'百叶窗硬光投影|光带避开(?:双眼|眼睛)|(?:侧脸|人物)?剪影', clause):
+            put('light',clause,clause,append=True); known=True
         if re.search(r'(?:光线|侧光|柔光|逆光|顶光|散射光|轮廓光|暖光|自然光|霓虹反光|霓虹灯光)',clause):
             put('light',clause,clause,append=True); known=True
             if m:=re.search(r'清晨|早晨|午后|傍晚|黄昏|夜晚|正午|黎明',clause):

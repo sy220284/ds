@@ -96,6 +96,16 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if landmark and not crop and not policy["facts"]["back"] and not fields.get("visual_priority"):
         layout = joint_landmark_layout(anchor, landmarks, ratio, family, environment_first=policy["role"]=="environment_establishing",
                                  open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白", str(fields.get("composition",{}).get("value","")))))
+    # A named empty side is a constraint on the final protected boxes,
+    # including a background landmark, not just on the figure centre.
+    space = fields.get("composition", {}).get("value")
+    if expand and space in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"):
+        minimum = 1/3 if "大面积" in space else .25
+        for item in layout["anchors"]:
+            left, _, width, _ = item["box"]
+            margin = left if space.startswith("左") else 1 - left - width
+            if margin < minimum - 1e-8:
+                raise WorkflowError("shot_space", "受保护的轮廓挤占指定留白，请调整画幅或景别。", "layout")
     unbound_primary = []
     if expand and defer_focal:
         from .frame_coordination import goal_primary_resolution
@@ -117,11 +127,13 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     if large_overhead(held) and not crop:
         writes["framing"] += "；伞面上方及两侧保留空间，人物和整把伞均完整入画"
     capture = None
+    from .optics import is_overhead
+    overhead = is_overhead(fields)
     if crop:
         prepared_policy=classify_scene(prepared) if expand else None
         eye_hidden=prepared_policy and (prepared_policy["facts"]["eyes"] or prepared_policy["role"]=="back_view")
         capture=motion.local_object_capture(prepared,owner) if expand and not atlas_capture_blocked and scale in ("半身","七分身") else None
-        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture else "，视线附近保留干净空间"
+        writes["composition"] += "，人物附近保留干净空间" if eye_hidden or capture or overhead else "，视线附近保留干净空间"
         writes["framing"] = {"七分身":"七分身，从头顶取至大腿中下部，裁边避开膝关节",
                              "半身":"半身，腰部附近自然裁切，保留头顶",
                              "面部特写":"面部特写，完整保留发际与下颌"}[scale]
@@ -143,8 +155,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
     if fields.get("style", {}).get("source") == "direction:natural-snapshot":
         if crop:
-            writes["composition"] += "。背景亮斑避开人物轮廓" if expand and prepared_policy["role"]=="back_view" else "。背景亮斑避开脸部边缘"
-            if expand and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
+            writes["composition"] += "。背景亮斑避开人物轮廓" if overhead or (expand and prepared_policy["role"]=="back_view") else "。背景亮斑避开脸部边缘"
+            if expand and not overhead and scale=="半身" and prepared_policy["role"]=="ordinary_portrait" and not prepared_policy["facts"]["mask"]:
                 writes["composition"] += ("；头顶留少量空间，面部大小随半身取景自然变化" if defer_focal else "；头顶留白目标约4–8%画高，面部大小随半身取景自然变化")
         elif pose in motion.LABELS:
             writes["composition"] += "。按姿态轮廓留边，避免切断关节"
@@ -155,7 +167,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             writes["composition"] += "。画面边缘避开关节"
     if not crop and pose in motion.LABELS:
         writes["framing"] = f"{scale}，保留完整姿态及支撑关系" if pose != "jump" else f"{scale}，为起落方向保留空间"
-    if (expand and defer_focal and len(landmarks)<2 and not capture and not unbound_primary
+    if (expand and defer_focal and not overhead and len(landmarks)<2 and not capture and not unbound_primary
             and "composition" not in fields and not nonphotographic_medium(fields)):
         # Grounded proposal only; unresolved author text still requires
         # admission. Keep multi-landmark layouts and safe local capture.
@@ -395,9 +407,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         if path in fields:
             value = fields[path].get("value")
             if expand and isinstance(value, str) and (
-                    (path == "framing" and (value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景")
+                    (path == "framing" and (value in ("七分身", "膝上景", "半身", "全身", "全景", "面部特写", "远景",
+                                                  "近景", "中景", "头肩近景", "脸部特写", "特写")
                                             or (axes := exact_frame_axes(value)) is not None and axes.body == "full" and axes.distance))
-                    or (path == "composition" and (value in CENTER or value in METHODS))):
+                    or (path == "composition" and (value in CENTER or value in METHODS or value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白")))):
                 pinned[path] = ("七分身" if value == "膝上景" else candidate_frame(value)) if path == "framing" else value
                 continue
             if expand and path == "composition" and value == "环境人像":
@@ -453,6 +466,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     context = context_for(base) if expand and defer_focal and not nonphotographic_medium(base["fields"]) else None
     shots = _expanded_shots(policy, landmark=landmark, context=context) if expand else _SHOTS
     facts = motion.actor_facts(fields) if expand else set()
+    # A generic near view may include a hand at the face. Do not erase an
+    # explicit gesture by selecting the isolated facial crop.
+    if (expand and fields.get("framing", {}).get("value") == "近景"
+            and ("upper" in facts or (not atlas_capture_blocked and motion.local_object_capture(base, next(iter(owners)))))):
+        pinned["framing"] = "半身"
     leg_action = expand and any(
         r["fact"] == "action" and r["state"] == "affirmed"
         and r["token"] in ("奔跑","跑步","跑动","跳跃","迈步","提裙")

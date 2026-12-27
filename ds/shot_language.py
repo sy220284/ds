@@ -30,6 +30,8 @@ def gaze_column(gaze):
 
 
 def allows_position(value, x, gaze):
+    if value in ("左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"):
+        return x > .5 if value.startswith("左") else x < .5
     if value in CENTER or value in ("中心对称", "对称构图"):
         return x == .5
     if value in ("三分构图", "三分法"):

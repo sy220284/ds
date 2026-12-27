@@ -18,7 +18,7 @@ _EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|文字|印花
 # Bounded visible held-object vocabulary shared by the free-text parser and
 # framing planner. Large props (e.g. umbrellas) are parseable but do not prove
 # that a torso crop will contain them. Quantifiers are paired with their noun.
-_SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
+_SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|钥匙|吊坠|戒指|(?:一部)?手机|书本|书籍|(?:一本)?书|花束|(?:一朵)花)"
 _HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着|持着|持|手持)"
 _HAND_WORD = r"(?:手里|手中)"
 _HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
@@ -304,6 +304,7 @@ _HELD_OBJECT_KEYS = {
     "书": "book", "一本书":"book", "书本":"book", "书籍":"book",
     "手机":"phone", "一部手机":"phone",
     "咖啡":"coffee", "一杯咖啡":"coffee", "咖啡杯":"coffee",
+    "钥匙":"key", "吊坠":"pendant", "戒指":"ring",
     "水杯":"water_cup", "花束":"bouquet", "一朵花":"flower",
     "雨伞":"umbrella",
 }

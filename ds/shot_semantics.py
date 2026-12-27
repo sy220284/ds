@@ -21,7 +21,7 @@ TYPED_SHOTS = {
 # a prose description (which might mention a skirt or in-frame photograph).
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|全景)|(?:远景|全景)全身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄)?"
-SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|全身|七分身|膝上景|半身|中景|近景|远景|面部特写|大特写|全景)"
+SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|全身|七分身|膝上景|半身|中景|近景|远景|头肩近景|脸部特写|面部特写|特写|大特写|全景)"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚)(?:完整)?(?:入画|可见|出现)")
@@ -122,7 +122,12 @@ def canonical_frame(value: str) -> str:
 def candidate_frame(value: str) -> str:
     """A full-figure distance choice selects the existing intact distant box."""
     axes = exact_frame_axes(value)
-    return axes.distance if axes and axes.body == "full" and axes.distance else value
+    if axes and axes.body == "full" and axes.distance:
+        return axes.distance
+    # Only the solo candidate planner chooses these crop defaults.
+    # Distance-only vocabulary stays independent in authored SceneSpecs.
+    return {"中景": "半身", "近景": "面部特写", "头肩近景": "面部特写",
+            "脸部特写": "面部特写", "特写": "面部特写"}.get(value, value)
 
 
 # Existing final geometry/visibility readers can recognize intact figures even
