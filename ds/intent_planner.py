@@ -58,7 +58,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|螺旋楼梯|弧形楼梯|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'玻璃温室|火车站|温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|螺旋楼梯|弧形楼梯|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 _NEGATION_REMAINDER = re.compile(r'不|没|未|无需|无须|勿|别|禁止|避免|排除')
@@ -82,7 +82,7 @@ _LANDMARK_PLACE_BODY = (
     r"(?:海边|海岸|山顶|山谷|山野|峡谷|古镇|广场|街道)" + _NAMED_LANDMARK +
     r"(?:附近|旁|边|前|后)(?:的(?:观景台|广场|平台|步道|长廊))?"
     r"(?:上|里|内|旁|边|前|后|中|下)?"
-    + r"|" + _NAMED_LANDMARK + r"(?:和|与)" + _NAMED_LANDMARK + r"之间"
+    + r"|" + _NAMED_LANDMARK + r"(?:、" + _NAMED_LANDMARK + r")*(?:和|与)" + _NAMED_LANDMARK + r"之间"
 )
 _COMPOUND_STAIR_PLACE = (
     r"(?:(?:海边|海岸|花园|庭院|古镇|博物馆|美术馆|图书馆)(?:的)?)?"
@@ -607,6 +607,8 @@ def _product_context(text: str) -> bool:
 
 
 def _has_person_cue(view: str) -> bool:
+    from .person_defaults import current_identity_view
+    view = current_identity_view(view)
     return bool(re.search(_PERSON, view) or _EXACT_COUNT.search(view) or _VAGUE_COUNT.search(view)
                 or re.search(_COUNT_NUMBER + r'人', view))
 
@@ -642,8 +644,9 @@ def _count(clauses: list[str]) -> tuple[int | None, bool]:
     generic_person = False
     uncertain_plural = False
     pending_locative = False
+    from .person_defaults import current_identity_view
     for original in clauses:
-        clause = _recognition_view(original)
+        clause = current_identity_view(_recognition_view(original))
         label = _label(clause)
         if label and label[0] != 'appearance':
             pending_locative = False
@@ -761,7 +764,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put(_subject_path(owners[0],axis),value,phrase,append=append)
             return True
         return False
+    from .person_defaults import current_identity_view
     def identify_physical_person(view):
+        view = current_identity_view(view)
         known = False
         match = _IDENTITY.search(view)
         if match:

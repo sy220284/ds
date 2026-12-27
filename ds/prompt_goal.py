@@ -199,7 +199,10 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             parsed = _parse_text(clause, [next(iter(owners))])
             matched = parsed['fields']
             if (matched and not parsed['unresolved'] and not parsed['conflicts']
-                    and all(represented.get(path) == row['value'] for path, row in matched.items())
+                    and all(represented.get(path) == row['value']
+                            or (isinstance(row['value'], str)
+                                and path in literals.get(row['value'], []))
+                            for path, row in matched.items())
                     and all(item['phrase'] in rendered for item in parsed['evidence'])):
                 paths = list(matched)
         # This is the planner's bounded no-person prefix, not arbitrary synonyms.
