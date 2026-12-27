@@ -78,6 +78,11 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         # An explicit monochrome request can use the existing compatible
         # direction; it is not a generic portrait-color default.
         explore=["documentary-monochrome"]
+    elif (policy["role"] == "special_portrait" and not policy["facts"]["monochrome"]
+          and {r["token"] for r in policy["evidence"]
+               if r["fact"] == "special" and r["state"] == "affirmed"} == {"剪影"}
+          and fields.get("light", {}).get("value")):
+        explore=["natural-snapshot"]
     elif policy["role"] in ("nonphoto","special_portrait"):
         raise WorkflowError("create_style_required", "已声明特殊或非摄影表现，未唯一解析成风格；请填写「风格：…」或选择相容方向。", "style",details={"policy":policy})
     else:

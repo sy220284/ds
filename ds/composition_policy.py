@@ -25,9 +25,10 @@ _CUES = {
     "offscreen": r"(?:人物|主体)(?:不入画|在画外|画外|不可见)|无人物|无人场景|空镜",
     "detail": r"(?:仅|只)(?:拍|显示|见)?(?:双手|手部|脚部|双脚|一只眼|眼睛|眼部|局部)|手部特写|脚部特写|眼部特写",
     "face_crop": r"面部特写|脸部特写|头像特写|大头照",
+    "person_first": r"人物为主|人物优先|以人物为主|突出人物",
     "environment_first": r"环境为主|环境首读|极小(?:人物|身影)|小小(?:人物|身影)|人物(?:主体)?很小|突出环境|环境大远景|大远景",
     "environment": r"环境人像|环境全身|环境肖像",
-    "full": r"从头到脚|全身(?:人像|肖像)?|全景",
+    "full": r"从头到脚|全身(?:人像|肖像)?|全景|裙摆(?:向[左右]|随风|飘|扬起)",
     "action": r"伸懒腰|伸展身体|伸个懒腰|走路|走过|行走|跑步|奔跑|跑动|跳跃|运动|跳舞|舞蹈|转身|回头|回眸|扭转|伸手|弯腰|坐下|蹲下|躺下|提裙|迈步|玩手机|看手机|看书|阅读",
     "hands": r"手持|持伞|撑伞|拿着|拿起|握住|握着|手里有|玩手机|看手机|看书|阅读|捧着|怀抱|抱着|托着|托住|举着|递出|接过|提着|提起|手提包|提裙|双手|左手|右手|手中",
     "expression": r"哈欠|眨眼|微笑|浅笑|大笑|笑开|哭泣|泪|严肃|悲伤|愤怒|生气|专注|惊喜|恐惧|平静|神情|神态|表情|抿嘴|抿唇|紧抿|闭嘴|唇[部]?紧闭|双唇闭合|双唇紧闭|嘴巴闭合|咬唇|嘟嘴|皱眉|嘴唇|双唇|屏息|憋气|喘息|呼吸",
@@ -426,6 +427,11 @@ def _incompatible(scene, policy, family):
         result["texture"]="action_or_wide_crop"
     if not prefix:return result
     authored=lambda axis: prefix+axis in fields and not _is_new_source(fields[prefix+axis])
+    from .optics import is_overhead
+    if is_overhead(fields):
+        paths(("gaze","expression","physiology","skin_finish","pose"),"overhead_visibility_unknown")
+    if _value(fields, "focus") is not None:
+        paths(("skin_finish", "gaze", "expression"), "author_focus_plane")
     if _withheld(policy,"eyes") or authored("eyelids"):
         paths(("gaze","expression","physiology"),"author_eye_state")
         result["light"]="author_eye_state"
@@ -484,6 +490,9 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
         row = fields.get(prefix+"skin_finish", {})
         if _is_new_source(row) and row.get("value") == _DEFAULT_VALUES["skin_finish"]:
             paths(("skin_finish",), "close_detail_not_visible")
+    from .optics import is_overhead
+    if is_overhead(fields):
+        paths(("gaze","expression","physiology","skin_finish","pose"),"overhead_visibility_unknown")
     if f["eyes"]:
         paths(("gaze","expression","physiology"),"author_eye_state")
     if f["mask"]:
@@ -650,7 +659,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
     if contextual:
         from .atlas_scene_plan import eligible_landmarks
         landmark = eligible_landmarks(scene, policy)
-        if landmark and role in ("ordinary_portrait", "full_figure", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
+        if landmark and role in ("ordinary_portrait", "environment_full_figure") and policy["exact_scale"] is None and _value(fields, "framing") in (None, "全身", "全景"):
             preferred = "envfull"
         from .scene_visual_effects import context_for
         context = context_for(scene)
@@ -692,6 +701,16 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None):
             preferred = "face"
         elif "subject" in kinds and "environment" not in kinds:
             preferred = "waist"
+    if (contextual and landmark and role in ("full_figure", "ordinary_portrait", "environment_full_figure")
+            and policy["facts"]["person_first"] and not author_primary and not face_read
+            and policy["exact_scale"] is None and _value(fields,"framing") in (None, "全身", "全景")):
+        preferred = "portrait"
+    if role == "special_portrait" and not authored_frame and any(
+            r["fact"] == "special" and r["token"] == "剪影" and r["state"] == "affirmed"
+            for r in policy["evidence"]):
+        preferred = "waist"
+    if role == "back_view" and not authored_frame:
+        preferred = "portrait"
     placement_preference = (prior["placement"] if prior and direction is None
                             and not _value(fields,"composition") and policy["exact_scale"] is None else None)
     if placement_preference == "center":

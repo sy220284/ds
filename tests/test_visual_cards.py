@@ -41,16 +41,18 @@ class VisualCardTests(unittest.TestCase):
             self.assertEqual(get_visual_card(card["id"]), card)
         pages = {
             card["id"]: card["source"]["page"]
-            for card in cards if card["source"]["catalog"] == "atlas-duo-single-refined"
+            for card in cards if card["source"]["catalog"] == "atlas-solo-refined-v1"
         }
         self.assertEqual(pages, {
-            "nested-arches": 49, "circular-frame-horizon": 50, "woodland-light-shafts": 73,
-            "warm-light-island": 85, "side-backlit-steam": 97,
-            "foreground-midground-background": 99, "receding-scale-markers": 100,
-            "atmospheric-depth-gradient": 101, "occlusion-depth-order": 102,
-            "subject-luminance-separation": 103, "receding-s-curve": 104,
-            "continuous-texture-gradient": 105, "ground-contact-shadow": 106,
-            "small-subject-vast-setting": 107, "near-prop-distant-setting": 109,
+            "nested-arches": 117, "circular-frame-horizon": 118, "woodland-light-shafts": 124,
+            "warm-light-island": 97, "side-backlit-steam": 138,
+            "foreground-midground-background": 58, "receding-scale-markers": 59,
+            "atmospheric-depth-gradient": 60, "occlusion-depth-order": 61,
+            "subject-luminance-separation": 62, "receding-s-curve": 63,
+            "continuous-texture-gradient": 142, "ground-contact-shadow": 154,
+            "small-subject-vast-setting": 143, "near-prop-distant-setting": 83,
+            "station-wide-portrait": 8, "vertical-overhead": 24, "cast-shadow-band": 39,
+            "foreground-focus": 67, "profile-clearance": 311,
         })
 
     def test_lighthouse_keeps_the_comparative_source_for_reference(self):
@@ -88,7 +90,7 @@ class VisualCardTests(unittest.TestCase):
         card = get_visual_card("nested-arches")
         card["composition_cues"].clear()
         card["source"]["page"] = 900
-        self.assertEqual(get_visual_card("nested-arches")["source"]["page"], 49)
+        self.assertEqual(get_visual_card("nested-arches")["source"]["page"], 117)
         self.assertTrue(get_visual_card("nested-arches")["composition_cues"])
         for identifier in ("missing", []):
             with self.assertRaises(VisualCardError) as cm:

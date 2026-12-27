@@ -62,6 +62,9 @@ python -m ds schema --summary --json
 python -m ds art-plan examples/15-lighthouse-art-plan.json --json
 python -m ds visual-cards lighthouse-six-light --json
 python -m ds.atlas_coverage --summary
+python -m ds.atlas_coverage --chapter 13
+python -m ds.atlas_coverage --query 垂直顶拍
+python -m ds visual-cards vertical-overhead --json
 python -m ds relocate examples/00-portrait-single.json --json
 ```
 

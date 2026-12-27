@@ -271,6 +271,12 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     return None
 
 
+def is_overhead(fields: dict) -> bool:
+    """Only a declared vertical view, never a high camera position alone."""
+    pitch = declared_pitch(fields.get("camera.angle"))
+    return bool(pitch and pitch[:2] == ("down", 90.0))
+
+
 def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
     """Does a proposed pitch contradict a complete registered angle declaration?"""
     evidence = declared_pitch(fields.get("camera.angle"))

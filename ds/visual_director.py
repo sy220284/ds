@@ -494,7 +494,33 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     close = bool(axes and not (axes.body_conflict or axes.distance_conflict)
                  and axes.distance not in {"远景", "全景"}
                  and (axes.body == "head" or axes.distance == "近景"))
-    face = part("face") and close
+    from .optics import is_overhead
+    overhead = is_overhead(visible["fields"])
+    if overhead and actor_primary and part("head") and field("framing"):
+        add("camera.overhead", "environment", [field("camera.angle"), field("framing")],
+            "视轴垂直向下，按头肩的俯视投影组织遮挡，避免把人物压成远处的小点。" if axes and axes.body in ("half", "head") else
+            "视轴垂直向下，按俯视投影处理头肩与躯干的遮挡。",
+            "检查画面是否正顶拍，身体可见范围是否符合指定裁切。")
+    if (not overhead and actor_primary and axes and axes.body in ("half", "head")
+            and part("face") and field("scene", "窗边|窗前|窗畔")
+            and field("light", "百叶窗硬光投影") and field("light", "光带避开(?:眼睛|双眼)")
+            and part("left_eye") and part("right_eye")):
+        add("light.blind-band", "environment", [field("scene"), field("light")],
+            "窗缝亮带随面颊起伏转折，投影边缘清晰，两眼留在同一片暗部。",
+            "光带是否贴合面部转折，明暗边界是否避开双眼？")
+    if actor_primary and field("light", "剪影") and field("framing"):
+        add("light.silhouette", "environment", [field("light"), field("framing")],
+            "让主体暗面连成完整形状，以较亮的背景衬出朝向，避免正面补光冲淡轮廓。",
+            "缩小后能否从外轮廓判断主体朝向？")
+    if (actor_primary and not overhead and part("face") and (part("left_hand") or part("right_hand"))
+            and (held := subj("hand_gesture", "手持"))
+            and (near_focus := field("focus", r"手[里中]的.+(?:清晰|合焦|对焦)"))):
+        match = re.fullmatch(r"手持(钥匙|吊坠|戒指|手机|水杯|咖啡杯|花束)", _text(held["value"]))
+        if match and re.fullmatch(r"手[里中]的" + match[1] + r"(?:清晰|合焦|对焦)；(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)", _text(near_focus["value"])):
+            add("focus.foreground", "color_depth", [held, near_focus],
+                "把焦面放在前景物件与手指接触处，后方脸部柔化，物件轮廓与眼睛错开。",
+                "物件边缘是否比后方脸部清楚，接触点是否可辨？")
+    face = part("face") and close and not overhead
     eyes = face and part("left_eye") and part("right_eye")
     sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
     focus = field("focus", _FOCUS) if face else None

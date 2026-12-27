@@ -14,7 +14,7 @@ KINDS = ("single", "diagram", "practice")
 
 def atlas_coverage(
     *, state: str | None = None, kind: str | None = None, page: int | None = None,
-    include_entries: bool = True,
+    chapter: int | None = None, query: str | None = None, include_entries: bool = True,
 ) -> dict:
     """Return atlas provenance, whole-index totals, and optional filtered rows."""
     if state is not None and state not in STATES:
@@ -27,6 +27,11 @@ def atlas_coverage(
     source, rows = data["source"], data["entries"]
     if page is not None and (type(page) is not int or not 1 <= page <= source["pages"]):
         raise ValueError(f"PDF page must be between 1 and {source['pages']}")
+    if chapter is not None and (type(chapter) is not int or not 1 <= chapter <= source["chapters"]):
+        raise ValueError(f"chapter must be between 1 and {source['chapters']}")
+    if query is not None and (not isinstance(query, str) or not query.strip()):
+        raise ValueError("query must contain a title, category or ID")
+    needle = query.strip().casefold() if query else ""
     states = Counter(row["state"] for row in rows)
     kinds = Counter(row["kind"] for row in rows)
     filtered = [
@@ -34,6 +39,10 @@ def atlas_coverage(
         if (state is None or row["state"] == state)
         and (kind is None or row["kind"] == kind)
         and (page is None or row["page"] == page)
+        and (chapter is None or row["chapter"] == chapter)
+        and (not needle or any(needle in value.casefold() for value in (
+            row["heading"], row["category"], row["id"], row.get("card_id", ""), *row.get("rule_ids", [])
+        )))
     ]
     result = {
         "source": source,
@@ -52,11 +61,14 @@ def main() -> None:
     parser.add_argument("--state", choices=STATES)
     parser.add_argument("--kind", choices=KINDS)
     parser.add_argument("--page", type=int)
+    parser.add_argument("--chapter", type=int)
+    parser.add_argument("--query", help="title, category, card or method ID")
     parser.add_argument("--summary", action="store_true", help="omit entry rows")
     args = parser.parse_args()
     try:
         out = atlas_coverage(
-            state=args.state, kind=args.kind, page=args.page, include_entries=not args.summary
+            state=args.state, kind=args.kind, page=args.page,
+            chapter=args.chapter, query=args.query, include_entries=not args.summary
         )
     except ValueError as exc:
         parser.error(str(exc))

@@ -43,6 +43,8 @@ _TWO_VISIBLE = re.compile(r"(?:两个主体|两位人物|两名人物|两个人|
 
 def _shot(value: str) -> str:
     term = re.sub(r"^(?:单人|双人|人物|拍摄)", "", value)
+    if term == "特写":
+        return "面部特写"
     return _SHOT_CLASS_WORD.get(TYPED_SHOTS.get(term), term)
 
 
@@ -112,6 +114,9 @@ def _conflicts(claim, entry: dict) -> bool:
             return False
         direction, degrees, _ = expected
         actual_direction, actual_degrees, _ = actual_pitch
+        # Both maintained high-angle templates are oblique, not overhead.
+        if degrees == 90 and entry.get("value") in ("从远处略高的位置俯看", "高机位斜俯视，展开地面层次"):
+            return True
         return (direction != actual_direction or
                 (degrees is not None and actual_degrees is not None and degrees != actual_degrees))
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)

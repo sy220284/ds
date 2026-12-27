@@ -73,9 +73,9 @@ def geometry_parameters(params, family, ratio, landmark, exact):
     if landmark in _WIDE_LANDMARKS:
         fit *= .7
     if family == "portrait":
-        h = .64 + .15*fit
+        h = .80 + .06*fit
     elif family == "envfull":
-        h = .48 + .16*fit
+        h = .60 + .11*fit
     elif family == "landmark":
         h = .30 + .12*fit
     else:
