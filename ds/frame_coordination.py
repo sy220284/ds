@@ -315,5 +315,6 @@ def coordination_status(issues):
     # add another method. The gate targets unresolved competing facts/roles.
     advisory = {"HARMONY_PATH_REVIEW","HARMONY_SPACE_REVIEW","HARMONY_WEIGHT_REVIEW","HARMONY_LOOK_REVIEW",
                 "HARMONY_OVER_ORCHESTRATION","HARMONY_ROLE_DENSITY","HARMONY_CAUSAL_UNASSESSED"}
-    return "needs_review" if any(row["code"].startswith("HARMONY_") and row["code"] not in advisory
+    return "needs_review" if any(row["code"] == "GLOBAL_LOOK_REGION_REVIEW_REQUIRED"
+                                 or row["code"].startswith("HARMONY_") and row["code"] not in advisory
                                  for row in issues) else "ready"

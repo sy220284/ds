@@ -79,5 +79,8 @@ class FlowSelectionTests(unittest.TestCase):
             self.assertEqual(p.returncode,0,p.stdout)
             raw=json.loads(report.read_text())
             entry=next(r for r in raw['results'] if r['status']=='conditional')
+            self.assertEqual(entry['id'], 'atl-04-75612c4f7aa2')
+            self.assertTrue({'CATALOG_BINDING_REQUIRED','ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED'}
+                            <= {reason['code'] for reason in entry['reasons']})
             p=run_cli('choose',str(report),'--id',entry['id'],'--scene',str(source),'--json')
             self.assertNotEqual(p.returncode,0)

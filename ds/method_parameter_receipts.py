@@ -94,11 +94,41 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         if path.endswith((".brow_expression", ".cheek_expression", ".jaw_expression")):
             from .local_facial_controls import method_local_value
             return value == method_local_value(replay)
+        if (path.endswith(".gaze") and replay.get("gaze", {}).get("mode") == "preserve"):
+            param = replay["gaze"]["param"]
+            ref = replay["parameters"].get(param)
+            if isinstance(ref, str) and ref.startswith("object:"):
+                from .relations import gaze_object_display_labels
+                if not isinstance(value, dict) or value.get("target") != ref:
+                    return False
+                label = gaze_object_display_labels(scene).get(ref[7:])
+                if label is None:
+                    return False
+                # Verify against the current registered ID and readable label,
+                # never an old receipt or matching label alone.
+                projected = render_method(method_id, {**parameters, param: label})
+                return value.get("description") == projected["instruction"]
         if isinstance(value, dict):
             value = value.get("description")
         return isinstance(value, str) and value == replay["instruction"]
     except (MethodError, KeyError, TypeError, ValueError, UnicodeError):
         return False
+
+
+def valid_gaze_parameter_binding(scene: dict, path: str, receipt: dict) -> bool:
+    """A field lock removes editing authority, not a verified target binding.
+
+    Verify the actual source entry modulo only a newly added true lock.
+    Never restore trusted replay authority on the locked field.
+    """
+    if _matches(scene, path, receipt):
+        return True
+    entry = scene.get("fields", {}).get(path, {})
+    if entry.get("locked") is not True:
+        return False
+    unlocked = {**scene, "fields": {**scene["fields"], path: {
+        k: v for k, v in entry.items() if k != "locked"}}}
+    return _matches(unlocked, path, receipt)
 
 
 def trusted_method_parameter_sources(scene: dict, path: str) -> dict[str, str] | None:
