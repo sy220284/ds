@@ -103,7 +103,7 @@ class GeometryPromptContractTests(unittest.TestCase):
         half=create("一位女生，场景：雨后街角，半身，4:5")
         self.assertIn("半身可见轮廓占据画面大部分高度，保留头顶与上半身",line(half))
         self.assertNotRegex(line(half),r"画高\s*\d+%")
-        for row,role,expected in ((face,"面部",(.57,.67)),(half,"人物上半身",(.89,.95))):
+        for row,role,expected in ((face,"面部",(.57,.67)),(half,"人物上半身",(.77,.83))):
             anchor=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
             self.assertEqual(anchor["role"],role)
             self.assertEqual(anchor["box"],row["policy"]["planned_geometry"]["box"])
@@ -111,9 +111,11 @@ class GeometryPromptContractTests(unittest.TestCase):
             self.assertAlmostEqual(anchor["box"][3]-tol,expected[0])
             self.assertAlmostEqual(anchor["box"][3]+tol,expected[1])
             if role=="人物上半身":
-                # Optical framing ends at the actual lower canvas edge;
-                # the old .80 target suspended the visible torso above it.
+                # Align the chosen .80 torso size to the actual lower
+                # canvas edge; translation must not inflate its height.
+                self.assertAlmostEqual(anchor["box"][3],.80)
                 self.assertAlmostEqual(anchor["box"][1]+anchor["box"][3],1.)
+                self.assertAlmostEqual(anchor["box"][2]*(4/5)/anchor["box"][3],.64)
         self.assertNotIn("从头到脚",line(half))
         self.assertIn("figure",half["policy"]["review_measurements"]["anchors"])
         # The default 9:16 is narrower: the protected central upper-body

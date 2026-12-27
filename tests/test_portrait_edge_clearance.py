@@ -23,14 +23,19 @@ class PortraitEdgeClearanceTests(unittest.TestCase):
     def test_pier_keeps_height_and_gaze_room_without_right_edge_tangency(self):
         row = create_portraits(PIER)["options"][0]
         x, y, w, h = box(row)
-        self.assertAlmostEqual(h, .92)
+        self.assertAlmostEqual(h, .80)
         self.assertAlmostEqual(y+h,1.)
         self.assertGreater(x+w/2, .54)
         self.assertGreaterEqual(1-x-w, .06-1e-8)
         self.assertGreater(x, 1-x-w)
         self.assertIn("画面偏右", row["prompt"])
         self.assertNotIn("右侧三分线", row["prompt"])
-        self.assertIn("头顶上方留出一条清楚的背景窄带", row["prompt"])
+        # Full sized visible half-body, aligned to the bottom, leaves a
+        # moderate top margin rather than the previously inflated narrow band.
+        self.assertAlmostEqual(y,.20)
+        self.assertNotIn("头顶上方留出一条清楚的背景窄带", row["prompt"])
+        self.assertIn("上方少量空间", row["prompt"])
+        self.assertAlmostEqual(w*(4/5)/h,.64)
         self.assertIn("右侧肩臂与画边之间留出可辨的窄带背景", row["prompt"])
         self.assertTrue(replaceable_shot_composition(row["scene"]))
 
@@ -38,8 +43,10 @@ class PortraitEdgeClearanceTests(unittest.TestCase):
         row = create_portraits(ARCH)["options"][0]
         x, y, w, h = box(row)
         self.assertAlmostEqual(x+w/2, .5)
-        self.assertAlmostEqual(h, .92)
+        self.assertAlmostEqual(h, .80)
         self.assertAlmostEqual(y+h,1.)
+        self.assertGreaterEqual(min(x,1-x-w),.06-1e-8)
+        self.assertAlmostEqual(w*(4/5)/h,.64)
         self.assertIn("头肩后保留连续背景", row["prompt"])
         self.assertIn("已有结构边线与交接点避开头肩", row["prompt"])
         self.assertIn("若上方已有构件入画，发顶与其轮廓之间留出可辨空隙", row["prompt"])
@@ -79,9 +86,11 @@ class PortraitEdgeClearanceTests(unittest.TestCase):
         self.assertGreaterEqual(1-x-w,.06-1e-8)
         self.assertGreater(h,.7)
         wide=create_portraits(PIER.replace("4:5","3:2"))["options"][0]
-        x, _, w, h=box(wide)
+        x, y, w, h=box(wide)
         self.assertAlmostEqual(x+w/2,2/3)
-        self.assertAlmostEqual(h,.92)
+        self.assertAlmostEqual(h,.80)
+        self.assertAlmostEqual(y+h,1.)
+        self.assertAlmostEqual(w*(3/2)/h,.64)
 
     def test_background_clearance_is_owned_and_bound_to_existing_scene(self):
         from ds.scene_visual_effects import effect_value, stale_author_fact_effects
