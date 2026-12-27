@@ -581,7 +581,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     close = bool(axes and not (axes.body_conflict or axes.distance_conflict)
                  and axes.distance not in {"远景", "全景"}
                  and (axes.body == "head" or axes.distance == "近景"))
-    from .portrait_cues import face_receiver_state, light_cue, named_light_tokens
+    from .portrait_cues import face_receiver_state, has_explicit_light_receiver, light_cue, named_light_tokens
     from .scene_context import nonphotographic_medium
     named = field("light")
     silhouette = bool(named and any("剪影" in token for token in named_light_tokens(named["value"])))
@@ -596,19 +596,28 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     named_frame = bool(axes and not (axes.body_conflict or axes.distance_conflict)
                        and axes.body in ("half", "head", "head_shoulders", "three_quarter")
                        and axes.distance not in ("远景", "全景"))
-    if actor_primary and named and named_frame and field("framing") and not nonphotographic_medium(scene["fields"]):
-        cue = light_cue(named["value"])
-        if cue:
-            name, instruction, observation = cue
+    body_frame = bool(axes and not (axes.body_conflict or axes.distance_conflict)
+                      and axes.body in ("full", "half", "three_quarter")
+                      and axes.distance not in ("远景", "全景")
+                      and part("shoulders") and part("torso"))
+    if actor_primary and named and (named_frame or body_frame) and field("framing") and not nonphotographic_medium(scene["fields"]) and not has_explicit_light_receiver(scene):
+        clothing = subj("clothing") if body_frame and not _forbidden(scene, "cloth") else None
+        face_cue = light_cue(named["value"]) if named_frame else None
+        if face_cue:
+            name = face_cue[0]
             if name == "rim":
-                applicable = bool(axes.body != "head" and part("hair") and part("torso")
+                applicable = bool(axes is not None and axes.body != "head" and part("hair") and part("torso")
                                   and not _forbidden(scene, "hair") and not subj("hair", r"光头|秃头|无头发|没有头发"))
             else:
                 applicable = (face_readable and part("left_eye") and part("right_eye") and part("nose") and part("mouth")
                               and not subj("head_pose", r"正侧面|侧脸|侧面")
                               and not field("focus", r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)"))
-            if applicable:
-                add("light." + name, "environment", [named, field("framing")], instruction, observation)
+            if not applicable:
+                face_cue = None
+        body_cue = light_cue(named["value"], receiver="body", clothed=bool(clothing)) if body_frame and not face_cue and not silhouette else None
+        if cue := face_cue or body_cue:
+            name, instruction, observation = cue
+            add("light." + name, "environment", [named, field("framing"), clothing if body_cue else None], instruction, observation)
     sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
     focus = field("focus", _FOCUS) if face else None
     # An explicitly different or unresolved focus is not permission to
@@ -673,7 +682,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         light = typed
     elif typed and "lights" in _obj(typed["value"]):
         light = None
-    if light and effect_value("light", light["value"]):
+    if light and (effect_value("light", light["value"]) or has_explicit_light_receiver(scene)):
         light = None
     if light and not key and re.search(r"(?:背景|道具|墙面|地面|窗帘).{0,5}(?:受光|侧光)|(?:侧光|主光).{0,5}(?:只照|仅照|照亮)(?:背景|道具|墙面|地面|窗帘)", _text(light["value"])):
         light = None

@@ -166,7 +166,7 @@ def _anchor_cue(item: dict, shot: Any, *, crop: str | None, focal: bool, linked:
         flags.append("脸部作为人物局部入画，不改变原定景别")
     else:
         flags.append(_region_size(w,h))
-    if item.get("keep", True) and not full_figure(item) and role not in ("地标完整可辨",):
+    if item.get("keep", True) and not full_figure(item) and role not in ("地标完整可辨", "人物上半身", "人物大腿以上", "人物头肩", "头肩"):
         flags.append("保留该轮廓")
     elif not item.get("keep", True):
         flags.append("关系锚点，取景保留" if linked else "可裁切")

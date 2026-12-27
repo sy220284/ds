@@ -302,11 +302,18 @@ def motion_witness(path, value, scene):
     if (fields[path].get("locked") or path in scene.get("coherence", {}).get("fixed", {})
             or scene.get("refs") or scene.get("production", {}).get("cast")
             or scene.get("production", {}).get("blocking")
-            or not path.endswith((".action", ".pose", ".expression", ".hand_gesture"))):
+            or not path.endswith((".action", ".pose", ".expression", ".hand_gesture", ".head_pose"))):
         return None
+    if path.endswith(".head_pose") and fields[path].get("source") == "intent:literal":
+        value = value.removesuffix("；具体转向未指定")
+        action = fields.get(path.rsplit(".", 1)[0] + ".action", {})
+        if (action.get("status") in ("specified", "inherited", "variable")
+                and isinstance(action.get("value"), str)
+                and re.fullmatch(_HEAD_TURN, action["value"])):
+            return None
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
-    first = next((part for part in parts if kind(part)), "")
-    k = kind(first)
+    first = next((part for part in parts if kind(part) or re.fullmatch(_HEAD_TURN, part)), "")
+    k = "head_turn" if re.fullmatch(_HEAD_TURN, first) else kind(first)
     if not first or _scoped_motion_cue(scene, _negative_motion_pattern(first, k), ("negated",)):
         return None
     prefix = path.rsplit(".",1)[0]
@@ -331,7 +338,10 @@ def motion_witness(path, value, scene):
                     isinstance(row.get("value"), str) and row["value"] in compatible_values)):
             axes[axis] = text
 
-    if "哈欠打到一半" in parts:
+    if k == "head_turn" and len(parts) == 1:
+        phase = "head_turn"
+        add("body_orientation", "头部相对肩线转向回望方向，躯干尚未完全跟转，颈肩转折自然", ("head", "shoulders", "torso"))
+    elif "哈欠打到一半" in parts:
         if _scoped_motion_cue(scene, r"口罩|捂嘴|闭嘴"):
             return None
         phase = "yawn_mid"
@@ -441,7 +451,7 @@ def motion_witnesses(scene):
     out = []
     for path,row in scene.get("fields",{}).items():
         if (path.startswith(("subjects.","character.")) and
-                path.endswith((".action",".pose",".expression",".hand_gesture")) and
+                path.endswith((".action",".pose",".expression",".hand_gesture",".head_pose")) and
                 row.get("status") in ("specified","inherited","variable") and
                 not str(row.get("source","")).startswith("default:")):
             if witness := motion_witness(path,row.get("value"),scene):

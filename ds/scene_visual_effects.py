@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from .core.literal_text import _unquoted_characters
+from .palette_relations import DEFAULT_NATURAL_PALETTE
 
 # The nearby oblique staircase portrait, unlike a top-down architecture
 # survey, preserves readable person and supporting curve in the same frame.
@@ -366,11 +367,11 @@ _CONTEXT_ROLES = {
     "stairs":"spatial_carrier", "architecture":"spatial_carrier",
 }
 _EXCLUDED_CONTEXTS = {
-    "rainstreet":{"地面反光"}, "garden":{"树木"}, "window":{"窗框"},
+    "rainstreet":{"地面反光"}, "coast":{"海面","水面"}, "garden":{"树木"}, "window":{"窗框"},
     "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
     "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
     "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"},
-    "lake":{"湖面"}, "grassland":{"草地"},
+    "lake":{"湖面","水面"}, "grassland":{"草地"},
     "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
     "glass_hall":{"玻璃面"}, "museum":{"墙面"}, "facade":{"墙面"},
 }
@@ -473,8 +474,61 @@ def context_for(scene):
     return result
 
 
+# Contextual palette is a source-owned design proposal, not a new color fact.
+_PALETTE_CARRIERS = {
+    "coast": "水面与海岸", "lake": "水面与湖岸",
+    "garden": "近远植被", "flower_garden": "近远植被", "greenhouse": "近远植被", "bamboo": "近远植被",
+    "architecture": "建筑结构", "museum": "建筑结构", "facade": "建筑外墙",
+    "glass_hall": "玻璃与室内结构", "window": "窗面与室内空间",
+    "roof": "近处场地与远景", "stairs": "阶面", "bridge": "桥体",
+    "snow": "雪面", "mountain": "近远山体", "canyon": "近远地形",
+    "grassland": "近远草地", "desert": "近远地形", "library": "室内结构", "cafe": "室内结构",
+    "named_landmark": "地标轮廓", "rainstreet": "场地表面",
+}
+_NIGHT_PALETTE = "保留实际灯光的局部颜色与连续环境暗色，人物保留本色；以人物轮廓的明度差区分主次，不新增彩色光源。"
+
+
+def _palette_proposal(carrier):
+    if carrier in ("水面与海岸", "水面与湖岸"):
+        return (f"{carrier}的本色形成开阔、连续的低细节色面，以自然明度差分开水面与岸线；"
+                "人物保留已有衣装或肤色，在邻近水面色块前独立可辨，不额外添加抢眼色点。")
+    if carrier == "近远植被":
+        return ("近远植被沿其本色形成深浅色层，人物落在与邻近植被明度错开的区域；"
+                "保留已有衣装或肤色，已有高彩度小色块集中于实物，不额外增加点色。")
+    if carrier in ("建筑结构", "建筑外墙", "桥体", "阶面"):
+        return (f"{carrier}以原有色彩组成连贯的大色块，明暗交替保持结构节奏；"
+                "人物与背景交界处用已有色差或明度差分离，保留实际衣料本色。")
+    return (f"以{carrier}的本色组织连续背景色面；人物原有色彩与邻接背景以明度差分离，"
+            "未指定的背景色控制为低到中饱和；已有强调色集中于实际可见载体，不另添色点。")
+
+
+def _context_palette(context):
+    if not context:
+        return None
+    kind = context["kind"]
+    if kind in ("night", "night_shop", "night_unspecified"):
+        return _NIGHT_PALETTE
+    if kind == "street" and re.fullmatch(_EFFECTS["street"][0], context.get("cue", "")):
+        return _palette_proposal(context["cue"] + "结构")
+    carrier = _PALETTE_CARRIERS.get(kind)
+    return _palette_proposal(carrier) if carrier else None
+
+
+def _palette_allowed(policy):
+    facts = policy["facts"]
+    return not (facts["palette"] or facts["strong_color"] or facts["monochrome"])
+
+
+_OWNED_CONTEXT_PALETTES = frozenset(
+    (_NIGHT_PALETTE, *(_palette_proposal(carrier) for carrier in _PALETTE_CARRIERS.values()),
+     *(_palette_proposal(cue+"结构") for cue in _EFFECTS["street"][0].split("|")))
+)
+
+
 def effect_value(path, value):
     """Narrow domain for source-owned lifecycle retirement."""
+    if path == "palette":
+        return isinstance(value, str) and value in _OWNED_CONTEXT_PALETTES
     if path not in ("light", "depth"):
         return False
     if not isinstance(value, str):
@@ -556,7 +610,7 @@ def stale_author_fact_effects(scene):
     Never rewrite an authored light/geometry or infer its physical source.
     """
     owned=[]
-    for path in ("light","depth"):
+    for path in ("light","depth","palette"):
         row=scene.get("fields",{}).get(path,{})
         value=row.get("value")
         if row.get("source")==_SOURCE and effect_value(path,value):
@@ -573,9 +627,13 @@ def stale_author_fact_effects(scene):
             *_EFFECTS["night"][2:4], *_EFFECTS["night_shop"][2:4],
             *_LEGACY_EFFECTS["night"][1:], *_LEGACY_EFFECTS["night_shop"][1:],
             "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"))
-        if excluded or wrong_day or _excluded_owned_effect(scene,path,value):
+        wrong_palette = False
+        if path == "palette":
+            from .composition_policy import classify_scene
+            wrong_palette = value != _context_palette(context) or not _palette_allowed(classify_scene(scene))
+        if excluded or wrong_day or wrong_palette or _excluded_owned_effect(scene,path,value):
             issues.append({"severity":"error","code":"SHOT_AUTO_EFFECT_FACT_CONFLICT","path":"fields."+path,
-                           "message":"已有自动光影/空间建议与最新明确排除或夜间事实不相容；使用 revise 或重新规划，不直接投送。"})
+                           "message":"已有自动光影/空间/配色建议与最新场景事实不相容；使用 revise 或重新规划，不直接投送。"})
     return issues
 
 
@@ -584,12 +642,16 @@ def expected_effects(scene, family, policy):
     if (not context or policy["role"] not in _ALLOWED or policy["blocked"] or scene.get("refs")
             or scene.get("production", {}).get("reference_edits") or scene.get("production", {}).get("cast")):
         return context, {}
+    palette = _context_palette(context) if _palette_allowed(policy) else None
     if context["kind"] == "night_unspecified":
-        return context, {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
+        values = {"light": "只使用夜间场景已有的可用光源，保留暗部层次与人物轮廓，不补造日光或窗外天光。"} if not _EXPLICIT_LIGHT.search(_visible(scene.get("goal", ""))) else {}
+        if palette:
+            values["palette"] = palette
+        return context, values
     if _excluded_effect_context(scene,context):
         return context, {}
     row = _effect_row(context)
-    values = {}
+    values = {"palette": palette} if palette else {}
     from .shot_language import METHODS
     composition = _value(scene, "composition")
     auto_method = str(scene.get("fields",{}).get("composition",{}).get("source","")).startswith("shot:")
@@ -660,6 +722,10 @@ def propose_scene_effects(scene, family, policy):
             # explicit or user-edited row, even if the author chose same prose.
             from .shot_language import LIGHTS
             if old.get("source") not in (_SOURCE, "direction:natural-snapshot") or old.get("value") not in (_GENERIC_LIGHT, _FACE_LIGHT, *LIGHTS.values()):
+                skipped.append(path)
+                continue
+        elif path == "palette":
+            if old.get("source") not in (_SOURCE, "direction:natural-snapshot") or old.get("value") != DEFAULT_NATURAL_PALETTE:
                 skipped.append(path)
                 continue
         elif path in fields:

@@ -481,22 +481,22 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # explicit wide shots, exact author heights, non-photographic views and
     # unresolved first-read requests outside this soft automatic prior.
     from .author_facts import goal_primary_targets
-    portrait_context = bool(expand and defer_focal and context and
+    portrait_context = bool(expand and defer_focal and not nonphotographic_medium(base["fields"]) and
         policy["role"] in ("ordinary_portrait", "action", "full_figure", "environment_full_figure", "back_view")
-        and (context["environment_preferred"] or policy["role"] == "environment_full_figure" or landmark)
         and policy["exact_scale"] is None and "open_space" not in pinned
+        and pinned.get("composition") not in ("左侧大面积留白", "右侧大面积留白")
         and pinned.get("framing") not in ("远景", "全景")
         and not any(raw not in ("人物", "主体") for raw in goal_primary_targets(base.get("goal")))
-        and not fields.get("visual_priority", {}).get("value")
-        and motion.pose_kind(fields) not in motion.LABELS)
-    stair_near = portrait_context and not policy["facts"]["back"] and any(
+        and not fields.get("visual_priority", {}).get("value"))
+    stair_near = portrait_context and context and not policy["facts"]["back"] and motion.pose_kind(fields) not in motion.LABELS and any(
         part.get("kind") == "stairs" for part in context.get("components", [context])) and bool(
         re.search(r"(?:旋梯|楼梯|台阶)(?:上|的梯段)", str(fields.get("scene", {}).get("value", ""))))
     # A neighbouring higher stair tread provides a feasible oblique high
     # viewpoint without needing an architecture-scale distance. The authored
     # camera remains authoritative. The fit and actual crop still get checked.
     camera = fields.get("camera.angle", {}).get("value")
-    distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama")
+    distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama",
+                          "pixel-narrative", "low-poly-cinematic", "vaporwave-dream", "dream-mist-layers")
     if (stair_near and not landmark and not any(d in distant_directions for d in directions)
             and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))):
         from .scene_visual_effects import paired_rail_evidence
@@ -529,7 +529,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                             pinned["composition"], params[0], fields.get((policy["prefix"] or "")+"gaze", {}).get("value"))):
                     raise WorkflowError("shot_pinned", "与指定景别或构图不符。", "fields")
                 if portrait_context and direction not in distant_directions and params[3] in ("全身", "远景", "全景", "环境大远景") and params[2] < .50:
-                    raise WorkflowError("shot_portrait_readability", "环境人像需保留可辨人物尺度；建筑大远景须明确选择。", "framing")
+                    raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景、留白或环境优先。", "framing")
                 if "environment_portrait" in pinned and params[3] == "面部特写":
                     raise WorkflowError("shot_pinned", "环境人像需保留地点可辨空间。", "composition")
                 if "open_space" in pinned and (params[3] in ("七分身", "半身", "面部特写") or params[2] > .25):
@@ -555,6 +555,13 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_projection", "等距微缩场景仅推荐高位斜俯视。", "camera.angle")
                 prepared = original if styled else apply_direction({**brief, "direction": direction})
                 scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked)
+                # The nominal family height can change during real landmark
+                # fitting. Check the final figure for ordinary upright views.
+                # A compressed seated/lying silhouette retains its own fit.
+                if portrait_context and direction not in distant_directions and motion.pose_kind(fields) not in motion.LABELS:
+                    anchors=scene["fields"]["layout"]["value"]["anchors"]
+                    if any(a.get("subject") and full_figure(a) and a["box"][3] < .50 for a in anchors):
+                        raise WorkflowError("shot_portrait_readability", "默认人物构图需保留可辨人物尺度；需要小尺度人物时请明确指定远景或留白。", "framing")
             except ValueError as exc:
                 code=getattr(exc,"code","invalid_shot")
                 details=getattr(exc,"details",None)

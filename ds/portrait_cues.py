@@ -182,8 +182,38 @@ def _single_light_cue(value):
     return FACE_LIGHT.get(value.replace("伦勃朗式光", "伦勃朗光"))
 
 
-def light_cue(value):
-    """Keep one main visual mechanism and all compatible auxiliaries together."""
+def has_explicit_light_receiver(scene):
+    """An author-specified local light region vetoes generic receiver proposals."""
+    from .author_facts import field_text, scoped_clauses
+    light = r"光斑|光带|光线|侧光|硬光|主光|光影|投影|斑驳光"
+    receiver = r"地面|地板|墙面|背景|窗帘|道具|人物|主体|面部|脸部|脸|肩部|衣料|衣服|头发|眼睛"
+    limit = r"只|仅|不要|禁止|避免|不许|不可|不能|不得|不照|不落|不在|没有|不出现"
+    for source in (scene.get("goal"), field_text(scene["fields"], "light"), field_text(scene["fields"], "negative")):
+        for _, clause, _ in scoped_clauses(source):
+            # A single locally bounded author relation, whether affirmed,
+            # negated or uncertain. Original text remains authoritative.
+            if re.search(light, clause) and re.search(receiver, clause) and re.search(limit, clause):
+                return True
+    return False
+
+
+def light_cue(value, *, receiver="face", clothed=False):
+    """Resolve one named illumination on the actually visible receiver."""
+    if receiver == "body":
+        surface = "衣料" if clothed else "身体轮廓"
+        if value in ("侧光", "左侧光", "右侧光", "硬侧光", "斜侧光"):
+            return ("body-side", f"受光侧肩线与躯干亮面沿同一光向展开，{surface}转折由亮到暗；" +
+                    ("阴影边界清晰，背光轮廓仍可辨。" if value == "硬侧光" else "背光侧保留自然明暗层次，与邻接背景分开。"),
+                    f"核对肩线与{surface}的明暗是否沿同一方向，背光轮廓是否仍可辨。")
+        if value == "斑驳光":
+            return ("body-patches", f"疏密有别的光斑落在肩部和{surface}上，亮斑随身体曲面转折；邻近环境的光斑与人物受光方向一致，避免满画面均匀碎亮。",
+                    f"核对人物上是否实际出现间断光斑，{surface}明暗与邻近环境是否协调。")
+        return None
+    if value in ("侧光", "硬侧光", "斜侧光"):
+        return ("side", "迎光侧面部较亮，鼻影向背光侧延伸；" +
+                ("阴影边界清晰，暗侧仍保有轮廓。" if value == "硬侧光" else "远离光源的一侧自然转暗。"),
+                "鼻影方向及面颊明暗是否与同一光向一致？")
+
     tokens = named_light_tokens(value)
     if not tokens:
         return _single_light_cue(value)

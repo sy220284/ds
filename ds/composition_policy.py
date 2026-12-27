@@ -16,6 +16,8 @@ from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
 from .fact_closure import _BACK, _FACE_ABSENT
 
+from .palette_relations import DEFAULT_NATURAL_PALETTE
+
 VERSION = "atlas-quality-v1"
 SOURCE = "default:" + VERSION
 _EYE_CLOSED = r"闭眼|闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼(?!镜|罩)|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着"
@@ -65,7 +67,7 @@ _DEFAULT_VALUES = {
     "style":"自然电影感写实摄影，保留生活抓拍的自然纹理，后期克制",
     "aesthetics":"真实动作与生活痕迹优先，装饰和特效不抢主体",
     "light":"沿用场景中可解释的自然光和环境反射，亮暗自然过渡",
-    "palette":"物体本色为主，主色低到中饱和，少量局部色作强调",
+    "palette":DEFAULT_NATURAL_PALETTE,
 }
 
 
@@ -537,7 +539,7 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
     # Scene-specific soft design is not portable to a different scene/crop.
     from .scene_visual_effects import effect_value, expected_effects
     _, expected = expected_effects(scene, _candidate_family(scene), policy)
-    for path in ("light", "depth"):
+    for path in ("light", "depth", "palette"):
         row = fields.get(path, {})
         if _is_new_source(row) and effect_value(path, row.get("value")) and row.get("value") != expected.get(path):
             result[path] = "scene_visual_effect_context_changed"
