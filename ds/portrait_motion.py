@@ -393,7 +393,7 @@ def motion_witness(path, value, scene):
         # A complete visible figure can describe one grounded walking
         # instant, not a fixed left/right pose. A current foot/weight
         # declaration or explicit local phase remains the author's choice.
-        phase_evidence = r"脚跟|脚尖|前脚掌|后脚掌|支撑脚|重心|腾空|落地|触地|抬脚|脚底|侧向迈步|横向迈步"
+        phase_evidence = r"脚跟|脚尖|前脚掌|后脚掌|支撑脚|重心|腾空|落地|触地|着地|贴地|接地|抬脚|脚底|侧向迈步|横向迈步"
         authored_axes = any(axis in fields and not str(fields[axis].get("source", "")).startswith("default:")
                             for axis in (prefix + ".footwork", prefix + ".body_balance"))
         if (len(parts) == 1 and not authored_axes and visible("feet")
