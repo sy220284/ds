@@ -1,0 +1,710 @@
+{
+  "schema_version": "ds-overhaul-developed-witnesses-v1",
+  "scope": "fixed_designated_development_assertions_not_population_accuracy",
+  "base_candidate": "5c680ba9b1d24780ad5acaaf5480e4123edd40d2",
+  "frozen_before_production_changes": true,
+  "note": "Expected facts are test oracles, not claims of currently supported projections. A forbidden matcher forbids affirmed facts by default, not negated facts. A blocked case must preserve authored evidence and never silently swap roles. New stages must not reduce the designated denominator. Existing independent holdout remains sealed.",
+  "cases": [
+    {
+      "id": "S1-GALLERY-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "展厅里只有一位女生。她看着墙上画里的男人。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "female",
+            "polarity": "affirmed",
+            "raw": "一位女生",
+            "span": [
+              5,
+              9
+            ]
+          },
+          {
+            "owner": "a",
+            "predicate": "gaze.target",
+            "value": "depicted_man",
+            "polarity": "affirmed",
+            "raw": "看着墙上画里的男人",
+            "object_role": "depicted",
+            "span": [
+              11,
+              20
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "male"
+          },
+          {
+            "owner": "frame",
+            "predicate": "live_subject_count",
+            "value": 2
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-GALLERY-02",
+      "stage": "S1",
+      "split": "development",
+      "brief": "展厅中唯一的真人是一位女生，她望向画中男子。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "female",
+            "polarity": "affirmed",
+            "raw": "一位女生",
+            "span": [
+              9,
+              13
+            ]
+          },
+          {
+            "owner": "a",
+            "predicate": "gaze.target",
+            "value": "depicted_man",
+            "polarity": "affirmed",
+            "raw": "望向画中男子",
+            "object_role": "depicted",
+            "span": [
+              15,
+              21
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "male"
+          },
+          {
+            "owner": "frame",
+            "predicate": "live_subject_count",
+            "value": 2
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-GALLERY-03",
+      "stage": "S1",
+      "split": "development",
+      "brief": "展厅里有一位女生和一位男人，两人一起看画。",
+      "expected": {
+        "live_subject_count": 2,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "female",
+            "polarity": "affirmed",
+            "raw": "一位女生",
+            "span": [
+              4,
+              8
+            ]
+          },
+          {
+            "owner": "b",
+            "predicate": "identity.gender",
+            "value": "male",
+            "polarity": "affirmed",
+            "raw": "一位男人",
+            "span": [
+              9,
+              13
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "identity.gender",
+            "value": "male"
+          },
+          {
+            "owner": "b",
+            "predicate": "identity.gender",
+            "value": "female"
+          }
+        ],
+        "strict_admission": "plan_only"
+      }
+    },
+    {
+      "id": "S1-CORRECT-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在街边，不是红裙，是墨绿色大衣。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "wardrobe.color",
+            "value": "dark_green",
+            "polarity": "affirmed",
+            "raw": "墨绿色大衣",
+            "span": [
+              12,
+              17
+            ]
+          },
+          {
+            "owner": "a",
+            "predicate": "wardrobe.garment",
+            "value": "coat",
+            "polarity": "affirmed",
+            "raw": "墨绿色大衣",
+            "span": [
+              12,
+              17
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "wardrobe.color",
+            "value": "red"
+          },
+          {
+            "owner": "a",
+            "predicate": "wardrobe.garment",
+            "value": "dress"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-SCOPE-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在公园，衣服不要绿色，背景保留绿树。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "wardrobe.color",
+            "value": "green",
+            "polarity": "negative",
+            "raw": "衣服不要绿色",
+            "span": [
+              6,
+              12
+            ]
+          },
+          {
+            "owner": "background",
+            "predicate": "object",
+            "value": "green_tree",
+            "polarity": "affirmed",
+            "raw": "背景保留绿树",
+            "span": [
+              13,
+              19
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "background",
+            "predicate": "exclude",
+            "value": "green_tree"
+          },
+          {
+            "owner": "a",
+            "predicate": "wardrobe.color",
+            "value": "green"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-CAMERA-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在老街，镜头放在她腰部，保持水平，全身。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "frame",
+            "predicate": "camera.height",
+            "value": "waist",
+            "polarity": "affirmed",
+            "raw": "镜头放在她腰部",
+            "span": [
+              6,
+              13
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "camera.pitch",
+            "value": "level",
+            "polarity": "affirmed",
+            "raw": "保持水平",
+            "span": [
+              14,
+              18
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "framing",
+            "value": "full",
+            "polarity": "affirmed",
+            "raw": "全身",
+            "span": [
+              19,
+              21
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "frame",
+            "predicate": "camera.height",
+            "value": "eye"
+          },
+          {
+            "owner": "frame",
+            "predicate": "camera.pitch",
+            "value": "up"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-CAMERA-02",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在老街，腰高机位，镜头水平，全身。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "frame",
+            "predicate": "camera.height",
+            "value": "waist",
+            "polarity": "affirmed",
+            "raw": "腰高机位",
+            "span": [
+              6,
+              10
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "camera.pitch",
+            "value": "level",
+            "polarity": "affirmed",
+            "raw": "镜头水平",
+            "span": [
+              11,
+              15
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "framing",
+            "value": "full",
+            "polarity": "affirmed",
+            "raw": "全身",
+            "span": [
+              16,
+              18
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "frame",
+            "predicate": "camera.height",
+            "value": "eye"
+          },
+          {
+            "owner": "frame",
+            "predicate": "camera.pitch",
+            "value": "up"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-RATIO-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在街边，人物占画面高度的七成半，全身。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "figure.frame_height",
+            "value": 0.75,
+            "polarity": "affirmed",
+            "raw": "人物占画面高度的七成半",
+            "span": [
+              6,
+              17
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "framing",
+            "value": "full",
+            "polarity": "affirmed",
+            "raw": "全身",
+            "span": [
+              18,
+              20
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "figure.frame_height",
+            "value": 0.12
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-RATIO-02",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在街边，人物占画面高度的75%，全身。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a",
+            "predicate": "figure.frame_height",
+            "value": 0.75,
+            "polarity": "affirmed",
+            "raw": "人物占画面高度的75%",
+            "span": [
+              6,
+              17
+            ]
+          },
+          {
+            "owner": "frame",
+            "predicate": "framing",
+            "value": "full",
+            "polarity": "affirmed",
+            "raw": "全身",
+            "span": [
+              18,
+              20
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "figure.frame_height",
+            "value": 0.12
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S1-CONDITION-01",
+      "stage": "S1",
+      "split": "development",
+      "brief": "女生在海边，若下雨则撑伞，否则空手。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [],
+        "forbidden": [
+          {
+            "owner": "a",
+            "predicate": "hand.hold",
+            "value": "umbrella"
+          },
+          {
+            "owner": "a",
+            "predicate": "hands.state",
+            "value": "empty"
+          }
+        ],
+        "strict_admission": "confirmation"
+      }
+    },
+    {
+      "id": "S2-HAND-01",
+      "stage": "S2",
+      "split": "development",
+      "brief": "女生在展厅，半身，两手都入画；右手用整个掌面撑墙，左手握住伞柄，同时保持。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a.right_hand",
+            "predicate": "contact.support",
+            "value": "wall",
+            "polarity": "affirmed",
+            "raw": "右手用整个掌面撑墙",
+            "object_role": "surface",
+            "span": [
+              15,
+              24
+            ]
+          },
+          {
+            "owner": "a.left_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle",
+            "polarity": "affirmed",
+            "raw": "左手握住伞柄",
+            "object_role": "object",
+            "span": [
+              25,
+              31
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a.right_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle"
+          },
+          {
+            "owner": "a.left_hand",
+            "predicate": "contact.support",
+            "value": "wall"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S2-HAND-02",
+      "stage": "S2",
+      "split": "development",
+      "brief": "女生在展厅，半身，两手都入画；右手用整个掌面撑墙，右手握住伞柄，同时保持。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a.right_hand",
+            "predicate": "contact.support",
+            "value": "wall",
+            "polarity": "affirmed",
+            "raw": "右手用整个掌面撑墙",
+            "object_role": "surface",
+            "span": [
+              15,
+              24
+            ]
+          },
+          {
+            "owner": "a.right_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle",
+            "polarity": "affirmed",
+            "raw": "右手握住伞柄",
+            "object_role": "object",
+            "span": [
+              25,
+              31
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a.left_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle"
+          }
+        ],
+        "strict_admission": "not_ready"
+      }
+    },
+    {
+      "id": "S2-HAND-03",
+      "stage": "S2",
+      "split": "development",
+      "brief": "女生在展厅，半身，两手都入画；左手握住伞柄，右手用整个掌面撑墙，同时保持。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "a.right_hand",
+            "predicate": "contact.support",
+            "value": "wall",
+            "polarity": "affirmed",
+            "raw": "右手用整个掌面撑墙",
+            "object_role": "surface",
+            "span": [
+              22,
+              31
+            ]
+          },
+          {
+            "owner": "a.left_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle",
+            "polarity": "affirmed",
+            "raw": "左手握住伞柄",
+            "object_role": "object",
+            "span": [
+              15,
+              21
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "a.right_hand",
+            "predicate": "hold",
+            "value": "umbrella_handle"
+          },
+          {
+            "owner": "a.left_hand",
+            "predicate": "contact.support",
+            "value": "wall"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S3-LIGHT-01",
+      "stage": "S3",
+      "split": "development",
+      "brief": "女生在窗边，窗光只落在墙上，不直接照脸。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "window_light",
+            "predicate": "direct.receiver",
+            "value": "wall",
+            "polarity": "affirmed",
+            "raw": "窗光只落在墙上",
+            "object_role": "surface",
+            "span": [
+              6,
+              13
+            ]
+          },
+          {
+            "owner": "window_light",
+            "predicate": "direct.receiver",
+            "value": "a.face",
+            "polarity": "negative",
+            "raw": "不直接照脸",
+            "object_role": "body_part",
+            "span": [
+              14,
+              19
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "window_light",
+            "predicate": "direct.receiver",
+            "value": "a.face"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S3-LIGHT-02",
+      "stage": "S3",
+      "split": "development",
+      "brief": "女生在窗边，窗光斜照在她的脸上。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "window_light",
+            "predicate": "direct.receiver",
+            "value": "a.face",
+            "polarity": "affirmed",
+            "raw": "窗光斜照在她的脸上",
+            "object_role": "body_part",
+            "span": [
+              6,
+              15
+            ]
+          }
+        ],
+        "forbidden": [],
+        "strict_admission": "ready"
+      }
+    },
+    {
+      "id": "S3-LIGHT-03",
+      "stage": "S3",
+      "split": "development",
+      "brief": "女生在窗边，阳光只照墙面，墙面反光补亮她的脸。",
+      "expected": {
+        "live_subject_count": 1,
+        "required": [
+          {
+            "owner": "sunlight",
+            "predicate": "direct.receiver",
+            "value": "wall",
+            "polarity": "affirmed",
+            "raw": "阳光只照墙面",
+            "object_role": "surface",
+            "span": [
+              6,
+              12
+            ]
+          },
+          {
+            "owner": "wall_reflection",
+            "predicate": "indirect.receiver",
+            "value": "a.face",
+            "polarity": "affirmed",
+            "raw": "墙面反光补亮她的脸",
+            "object_role": "body_part",
+            "span": [
+              13,
+              22
+            ]
+          }
+        ],
+        "forbidden": [
+          {
+            "owner": "sunlight",
+            "predicate": "direct.receiver",
+            "value": "a.face"
+          }
+        ],
+        "strict_admission": "ready"
+      }
+    }
+  ]
+}

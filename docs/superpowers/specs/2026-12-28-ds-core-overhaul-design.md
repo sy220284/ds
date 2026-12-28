@@ -1,0 +1,24 @@
+# DS core overhaul (S0–S9)
+
+## Goal
+Evolve DS from a collection of parameter tools into one coherent offline visual decision system. Retain proven knowledge and engineering gates, replace broken or duplicated capabilities rather than add parallel rules. All 100 review directions have a stable row in `evaluation/overhaul/directions.json`; a row is not closed simply because a module exists or a test process exits successfully.
+
+## Architecture
+The single authoring pipeline is: source brief → typed source facts and entity/relationship graph → creative intent and visual hierarchy → joint spatial, body, optical and color decisions → shared feasibility check → feasible and distinguishable candidates → unified prompt projection → replayable handoff and observed-image review.
+
+Facts and proposals are distinct. Each asserted fact carries owner, axis/predicate, value/object, polarity, modality, source span and any author lock; relations carry endpoints and phase. Depicted subjects, reflected images, background text, and live actors are different entity roles. Corrections and conditional clauses cannot be promoted into unrelated assertions. Unknown evidence remains unknown. Respect explicit requirements ahead of all aesthetic defaults. Geometry is aspect-aware; camera height, pitch, direction and distance are independent. No implicit crop, stretch or excessive distant-subject defaults; explicit framing/scale/orientation remain authoritative. Default 9:16 and existing identity defaults remain.
+
+Constraints are hard feasibility rules, soft creative preferences or required entity bindings, not interchangeable scores. No unsupported props, physical effects or incidental appearance defects. One primary compositional method with only useful complementary methods. Output natural visual relations, not repeated internal fields or audit values; explicit exact author numbers remain available and enforceable. All relevant dimensions evaluated, only applicable visible information projected.
+
+## Approach and non-goals
+Use staged replacement with one canonical result, not a wholesale rewrite or a growing patchwork of overlapping parsers. Preserve the offline Python 3.14 workflow and current useful knowledge; no required external NLP service. Retire redundant old authoring paths after proving callers and constraints stay closed. Do not introduce compatibility modes against the selected single-mode direction. Do not publish private pictures/catalogs. No new image generation until explicitly authorized. Code/specification verification is not evidence of real image quality.
+
+## Order
+S0 land the current two parser releases with exact push, PR and main CI and freeze the real main SHA; S1 author facts/parser and gate; S2 body, contacts and geometry; S3 light, materials and palette; S4 scene director; S5 catalog/recommendation; S6 projection; S7 commands and editing; S8 simplify and measure; S9 independent end-to-end review and observed-image feedback when authorized.
+
+Each stage is an independently testable slice. Run red→green reproduction first, then related and full offline tests, packaging/static/type checks. Create an isolated PR only from verified current main; check parallel changes before merges with expected head, verify the exact resulting main tree and CI. Do not loosen acceptance to inflate readiness. Keep a traceable ledger for every direction: concrete evidence, scope, status, affected commit/PR and remaining limitations.
+
+## Semantic gate
+Existing `tools/quality_semantic_facts.py` is intentionally descriptive (including unmeasured facts). Keep it as a baseline. A separate fixed-denominator gate for designated development witnesses must check exact positive authorship, forbidden assertions, admission, evidence spans and typed relation endpoints. A missing positive, valid case rejected or unmeasured required forbidden check is not a pass. A correctly blocked invalid case is evaluated as blocked, never silently dropped. Overall precision/recall is reported only where the complete fact set is independently adjudicated. Freeze the development manifest before fixes and keep the existing independent 42-case holdout sealed until candidate freeze; do not tune against it.
+
+Acceptance goals: no loss of required facts and zero false high-risk ownership/assertion in the *designated oracle*; not a universal natural-language claim. Compare useful ready rate separately from truth. Every ready recommendation must replay and strictly compile; candidate diversity cannot defeat intent. Performance target at least 30% fewer repeated decisions/report bytes from the frozen S0 ordinary-workflow baseline without removing necessary evidence. Prompt checks cannot substitute for actual image review. Code closure may report image validation pending explicitly; no regenerated examples without approval.
