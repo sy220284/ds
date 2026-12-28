@@ -210,6 +210,12 @@ _EFFECTS = {
         "选现场已有的侧向环境光照出人物的受光面与暗侧；若桌面入画，桌面反光不压住人物主要受光面。",
         "用现场已有的亮区和阴影分开咖啡馆近远空间；若桌面入画，让桌面与人物轮廓保有明暗差。",
         2 / 3, False),
+    "record_shop": (
+        r"唱片店|唱片行",
+        "保留唱片店既有室内空间，让背景陈列关系与人物轮廓清楚分离，不添加指定陈列物。",
+        "使用室内已有可用亮区塑造人物受光面，暗侧细节与环境保持连续，不另设光源。",
+        "利用室内已有亮暗区分近远层次，人物轮廓与相邻背景保持明暗差。",
+        .5, False),
     "greenhouse": (
         r"花房|温室|植物园",
         "以可见植被的疏密和花房自身空间建立近远层次，人物轮廓落在植被较疏的区域。",
@@ -374,17 +380,17 @@ _CONTEXT_ROLES = {
     "coast":"main_location", "garden":"main_location", "street":"main_location",
     "snow":"main_location", "mountain":"main_location", "canyon":"main_location",
     "lake":"main_location", "grassland":"main_location", "desert":"main_location",
-    "library":"main_location", "cafe":"main_location", "greenhouse":"main_location",
+    "library":"main_location", "cafe":"main_location", "greenhouse":"main_location", "record_shop":"main_location",
     "bamboo":"main_location", "flower_garden":"main_location", "glass_hall":"spatial_carrier", "museum":"spatial_carrier",
     "roof":"spatial_carrier", "window":"spatial_carrier", "bridge":"spatial_carrier",
     "stairs":"spatial_carrier", "architecture":"spatial_carrier", "gate":"spatial_carrier", "aperture":"spatial_carrier",
 }
 _EXCLUDED_CONTEXTS = {
     "gate":{"城门"}, "aperture":{"窗框","拱门"},
-    "rainstreet":{"地面反光"}, "coast":{"海面","水面"}, "garden":{"树木"}, "window":{"窗框"},
+    "rainstreet":{"地面反光"}, "coast":{"海面","水面"}, "garden":{"树木","植被"}, "window":{"窗框"},
     "architecture":{"鸟居","拱门","柱廊"}, "bridge":{"桥","栏杆"},
     "stairs":{"楼梯"}, "mountain":{"雪山","山峰"},
-    "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"},
+    "library":{"书架"}, "cafe":{"桌面"}, "greenhouse":{"植被"}, "record_shop":{"陈列"},
     "lake":{"湖面","水面"}, "grassland":{"草地"},
     "bamboo":{"树木","植被","竹竿"}, "flower_garden":{"树木","植被"},
     "glass_hall":{"玻璃面"}, "museum":{"墙面"}, "facade":{"墙面"},
@@ -415,15 +421,22 @@ def scene_visual_evidence(scene):
     # while retaining independent affirmative clauses and typed exclusions.
     clauses = scoped_clauses(text)
     complex_clause = re.compile(r"不是|并非|不要|不在|没有|无(?:海|窗|树|街|建筑)|避免|禁止|如果|假如|假设|可能|或许|考虑|待定")
-    interior_kinds={"library","cafe","museum","glass_hall"}
+    interior_kinds={"library","cafe","museum","glass_hall","record_shop"}
     exterior_suffix=re.compile(r"^(?:的)?(?:外(?:面|侧|墙|部|边)?|门外)")
+    # A place used as the motif of a different location is not a real
+    # physical carrier; e.g. a station-themed cafe is not a station.
+    thematic_suffix=re.compile(r"^(?:的)?(?:主题|风格|壁画|模型|海报)")
+    entrance_suffix=re.compile(r"^(?:的)?(?:门口|入口)")
     for key, row in _EFFECTS.items():
         if key in ("night","rainstreet"):
             continue
         hits = scoped_matches(text,row[0],physical_owner=True)
-        affirmative=[h for h in hits if h.state=="affirmed"]
+        affirmative=[h for h in hits if h.state=="affirmed" and not thematic_suffix.match(text[h.end:])]
+        def outside(hit):
+            suffix=text[hit.end:]
+            return exterior_suffix.match(suffix) or key=="record_shop" and entrance_suffix.match(suffix)
         if key in interior_kinds:
-            interior=[h for h in affirmative if not exterior_suffix.match(text[h.end:])]
+            interior=[h for h in affirmative if not outside(h)]
             match=next(iter(interior or affirmative),None)
         else:
             match=next(iter(affirmative),None)
@@ -431,7 +444,7 @@ def scene_visual_evidence(scene):
             containing = next((part for origin,part,_ in clauses if origin<=match.start<origin+len(part)), "")
             state = ("excluded" if excluded & _context_exclusion_targets(key,match.text) else
                      "conditional" if complex_clause.search(containing) else
-                     "exterior" if key in interior_kinds and exterior_suffix.match(text[match.end:]) else "affirmed")
+                     "exterior" if key in interior_kinds and outside(match) else "affirmed")
             components.append({"kind":key,"cue":match.text, "role":_CONTEXT_ROLES.get(key,"main_location"),
                                "source":"fields.scene.value","span":[match.start,match.end],"state":state})
     night_rows = [{"cue":hit.text,"source":source,"state":hit.state,"span":[hit.start,hit.end]}
