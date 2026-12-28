@@ -90,7 +90,7 @@ def equivalent_domain_conflict(scene,method,selected):
     return []
 
 
-def parameter_hints(scene,method,subject):
+def parameter_hints(scene,method,subject,selected=None):
     """Prefer existing active typed linked values, never guess from prose."""
     hints=capture_hints(scene,method['id'])
     if scene is None:return hints
@@ -104,6 +104,9 @@ def parameter_hints(scene,method,subject):
             key = gaze_target_key(target, scene_actor_ids(scene), gaze_object_labels(scene), gaze_object_aliases(scene))
             if key is not None:
                 hints[directive["param"]] = "object:" + key[1] if key[0] == "object" else target
+    if method['id']=='atl-04-05aa77ec19ba':
+        from .adaptive_bindings import leading_line_hints
+        hints.update(leading_line_hints(scene,selected or {}))
     if method['id']=='atl-01-3ebfb6c88887':
         from .adaptive_bindings import binding_options
         backgrounds=[r for r in binding_options(scene,method,'background_clue') if r.get('layer')=='background' and not r.get('subject') and 'subject:' not in (r.get('binding') or '')]

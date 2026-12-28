@@ -196,6 +196,20 @@ def slot_evidence(scene, method_id, params, inventory=None):
                 checked.add(pair)
                 blockers.append(_reason("ATLAS_BINDING_SELF_REFERENCE", key, "载体与目标不能是同一实体。",
                                         method_id=method_id, related_path="params."+other, reference=identity))
+    if method_id=="atl-04-05aa77ec19ba" and "line_feature" in resolved:
+        # A registered line occupying only one half cannot start from the
+        # opposite visible frame edge. Test only the explicit, resolved
+        # region; an unbound text description is not a geometric witness.
+        edge=params.get("edge_start")
+        boxes=[o["box"] for o in visible if o["kind"]=="layout_anchor"
+               and _identity(o)==resolved["line_feature"] and _carrier_role(o)=="line"]
+        opposite=bool(boxes and (
+            (edge=="左下边缘" and all(box[0]>=.5 for box in boxes)) or
+            (edge=="右下边缘" and all(box[0]+box[2]<=.5 for box in boxes))))
+        if opposite:
+            blockers.append(_reason("ATLAS_LEADING_EDGE_CONFLICT","edge_start",
+                "已绑定引导线完全位于相反半幅；不能从指定边缘进入。请选择相容边缘或明确重构布局。",
+                method_id=method_id,reference=resolved["line_feature"],requested=edge))
     if method_id=="atl-04-05aa77ec19ba" and "destination" in resolved:
         from .visual_method_witness import lead_priority_review
         if conflict := lead_priority_review(scene,resolved["destination"],visible):
@@ -526,8 +540,74 @@ def binding_options(scene,method,key):
             and not option["label"].startswith(("anchor:", "subject:", "object:", "reflection:"))
             and len({_identity(row) for row in _matches(visible, option["label"])}) == 1
         ]
+    elif spec.role in ("line","opening","target"):
+        # These are typed choices, not generic noun hints. Offer the exact
+        # input token and annotate any known remaining review. An option
+        # marked candidate is only locally usable, not whole-method ready.
+        primary=None
+        if method["id"]=="atl-04-05aa77ec19ba" and key=="destination":
+            from .visual_method_witness import lead_priority_anchor
+            primary=lead_priority_anchor(scene,visible)
+        typed=[]
+        for option in options:
+            reference=option["reference"]
+            value=reference if reference.startswith(("anchor:","subject:","object:","reflection:")) else option["label"]
+            row={**option,"value":value,"status":"candidate"}
+            if len({_identity(o) for o in _matches(visible,option["label"])})>1:
+                row.update(status="conditional",reason="多个不同实体共用可读标签；先明确区分标签。")
+            elif primary and _identity(option)!=_identity(primary[0]):
+                row.update(status="conditional",reason="终点不是现有首读点；先确认或明确修订阅读顺序。")
+            typed.append(row)
+        options=typed
     return [{k:v for k,v in option.items() if k!='hidden' and (spec.role!='entity' or k not in ('role','box'))}
             for option in options][:24]
+
+
+def leading_line_hints(scene, selected):
+    """Propose exact existing carriers only with a declared primary reading.
+
+    A scene noun, a lone human label or the existence of some edge is not an
+    authored line→target relationship. Require a unique visible typed line,
+    a resolved first-reading anchor and a compatible lower-edge region. The
+    edge is a geometric design preference, not a measurement of an image.
+    """
+    from .visual_method_witness import lead_priority_anchor
+    inventory = [row for row in _binding_inventory(scene) if not row["hidden"]]
+    primary = lead_priority_anchor(scene,inventory)
+    if primary is None:
+        return {}
+    target,_ = primary
+    layout=scene["fields"].get("layout",{}).get("value")
+    if not isinstance(layout,dict):
+        return {}
+    retained = {row["id"] for row in layout.get("anchors",[]) if row.get("keep",True)}
+    lines=[row for row in inventory if row["kind"]=="layout_anchor"
+           and row["id"] in retained and _carrier_role(row)=="line"]
+    if len(lines)!=1 or target["id"] not in retained or not _role_compatible(
+            slot_spec("atl-04-05aa77ec19ba","destination"),target):
+        return {}
+    line=lines[0]
+    if _identity(line)==_identity(target):
+        return {}
+    for key,row in (("line_feature",line),("destination",target)):
+        # Exact selected values stay the authority, including a different
+        # destination. In that case the advisor must not supply an unrelated
+        # carrier/edge preference as if the relationship were confirmed.
+        if key in selected and {_identity(o) for o in _matches(inventory,selected[key])}!={_identity(row)}:
+            return {}
+        if len({_identity(o) for o in _matches(inventory,row["label"])})!=1:
+            return {}
+    x,y,w,h=line["box"]
+    if y+h<2/3:
+        return {}
+    left=x<=.05+1e-9
+    right=x+w>=.95-1e-9
+    edge=("左右两侧边缘" if left and right else "左下边缘" if left
+          else "右下边缘" if right else None)
+    if edge is None:
+        return {}
+    return {"line_feature":line["reference"], "destination":target["reference"],
+            "edge_start":edge}
 
 
 def hidden_binding_conflicts(scene,method,selected):
