@@ -352,7 +352,8 @@ def _author_guard(before,after,selection,*,preset=False):
 def method_selection(identity,report,*,bundle=False):
     witness=report.get('recommended')
     if witness is None:return None
-    record={'id':identity,'params':deepcopy(witness['parameters'])}
+    from .semantic_parameters import recommendation_replay_parameters
+    record={'id':identity,'params':recommendation_replay_parameters(identity,witness,bundle=bundle)}
     if report.get('subject') is not None:record['subject']=report['subject']
     if report.get('append'):record['append']=True
     if bundle:record['bundle']=True
