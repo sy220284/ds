@@ -52,6 +52,33 @@ def _unresolved_identity_alternatives(scene, goal, actors):
     return issues
 
 
+def _unresolved_visual_alternatives(goal, scene):
+    """Exact unquoted choice syntax; an accepted field is not a branch choice."""
+    if not isinstance(goal, str) or not any(token in goal for token in ("或", "还是", "也可", "也可能")):
+        return []
+    from .author_facts import scoped_clauses, clause_modality, alternative_arms
+    hard = []
+    for offset, value, pending in scoped_clauses(goal):
+        original = goal[offset:offset + len(value)]
+        if pending and clause_modality(original) == "alternative" and (arms := alternative_arms(original)):
+            # A pair explicitly distributed across two declared actors is
+            # not a choice of two identities for the same physical person.
+            # Preserve the existing authored multi-actor DSL boundary; do
+            # not treat a free "或" or a modal distribution as proof.
+            if not (arms["prefix"] or arms["suffix"]) and "分别" in arms["left"]:
+                import re
+                from .actor_applicability import scene_actor_ids
+                from .person_defaults import _IDENTITY_PHRASE
+                pair = re.fullmatch(r"(?:两位|两名|两个)?(?:人物|主体)分别(?:为|是)(.+)", arms["left"])
+                if (pair and len(scene_actor_ids(scene)) == 2 and _IDENTITY_PHRASE.fullmatch(pair[1])
+                        and _IDENTITY_PHRASE.fullmatch(arms["right"])):
+                    continue
+            hard.append({"code": "request_conflict", "path": "goal",
+                         "message": "原文含尚未选定的备选画面；请明确一个方案并同步修订 goal。",
+                         "values": [arms["left"], arms["right"]], "span": [offset, offset + len(value)]})
+    return hard
+
+
 def _intent_assessment(scene, goal):
     """Parse a brief against the known roster, not against proposed field values.
 
@@ -83,6 +110,11 @@ def _intent_assessment(scene, goal):
                         for q in plan["questions"] if q.get("blocking") and q["path"]=="refs")
         hard.extend(row for row in _unresolved_identity_alternatives(scene, goal, actors)
                     if not any(old["path"] == row["path"] for old in hard))
+        # Preserving unresolved author prose is not a choice between two
+        # alternatives. Reuse the same unquoted modal scope as the parser;
+        # retain editable draft previews, but don't let --accept-prose turn
+        # a pending action/prop into a delivery-ready image instruction.
+        hard.extend(_unresolved_visual_alternatives(goal, scene))
         eligible = eligible and not hard
         has_fact = bool(receipt and any(row["state"] == "structured" for row in receipt["spans"]))
         return questions, residual, eligible, hard, has_fact
@@ -145,7 +177,9 @@ def preview_scene(scene):
 
 
 def _require_intent_resolution(scene):
+    from .scene_context import edited_goal_conflicts
     _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    hard.extend(edited_goal_conflicts(scene))
     from .mature_prompt import mature_scene, mature_visual_conflicts
     if mature_scene(scene):
         from .intent_planner import _owners
@@ -183,7 +217,14 @@ def valid_intent_review(review):
             and all(_text(q) for q in review["questions"]))
 
 
-def intent_delivery_issue(scene, *, delivery=False):
+def intent_delivery_issue(scene, *, delivery=False, _draft_intent_preview=False):
+    # Private candidate preview may only bypass the unresolved choice gate.
+    # Edited goal conflicts and all other strict constraints remain in force.
+    from .scene_context import edited_goal_conflicts
+    if hard := edited_goal_conflicts(scene):
+        return [{"severity":"error" if delivery else "warning", "code":"INTENT_HARD_CONFLICT",
+                 "path":"goal", "related_path":hard[0]["path"], "conflicts":hard,
+                 "message":"当前目标与保留的明确画面字段冲突；请修订 goal 与相关字段，不能仅确认原文。"}]
     if delivery:
         from .mature_prompt import mature_scene, mature_visual_conflicts
         if mature_scene(scene):
@@ -204,6 +245,10 @@ def intent_delivery_issue(scene, *, delivery=False):
                 return [{"severity": "error", "code": "INTENT_HARD_CONFLICT", "path": "goal",
                          "related_path": hard[0]["path"], "conflicts": hard,
                          "message": "原文含明确互斥身份；请先修订 goal 和相关字段。"}]
+        if not _draft_intent_preview and (hard := _unresolved_visual_alternatives(scene.get("goal"), scene)):
+            return [{"severity": "error" if delivery else "warning", "code": "INTENT_HARD_CONFLICT",
+                     "path": "goal", "related_path": "goal", "conflicts": hard,
+                     "message": "原文含未选定的备选画面；请先明确一个方案并修订 goal，不能直接交付。"}]
         return []
     if review["state"] == "accepted" and review["goal"] == scene.get("goal"):
         if delivery:
@@ -218,6 +263,10 @@ def intent_delivery_issue(scene, *, delivery=False):
                          "path": "provenance.intent_review", "related_path": hard[0]["path"],
                          "conflicts": hard,
                          "message": "已确认的原文仍有明确互斥事实；请修订 goal 与相关字段，不能仅确认保留原文。"}]
+        elif hard := _unresolved_visual_alternatives(scene.get("goal"), scene):
+            return [{"severity": "warning", "code": "INTENT_HARD_CONFLICT", "path": "provenance.intent_review",
+                     "related_path": "goal", "conflicts": hard,
+                     "message": "已确认原文仍含未选定的备选画面；本提示词仅供预览。"}]
         return []
     return [{"severity": "error" if delivery else "warning", "code": "INTENT_CONFIRMATION_REQUIRED",
              "path": "provenance.intent_review",
@@ -265,7 +314,6 @@ def candidate_summary(report, saved_path):
 
 def choose_candidate(report, *, identity=None, number=None, accept_prose=False):
     from .validation.scene_validation import validate_scene
-    from .compiler import compile_scene
     from .frame_coordination import require_coordination
     if (type(report) is not dict or report.get("candidate_report_version") != 1
             or type(report.get("options")) is not list or not 1 <= len(report["options"]) <= 8
@@ -291,7 +339,10 @@ def choose_candidate(report, *, identity=None, number=None, accept_prose=False):
     # Revalidate the precise preview geometry, without promoting unresolved
     # intent. A failed preview is not eligible even for history.
     preview, _review = preview_scene(scene)
-    compiled = require_coordination(compile_scene(preview, delivery=True))
+    from .compiler import _compile_with_projection
+    pending = bool(_review and (_review["state"] != "accepted" or _review["goal"] != scene["goal"]))
+    compiled = require_coordination(_compile_with_projection(
+        preview, delivery=True, _draft_intent_preview=pending)[0])
     if not compiled["ok"]:
         raise OperationError("choose_invalid", "候选不再满足交付条件；重新预览。",
                              details={"issues": compiled["issues"]})

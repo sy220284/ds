@@ -54,7 +54,7 @@ def _expanded_shots(policy=None, *, landmark=None, context=None):
     return shots
 
 
-def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None, _design=None):
+def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=False, atlas_capture_blocked=False, _prepared_policy=None, _design=None, _draft_intent_preview=False):
     brief = deepcopy(prepared)
     fields = brief.setdefault("fields", {})
     fixed = brief.get("coherence", {}).get("fixed", {})
@@ -398,7 +398,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     scene = _build_draft_scene(brief).scene
     if expand and requires_carrier(fields.get("composition", {}).get("value")) and method_for_frame(scene["fields"],goal=scene.get("goal")) is None:
         raise WorkflowError("shot_structure_required", "当前候选的实际结构与构图位置不能共同成立。", "composition")
-    checked = require_coordination(_assess(scene, True, True)[0])
+    checked = require_coordination(_assess(scene, True, True, _draft_intent_preview=_draft_intent_preview)[0])
     if not checked["ok"]:
         raise WorkflowError("shot_incomplete", "候选未通过交付检查。", "fields",
                             details={"issues": [i for i in checked["issues"] if i["severity"] == "error"][:6]})
@@ -417,7 +417,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                 candidate["fields"].update(updates)
                 fixed=candidate.get("coherence",{}).get("fixed",{})
                 for path in updates:fixed.pop(path,None)
-                if require_coordination(_assess(candidate, True, True)[0])["ok"]:
+                if require_coordination(_assess(candidate, True, True, _draft_intent_preview=_draft_intent_preview)[0])["ok"]:
                     scene=candidate
                     scene_policy = None
         effect_receipt = None
@@ -432,7 +432,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             if effects:
                 candidate = deepcopy(scene)
                 candidate["fields"].update(effects)
-                if require_coordination(_assess(candidate, True, True)[0])["ok"]:
+                if require_coordination(_assess(candidate, True, True, _draft_intent_preview=_draft_intent_preview)[0])["ok"]:
                     scene = candidate
                     scene_policy = None
                 else:
@@ -444,21 +444,21 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         candidate=deepcopy(scene)
         candidate["fields"].update(additions)
         if delivery:candidate.setdefault("production",{})["delivery"]=delivery
-        if require_coordination(_assess(candidate, True, True)[0])["ok"]:
+        if require_coordination(_assess(candidate, True, True, _draft_intent_preview=_draft_intent_preview)[0])["ok"]:
             scene=candidate
         else:
             # Only discard our fresh soft proposals; keep the admitted base.
             receipt["applied"]=[]
             for path,row in additions.items():
                 candidate=deepcopy(scene);candidate["fields"][path]=row
-                report=require_coordination(_assess(candidate, True, True)[0])
+                report=require_coordination(_assess(candidate, True, True, _draft_intent_preview=_draft_intent_preview)[0])
                 if report["ok"]:
                     scene=candidate;receipt["applied"].append(path)
                 else:
                     receipt["skipped"].append({"path":path,"reason":"proposal_failed_joint_admission","issues":[i["code"] for i in report["issues"] if i["severity"]=="error"]})
             if delivery:
                 candidate=deepcopy(scene);candidate.setdefault("production",{})["delivery"]=delivery
-                report=require_coordination(_assess(candidate, True, True)[0])
+                report=require_coordination(_assess(candidate, True, True, _draft_intent_preview=_draft_intent_preview)[0])
                 if report["ok"]:
                     scene=candidate;receipt["applied"].append("production.delivery")
                 else:receipt["skipped"].append({"path":"production.delivery","reason":"proposal_failed_joint_admission"})
@@ -580,7 +580,7 @@ def _same_shot(prior, scene):
     return audit_series([prior, scene])["pairs"][0]["kind"] in ("near", "exact")
 
 
-def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False, _design=None):
+def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expand=False, atlas_implicit_direction=False, defer_focal=False, atlas_unresolved_text=None, atlas_capture_blocked=None, _retain_scenes=False, _design=None, _draft_intent_preview=False):
     """Offer alternatives only on explicit request, never replace authored framing."""
     if select is not None and (not isinstance(select, str) or not select.strip()):
         raise WorkflowError("shot_id", "候选 ID 不能为空。", "select")
@@ -812,7 +812,8 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                 if expand and prepared_policy is None:
                     prepared_policy = classify_scene(prepared)
                 scene, receipt = _candidate(prepared, next(iter(owners)), shot, ratio, closed, params, expand=expand, atlas_implicit_direction=atlas_implicit_direction, defer_focal=defer_focal, atlas_unresolved_text=bool(atlas_unresolved_text), atlas_capture_blocked=atlas_capture_blocked,
-                                            _prepared_policy=prepared_policy, _design=_design)
+                                            _prepared_policy=prepared_policy, _design=_design,
+                                            _draft_intent_preview=bool(pending_intent or _draft_intent_preview))
                 # The nominal family height can change during real landmark
                 # fitting. Check the final figure for ordinary upright views.
                 # A compressed seated/lying silhouette retains its own fit.
