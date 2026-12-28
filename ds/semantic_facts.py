@@ -111,6 +111,9 @@ def _exact_atoms(path, text, value):
                 from .delivery_contract import delivery_pixel_claim, delivery_pixel_dimensions
                 if (claim := delivery_pixel_claim(token, allow_bare=True)) and (size := delivery_pixel_dimensions(claim)):
                     ratio = _ratio(f'{size["width_px"]}:{size["height_px"]}')
+            from .typed_values import output_ratio_literal_match
+            if output:=output_ratio_literal_match(token):
+                bounds=(bounds[0]+output.start("ratio"),bounds[0]+output.end("ratio"))
             return atom(path,ratio,*bounds) if ratio and ratio==_ratio(value) else []
         shot=directional_frame(token)
         a,b=exact_frame_axes(shot[2] if shot else token),frame_axes(value)
