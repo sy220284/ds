@@ -142,13 +142,13 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
                 except OperationError as exc:
                     error=exc.data["error"]
                     issues.append(_issue(error["code"],path,error["message"],("fields.framing.value","fields.scene","fields."+path.rsplit(".",1)[0]+".action")))
-    from .catchlight_contract import CATCHLIGHT, check_catchlight, _base
+    from .local_light_refinement import LOCAL_LIGHT_RECIPES, split_light, local_light_check
     light = _current(scene["fields"],"light")
-    if "method:"+CATCHLIGHT in _sources(light):
+    if any("method:"+identity in _sources(light) for identity in LOCAL_LIGHT_RECIPES):
         try:
-            _,_,params=_base(light)
-            if params is not None:
-                check_catchlight(scene,params)
+            _,_,details=split_light(light)
+            for identity,params,_ in details:
+                local_light_check(scene,identity,params)
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"],"light",error["message"],("fields.framing.value","fields.scene")))

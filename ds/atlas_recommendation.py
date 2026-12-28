@@ -325,12 +325,12 @@ def _author_guard(before,after,selection,*,preset=False):
         if path in append_paths and _preserves_value(path,old.get('value'),(new or {}).get('value'),append_paths):
             continue
         if path=='light' and isinstance(new,dict):
-            from .catchlight_contract import CATCHLIGHT, refine_catchlight
+            from .local_light_refinement import LOCAL_LIGHT_RECIPES, refine_local_light
             from .methods import render_method
-            steps=[step for step in selection['selections'] if step['id']==CATCHLIGHT]
+            steps=[step for step in selection['selections'] if step['id'] in LOCAL_LIGHT_RECIPES]
             if len(steps)==1:
                 step=steps[0]
-                exact=refine_catchlight(old,render_method(step['id'],step.get('params'),bundle=bool(step.get('bundle'))))
+                exact=refine_local_light(old,render_method(step['id'],step.get('params'),bundle=bool(step.get('bundle'))))
                 if exact==(new.get('value'),new.get('source')):
                     continue
         if old.get('source')=='intent:literal' and isinstance(new,dict):
