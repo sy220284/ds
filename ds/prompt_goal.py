@@ -113,6 +113,23 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if type(value) is str:
             for clause, _ in _goal_clauses(value):
                 literals.setdefault(clause, []).append(path)
+    def evidence_rendered(item):
+        if item["phrase"] in rendered:
+            return True
+        # An exact wearing verb is syntax for the clothing field. The
+        # actual emitted garment noun is sufficient only for a single
+        # independently repeated garment, not layer/position relations.
+        path=item["path"]
+        if path.endswith(".clothing") and path in represented:
+            from .intent_planner import _WEAR
+            from .semantic_domains import garment_atoms
+            phrase=item["phrase"]
+            if re.match(_WEAR,phrase):
+                atoms=garment_atoms(phrase)
+                if len(atoms)==1 and path in literals.get(atoms[0][0],[]) and atoms[0][0] in model[path]:
+                    return True
+        return False
+
     retained: list[str] = []
     omissions: list[GoalOmission] = []
     # The selected predicate must be the exact value actually emitted.
@@ -271,7 +288,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                             or (isinstance(row['value'], str)
                                 and path in literals.get(row['value'], []))
                             for path, row in matched.items())
-                    and all(item['phrase'] in rendered for item in parsed['evidence'])):
+                    and all(evidence_rendered(item) for item in parsed['evidence'])):
                 paths = list(matched)
         # This is the planner's bounded no-person prefix, not arbitrary synonyms.
         if not paths and not owners and not aliases and represented.get("negative") == "不出现人物":

@@ -240,8 +240,8 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 _GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头|' + GAZE_LANDING_CLAUSE + r')'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
-_WEAR = r'(?:穿着|身穿|穿)(?!过|越|梭|行)'
-_GARMENT_TERM = r'(?:[衫裙衣裤鞋靴帽袍]|裙子|裤子|衣服|帽子|鞋子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
+_WEAR = r'(?:穿着|身穿|身着|穿)(?!过|越|梭|行)'
+_GARMENT_TERM = r'(?:[衫裙衣裤鞋靴帽袍]|裙子|裤子|衣服|帽子|鞋子|靴子|外套|短袖|长袖|背心|夹克|卫衣|西装|羽绒服|套装|马甲|T恤)'
 _GARMENT_END = re.compile(_GARMENT_TERM + '$')
 # A wardrobe modifier belongs to its human head noun, not the subsequent
 # statement. Bound to a leading wear verb and an explicit identity, rather
@@ -701,7 +701,8 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"skin_finish"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
-    if _short_garment(text):
+    from .semantic_domains import garment_layer
+    if _short_garment(text) or garment_layer(text):
         return {"clothing"}
     if _SHORT_WAVE.fullmatch(text):
         return {"action"}
@@ -2373,6 +2374,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             person("head_pose", side_view["head"], side_view["head"], bounds=side_view.span("head"))
             remember_negative(side_view["avoid"], side_view.span("avoid"))
             continue
+        if len(owners)==1 and "clothing" not in labelled:
+            from .semantic_domains import garment_layer
+            if garment_layer(clause):
+                # 脚踩 also describes physical support. Require an already
+                # declared outfit before accepting this clothing idiom.
+                if not clause.startswith("脚踩") or field_text(fields,_subject_path(owners[0],"clothing")):
+                    person("clothing",clause,clause,append=True,bounds=(0,len(clause)))
+                    continue
         if axis := local_body_state_axis(clause):
             if len(owners) == 1 and axis not in labelled:
                 person(axis, clause, clause, append=True, bounds=(0,len(clause)))
