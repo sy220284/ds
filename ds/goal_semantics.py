@@ -464,6 +464,17 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
                         f"目标「{text}」与全身框冲突，当前中心距左边{center:.1%}，人物占画高{height:.1%}。")
 
+    # A visible horizontal frame is a roll requirement, independently of
+    # physical height or optical pitch. Quoted/conditional text is no claim.
+    from .shot_semantics import FRAME_LEVEL_ROLL
+    from .author_facts import scoped_clauses
+    for start,word,uncertain in scoped_clauses(scene.get("goal","")):
+        if not uncertain and word==scene["goal"][start:start+len(word)] and FRAME_LEVEL_ROLL.fullmatch(word):
+            row=fields.get("camera.orientation",{})
+            value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None
+            if not isinstance(value,dict) or type(value.get("roll_deg")) not in (int,float) or value["roll_deg"]!=0:
+                add("GOAL_LITERAL_CONFLICT","camera.orientation",word,start,start+len(word),
+                    "明确要求画框水平，当前横滚角没有零度证明；请同步修订原文或机位横滚。")
     orientation = fields.get("camera.orientation", {})
     from .core.numeric import finite_number
     orientation_pitch = (orientation["value"].get("pitch_deg") if
