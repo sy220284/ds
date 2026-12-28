@@ -79,4 +79,10 @@ class TypedEntityTests(unittest.TestCase):
         row = observe_case({"id": "typed-entity", "brief": brief})
         self.assertTrue(any(f["predicate"] == "gaze.target" and f["object_role"] == "depicted"
                             for f in row["facts"]))
-        self.assertEqual(row["covered"], [])
+        # The newer delivery probe can prove one exclusive identity field.
+        # It still cannot declare an unmeasured gaze or relation complete.
+        self.assertEqual([(r["owner"],r["predicate"],r["value"]) for r in row["covered"]],
+                         [("a","identity.gender","female")])
+        proof=row["covered"][0]
+        self.assertEqual(proof["basis"],"actual_exclusive_field")
+        self.assertEqual(brief[slice(*proof["evidence"][0]["span"])],"女生")

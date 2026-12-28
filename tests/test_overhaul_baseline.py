@@ -82,3 +82,13 @@ class ActualExclusiveCoverageTests(unittest.TestCase):
         for proof in row["covered"]:
             proof.pop("evidence",None)
         self.assertEqual(evaluate_case(case,row)["counts"]["unmeasured"],2)
+
+    def test_forged_delivery_value_cannot_warrant_coverage(self):
+        from tools.quality_semantic_gate import evaluate_case
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"evaluation/overhaul/semantic-witnesses-dev.json").read_text())
+        case=next(r for r in manifest["cases"] if r["id"]=="S1-CAMERA-01")
+        row=observe_case(case)
+        for proof in row["covered"]:
+            if proof["predicate"] in ("camera.height","camera.pitch"):
+                proof["field"]={**proof["field"],"value":"眼高机位，仰拍"}
+        self.assertEqual(evaluate_case(case,row)["counts"]["unmeasured"],2)
