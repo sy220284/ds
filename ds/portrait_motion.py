@@ -9,7 +9,7 @@ from .goal_claims import goal_pieces
 from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
                            excluded_local_objects, held_object_conflicts, visible_text, manner_core)
 
-BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
+BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
 JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
 JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
@@ -312,7 +312,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, balance_direction_atom
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
@@ -339,7 +339,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif GROUND_FOOT_CONTACT.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))

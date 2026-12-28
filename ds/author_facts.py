@@ -212,7 +212,18 @@ WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|(?:走过|走在|经过)
 # Current literal support: an explicit foot and either an unambiguous contact
 # verb or a concrete support surface. The relational contact is not a new
 # setting, and contact with another limb is NOT proof of ground contact.
-FOOT_SUBJECT = r"(?:左脚|右脚|双脚|两脚|前脚|后脚|左足|右足|单脚|一脚|脚尖|脚掌|前脚掌|后脚掌)"
+_FOOT_KEYS = {"左脚":"left", "左足":"left", "右脚":"right", "右足":"right",
+              "双脚":"both", "两脚":"both", "前脚":"front", "后脚":"rear",
+              "单脚":"one", "一脚":"one", "脚尖":"toe", "脚掌":"sole",
+              "前脚掌":"forefoot", "后脚掌":"hindfoot"}
+# Compose the explicitly named side and contact part rather than discarding
+# either. Both 左脚脚尖 and 左脚尖 describe a left toe, not an unspecified foot.
+for _side, _canonical_side in (("左", "left"), ("右", "right")):
+    for _part, _canonical_part in (("脚尖", "toe"), ("脚掌", "sole"),
+                                    ("前脚掌", "forefoot"), ("后脚掌", "hindfoot")):
+        for _noun in (_side + _part, _side + "脚" + _part):
+            _FOOT_KEYS[_noun] = _canonical_side + "_" + _canonical_part
+FOOT_SUBJECT = r"(?:" + "|".join(sorted(_FOOT_KEYS, key=len, reverse=True)) + r")"
 _SUPPORT_ACTOR = r"(?:(?:她|他|人物|主体)(?:的)?)?"
 _FOOT_MANNER = r"(?:仍|已经|已|刚刚|刚|稳稳地?|牢牢地?|轻轻地?)?"
 _SUPPORT_SURFACE = (r"(?:较?[高低](?:(?:一|两|二|三|[1-9]\d*)级)?|上一级|下一级|同一级)?"
@@ -231,10 +242,6 @@ HAND_KNEE_CONTACT = re.compile(
 
 # A canonical atom retains only the independently established endpoints.
 # Relative height, verb manner and action phase remain in the literal source.
-_FOOT_KEYS = {"左脚":"left", "左足":"left", "右脚":"right", "右足":"right",
-              "双脚":"both", "两脚":"both", "前脚":"front", "后脚":"rear",
-              "单脚":"one", "一脚":"one", "脚尖":"toe", "脚掌":"sole",
-              "前脚掌":"forefoot", "后脚掌":"hindfoot"}
 _SURFACE_KEYS = {"地面":"ground", "地板":"floor", "石阶":"step", "台阶":"step",
                  "楼梯":"stairs", "踏板":"tread", "平台":"platform"}
 _SIDE_KEY = {"左":"left", "右":"right", "双":"both", "两":"both"}
@@ -292,8 +299,12 @@ LOCAL_SHOULDER_LINE = re.compile(_SUPPORT_ACTOR +
 LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
     r"(?:身体)?重心(?:轻微|略微|稍微|缓缓)?(?:移|转移|偏)?(?:向|朝)(?P<direction>前|后|左|右)"
     r"(?:方|侧)?(?:移动|转移|偏移)?")
+# Bearing weight is a body-balance relationship; it does not assert a named
+# surface or turn the other foot's contact point into a load-bearing foot.
+LOCAL_FOOT_LOAD = re.compile(_SUPPORT_ACTOR + r"(?:左|右|双|两|前|后)(?:脚|足)" + _FOOT_MANNER + r"(?:主要)?承重")
 _LOCAL_BODY_STATES = (("pose", LOCAL_ARM_REST), ("footwork", LOCAL_KNEE_FLEX),
-                      ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION))
+                      ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION),
+                      ("body_balance", LOCAL_FOOT_LOAD))
 
 
 def local_body_state_axis(text):

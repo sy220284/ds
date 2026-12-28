@@ -64,14 +64,14 @@ _NEGATIVE_FILL_RECEIVER = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:�
 _DIRECT_SOURCES={"窗光":"window_light","阳光":"sunlight","日光":"sunlight",
                  "天光":"skylight","灯光":"lamp_light","自然光":"natural_light"}
 _REFLECTION_SOURCES={"墙面":"wall_reflection","白墙":"wall_reflection","灰墙":"wall_reflection",
-                     "墙壁":"wall_reflection","地面":"ground_reflection","雪面":"snow_reflection","水面":"water_reflection"}
+                     "墙壁":"wall_reflection","墙":"wall_reflection","地面":"ground_reflection","雪面":"snow_reflection","水面":"water_reflection"}
 # A source may be physically named or assigned a photographic role. Direction
 # is independent of identity; explicit "another lamp" names a distinct source.
 _SOURCE_ROLE = r"(?:主光|补光|轮廓光|背景光)"
 _SOURCE_LAMP = r"(?:另一盏|一盏)(?:暖色|冷色|暖|冷)?灯"
 _SOURCE_NAME = r"(?:"+ "|".join(_DIRECT_SOURCES) + r"|"+_SOURCE_ROLE+r"|"+_SOURCE_LAMP+r")"
 _SOURCE_DIRECTION = r"[左右](?:[前后上下])?|[前后上下]"
-_SOURCE_POSITION = r"(?:(?:画面)?(?P<before>"+_SOURCE_DIRECTION+r")(?:方|侧|面))?"
+_SOURCE_POSITION = r"(?:(?:画面)?(?P<before>"+_SOURCE_DIRECTION+r")(?:方|侧|面|边))?"
 _SOURCE_AFTER = r"(?:(?:从|来自)(?:画面)?(?:(?P<after>"+_SOURCE_DIRECTION+r")(?:方|侧|面)|(?P<rear>背后)))?"
 _SOURCE_QUALITY = r"(?:柔和地?|强烈地?|轻轻|微微)?"
 _LIGHT_TO = r"(?:照射在|照亮|照在|照到|照射|照|落在|落到|打在|补亮|提亮|托起)"
@@ -81,8 +81,14 @@ _DIRECT_RECEIVER=re.compile(_SOURCE_HEAD+
     _LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
 _DIRECT_RECEIVER_REVERSED=re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠)"
     +_SOURCE_HEAD+r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")"+_LIGHT_TO)
-_INDIRECT_RECEIVER=re.compile(r"(?P<surface>"+"|".join(_REFLECTION_SOURCES)+r")(?:反射光|反光)"
-    r"(?:轻轻|微微|柔和地?)?(?:补亮|照亮|提亮)(?P<receiver>"+_RELATION_RECEIVER+r")")
+# A reflector's position is compositional, independently of the receiving
+# surface. Reuse the same direction grammar as direct illumination; do not
+# interpret the reflector as an additional direct emitter.
+_REFLECTION_HEAD = _SOURCE_POSITION+r"(?:的)?(?P<surface>"+"|".join(_REFLECTION_SOURCES)+r")(?:的)?(?:反射光|反光)"
+_REFLECTION_TO = _SOURCE_QUALITY+r"(?:补亮|照亮|提亮|填亮|托起)"
+_INDIRECT_RECEIVER = re.compile(_REFLECTION_HEAD+_REFLECTION_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
+_INDIRECT_RECEIVER_REVERSED = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
+    +_REFLECTION_HEAD+_REFLECTION_TO)
 _CONTEXT_DIRECT_EXCLUSION=re.compile(r"不直接(?:照亮|照射在|照在|照到|照射|照)(?P<receiver>"+_RELATION_RECEIVER+r")")
 
 # Receiver-first shadows express a local outcome. A named emitter and an
@@ -176,9 +182,19 @@ def source_first_relation(text):
         if any(m[key].startswith("柔和") for key in ("quality_before","quality_after")):
             relation["quality"]="soft"
         return relation
-    if m:=_INDIRECT_RECEIVER.fullmatch(text):
-        return {"kind":"source_receiver","mode":"indirect","source_id":_REFLECTION_SOURCES[m["surface"]],
-                "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":False,"only":False}
+    m = _INDIRECT_RECEIVER.fullmatch(text)
+    if m is None:
+        reversed_match = _INDIRECT_RECEIVER_REVERSED.fullmatch(text)
+        # Unpositioned receiver-first relations already carry a legacy
+        # strength/source atom through _RECEIVER_FROM. Keep that contract.
+        if reversed_match and reversed_match["before"]:
+            m = reversed_match
+    if m:
+        relation = {"kind":"source_receiver","mode":"indirect","source_id":_REFLECTION_SOURCES[m["surface"]],
+                    "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":False,"only":False}
+        if m["before"]:
+            relation["direction"] = m["before"]
+        return relation
     return None
 
 
