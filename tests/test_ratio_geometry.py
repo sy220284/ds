@@ -101,6 +101,19 @@ class RatioCLIJourneyTests(unittest.TestCase):
                     with tempfile.TemporaryDirectory() as folder:
                         params=Path(folder)/'params.json';params.write_text(json.dumps({'root_order':root}))
                         applied=self.cli('method','apply','-','ratio-root-rectangle','--params',str(params),data=source)
+                elif kind in ('golden_grid','fifths'):
+                    import tempfile
+                    selected=copy.deepcopy(source)
+                    center=(math.sqrt(5)-1)/2 if kind=='golden_grid' else .6
+                    slot='靠近末尾侧的分割线' if kind=='golden_grid' else '第三条分割线'
+                    selected['fields']['layout']={'status':'specified','value':{'anchors':[
+                        {'id':'window','label':'玻璃窗','role':'主体','box':[center-.1,.3,.2,.3],'keep':True},
+                        {'id':'leaf','label':'左前景叶片','role':'前景','box':[.04,.3,.12,.4],'keep':True}],
+                        'attention':['window','leaf']}}
+                    with tempfile.TemporaryDirectory() as folder:
+                        params=Path(folder)/'params.json'
+                        params.write_text(json.dumps({'primary':'anchor:window','secondary':'anchor:leaf','slot':slot}))
+                        applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),'--params',str(params),data=selected)
                 else:applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),data=source)
                 compiled=self.cli('compile','-',data=applied)
                 self.assertIn('prompt',compiled)

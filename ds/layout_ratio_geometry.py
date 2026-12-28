@@ -42,11 +42,19 @@ def _rect(x, y, w, h):
     return [[x, y], [x+w, y], [x+w, y+h], [x, y+h], [x, y]]
 
 
+GRID_FOCUS_TOLERANCE=.025
+
+
+def grid_ratios(kind):
+    """The exact normalized construction shared by rendering and admission."""
+    return ((3-sqrt(5))/2, (sqrt(5)-1)/2) if kind == "golden_grid" else (.2,.4,.6,.8)
+
+
 def build(row, w, h):
     """Build paths in local physical coordinates; do not normalize prematurely."""
     kind = row['kind']
     if kind in ('golden_grid', 'fifths'):
-        ratios = [(3-sqrt(5))/2, (sqrt(5)-1)/2] if kind == 'golden_grid' else [.2,.4,.6,.8]
+        ratios = grid_ratios(kind)
         axis = row.get('axis', 'both')
         return ([[[r*w, 0], [r*w, h]] for r in ratios] if axis in ('x','both') else []) + (
                 [[[0, r*h], [w, r*h]] for r in ratios] if axis in ('y','both') else [])
