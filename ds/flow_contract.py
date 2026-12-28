@@ -304,7 +304,7 @@ def recommendation_summary(report):
         if not isinstance(value, dict):
             return value
         summary = {key: deepcopy(value[key]) for key in (
-            "id", "name", "target", "dimension", "status", "reasons", "subject", "recommended", "flow_replay_unavailable", "next_command", "binding_parameters", "binding_hint", "binding_schema_command", "applicability", "family", "same_effect_reference_ids", "camera_look_selected_effect"
+            "id", "name", "target", "dimension", "status", "reasons", "subject", "recommended", "flow_replay_unavailable", "next_command", "binding_parameters", "binding_hint", "binding_schema_command", "binding_options", "applicability", "family", "same_effect_reference_ids", "camera_look_selected_effect"
         ) if key in value}
         hints={name:deepcopy(row["scene_carrier_candidates"]) for name,row in value.get("parameters",{}).items()
                if isinstance(row,dict) and row.get("scene_carrier_candidates")}
@@ -320,6 +320,8 @@ def recommendation_summary(report):
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],
             "reference_only": [row(x) for x in report.get("reference_only", [])],
+            **({"unexamined_examples":[row(x) for x in report["unexamined_candidates"][:6]]}
+               if report.get("unexamined_candidates") else {}),
             "disabled_count": len(disabled) if isinstance(disabled, list) else 0,
             "disabled": [row(x) for x in disabled[:6]] if isinstance(disabled, list) else [],
             "preferred": row(preferred), "alternatives": [row(x) for x in report.get("alternatives", [])],
@@ -365,12 +367,39 @@ def _binding_guidance(report, row, source_path):
         if not pending:
             hint = "先按 reasons 修订原规格或选择相容参数；bindings.json 为已确认的扁平参数对象。"
         schema = ["ds", "method", "schema", row["id"], "--scene", source, "--json"]
+    # Preserve the advisor's existing, typed, scene-grounded selectors in the
+    # actionable summary.  In particular, do not replace declared anchor
+    # references with scene-word hints: only these selectors carry the actual
+    # identity and role needed to complete a strict recommendation.
+    parameters = row.get("parameters", {})
+    if report.get("report_kind") == "method":
+        parameters = report.get("parameters", {})
+    elif report.get("report_kind") == "scheme" and report.get("steps"):
+        failing_report = report["steps"][-1].get("report")
+        parameters = failing_report.get("parameters", {}) if isinstance(failing_report, dict) else {}
+    options = {}
+    # choose also receives external saved JSON: malformed advisory metadata
+    # must not crash the structured binding-guidance error path.
+    if isinstance(parameters, dict):
+        for key in pending:
+            record = parameters.get(key)
+            candidates = record.get("binding_options") if isinstance(record, dict) else None
+            if not isinstance(candidates, list):
+                continue
+            visible = [{k: deepcopy(candidate[k]) for k in (
+                "id", "label", "value", "reference", "kind", "role", "source", "binding", "status", "reason"
+            ) if k in candidate and isinstance(candidate[k], str)}
+                for candidate in candidates[:24] if isinstance(candidate, dict)
+                and isinstance(candidate.get("reference"), str)]
+            if visible:
+                options[key] = visible
     if "atlas" in report:
         command.append("--atlas")
     command += ["--out", "bound-recommendation.json"]
     command.append("--json")
     return {"next_command": command, "binding_parameters": pending, "binding_hint": hint,
-            "binding_schema_command": schema}
+            "binding_schema_command": schema,
+            **({"binding_options": options} if options else {})}
 
 
 def _single_method_report(report):
@@ -439,6 +468,20 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
     sealed["recommendation_report_version"] = 1
     sealed["report_kind"] = kind
     sealed["source_scene_sha256"] = scene_digest(scene)
+    # The bounded search reports its actual unchecked methods. Expose exact
+    # expansion commands without inventing availability or adding another
+    # search/paging engine. A prefix search must preserve its original scheme.
+    source = "scene.json" if source_path=="-" else source_path
+    for row in sealed.get("unexamined_candidates", []):
+        command=["ds","recommend",source,"--query",row["id"]]
+        if sealed.get("subject") is not None:
+            command += ["--subject", sealed["subject"]]
+        if sealed.get("selected_scheme") is not None:
+            command += ["--selections","selection.json"]
+            row["binding_hint"]="在 selection.json 保留原组合 selections，再检查这个未检索手法。"
+        if "atlas" in sealed:
+            command.append("--atlas")
+        row["next_command"]=[*command,"--out","expanded-recommendation.json","--json"]
     for row in sealed.get("results", []):
         if row.get("status") != "ready":
             row.update(_binding_guidance(sealed, row, source_path))
