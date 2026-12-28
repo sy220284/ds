@@ -372,6 +372,10 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
     exemplars, in contrast, assert a known visible actor requirement. A
     resolved identity cannot be hidden, ambiguous or used in conflicting roles.
     """
+    from .catchlight_contract import FRONT_SOFT, front_reflection_issue
+    if method_id==FRONT_SOFT:
+        issue=front_reflection_issue(scene,params)
+        return [issue] if issue else []
     if method_id == FILTERED_PATCHES:
         inventory = _binding_inventory(scene) if inventory is None else inventory
         issues = []
