@@ -268,7 +268,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
                              'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED',
                              'method_pose_support_required','method_pose_phase_required','method_pose_geometry_required',
                              'method_catchlight_source_required','method_catchlight_receiver_review','method_catchlight_owner_required',
-                             'method_catchlight_secondary_required'}
+                             'method_catchlight_secondary_required','method_light_binding_required'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}), **({'scene_invariant':True} if error.get('scene_invariant') is True else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)
@@ -410,6 +410,7 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             # catalog knob. Do not exhaust parameter samples to rediscover
             # the same original silhouette or occupied-hand conflict.
             if any(r.get('scene_invariant') is True or r['code'] in {'method_pose_geometry_required','method_pose_hand_conflict'}
+                   or r['code']=='method_light_binding_required' and r['path'].startswith('params.') and r['path'][7:] in selected
                    for r in why):
                 scene_invariant_block=True
             return None

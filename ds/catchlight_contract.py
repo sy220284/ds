@@ -4,7 +4,6 @@ The finite catalogue shape is a proposed visible effect, not proof of a new
 window, lamp, a person, or pixel-level iris readability. One common contract
 serves apply, recommendation and source-qualified persisted validation.
 """
-from copy import deepcopy
 import re
 
 from .core.domain_errors import OperationError
@@ -24,62 +23,16 @@ _NONKEY = re.compile(r"补光|轮廓光|背景光|次光源")
 _GENERATED = ("default:", "direction:", "shot:", "method:")
 
 
-def _description(value):
-    if isinstance(value, dict):
-        return value.get("description", "")
-    return value if isinstance(value, str) else ""
+from .local_light_refinement import description as _description, split_light, refine_local_light
 
 
 def _base(entry):
-    """Return the independent existing light and exact prior detail, if any."""
-    from .linked_method_contract import _matches
-
-    value = entry.get("value")
-    text = _description(value)
-    tokens = [t for t in str(entry.get("source") or "").split(" + ") if t]
-    token = "method:" + CATCHLIGHT
-    if token not in tokens:
-        return value, tokens, None
-    matches, complete = _matches(CATCHLIGHT, text, parameters=True)
-    if not complete or len(matches) != 1 or matches[0][1] != len(text) or tokens.count(token) != 1 or tokens[-1] != token:
-        raise OperationError("method_catchlight_recipe_review_required",
-                             "既有眼中光斑配方不能精确重放；请先修订原布光或重新选择光斑。",
-                             path="fields.light", method_id=CATCHLIGHT)
-    start, _, params = matches[0]
-    if start and text[start-1] != "；":
-        raise OperationError("method_catchlight_recipe_review_required", "光斑与原布光边界不明确，请先明确修订。", path="fields.light")
-    base_text = text[:start-1] if start else ""
-    if (base_text or isinstance(value,dict) and value.get("lights")) and len(tokens)==1:
-        raise OperationError("method_catchlight_recipe_review_required",
-                             "光斑配方不能自行提供未经独立记录的主光；请明确原布光。",
-                             path="fields.light",method_id=CATCHLIGHT)
-    if isinstance(value, dict):
-        base = deepcopy(value)
-        if base_text:
-            base["description"] = base_text
-        else:
-            base.pop("description", None)
-    else:
-        base = base_text
-    return base, tokens[:-1], params
+    base,tags,details=split_light(entry)
+    return base,tags,next((params for identity,params,_ in details if identity==CATCHLIGHT),None)
 
 
-def refine_catchlight(entry, result):
-    """Replace only this detail suffix, retaining every primary light control."""
-    if result["id"] != CATCHLIGHT:
-        return None
-    base, tokens, _ = _base(entry)
-    text = _description(base)
-    detail = result["instruction"]
-    if isinstance(base, dict):
-        value = {**deepcopy(base), "description": text + "；" + detail if text else detail}
-    else:
-        value = text + "；" + detail if text else detail
-    # An existing user-authored field can have no explicit source tag. The
-    # actual pre-application value remains independent of this new recipe.
-    if not tokens and (text or isinstance(base, dict) and base.get("lights")):
-        tokens = ["author"]
-    return value, " + ".join([*tokens, "method:" + CATCHLIGHT])
+def refine_catchlight(entry,result):
+    return refine_local_light(entry,result) if result["id"]==CATCHLIGHT else None
 
 
 def _eligible_receiver(scene):
