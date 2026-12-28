@@ -5,7 +5,11 @@ local to the matched phrase; an unrelated later negative cannot erase it.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from threading import Thread, current_thread
+from dataclasses import dataclass, field
 import re
 from .core.literal_text import _unquoted_characters
 
@@ -406,11 +410,68 @@ class AuthorAtom:
     condition_scope: AuthorSpan | None = None
 
 
+# Exact input slices repeatedly pass through several independent validators.
+# Cache only immutable lexical results within one operation, not parsed facts,
+# actor/scene state or validation outcomes. Bound both entries and input size.
+_LEXICAL_LIMIT = 512
+_LEXICAL_TEXT_LIMIT = 4096
+
+
+@dataclass
+class _LexicalWork:
+    owner: Thread
+    active: bool = True
+    visible: dict[str, str] = field(default_factory=dict)
+    clauses: dict[str, tuple[tuple[int, str, bool], ...]] = field(default_factory=dict)
+
+
+_lexical_work: ContextVar[_LexicalWork | None] = ContextVar("lexical_work", default=None)
+
+
+@contextmanager
+def lexical_work_scope() -> Iterator[None]:
+    """Reuse exact text scans, including nested compile calls, until return."""
+    scope = _lexical_work.get()
+    owner = current_thread()
+    if scope is not None and scope.active and scope.owner is owner:
+        yield
+        return
+    # Python 3.14 permits explicit context propagation into other threads.
+    # A propagated context must not share its originating mutable cache.
+    work = _LexicalWork(owner)
+    token = _lexical_work.set(work)
+    try:
+        yield
+    finally:
+        # A copied Context can outlive this request; reset alone would leave
+        # its snapshot pointing at the old author text and cache.
+        work.active = False
+        work.visible.clear()
+        work.clauses.clear()
+        _lexical_work.reset(token)
+
+
+def _current_work(text: str) -> _LexicalWork | None:
+    scope = _lexical_work.get()
+    # Preserve behavior for unusual str subclasses and oversized author text.
+    if (scope is None or not scope.active or scope.owner is not current_thread()
+            or type(text) is not str or len(text) > _LEXICAL_TEXT_LIMIT):
+        return None
+    return scope
+
+
 def visible_text(text: object) -> str:
     if not isinstance(text, str):
         return ""
+    scope = _current_work(text)
+    cache = None if scope is None else scope.visible
+    if cache is not None and text in cache:
+        return cache[text]
     visible = dict(_unquoted_characters(text))
-    return "".join(visible.get(i, " ") for i in range(len(text)))
+    result = "".join(visible.get(i, " ") for i in range(len(text)))
+    if cache is not None and len(cache) < _LEXICAL_LIMIT:
+        cache[text] = result
+    return result
 
 
 # A condition/epistemic statement is not an affirmative or negative
@@ -540,6 +601,17 @@ def scoped_clauses(text: object) -> list[tuple[int,str,bool]]:
     """Prepare exact unquoted clauses; retain conditional consequence scope."""
     if not isinstance(text, str):
         return []
+    scope = _current_work(text)
+    cache = None if scope is None else scope.clauses
+    if cache is not None and text in cache:
+        return list(cache[text])
+    result = _scan_scoped_clauses(text)
+    if cache is not None and len(cache) < _LEXICAL_LIMIT:
+        cache[text] = tuple(result)
+    return result
+
+
+def _scan_scoped_clauses(text: str) -> list[tuple[int,str,bool]]:
     from .goal_claims import local_question
     view = visible_text(text)
     result = []

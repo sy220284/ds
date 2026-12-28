@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from .author_facts import lexical_work_scope
 from .core.scene_types import CompileResult, GoalOmission, PromptBlock, Section
 from typing import Any
 
@@ -104,6 +105,7 @@ def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False)
     return _compile_with_projection(scene, strict, delivery=delivery)[0]
 
 
+@lexical_work_scope()
 def _compile_with_projection(scene: object, strict: bool = True, *, delivery: bool = False
                              ) -> tuple[CompileResult, tuple[Any, Any] | None]:
     """Compile once and retain the request-local view outside the wire result."""
