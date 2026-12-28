@@ -1490,12 +1490,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
         if path=="light":
-            from .portrait_cues import source_first_relation,source_receiver_values
-            relation=source_first_relation(value)
-            if relation:
+            from .portrait_cues import local_light_relation,receiver_scope
+            relation=local_light_relation(value)
+            if relation and relation["kind"] in ("source_receiver","shadow_placement","transmission"):
                 unique=owners[0] if len(owners)==1 else None
                 reference=re.match(r"(她|他)(?:的)?",relation["receiver"])
-                if (source_receiver_values(relation,unique) is None or
+                if (receiver_scope(relation["receiver"],unique) is None or
                         reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
                     add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
                     return
