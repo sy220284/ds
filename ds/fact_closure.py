@@ -184,7 +184,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # noun in the background, or bind an unconfirmed multi-actor clause.
     from .author_facts import PATH_GAZE_PHASE, actor_predicate, walking_atom
     from .intent_planner import _IDENTITY, _predicate_place
-    from .portrait_cues import DRIFT
+    from .portrait_cues import DRIFT, local_light_relation
     def require_literal(path, raw):
         current=field_text(fields,path)
         if raw not in _clauses(current):
@@ -194,6 +194,22 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     wardrobe_context=False
     slots={}
     for word in goal_words:
+        if (optical:=local_light_relation(word)) and optical["kind"] in ("emitter_color","reflected_appearance"):
+            # Re-prove the same unique actor from the goal, independently of
+            # the current field. Removal of a proved behind-actor reflection
+            # must not remove its own check; ambiguous references remain
+            # pending rather than being interpreted as physical constraints.
+            reference=optical.get("actor")
+            if reference:
+                from .intent_planner import _clause_sources, _unique_actor_scope, _BOUND_PRONOUN, _owners
+                sources=_clause_sources(goal)
+                matching=[part for part in sources if part.text==word]
+                bound=len(matching)==1 and _unique_actor_scope(
+                    sources,matching[0],_owners({"fields":fields}),_BOUND_PRONOUN.fullmatch(reference))
+            else:
+                bound=True
+            if bound:
+                require_literal("light",word)
         if main_garment(word):
             require_literal(prefix+"clothing",word)
             wardrobe_context=True
