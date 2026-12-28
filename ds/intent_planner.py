@@ -1858,7 +1858,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     author_atoms.append(AuthorAtom(path,"identity.gender",canonical,witness,entity=entity_span,scope_owner=owner))
             if missing_binding:
                 unbound_roster=True
-                add_unresolved({"path":"subjects","text":clause,"reason":"已识别实际人物名单；请在 plan JSON 中声明 subjects，并用 subject_bindings 将以下原文实体逐一绑定到主体 ID："+"；".join(hints)+"。不按顺序猜测。"})
+                add_unresolved({"path":"subjects","text":clause,"inferred_count":len(entity.live_roster),"reason":"已识别实际人物名单；请在 plan JSON 中声明 subjects，并用 subject_bindings 将以下原文实体逐一绑定到主体 ID："+"；".join(hints)+"。不按顺序猜测。"})
             continue
         if entity.exclusive_live and len(owners) == 1:
             place, identity = entity.exclusive_live
@@ -2979,7 +2979,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         if key in _asked: continue
         _asked.add(key)
         questions.append({'path':item.get('path','request'),'message':f"待明确「{item['text']}」：{item['reason']}",
-                          'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}})
+                          'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item},
+                          **({"inferred_count":inferred} if item.get("path")=="subjects" and inferred is not None
+                             and inferred>0 and item.get("inferred_count")==inferred else {})})
     # A semantic ownership receipt is an independent check, not merely
     # presentation. A misplaced/dropped recognizable author span must also
     # enter the confirmation path even if the parser reported no question.

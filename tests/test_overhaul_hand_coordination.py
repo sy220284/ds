@@ -42,3 +42,19 @@ class HandCoordinationTests(unittest.TestCase):
             with self.subTest(brief=brief):
                 p=plan_intent(brief,_include_choices=False)
                 self.assertFalse(p["conflicts"])
+
+    def test_explicit_both_hands_half_frame_support_and_handle_are_local(self):
+        for pair in ("右手用整个掌面撑墙，左手握住伞柄","左手握住伞柄，右手用整个掌面撑墙"):
+            brief="女生在展厅，半身，两手都入画；"+pair+"，同时保持。"
+            with self.subTest(brief=brief):
+                p=plan_intent(brief,_include_choices=False)
+                self.assertFalse(p["conflicts"] or p["questions"])
+                self.assertEqual(create_portraits(brief)["delivery_status"],"ready")
+                option=create_portraits(brief)["options"][0]
+                self.assertIn("双手及各自接触点完整入画",option["prompt"])
+                self.assertIn("半身",option["scene"]["fields"]["framing"]["value"])
+
+    def test_explicit_palm_support_and_handle_on_same_hand_is_invalid(self):
+        p=plan_intent("女生在展厅，半身，两手都入画；右手用整个掌面撑墙，右手握住伞柄，同时保持。",_include_choices=False)
+        self.assertTrue(any(c["path"]=="subjects.a.hand_gesture" for c in p["conflicts"]))
+        self.assertFalse(any(c["can_apply"] for c in p["candidates"]))
