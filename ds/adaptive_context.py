@@ -107,6 +107,9 @@ def parameter_hints(scene,method,subject,selected=None):
     if method['id']=='atl-04-05aa77ec19ba':
         from .adaptive_bindings import leading_line_hints
         hints.update(leading_line_hints(scene,selected or {}))
+    from .adaptive_bindings import COUNTERWEIGHT, counterweight_hints
+    if method['id']==COUNTERWEIGHT:
+        hints.update(counterweight_hints(scene,selected or {}))
     if method['id']=='atl-01-3ebfb6c88887':
         from .adaptive_bindings import binding_options
         backgrounds=[r for r in binding_options(scene,method,'background_clue') if r.get('layer')=='background' and not r.get('subject') and 'subject:' not in (r.get('binding') or '')]

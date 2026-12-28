@@ -19,7 +19,7 @@
         "type": "integer",
         "default": 7,
         "min": 2,
-        "max": 18,
+        "max": 100,
         "label": "砝码宽度占画面",
         "unit": "%"
       },

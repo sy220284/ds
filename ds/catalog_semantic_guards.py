@@ -106,7 +106,7 @@ def _visual_recipe_conflicts(scene, visible):
     The same known geometry/role predicates used for Atlas also reject old
     persisted hard contradictions; unknown legacy prose remains editable.
     """
-    from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE
+    from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE, COUNTERWEIGHT
     from .linked_method_contract import _matches
     from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
     from .adaptive_bindings import project_registered_binding_text, validate_filtered_patch_value
@@ -128,7 +128,7 @@ def _visual_recipe_conflicts(scene, visible):
     if not isinstance(text, str):
         return issues
     sources = _sources(composition)
-    for identity in (TRIANGLE, "atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
+    for identity in (TRIANGLE, COUNTERWEIGHT, "atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
                      "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY):
         if "method:"+identity not in sources:
             continue
