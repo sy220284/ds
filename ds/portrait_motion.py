@@ -257,6 +257,78 @@ _YAWN = r"(?:打哈欠|哈欠(?:打到一半)?|打了个哈欠)"
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 
 
+# A current jump phase and separately authored foot contact describe the
+# same physical interval. A generic jump or takeoff does not establish
+# either endpoint: it can describe a transition spanning both.
+_AIRBORNE_PHASE = re.compile(r"(?:腾空|跳起|跃起)")
+_GROUNDED_PHASE = re.compile(JUMP_PREP + "|" + LAND)
+_FEET_AIRBORNE = re.compile(r"(?:双脚|两脚)(?:仍|已经|已|完全)?离地")
+_FOOT_CONTACT = re.compile(r"(?:双脚|两脚|单脚|一脚|左脚|右脚|脚尖|脚掌|前脚掌|后脚掌)(?:仍|已经|已|刚)?(?:贴地|接地|触地|着地|踩地|落地)")
+
+
+def support_phase_conflicts(fields, goal_words, prefix, add):
+    """Close only proven current-phase/support opposites for one actual actor.
+
+    Neither an asset name nor a guessed action template establishes contact.
+    Goal words already exclude questions, quotes and unresolved modal scope.
+    """
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX
+    from .intent_planner import _label
+
+    axes = ("action", "pose", "footwork", "body_balance")
+    states = {}
+
+    def claim(phrase, path, axis):
+        value = manner_core(phrase)
+        state = None
+        if axis in (None, "action", "pose"):
+            if _AIRBORNE_PHASE.fullmatch(value):
+                states.setdefault("body_airborne", (path, phrase))
+                state = "airborne"
+            elif _GROUNDED_PHASE.fullmatch(value):
+                state = "grounded"
+            elif value == "坐着" or SEATED_SUPPORT_PREFIX.fullmatch(value):
+                states.setdefault("seat_support", (path, phrase))
+        if axis in (None, "body_balance") and value == "坐骨落在支撑面":
+            states.setdefault("seat_support", (path, phrase))
+        if axis in (None, *axes):
+            if _FEET_AIRBORNE.fullmatch(value):
+                state = "airborne"
+            elif _FOOT_CONTACT.fullmatch(value):
+                state = "grounded"
+        if state:
+            states.setdefault(state, (path, phrase))
+
+    for axis in axes:
+        path = prefix + axis
+        row = fields.get(path, {})
+        if str(row.get("source", "")).startswith(("default:", "reference:", "ref:")):
+            continue
+        for phrase in _literal_motion_parts(field_text(fields, path)):
+            claim(phrase, path, axis)
+    for phrase in goal_words:
+        label = _label(phrase)
+        if label:
+            axis, value = label
+            if axis in axes:
+                claim(value, prefix + axis, axis)
+        else:
+            claim(phrase, prefix + "action", None)
+
+    if "airborne" in states and "grounded" in states:
+        a_path, a = states["airborne"]
+        g_path, g = states["grounded"]
+        path = g_path if g_path.endswith((".footwork", ".body_balance")) else a_path
+        add(path, a, g, "同一动作当前相位与足部接地状态互斥；请明确腾空、起跳前或落地阶段，不覆盖作者动作或支撑字段。")
+    # Raised feet alone are compatible with a stationary seated person.
+    # Only a whole-body airborne declaration conflicts with established
+    # seated support, not an ungrounded-foot posture.
+    if "body_airborne" in states and "seat_support" in states:
+        _, a = states["body_airborne"]
+        path, support = states["seat_support"]
+        add(path, a, support, "身体腾空相位与已明确的坐姿承托互斥；请明确当前相位或支撑关系。")
+
+
 def _scoped_motion_cue(scene, pattern, states=("affirmed",)):
     """Only source-scoped evidence from the current actor's author text.
 
@@ -379,7 +451,12 @@ def motion_witness(path, value, scene):
     elif k == "lying" and not re.search("纵向|竖向|斜向|蜷缩", value):
         phase = "lying_supported"
         add("body_orientation","身体沿画面横向舒展")
-        add("body_balance","肩胯贴合承托面，接触处有压痕和阴影")
+        if first.endswith(("一手撑头", "一手撑头听人说话")):
+            # A propped head does not imply its adjacent shoulder lies flat.
+            # Keep the authored contact, not an invented support/riser.
+            add("body_balance","身体侧面有连续承托，撑头手与头部接触，接触处有自然阴影", ("head", "hands"))
+        else:
+            add("body_balance","肩胯贴合承托面，接触处有压痕和阴影")
     elif k == "seated":
         phase = "seated_supported"
         add("body_balance","坐骨落在支撑面")
@@ -413,7 +490,8 @@ def motion_witness(path, value, scene):
         add("hand_gesture","手指捏住鞋带两端，鞋面与双手同时入画")
     elif first == "抬手遮阳":
         phase = "shade_eyes"
-        add("hand_gesture","手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周")
+        add("hand_gesture","手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周",
+            ("eyes", "hands"))
     elif k == "jump_prepare":
         phase = "jump_prepare"
         add("footwork","双脚仍接地，尚未离地")
@@ -566,6 +644,11 @@ def check_motion_endpoints(scene, add):
                 req.update(feet)
             if any(part in ("系鞋带", "双手触地") for part in parts):
                 req.update(("left_hand", "right_hand"))
+            # An unnamed raised/propping hand needs one available hand,
+            # not an arbitrary requirement that both sides be visible.
+            if any(part == "抬手遮阳" or kind(part) == "lying" and
+                   part.endswith(("一手撑头", "一手撑头听人说话")) for part in parts):
+                alternatives.add(("left_hand", "right_hand"))
             # A local foot field (or an exact foot phase in an action)
             # needs its named leg/knee/foot, or one unassigned endpoint.
             source = value if owner[1] == "footwork" else "，".join(
@@ -638,6 +721,22 @@ def check_geometry(scene, framing, anchors, pieces, add):
     faces = [a for a in anchors if a.get("subject") and a.get("role") == "面部"]
     parts = [a for a in anchors if a.get("subject") and a.get("keep", True)
              and a.get("role") in ("人物上半身", "人物大腿以上", "人物头肩")]
+    # A generated photographic waist/thigh crop is bounded by the canvas,
+    # not an unsupported floating upper-body rectangle. Explicit manual
+    # layout/occluder geometry is not silently reinterpreted here.
+    if framing in ("半身","七分身") and not nonphotographic_medium(fields):
+        layout_source=str(fields.get("layout",{}).get("source",""))
+        if layout_source.startswith(("shot:waist-","shot:threequarter-")):
+            role="人物上半身" if framing=="半身" else "人物大腿以上"
+            target=[a for a in parts if a.get("role")==role]
+            if len(target)!=1 or abs(target[0]["box"][1]+target[0]["box"][3]-1.)>1e-8:
+                add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
+                    "自动半身/七分身可见身体须连续至画幅下边，不可让人物悬空或假设未声明的下身遮挡；请重新规划取景或提供真实遮挡布局。")
+            elif target:
+                from .shot_semantics import READABLE_TORSO_CROP_HEIGHT
+                if target[0]["box"][3] < READABLE_TORSO_CROP_HEIGHT-1e-9:
+                    add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
+                        "当前自动半身/七分身取景虽落底，但人物低于近身构图的可读性设计下限；明确调整构图或画幅，不用过小人物冒充近景。")
     if framing in ("七分身","半身","面部特写","头肩近景"):
         lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}
         facts = actor_facts(fields)

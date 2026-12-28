@@ -328,19 +328,33 @@ class AtlasGeometryGuard(unittest.TestCase):
                 self.assertEqual(p.returncode,0,p.stdout)
                 out=json.loads(p.stdout)
                 self.assertEqual(out["requested_count"],3)
-                # The narrower default cannot provide all three partial
-                # shot positions without violating the protected outline.
-                # Never fake a full set by introducing an unrequested crop.
-                full=text=="人物只占画高5%"
-                self.assertEqual(len(out["options"]),3 if full else 1)
-                self.assertEqual(out["shortfall"],0 if full else 2)
-                if not full:
-                    self.assertEqual(out["status"],"partial")
+                # An automatically fitted half-body side is valid only if
+                # it really reaches the lower image boundary, preserves the
+                # waist envelope and keeps meaningful side clearance. Face
+                # close-up still has no safe side options at this ratio.
+                face_only = text == "只拍面部特写，不要全身"
+                self.assertEqual(len(out["options"]), 1 if face_only else 3)
+                self.assertEqual(out["shortfall"], 2 if face_only else 0)
+                if face_only:
+                    self.assertEqual(out["status"], "partial")
                     self.assertTrue(out["options"][0]["id"].endswith("-center"))
-                    family="waist" if text=="半身" else "face"
                     excluded={row["id"]:row["reason"] for row in out["excluded"]}
                     for side in ("left","right"):
-                        self.assertEqual(excluded.get(f"natural-snapshot/{family}-{side}"),"shot_width")
+                        self.assertEqual(excluded.get(f"natural-snapshot/face-{side}"),"shot_width")
+                elif text == "半身":
+                    for option in out["options"]:
+                        a=option["scene"]["fields"]["layout"]["value"]["anchors"][0]
+                        self.assertEqual(a["role"],"人物上半身")
+                        x,y,w,h=a["box"]
+                        self.assertAlmostEqual(y+h,1.)
+                        self.assertGreaterEqual(h,.65-1e-8)
+                        self.assertLessEqual(h,.8+1e-8)
+                        self.assertGreaterEqual(x,.06-1e-8)
+                        self.assertLessEqual(x+w,.94+1e-8)
+                        self.assertAlmostEqual(w*9/16/h,.64)
+                        if not option["id"].endswith("-center"):
+                            self.assertGreaterEqual(abs(x+w/2-.5),.045-1e-8)
+                            self.assertNotIn("侧三分线",option["prompt"])
                 for option in out["options"]:
                     self.assertEqual(option["scene"]["fields"]["aspect_ratio"]["value"],"9:16")
                     self.assertIn(expected,option["prompt"])

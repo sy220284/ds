@@ -110,6 +110,12 @@ class GeometryPromptContractTests(unittest.TestCase):
             tol=row["policy"]["review_measurements"]["anchors"]["figure"]["height_fraction"]
             self.assertAlmostEqual(anchor["box"][3]-tol,expected[0])
             self.assertAlmostEqual(anchor["box"][3]+tol,expected[1])
+            if role=="人物上半身":
+                # Align the chosen .80 torso size to the actual lower
+                # canvas edge; translation must not inflate its height.
+                self.assertAlmostEqual(anchor["box"][3],.80)
+                self.assertAlmostEqual(anchor["box"][1]+anchor["box"][3],1.)
+                self.assertAlmostEqual(anchor["box"][2]*(4/5)/anchor["box"][3],.64)
         self.assertNotIn("从头到脚",line(half))
         self.assertIn("figure",half["policy"]["review_measurements"]["anchors"])
         # The default 9:16 is narrower: the protected central upper-body
@@ -121,6 +127,7 @@ class GeometryPromptContractTests(unittest.TestCase):
         self.assertEqual(anchor["box"],narrow["policy"]["planned_geometry"]["box"])
         self.assertAlmostEqual(anchor["box"][2],.88)
         self.assertAlmostEqual(anchor["box"][3],.7734375)
+        self.assertAlmostEqual(anchor["box"][1]+anchor["box"][3],1.)
         self.assertAlmostEqual(narrow["policy"]["review_measurements"]["anchors"]["figure"]["height_fraction"],.03)
         self.assertNotIn("从头到脚",line(narrow))
 

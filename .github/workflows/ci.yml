@@ -17,7 +17,8 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Full coverage can exceed one hour on shared runners; keep every check.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:

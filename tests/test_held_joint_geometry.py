@@ -55,6 +55,16 @@ class HeldJointGeometryTests(unittest.TestCase):
         self.assertLess(r["group_replan"]["max_height_at_proposed_center"],.76)
         self.assertIn("not_applied",r["group_replan"]["scope"])
 
+    def test_ranged_height_joint_replan_does_not_escape_author_domain(self):
+        scene=create_portraits(RAIN+"，人物占画高70%-80%")["options"][0]["scene"]
+        r,_=self.report(scene,.60,.50,.61,[.05,.05,.90,.90])
+        self.assertFalse(r["production_ready"])
+        self.assertIn("measurement_review",r)
+        self.assertNotIn("correction_prompt",r)
+        # Even optimally placed, the observed union cannot reach a body
+        # height of .70. Report no candidate instead of shrinking to .66.
+        self.assertNotIn("group_replan",r)
+
     def test_missing_group_requires_remeasure_not_unsafe_scale(self):
         s=create_portraits(RAIN)["options"][0]["scene"]
         r,_=self.report(s,.67,.5,.55)

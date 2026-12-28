@@ -111,9 +111,10 @@ def goal_pieces(scene: dict) -> list[tuple[int, str]]:
 class HeightConstraint:
     """A typed full-figure fraction bound, not an automatically chosen scale.
 
-    R23 must solve non-point constraints and witness them in final geometry.
-    Until then the legacy height/excluded_height adapters stay empty for
-    intervals, bounds, approximations and alternatives (fail closed).
+    The height/excluded_height adapters stay empty for ranges, bounds,
+    approximations and alternatives. Executable ranges have a separate
+    joint-geometry design witness, never an authored point. Approximate and
+    unresolved alternatives fail closed until semantics are supplied.
     """
     operator: str
     lower: Fraction | None
