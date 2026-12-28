@@ -40,7 +40,8 @@ SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子
 # Explicit reading of a physical book is a local object-use activity,
 # without proof of hand attachment. A generic "看书" is not enough to
 # establish the object's physical endpoints.
-BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
+BOOK_PAGE_TURN = re.compile(r"翻书|翻动书页|翻开书页")
+BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍)|"+BOOK_PAGE_TURN.pattern+r")"
 PHONE_USE = r"(?:玩|看)手机"
 # Current local activity, not a new prop or a guessed attachment to either hand.
 PLANT_CARE_ACTIVITY = re.compile(r"(?:正在|正)?(?:修剪|整理)(?:花朵|花枝|花束|鲜花|叶片|盆栽)")
@@ -328,6 +329,13 @@ LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
 # setting. A compound physical venue is handled by the actor/location parser.
 STRUCTURAL_SUPPORTS = r"(?:栏杆|扶手|墙面|墙|门框|立柱|柱子)"
 LEAN_SUPPORT = re.compile(r"(?:靠在|倚靠在|斜靠在)"+STRUCTURAL_SUPPORTS+r"(?:上|旁|处)")
+CHAIR_BACK_LEAN = re.compile(r"(?:靠在|倚靠在|斜靠在)(?:椅背|椅子靠背)上")
+
+def chair_book_activity(text):
+    """A physical back support and an independent fine-motor predicate."""
+    if isinstance(text,str) and (lean:=CHAIR_BACK_LEAN.match(text)) and BOOK_PAGE_TURN.fullmatch(text,lean.end()):
+        return lean.span(),(lean.end(),len(text))
+    return None
 HAND_SUPPORT_EXCLUSION = re.compile(
     r"(?P<hand>双手|两手|左手|右手)(?:未|没有|不|不要|别|禁止)(?:扶着|扶|撑着|撑|支撑)"
     r"(?P<target>栏杆|扶手|墙面|墙)")
@@ -440,6 +448,7 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 _PREDICATES = (
     *_LOCAL_BODY_STATES,
     ("pose",LEAN_SUPPORT),
+    ("pose",CHAIR_BACK_LEAN),
     ("hand_gesture", HAND_KNEE_CONTACT),
     ("hand_gesture", HAIR_ADJUST),
     ("action", PLANT_CARE_ACTIVITY),

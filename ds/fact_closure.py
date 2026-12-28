@@ -189,6 +189,17 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    # A complete opening creative actor carries only a grammatical gender
+    # and the explicitly declared location, never an external identity.
+    from .intent_planner import initial_locative_actor, _FEMALE_CUE, _MALE_CUE
+    if (isinstance(goal,str) and re.match(r"\s*(?:她|他)(?:在|位于|于)",goal)
+            and (initial:=initial_locative_actor([part.text for part in _clause_sources(goal)]))):
+        gender,place=initial
+        actual=field_text(fields,prefix+"appearance")
+        expected,opposite=(_FEMALE_CUE,_MALE_CUE) if gender=="她" else (_MALE_CUE,_FEMALE_CUE)
+        if not expected.search(actual) or opposite.search(actual):
+            add(prefix+"appearance",gender,actual,"明确的首句创作主体性别与当前人物字段不一致。")
+        require_literal("scene",place)
     # A source-proved qualifying parenthesis is not a generic negation
     # scan across quotes. Reprove the same complete actor/venue relation.
     if isinstance(goal,str) and ("（" in goal or "(" in goal or re.search(r"画(?:面|内)[左右上下](?:侧|边)",goal)):
@@ -210,6 +221,28 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for current in _clauses(field_text(fields,"scene")):
                     if re.fullmatch(interior,current):
                         add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
+    from .author_facts import chair_book_activity, excluded_local_objects
+    from .semantic_domains import page_corner_claim, page_corner_value, current_book_turn, book_turn_before
+    from .intent_planner import _unique_actor_scope, _owners
+    if any(chair_book_activity(word) or page_corner_claim(word) for word in goal_words):
+        sources=_clause_sources(goal)
+        owners=_owners({"fields":fields})
+        for part in sources:
+            word=part.text
+            activity=chair_book_activity(word)
+            corner=page_corner_claim(word)
+            if not (activity or corner) or not _unique_actor_scope(sources,part,owners):
+                continue
+            bound_corner=bool(corner and ("书页" in corner["target"] or book_turn_before(sources,part,owners)))
+            if activity:
+                require_literal(prefix+"pose",word[slice(*activity[0])])
+                require_literal(prefix+"action",word[slice(*activity[1])])
+            if bound_corner:
+                require_literal(prefix+"hand_gesture",page_corner_value(word))
+                if "书页" not in corner["target"] and not current_book_turn(field_text(fields,prefix+"action")):
+                    add(prefix+"action",word,field_text(fields,prefix+"action"),"书页一角的关联依赖当前翻书动作，不能移除其实际对象。")
+            if (activity or bound_corner) and "book" in excluded_local_objects(fields,goal):
+                add(prefix+"action",word,"书本排除","书页接触和翻书动作不能与同一实际书本排除同时成立。")
     from .shot_language import shadow_diagonal_claim, shadow_diagonal_carrier, shadow_diagonal_rendering, shadow_face_position
     from .intent_planner import _unique_actor_scope, _owners
     for word in goal_words:
