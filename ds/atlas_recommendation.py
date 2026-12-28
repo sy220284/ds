@@ -397,7 +397,7 @@ def _annotate_parameter_evidence(scene,report):
                     row['scene_carrier_candidates']=hints
 
 
-def admit_report(scene,report,policy,selection,*,preset=False):
+def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
     """Enrich a report in place only within the opt-in call's private result."""
     canonical=report['status']
     info={'canonical_status':canonical,'status':canonical,'actual_image':'not_inspected',
@@ -443,6 +443,11 @@ def admit_report(scene,report,policy,selection,*,preset=False):
         report['reasons']=[*_reasons(report),_why('ATLAS_NO_COMPLETE_WITNESS','selections','当前没有可完整重放的共同见证。')]
     else:
         blockers,reviews=_method_evidence(scene,selection,policy,preset=preset)
+        if broad:
+            from .visual_method_witness import broad_light_role_review
+            for step in selection["selections"]:
+                if role_review:=broad_light_role_review(scene,step["id"],policy):
+                    reviews.append(_why("ATLAS_LIGHT_ROLE_REVIEW","fields.light",method_id=step["id"],**role_review))
         try:
             after=compose_methods(scene,selection,render_method)
         except (MethodError,OperationError) as exc:

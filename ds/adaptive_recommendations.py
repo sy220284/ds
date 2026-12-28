@@ -132,7 +132,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                 result['status']='disabled' if any(r['code'] in ('method_compose_overlap','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT') for r in result['reasons']) else 'conditional'
         if atlas:
             selection=(result.get('whole_scheme') or {}).get('selection') if prefix is not None else method_selection(row['id'],report)
-            admit_report(origin,result,policy,selection)
+            admit_report(origin,result,policy,selection,broad=row.get("match",{}).get("kind") not in ("id","exact_name","alias"))
         (disabled if result['status']=='disabled' else available).append(result)
     if atlas:
         def atlas_rank(row):

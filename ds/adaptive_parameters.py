@@ -341,6 +341,14 @@ def _extras(method,key,domains):
     return []
 
 
+def _fixed_light_role_conflict(method,reasons):
+    """Only complete primary light methods cannot change the conflicting actor/intent."""
+    if not any(r["code"]=="REGISTERED_LIGHT_ROLE_CONFLICT" for r in reasons):
+        return False
+    from .portrait_cues import is_registered_portrait_light_method
+    return is_registered_portrait_light_method(method["id"])
+
+
 def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None, domain_policy=None):
     constraints=method.get('constraints',[])
     from .adaptive_context import equivalent_hint, parameter_hints
@@ -409,7 +417,7 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             # These scene-side pose failures are independent of every
             # catalog knob. Do not exhaust parameter samples to rediscover
             # the same original silhouette or occupied-hand conflict.
-            if any(r.get('scene_invariant') is True or r['code'] in {'method_pose_geometry_required','method_pose_hand_conflict'}
+            if _fixed_light_role_conflict(method,why) or any(r.get('scene_invariant') is True or r['code'] in {'method_pose_geometry_required','method_pose_hand_conflict'}
                    or r['code']=='method_light_binding_required' and r['path'].startswith('params.') and r['path'][7:] in selected
                    for r in why):
                 scene_invariant_block=True
@@ -474,7 +482,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             # With every active parameter explicitly supplied, canonical
             # failure is definitive. Otherwise a bounded search proves no such
             # thing even when all sampled candidates failed.
-            if sparse or set(selected)==set(params):blocked=bool(last)
+            if _fixed_light_role_conflict(method,last) or sparse or set(selected)==set(params):blocked=bool(last)
             if not blocked:reasons.append(_reason('NO_WITNESS','有界检索未找到完整可行方案；请补充或调整未选择参数。','params'))
     from .adaptive_bindings import binding_options, string_slots, slot_spec
     rows={}; total_nodes=nodes;total_attempts=attempts
