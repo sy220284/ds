@@ -384,6 +384,21 @@ class AuthorSpan:
     state: str
 
 
+@dataclass(frozen=True)
+class AuthorAtom:
+    """Typed evidence emitted at the owning parser decision, not a default."""
+    path: str | None
+    axis: str
+    canonical: object
+    witness: AuthorSpan
+    object_role: str | None = None
+    target: AuthorSpan | None = None
+    # Unbound source-local entity mention. Never infer a scene subject ID
+    # from source order or use this field to create a scene person.
+    entity: AuthorSpan | None = None
+    scope_owner: str | None = None
+
+
 def visible_text(text: object) -> str:
     if not isinstance(text, str):
         return ""

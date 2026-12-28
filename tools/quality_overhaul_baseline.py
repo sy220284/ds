@@ -1,0 +1,176 @@
+"""Run the frozen overhaul development witnesses on the real offline parser.
+
+This adapter deliberately exposes only what the v1 partial semantic projection
+actually proves, without making up coverage or relations. It generates a
+descriptive baseline; use quality_semantic_gate.py to check the designated
+assertions. The existing independent holdout is never read here.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+from time import perf_counter
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from ds.create import create_portraits
+from ds.intent_planner import plan_intent
+from ds.workflow import WorkflowError
+from tools.quality_semantic_gate import MANIFEST, FROZEN_SHA256, evaluate_manifest
+from tools.quality_semantic_facts import _resolved_subject_count
+
+TRACKED = {
+    "ds.composition_policy": {"classify_scene", "rank_candidates"},
+    "ds.scene_visual_effects": {"scene_visual_evidence", "context_for"},
+    "ds.shot_options": {"_candidate", "shot_options"},
+    "ds.validation.scene_validation": {"_assess", "validate_scene"},
+    "ds.frame_visibility": {"project_frame"},
+    "ds.visual_director": {"build_visual_director"},
+}
+PERFORMANCE_CASES = (
+    "女生在车站", "女生在花园", "女生在唱片店", "女生在玻璃温室",
+    "女生在海边灯塔旁，全身，人物为主",
+    "女生在街边，全身，9:16，人物占画面高度的75%",
+)
+
+
+def legacy_observation(case: dict, plan: dict, *, strict_admission: str) -> dict:
+    """Copy existing canonical typed v1 atom evidence only; never mark coverage."""
+    text = case["brief"]
+    ir = plan.get("semantic_facts")
+    rows = ir.get("facts", []) if isinstance(ir, dict) and ir.get("schema_version") == "ds-semantic-facts-v1" else []
+    facts = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or "canonical" not in row:
+            continue
+        if not all(isinstance(row.get(k), str) and row[k]
+                   for k in ("owner", "axis", "raw", "source", "polarity", "modality")):
+            continue
+        # Copy the exact v1 predicate, not a guessed relation or a new owner.
+        # With incomplete v1 projection the gate must leave absence unmeasured.
+        fact = {"owner": row["owner"], "predicate": row["axis"],
+                      "value": row["canonical"], "raw": row["raw"], "span": row.get("span"),
+                      "polarity": row["polarity"], "modality": row["modality"],
+                      "source_kind": "author" if row["source"].startswith("intent:") else "unknown"}
+        relation = row.get("relation")
+        if isinstance(relation,dict) and isinstance(relation.get("object_role"),str):
+            fact["object_role"] = relation["object_role"]
+        facts.append(fact)
+    count = _resolved_subject_count(plan)
+    return {"id": case["id"], "brief": text, "live_subject_count": count,
+            "strict_admission": strict_admission, "facts": facts, "covered": [],
+            "unprojected_source_facts": ir.get("unprojected_facts", []) if isinstance(ir,dict) else [],
+            "scope": "legacy_v1_partial_typed_projection_and_reported_count"}
+
+
+def observe_case(case: dict) -> dict:
+    text = case["brief"]
+    plan = plan_intent({"text": text}, _include_choices=False)
+    constraints = plan.get("constraints", {})
+    admission = "blocked"
+    error = None
+    layout_facts = []
+    if constraints.get("profile") == "portrait" and constraints.get("subject_count") == 1:
+        try:
+            result = create_portraits(text, count=1)
+            status = result.get("delivery_status")
+            if status == "ready" and result.get("options"):
+                admission = "ready"
+                layout_facts = result["options"][0].get("layout_facts",[])
+            elif status == "needs_confirmation":
+                admission = "confirmation"
+        except WorkflowError as exc:
+            error = exc.code
+    elif _resolved_subject_count(plan) is None and not plan.get("conflicts"):
+        admission = "confirmation"
+    elif plan.get("candidates") and not plan.get("conflicts"):
+        admission = "plan_only"
+    # Only delivered candidate layout facts qualify, never unbound source rows.
+    if layout_facts:
+        from copy import deepcopy
+        plan = deepcopy(plan)
+        plan["semantic_facts"]["facts"].extend(layout_facts)
+        admitted = {(r["axis"],tuple(r["span"])) for r in layout_facts}
+        plan["semantic_facts"]["unprojected_facts"] = [
+            r for r in plan["semantic_facts"]["unprojected_facts"]
+            if (r["axis"],tuple(r["span"])) not in admitted]
+    obs = legacy_observation(case, plan, strict_admission=admission)
+    obs["reported_questions"] = plan.get("questions", [])
+    obs["reported_conflicts"] = plan.get("conflicts", [])
+    obs["create_error"] = error
+    return obs
+
+
+def performance_case(text: str, *, count: int = 3) -> dict:
+    """Measure actual creation time separately from profiled call counts."""
+    started = perf_counter()
+    report = create_portraits(text, count=count)
+    elapsed = perf_counter() - started
+    counters = Counter({name: 0 for names in TRACKED.values() for name in names})
+
+    def profile(frame: Any, event: str, _arg: Any) -> None:
+        if event == "call":
+            name = frame.f_code.co_name
+            if name in counters and name in TRACKED.get(frame.f_globals.get("__name__"), ()):
+                counters[name] += 1
+
+    old = sys.getprofile()
+    try:
+        sys.setprofile(profile)
+        create_portraits(text, count=count)
+    finally:
+        sys.setprofile(old)
+    options = report.get("options", [])
+    return {"brief": text, "requested_count": count, "candidate_count": len(options),
+            "delivery_status": report.get("delivery_status"),
+            "elapsed_ms": round(elapsed * 1000, 3), "call_counts": dict(counters),
+            "serialized_bytes": len(json.dumps(report, ensure_ascii=False, separators=(",", ":")).encode()),
+            "prompt_characters": [len(row.get("prompt", "")) for row in options],
+            "backend_called": report.get("backend_called")}
+
+
+def source_identity() -> dict:
+    def git(*args):
+        result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True)
+        return result.stdout.strip()
+    return {"commit": git("rev-parse", "HEAD"), "ds_source_tree": git("rev-parse", "HEAD:ds"),
+            "tree": git("rev-parse", "HEAD^{tree}"), "python": sys.version.split()[0],
+            "production_worktree_clean": not bool(git("status", "--porcelain", "--", "ds"))}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--performance", action="store_true")
+    args = parser.parse_args()
+    raw = MANIFEST.read_bytes()
+    digest = sha256(raw).hexdigest()
+    if digest != FROZEN_SHA256:
+        parser.error("frozen development oracle changed")
+    manifest = json.loads(raw)
+    observations = [observe_case(case) for case in manifest["cases"]]
+    assessment = evaluate_manifest(manifest, observations)
+    report = {"scope": "descriptive_preflight_or_main_baseline_not_release_gate",
+              "source": source_identity(), "manifest_sha256": digest,
+              "observations": observations,
+              "assessment": assessment,
+              "performance": [performance_case(text) for text in PERFORMANCE_CASES] if args.performance else [],
+              "image_quality": "not_inspected"}
+    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"source": report["source"], "denominator": assessment["denominator"],
+                      "counts": assessment["counts"], "gate_exit_code": assessment["exit_code"],
+                      "performance": report["performance"]}, ensure_ascii=False, indent=2))
+    # Descriptive baseline completion is separate from the strict gate.
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

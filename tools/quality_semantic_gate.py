@@ -1,0 +1,207 @@
+"""Fixed-denominator author-fact acceptance gate.
+
+The descriptive semantic baseline stays independent. This module does not
+pretend that the old partial fact projection is a complete observation.
+A later producer must emit typed facts and explicitly evidenced coverage.
+Only designated oracle assertions are measured; no population accuracy claim.
+"""
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = ROOT / "evaluation/overhaul/semantic-witnesses-dev.json"
+FROZEN_SHA256 = "fe58bdfc50d6f2307281f9b38b2381f0dfb94f67a212a827df4e236ec74ddef1"
+STATUSES = ("pass", "fail", "unmeasured")
+ADMISSIONS = {"ready", "blocked", "confirmation", "not_ready", "plan_only"}
+
+
+def _span(text: str, row: dict) -> tuple[int, int] | None:
+    span = row.get("span")
+    if (not isinstance(span, list) or len(span) != 2
+            or any(type(i) is not int for i in span)):
+        return None
+    lo, hi = span
+    if not 0 <= lo < hi <= len(text) or text[lo:hi] != row.get("raw"):
+        return None
+    return lo, hi
+
+
+def _same_value(left: Any, right: Any) -> bool:
+    if type(left) in (int, float) and type(right) in (int, float):
+        return left == right
+    return type(left) is type(right) and left == right
+
+
+def _matches(row: dict, claim: dict) -> bool:
+    return (row.get("owner") == claim["owner"]
+            and row.get("predicate") == claim["predicate"]
+            and "value" in row
+            and _same_value(row["value"], claim["value"])
+            and row.get("polarity") == claim.get("polarity", "affirmed")
+            and row.get("modality") == "asserted"
+            and ("object_role" not in claim
+                 or row.get("object_role") == claim["object_role"]))
+
+
+def _assertion_shape(row: dict) -> bool:
+    return (all(isinstance(row.get(k), str) and row[k] for k in ("owner", "predicate"))
+            and "value" in row
+            and row.get("polarity") in ("affirmed", "negative", "unknown")
+            and row.get("modality") in (
+                "asserted", "conditional", "optional", "quoted", "uncertain",
+                "reported", "counterfactual", "corrected"))
+
+
+def _oracle(case: dict) -> tuple[str, dict]:
+    if not isinstance(case, dict) or not isinstance(case.get("id"), str) or not case["id"]:
+        raise ValueError("case id required")
+    text = case.get("brief")
+    exp = case.get("expected")
+    if not isinstance(text, str) or not text or not isinstance(exp, dict):
+        raise ValueError(f"{case['id']}: brief and expected record required")
+    if (type(exp.get("live_subject_count")) is not int
+            or exp["live_subject_count"] < 0
+            or exp.get("strict_admission") not in ADMISSIONS):
+        raise ValueError(f"{case['id']}: invalid count/admission oracle")
+    for key in ("required", "forbidden"):
+        rows = exp.get(key)
+        if not isinstance(rows, list):
+            raise ValueError(f"{case['id']}: missing {key} assertions")
+        for row in rows:
+            if (not isinstance(row, dict) or "value" not in row
+                    or not all(isinstance(row.get(k), str) and row[k] for k in ("owner", "predicate"))
+                    or row.get("polarity", "affirmed") not in ("affirmed", "negative")):
+                raise ValueError(f"{case['id']}: invalid {key} assertion")
+            if key == "required" and _span(text, row) is None:
+                raise ValueError(f"{case['id']}: required assertion lacks exact author span")
+    return text, exp
+
+
+def _check(kind: str, status: str, expected: Any, reason: str) -> dict:
+    return {"kind": kind, "status": status, "expected": expected, "reason": reason}
+
+
+def evaluate_case(case: dict, observed: dict | None) -> dict:
+    """Score every fixed oracle assertion, even for absent observations."""
+    text, expected = _oracle(case)
+    obs = (observed if isinstance(observed, dict)
+           and observed.get("id") == case["id"] and observed.get("brief") == text else {})
+    fact_rows = obs.get("facts")
+    facts = [r for r in fact_rows if isinstance(r, dict)] if isinstance(fact_rows, list) else []
+    # Coverage is unusable if the observation's fact collection itself is missing
+    # or malformed. The future in-process producer must warrant each complete axis.
+    coverage = obs.get("covered")
+    covered = {(r.get("owner"), r.get("predicate")) for r in (coverage if isinstance(coverage, list) else [])
+               if isinstance(r, dict) and r.get("complete") is True
+               and isinstance(r.get("owner"), str) and isinstance(r.get("predicate"), str)}
+    covered = (covered if isinstance(fact_rows, list) and len(facts) == len(fact_rows)
+               and all(_assertion_shape(row) for row in facts) else set())
+    checks = []
+    for claim in expected["required"]:
+        oracle_span = _span(text, claim)
+        matches = []
+        for row in facts:
+            if not _matches(row, claim) or row.get("source_kind") != "author":
+                continue
+            s = _span(text, row)
+            if s and oracle_span and oracle_span[0] <= s[0] < s[1] <= oracle_span[1]:
+                matches.append(row)
+        checks.append(_check("required", "pass" if matches else "fail", claim,
+                             "exact author witness" if matches else "required author fact missing or ungrounded"))
+    for claim in expected["forbidden"]:
+        if any(_matches(row, claim) for row in facts):
+            checks.append(_check("forbidden", "fail", claim, "forbidden assertion observed"))
+        elif (claim["owner"], claim["predicate"]) in covered:
+            checks.append(_check("forbidden", "pass", claim, "absence within explicitly complete axis"))
+        else:
+            checks.append(_check("forbidden", "unmeasured", claim, "complete asserted axis unavailable"))
+    count = obs.get("live_subject_count")
+    count_status = ("unmeasured" if type(count) is not int
+                    else "pass" if count == expected["live_subject_count"] else "fail")
+    checks.append(_check("live_subject_count", count_status, expected["live_subject_count"],
+                         "live entity count" if count_status != "unmeasured" else "live count unavailable"))
+    admission = obs.get("strict_admission")
+    if admission == "needs_confirmation":
+        admission = "confirmation"
+    target = expected["strict_admission"]
+    if not isinstance(admission, str) or admission not in ADMISSIONS - {"not_ready"}:
+        admission_status = "unmeasured"
+    else:
+        ok = admission in {"blocked", "confirmation"} if target == "not_ready" else admission == target
+        admission_status = "pass" if ok else "fail"
+    checks.append(_check("strict_admission", admission_status, target,
+                         "observed strict admission" if admission_status != "unmeasured" else "admission unavailable"))
+    counts = Counter(row["status"] for row in checks)
+    return {"id": case["id"], "stage": case.get("stage"), "denominator": len(checks),
+            "counts": {status: counts[status] for status in STATUSES}, "checks": checks}
+
+
+def gate_exit_code(results: list[dict]) -> int:
+    """A zero exit requires a nonempty, completely satisfied oracle."""
+    if not results:
+        return 1
+    for result in results:
+        counts = result.get("counts", {})
+        denominator = result.get("denominator")
+        checks = result.get("checks")
+        if (type(denominator) is not int or denominator <= 0
+                or not isinstance(checks, list) or len(checks) != denominator
+                or not all(isinstance(row, dict) and row.get("status") == "pass" for row in checks)
+                or counts != {"pass": denominator, "fail": 0, "unmeasured": 0}):
+            return 1
+    return 0
+
+
+def evaluate_manifest(manifest: dict, observations: list[dict]) -> dict:
+    cases = manifest.get("cases") if isinstance(manifest, dict) else None
+    if not isinstance(cases, list) or not cases:
+        raise ValueError("nonempty designated oracle cases required")
+    known = set()
+    for case in cases:
+        _oracle(case)
+        if case["id"] in known:
+            raise ValueError(f"duplicate oracle case: {case['id']}")
+        known.add(case["id"])
+    indexed = {}
+    if not isinstance(observations, list):
+        raise ValueError("observations must be a list")
+    for obs in observations:
+        if (not isinstance(obs, dict) or not isinstance(obs.get("id"), str)
+                or obs["id"] not in known or obs["id"] in indexed):
+            raise ValueError("unknown, malformed or duplicate observation id")
+        indexed[obs["id"]] = obs
+    results = [evaluate_case(case, indexed.get(case["id"])) for case in cases]
+    total = {status: sum(row["counts"][status] for row in results) for status in STATUSES}
+    return {"scope": "designated_witness_gate_not_population_accuracy",
+            "case_count": len(cases), "denominator": sum(total.values()),
+            "counts": total, "exit_code": gate_exit_code(results), "results": results}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--observations", required=True, type=Path,
+                        help="Strict typed observation record; partial legacy reports are not admitted.")
+    args = parser.parse_args()
+    try:
+        raw = MANIFEST.read_bytes()
+        digest = sha256(raw).hexdigest()
+        if digest != FROZEN_SHA256:
+            raise ValueError("frozen development oracle changed")
+        supplied = json.loads(args.observations.read_text(encoding="utf-8"))
+        if not isinstance(supplied, dict) or supplied.get("manifest_sha256") != digest:
+            raise ValueError("observations do not identify the frozen oracle")
+        report = evaluate_manifest(json.loads(raw), supplied.get("observations"))
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(report, ensure_ascii=False))
+    return report["exit_code"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

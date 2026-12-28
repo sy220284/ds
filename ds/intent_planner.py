@@ -20,7 +20,7 @@ from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
-from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
+from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -55,7 +55,7 @@ _VAGUE_QUANTITY = (r'(?:(?:大约|约|大概|将近|近|至少|至多|最多|超
                   + r'|(?:' + _COUNT_NUMBER + r'|几|数|多|若干)?(?:群|组|队|批)'
                   + r'|很多|许多|众多|一些)')
 _VAGUE_COUNT = re.compile(_VAGUE_QUANTITY + _PERSON_DESCRIPTION)
-_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|肖像画|壁画|墙画|插画|倒影|镜像|雕像)'
+_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|肖像画|壁画|墙画|插画|倒影|镜像|雕像|画(?=中|里|内))'
 _EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有)?(?:' + _VAGUE_QUANTITY
                        + r'|(?:另(?:外)?)?' + _COUNT_NUMBER + _CLASSIFIER + r'?)?' + _PERSON_DESCRIPTION)
 # The represented noun may also follow a human description. Require an
@@ -971,7 +971,29 @@ def _has_person_cue(view: str) -> bool:
                 or re.search(_COUNT_NUMBER + r'人', view))
 
 
-def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
+@dataclass(frozen=True)
+class _EntityScope:
+    # All ranges are local to the unchanged recognition view.
+    physical: str
+    represented: tuple[tuple[int, int], ...]
+    ambiguous: bool
+    dangling: bool
+    exclusive_live: tuple[tuple[int, int], tuple[int, int]] | None = None
+    absence: tuple[int, int] | None = None
+    live_roster: tuple[tuple[int, int], ...] = ()
+    roster_place: tuple[int, int] | None = None
+
+
+_SINGULAR_ACTOR = re.compile(r"(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION)
+_LOCATIVE_ROSTER = re.compile(r"有(?P<roster>" + _SINGULAR_ACTOR.pattern
+                              + r"(?:(?:和|与|及|、)" + _SINGULAR_ACTOR.pattern + r")+)\Z")
+_EXCLUSIVE_LIVE = re.compile(r"(?:只有|仅有|唯一的真人是|唯一真人是)(?P<identity>(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION + r")$")
+_ABSENT_LIVE = re.compile(r"^(?:现场|实景中|实际场景中)?(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)")
+_RELATIVE_ACTOR = re.compile(r"^(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION
+                             + r"(?:站|坐|停|立)?(?:在|位于)(?:她|他)(?:的)?(?:旁边|身旁|身边|身后|前面|左侧|右侧)$")
+
+
+def _entity_scope(clause: str) -> _EntityScope:
     """Mask only proven represented-person spans, not a whole mixed sentence.
 
     A remaining locative with people after it is not a proven physical count.
@@ -983,7 +1005,18 @@ def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
     if _REPRESENTED_SUBJECT.match(clause):
         # No independent real subject is established in this clause; preserve
         # the represented person's action as contextual prose, not actor data.
-        return "\uffff" * len(clause), True, False, False
+        return _EntityScope("\uffff" * len(clause), ((0, len(clause)),), False, False)
+    if matches:
+        first = matches[0]
+        prefix = clause[:first.start()]
+        tail = clause[first.end():]
+        # A depicted *actor* can look at, touch or address another person
+        # within its own depicted scene. Do not treat its predicate operand
+        # as a second independent live identity. Leave proximity and joined
+        # roster forms to the ambiguity branch below.
+        if re.fullmatch(r"(?:(?:墙上|墙面上|手机|展板上)(?:的)?|(?:一|1)(?:幅|张)(?:的)?)*", prefix) and re.match(
+                r"看向|看着|望向|注视|凝视|回头|微笑|穿着|身穿|戴着", tail):
+            return _EntityScope("\uffff" * len(clause), ((0,len(clause)),), False, False)
     for match in matches:
         view[match.start():match.end()] = ['\uffff'] * len(match[0])
     physical = ''.join(view)
@@ -1000,7 +1033,24 @@ def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
         if re.match(r'和|与|跟|同|及|、|旁|身边|身后|前面|后面', tail) and _has_person_cue(tail):
             ambiguous = True
     dangling = any(not physical[match.end():].strip() for match in locatives)
-    return physical, bool(matches), ambiguous, dangling
+    exclusive = None
+    if not matches and (selection := _EXCLUSIVE_LIVE.search(physical)):
+        # The exclusive roster must follow a proved locative, not arbitrary
+        # prefatory prose or a depicted/quoted setting.
+        place = _location_body(physical, 0, selection.start())
+        if place and place.end() == selection.start():
+            exclusive = (place.span(), selection.span("identity"))
+    roster: tuple[tuple[int, int], ...] = ()
+    roster_place = None
+    if not matches and (listed := _LOCATIVE_ROSTER.search(physical)):
+        place = _location_body(physical, 0, listed.start())
+        if place and place.end() == listed.start():
+            roster = tuple(m.span() for m in _SINGULAR_ACTOR.finditer(physical, *listed.span("roster")))
+            roster_place = place.span()
+    absence = _ABSENT_LIVE.match(physical)
+    return _EntityScope(physical, tuple(m.span() for m in matches),
+                        ambiguous, dangling, exclusive,
+                        absence.span() if absence else None, roster, roster_place)
 
 
 def _count(clauses: list[str]) -> tuple[int | None, bool]:
@@ -1035,7 +1085,9 @@ def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
         if label and label[0] != 'appearance':
             pending_locative = False
             continue
-        clause, _, ambiguous, dangling = _embedded_person_view(clause)
+        scope = _entity_scope(clause)
+        clause = scope.physical
+        ambiguous, dangling = scope.ambiguous, scope.dangling
         # Mask an explicitly off-frame referent before counting humans. This
         # does not resolve its gaze/action relationship as a physical subject.
         clause = _OFFFRAME_PARTICIPANT.sub(lambda m: "\uffff" * len(m.group()), clause)
@@ -1052,17 +1104,21 @@ def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
             # owner/count logic for any additional actor cues.
             generic_person = True
             continue
-        if re.search(r'^(?:不要人物|无人(?!机|车|船|驾驶)|不出现人物|没有人物|空镜)', clause):
+        if scope.absence:
             counts.add(0)
             continue
         if _NEGATED.match(clause):
+            continue
+        if scope.live_roster:
+            counts.add(len(scope.live_roster))
+            distinct = True
             continue
         if _PAIR_IDENTITY.search(clause):
             counts.add(2)
             distinct = True
         if side := _SIDE_IDENTITY.match(clause):
             sides.add(side["side"])
-        if _OTHER_IDENTITY.match(clause):
+        if _OTHER_IDENTITY.match(clause) or _RELATIVE_ACTOR.fullmatch(clause):
             other_mentions += 1
             if generic_person:
                 counts.add(2)
@@ -1132,7 +1188,45 @@ _FEMALE_CUE = re.compile(r"女性|女子|女生|女孩|女士|女人")
 _MALE_CUE = re.compile(r"男性|男子|男生|男孩|男士|男人")
 
 
-def _unique_actor_scope(sources, current, owners, pronoun=None):
+_DEPICTED_GAZE_PREFIX = re.compile(
+    r"(?:视线|目光|眼神)?(?:看向|望向|注视|看着|凝视)"
+    r"(?:(?:墙上|墙面上)(?:的)?|(?:一|1)(?:幅|张|面|尊)(?:的)?)*"
+)
+
+
+def _represented_gaze(clause: str, entity: _EntityScope, *, predicate_start: int = 0):
+    if entity.ambiguous or entity.dangling or len(entity.represented) != 1:
+        return None
+    start, end = entity.represented[0]
+    pronoun = _BOUND_PRONOUN.match(clause) if predicate_start == 0 else None
+    if start <= predicate_start or end != len(clause):
+        return None
+    if not _DEPICTED_GAZE_PREFIX.fullmatch(clause, pronoun.end() if pronoun else predicate_start, start):
+        return None
+    return (pronoun, (start, end))
+
+
+def _gender_evidence(text: str):
+    matches = [(m, gender) for pattern, gender in ((_FEMALE_CUE,"female"), (_MALE_CUE,"male"))
+               for m in pattern.finditer(text)]
+    if len({gender for _, gender in matches}) != 1 or not matches:
+        return None
+    return matches[0]
+
+
+def _depicted_target_value(text: str) -> str | None:
+    # A single depicted individual may be named by a gender noun. Group
+    # descriptions and ambiguous/unknown genders are not a singular target.
+    if (_VAGUE_COUNT.search(text) or _REPRESENTED_PAIR.search(text)
+            or any(_number_value(m["number"]) != 1 for m in _EXACT_COUNT.finditer(text))):
+        return None
+    identity = list(_IDENTITY.finditer(text))
+    if len(identity) != 1 or not (gender := _gender_evidence(identity[0].group())):
+        return None
+    return "depicted_man" if gender[1] == "male" else "depicted_woman"
+
+
+def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_target=False):
     """Only an explicit, uniquely compatible physical referent can bind.
 
     Return None if there is no affirmative actor evidence, False for actual
@@ -1148,8 +1242,12 @@ def _unique_actor_scope(sources, current, owners, pronoun=None):
         label = _label(view)
         if label and label[0] != "appearance":
             continue
-        physical, embedded, ambiguous, dangling = _embedded_person_view(view)
-        represented |= embedded or ambiguous or dangling
+        entity = _entity_scope(view)
+        physical = entity.physical
+        # The current exact gaze operand is a target, not an antecedent.
+        # Earlier represented actors still make ordinary pronouns ambiguous.
+        represented |= (entity.ambiguous or entity.dangling or
+                        (bool(entity.represented) and not (depicted_target and part is current)))
         # The current finite gaze predicate has a target, not a new
         # antecedent. Other human mentions in context remain ambiguous.
         if part is not current:
@@ -1176,6 +1274,53 @@ def _unique_actor_scope(sources, current, owners, pronoun=None):
     return True
 
 
+@dataclass(frozen=True)
+class _WardrobeCorrection:
+    excluded: tuple[int,int] | None = None
+    replacement: tuple[int,int] | None = None
+    operand: tuple[int,int] | None = None
+    contradictory: bool = False
+
+
+def _wardrobe_corrections(text, sources):
+    """Proved same-domain correction across one clause or adjacent comma.
+    Do not treat an arbitrary '是' clause or quotes as replacement authority.
+    """
+    from .semantic_domains import named_garment
+    result = {}
+    for index,part in enumerate(sources):
+        phrase = part.text
+        if _recognition_view(phrase) != phrase or clause_modality(phrase):
+            continue
+        combined = re.fullmatch(r"(?:不是|并非)(?P<old>.+?)(?P<new_clause>而是(?P<new>.+))",phrase)
+        if combined:
+            old,new = named_garment(combined["old"]),named_garment(combined["new"])
+            if old and new:
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    (0,combined.start("new_clause")),combined.span("new_clause"),
+                    combined.span("new"),(old.kind,old.color)==(new.kind,new.color))
+            continue
+        excluded = re.fullmatch(r"(?:不是|并非)(?P<old>.+)",phrase)
+        if not excluded or index+1 == len(sources):
+            continue
+        next_part = sources[index+1]
+        separator = text[part.offsets[-1]+1:next_part.offsets[0]]
+        if not re.fullmatch(r"\s*[，,]\s*",separator):
+            continue
+        if _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text):
+            continue
+        replacement = re.fullmatch(r"(?:而是|是)(?P<new>.+)",next_part.text)
+        if not replacement:
+            continue
+        old,new = named_garment(excluded["old"]),named_garment(replacement["new"])
+        if old and new:
+            same = (old.kind,old.color)==(new.kind,new.color)
+            result[part.offsets[0]] = _WardrobeCorrection(excluded=(0,len(phrase)),contradictory=same)
+            result[next_part.offsets[0]] = _WardrobeCorrection(replacement=(0,len(next_part.text)),
+                                                              operand=replacement.span("new"),contradictory=same)
+    return result
+
+
 def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset()) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
@@ -1186,11 +1331,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .literal_polarity import literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     from .joint_geometry import ranged_height
-    scales = {row.text for row in figure_height_claims({"goal": text})
-              if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
+    scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
+                    if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
+    scales = {row.text for row in scale_claims.values()}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
+    corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
+    author_atoms: list[AuthorAtom] = []
     negative_sources: list[tuple[str, AuthorSpan]] = []
     source = _SourceSlice.from_text("")
     clause, covered, actor_only = '', set(), set()
@@ -1225,6 +1373,24 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         row["_source_spans"] = [witness] if witness else []
         unresolved.append(row)
 
+    def gender_atom(part):
+        if len(owners) != 1 or not _IDENTITY.fullmatch(part.text):
+            return
+        if gender := _gender_evidence(part.text):
+            match, canonical = gender
+            if witness := part.witness(match.span()):
+                author_atoms.append(AuthorAtom(_subject_path(owners[0],"appearance"),
+                                               "identity.gender",canonical,witness))
+
+    def depicted_gaze_atom(gaze, predicate_start=0):
+        pronoun, target_bounds = gaze
+        start = pronoun.end() if pronoun else predicate_start
+        target = source.witness(target_bounds)
+        witness = source.witness((start,len(clause)))
+        if target and witness and (canonical := _depicted_target_value(target.text)):
+            author_atoms.append(AuthorAtom(_subject_path(owners[0],"gaze"),
+                                           "gaze.target",canonical,witness,"depicted",target))
+
     def remember_identity(phrase, part, *, dedupe=True):
         if not dedupe or phrase not in identity_fragments:
             identity_fragments.append(phrase)
@@ -1233,13 +1399,39 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # A single identity may contain a separately owned hairstyle.
         # Record the remaining exact runs, not a fabricated joined interval.
         identity_sources.extend(part.runs((0,len(part.text))))
+        gender_atom(part)
 
     def remember_negative(value, bounds):
         negative.append(value)
         if witness := source.witness(bounds, "negated"):
             negative_sources.append((value, witness))
 
+    def wardrobe_atoms(path,value,interval):
+        from .semantic_domains import garment_atoms, named_garment
+        if not isinstance(value,str) or not interval:
+            return
+        a,b = interval
+        local = source.text[a:b]
+        start = local.find(value)
+        if start<0 or local.find(value,start+1)>=0:
+            return
+        start += a
+        for garment,lo,hi in garment_atoms(value):
+            typed = named_garment(garment)
+            if not typed:
+                continue
+            for axis,canonical,part in (("wardrobe.garment",typed.kind,typed.kind_span),
+                                        ("wardrobe.color",typed.color,typed.color_span)):
+                if canonical and part and (witness := source.witness((start+lo+part[0],start+lo+part[1]))):
+                    author_atoms.append(AuthorAtom(path,axis,canonical,witness))
+
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path == 'camera.angle':
+            from .shot_semantics import placed_camera_reference
+            reference = placed_camera_reference(value)
+            if reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference)):
+                add_unresolved({'text':phrase,'reason':'相机相对人体的高度尚未绑定唯一明确的真人；请明确参照人物。'})
+                return
         if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
             add_unresolved({'text':phrase,'reason':'镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。'})
             return
@@ -1301,6 +1493,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # established public shape; no second public facts schema.
         evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0].removesuffix('.') if path.startswith(('subjects.','character.')) else 'frame',
                          '_source_spans':source_spans})
+        if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
+            wardrobe_atoms(path,value,interval)
     def person(axis, value, phrase, *, append=False, bounds=None, source_spans=None):
         if len(owners)==1:
             put(_subject_path(owners[0],axis),value,phrase,append=append,bounds=bounds,source_spans=source_spans)
@@ -1351,6 +1545,21 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
+        if correction := corrections.get(source.offsets[0]):
+            if correction.contradictory:
+                conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),
+                                  "message":"更正前后的服装条件相同，无法确定排除与保留。","values":[clause]})
+                continue
+            if correction.excluded:
+                a,b = correction.excluded
+                remember_negative(clause[a:b],(a,b))
+            if correction.replacement and correction.operand:
+                a,b = correction.replacement
+                lo,hi = correction.operand
+                garment = clause[lo:hi]
+                person("clothing",garment,clause[a:b],bounds=(a,b))
+                positive.append(garment)
+            continue
         # A complete camera control has an optical predicate, not an actor's
         # negated action (e.g. 镜头不仰也不俯 denotes zero pitch).
         if re.fullmatch(_ANGLE_CLAUSE, clause):
@@ -1380,6 +1589,20 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Keep the requirement modifier in the original source and
             # field; it is an authored exclusivity qualifier, not filler.
             # Actor classification normalizes it only for predicate matching.
+        from .semantic_domains import wardrobe_color_exclusion, background_anchor
+        if len(owners)==1 and (excluded_color := wardrobe_color_exclusion(clause)):
+            # Scope the exclusion to the actual actor's clothes, never to
+            # a same-colored object or the frame's global palette.
+            remember_negative(clause,(0,len(clause)))
+            if witness := source.witness((0,len(clause)),"negated"):
+                author_atoms.append(AuthorAtom("negative","wardrobe.color",excluded_color,witness,
+                                               scope_owner=owners[0]))
+            continue
+        if "depth" not in labelled and (anchor := background_anchor(clause)):
+            put("depth",clause,clause,append=True,bounds=(0,len(clause)))
+            if witness := source.witness((0,len(clause))):
+                author_atoms.append(AuthorAtom("depth","object",anchor,witness,scope_owner="background"))
+            continue
         if FIRST_READ.fullmatch(clause.strip()):
             # A reading preference is not permission to add a physical
             # landmark, new setting, light or person. Preserve original
@@ -1461,6 +1684,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 original_identity=value
                 value=complete_identity(value,goal=text)
                 known=person(path,value,clause)
+                if known and (bounds := source.locate(original_identity)):
+                    gender_atom(source.cut(*bounds))
                 if known and value!=original_identity:
                     fields[_subject_path(owners[0],path)]["source"]="intent:literal + default:person"
             else:
@@ -1483,7 +1708,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','camera.equivalent_focal_mm','light'} for _, axes in bound):
             add_unresolved({'text':clause,'reason':'控制词可能修饰画内物件，未转换为独立画面参数。原文仍保留。'})
             continue
-        physical, embedded, ambiguous, dangling = _embedded_person_view(masked)
+        entity = _entity_scope(masked)
+        physical, embedded = entity.physical, bool(entity.represented)
+        ambiguous, dangling = entity.ambiguous, entity.dangling
         if _BACKGROUND_PARTICIPANT.fullmatch(masked):
             if 'scene' not in labelled:
                 put('scene',clause,clause,append=True)
@@ -1517,6 +1744,38 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             else:
                 add_unresolved({'text': clause, 'reason': '带引号或括注的原句保留；请明确所属视觉字段，画内文字不按控制项解析。'})
             continue
+        if entity.live_roster:
+            # A proven roster gives distinct source entities, not a mapping
+            # to named scene IDs. Keep the location and each literal gender;
+            # preserve the owner-binding question and never apply by order.
+            if entity.roster_place and "scene" not in labelled:
+                a,b = entity.roster_place
+                put("scene",clause[a:b],clause[a:b],append=True,bounds=(a,b))
+            for a,b in entity.live_roster:
+                mention = source.cut(a,b)
+                if (gender := _gender_evidence(mention.text)) and (entity_span := mention.witness((0,len(mention.text)))):
+                    match, canonical = gender
+                    if witness := mention.witness(match.span()):
+                        author_atoms.append(AuthorAtom(None,"identity.gender",canonical,witness,entity=entity_span))
+            add_unresolved({"text":clause,"reason":"已识别实际人物名单；仍需显式绑定每个场景主体的ID，不按原文顺序自动指定。"})
+            continue
+        if entity.exclusive_live and len(owners) == 1:
+            place, identity = entity.exclusive_live
+            if "scene" not in labelled:
+                put("scene", clause[slice(*place)], clause[slice(*place)], append=True, bounds=place)
+            identify_physical_person(physical[slice(*identity)], local_start=identity[0])
+            continue
+        # Exact visual targeting: use the same represented span that count
+        # and identity exclusion consumed. Do not bind a predicate whose
+        # subject is represented, or an ambiguous compound target.
+        if embedded and len(owners) == 1 and "gaze" not in labelled:
+            gaze = _represented_gaze(clause, entity)
+            if gaze and _unique_actor_scope(clause_sources, source, owners, gaze[0],
+                                           depicted_target=True) is True:
+                person("gaze", clause, clause, bounds=(0,len(clause)))
+                depicted_gaze_atom(gaze)
+                positive.append(clause)
+                continue
         # Scope is proved before routing a pronoun, not by stripping its
         # prefix and allowing the ordinary broad fallback to guess an owner.
         if re.match(r"(?:她|他)的(?:朋友|同伴|家人|亲人|孩子|同事|姐妹|兄弟)",clause):
@@ -1589,8 +1848,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # no fabricated shoe coordinates or garment style.
             continue
         if len(owners) == 1 and clause in scales:
-            # Full-figure numerical instructions (including an explicitly
-            # excluded size) belong to the same final geometry evidence.
+            # Exact numeric source facts precede the layout solver. A
+            # literal plan without a layout cannot claim geometric admission.
+            claim = scale_claims.get(source.offsets[0])
+            if (claim is not None and claim.height is not None and .01 <= claim.height <= .98
+                    and claim.text == clause and (witness := source.witness((0,len(clause))))):
+                author_atoms.append(AuthorAtom("layout", "figure.frame_height", claim.height,
+                                               witness, scope_owner=owners[0]))
             continue
         if _FIGURE_HEIGHT_PREFIX.match(clause):
             # Unsolved ranges/inequalities/approximations and unknown units
@@ -1606,11 +1870,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         identity_prefix = _IDENTITY.match(clause)
         exact_mouth_literal = bool(MOUTH_LITERAL_PATTERN.fullmatch(clause)
             or identity_prefix and MOUTH_LITERAL_PATTERN.fullmatch(clause[identity_prefix.end():]))
-        if absent := re.match(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)',clause):
+        if entity.absence:
             # "无人山谷里的一条溪流" has one negative constraint and a
             # positive environment. Do not send the whole scene to negative.
-            remember_negative('不出现人物', absent.span())
-            end = absent.end() + int(clause[absent.end():].startswith('的'))
+            absence_text = clause[slice(*entity.absence)]
+            remember_negative(absence_text if absence_text.startswith(("现场","实景中","实际场景中"))
+                              else '不出现人物', entity.absence)
+            end = entity.absence[1] + int(clause[entity.absence[1]:].startswith('的'))
             source = source.cut(end).strip()
             clause = source.text
             if not clause: continue
@@ -1622,6 +1888,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # face/age/hair from a person represented in the image.
             if len(owners) == 1 and _has_person_cue(physical):
                 identify_physical_person(physical)
+                # A same-clause actor followed by a proved locative and
+                # exact depicted gaze target needs no anaphora guess.
+                if "gaze" not in labelled and (identity := _IDENTITY.match(physical)):
+                    location = _actor_location(physical, identity.end())
+                    place = _predicate_place(physical, identity.end())
+                    end = location.predicate[1] if location else place.end() if place else identity.end()
+                    if gaze := _represented_gaze(clause, entity, predicate_start=end):
+                        person("gaze", clause[end:], clause[end:], bounds=(end,len(clause)))
+                        depicted_gaze_atom(gaze,end)
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         if (len(owners) == 1 and clause in ("脸部没有细节", "面部没有细节")
@@ -2143,6 +2418,17 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if spans:
                 evidence.append({'path':'negative','phrase':phrase,'kind':'literal','owner':'frame','_source_spans':spans})
     if len(owners)==1:
+        from .wardrobe_precision_vocabulary import wardrobe_color_excluded
+        path=_subject_path(owners[0],"clothing")
+        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color"]
+        excluded_colors=[atom for atom in author_atoms if atom.path=="negative" and atom.scope_owner==owners[0]
+                         and atom.axis=="wardrobe.color" and atom.witness.state=="negated"]
+        for affirmative in positive_colors:
+            for exclusion in excluded_colors:
+                if wardrobe_color_excluded(affirmative.canonical,exclusion.canonical):
+                    conflicts.append({"code":"request_conflict","path":path,
+                                      "message":"同一人物的服装颜色同时被要求与排除，请明确一个。",
+                                      "values":[affirmative.witness.text,exclusion.witness.text]})
         prefix=_subject_path(owners[0],"hand_gesture").removesuffix("hand_gesture")
         for explicit,excluded in held_object_conflicts(fields,text,prefix):
             conflicts.append({"code":"request_conflict","path":prefix+"hand_gesture",
@@ -2172,7 +2458,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                           'values':sorted(shot_directions)+[ratio]})
     from .fact_closure import bounded_fact_conflicts
     conflicts.extend(bounded_fact_conflicts(fields,text,[_subject_path(owner,'appearance').removesuffix('appearance') for owner in owners]))
-    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions}
+    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions, '_author_atoms':author_atoms}
 
 
 
