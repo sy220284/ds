@@ -115,6 +115,34 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                 literals.setdefault(clause, []).append(path)
     retained: list[str] = []
     omissions: list[GoalOmission] = []
+    # The selected predicate must be the exact value actually emitted.
+    # Retire the verified contiguous temporal source interval only from
+    # the model-facing goal, including a fused identity/place suffix.
+    # Raw SceneSpec.goal and per-stage witnesses remain unchanged.
+    from .temporal_capture import has_temporal_syntax
+    if has_temporal_syntax(goal) and len(owners)==1 and not aliases:
+        from .intent_planner import _clause_sources
+        from .temporal_capture import matching_frames
+        owner=next(iter(owners))
+        for group in matching_frames(goal,_clause_sources(goal),[owner],declared_fields):
+            current=group.current
+            if not current:
+                continue
+            path=f"subjects.{owner}.{current.axis}"
+            if represented.get(path)!=current.raw:
+                continue
+            for part_start,part_end in group.parts:
+                historical=any(part_start<=stage.span[0]<part_end and stage!=current for stage in group.stages)
+                omissions.append({"path":"goal","reason":"non_current_temporal_phase" if historical else "exact_literal_already_rendered",
+                                  "value":goal[part_start:part_end],"represented_by":[path],
+                                  "source_span":[part_start,part_end]})
+            left=goal[:group.parts[0][0]].rstrip()
+            right=goal[group.parts[-1][1]:].lstrip()
+            if not right or right[0] in "，,；;。":
+                left=left.rstrip(" ，,；;。")
+            if not left:
+                right=right.lstrip(" ，,；;。")
+            goal=left+right
     clauses = _goal_clauses(goal)
     connected = _connected_clause_indices([clause for clause, _ in clauses])
     # The same complete correction decision used by the author parser can

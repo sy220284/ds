@@ -142,6 +142,10 @@ def _exact_atoms(path, text, value):
     # field, instead of assigning every appended field value to each atom.
     if not isinstance(value,str) or text not in [s.strip() for s in re.split(r"[，,；;。]",value)]:
         return []
+    if actor_axis == "expression":
+        from .temporal_capture import expression_phase
+        if phase:=expression_phase(text):
+            return atom("expression",phase)
     if actor_axis in ("gaze","expression","negative"):
         facts=literal_polarities(text)
         if len(facts)==1:
@@ -352,6 +356,21 @@ def project(text,parsed,candidate,receipt,owners):
             result["facts"].append(row)
         else:
             result["unprojected_facts"].append(row)
+    from .temporal_capture import has_temporal_syntax
+    if unique and has_temporal_syntax(text):
+        from .intent_planner import _clause_sources
+        from .temporal_capture import matching_frames
+        frames=[]
+        for frame in matching_frames(text,_clause_sources(text),owners,fields):
+            current=frame.current
+            if not current or not _covered(receipt,*current.span,f"subjects.{unique}.{current.axis}"):
+                continue
+            frames.append({"owner":unique,"selector_span":list(frame.selector),
+                           "selector_raw":text[slice(*frame.selector)],"stages":[{"raw":stage.raw,"span":list(stage.span),"axis":stage.axis,
+                                      "state":"current" if stage==current else "non_current"}
+                                     for stage in frame.stages]})
+        if frames:
+            result["temporal_frames"]=frames
     for group in ("facts","unprojected_facts"):
         result[group].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
     return result
@@ -386,7 +405,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         if axis=="body_support":
             return polarity=="affirmed" and valid_foot_support_atom(canonical)
         if axis=="expression":
-            return canonical=="smile"
+            return canonical=="smile" or canonical=="smile_releasing" and polarity=="affirmed"
         if axis=="gaze":
             return isinstance(canonical,str) and canonical in (
                 "camera","left","right","up","down","窗外","远方","远处","前方")

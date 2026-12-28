@@ -851,6 +851,9 @@ def _relation_controls(piece: str) -> tuple[list[tuple[int, int]], bool]:
 
 
 def _split_scoped_sources(source: _SourceSlice) -> list[_SourceSlice]:
+    from .temporal_capture import leading_phase_boundary
+    if boundary:=leading_phase_boundary(source.text):
+        return [source.cut(0,boundary).strip(),source.cut(boundary).strip()]
     if (_recognition_view(source.text) == source.text and not clause_modality(source.text)
             and _REPRESENTED_SUBJECT.match(source.text)
             and (real := re.search(r'但(?:是)?(?=真人(?:穿|身穿|戴|看向|微笑|回头))',source.text))):
@@ -1397,6 +1400,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
     scales = {row.text for row in scale_claims.values()}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
+    from .temporal_capture import groups as capture_groups
+    frames = capture_groups(text,clause_sources,owners)
+    temporal_parts = {start: group for group in frames for start,_ in group.parts}
     corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
@@ -1639,6 +1645,21 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         clause = original
         covered=set()
         actor_only=set()
+        if frame := temporal_parts.get(source.offsets[0]):
+            current=frame.current
+            if current is None:
+                add_unresolved({"text":original,"reason":"先后阶段尚未明确选定同一幅图的当前瞬间；保留原文，不把前后动作合并。"})
+            elif source.offsets[0]==frame.parts[0][0]:
+                path=_subject_path(owners[0],current.axis)
+                witnesses=[AuthorSpan(current.raw,*current.span,"affirmed")]
+                if frame.selector:
+                    witnesses.append(AuthorSpan(text[slice(*frame.selector)],*frame.selector,"affirmed"))
+                if current.axis in labelled:
+                    add_unresolved({"text":original,"reason":"已存在独立标签和时间阶段选择；请明确同一画面的最终字段。"})
+                else:
+                    put(path,current.raw,current.raw,source_spans=witnesses)
+                    positive.append(current.raw)
+            continue
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
@@ -2752,8 +2773,20 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
     # actor control. Recheck its semantic owner independently of _clauses:
     # an incorrectly absorbed scene clause must never receive a success receipt.
     view = _recognition_view(text)
+    # An independently proved non-current stage is preserved source history,
+    # not a missing current actor field (e.g. bare 落地 before selected 腾空).
+    historical=[]
+    from .temporal_capture import has_temporal_syntax, matching_frames
+    if candidate and has_temporal_syntax(text):
+        for frame in matching_frames(text,_clause_sources(text),_owners(candidate),fields):
+            current=frame.current
+            if current:
+                historical.extend(stage.span for stage in frame.stages if stage!=current)
     for token in re.finditer(r"[^，,；;。!?！？\n]+", view):
         piece = token.group().strip()
+        begin=token.start()+len(token.group())-len(token.group().lstrip())
+        if (begin,begin+len(piece)) in historical:
+            continue
         expected = _standalone_actor_domains(piece)
         if re.fullmatch(_LIGHT_CLAUSE, piece):
             expected = {"light"}

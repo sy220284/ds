@@ -107,6 +107,25 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for pos in part.offsets:
                     resolved[pos]=" "
         goal="".join(resolved)
+    from .temporal_capture import has_temporal_syntax
+    if unique and prefix.startswith("subjects.") and isinstance(goal,str) and has_temporal_syntax(goal):
+        from .intent_planner import _clause_sources
+        from .temporal_capture import groups
+        owner=prefix.split(".")[1]
+        current_goal=list(goal)
+        for group in groups(goal,_clause_sources(goal),[owner]):
+            if not (current:=group.current):
+                continue
+            path=prefix+current.axis
+            actual=field_text(fields,path)
+            if actual!=current.raw:
+                correction_conflicts.append({"code":"request_conflict","path":path,
+                    "message":"已选定的当前瞬间与字段不一致；请同步修改目标或该字段。",
+                    "values":[current.raw,actual]})
+            else:
+                for start,end in group.parts:
+                    current_goal[start:end]=" "*(end-start)
+        goal="".join(current_goal)
     result=correction_conflicts+vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
     seen={(r["path"],*r["values"]) for r in result}
     def add(path,a,b,message):

@@ -37,17 +37,33 @@ def _prompt_fact_projection(receipt, rendered):
     """Report exact emitted text or proven omission, not guessed semantic compliance."""
     prompt = rendered["prompt"]
     omissions = rendered.get("prompt_projection", {}).get("omitted", [])
+    temporal=[]
+    source=receipt["text"]
+    for omission in omissions:
+        span=omission.get("source_span")
+        if (omission.get("path")=="goal" and omission.get("reason") in
+                ("non_current_temporal_phase","exact_literal_already_rendered")
+                and isinstance(span,list) and len(span)==2 and all(type(i) is int for i in span)
+                and 0<=span[0]<span[1]<=len(source) and source[slice(*span)]==omission.get("value")):
+            temporal.append(omission)
     spans = []
     for row in receipt["spans"]:
         phrase = row["text"].strip(" ，,；;。！？!?\n")
         evidence = next((o for o in omissions if o.get("path") == "goal"
                          and o.get("reason") in ("exact_literal_already_rendered","superseded_author_correction")
                          and o.get("value") == phrase), None)
-        state = ("literal_present" if phrase and phrase in prompt else
+        lo,hi=row["span"]
+        phase_rows=[o for o in temporal if o["source_span"][0]<hi and lo<o["source_span"][1]]
+        history=(row["state"]=="retained_prose" and any(o["reason"]=="non_current_temporal_phase" for o in phase_rows)
+                 and all(source[i] in " ，,；;。！？!?\n" or any(a<=i<b for a,b in
+                         (o["source_span"] for o in phase_rows)) for i in range(lo,hi)))
+        state = ("non_current_frame" if history else
+                 "literal_present" if phrase and phrase in prompt else
                  "superseded_by_author" if evidence and evidence.get("reason")=="superseded_author_correction" else
                  "represented_by_projection" if evidence else "not_literal_verified")
         spans.append({"span":row["span"],"text":row["text"],"source_state":row["state"],
-                      "state":state,"paths":evidence.get("represented_by",[]) if evidence else row["paths"]})
+                      "state":state,"paths":list(dict.fromkeys(p for o in phase_rows for p in o.get("represented_by",[])))
+                      if history else evidence.get("represented_by",[]) if evidence else row["paths"]})
     return {"scope":"prompt_text_not_image_verification","spans":spans,
             "unverified_count":sum(row["state"] == "not_literal_verified" for row in spans)}
 
