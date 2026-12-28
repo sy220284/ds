@@ -122,12 +122,13 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     # A source-only correction, a changed field, or ambiguous ownership
     # cannot authorize deleting the author's words.
     revisions = {}
-    if "改成" in goal and len(owners)==1 and not aliases:
+    from .intent_planner import has_wardrobe_revision
+    if has_wardrobe_revision(goal) and len(owners)==1 and not aliases:
         path=f"subjects.{next(iter(owners))}.clothing"
         if isinstance(represented.get(path),str):
             from .intent_planner import _clause_sources, _wardrobe_corrections
             sources = _clause_sources(goal)
-            corrections = _wardrobe_corrections(goal,sources)
+            corrections = _wardrobe_corrections(goal,sources,sorted(owners))
             for source_slice in sources:
                 c=corrections.get(source_slice.offsets[0])
                 if (c and c.replacement_text==represented[path] and not c.contradictory

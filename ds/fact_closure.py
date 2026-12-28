@@ -88,10 +88,11 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # bounded correction grammar. Current field truth must agree with the
     # explicit replacement; historical clauses cannot oppose a new exclusion.
     correction_conflicts=[]
-    if unique and isinstance(goal,str) and "改成" in goal:
-        from .intent_planner import _clause_sources, _wardrobe_corrections
+    from .intent_planner import has_wardrobe_revision
+    if unique and has_wardrobe_revision(goal):
+        from .intent_planner import _clause_sources, _wardrobe_corrections, _owners
         sources=_clause_sources(goal)
-        corrections=_wardrobe_corrections(goal,sources)
+        corrections=_wardrobe_corrections(goal,sources,_owners({"fields":fields}))
         current=field_text(fields,prefix+"clothing")
         resolved=list(goal)
         for part in sources:

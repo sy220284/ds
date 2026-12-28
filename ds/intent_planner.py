@@ -1294,53 +1294,89 @@ class _WardrobeCorrection:
     replacement: tuple[int,int] | None = None
     operand: tuple[int,int] | None = None
     contradictory: bool = False
-    superseded: tuple[int,int] | None = None
+    superseded: tuple[tuple[int,int], ...] = ()
     replacement_text: str | None = None
 
 
-def _wardrobe_corrections(text, sources):
-    """Proved same-domain correction across one clause or adjacent comma.
-    Do not treat an arbitrary '是' clause or quotes as replacement authority.
+# Author-edit grammar, not a physical clothing-change verb. A bare
+# chronological sequence (先穿...后来换上...) stays outside this transaction.
+_WARDROBE_REVISION = r"(?:后来|现在|最终|最后)?改(?:成|为)"
+_WARDROBE_WRITE_COLOR = r"(?:衣服|服装|衣物)(?:颜色|主色)?(?:先)?(?:写成|写为|写|设为|指定为)"
+_WARDROBE_WEAR = r"(?:身穿|穿着|穿)"
+
+
+def has_wardrobe_revision(text):
+    return isinstance(text,str) and bool(re.search(_WARDROBE_REVISION,text))
+
+
+def _wardrobe_corrections(text, sources, owners):
+    """Proved same-owner, same-domain correction across exact adjacent clauses.
+
+    Revocation differs from exclusion, and an edit instruction differs from
+    a chronological changing-clothes event. Require an authored initial
+    garment (or explicit wardrobe-color write) and a known final operand.
     """
-    if not any(token in text for token in ("改成","不是","并非")):
+    if (len(owners)!=1 or not (has_wardrobe_revision(text) or "不是" in text or "并非" in text)
+            or any((label:=_label(part.text)) and label[0]=="clothing" for part in sources)):
         return {}
     from .semantic_domains import named_garment
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
     from .goal_claims import local_question
     from .author_facts import scoped_clauses
     uncertain = [(start,start+len(word)) for start,word,pending in scoped_clauses(text) if pending]
     def certain(part):
         return not any(lo<=part.offsets[-1] and part.offsets[0]<hi for lo,hi in uncertain)
+    def admissible(part):
+        return (certain(part) and _recognition_view(part.text)==part.text
+                and not clause_modality(part.text)
+                and not local_question(text,part.offsets[0],part.text)
+                and _unique_actor_scope(sources,part,owners) is not False)
+    def adjacent(first,second):
+        return bool(re.fullmatch(r"\s*[，,]\s*",text[first.offsets[-1]+1:second.offsets[0]]))
+    def initial(phrase, *, combined=False):
+        for domain,prefix,reader in (("garment",_WARDROBE_WEAR,named_garment),
+                                     ("color",_WARDROBE_WRITE_COLOR,canonical_wardrobe_color)):
+            tail=(r"(?P<old>.+?)(?P<new_clause>"+_WARDROBE_REVISION+r"(?P<new>.+))"
+                  if combined else r"(?P<old>.+)")
+            if (match:=re.fullmatch(prefix+tail,phrase)) and reader(match["old"]) and (
+                    not combined or reader(match["new"])):
+                return domain,match,reader
+        return None
     result = {}
     for index,part in enumerate(sources):
         phrase = part.text
-        if (not certain(part) or _recognition_view(phrase) != phrase or clause_modality(phrase)
-                or local_question(text,part.offsets[0],phrase)):
+        if part.offsets[0] in result or not admissible(part):
             continue
-        # Revocation differs from exclusion: the old garment is source
-        # history, not a negative instruction about the resulting picture.
-        combined_revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+?)(?P<new_clause>改成(?P<new>.+))",phrase)
-        if combined_revision:
-            old,new = named_garment(combined_revision["old"]),named_garment(combined_revision["new"])
-            if old and new:
-                result[part.offsets[0]] = _WardrobeCorrection(
-                    replacement=combined_revision.span("new_clause"),operand=combined_revision.span("new"),
-                    superseded=combined_revision.span("old"),replacement_text=combined_revision["new"])
-            continue
-        revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+)",phrase)
-        if revision and index+1 < len(sources):
-            following = sources[index+1]
-            separator = text[part.offsets[-1]+1:following.offsets[0]]
-            replacement = re.fullmatch(r"改成(?P<new>.+)",following.text)
-            if (replacement and certain(following) and re.fullmatch(r"\s*[，,]\s*",separator)
-                    and _recognition_view(following.text)==following.text
-                    and not clause_modality(following.text)
-                    and not local_question(text,following.offsets[0],following.text)
-                    and named_garment(revision["old"]) and named_garment(replacement["new"])):
-                result[part.offsets[0]] = _WardrobeCorrection(
-                    superseded=revision.span("old"),replacement_text=replacement["new"])
-                result[following.offsets[0]] = _WardrobeCorrection(
-                    replacement=(0,len(following.text)),operand=replacement.span("new"),
-                    replacement_text=replacement["new"])
+        combined_revision=initial(phrase,combined=True)
+        revision=combined_revision or initial(phrase)
+        if revision:
+            _,match,reader=revision
+            # Consume only a contiguous, certain series of revision clauses
+            # of the same operand domain. The first edit may be inline with
+            # the old operand; every intermediate edit becomes source history.
+            previous=part
+            chain=[]
+            if combined_revision:
+                chain.append((part,match,match.span("new_clause")))
+            for following in sources[index+1:]:
+                replacement=re.fullmatch(_WARDROBE_REVISION+r"(?P<new>.+)",following.text)
+                if (not replacement or not adjacent(previous,following)
+                        or not admissible(following) or not reader(replacement["new"])):
+                    break
+                chain.append((following,replacement,(0,len(following.text))))
+                previous=following
+            if chain:
+                final=chain[-1][1]["new"]
+                history={part.offsets[0]:[match.span("old")]}
+                for following,replacement,_ in chain[:-1]:
+                    history.setdefault(following.offsets[0],[]).append(replacement.span("new"))
+                for origin,spans in history.items():
+                    result[origin]=_WardrobeCorrection(superseded=tuple(spans),replacement_text=final)
+                following,replacement,new_clause=chain[-1]
+                origin=following.offsets[0]
+                result[origin]=_WardrobeCorrection(
+                    replacement=new_clause,operand=replacement.span("new"),
+                    superseded=tuple(history.get(origin,())),replacement_text=final)
                 continue
         combined = re.fullmatch(r"(?:不是|并非)(?P<old>.+?)(?P<new_clause>而是(?P<new>.+))",phrase)
         if combined:
@@ -1357,8 +1393,7 @@ def _wardrobe_corrections(text, sources):
         separator = text[part.offsets[-1]+1:next_part.offsets[0]]
         if not re.fullmatch(r"\s*[，,]\s*",separator):
             continue
-        if (not certain(next_part) or _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text)
-                or local_question(text,next_part.offsets[0],next_part.text)):
+        if not admissible(next_part):
             continue
         replacement = re.fullmatch(r"(?:而是|是)(?P<new>.+)",next_part.text)
         if not replacement:
@@ -1405,7 +1440,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
     scales = {row.text for row in scale_claims.values()}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
-    corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
+    corrections = _wardrobe_corrections(text,clause_sources,owners)
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
     author_atoms: list[AuthorAtom] = []
@@ -1477,7 +1512,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             negative_sources.append((value, witness))
 
     def wardrobe_atoms(path,value,interval, *, superseded=False):
-        from .semantic_domains import garment_atoms, named_garment
+        from .semantic_domains import wardrobe_value_atoms
         if not isinstance(value,str) or not interval:
             return
         a,b = interval
@@ -1486,15 +1521,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if start<0 or local.find(value,start+1)>=0:
             return
         start += a
-        for garment,lo,hi in garment_atoms(value):
-            typed = named_garment(garment)
-            if not typed:
-                continue
-            for axis,canonical,part in (("wardrobe.garment",typed.kind,typed.kind_span),
-                                        ("wardrobe.color",typed.color,typed.color_span)):
-                if canonical and part and (witness := source.witness((start+lo+part[0],start+lo+part[1]))):
-                    author_atoms.append(AuthorAtom(path,axis,canonical,witness,
-                                                   modality="corrected" if superseded else "asserted"))
+        for axis,canonical,lo,hi in wardrobe_value_atoms(value):
+            if witness := source.witness((start+lo,start+hi)):
+                author_atoms.append(AuthorAtom(path,axis,canonical,witness,
+                                               modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
         if path=="light":
@@ -1656,8 +1686,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),
                                   "message":"更正前后的服装条件相同，无法确定排除与保留。","values":[clause]})
                 continue
-            if correction.superseded:
-                a,b = correction.superseded
+            for a,b in correction.superseded:
                 wardrobe_atoms(_subject_path(owners[0],"clothing"),clause[a:b],(a,b),superseded=True)
             if correction.excluded:
                 a,b = correction.excluded

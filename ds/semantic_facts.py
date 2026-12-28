@@ -242,6 +242,26 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
     if atom.modality == "corrected":
         if not unique or atom.path != f"subjects.{unique}.clothing" or atom.axis not in ("wardrobe.color","wardrobe.garment"):
             return None
+        # Independently verify that the exact operand is truly superseded
+        # by the same shared owner/domain transaction, not an arbitrary span
+        # with a plausible old color.
+        from .intent_planner import _clause_sources, _wardrobe_corrections
+        from .semantic_domains import wardrobe_value_atoms
+        sources=_clause_sources(text)
+        corrections=_wardrobe_corrections(text,sources,owners)
+        verified=False
+        for part in sources:
+            correction=corrections.get(part.offsets[0])
+            if not correction or not correction.superseded or correction.replacement_text is None:
+                continue
+            if any(axis==atom.axis and canonical==atom.canonical
+                   and (part.offsets[a+start],part.offsets[a+stop-1]+1)==(lo,hi)
+                   for a,b in correction.superseded
+                   for axis,canonical,start,stop in wardrobe_value_atoms(part.text[a:b])):
+                verified=True
+                break
+        if not verified:
+            return None
         binding="superseded"
     elif atom.modality == "conditional":
         from .author_facts import conditional_arms
@@ -496,17 +516,10 @@ def candidate_value_matches(fact,field):
         return any(part==fact["raw"] and wardrobe_color_exclusion(part)==canonical
                    for part,_,_ in pieces(value))
     if axis in ("wardrobe.color","wardrobe.garment"):
-        from .semantic_domains import named_garment
-        for part,_,_ in pieces(value):
-            for garment,_,_ in garment_atoms(part):
-                typed = named_garment(garment)
-                if not typed:
-                    continue
-                bounds = typed.color_span if axis=="wardrobe.color" else typed.kind_span
-                if (bounds and garment[slice(*bounds)]==fact["raw"]
-                        and canonical==(typed.color if axis=="wardrobe.color" else typed.kind)):
-                    return True
-        return False
+        from .semantic_domains import wardrobe_value_atoms
+        return any(kind==axis and v==canonical and part[a:b]==fact["raw"]
+                   for part,_,_ in pieces(value)
+                   for kind,v,a,b in wardrobe_value_atoms(part))
     if axis == "identity.gender":
         from .intent_planner import _gender_evidence
         gender = _gender_evidence(value) if isinstance(value,str) else None

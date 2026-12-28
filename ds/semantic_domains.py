@@ -69,8 +69,8 @@ def garment_atoms(text):
 
 @dataclass(frozen=True)
 class NamedGarment:
-    kind: str
-    kind_span: tuple[int,int]
+    kind: str | None
+    kind_span: tuple[int,int] | None
     color: str | None
     color_span: tuple[int,int] | None
 
@@ -87,7 +87,15 @@ _GARMENT_NOUN = re.compile("|".join(sorted(_GARMENT_KINDS,key=len,reverse=True))
 def named_garment(text: str) -> NamedGarment | None:
     """Exact color plus garment head; never infer an unknown modifier."""
     from .wardrobe_precision_vocabulary import canonical_wardrobe_color
-    if not isinstance(text,str) or not (noun := _GARMENT_NOUN.search(text)):
+    if not isinstance(text,str):
+        return None
+    noun=_GARMENT_NOUN.search(text)
+    if noun is None:
+        # A generic colored 衣/衣服/服装 has a definite color but does not
+        # establish a shirt, coat, dress or any other garment silhouette.
+        generic=re.fullmatch(r"(?P<color>.+?)(?:衣服|服装|衣物|衣)",text)
+        if generic and (color:=canonical_wardrobe_color(generic["color"])):
+            return NamedGarment(None,None,color,generic.span("color"))
         return None
     prefix = text[:noun.start()]
     color = canonical_wardrobe_color(prefix) if prefix else None
@@ -95,6 +103,27 @@ def named_garment(text: str) -> NamedGarment | None:
         return None
     return NamedGarment(_GARMENT_KINDS[noun.group()],noun.span(),color,
                         (0,noun.start()) if color else None)
+
+
+def wardrobe_value_atoms(text):
+    """Exact independently owned garment/color values and source subspans.
+
+    A bare color is supported only when the caller has already established
+    wardrobe-field ownership (e.g. a color-only author edit).
+    """
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    tokens=garment_atoms(text)
+    if not tokens:
+        color=canonical_wardrobe_color(text)
+        return [("wardrobe.color",color,0,len(text))] if color else []
+    result=[]
+    for token,lo,_ in tokens:
+        if typed:=named_garment(token):
+            for axis,value,bounds in (("wardrobe.garment",typed.kind,typed.kind_span),
+                                      ("wardrobe.color",typed.color,typed.color_span)):
+                if value and bounds:
+                    result.append((axis,value,lo+bounds[0],lo+bounds[1]))
+    return result
 
 
 def wardrobe_color_exclusion(text: str) -> str | None:
