@@ -37,7 +37,7 @@ ACTIVE = ("specified", "inherited", "variable")
 POLARITIES = ("affirmed", "negative", "unknown")
 MODALITIES = ("asserted", "conditional", "optional", "quoted", "uncertain", "reported",
               "counterfactual", "corrected")
-RECEIPT_STATES = ("structured", "retained_prose", "needs_review", "not_preserved")
+RECEIPT_STATES = ("structured", "retained_prose", "needs_review", "not_preserved", "retained_request")
 SEPARATORS = " ，,；;。！？!?\n\t\r"
 
 
@@ -270,6 +270,8 @@ def receipt_errors(text: str, receipt: Any) -> list[str]:
             issues.append(f"{prefix}: structured state lacks path")
         elif row.get("state") != "structured" and paths:
             issues.append(f"{prefix}: non-structured state has paths")
+        if row.get("state") == "retained_request" and row.get("retained_in_goal") is not False:
+            issues.append(f"{prefix}: source-only receipt cannot claim a scene goal")
     return issues
 
 
@@ -383,6 +385,9 @@ def evaluate_plan(case: dict, plan: dict) -> dict:
     observed=_plan_admission(plan,scene,count)
     receipt=plan.get("fact_receipt")
     issues=receipt_errors(text,receipt)
+    if not issues and any(r.get("state")=="retained_request" for r in receipt.get("spans",[])):
+        if scene is not None or not plan.get("conflicts") or plan.get("request",{}).get("text") != text:
+            issues.append("source-only receipt requires an exact rejected request without a literal candidate")
     spans=receipt.get("spans",[]) if not issues else []
     checks=[
         _verdict("profile",profile==expected["profile"],"plan profile differs",
