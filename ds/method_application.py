@@ -437,6 +437,6 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         reconcile_default_lifecycle(original, candidate, explicit_paths=writes)
     if primary_written:
         from .method_parameter_receipts import record_method_parameter_receipt
-        record_method_parameter_receipt(candidate, primary, selected_result)
+        record_method_parameter_receipt(candidate, primary, selected_result, before=scene)
     return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent,
                          defer_linked_context=True)

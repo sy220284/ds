@@ -138,6 +138,18 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-05-e7e9ee49d08d": (
         "剪影：曝光优先顾及背景，背景比主体正面{background_delta_ev}偏亮，正面细节{shadow_detail}。把能读懂主体的{key_outline}置于明亮背景，轮廓内部不出现与背光不符的亮面。",
         {"background_delta_ev": _ev}),
+    "atl-24-45661931616b": (
+        "主补光关系：以{region}作亮度对照，主光侧比暗侧{separation}更亮；从{fill_from}给暗侧回填，保留{shadow_detail}，不额外画出一条补光硬影。",
+        {"separation": _ev}),
+    "atl-24-834333d32ac5": (
+        "反射补光：{surface}仅明显影响{hit_zone}，暗部{lift}提亮，亮度和色偏向远端逐渐消失；{protect}保留原本色相。",
+        {"lift": _ev}),
+    "atl-24-cd2c94e41883": (
+        "{caster}；{spread_direction}，投影物离受影面越来越远，影边由{contact_softness}过渡逐渐扩大为{distant_softness}过渡。影子沿同一光向变化，不整条等宽模糊。",
+        {"contact_softness": _edge, "distant_softness": _edge}),
+    "atl-23-805cfd83f42f": (
+        "保留{subject}的正面光形与正常曝光；针对{hotspot}，{approach}，{reduce_ev}压低该背景亮点；不把主体的正面光一并压暗。",
+        {"reduce_ev": _ev}),
     "atl-06-d3ccce0b5d3d": (
         "低饱和配色：主要环境色{scene_sat_limit_pct}，{exception_hue}作为例外，仅限{accent_area_pct}。主体与背景{separation}，不要统一压成无方向的灰雾。",
         {"scene_sat_limit_pct": lambda v: _band(v, 18, 40, ("极低饱和", "低饱和", "受控饱和")), "accent_area_pct": _pct}),
@@ -393,6 +405,9 @@ def project_registered_method(rendered: dict, *, source_instruction: str,
         keys = ("dark_pct", "mid_pct", "light_pct") if identity.startswith("atl-06-13") else ("black_pct", "subject_pct", "white_pct")
         if len({_levels(values[k]) for k in keys}) != 3:
             return _fallback(source_instruction, values, "indistinct_tonal_bands", trace)
+    if identity=="atl-24-cd2c94e41883" and (values["contact_softness"]>=values["distant_softness"]
+            or _edge(values["contact_softness"])==_edge(values["distant_softness"])):
+        return _fallback(source_instruction,values,"indistinct_shadow_edge_progression",trace)
     converted = {key: functions[key](value) if key in functions else value for key, value in values.items()}
     if identity=="atl-24-41addcea8244" and "footprint" in hard:
         converted["footprint"]=f"宽约虹膜直径的{values['footprint']}%"

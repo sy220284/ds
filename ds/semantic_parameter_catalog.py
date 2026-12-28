@@ -515,7 +515,7 @@ NUMERIC_POLICY = {
         'gap': ('5356d2beb5c403f87ad28a47d3a0419c8a4e3ee72bf3cbf9c5cbb8b4454650ef', 'camera_geometry', 'internal_exact'),
     },
     'atl-23-805cfd83f42f': {
-        'reduce_ev': ('0990aac59959dadf26a6e66d6c60364d3c0714f38e077ec5f4b532d19daf9d1c', 'lighting', 'minimal_numeric_fallback'),
+        'reduce_ev': ('0990aac59959dadf26a6e66d6c60364d3c0714f38e077ec5f4b532d19daf9d1c', 'lighting', 'qualified_term'),
     },
     'atl-23-834fc89fa42a': {
         'near_h': ('f7dc8868b10e20b3929bc300e29b34945610ce6d83680c15979b4ca675b03b86', 'depth_geometry', 'internal_exact'),
@@ -572,7 +572,7 @@ NUMERIC_POLICY = {
         'contrast': ('08b22d460a422e3f92d6a7333dffbd8e8536f8ca694c6addafe95fabb821277b', 'texture_rendering', 'minimal_numeric_fallback'),
     },
     'atl-24-45661931616b': {
-        'separation': ('466f9a55e17cc1286877f2873f34ab6506750e1e170ebbd936dc27fa0abcc52c', 'lighting', 'minimal_numeric_fallback'),
+        'separation': ('466f9a55e17cc1286877f2873f34ab6506750e1e170ebbd936dc27fa0abcc52c', 'lighting', 'qualified_term'),
     },
     'atl-24-5a88504fcf0e': {
         'seam_drop': ('23a79d125c14125857b5bcd31497ec31cb20e1c3b6ecd81b4de49767b3449cda', 'wardrobe_physics', 'minimal_numeric_fallback'),
@@ -592,7 +592,7 @@ NUMERIC_POLICY = {
         'cap': ('d19d59d4b56bc754244ded94ce4bd27ec28183352cae7537674c22d448defb14', 'art_direction_bounds', 'internal_exact'),
     },
     'atl-24-834333d32ac5': {
-        'lift': ('a28fd7e502e704b0805810968535eab57af0bd049e15f034fbe9666173a4c867', 'lighting', 'minimal_numeric_fallback'),
+        'lift': ('a28fd7e502e704b0805810968535eab57af0bd049e15f034fbe9666173a4c867', 'lighting', 'qualified_term'),
     },
     'atl-24-84682a0fed48': {
         'feather': ('11b61ef114342aa351f700e5e43ee9ca37681ef2ec4522f5fc228744ab73a8dc', 'post_processing', 'minimal_numeric_fallback'),
@@ -612,8 +612,8 @@ NUMERIC_POLICY = {
         'contrast': ('99aba20e3756de9fcd69ab8dd4385d9f6e4fef5fb0a5d2286ac23712973a4039', 'skin_rendering', 'minimal_numeric_fallback'),
     },
     'atl-24-cd2c94e41883': {
-        'contact_softness': ('fd0b5129b27f35698a9f66181c3efc9f04417784a6026b495c24fc437ee13775', 'lighting', 'minimal_numeric_fallback'),
-        'distant_softness': ('95a7d4018b587e999adcf4914c0b661941e822742a2d48dbae92f476da26f9b7', 'lighting', 'minimal_numeric_fallback'),
+        'contact_softness': ('fd0b5129b27f35698a9f66181c3efc9f04417784a6026b495c24fc437ee13775', 'lighting', 'qualified_term'),
+        'distant_softness': ('95a7d4018b587e999adcf4914c0b661941e822742a2d48dbae92f476da26f9b7', 'lighting', 'qualified_term'),
     },
     'atl-24-d0bef49cc6ef': {
         'chip_count': ('09491287f9147db82555e4d221f19d6d1498f61db49295b3425bbc6a1fecca75', 'exact_cardinality', 'verbal_exact_count'),
@@ -1058,6 +1058,11 @@ NUMERIC_POLICY = {
 
 # Bind semantic prose to the reviewed complete method definition as well.
 RECIPE_FINGERPRINTS = {
+    'atl-23-805cfd83f42f': 'f8ebb5a7ffb19b191ed750c8f415799df460eea6bf8bb97a3f4dfb22e36fc0f0',
+    'atl-24-45661931616b': '924bf503c7c0c58b26aa70260cdc1c216a98e38006c00ab3e6de20ad2c2489d6',
+    'atl-24-834333d32ac5': '9d84e24335f04c581da531419ae53cc30cf9151325d17898a1245ead3a5b5a76',
+    'atl-24-cd2c94e41883': 'a2353c234e29a647071582289ef6ca5612d1df8613d093acfa088b7973d97655',
+
     'atl-24-41addcea8244': 'ca5ce03fc9ebaef34d8458d6548b4a4c5f31e6e217d7c9d1efa4bf90dde21da0',
     'atl-21-efafee3c58cf': '7511d5bdf54715de27eaf6136d40ab9adab1db32ce8f82cccac6ae9a7e045568',
     'atl-21-ed273f18e9e6': '56c9d619459499d2f9f4eaebf57123c271a0674ec5f119cdd944e79158521f45',
