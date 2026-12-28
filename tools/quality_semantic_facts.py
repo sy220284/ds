@@ -351,15 +351,15 @@ def _semantic_fact_check(fact, ir, text, fields, spans, issues):
             except (TypeError,ValueError,ZeroDivisionError):
                 continue
         owner,axis=row["owner"],row["axis"]
-        path=("camera.angle" if axis in ("camera.height","camera.pitch") else
+        path="depth" if owner=="background" and axis=="object" else ("camera.angle" if axis in ("camera.height","camera.pitch") else
               "light" if axis in ("light.direction","light.source","light.receiver","shadow") else axis) if owner=="frame" else (
-              "negative" if row["polarity"]=="negative" else f"subjects.{owner}." + ("footwork" if axis=="body_support" else axis))
+              "negative" if row["polarity"]=="negative" else f"subjects.{owner}." + ({"body_support":"footwork","identity.gender":"appearance","gaze.target":"gaze","wardrobe.color":"clothing","wardrobe.garment":"clothing"}.get(axis,axis)))
         if row.get("path")!=path or not _valid_span(text,row["span"]):
             continue
         lo,hi=row["span"]
         if text[lo:hi]!=row["raw"] or not all(i in outside for i in range(lo,hi)) or not exact_path_coverage(spans,row["span"],path):
             continue
-        if owner!="frame":
+        if owner not in ("frame","background"):
             owners={key.split(".")[1] for key in fields if key.startswith("subjects.")}
             if owners!={owner}:
                 continue

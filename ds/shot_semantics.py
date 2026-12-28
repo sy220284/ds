@@ -238,7 +238,16 @@ def frame_direction(value):
 # A camera's physical elevation and its optical rotation are independent.
 # Only these bounded control phrases imply either axis.
 _RELATIVE_WAIST = r"(?:相机比(?:她|他|人物)的?腰部?略低|机位略低于人物腰部)"
-_WAIST_HEIGHT = r"(?:相机(?:降低|放低|抬高)到腰部?|相机与人物腰部齐高)"
+_PLACED_AT_WAIST = r"(?:相机|镜头)(?:放在|置于)(?:她|他|人物)的?腰部?"
+_WAIST_HEIGHT = rf"(?:相机(?:降低|放低|抬高)到腰部?|相机与人物腰部齐高|{_PLACED_AT_WAIST})"
+
+
+def placed_camera_reference(value: object) -> str | None:
+    """An explicit body-relative placement needs a real actor referent."""
+    if not isinstance(value,str):
+        return None
+    match = re.match(r"(?:机位)?(?:相机|镜头)(?:放在|置于)(她|他|人物)的?腰部?",value)
+    return match[1] if match else None
 _RELATIVE_EYE = r"(?:机位比眼睛略高|机位略高于人物眼睛)"
 HEIGHT = rf"(?:{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
 LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|保持(?:镜头)?水平|镜头水平|水平|平视)"

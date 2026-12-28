@@ -1,0 +1,195 @@
+{
+  "source": {
+    "commit": "aac3989408faed060546661039c2009fa2137cb8",
+    "ds_source_tree": "5cb2638f1c646eed41190c8db96332fcba678e72",
+    "tree": "81648ca94a3349e646a47fd67ed1b72dedc1d588",
+    "python": "3.14.11",
+    "production_worktree_clean": true
+  },
+  "denominator": 88,
+  "counts": {
+    "pass": 28,
+    "fail": 35,
+    "unmeasured": 25
+  },
+  "gate_exit_code": 1,
+  "performance": [
+    {
+      "brief": "女生在车站",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 255.016,
+      "call_counts": {
+        "classify_scene": 25,
+        "rank_candidates": 1,
+        "context_for": 21,
+        "scene_visual_evidence": 21,
+        "_candidate": 7,
+        "shot_options": 1,
+        "_assess": 31,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 107890,
+      "prompt_characters": [
+        673,
+        599,
+        673
+      ],
+      "backend_called": false
+    },
+    {
+      "brief": "女生在花园",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 315.215,
+      "call_counts": {
+        "classify_scene": 25,
+        "rank_candidates": 1,
+        "context_for": 21,
+        "scene_visual_evidence": 21,
+        "_candidate": 7,
+        "shot_options": 1,
+        "_assess": 31,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 108484,
+      "prompt_characters": [
+        688,
+        619,
+        688
+      ],
+      "backend_called": false
+    },
+    {
+      "brief": "女生在唱片店",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 224.547,
+      "call_counts": {
+        "classify_scene": 18,
+        "rank_candidates": 1,
+        "context_for": 4,
+        "scene_visual_evidence": 4,
+        "_candidate": 7,
+        "shot_options": 1,
+        "_assess": 24,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 103325,
+      "prompt_characters": [
+        506,
+        523,
+        523
+      ],
+      "backend_called": false
+    },
+    {
+      "brief": "女生在玻璃温室",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 298.641,
+      "call_counts": {
+        "classify_scene": 25,
+        "rank_candidates": 1,
+        "context_for": 21,
+        "scene_visual_evidence": 21,
+        "_candidate": 7,
+        "shot_options": 1,
+        "_assess": 31,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 108355,
+      "prompt_characters": [
+        685,
+        614,
+        685
+      ],
+      "backend_called": false
+    },
+    {
+      "brief": "女生在海边灯塔旁，全身，人物为主",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 385.199,
+      "call_counts": {
+        "classify_scene": 19,
+        "rank_candidates": 1,
+        "context_for": 14,
+        "scene_visual_evidence": 14,
+        "_candidate": 6,
+        "shot_options": 1,
+        "_assess": 23,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 113791,
+      "prompt_characters": [
+        759,
+        759,
+        759
+      ],
+      "backend_called": false
+    },
+    {
+      "brief": "女生在街边，全身，9:16，人物占画面高度的75%",
+      "requested_count": 3,
+      "candidate_count": 3,
+      "delivery_status": "ready",
+      "elapsed_ms": 257.703,
+      "call_counts": {
+        "classify_scene": 10,
+        "rank_candidates": 1,
+        "context_for": 4,
+        "scene_visual_evidence": 4,
+        "_candidate": 3,
+        "shot_options": 1,
+        "_assess": 12,
+        "validate_scene": 1,
+        "project_frame": 5,
+        "build_visual_director": 3
+      },
+      "serialized_bytes": 104039,
+      "prompt_characters": [
+        525,
+        546,
+        546
+      ],
+      "backend_called": false
+    }
+  ],
+  "scope": "pending optical source preflight, not actual validated main",
+  "remote_equivalent_commit": "eec0c54b5892c9be3bdbace191efe36ac257d8ac",
+  "manifest_sha256": "fe58bdfc50d6f2307281f9b38b2381f0dfb94f67a212a827df4e236ec74ddef1",
+  "stage_counts": {
+    "S1": {
+      "pass": 21,
+      "fail": 19,
+      "unmeasured": 18
+    },
+    "S2": {
+      "pass": 4,
+      "fail": 8,
+      "unmeasured": 5
+    },
+    "S3": {
+      "pass": 3,
+      "fail": 8,
+      "unmeasured": 2
+    }
+  },
+  "note": "Timing is an unprofiled single-run indicative baseline; tracked call counts are measured in a separate identical call. Re-run on verified S0 actual main before comparing performance or semantic improvements."
+}

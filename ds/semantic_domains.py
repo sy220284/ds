@@ -7,6 +7,7 @@ candidate value. They do not recover authorship from a guessed field.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from .core.literal_text import _unquoted_characters
 from .author_facts import _HELD_OBJECT_KEYS, _CARRIERS, manner_core, hand_knee_atom
 
@@ -64,6 +65,65 @@ def garment_atoms(text):
         rows.append((token,lo,lo+len(token)))
         start+=len(part)
     return rows
+
+
+@dataclass(frozen=True)
+class NamedGarment:
+    kind: str
+    kind_span: tuple[int,int]
+    color: str | None
+    color_span: tuple[int,int] | None
+
+
+_GARMENT_KINDS = {
+    "连衣裙":"dress", "长裙":"skirt", "短裙":"skirt", "半身裙":"skirt", "裙":"skirt",
+    "大衣":"coat", "风衣":"coat", "外套":"jacket", "夹克":"jacket",
+    "衬衫":"shirt", "衬衣":"shirt", "T恤":"shirt", "上衣":"top", "毛衣":"sweater",
+    "卫衣":"sweatshirt", "西装":"suit", "长裤":"trousers", "短裤":"shorts",
+}
+_GARMENT_NOUN = re.compile("|".join(sorted(_GARMENT_KINDS,key=len,reverse=True)) + r"$")
+
+
+def named_garment(text: str) -> NamedGarment | None:
+    """Exact color plus garment head; never infer an unknown modifier."""
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    if not isinstance(text,str) or not (noun := _GARMENT_NOUN.search(text)):
+        return None
+    prefix = text[:noun.start()]
+    color = canonical_wardrobe_color(prefix) if prefix else None
+    if prefix and color is None:
+        return None
+    return NamedGarment(_GARMENT_KINDS[noun.group()],noun.span(),color,
+                        (0,noun.start()) if color else None)
+
+
+def wardrobe_color_exclusion(text: str) -> str | None:
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    match = re.fullmatch(r"(?:衣服|服装|衣物)(?:不要|不使用|不得出现|禁止)(?P<color>[^，,；;。]+)",text)
+    return canonical_wardrobe_color(match["color"]) if match else None
+
+
+_ENV_OBJECT_KINDS = {"树":"tree","树木":"tree","花":"flower","石墙":"stone_wall",
+                     "墙面":"wall","建筑":"building","路灯":"streetlight","栏杆":"railing"}
+_ENV_OBJECT_NOUN = re.compile("|".join(sorted(_ENV_OBJECT_KINDS,key=len,reverse=True)) + r"$")
+
+
+def background_anchor(text: str) -> str | None:
+    """Recognize an explicit retained background noun, not a supplied prop."""
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    match = re.fullmatch(r"背景(?:保留|有|为|是)(?:一(?:棵|排|片|朵|面|座|盏))?(?P<object>[^，,；;。]+)",text)
+    if not match:
+        return None
+    token = match["object"]
+    noun = _ENV_OBJECT_NOUN.search(token)
+    if not noun:
+        return None
+    prefix = token[:noun.start()]
+    color = canonical_wardrobe_color(prefix) if prefix else None
+    if prefix and color is None:
+        return None
+    kind = _ENV_OBJECT_KINDS[noun.group()]
+    return f"{color}_{kind}" if color else kind
 
 
 # Reuse physical held-object aliases and named visual carrier nouns.

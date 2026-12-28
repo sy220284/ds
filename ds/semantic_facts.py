@@ -9,7 +9,7 @@ from __future__ import annotations
 from fractions import Fraction
 import re
 
-from .author_facts import AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
+from .author_facts import AuthorAtom, AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
 from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -167,13 +167,62 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
+def _source_atom_row(atom, text, outside, unique):
+    """Validate the parser's original witness independently of scene admission."""
+    if not isinstance(atom,AuthorAtom):
+        return None
+    witness = atom.witness
+    lo,hi = witness.start,witness.end
+    if (witness.state not in ("affirmed","negated") or not 0 <= lo < hi <= len(text)
+            or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
+            or clause_modality(witness.text)):
+        return None
+    entity = atom.entity
+    if atom.path is None:
+        if (entity is None or entity.state != "affirmed"
+                or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
+                or text[entity.start:entity.end] != entity.text
+                or not all(i in outside for i in range(entity.start,entity.end))
+                or clause_modality(entity.text)):
+            return None
+        owner = f"entity:{entity.start}"
+        binding = "unbound_source_entity"
+    elif unique and atom.path.startswith(f"subjects.{unique}."):
+        owner = unique
+        binding = "projection_unavailable"
+    elif atom.path == "negative" and atom.scope_owner == unique and unique and witness.state == "negated":
+        owner = unique
+        binding = "projection_unavailable"
+    elif atom.path == "layout" and atom.axis == "figure.frame_height" and unique and atom.scope_owner == unique and witness.state == "affirmed":
+        owner = unique
+        binding = "layout_pending"
+    elif atom.path == "depth" and atom.scope_owner == "background" and witness.state == "affirmed":
+        owner = "background"
+        binding = "projection_unavailable"
+    else:
+        return None
+    row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
+           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":"asserted",
+           "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
+           "binding":binding}
+    if entity is not None:
+        row["entity"] = {"span":[entity.start,entity.end],"raw":entity.text}
+    if atom.target is not None:
+        target = atom.target
+        if not (lo <= target.start < target.end <= hi and text[target.start:target.end] == target.text
+                and target.state == "affirmed" and atom.object_role):
+            return None
+        row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
+                           "object_raw":target.text}
+    return row
+
+
 def project(text,parsed,candidate,receipt,owners):
     """Return partial typed facts, never a claim to full semantic coverage."""
     result={"schema_version":VERSION,"scope":"partial_author_facts_not_image_verification",
-            "supported_axes":list(AXES),"complete":False,"facts":[]}
-    if not candidate or not receipt:
-        return result
-    fields=candidate.get("fields",{})
+            "supported_axes":list(AXES),"complete":False,"facts":[],"unprojected_facts":[]}
+    fields=(candidate or {}).get("fields",{})
+    receipt=receipt or {}
     outside={i for i,_ in _unquoted_characters(text)}
     unique=owners[0] if len(owners)==1 and owners[0]!="character." else None
     seen=set()
@@ -211,7 +260,31 @@ def project(text,parsed,candidate,receipt,owners):
                 result["facts"].append({"owner":owner,"axis":axis,"raw":text[lo:hi],"span":[lo,hi],
                     "canonical":canonical,"polarity":polarity,"modality":"asserted","source":field["source"],
                     "lock":bool(field.get("locked",False)),"relation":None,"path":path})
-    result["facts"].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
+    # One source atom, one output row: an admitted projection or an
+    # unprojected assertion. Do not erase authored facts when a scene is
+    # blocked, and do not promote a source-local entity to a scene ID.
+    for atom in parsed.get("_author_atoms", []):
+        row = _source_atom_row(atom,text,outside,unique)
+        if row is None:
+            continue
+        key=(row["owner"],row["axis"],*row["span"],row["polarity"])
+        if key in seen:
+            continue
+        seen.add(key)
+        path = row["path"]
+        field = fields.get(path,{})
+        expected = parsed.get("fields",{}).get(path,{})
+        if (path is not None and path != "layout" and field.get("value") == expected.get("value")
+                and field.get("value") is not None
+                and field.get("status") in ("specified","inherited","variable")
+                and str(field.get("source","")).startswith("intent:")
+                and _covered(receipt,*row["span"],path) and candidate_value_matches(row,field)):
+            row.update(source=field["source"],lock=bool(field.get("locked",False)),binding="scene_bound")
+            result["facts"].append(row)
+        else:
+            result["unprojected_facts"].append(row)
+    for group in ("facts","unprojected_facts"):
+        result[group].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
     return result
 
 
@@ -219,6 +292,25 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     """Declare v1's measurable typed subset without consulting source text."""
     if modality!="asserted" or polarity not in ("affirmed","negative"):
         return False
+    if axis == "object":
+        from .semantic_domains import _ENV_OBJECT_KINDS
+        from .wardrobe_precision_vocabulary import _COLOR_WORDS
+        kinds = set(_ENV_OBJECT_KINDS.values())
+        colors = set(_COLOR_WORDS) | {"dark_green"}
+        return (owner=="background" and polarity=="affirmed" and isinstance(canonical,str)
+                and canonical in kinds | {f"{color}_{kind}" for color in colors for kind in kinds})
+    if axis in ("wardrobe.color","wardrobe.garment"):
+        from .semantic_domains import _GARMENT_KINDS
+        from .wardrobe_precision_vocabulary import _COLOR_WORDS
+        known = set(_COLOR_WORDS) | {"dark_green"} if axis=="wardrobe.color" else set(_GARMENT_KINDS.values())
+        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
+                and owner != "frame" and (polarity=="affirmed" or axis=="wardrobe.color" and polarity=="negative")
+                and isinstance(canonical,str) and canonical in known)
+    if axis in ("identity.gender","gaze.target"):
+        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
+                and owner != "frame" and polarity == "affirmed"
+                and canonical in (("female","male") if axis == "identity.gender"
+                                  else ("depicted_man","depicted_woman")))
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
@@ -266,6 +358,44 @@ def candidate_value_matches(fact,field):
     axis=fact["axis"]
     value=field.get("value")
     canonical=fact["canonical"]
+    if axis == "object":
+        from .semantic_domains import background_anchor
+        return (fact["owner"]=="background" and fact["polarity"]=="affirmed"
+                and any(part==fact["raw"] and background_anchor(part)==canonical
+                        for part,_,_ in pieces(value)))
+    if axis == "wardrobe.color" and fact["polarity"]=="negative":
+        from .semantic_domains import wardrobe_color_exclusion
+        return any(part==fact["raw"] and wardrobe_color_exclusion(part)==canonical
+                   for part,_,_ in pieces(value))
+    if axis in ("wardrobe.color","wardrobe.garment"):
+        from .semantic_domains import named_garment
+        for part,_,_ in pieces(value):
+            for garment,_,_ in garment_atoms(part):
+                typed = named_garment(garment)
+                if not typed:
+                    continue
+                bounds = typed.color_span if axis=="wardrobe.color" else typed.kind_span
+                if (bounds and garment[slice(*bounds)]==fact["raw"]
+                        and canonical==(typed.color if axis=="wardrobe.color" else typed.kind)):
+                    return True
+        return False
+    if axis == "identity.gender":
+        from .intent_planner import _gender_evidence
+        gender = _gender_evidence(value) if isinstance(value,str) else None
+        return bool(gender and gender[1] == canonical and fact["raw"] in value)
+    if axis == "gaze.target":
+        from .intent_planner import _depicted_target_value, _entity_scope, _represented_gaze
+        raw = fact["raw"]
+        relation = fact.get("relation")
+        if not isinstance(value,str) or raw not in value or not isinstance(relation,dict):
+            return False
+        binding = _represented_gaze(raw,_entity_scope(raw))
+        if not binding or relation.get("object_role") != "depicted":
+            return False
+        start,end = binding[1]
+        return (relation.get("object_raw") == raw[start:end]
+                and relation.get("object_span") == [fact["span"][0]+start,fact["span"][0]+end]
+                and _depicted_target_value(raw[start:end]) == canonical)
     if axis=="aspect_ratio":
         return _ratio(value)==canonical
     if axis=="framing":
@@ -278,3 +408,66 @@ def candidate_value_matches(fact,field):
         return type(value) in (int,float) and value==canonical
     return any(a==axis and v==canonical and p==fact["polarity"]
                for a,v,_,_,p in _exact_atoms(fact["path"],fact["raw"],value))
+
+
+def project_layout_facts(graph, receipt, scene):
+    """Admit a previously parsed numeric fact only against the delivered layout.
+
+    Its source is the authored goal, not an invented intent-owned layout
+    field. No geometry is inferred from a face box, a default or a prompt.
+    """
+    pending = [row for row in graph.get("unprojected_facts",[]) if row.get("axis")=="figure.frame_height"]
+    if not pending:
+        return []
+    from .goal_claims import figure_height_claims
+    from .figure_scale import full_figure
+    from .global_layout_controls import layout_for_global_prompt
+    from .intent_planner import _owners
+    text = receipt.get("text")
+    if not isinstance(text,str) or scene.get("goal") != text:
+        return []
+    owners = _owners(scene)
+    if len(owners) != 1 or owners[0] == "character.":
+        return []
+    layout = scene.get("fields",{}).get("layout",{})
+    if layout.get("status") not in ("specified","inherited","variable"):
+        return []
+    anchors = [a for a in layout_for_global_prompt(scene).get("anchors",[])
+               if a.get("subject") == owners[0] and full_figure(a)
+               and a.get("role") not in ("面部","人物头肩","头肩","人物上半身","人物大腿以上")]
+    if len(anchors) != 1:
+        return []
+    height = anchors[0]["box"][3]
+    claims = { (c.start,c.end):c for c in figure_height_claims(scene) if c.height is not None }
+    # Source must remain in the exact goal, with no unresolved receipt rows.
+    # Layout validation has already run in create; verify the literal target
+    # independently here rather than granting credit from successful status.
+    rows=[]
+    for row in pending:
+        if (row.get("path")!="layout"
+                or row.get("owner")!=owners[0] or row.get("binding")!="layout_pending"
+                or row.get("source")!="intent:parser" or row.get("polarity")!="affirmed"
+                or row.get("modality")!="asserted"):
+            continue
+        span=row.get("span")
+        if not isinstance(span,list) or len(span)!=2 or any(type(i) is not int for i in span):
+            continue
+        claim=claims.get(tuple(span))
+        if (claim is None or claim.text!=row.get("raw") or claim.height!=row.get("canonical")
+                or not .01 <= claim.height <= .98 or abs(height-claim.height)>.0050001):
+            continue
+        lo,hi=span
+        position=lo
+        for part in receipt.get("spans",[]):
+            a,b=part["span"]
+            if b<=position:
+                continue
+            if a>position or part["state"] not in ("retained_prose","structured") or not part.get("retained_in_goal"):
+                break
+            position=min(hi,b)
+            if position==hi:
+                break
+        if position==hi:
+            rows.append({**row,"binding":"layout_verified","layout_source":layout.get("source"),
+                         "actual_frame_height":height})
+    return rows
