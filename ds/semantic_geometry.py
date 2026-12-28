@@ -524,14 +524,17 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                     words.append("约四十度明显俯角，人物头顶与肩部上方轮廓可见")
                 else:
                     words.append("镜头仰拍" if pitch>0 else "镜头俯拍" if pitch<0 else "镜头保持水平")
-            if "yaw_deg" in axis:
+            # A source-owned numeric direction is already legible in
+            # the exact optical row. Keep soft cues for automatic designs
+            # or nonliteral settings, not a second copy of an author axis.
+            exact_orientation = source=="intent:literal" and _hard(scene,path,original) and not exact_camera_control
+            if "yaw_deg" in axis and not exact_orientation:
                 yaw=axis["yaw_deg"]
                 words.append("镜头朝右转" if yaw>0 else "镜头朝左转" if yaw<0 else "镜头朝正前方")
             if "roll_deg" in axis:
                 roll=axis["roll_deg"]
-                # An explicitly authored zero roll is emitted once under
-                # the exact constraints row, not again as a soft synonym.
-                if roll!=0 or source!="intent:literal" or not _hard(scene,path,original):
+                if ((roll!=0 and not exact_orientation)
+                        or (roll==0 and (source!="intent:literal" or not _hard(scene,path,original)))):
                     words.append("画框顺时针倾斜" if roll>0 else "画框逆时针倾斜" if roll<0 else "画框无横滚")
             cue="，".join(words)
             literal=format_camera_field(path,exact)

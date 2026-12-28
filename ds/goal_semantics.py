@@ -484,6 +484,22 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                 add("GOAL_LITERAL_CONFLICT","depth",word,start,start+len(word),
                     "明确指定远处背景行人；当前场景和空间字段没有该要求，请同步保留原文关系。")
     for start,word,uncertain in scoped_clauses(scene.get("goal","")):
+        if not uncertain and word==scene["goal"][start:start+len(word)]:
+            from .camera_intent import camera_control, camera_control_matches
+            raw=word.strip()
+            if control:=camera_control(raw):
+                offset=start+len(word)-len(word.lstrip())
+                row=fields.get(control.path,{})
+                value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None
+                bound=True
+                if control.reference:
+                    from .intent_planner import _clause_sources, _unique_actor_scope, _BOUND_PRONOUN
+                    sources=_clause_sources(scene["goal"])
+                    current=next((part for part in sources if part.text==raw and part.offsets[0]==offset),None)
+                    bound=bool(current and _unique_actor_scope(sources,current,_owners(scene),_BOUND_PRONOUN.fullmatch(control.reference)))
+                if not bound or not camera_control_matches(control,value):
+                    add("GOAL_LITERAL_CONFLICT",control.path,raw,offset,offset+len(raw),
+                        "明确的相机距离、焦平面或旋转轴与现字段或实际参照不一致；请同时核实原文与字段。")
         if not uncertain and word==scene["goal"][start:start+len(word)] and FRAME_LEVEL_ROLL.fullmatch(word):
             row=fields.get("camera.orientation",{})
             value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None

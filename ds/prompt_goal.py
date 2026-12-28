@@ -230,6 +230,30 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
+        if not paths:
+            from .camera_intent import camera_control, emitted_camera_literal
+            if control:=camera_control(clause):
+                row=fields.get(control.path,{})
+                literal=emitted_camera_literal(control,row.get("value"))
+                # A typed source is removable from the model goal only
+                # when its exact numeric witness is actually emitted in
+                # the camera hard row, not quoted on a represented sign.
+                if literal and row.get("source")=="intent:literal":
+                    if control.path=="camera.distance":
+                        if control.path in represented and literal in model.get(control.path,""):
+                            paths=[control.path]
+                    elif any(literal in line for line in rendered.splitlines()
+                             if line.startswith("必须遵守的精确约束：")):
+                        paths=[control.path]
+                    elif control.path in represented:
+                        # The full trace/model view prints typed camera
+                        # fields via their canonical formatter instead of
+                        # the unified hard row. Match the emitted field, not
+                        # a number that happens to occur elsewhere.
+                        from .optics import format_camera_field
+                        formatted=format_camera_field(control.path,row["value"])
+                        if formatted in model.get(control.path,""):
+                            paths=[control.path]
         if not paths and isinstance(represented.get("camera.orientation"),dict):
             from .shot_semantics import FRAME_LEVEL_ROLL
             orientation=represented["camera.orientation"]

@@ -433,6 +433,10 @@ def camera_report(fields: Any) -> dict[str, Any]:
     equivalent_intent = _positive_float(_value(fields, "camera.equivalent_focal_mm"))
     aperture = _positive_float(_value(fields, "camera.aperture"))
     focus_m = _positive_float(_value(fields, "camera.focus_distance_m"))
+    from .camera_intent import camera_control
+    distance_control=camera_control(_value(fields,"camera.distance"))
+    shooting_distance=(distance_control.canonical if distance_control and distance_control.path=="camera.distance"
+                       and distance_control.valid else None)
     authored_coc = _value(fields, "camera.circle_of_confusion_mm")
     coc = _positive_float(authored_coc)
     coc_source = "explicit" if coc is not None else None
@@ -506,6 +510,9 @@ def camera_report(fields: Any) -> dict[str, Any]:
         "model": "authored_special_optics" if blockers else "rectilinear_thin_lens",
         **({"estimate_blockers": blockers} if blockers else {}),
         "focal_length_mm": focal, "aperture_f_number": aperture, "focus_distance_m": focus_m,
+        # An authored shooting-distance intention is not proof of an axial
+        # focus plane, magnification, perspective, or an implied crop.
+        **({"shooting_distance_intent":shooting_distance} if shooting_distance else {}),
         "sensor": sensor, "orientation": orientation,
         "fov_deg": angle, "diagonal_crop_factor_35mm": crop, "focal_length_35mm_eq": equivalent,
         "equivalent_focal_intent_mm": equivalent_intent, "equivalence_status": equivalence_status,
