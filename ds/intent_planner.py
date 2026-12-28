@@ -758,8 +758,14 @@ def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
     from .palette_intent import regional_color_clause
-    from .atlas_scene_plan import landmark_context_claim
+    from .atlas_scene_plan import landmark_context_claim, landmark_background_blur_claim
+    from .portrait_cues import FACE_SHARP_CLAIM
+    from .palette_intent import accessory_accent_claim
     from .author_facts import PERSON_FIRST
+    if landmark_background_blur_claim(text) or FACE_SHARP_CLAIM.fullmatch(text):
+        return {"focus"}
+    if accessory_accent_claim(text):
+        return {"garment_palette"}
     if landmark_context_claim(text):
         return {"depth"}
     if re.fullmatch(PERSON_FIRST,text):
@@ -1963,8 +1969,30 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if FRAME_LEVEL_ROLL.fullmatch(clause):
             put("camera.orientation",{"roll_deg":0},clause)
             continue
-        from .atlas_scene_plan import landmark_context_claim
+        from .atlas_scene_plan import landmark_context_claim, landmark_background_blur_claim
+        from .portrait_cues import FACE_SHARP_CLAIM
+        from .palette_intent import accessory_accent_claim
         from .author_facts import PERSON_FIRST
+        if modality is None and (soft:=landmark_background_blur_claim(clause)):
+            if "scene" not in labelled and "focus" not in labelled:
+                put("scene",soft["place"],soft["place"],append=True,bounds=soft.span("place"))
+                put("focus",clause,clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"背景载体和轻柔焦外效果需与已有场景、对焦设置一致。"})
+            continue
+        if modality is None and FACE_SHARP_CLAIM.fullmatch(clause):
+            if "focus" not in labelled and _unique_actor_scope(clause_sources,source,owners):
+                put("focus",clause,clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"面部清晰层须绑定唯一实际人物；请明确对焦主体。"})
+            continue
+        if modality is None and (accent:=accessory_accent_claim(clause)):
+            if "ornament" not in labelled and "garment_palette" not in labelled and _unique_actor_scope(clause_sources,source,owners):
+                person("ornament",accent["item"],accent["item"],append=True,bounds=accent.span("item"))
+                person("garment_palette",clause,clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"局部强调色需绑定唯一真人及明确佩戴载体。"})
+            continue
         if modality is None and landmark_context_claim(clause):
             deferred_landmark_context.append(source)
             continue

@@ -32,6 +32,14 @@ def _canonical_role(word):
     return {"点色":"强调色","次色":"辅色","为主":"主色","为辅":"辅色"}.get(word,word)
 
 
+# A wearable declared by its own exact local color-role clause is a
+# carrier, not evidence of a whole-garment palette or numeric area.
+_ACCESSORY_ACCENT = re.compile(r"(?P<item>围巾|丝巾|领巾)(?:保留|留)(?:一小块|少量)(?P<color>"+_COLOR+r")(?:作为|作|用作)(?:点睛|强调色|点缀色)")
+
+def accessory_accent_claim(text):
+    return _ACCESSORY_ACCENT.fullmatch(text) if isinstance(text,str) else None
+
+
 def regional_color_clause(text):
     """Only complete positive region/hue/role clauses; no color substring."""
     if not isinstance(text,str):

@@ -60,6 +60,16 @@ _CONTEXT_CLAIM = re.compile(r"(?P<target>"+_LANDMARK.pattern+r")"
     r"(?:不必|无需|可以不)(?:完整入画|完整可见|完整呈现|保留全貌)")
 
 
+# A distant named object allowed to be mildly soft is a real background
+# carrier, not a protected independent subject. It remains present, and
+# explicit whole-contour/first-read requirements still take precedence.
+_BACKGROUND_SOFT = re.compile(r"(?P<place>(?:远处|远景(?:中的)?|背景(?:中的)?)(?P<target>"+_LANDMARK.pattern+r"))"
+    r"(?:可以|允许)(?:稍虚|略虚|稍微虚化|略微虚化|轻微虚化|稍稍虚化)")
+
+def landmark_background_blur_claim(text):
+    return _BACKGROUND_SOFT.fullmatch(text) if isinstance(text,str) else None
+
+
 def landmark_context_claim(text):
     return _CONTEXT_CLAIM.fullmatch(text) if isinstance(text,str) else None
 
@@ -100,10 +110,14 @@ def landmark_roles_for(fields, *, goal=None):
     if not roles:
         return roles
     protected = set(goal_primary_targets(goal))
-    for source in (goal,field_text(fields,"depth")):
+    for source in (goal,field_text(fields,"depth"),field_text(fields,"focus")):
         for _,clause,uncertain in scoped_clauses(source):
-            if not uncertain and (target:=_context_target(set(roles),clause.strip())):
-                roles[target]="context"
+            if not uncertain:
+                if soft:=landmark_background_blur_claim(clause.strip()):
+                    if soft["target"] in roles and soft["place"] in text:
+                        roles[soft["target"]]="context"
+                elif target:=_context_target(set(roles),clause.strip()):
+                    roles[target]="context"
     for source in (goal, field_text(fields, "scene")):
         for _, clause, uncertain in scoped_clauses(source):
             if not uncertain and (match := _KEEP_CLAIM.fullmatch(clause.strip())):

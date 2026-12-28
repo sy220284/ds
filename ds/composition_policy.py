@@ -924,6 +924,16 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # A soft family prior cannot ask for a partial view excluded by the
     # complete-figure default. Preserve context-driven legal full options.
     families = {row["id"].split("/")[-1].split("-")[0] for row in pool}
+    # A proved face-sharp hierarchy prefers a readable *full* portrait
+    # over an otherwise environment-preferred default. It is not a crop
+    # request and does not override explicit scene-first framing or scale.
+    from .portrait_cues import FACE_SHARP_CLAIM
+    focus_value=_value(fields,"focus")
+    if (not authored_frame and not author_primary and not policy["facts"]["environment_first"]
+            and role in ("ordinary_portrait","environment_full_figure","full_figure")
+            and "portrait" in families and isinstance(focus_value,str)
+            and any(FACE_SHARP_CLAIM.fullmatch(part.strip()) for part in focus_value.split("；"))):
+        preferred="portrait"
     if preferred in ("waist", "face", "threequarter", "headshoulders") and preferred not in families:
         preferred = "portrait" if "portrait" in families else "envfull" if "envfull" in families else None
     def features(row):

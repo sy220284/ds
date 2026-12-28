@@ -248,6 +248,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     from .shot_language import (authored_side, authored_pillar_between, allows_position,
                                 authored_face_clearance, authored_gaze_room, FACE_SIDE_MARGIN, GAZE_ROOM_MARGIN)
     from .joint_geometry import spatial_problem
+    from .portrait_cues import FACE_SHARP_CLAIM, face_receiver_state
     owners=_owners(scene)
     visible=[a for a in layout_for_global_prompt(scene).get("anchors",[]) if a.get("keep",True)]
     witness=None
@@ -289,8 +290,11 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             if witness is None or (witness["box"][0] if room=="左" else 1-witness["box"][0]-witness["box"][2]) < GAZE_ROOM_MARGIN-1e-8:
                 add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),
                     "作者要求保留视线方向的画面空间；实际人物框需留出对应一侧余量。")
+        if FACE_SHARP_CLAIM.fullmatch(text) and witness is not None:
+            if face_receiver_state(scene,owner)!="visible":
+                add("GOAL_LITERAL_CONFLICT","focus",text,start,start+len(text),
+                    "指定面部为最清晰区域时，实际人物范围必须包含可见面部。")
         if authored_face_clearance(text):
-            from .portrait_cues import face_receiver_state
             faces=[a for a in visible if a.get("subject")==owner and a.get("role")=="面部"]
             box=faces[0]["box"] if len(faces)==1 else witness["box"] if witness is not None else None
             # A protected actor envelope within both margins is sufficient
