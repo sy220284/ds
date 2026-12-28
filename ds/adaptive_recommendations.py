@@ -1,7 +1,7 @@
 """Read-only scene-aware method discovery, using the parameter advisor."""
 from __future__ import annotations
 
-from .adaptive_parameters import recommend_parameters, _recommend_parameters, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
+from .adaptive_parameters import recommend_parameters, _recommend_parameters, recommendation_subject, MAX_QUERY_ATTEMPTS, MAX_QUERY_NODES
 from .methods import load_methods, MethodError
 
 MAX_CANDIDATES=24
@@ -80,11 +80,13 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
         static_evaluated+=1
         # Keep exact ordinary queries on the full parameter advisor. Broad
         # browsing and atlas use parameter-independent exclusions first.
-        reasons=static_method_blockers(scene,method,subject=subject,atlas=atlas) if atlas or not explicit else []
+        scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
+        candidate_subject=recommendation_subject(scene,method,subject) if scoped else None
+        reasons=static_method_blockers(scene,method,subject=candidate_subject,atlas=atlas) if atlas or not explicit else []
         if reasons:
             static_disabled+=1
             disabled.append({**row,'status':'disabled','reasons':reasons,'recommended':None,
-                             'parameters':{},'catalog_baseline':None,'subject':subject if any('{subject}' in p for p in (method['target'],*method.get('writes',{}))) else None,
+                             'parameters':{},'catalog_baseline':None,'subject':candidate_subject,
                              **({'atlas':{'canonical_status':'not_evaluated','status':'disabled',
                                          'actual_image':'not_inspected','classification':policy,
                                          'validation':None,'scope':'parameter_independent_static_evidence'}} if atlas else {})})
@@ -115,7 +117,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                                 'message':'请先选择需要调整的外貌参数；不自动填身份属性。'}]
         if prefix is not None and (result['status']=='ready' or _deferred_goal_only(result)):
             item={'id':row['id'],'params':report['recommended']['parameters']}
-            if scoped:item['subject']=subject
+            if scoped:item['subject']=report['subject']
             full={'selections':[*resolved_prefix,item]}
             try:
                 assembled=_compose_preview(origin,full)
@@ -260,6 +262,14 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
         return {**base,'status':'disabled','reasons':[i for i in checked['issues'] if i['severity']=='error']},None,None
     base['context']=context_summary(scene)
     original=deepcopy(scene); current=original; resolved=[]
+    # Resolve only the one declared actor for advisor selections, before
+    # checking shared write paths. Keep the original request in base.selected;
+    # the executable witness records the resolved subject explicitly.
+    from .methods import _get
+    steps=[]
+    for item in selection['selections']:
+        bound=recommendation_subject(original,_get(item['id']),item.get('subject'))
+        steps.append({**item,**({'subject':bound} if bound is not None else {})})
     from .default_lifecycle import has_atlas_shot_geometry
     # A single explicit selection is already final, not a speculative
     # prefix. Check it through public apply; extending a partial scheme
@@ -273,9 +283,9 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
                           'max_nodes':2*MAX_SCHEME_METHODS*MAX_QUERY_NODES,
                           'max_complete_attempts':2*MAX_SCHEME_METHODS*MAX_QUERY_ATTEMPTS,'bounded':True}}
     from .single_frame_method_contract import selection_primary_conflicts
-    if conflicts:=selection_primary_conflicts(selection['selections'],original):
+    if conflicts:=selection_primary_conflicts(steps,original):
         return finish('disabled',conflicts),None,None
-    for index,item in enumerate(selection['selections'],1):
+    for index,item in enumerate(steps,1):
         options={'subject':item.get('subject'),'bundle':item.get('bundle',False),'append':item.get('append',False)}
         if domain_policies is not None and item['id'] in domain_policies:
             options['domain_policy']=domain_policies[item['id']]
