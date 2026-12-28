@@ -831,6 +831,12 @@ def _relation_controls(piece: str) -> tuple[list[tuple[int, int]], bool]:
         place = _predicate_place(prefix, begin)
         valid_prefix = not prefix or bool(identity and begin == len(prefix)) or bool(
             place and place.end() == len(prefix))
+        if not valid_prefix and (wardrobe:=_RELATIVE_WARDROBE.match(prefix)):
+            # A directly bound clothing modifier introduces the same actor;
+            # it is not an extra unbound participant or action stage.
+            valid_prefix = bool(_GARMENT_END.search(wardrobe["garment"])
+                                and not _HELD_OBJECT.match(wardrobe["garment"])
+                                and _IDENTITY.fullmatch(prefix[wardrobe.end():]))
         arms = [(link.end(), paired[index+1].start() if index+1<len(paired) else len(piece))
                 for index, link in enumerate(paired)]
         proven = [_complete_actor_operand(piece[a:b].strip()) for a,b in arms]
@@ -1575,6 +1581,23 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                                modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path=="scene" and isinstance(value,str) and value==phrase and source_spans is None:
+            # A bounded physical environmental modifier and the actual
+            # place are separate scene roles, not an opaque invented location.
+            for role, pattern in (("atmosphere",r"(?:在|位于|于)?(?P<modifier>晨雾|薄雾|轻雾|雨雾|雾气|雾)(?:中|里|内)的(?P<place>.+)"),
+                                  ("weather",r"(?P<modifier>海风|微风|山风)(?:吹过|掠过)(?P<place>.+)")):
+                if role in labelled:
+                    continue
+                contextual_place = re.fullmatch(pattern,value)
+                if contextual_place and (place:=_location_body(value,contextual_place.start("place"))) and place.end()==len(value):
+                    interval = source.locate(phrase,bounds=bounds)
+                    if interval and source.witness(interval):
+                        cover(phrase,bounds=interval)
+                        for axis, group in ((role,"modifier"),("scene","place")):
+                            a,b=contextual_place.span(group)
+                            put(axis,contextual_place[group],contextual_place[group],append=append,
+                                bounds=(interval[0]+a,interval[0]+b))
+                        return
         if path=="light":
             from .portrait_cues import local_light_relation,receiver_scope
             relation=local_light_relation(value)
@@ -2232,6 +2255,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if explicit_light_exclusion(clause):
             remember_negative(clause,(0,len(clause)))
             continue
+        from .shot_language import authored_side, authored_face_clearance, authored_gaze_room
+        if len(owners)==1 and not embedded:
+            if authored_side(clause) and "composition" not in labelled:
+                put("composition",clause,clause,bounds=(0,len(clause)))
+                continue
+            if authored_face_clearance(clause) or authored_gaze_room(clause):
+                # Retain the exact goal constraint; geometry must later prove
+                # it against actual candidate boxes, not a guessed face crop.
+                continue
         if _COMPLEX_NEGATION.search(clause):
             add_unresolved({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue

@@ -87,6 +87,14 @@ class ConnectedGoalProjectionTests(unittest.TestCase):
         for path, antecedent in (("scene", "素净的窗边"), ("composition", "人物位于画面右侧")):
             scene = deepcopy(base)
             scene["fields"][path]["value"] = antecedent
+            if path == "composition":
+                # Exact authored placement now has the same geometric
+                # admission requirement as other qualitative side claims.
+                # Supply its real visible half-body box; this still tests
+                # that the dependent text is retained rather than omitted.
+                scene["fields"]["layout"] = {"status":"specified", "value":{
+                    "anchors":[{"id":"figure", "subject":"a", "label":"人物上半身", "role":"人物上半身",
+                                "box":[.35,.08,.55,.85], "keep":True}], "attention":["figure"]}}
             scene["goal"] = antecedent + "。但不要裁掉近侧眼和手。"
             for style in STYLES:
                 with self.subTest(path=path, style=style):
