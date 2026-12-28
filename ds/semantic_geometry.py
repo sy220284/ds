@@ -97,10 +97,10 @@ def _size(height: float) -> str:
     return "占据画面大部分高度"
 
 
-def _portrait_clearance(item: dict, scene: dict, *, hard_layout: bool) -> str:
+def _portrait_clearance(item: dict, scene: dict, *, hard_layout: bool, secondary: bool = False) -> str:
     """Render the visible narrow space of this plan, not a measured pixel claim."""
     box = item["box"]
-    result = visible_box_margin_cue(item)
+    result = visible_box_margin_cue(item, omit_redundant_order=secondary and not hard_layout)
     role = item.get("role")
     owner = item.get("subject")
     if hard_layout or not is_auto_photo(scene) or not owner or not item.get("keep", True) or box[3] < .60 or role not in (
@@ -273,6 +273,7 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
                  "面部特写，完整保留发际与下颌", "face_close_up")
     hard_layout = _hard(scene,"layout",source_row) and bool(source_row)
     linked = spatial_anchor_ids(layout)
+    anchor_details: dict[str, str] = {}
     for item in anchors:
         identity = item.get("id")
         if identity not in source_anchors:
@@ -281,11 +282,11 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
         path = f"{_BASE}.anchors.{index}.box"
         prose = _anchor_cue(item,shot,crop=crop,focal=identity==primary,linked=identity in linked,tight_face=tight_face)
         if (item.get("keep",True) or identity in linked) and anchor_metrics(item,view):
-            prose += "，"+_portrait_clearance(item, view, hard_layout=hard_layout)
+            prose += "，"+_portrait_clearance(item, view, hard_layout=hard_layout, secondary=identity in attention[1:])
         group = planning_group(view,item)
         if group:
             prose += "；"+hold_cue(group)
-        result["details"].append(f"{names[identity]}：{prose}")
+        anchor_details[identity] = f"{names[identity]}：{prose}"
         _record(result["trace"],path,original.get("box"),prose,source=source,
                 reason="anchor_role_and_box_semantic_band", metrics=anchor_metrics(item,view))
         if group:
@@ -294,6 +295,11 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
         if hard_layout and _box(original.get("box")):
             _hard_literal(result,path,original["box"],_box_literal(names[identity],original["box"]),source,
                           controlled=exact_layout_control)
+    # Soft layout text follows its *already decided* visual hierarchy. Keep
+    # original source-indexed traces, hard layout order and all anchors;
+    # don't reinterpret storage order as a new first-read priority.
+    order = list(dict.fromkeys([*attention, *anchor_details])) if not hard_layout else list(anchor_details)
+    result["details"].extend(anchor_details[identity] for identity in order if identity in anchor_details)
     if layout.get("safe") and isinstance(layout["safe"],dict):
         safe=layout["safe"]
         sides="、".join(v for k,v in _SIDES.items() if _number(safe.get(k)) and safe[k]>0)
