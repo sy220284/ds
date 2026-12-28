@@ -49,6 +49,7 @@ HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
 FULL_VISIBLE_CLAUSE = r"(?:(?:人物|主体)(?:本人)?全身拍摄|(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)|(?:人物|主体)?保留(?:完整)?(?:头脚|头和脚|头顶和脚底))"
 SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身肖像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身人像|半身肖像|半身照|上半身|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
+FRONT_SHOT_CLAUSE = r"(正面)(" + SHOT_CLAUSE + r")"
 _DISTANCE_ALIASES = {"远景":"远景", "大远景":"远景", "环境大远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(FULL_VISIBLE_CLAUSE)
@@ -71,7 +72,32 @@ def directional_frame(text: object):
 
 def front_framing(value):
     """A front view and a body extent are separate authored axes."""
-    return re.fullmatch(r"(正面)(全身|半身|七分身|头肩近景|面部特写)", value) if isinstance(value,str) else None
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(FRONT_SHOT_CLAUSE, value)
+    # Reuse the exact shot grammar and its semantic extent. A distance-only
+    # shot does not identify an actor's orientation, nor does a group shot.
+    if not match or match[2].startswith("双人"):
+        return None
+    axes = exact_frame_axes(match[2])
+    return match if axes and axes.body else None
+
+
+
+def represented_frame_clause(value: object) -> bool:
+    """An exact shot description on a depicted carrier, not the live camera.
+
+    Only a bound carrier/preposition or a complete modifying shot phrase
+    qualifies. A person standing near a poster is still a physical actor.
+    """
+    if not isinstance(value, str):
+        return False
+    from .author_facts import REPRESENTED_CARRIER_TERMS
+    carrier = "(?:" + "|".join(map(re.escape, REPRESENTED_CARRIER_TERMS)) + ")"
+    match = re.fullmatch(carrier + r"(?:上|中|里|内)(?:的|有|的是|是)?(?P<shot>.+)", value)
+    if match is None:
+        match = re.fullmatch(r"(?P<shot>.+?)(?:的)?" + carrier, value)
+    return bool(match and (front_framing(match["shot"]) or exact_frame_axes(match["shot"])))
 
 
 def exact_frame_axes(value: object) -> FrameAxes | None:

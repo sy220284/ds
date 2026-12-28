@@ -76,6 +76,16 @@ def control_value(path: str, entry: Any) -> str | float | None:
     if axis == "camera.angle":
         from .intent_planner import _ANGLE_CLAUSE
         return re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
+    if axis == "body_orientation":
+        from .author_facts import scoped_clauses
+        # This axis is owned by the actual subject; it is not face or gaze.
+        # Recognize the exact stored front fact, even alongside other
+        # independent body details, without trusting represented content.
+        clauses = scoped_clauses(value)
+        affirmative = {text.strip() for _,text,uncertain in clauses if not uncertain}
+        if "正面" in affirmative and not any(re.fullmatch(r"背对镜头|背向镜头|侧面|背面|(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", word) for word in affirmative):
+            return "正面"
+        return None
     if axis == "hair":
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
@@ -300,7 +310,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         _label, _owners, _ratio_value, _subject_path, _equivalent_lens_match,
     )
     from .scene_contract import _ALIAS_RE, _SUBJECT_RE
-    from .shot_semantics import directional_frame
+    from .shot_semantics import directional_frame, front_framing
     fields = scene.get("fields")
     if not isinstance(fields, dict) or any(not isinstance(path, str) for path in fields):
         return []
@@ -336,6 +346,13 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
             token = text[start:end]
             claims.append(GoalClaim(path, value, origin + offset + start, origin + offset + end,
                                     token if phrase is None else phrase, token))
+
+        if unique and axis in (None, "framing") and (front := front_framing(text)):
+            # Independent goal witnesses: replacing the shot must not erase
+            # the adjacent body-orientation requirement.
+            add("framing", front[2], *front.span(2))
+            add(_subject_path(owners[0], "body_orientation"), front[1], *front.span(1))
+            continue
 
         if axis in (None, "framing", "aspect_ratio"):
             pair = next((match for pattern in _FRAME_PAIRS if (match := pattern.fullmatch(text))), None)

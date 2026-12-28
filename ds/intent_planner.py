@@ -21,7 +21,7 @@ from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canon
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
 from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, location_span_allowed, non_location_domain, clause_modality, alternative_arms, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
-from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame, front_framing
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame, front_framing, FRONT_SHOT_CLAUSE, represented_frame_clause
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -387,6 +387,7 @@ _TOKEN_PATTERNS = (
     *((re.compile(pattern, re.I), frozenset(('camera.equivalent_focal_mm',))) for pattern in _EQUIV_LENS_CLAUSES),
     (re.compile(_LENS_CLAUSE, re.I), frozenset(('camera.lens_mm',))),
     (re.compile(_RATIO_CLAUSE), frozenset(('aspect_ratio',))),
+    (re.compile(FRONT_SHOT_CLAUSE), frozenset(('framing','body_orientation'))),
     (re.compile(r"(?:横幅|竖幅)?" + _SHOT_CLAUSE), frozenset(('framing',))),
     (re.compile(_ANGLE_CLAUSE), frozenset(('camera.angle',))),
     (re.compile(_LIGHT_CLAUSE), frozenset(('light',))),
@@ -508,7 +509,8 @@ def _token_run(view: str, start: int = 0) -> tuple[list[tuple[int, int, frozense
         if pos == len(view):
             return (tokens, None) if tokens else None
         options = [(match.end(), axes) for pattern, axes in _TOKEN_PATTERNS
-                   if (match := pattern.match(view, pos))]
+                   if (match := pattern.match(view, pos))
+                   and ("body_orientation" not in axes or front_framing(match.group()))]
         if options:
             end, axes = max(options, key=lambda item: item[0])
             if 'camera.lens_mm' in axes and re.fullmatch(_LENS_CLAUSE, view[pos:end], re.I)[2]:
@@ -908,7 +910,7 @@ def _complete_actor_operand(text: str, *, modifiers: bool = True) -> bool:
         return True
     if _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("", text)):
         return False
-    if actor_predicate(text, 0, "syntax") or _standalone_actor_domains(text):
+    if front_framing(text) or actor_predicate(text, 0, "syntax") or _standalone_actor_domains(text):
         return True
     from .portrait_motion import kind
     motion = kind(text)
@@ -2304,6 +2306,16 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if not value:
                 add_unresolved({'path':path,'text':clause,'reason':'标签已明确，请填写对应的具体值。'})
                 continue
+            if path == "framing" and (front := front_framing(value)):
+                if len(owners) != 1:
+                    add_unresolved({"text":clause,"reason":"正面朝向需绑定唯一真人；请分别声明景别与人物朝向。"})
+                    continue
+                literal = source.locate(value)
+                put("framing", front[2], clause)
+                if literal:
+                    person("body_orientation", front[1], front[1], bounds=(literal[0],literal[0]+len(front[1])))
+                positive.append(clause)
+                continue
             if path == "camera.angle":
                 from .shot_semantics import labeled_camera_value
                 key = re.split(r"[:：]",clause,maxsplit=1)[0].strip()
@@ -2373,6 +2385,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                  if (m := pattern.match(masked)) and _OBJECT_TAIL.match(masked[m.end():])]
         if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','camera.equivalent_focal_mm','light'} for _, axes in bound):
             add_unresolved({'text':clause,'reason':'控制词可能修饰画内物件，未转换为独立画面参数。原文仍保留。'})
+            continue
+        if represented_frame_clause(masked) and masked == clause:
+            # The existing visible carrier owns this shot description. It
+            # is not a second live actor or a framing directive for this shot.
+            if "scene" not in labelled:
+                put("scene", clause, clause, append=True)
+            else:
+                add_unresolved({"text":clause,"reason":"画内载体描述需与已标注场景合并；不改本镜景别。"})
             continue
         entity = _entity_scope(masked)
         physical, embedded = entity.physical, bool(entity.represented)
