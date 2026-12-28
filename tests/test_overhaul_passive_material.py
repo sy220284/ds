@@ -1,5 +1,7 @@
 """Admit only source-owned material motion, garment and viewpoint."""
 import unittest
+from copy import deepcopy
+from ds.compiler import compile_scene
 from ds.create import create_portraits
 from ds.intent_planner import plan_intent
 from ds.semantic_facts import candidate_value_matches
@@ -20,6 +22,16 @@ class PassiveMaterialTests(unittest.TestCase):
         self.assertTrue(candidate_value_matches(fact,f["motion"]))
         for wrong in ("裙摆被风轻轻吹向左侧","被风轻轻吹向左侧","短发被风轻轻吹向右侧"):
             self.assertFalse(candidate_value_matches(fact,{"status":"specified","value":wrong}))
+    def test_passive_source_survives_strict_edit(self):
+        b="女生在窗边，半身，短发被风轻轻吹向左侧"
+        s=create_portraits(b,count=1)["options"][0]["scene"]
+        for value in (None,"头发向左飘","裙摆被风轻轻吹向左侧"):
+            changed=deepcopy(s)
+            if value is None:
+                changed["fields"].pop("motion")
+            else:
+                changed["fields"]["motion"]["value"]=value
+            self.assertFalse(compile_scene(changed,strict=True)["ok"])
     def test_passive_wind_conflict_and_ownership(self):
         for brief in ("女生在窗边，光头，短发被风吹向左侧",
                       "女生在窗边，风从左吹向右，短发被风吹向左侧"):

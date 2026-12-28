@@ -211,13 +211,15 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
-WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
+WALK_ACTIVITY = r"(?:沿(?:着)?(?:墙面|墙|栏杆|河岸|海岸|小路|道路)(?:行走|漫步|步行)|漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
 
 def walking_atom(text):
     core = manner_core(text) if isinstance(text,str) else ""
     if not re.fullmatch(WALK_ACTIVITY,core):
         return None
+    if re.fullmatch(r"沿(?:着)?(?:墙面|墙)(?:行走|漫步|步行)",core):
+        return "walk_along_wall"
     if core.startswith(("快走","快步")):
         return "fast_walk"
     if core=="前行" or core.endswith(("向前迈步","向前")):
@@ -363,6 +365,11 @@ GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头
                          "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
                          "海面","海水","天空")
 _GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
+# A current movement phase can introduce a gaze change, not a new actor
+# or an independent scene. Retain the full phase and concrete gaze target.
+PATH_GAZE_PHASE = re.compile(
+    r"(?P<phase>(?:走到|行至|来到)(?:转角|拐角|路口|门口|楼梯平台)(?:的时候|时)(?:抬眼|抬起目光))"
+    r"(?P<gaze>(?:望向|看向|注视)(?:另一侧的|左侧的|右侧的|前方的)?(?:廊柱|立柱|柱子|拱门|门廊|楼梯|窗户|窗外|远处|海面|天空))")
 GAZE_LANDING_CLAUSE = r"(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:" + _GAZE_LOCATION_TARGET + r")"
 _GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
 _OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",

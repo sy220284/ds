@@ -516,7 +516,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
             re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
     if axis in ("action","hair_motion","garment_motion","body_balance"):
-        known = ("walk","walk_forward","fast_walk") if axis=="action" else ("left","right","forward","backward")
+        known = ("walk","walk_forward","fast_walk","walk_along_wall") if axis=="action" else ("left","right","forward","backward")
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):

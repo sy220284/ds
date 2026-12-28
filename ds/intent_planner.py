@@ -29,11 +29,13 @@ from .validation.scene_validation import validate_scene
 from .draft import build_draft
 from .intent_search import discover_choices
 
+from .person_defaults import ROLE_NOUN, GENDERED_ROLE
+
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode', 'mode', 'subject_bindings'}
-_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|女青年|男青年|青年|少年|人物)'
+_PERSON = r'(?:' + GENDERED_ROLE + r'|成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|女青年|男青年|青年|少年|人物)'
 _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
 # Internal namespace sentinel cannot collide with a valid subject ID.
@@ -1235,8 +1237,8 @@ _BOUND_ADJUST = re.compile(r"(?:正|正在)?把[一-龥]{0,12}(?:领口|袖口|�
 _BOUND_RECEIVER = re.compile(r"(?:身上|脸上|面部|肩部)的(?:主光|补光|轮廓光)(?:却)?(?:是|来自|由)(?:窗外|门外|墙面|天窗|天空)(?:的)?(?:冷光|暖光|自然光|阳光|天光|反射光|柔光|硬光|灯光)")
 _BOUND_SPEECH = re.compile(r"(?:和|与|跟)(?:镜头外|画外)的(?:朋友|同伴|某人|人)(?:说话|交谈)")
 _OTHER_REFERENT = re.compile(r"朋友|同伴|行人|路人|游客|人群|另一人|对方")
-_FEMALE_CUE = re.compile(r"女性|女子|女生|女孩|女士|女人")
-_MALE_CUE = re.compile(r"男性|男子|男生|男孩|男士|男人")
+_FEMALE_CUE = re.compile(r"女"+ROLE_NOUN+r"|女性|女子|女生|女孩|女士|女人")
+_MALE_CUE = re.compile(r"男"+ROLE_NOUN+r"|男性|男子|男生|男孩|男士|男人")
 
 
 _DEPICTED_GAZE_PREFIX = re.compile(
@@ -1302,7 +1304,11 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
         # The current finite gaze predicate has a target, not a new
         # antecedent. Other human mentions in context remain ambiguous.
         if part is not current:
-            other |= bool(_OTHER_REFERENT.search(physical))
+            # The word 游客 inside a named 女游客/男游客 is the
+            # established actor, not evidence of a second participant.
+            identity_ranges=[m.span() for m in _IDENTITY.finditer(physical)]
+            other |= any(not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
+                         for m in _OTHER_REFERENT.finditer(physical))
         if clause_modality(part.text) or _NEGATED.match(physical):
             continue
         if _VAGUE_COUNT.search(physical) or _MULTI_PERSON.search(physical):
@@ -2404,6 +2410,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if len(owners) == 1 and (wind := WIND.fullmatch(clause)) and wind[1] != wind[2]:
             put("weather", clause, clause, append=True)
             continue
+        if len(owners)==1 and "action" not in labelled and "gaze" not in labelled:
+            from .author_facts import PATH_GAZE_PHASE
+            if phase:=PATH_GAZE_PHASE.fullmatch(clause):
+                person("action",phase["phase"],phase["phase"],append=True,bounds=phase.span("phase"))
+                person("gaze",phase["gaze"],phase["gaze"],bounds=phase.span("gaze"))
+                continue
         if len(owners) == 1 and (drift := DRIFT.fullmatch(clause)):
             # A style-bearing target can also establish identity; generic
             # hair/garment nouns do not create a new hairstyle or clothing.
@@ -2810,7 +2822,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if None in ages:
             ages.discard(None)
             add_unresolved({'text': combined, 'reason': '年龄表达无法唯一转换为数值；请确认。'})
-        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人|女士',recognition) and re.search(r'男生|男孩|男子|男性|男人|男士',recognition))
+        gender_conflict=bool(_FEMALE_CUE.search(recognition) and _MALE_CUE.search(recognition))
         if len(ages)>1 or gender_conflict:
             conflicts.append({'code':'request_conflict','path':path,
                               'message':'同一主体的年龄或性别描述不一致，请明确身份或多人归属。','values':[identity,existing]})

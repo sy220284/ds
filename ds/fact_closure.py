@@ -179,6 +179,33 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             add("light",word,word,"同一明确光路不能穿透其已声明完全不透光的介质；请改为透光材质或明确另一条绕行光路。")
     if not unique:
         return result
+    # The same source-owned, complete route and phase accepted by the
+    # planner must survive later field changes. Never infer a route from a
+    # noun in the background, or bind an unconfirmed multi-actor clause.
+    from .author_facts import PATH_GAZE_PHASE, actor_predicate, walking_atom
+    from .intent_planner import _IDENTITY, _predicate_place
+    from .portrait_cues import DRIFT
+    def require_literal(path, raw):
+        current=field_text(fields,path)
+        if raw not in _clauses(current):
+            add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    for word in goal_words:
+        if phase:=PATH_GAZE_PHASE.fullmatch(word):
+            require_literal(prefix+"action",phase["phase"])
+            require_literal(prefix+"gaze",phase["gaze"])
+        if (drift:=DRIFT.fullmatch(word)) and drift["passive"]:
+            require_literal("motion",word)
+        # Exact standalone path verb or one whose beginning is anchored by
+        # the very same identity and location grammar used during planning.
+        if "沿" not in word:
+            continue
+        start=0
+        if identity:=_IDENTITY.match(word):
+            start=identity.end()
+            if place:=_predicate_place(word,start):
+                start=place.end()
+        if start<len(word) and (predicate:=actor_predicate(word,start,prefix)) and predicate.axis=="action" and walking_atom(predicate.text)=="walk_along_wall":
+            require_literal(prefix+"action",predicate.text)
     from .portrait_motion import support_phase_conflicts
     support_phase_conflicts(fields, goal_words, prefix, add)
     # One named-light/motion conflict path for both intent planning and
