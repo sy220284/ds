@@ -27,6 +27,20 @@ class ShadowGeometryTests(unittest.TestCase):
             copy["fields"][path] = {"status":"specified","value":value}
             self.assertFalse(compile_scene(copy, strict=True)["ok"],path)
 
+    def test_registered_method_direct_apply_and_delivery(self):
+        from ds.methods import render_method
+        from ds.method_application import apply_method
+        from ds.core.domain_errors import OperationError
+        scene=create_portraits(BRIEF,count=1)["options"][0]["scene"]
+        method=method_for_frame(scene["fields"],goal=scene["goal"])
+        rendered=render_method(method["id"],method["parameters"])
+        updated=apply_method(scene,rendered,subject=None,append=False)
+        self.assertTrue(compile_scene(updated,strict=True)["ok"])
+        for brief in ("女生站在拐角", "女生站在拐角，主对角线来自墙上的三角阴影，背对镜头"):
+            other=create_portraits(brief,count=1)["options"][0]["scene"]
+            with self.assertRaises(OperationError):
+                apply_method(other,rendered,subject=None,append=False)
+
     def test_quoted_and_uncertain_geometry_is_not_admitted(self):
         for brief in ("女生站在拐角，牌子写着『主对角线来自墙上的三角阴影』",
                       "女生站在拐角，主对角线是否来自墙上的三角阴影",

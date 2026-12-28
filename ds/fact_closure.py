@@ -210,11 +210,13 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for current in _clauses(field_text(fields,"scene")):
                     if re.fullmatch(interior,current):
                         add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
-    from .shot_language import shadow_diagonal_claim, shadow_diagonal_carrier, shadow_face_position
+    from .shot_language import shadow_diagonal_claim, shadow_diagonal_carrier, shadow_diagonal_rendering, shadow_face_position
     from .intent_planner import _unique_actor_scope, _owners
     for word in goal_words:
         if shadow_diagonal_claim(word):
-            require_literal("composition","对角线构图")
+            if ("对角线构图" not in _clauses(field_text(fields,"composition"))
+                    and not shadow_diagonal_rendering(fields,goal=goal)):
+                require_literal("composition","对角线构图")
             require_literal("light",word)
             if not shadow_diagonal_carrier(fields,goal=goal):
                 add("light",word,field_text(fields,"light"),"明确的阴影斜边需要保留唯一实际受光面，不能被排除或替换。")

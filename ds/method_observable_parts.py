@@ -97,7 +97,9 @@ def check_observable_method_parts(scene:dict, result:dict, actors:list[str], sub
         if carrier is None or carrier!=values.get("diagonal_element"):
             raise OperationError("method_shadow_carrier_required","需明确当前受光面及真实阴影斜边，不按模板创造载体。",
                                  method_id=identity,path="fields.light")
-        if len(actors)!=1 or face_receiver_state(scene,actors[0])!="visible":
+        from .actor_applicability import scene_actor_ids
+        roster=scene_actor_ids(scene)
+        if len(roster)!=1 or not all(face_receiver_state(scene,a)=="visible" for a in roster):
             raise OperationError("method_required_part_hidden","需绑定唯一可见脸部，以确认阴影边界与人物关系。",
                                  method_id=identity,path="fields.framing.value")
     for actor in actors:

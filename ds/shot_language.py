@@ -129,6 +129,21 @@ def shadow_diagonal_carrier(fields, *, goal=None):
     return match["surface"]+"的"+match["shape"]
 
 
+def shadow_diagonal_rendering(fields, *, goal=None):
+    """Exact equivalent registry rendering, not arbitrary prose or receipt labels."""
+    from .author_facts import field_text
+    from .methods import render_method
+    if not (carrier:=shadow_diagonal_carrier(fields,goal=goal)):
+        return False
+    current=field_text(fields,"composition")
+    for direction in ("左下到右上","右下到左上","左上到右下","右上到左下"):
+        params={"diagonal_direction":direction,"diagonal_element":carrier,
+                "figure_relation":"面部避开斜线边缘"}
+        if current==render_method("atl-04-7d2bebc94d76",params)["instruction"]:
+            return True
+    return False
+
+
 def structural_carrier(fields, name, *, goal=None):
     """A carrier is a literal scene entity, not the method's example default."""
     pattern = _CARRIER_PATTERNS.get(METHODS.get(name))
