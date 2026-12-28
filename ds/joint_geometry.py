@@ -220,6 +220,15 @@ def ranged_height(constraint):
     return constraint is not None and constraint.operator in _RANGE_OPERATORS
 
 
+def approximate_height(constraint):
+    return (constraint is not None and constraint.operator=="approx"
+            and constraint.lower is not None and constraint.lower == constraint.upper)
+
+
+def design_height_claim(constraint):
+    return ranged_height(constraint) or approximate_height(constraint)
+
+
 def _band_intersection(a,b):
     lo,hi=max(a[0],b[0]),min(a[1],b[1])
     left=(a[2] if lo==a[0] else True) and (b[2] if lo==b[0] else True)
@@ -227,12 +236,14 @@ def _band_intersection(a,b):
     return (lo,hi,left,right) if lo<hi or lo==hi and left and right else None
 
 
-def height_domains(constraints):
+def height_domains(constraints, *, allow_nominal=False):
     """Intersect exact author bounds before geometry. None means unsupported.
 
     Rational endpoints stay exact while testing domain feasibility. Closed
     or open bounds and negative intervals remain distinct, even when a
-    resulting connected component happens to have zero width.
+    resulting connected component happens to have zero width. A nominal
+    approximate target is admitted as a design point only when explicitly
+    requested by the caller, never as an author measurement interval.
     """
     low,high=Fraction(1,100),Fraction(98,100)
     bands=[(low,high,True,True)]
@@ -240,7 +251,7 @@ def height_domains(constraints):
         if c is None:
             return None
         op,a,b=c.operator,c.lower,c.upper
-        if op in ("exact","interval") and a is not None and b is not None:
+        if (op in ("exact","interval") or allow_nominal and approximate_height(c)) and a is not None and b is not None:
             choices=[(a,b,True,True)]
         elif op in ("gte","gt") and a is not None:
             choices=[(a,high,op=="gte",True)]

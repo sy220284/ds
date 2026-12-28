@@ -1507,9 +1507,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .portrait_cues import named_light_tokens
     from .literal_polarity import CAMERA_AVOIDANCE, literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
-    from .joint_geometry import ranged_height
+    from .joint_geometry import design_height_claim
     scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
-                    if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
+                    if row.height is not None or row.excluded_height is not None or design_height_claim(row.constraint)}
     scales = {row.text for row in scale_claims.values()}
     from .palette_intent import regional_color_clause, carrier_declared, surface_palette_value, merge_regional_palette
     labelled = {_label(c)[0] for c in clauses if _label(c) and not regional_color_clause(c)}
