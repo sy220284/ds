@@ -162,6 +162,21 @@ def _propagate(domains, constraints):
     return None,[_reason('SEARCH_LIMIT','约束传播已达安全上限；需明确更多参数。','params')]
 
 
+def recommendation_subject(scene, method, subject):
+    """Only a unique declared actor can fill an omitted advisor subject.
+
+    This is a read-only recommendation binding, not inferred identity or
+    permission to bypass the canonical apply command's explicit subject.
+    Multiple actors, missing rosters and explicit invalid IDs stay unresolved.
+    """
+    if (subject is None and isinstance(scene, dict) and isinstance(scene.get('fields'), dict)
+            and any('{subject}' in p for p in (method['target'], *method.get('writes', {})))):
+        roster = scene_actor_ids(scene)
+        if len(roster) == 1:
+            return next(iter(roster))
+    return subject
+
+
 def recipe_write_blockers(scene,method,subject,*,sparse=False,selected=None):
     """The invariant write guard shared by parameter search and candidate budgeting.
 
@@ -209,7 +224,7 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     if not actor_count_matches(roster,{'min_actors':base_min,'max_actors':base.get('max_actors',64)}):
         return roster,[_reason('method_actor_count','当前声明主体数量不满足该手法。','fields',actual_actors=len(roster),min_actors=base_min)],True
     if needs_subject and subject is None:
-        reasons.append(_reason('method_subject_required','请明确选择已声明主体，不自动推断。','subject'))
+        reasons.append(_reason('method_subject_required','请明确选择已声明主体，不自动推断多人归属。','subject', subjects=sorted(roster)))
     elif subject is not None and (not needs_subject or subject not in roster):
         return roster,[_reason('method_subject_not_found' if needs_subject else 'method_subject_unused','此主体绑定与当前场景或方法不符。','subject')],True
     if any(key not in selected for key in actor_params):
@@ -417,6 +432,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         raise MethodError('INVALID_BUNDLE','仅独立外貌方法支持显式 bundle。',method_id=method_id)
     if subject is not None and type(subject) is not str:
         raise MethodError('INVALID_SUBJECT','subject 须为主体 ID。',method_id=method_id)
+    subject = recommendation_subject(scene, method, subject)
     if type(append) is not bool:
         raise MethodError('INVALID_APPEND','append 须为布尔值。',method_id=method_id)
     from .adaptive_policy import validate_domain_policy, intersect_policy, policy_accepts
