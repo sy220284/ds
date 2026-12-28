@@ -128,6 +128,27 @@ class GoalEditCoherenceTests(unittest.TestCase):
         self.assertNotIn("scene", blocked)
         self.assertEqual(draft["fields"]["layout"], source["fields"]["layout"])
 
+    def test_registered_location_span_is_not_truncated_by_open_noun_fallback(self):
+        from ds.scene_context import _goal_location_claims, _location_evidence
+        from test_style_presets import candid_case
+        source, _ = candid_case()
+        goal = source["goal"]
+        # The open noun morphology stops at 屋 but the planner already owns
+        # the longer registered place 屋顶. Strict admission must use that
+        # same literal boundary before declaring an incompatible scene.
+        self.assertEqual(_goal_location_claims(goal), [("在雨后屋顶", {"屋顶"})])
+        self.assertEqual(_location_evidence(goal), {"屋顶"})
+        self.assertEqual(_goal_location_claims("女生在屋顶收衣服"), [("在屋顶", {"屋顶"})])
+        source["provenance"] = {"original_goal": goal}
+        self.assertTrue(self.strict(source)["ok"])
+        # A real site mismatch is still a hard error, not a fuzzy exemption.
+        source["fields"]["scene"]["value"] = "湿润车站，一条晾衣绳和一件白衬衫"
+        blocked = self.strict(source, code=2)
+        issue = next(i for i in blocked["issues"] if i["code"] == "INTENT_HARD_CONFLICT")
+        self.assertEqual(issue["related_path"], "scene")
+        self.assertEqual(issue["conflicts"][0]["values"][0], "在雨后屋顶")
+        self.assertIsNone(blocked["prompt"])
+
     def test_scene_alias_enclosing_location_and_nonphysical_mentions_stay_valid(self):
         source = self.source("女生在海边")
         path = self.write("source.json", source)

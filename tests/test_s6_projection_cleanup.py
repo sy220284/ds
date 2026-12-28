@@ -98,6 +98,27 @@ class ProjectionCleanup(unittest.TestCase):
         self.assertIn("透明伞的透光与已有霓虹反光相呼应", row)
         self.assertNotIn("画面关系：让透明伞", prompt)
         self.assertEqual(prompt.count("让透明伞的透光与已有霓虹反光相呼应"), 1)
+        self.assertEqual(prompt.count("霓虹反光"), 1)
+        scene=self.option["scene"]
+        result=self.compile(scene)
+        self.assertEqual(result["scene"]["fields"]["light"],scene["fields"]["light"])
+        self.assertTrue(any(row["path"]=="fields.light.value" and row["value"]=="霓虹反光"
+                            and row["reason"]=="exact_light_represented_by_director"
+                            for row in result["prompt_projection"]["omitted"]))
+
+    def test_light_compound_and_locked_literal_are_not_elided(self):
+        from copy import deepcopy
+        for value, locked in (("霓虹反光；墙面反光补亮脸部",False),
+                              ("霓虹反光；不让反光照亮伞面",False),("霓虹反光",True)):
+            scene=deepcopy(self.option["scene"])
+            scene["fields"]["light"]["value"]=value
+            if locked:
+                scene["fields"]["light"]["locked"]=True
+            result=self.compile(scene)
+            self.assertIn(value,result["prompt"])
+            self.assertEqual(result["scene"]["fields"]["light"],scene["fields"]["light"])
+            self.assertFalse(any(row.get("reason")=="exact_light_represented_by_director"
+                                 for row in result["prompt_projection"]["omitted"]))
 
     def test_canonical_create_compile_handoff_exact(self):
         scene = self.option["scene"]

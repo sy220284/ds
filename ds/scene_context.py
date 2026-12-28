@@ -181,8 +181,8 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
-    from .author_facts import scoped_matches, scoped_clauses, open_locative, non_location_domain
-    from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _request_actor_start
+    from .author_facts import scoped_matches, scoped_clauses, non_location_domain
+    from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _predicate_place, _request_actor_start
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
         "海边": r"海边|海岸|临海|海滨|海滩|沙滩",
@@ -200,8 +200,9 @@ def _location_evidence(text: object) -> set[str]:
     scene_clauses = [row for row in clauses if not non_location_domain(row[1])]
     result = {lookup.get(span.text, span.text) for span in scoped_matches(
         text, pattern, physical_owner=True, clauses=scene_clauses) if span.state == "affirmed"}
-    # Consume the same open locative boundary as the intent parser. A novel
-    # place is still an author fact, even when no atlas synonym describes it.
+    # Consume the same registered/open place arbitration as the intent parser.
+    # A novel place remains an author fact, but a shorter open noun must not
+    # truncate a complete registered witness (e.g. 在雨后屋顶).
     # Only a clause-leading or unique actor-leading locative is admitted;
     # a gaze destination or represented/quoted location is not a setting.
     for origin, clause, uncertain in clauses:
@@ -210,7 +211,7 @@ def _location_evidence(text: object) -> set[str]:
         request_start = _request_actor_start(clause)
         identity = _IDENTITY.match(clause, request_start)
         start = identity.end() if identity else 0
-        place = open_locative(clause, start)
+        place = _predicate_place(clause, start)
         if place is not None:
             witness = place.group()
             name = re.sub(r"^(?:在|位于|于)", "", witness)
@@ -251,8 +252,8 @@ def _goal_location_claims(goal: str) -> list[tuple[str, set[str]]]:
     Reuse the planner's open noun and actor boundaries and source polarity.
     A remembered, quoted or represented setting cannot force relocation.
     """
-    from .author_facts import _EMBEDDED, open_locative, scoped_clauses, scoped_matches
-    from .intent_planner import _actor_location, _IDENTITY, _label, _request_actor_start
+    from .author_facts import _EMBEDDED, scoped_clauses, scoped_matches
+    from .intent_planner import _actor_location, _IDENTITY, _label, _predicate_place, _request_actor_start
     claims = []
     clauses = scoped_clauses(goal)
     for origin, clause, uncertain in clauses:
@@ -271,7 +272,7 @@ def _goal_location_claims(goal: str) -> list[tuple[str, set[str]]]:
             request_start = _request_actor_start(clause)
             actor = _IDENTITY.match(clause, request_start)
             start = actor.end() if actor else request_start
-            if place := open_locative(clause, start):
+            if place := _predicate_place(clause, start):
                 start, end = place.span()
                 name = place.group()
             elif relation := _actor_location(clause, start):
