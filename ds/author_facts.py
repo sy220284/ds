@@ -863,7 +863,7 @@ def field_text(fields, path: str) -> str:
 
 # First-read phrases are frame-level requests, not physical scene evidence.
 # Longest verb comes first so 看到 is not parsed as 看 + 到...
-PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$"
+PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物|人物(?:为|是)首读目标|以人物为首读目标|人物(?:为|是)第一阅读点)\s*$"
 FIRST_READ = re.compile(r"^(?:先看|第一眼(?:看到|看|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
 
 

@@ -729,6 +729,12 @@ def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
     from .palette_intent import regional_color_clause
+    from .atlas_scene_plan import landmark_context_claim
+    from .author_facts import PERSON_FIRST
+    if landmark_context_claim(text):
+        return {"depth"}
+    if re.fullmatch(PERSON_FIRST,text):
+        return {"composition"}
     from .shot_semantics import FRAME_LEVEL_ROLL
     if FRAME_LEVEL_ROLL.fullmatch(text):
         return {"camera.orientation"}
@@ -1531,6 +1537,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     clause, covered, actor_only = '', set(), set()
     shot_directions = set()
     visible_literals = []
+    deferred_landmark_context=[]
     delivery_dimensions = None
     delivery_evidence = []
 
@@ -1885,6 +1892,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         from .shot_semantics import FRAME_LEVEL_ROLL
         if FRAME_LEVEL_ROLL.fullmatch(clause):
             put("camera.orientation",{"roll_deg":0},clause)
+            continue
+        from .atlas_scene_plan import landmark_context_claim
+        from .author_facts import PERSON_FIRST
+        if modality is None and landmark_context_claim(clause):
+            deferred_landmark_context.append(source)
+            continue
+        if len(owners)==1 and modality is None and re.fullmatch(PERSON_FIRST,clause):
+            # First-read geometry uses the same exact source claim.
             continue
         # A complete camera control has an optical predicate, not an actor's
         # negated action (e.g. 镜头不仰也不俯 denotes zero pitch).
@@ -2893,6 +2908,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     # Preserve text on its authored surface, not as a second global text
     # control. Defer insertion to avoid conflicting with the actual scene
     # or clothing label regardless of their order in the brief.
+    from .atlas_scene_plan import landmark_context_target
+    for source in deferred_landmark_context:
+        clause=source.text
+        covered,actor_only=set(),set()
+        if landmark_context_target(fields,clause,goal=text):
+            put("depth",clause,clause,append=True)
+        else:
+            add_unresolved({"text":clause,"reason":"环境提示未绑定实际场景中的地标，保留原文，不新增或移除地标。"})
     for axis, source in visible_literals:
         clause = source.text
         covered, actor_only = set(), set()
