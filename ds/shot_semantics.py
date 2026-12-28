@@ -69,10 +69,17 @@ def directional_frame(text: object):
     return None
 
 
+def front_framing(value):
+    """A front view and a body extent are separate authored axes."""
+    return re.fullmatch(r"(正面)(全身|半身|七分身|头肩近景|面部特写)", value) if isinstance(value,str) else None
+
+
 def exact_frame_axes(value: object) -> FrameAxes | None:
     """Exact public control token, including the finite actor/shot prefix."""
     if not isinstance(value, str):
         return None
+    if view := front_framing(value.strip()):
+        value = view[2]
     if _FULL_VISIBLE.fullmatch(value.strip()):
         return FrameAxes(body="full")
     text = re.sub(r"^"+SHOT_PREFIX, "", value.strip(), count=1)
