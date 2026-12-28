@@ -141,14 +141,25 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     author_composition = fields.get("composition", {}).get("value")
     stride_full = pose in ("stride", "backstep") and family in ("portrait", "envfull")
     real_partial = bool(expand and scale in ("半身","七分身") and not nonphotographic_medium(fields))
-    if (expand and defer_focal and not real_partial and not landmark and policy["exact_scale"] is None
+    # A single independent landmark shares the same silhouette clearance
+    # budget when the photographer is free to place a person-led column.
+    # Do not alter an authored column, far/environment-first view, or the
+    # minimum readable region of the actual landmark.
+    float_landmark = bool(landmark and len(landmarks)==1 and scale=="全身"
+                          and family in ("portrait","envfull") and author_composition is None
+                          and policy["role"]!="environment_establishing" and not policy["facts"]["back"]
+                          and not fields.get("visual_priority"))
+    if float_landmark:
+        from .default_visual_vetoes import frame_clearance_vetoes
+        float_landmark = not ({"frame_left_space","frame_right_space"} & frame_clearance_vetoes(prepared).keys())
+    if (expand and defer_focal and not real_partial and (not landmark or float_landmark) and policy["exact_scale"] is None
             and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
             and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
             and (body_axis or author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"))):
         side_min = .06
         authored = authored_side(author_composition)
         stride_side = stride_full and abs(x-.5) >= 1e-8
-        if abs(x-.5) < 1e-8 or authored or stride_side:
+        if not landmark and (abs(x-.5) < 1e-8 or authored or stride_side):
             # A very narrow canvas can require a modestly more distant
             # viewpoint for a complete walking silhouette. Preserve the
             # pose and crop, not merely a nominal thirds centre.

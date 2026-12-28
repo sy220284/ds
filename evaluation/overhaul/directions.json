@@ -334,7 +334,8 @@
       "evidence": [
         "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -350,7 +351,8 @@
         "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
       ],
       "commit": null,
       "verified_main": null,
@@ -405,7 +407,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "landmark_roles; multi_landmark_geometry: preserve named independent landmarks across aspect changes",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
       ],
       "commit": null,
       "verified_main": null,
@@ -435,7 +438,8 @@
       "evidence": [
         "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
       ],
       "commit": null,
       "verified_main": null,
@@ -760,7 +764,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
       ],
       "commit": null,
       "verified_main": null,
@@ -773,7 +778,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
       ],
       "commit": null,
       "verified_main": null,
@@ -786,7 +792,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
       ],
       "commit": null,
       "verified_main": null,
@@ -813,7 +820,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted"
+        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted",
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
       ],
       "commit": "9e483217a046ec51e430f97606ed882c878464c9",
       "verified_main": null,
@@ -866,7 +874,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted"
+        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted",
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
       ],
       "commit": "9e483217a046ec51e430f97606ed882c878464c9",
       "verified_main": null,
@@ -1072,7 +1081,8 @@
       "evidence": [
         "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Unified projection revision 10: actual v9 handoff must recompile rather than silently claim identical prompt. Compared all 25 established CLI golden outputs against preceding verified tree; exactly version 9->10 and no other payload change for those authored fixtures."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
