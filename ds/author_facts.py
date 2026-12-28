@@ -70,14 +70,27 @@ def manner_core(text: str) -> str:
 # and never turn represented/uncertain text or an actor predicate into a
 # physical setting. The caller retains unknown text after the exact span.
 _LOCATION_PREFIX = re.compile(r"在|位于|于")
-_LOCATION_END = re.compile(
-    r"(?:现场|市集|集市|附近|门口|入口|出口|街口|路口|巷口|拐角|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|栏杆|扶手|墙面|门框|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
-    r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
+# A relative position is not a physical noun. Keep productive venue,
+# structure, terrain and support head morphemes separate from relative
+# suffixes; otherwise any abstract noun followed by 里/中 became a scene.
+_LOCATION_HEAD = (
+    r"(?:现场|市集|集市|门口|入口|出口|街口|路口|巷口|拐角|"
+    r"间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|"
+    r"室|棚|仓|库|局|哨|窑|堡|殿|庙|宫|塔|阁|庭|宅|苑|寺|"
+    r"平台|大厅|码头|甲板|栏杆|扶手|墙面|门框|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|院|洞|端|"
+    r"岛|池|海|湖|河|江|山|谷|林|堤|坝|家|车厢|草坪|草地|空地|地面)"
 )
+_LOCATION_RELATIVE = r"(?:附近|门口|入口|出口|尽头|旁边|外面|里面|中央|中间|上|里|内|外|旁|边|前|后|中|下)"
+# Local supports can license a location relation only with a relative
+# endpoint; a bare object head inside 桌布/窗帘 must never extend a venue.
+_LOCATION_SUPPORT_HEAD=r"(?:树|船|墙|窗|桌|椅|凳|床|柜|盆|帘)"
+_LOCATION_END = re.compile(r"(?:"+_LOCATION_HEAD+"(?:"+_LOCATION_RELATIVE+")?|"+_LOCATION_SUPPORT_HEAD+_LOCATION_RELATIVE+r")$")
+_PROGRESSIVE_LOCATION = re.compile(r"等待|考虑|思考|想念|准备|正在|进行|讨论")
+
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
 _OPEN_LOCATION = re.compile(r"(?:在|位于|于)[㐀-鿿A-Za-z0-9·・]{2,48}")
 _LOCATION_NONPLACE = re.compile(
-    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|随便|什么|"
+    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|某处|某地|某个地方|随便|什么|"
     r"看向|望向|看着|注视|看书|看手机|微笑|浅笑|大笑|回头|回眸|回望|转头|"
     r"迈步|漫步|行走|步行|站着|坐着|坐在|站在|蹲在|躺在|停在|走进|走出|步入|穿着|身穿|拿着|手持|"
     r"照亮|照射|投射|拍摄|拍照|对焦|安静|静静|从容|缓缓|慢慢|轻轻|"
@@ -182,9 +195,14 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
     """
     limit = len(text) if end is None else min(end, len(text))
     remaining = text[start:limit]
-    # 在 may denote progressive aspect; exclude such a verb-led remainder.
-    if re.match(r"等待|考虑|思考|想念|准备|正在|进行", remaining):
-        return None
+    # 在 may denote progressive aspect. A verb stem plus a room head
+    # is a genuine locative only at a complete noun/actor boundary (准备室
+    # or 讨论室), not a clipped progressive phrase such as 讨论室内构图.
+    if _PROGRESSIVE_LOCATION.match(remaining):
+        room=re.match(r"(?:准备|讨论)室(?:"+_LOCATION_RELATIVE+r")?",remaining)
+        if (not room or (room.end()!=len(remaining)
+                         and not actor_predicate(text,start+room.end(),"locative-boundary"))):
+            return None
     if _local_body_region(remaining):
         return None
     longest = None
