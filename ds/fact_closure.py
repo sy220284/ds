@@ -238,6 +238,34 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 start=place.end()
         if start<len(word) and (predicate:=actor_predicate(word,start,prefix)) and predicate.axis=="action" and walking_atom(predicate.text)=="walk_along_wall":
             require_literal(prefix+"action",predicate.text)
+    # "双手未扶栏杆" excludes a hand support relation, not a torso
+    # leaning pose or unrelated hand/object interaction.
+    from .author_facts import HAND_SUPPORT_EXCLUSION, LOCAL_LEG_LOAD, LOCAL_LEG_FLEX
+    from .intent_planner import _actor_location
+    for word in goal_words:
+        if LOCAL_LEG_LOAD.fullmatch(word):
+            require_literal(prefix+"body_balance",word)
+        if LOCAL_LEG_FLEX.fullmatch(word):
+            require_literal(prefix+"footwork",word)
+        if "靠在" in word and (identity:=_IDENTITY.match(word)) and (localized:=_actor_location(word,identity.end())) and localized.role in ("靠在","倚靠在","斜靠在"):
+            a,b=localized.predicate
+            require_literal(prefix+"pose",word[a:b])
+            a,b=localized.anchor
+            require_literal("scene",word[a:b])
+    from .semantic_domains import hand_endpoint_atoms
+    surface_ids={"栏杆":"railing","扶手":"handrail","墙面":"wall","墙":"wall"}
+    exclusions=[]
+    for word in goal_words+_clauses(field_text(fields,"negative")):
+        if m:=HAND_SUPPORT_EXCLUSION.fullmatch(word):
+            sides={"left","right"} if m["hand"] in ("双手","两手") else {"left"} if m["hand"]=="左手" else {"right"}
+            exclusions.append((sides,surface_ids[m["target"]],word))
+    if exclusions:
+        for word in goal_words+_clauses(field_text(fields,prefix+"hand_gesture")):
+            for side,axis,target,role,_ in hand_endpoint_atoms(word):
+                if role=="surface" and axis in ("contact.support","hold"):
+                    for sides,excluded,raw in exclusions:
+                        if side in sides and target==excluded:
+                            add(prefix+"hand_gesture",raw,word,"已明确排除该手对结构的扶持，不能同时要求同侧手承担该接触。")
     from .portrait_motion import support_phase_conflicts
     support_phase_conflicts(fields, goal_words, prefix, add)
     # One named-light/motion conflict path for both intent planning and

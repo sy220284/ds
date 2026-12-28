@@ -298,7 +298,7 @@ def pose_atom(text):
         return "standing"
     relation=_actor_location(core,0)
     if relation and relation.axis=="pose" and relation.predicate==(0,len(core)):
-        return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying"}.get(relation.role)
+        return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying","靠在":"leaning","倚靠在":"leaning","斜靠在":"leaning"}.get(relation.role)
     return None
 
 

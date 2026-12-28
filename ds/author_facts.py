@@ -65,7 +65,7 @@ def manner_core(text: str) -> str:
 # physical setting. The caller retains unknown text after the exact span.
 _LOCATION_PREFIX = re.compile(r"在|位于|于")
 _LOCATION_END = re.compile(
-    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
+    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|栏杆|扶手|墙面|门框|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
     r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
 )
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
@@ -319,10 +319,28 @@ LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
     r"(?:方|侧)?(?:移动|转移|偏移)?")
 # Bearing weight is a body-balance relationship; it does not assert a named
 # surface or turn the other foot's contact point into a load-bearing foot.
+# Local grounded leaning does not imply a hand contact or an invented
+# setting. A compound physical venue is handled by the actor/location parser.
+STRUCTURAL_SUPPORTS = r"(?:栏杆|扶手|墙面|墙|门框|立柱|柱子)"
+LEAN_SUPPORT = re.compile(r"(?:靠在|倚靠在|斜靠在)"+STRUCTURAL_SUPPORTS+r"(?:上|旁|处)")
+HAND_SUPPORT_EXCLUSION = re.compile(
+    r"(?P<hand>双手|两手|左手|右手)(?:未|没有|不|不要|别|禁止)(?:扶着|扶|撑着|撑|支撑)"
+    r"(?P<target>栏杆|扶手|墙面|墙)")
+LOCAL_LEG_LOAD = re.compile(_SUPPORT_ACTOR +
+    r"(?:重量|体重|身体重量)(?:主要)?由(?P<side>左|右)腿(?:承担|承托|支撑)")
+LOCAL_LEG_FLEX = re.compile(_SUPPORT_ACTOR +
+    r"(?P<side>左|右)腿(?P<relaxed>放松(?:地)?)?(?:轻微|微微|微|稍微|稍)?(?:屈曲|屈|弯曲|弯着)")
+
+def leg_flex_atom(text):
+    if isinstance(text,str) and (match:=LOCAL_LEG_FLEX.fullmatch(text)):
+        return ("left" if match["side"]=="左" else "right")+"_leg_"+("relaxed_bent" if match["relaxed"] else "bent")
+    return None
+
 LOCAL_FOOT_LOAD = re.compile(_SUPPORT_ACTOR + r"(?:左|右|双|两|前|后)(?:脚|足)" + _FOOT_MANNER + r"(?:主要)?承重")
 _LOCAL_BODY_STATES = (("pose", LOCAL_ARM_REST), ("footwork", LOCAL_KNEE_FLEX),
                       ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION),
-                      ("body_balance", LOCAL_FOOT_LOAD))
+                      ("body_balance", LOCAL_FOOT_LOAD), ("body_balance", LOCAL_LEG_LOAD),
+                      ("footwork", LOCAL_LEG_FLEX))
 
 
 def local_body_state_axis(text):
@@ -335,6 +353,8 @@ def balance_direction_atom(text):
         # which shoulder is lower at the end of that movement.
         if match["state"] != "降低":
             return "shoulder_line", _SIDE_KEY[match["side"]]
+    if match:=LOCAL_LEG_LOAD.fullmatch(text):
+        return "support_leg",("left_leg" if match["side"]=="左" else "right_leg")
     if match := LOCAL_WEIGHT_DIRECTION.fullmatch(text):
         direction = match["direction"]
         return ("weight_depth" if direction in "前后" else "weight_lateral",
@@ -413,6 +433,7 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
     *_LOCAL_BODY_STATES,
+    ("pose",LEAN_SUPPORT),
     ("hand_gesture", HAND_KNEE_CONTACT),
     ("hand_gesture", HAIR_ADJUST),
     ("action", PLANT_CARE_ACTIVITY),

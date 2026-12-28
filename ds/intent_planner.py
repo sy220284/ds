@@ -166,6 +166,14 @@ def _actor_location(clause: str, start: int) -> _ActorLocation | None:
     amalgamated scene. If the exit/arrival destination is incomplete, retain
     its prose for review instead of assigning whichever noun matched first.
     """
+    # A leaning support can establish a scene only with a separately
+    # named physical venue, e.g. 木屋外的栏杆. Bare rails remain pose-only.
+    from .author_facts import STRUCTURAL_SUPPORTS
+    if clause.startswith(("靠在","倚靠在","斜靠在"),start) and (lean:=re.fullmatch(r"(?P<verb>靠在|倚靠在|斜靠在)(?P<venue>.+?)的(?P<support>"+STRUCTURAL_SUPPORTS+r")(?:上|旁|处)",clause[start:])):
+        lo,hi=lean.span("venue")
+        venue=_location_body(clause,start+lo,start+hi)
+        if venue and venue.end()==start+hi:
+            return _ActorLocation((start,len(clause)),(start+lo,start+lean.end("support")),"pose",lean["verb"])
     if clause.startswith("从", start):
         for verb in _FROM_LOCATION_VERB.finditer(clause, start+1):
             origin = _location_body(clause, start+1, verb.start())
@@ -1888,6 +1896,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 garment = clause[lo:hi]
                 person("clothing",garment,clause[a:b],bounds=(a,b))
                 positive.append(garment)
+            continue
+        from .author_facts import HAND_SUPPORT_EXCLUSION
+        if len(owners)==1 and modality is None and HAND_SUPPORT_EXCLUSION.fullmatch(clause):
+            remember_negative(clause,(0,len(clause)))
             continue
         from .shot_semantics import FRAME_LEVEL_ROLL
         if FRAME_LEVEL_ROLL.fullmatch(clause):
