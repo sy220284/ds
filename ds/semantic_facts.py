@@ -54,8 +54,8 @@ def _camera_atoms(text, value):
     rows=[]
     # Strip a redundant field prefix only for locating a proven height
     # token. Keep the prefix as part of a standalone pitch source phrase.
-    shift=2 if text.startswith("机位") and not text.startswith(
-        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛","机位离地","机位架","机位放在","机位置于","机位位于")) else 0
+    from .shot_semantics import camera_angle_offset, camera_pitch_offset
+    shift=camera_angle_offset(text)
     from .shot_semantics import metric_camera_height_match, metric_height_fact
     height=re.match(HEIGHT,text[shift:]) if a.height or a.metric_height else None
     if a.metric_height and (metric := metric_camera_height_match(text)) and a.metric_height == b.metric_height:
@@ -63,8 +63,7 @@ def _camera_atoms(text, value):
     elif height and a.height==b.height and a.height in _HEIGHT:
         rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
     start=shift+height.end() if height else 0
-    while start<len(text) and text[start] in " ，,":
-        start+=1
+    start=camera_pitch_offset(text,start) if height else start
     if a.direction and _pitch(a)==_pitch(b):
         # The exact direction/angle operand starts after a proven optical
         # owner in this numeric syntax; preserve that source subspan.

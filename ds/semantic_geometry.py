@@ -529,7 +529,10 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                 words.append("镜头朝右转" if yaw>0 else "镜头朝左转" if yaw<0 else "镜头朝正前方")
             if "roll_deg" in axis:
                 roll=axis["roll_deg"]
-                words.append("画框顺时针倾斜" if roll>0 else "画框逆时针倾斜" if roll<0 else "画框无横滚")
+                # An explicitly authored zero roll is emitted once under
+                # the exact constraints row, not again as a soft synonym.
+                if roll!=0 or source!="intent:literal" or not _hard(scene,path,original):
+                    words.append("画框顺时针倾斜" if roll>0 else "画框逆时针倾斜" if roll<0 else "画框无横滚")
             cue="，".join(words)
             literal=format_camera_field(path,exact)
         elif path=="camera.focus_distance_m" and _number(exact) and exact>0:
