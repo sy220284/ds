@@ -276,6 +276,7 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(frame_review)
     frame_review.add_argument("--observed", metavar="JSON", help="manual check results, not image files")
     frame_review.add_argument("--handoff", metavar="JSON", help="绑定 compile --handoff 的来源、提示词和准入策略")
+    frame_review.add_argument("--backend", metavar="JSON", help="使用 compile 时的原始生成端档案重放预检；须配合 --handoff，不调用生成端")
     frame_review.add_argument("--artifact-image", metavar="FILE", help="显式绑定本地图像文件，核对摘要和容器元数据，不分析像素")
     frame_review.add_argument("--artifact-aspect", choices=("exact", "nearest-pixel"), help="文件画幅策略，默认 exact；可预先声明允许短边最近像素取整")
     frame_review.add_argument("--previous-artifact-image", metavar="FILE", help="实际图像对照时上一轮的本地文件")
@@ -654,6 +655,14 @@ def _plain_asset_guide(schema: dict[str, Any]) -> str:
 
 def _dispatch(ns: argparse.Namespace) -> Any:
     command = ns.command
+    # An explicitly requested JSON export must not silently fall back to a
+    # different stdout response. Reject invalid destinations before reading
+    # inputs or doing work; omission remains the intentional stdout route.
+    if command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}:
+        destination = getattr(ns, "out", None)
+        if destination is not None and (not destination.strip() or destination == "-" or "\0" in destination):
+            raise _CommandError("compile_output_path" if command == "compile" else "output_path",
+                                "--out 需要明确的非空本地 JSON 文件路径；需要 stdout 时省略 --out。")
     if command == "start":
         from ..onboarding import example, guide
         return example(ns.example) if ns.example else guide()
@@ -1071,19 +1080,22 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if (ns.previous_artifact_image is not None and (ns.previous is None or ns.artifact_image is None)
                 or artifact_mode and ns.previous is not None and (ns.artifact_image is None or ns.previous_artifact_image is None)):
             raise _CommandError("review_previous_artifact", "图像绑定的前后轮对照须同时提供 --artifact-image 和 --previous-artifact-image。")
-        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous, ns.handoff)) > 1:
-            raise _CommandError("stdin_conflict", "场景、交付回执、观察记录、量化配置至多一项从 stdin 读取。")
+        if ns.backend is not None and ns.handoff is None:
+            raise _CommandError("review_backend_requires_handoff", "--backend 需配合 --handoff，使用 compile 时保存的回执与原档案。")
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous, ns.handoff, ns.backend)) > 1:
+            raise _CommandError("stdin_conflict", "场景、交付回执、观察记录、量化配置、生成端档案至多一项从 stdin 读取。")
         measurements = "figures" if ns.measure_figures else (_read_object(ns.measure) if ns.measure else None)
         handoff = _read_object(ns.handoff) if ns.handoff is not None else None
+        backend_profile = _read_object(ns.backend) if ns.backend is not None else None
         if ns.observed is None:
             return frame_review_plan(_read_object(ns.scene), measurements=measurements, handoff=handoff,
-                                     artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
+                                     backend_profile=backend_profile, artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         scene, observations = _read_pair(ns.scene, ns.observed)
         if ns.previous is not None:
             from ..frame_review import compare_observations, review_frame_pair
             result, previous = review_frame_pair(scene, observations, _read_object(ns.previous),
                                                 measurements=measurements, handoff=handoff,
-                                                artifact_image=ns.artifact_image, previous_artifact_image=ns.previous_artifact_image,
+                                                backend_profile=backend_profile, artifact_image=ns.artifact_image, previous_artifact_image=ns.previous_artifact_image,
                                                 artifact_aspect=ns.artifact_aspect)
             if artifact_mode and any(row.get("observation_binding") != "local_digest_match" or row.get("artifact_issues")
                                      for row in (previous, result)):
@@ -1096,7 +1108,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
                     result.pop("correction_prompt", None)
         else:
             result = review_frame(scene, observations, measurements=measurements, handoff=handoff,
-                                  artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
+                                  backend_profile=backend_profile, artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
         return result
     if command == "manifest":
         from ..delivery_contract import audit_delivery, expected_manifest
@@ -1152,10 +1164,6 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         policy = None
         if command == "compile":
             if ns.out is not None:
-                # Presence, not truthiness: an invalid requested destination
-                # must never turn strict export into successful preview.
-                if not ns.out.strip() or ns.out == "-" or "\0" in ns.out:
-                    raise _CommandError("compile_output_path", "--out 需要明确的非空本地回执文件路径。")
                 ns.delivery = ns.require_coordination = ns.handoff = True
             if ns.handoff and ns.include_source:
                 raise _CommandError("incompatible_output_options", "--handoff 或 --out 与 --include-source 不能同时使用。" if ns.out is not None
@@ -1193,8 +1201,10 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             from ..frame_coordination import require_coordination
             result = require_coordination(result)
         error = None
+        backend_profile = None
         try:
-            result = _prepare_render_prompt(result, ns.prompt_style, _read_object(ns.backend) if ns.backend else None,
+            backend_profile = _read_object(ns.backend) if ns.backend else None
+            result = _prepare_render_prompt(result, ns.prompt_style, backend_profile,
                                             layout_policy=policy, _frame=frame)
             if result.get("ok") and ns.max_chars is not None:
                 actual = len(result["prompt"])
@@ -1208,7 +1218,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         if ns.handoff:
             from ..render.handoff_receipt import handoff_receipt
             receipt = handoff_receipt(result, scene, prompt_style=ns.prompt_style, delivery=ns.delivery,
-                                      require_coordination=ns.require_coordination, layout_policy=policy, error=error, _frame=frame)
+                                      require_coordination=ns.require_coordination, layout_policy=policy, error=error, _frame=frame,
+                                      backend_profile=backend_profile)
             if ns.out is not None and receipt["ok"]:
                 if receipt["prompt_scope"] != "delivery_admitted":
                     raise _CommandError("handoff_delivery_scope", "此回执不是正式投送范围；未保存。")
@@ -1314,18 +1325,24 @@ def _saved_scene_summary(scene: dict, path: str) -> dict:
             "next_commands": commands, "note": note, "actual_image": "not_inspected"}
 
 
-def _saved_handoff_summary(receipt: dict, path: str, scene_path: str) -> dict:
+def _saved_handoff_summary(receipt: dict, path: str, scene_path: str, backend_path: str | None = None) -> dict:
     from shlex import quote
 
-    commands = ([f"ds frame-review {quote(scene_path)} --handoff {quote(path)} --json"]
-                if scene_path != "-" else [])
+    profile_arg = (f" --backend {quote(backend_path)}"
+                   if backend_path and backend_path != "-" else "")
+    commands = ([f"ds frame-review {quote(scene_path)} --handoff {quote(path)}{profile_arg} --json"]
+                if scene_path != "-" and backend_path != "-" else [])
     preflight_present = "render_preflight" in receipt
     note = ("完整参考绑定、投送条件与审计保存在回执；有参考或结构化条件时不能仅投送 prompt。"
             "保留同一源场景；外部成图后用 --artifact-image 指定实际文件并录入观察复查。")
+    if scene_path == "-":
+        note += " 场景来自 stdin：请保留与编译时完全一致的源场景，另存文件后用于 frame-review。"
     if preflight_present or receipt["policy"]["layout_control"]:
-        note += (" 单图回执不含可重放的 backend profile，frame-review 只重放规格及提示词，"
-                 "将标记 FRAME_REVIEW_HANDOFF_PREFLIGHT_UNVERIFIED，不能直接确认 production_ready。"
-                 "保留 backend profile 和原始预检记录，不要移除预检以绕过验收。")
+        note += (" 保留 compile 使用的原始 backend profile；frame-review --backend 使用该档案重放预检。"
+                 "省略档案将标记 FRAME_REVIEW_HANDOFF_PREFLIGHT_UNVERIFIED，不能直接确认 production_ready。"
+                 "不能移除预检以绕过验收。")
+        if backend_path == "-":
+            note += " 原档案来自 stdin：请将完全相同的 JSON 另存文件，再作为 --backend 提供。"
     return {"view": "summary", "saved_handoff": path, "prompt_scope": receipt["prompt_scope"],
             "coordination_status": receipt["coordination_status"],
             "prompt": receipt["prompt"],
@@ -1393,7 +1410,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 0
         if plain_compile and not failure:
             if ns.out is not None:
-                _emit_json(_saved_handoff_summary(result, ns.out, ns.scene), sys.stdout)
+                _emit_json(_saved_handoff_summary(result, ns.out, ns.scene, ns.backend), sys.stdout)
                 return 0
             if not (ns.delivery and ns.require_coordination):
                 print("specification_preview：未启用完整投送与协调检查。正式投送请用 --out HANDOFF 或 --delivery --require-coordination。", file=sys.stderr)
