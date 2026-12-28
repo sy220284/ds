@@ -703,16 +703,6 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                 raw = project_global_framing(scene, names=single_names)
             value = (_framing_text(raw, scene, names=single_names) if path == "framing" and type(raw) is dict
                      else _plain_display(path, fields, model))
-            if (professional and auto_layout and path == "framing" and path not in locks
-                    and str(fields[path].get("source", "")).startswith("shot:")
-                    and raw == value == "全身，从头到脚完整入画"
-                    and sole_kept_figure and any("从头到脚入画" in item for item in spatial)):
-                # The actual planned kept full figure carries this same
-                # generated protection. Keep the scene field and exact
-                # placement witness, not redundant model phrasing.
-                value = "全身"
-                omissions.append({**_trace("fields.framing.value", "generated_full_capture_already_rendered", "从头到脚完整入画"),
-                                  "represented_by": ["layout"]})
             if (compact and path=="framing" and path not in locks and photo_groups
                     and str(fields[path].get("source","")).startswith("shot:")
                     and isinstance(raw,str) and isinstance(value,str)):
@@ -731,6 +721,16 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                     value=value[:-len(suffix)]
                     omissions.append({"path":"fields.framing.value","reason":"generated_joint_geometry_already_rendered",
                                       "value":suffix,"represented_by":["layout"]})
+            if (professional and auto_layout and path == "framing" and path not in locks
+                    and str(fields[path].get("source", "")).startswith("shot:")
+                    and value == "全身，从头到脚完整入画"
+                    and sole_kept_figure and any("从头到脚入画" in item for item in spatial)):
+                # After proven joint-geometry suffix elision, the kept
+                # full figure still carries this generated protection. Keep the scene field and exact
+                # placement witness, not redundant model phrasing.
+                value = "全身"
+                omissions.append({**_trace("fields.framing.value", "generated_full_capture_already_rendered", "从头到脚完整入画"),
+                                  "represented_by": ["layout"]})
             if compact and path == "composition" and isinstance(raw, dict) and "plan" in raw:
                 value = format_composition_plan(scene, raw, lambda item: _format_visual_value(item, path="composition"), compact=True,
                                                 omissions=omissions)
@@ -811,7 +811,26 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
             content = parts.get(axis)
             if (compact and axis == "head_pose" and content and path not in locks
                     and fields.get(path, {}).get("source") == "intent:literal"):
-                content = content.removesuffix("；具体转向未指定")
+                # The parser's standalone turn records contain a nonvisual
+                # uncertainty marker. A motion witness can append prose
+                # after that record, so suffix stripping on the assembled
+                # string misses the marker. Match the exact source prefix
+                # and preserve every subsequent physical cue.
+                raw = fields[path].get("value")
+                marker = "；具体转向未指定"
+                if professional and isinstance(raw, str) and raw.endswith(marker):
+                    from ..portrait_motion import _HEAD_TURN
+                    import re
+                    literal = raw.removesuffix(marker)
+                    if (re.fullmatch(_HEAD_TURN, literal)
+                            and "具体转向未指定" not in compiled["scene"].get("goal", "")
+                            and raw == authored_fields.get(path, {}).get("value")
+                            and (content == raw or content.startswith(raw + "；"))):
+                        content = literal + content[len(raw):]
+                        omissions.append(_trace(f"fields.{path}.value", "parser_uncertainty_metadata",
+                                                marker[1:]))
+                else:
+                    content = content.removesuffix(marker)
                 model[path] = content  # Goal de-duplication checks the visible rendering.
             emit(caption(path, actor_caption(label, identity)), content)
         gaze = parts.get("gaze")
@@ -858,19 +877,30 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
     # Explicit locks and mixed sources stay separate; no style value is
     # rewritten or dropped, and each remains fixed in SceneSpec.
     direction_order = ("style", "palette", "grading", "aesthetics", "mood")
-    direction_sources = {fields.get(key, {}).get("source") for key in direction_order}
-    direction_group = (professional and len(direction_sources) == 1
-                       and str(next(iter(direction_sources))).startswith("direction:")
-                       and all(key in fixed and isinstance(model.get(key),str)
-                               and model[key] == fields.get(key,{}).get("value") == fixed[key]
-                               and not fields[key].get("locked") for key in direction_order))
+    style_source = fields.get("style", {}).get("source")
+    direction_group = tuple(
+        key for key in direction_order
+        if professional and str(style_source).startswith("direction:")
+        and fields.get(key, {}).get("source") == style_source
+        and key in fixed and isinstance(model.get(key), str)
+        and model[key] == fields[key].get("value") == fixed[key]
+        and not fields[key].get("locked")
+    )
+    # Context-specific palette/lighting may replace only part of a bundle.
+    # Keep that independent value separate rather than splitting unchanged
+    # style/aesthetic constraints into redundant headings.
+    if not {"style", "aesthetics"}.issubset(direction_group):
+        direction_group = ()
+    direction_start = next((key for key in _VISUAL_DETAIL_PATHS if key in direction_group), None)
     for path in _VISUAL_DETAIL_PATHS:
         if model.get(path) is None or path in merged:
             continue
-        if direction_group and path == "palette":
-            emit("保持统一的色彩与成像", *(model[key] if key != "mood" else "画面氛围：" + model[key]
-                                         for key in direction_order), verbatim=True)
-            merged.update(direction_order)
+        if path == direction_start:
+            label = ("保持统一的色彩与成像" if {"palette", "grading"}.intersection(direction_group)
+                     else "保持统一的风格与审美")
+            emit(label, *(model[key] if key != "mood" else "画面氛围：" + model[key]
+                          for key in direction_group), verbatim=True)
+            merged.update(direction_group)
             continue
         display = _plain_display(path, fields, model)
         # The historic compact alias intentionally approximated one explicit

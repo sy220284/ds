@@ -160,7 +160,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "5bc563c29a7f8dffa9c63e817eb92b69d55c5f37914b509aec1a9e98d4e1dbb1",
+      "stdout": "7d7d34ad276fe06e60e7d3095cd0119861c5ab2dee42c75803276680c4a6b27a",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "start_help_current": {
@@ -204,7 +204,7 @@
     }
   },
   "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2",
-  "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged; R19/R20 changes only prompt_projection.version from 5 to 7",
+  "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged; R19/R20 changes only prompt_projection.version from 5 to 7; S6 exact replay changes only projection version 8 to 9",
   "intentional_s3_semantic_change": "dense_plan_current adds source-specific direct/indirect receiver axes; prior semantic facts and all other JSON fields, exit and stderr unchanged.",
   "intentional_s2_semantic_change": "dense_plan_current adds four supported sided-contact axes; existing facts, pending facts, all other output fields, exit status and stderr remain identical.",
   "intentional_s1_semantic_change": "dense_plan_current adds exact source-bound female identity, supported semantic axes, and unprojected_facts; all non-semantic fields, existing facts, exit status and stderr are byte-identical to verified S0.",

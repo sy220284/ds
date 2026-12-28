@@ -113,12 +113,14 @@ def _compact_json(node: Any) -> bytes:
     return json.dumps(node, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict, list[dict]]:
+def _handoff_admission(source: dict, compiled: dict, handoff: Any,
+                      backend_profile: Any = None) -> tuple[dict, list[dict]]:
     """Replay a supplied receipt's source-derived admission, without calling a backend.
 
     A saved policy can constrain production but can never relax the current
-    production floor (delivery + coordination). Backend profiles are not part
-    of single-frame receipts, so do not claim to have replayed preflight.
+    production floor (delivery + coordination). Replaying a backend preflight
+    requires the original caller-supplied profile; only its canonical digest
+    is stored in the receipt. Offline replay never proves renderer execution.
     """
     from .compiler import compile_scene
     from .frame_coordination import require_coordination
@@ -168,6 +170,22 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
         issue("NOT_ADMITTED", "保存的交付回执已被阻断，须重新编译；人工检查不能解除该阻断。")
         return info, issues
 
+    bound_profile = handoff.get("backend_profile_sha256")
+    if "backend_profile_sha256" in handoff and (
+            not isinstance(bound_profile, str) or not re.fullmatch(r"[0-9a-f]{64}", bound_profile)
+            or not info["preflight_present"]):
+        reject("INVALID", "保存的生成端档案摘要无效或缺少对应预检，须重新编译。", "handoff.backend_profile_sha256")
+    if backend_profile is not None:
+        if not bound_profile:
+            reject("BACKEND_UNBOUND", "此回执没有绑定生成端档案摘要；使用原场景与原档案重新 compile --out 后再复核。",
+                   "handoff.backend_profile_sha256")
+        try:
+            digest = _source_sha256(backend_profile)
+        except (TypeError, ValueError, UnicodeError, RecursionError, OverflowError) as error:
+            raise FrameReviewError("FRAME_REVIEW_HANDOFF_BACKEND_INVALID", "生成端档案必须是有效 JSON。", "backend") from error
+        if digest != bound_profile:
+            reject("BACKEND_MISMATCH", "生成端档案不是原始预检使用的档案；请提供原档案或重新编译。", "backend")
+
     # Recompute exactly the recorded text policy, then separately enforce the
     # strict production floor in frame_review_plan. Never trust the saved ok.
     saved = compiled if policy["delivery"] else compile_scene(source, strict=True)
@@ -181,17 +199,25 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
             or style not in valid_styles):
         reject("REPLAY_MISMATCH", "保存的回执准入状态或样式与当前场景不符；请重新编译。")
     style = "full" if style == "layered" else style
-    rendered = prepare_render_prompt(saved, style, None, layout_policy=policy["layout_control"],
-                                     historical=historical)
+    from .core.domain_errors import OperationError
+    try:
+        rendered = prepare_render_prompt(saved, style, backend_profile, layout_policy=policy["layout_control"],
+                                         historical=historical)
+    except OperationError as error:
+        raise FrameReviewError("FRAME_REVIEW_HANDOFF_PREFLIGHT_BLOCKED",
+                               "重放原生成端档案的预检失败；请修正档案或规格后重新编译。",
+                               "backend", details=error.data) from error
     expected = handoff_receipt(rendered, source, prompt_style=style,
                                delivery=policy["delivery"],
                                require_coordination=policy["require_coordination"],
-                               layout_policy=policy["layout_control"], historical=historical)
+                               layout_policy=policy["layout_control"], historical=historical,
+                               backend_profile=backend_profile)
     # Compare against the constructor's exact JSON projection, including
-    # absent versus explicit null and bool versus numeric values. Preflight
-    # is the sole admitted-receipt field we cannot reconstruct here: the
-    # backend profile is not recorded and its presence blocks readiness.
-    for key in sorted((expected.keys() | handoff.keys()) - {"render_preflight"}):
+    # absent versus explicit null and bool versus numeric values. If the
+    # original profile is unavailable, only its digest and preflight cannot be
+    # reconstructed; their presence blocks production admission below.
+    unverifiable = {"render_preflight", "backend_profile_sha256"} if backend_profile is None else set()
+    for key in sorted((expected.keys() | handoff.keys()) - unverifiable):
         if (key not in expected or key not in handoff
                 or _compact_json(expected[key]) != _compact_json(handoff[key])):
             reject("REPLAY_MISMATCH", "保存的回执字段与当前场景和策略重编译结果不符；请重新编译。",
@@ -201,13 +227,16 @@ def _handoff_admission(source: dict, compiled: dict, handoff: Any) -> tuple[dict
     scope = expected["prompt_scope"]
     if scope != "delivery_admitted":
         issue("NOT_ADMITTED", "保存的回执仅用于预览；须重新使用 --delivery 导出正式回执。")
-    if info["preflight_present"] or policy["layout_control"]:
-        issue("PREFLIGHT_UNVERIFIED", "单图回执不包含可重放的 backend profile；当前只复核提示词和规格，不能确认保存的预检。")
+    if backend_profile is not None:
+        info["preflight_replayed"] = True
+    elif info["preflight_present"] or policy["layout_control"]:
+        issue("PREFLIGHT_UNVERIFIED", "当前只复核提示词和规格；请保留原回执，提供 compile 使用的原始 --backend 档案重放预检。")
     return info, issues
 
 
 def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = None,
-                      artifact_image: Any = None, artifact_aspect: Any = None) -> dict[str, Any]:
+                      artifact_image: Any = None, artifact_aspect: Any = None,
+                      backend_profile: Any = None) -> dict[str, Any]:
     """Return stable criterion identifiers and a fingerprint of this scene plan."""
     from .validation.scene_validation import validate_scene
     from .global_layout_controls import global_layout_report, layout_for_global_prompt
@@ -388,7 +417,9 @@ def frame_review_plan(scene: Any, *, measurements: Any = None, handoff: Any = No
     strict = compile_scene(source_scene, delivery=True)
     from .frame_coordination import require_coordination
     admission = require_coordination(strict)
-    handoff_info, handoff_issues = (_handoff_admission(source_scene, strict, handoff)
+    if backend_profile is not None and handoff is None:
+        raise FrameReviewError("FRAME_REVIEW_HANDOFF_BACKEND_REQUIRED", "生成端档案需配合原交付回执。", "handoff")
+    handoff_info, handoff_issues = (_handoff_admission(source_scene, strict, handoff, backend_profile)
                                    if handoff is not None else (None, []))
     uncovered_evidence = []
     blocking_checks(source_scene, scene, add, _id, uncovered_evidence)
@@ -592,20 +623,23 @@ def _observation(node: Any, plan: dict) -> tuple[dict, str | None, str | None]:
 
 
 def review_frame(scene: Any, observations: Any, *, measurements: Any = None, handoff: Any = None,
-                 artifact_image: Any = None, artifact_aspect: Any = None) -> dict[str, Any]:
+                 artifact_image: Any = None, artifact_aspect: Any = None,
+                 backend_profile: Any = None) -> dict[str, Any]:
     """Summarize supplied observations. Omitted checks are explicitly unknown."""
     plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
-                             artifact_image=artifact_image, artifact_aspect=artifact_aspect)
+                             artifact_image=artifact_image, artifact_aspect=artifact_aspect,
+                             backend_profile=backend_profile)
     return _review_with_plan(scene, observations, plan, measurements=measurements)
 
 
 def review_frame_pair(scene: Any, observations: Any, previous: Any, *, measurements: Any = None,
                       handoff: Any = None, artifact_image: Any = None, previous_artifact_image: Any = None,
-                      artifact_aspect: Any = None) -> tuple[dict, dict]:
+                      artifact_aspect: Any = None, backend_profile: Any = None) -> tuple[dict, dict]:
     """Evaluate two observations under one source-derived plan, binding each file independently."""
     from .frame_artifact import inspect_frame_artifact
     plan = frame_review_plan(scene, measurements=measurements, handoff=handoff,
-                             artifact_image=artifact_image, artifact_aspect=artifact_aspect)
+                             artifact_image=artifact_image, artifact_aspect=artifact_aspect,
+                             backend_profile=backend_profile)
     earlier = deepcopy(plan)
     if "artifact_contract" in plan:
         artifact, issues = inspect_frame_artifact(scene, previous_artifact_image, plan["artifact_contract"])

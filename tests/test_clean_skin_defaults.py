@@ -23,9 +23,15 @@ class CleanSkinDefaults(unittest.TestCase):
         self.assertEqual(close.returncode,0,close.stdout)
         row=json.loads(close.stdout)["options"][0]
         self.assertIn("肤色均匀",row["prompt"])
-        self.assertIn("细小毛孔",row["prompt"])
+        # A half-body frame can show natural skin texture, but a full
+        # microscopic pore requirement is reserved for a readable face/close focus.
+        self.assertIn("低反差的自然肤质纹理",row["prompt"])
+        self.assertNotIn("细小毛孔",row["prompt"])
         self.assertNotIn("雀斑",row["prompt"])
         self.assertNotIn("subjects.a.skin_detail",row["scene"]["fields"])
+        face = run_cli("create", "女生在海边，面部特写", "--count", "1", "--json")
+        self.assertEqual(face.returncode, 0, face.stdout)
+        self.assertIn("细小毛孔", json.loads(face.stdout)["options"][0]["prompt"])
 
     def test_positive_local_mark_choices_retired_from_recipe(self):
         r=run_cli("method","schema","atl-24-c3831e358467","--json")
