@@ -75,7 +75,7 @@ def _matches(identity, text, *, parameters=False):
     """
     method = _method_index().get(identity) if parameters else _linked_record(identity)
     parts = _tokens(identity, all_methods=parameters)
-    if (not isinstance(text,str) or len(text)>_MAX_TEXT or not parts or parts[0][0]!="literal"
+    if (not isinstance(text,str) or len(text)>_MAX_TEXT or not parts or (parts[0][0]!="literal" and not parameters)
             or parts[-1][0]!="literal" or any(parts[i-1][0]==part[0]=="param" for i,part in enumerate(parts) if i)):
         return [],False
     from .core.literal_text import _unquoted_characters
@@ -118,12 +118,20 @@ def _matches(identity, text, *, parameters=False):
                 visit(index+1,end,{**values,token:value},start)
             end=text.find(next_literal,end+1)
 
-    first=parts[0][1]
-    start=text.find(first)
-    while start>=0 and complete:
-        if start in outside and (start==0 or (text[start-1]=="；" and start-1 in outside)):
-            visit(0,start,{},start)
-        start=text.find(first,start+1)
+    if parts[0][0]=="param":
+        # Recipes starting with a finite or typed argument still have exact
+        # canonical append boundaries. Decode only from those boundaries;
+        # the existing bounded search and render roundtrip prove identity.
+        for start in (0,*(i+1 for i,c in enumerate(text) if c=="；" and i in outside)):
+            if not complete:break
+            if start in outside:visit(0,start,{},start)
+    else:
+        first=parts[0][1]
+        start=text.find(first)
+        while start>=0 and complete:
+            if start in outside and (start==0 or (text[start-1]=="；" and start-1 in outside)):
+                visit(0,start,{},start)
+            start=text.find(first,start+1)
     return matches,complete
 
 
