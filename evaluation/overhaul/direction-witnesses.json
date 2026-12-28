@@ -950,7 +950,8 @@
       "witness_tests": [
         "test_overhaul_location_first.LocationFirstTests.test_front_location_and_actor_verb_do_not_merge",
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_front_view_and_body_extent_are_independent_literal_axes",
-        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_scope_preserves_quotes_author_offsets_and_modality"
+        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_scope_preserves_quotes_author_offsets_and_modality",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_route_mask_is_part_of_partition_key_and_list_is_private"
       ],
       "remaining": "大型intent_planner的职责分离仍缺",
       "image_paused": false,
@@ -983,9 +984,10 @@
       "code_contract": "编辑、推荐、编译统一执行严验证，损害严格约束的缓存或重复检查删减拒绝",
       "witness_tests": [
         "test_overhaul_goal_edit_coherence.GoalEditCoherenceTests.test_accept_prose_does_not_waive_physical_mismatch",
-        "test_audit_mutation_contract.MutationContractTests.test_compose_cannot_bypass_scene_replacement"
+        "test_audit_mutation_contract.MutationContractTests.test_compose_cannot_bypass_scene_replacement",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_real_create_and_goal_claims_share_exact_partition"
       ],
-      "remaining": "尚未实现可证实的事务重复计算消除",
+      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -995,7 +997,8 @@
       "witness_tests": [
         "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_create_scans_each_short_source_once_per_request",
         "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_escaped_context_cannot_retain_or_reuse_completed_request_text",
-        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_supplied_evidence_cannot_poison_normal_context"
+        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_supplied_evidence_cannot_poison_normal_context",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_scope_does_not_leak_partition_to_threads_or_later_requests"
       ],
       "remaining": null,
       "image_paused": false,

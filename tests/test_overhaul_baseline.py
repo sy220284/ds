@@ -50,6 +50,8 @@ class OverhaulBaselineTests(unittest.TestCase):
         self.assertGreater(row["serialized_bytes"], 0)
         self.assertGreater(row["call_counts"]["classify_scene"], 0)
         self.assertGreater(row["call_counts"]["project_frame"], 0)
+        self.assertGreater(row["call_counts"]["_derive_clause_sources"], 0)
+        self.assertGreater(row["call_counts"]["_clause_sources"], row["call_counts"]["_derive_clause_sources"])
         self.assertGreater(row["elapsed_ms"], 0)
 
 if __name__ == "__main__":
