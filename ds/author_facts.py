@@ -22,6 +22,7 @@ _SMALL_HELD_OBJECT = r"(?:咖啡杯|(?:一杯)?咖啡|水杯|钥匙|吊坠|戒�
 _HELD_VERB = r"(?:拿着|拿|握着|握住|握|端着|端|捧着|持着|持|手持)"
 _HAND_WORD = r"(?:手里|手中)"
 _HAND_POSITION_VERB = _HAND_WORD + r"(?:"+_HELD_VERB+r"|有)"
+BOTH_HANDS_VISIBLE = re.compile(r"(?:两手|双手)(?:均|都|完整|全部)?(?:入画|可见)")
 SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
 _HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
 HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)

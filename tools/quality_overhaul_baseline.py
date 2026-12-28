@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ds.create import create_portraits
-from ds.intent_planner import plan_intent
+from ds.intent_planner import plan_intent, PlanError
 from ds.workflow import WorkflowError
 from tools.quality_semantic_gate import MANIFEST, FROZEN_SHA256, evaluate_manifest
 from tools.quality_semantic_facts import _resolved_subject_count
@@ -129,7 +129,7 @@ def observe_case(case: dict) -> dict:
                 coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)
             elif status == "needs_confirmation":
                 admission = "confirmation"
-        except WorkflowError as exc:
+        except (WorkflowError, PlanError) as exc:
             error = exc.code
     elif _resolved_subject_count(plan) is None and not plan.get("conflicts"):
         admission = "confirmation"

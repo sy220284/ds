@@ -58,3 +58,24 @@ class HandCoordinationTests(unittest.TestCase):
         p=plan_intent("女生在展厅，半身，两手都入画；右手用整个掌面撑墙，右手握住伞柄，同时保持。",_include_choices=False)
         self.assertTrue(any(c["path"]=="subjects.a.hand_gesture" for c in p["conflicts"]))
         self.assertFalse(any(c["can_apply"] for c in p["candidates"]))
+
+    def test_local_pair_visibility_contract_survives_strict_revalidation(self):
+        scene=create_portraits("女生在展厅，半身，两手都入画；右手用整个掌面撑墙，左手握住伞柄，同时保持。")["options"][0]["scene"]
+        for mutation in ("remove_visibility","exclude_hand","change_contact"):
+            with self.subTest(mutation=mutation):
+                edited=deepcopy(scene)
+                if mutation=="remove_visibility":
+                    edited["fields"].pop("occlusion")
+                elif mutation=="exclude_hand":
+                    edited["fields"]["negative"]={"status":"specified","value":"右手不入画"}
+                else:
+                    edited["fields"]["subjects.a.hand_gesture"]["value"]="左手握住伞柄"
+                result=compile_scene(edited,delivery=True)
+                self.assertFalse(result["ok"])
+                self.assertTrue(any(i["code"]=="PORTRAIT_LOCAL_CAPTURE_CONFLICT" for i in result["issues"]))
+
+    def test_fixed_gate_records_blocked_plan_instead_of_crashing(self):
+        from tools.quality_overhaul_baseline import observe_case
+        obs=observe_case({"id":"same-hand","brief":"女生在展厅，半身，两手都入画；右手用整个掌面撑墙，右手握住伞柄，同时保持。"})
+        self.assertEqual(obs["strict_admission"],"blocked")
+        self.assertEqual(obs["create_error"],"plan_conflicts")
