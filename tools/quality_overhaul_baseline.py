@@ -327,6 +327,7 @@ def observe_case(case: dict) -> dict:
     if conditional_projection: obs["conditional_projection"] = conditional_projection
     obs["reported_questions"] = plan.get("questions", [])
     obs["reported_conflicts"] = plan.get("conflicts", [])
+    obs["plan_candidate_count"] = len(plan.get("candidates", []))
     obs["create_error"] = error
     return obs
 

@@ -7,9 +7,9 @@ import re
 
 from .goal_claims import goal_pieces
 from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
-                           excluded_local_objects, held_object_conflicts, visible_text, manner_core)
+                           excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST)
 
-BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后退(?:一步)?|后退(?:一步)?|倒退一步)"
+BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
 JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
 JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
@@ -18,7 +18,7 @@ LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|�
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
 STRETCH = r"(?:伸懒腰|伸展身体|伸个懒腰)"
-UPPER = r"(?:(?:左手|右手|一手)(?:轻轻|轻)?(?:拨开|拨动|撩起)(?:发丝|头发)|双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
+UPPER = r"(?:" + HAIR_ADJUST.pattern + r"|双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
 FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
@@ -312,7 +312,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, balance_direction_atom
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
@@ -339,7 +339,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif GROUND_FOOT_CONTACT.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))
