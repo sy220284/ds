@@ -1475,7 +1475,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .goal_claims import figure_height_claims, _FIGURE_HEIGHT_PREFIX
     from .portrait_motion import kind, HEADS, face_claims
     from .portrait_cues import named_light_tokens
-    from .literal_polarity import literal_polarities, polarity_conflict
+    from .literal_polarity import CAMERA_AVOIDANCE, literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     from .joint_geometry import ranged_height
     scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
@@ -2322,6 +2322,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             clause, covered, actor_only = source.text, set(), set()
         if local_light_relation(clause):
             put("light",clause,clause,append=True,bounds=(0,len(clause)))
+            continue
+        if len(owners)==1 and "head_pose" not in labelled and (side_view := re.fullmatch(r"(?P<head>侧脸|侧过脸)(?P<avoid>" + "|".join(CAMERA_AVOIDANCE) + r")",clause)):
+            person("head_pose", side_view["head"], side_view["head"], bounds=side_view.span("head"))
+            remember_negative(side_view["avoid"], side_view.span("avoid"))
             continue
         if axis := local_body_state_axis(clause):
             if len(owners) == 1 and axis not in labelled:

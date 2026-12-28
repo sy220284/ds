@@ -194,7 +194,10 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                        movement=goal_words + [field_text(fields, axis) for axis in
                                               ("weather", "motion", prefix + "action", prefix + "pose")])
     if pair := hair_receiver_conflict(scene, prefix):
-        add(prefix+"hair", pair[0], pair[1], "当前主体已声明无发，不能同时要求该主体发丝随风飘动。")
+        from .author_facts import HAIR_ADJUST
+        message = ("当前主体已声明无发，不能同时要求整理不存在的头发。" if HAIR_ADJUST.fullmatch(pair[1])
+                   else "当前主体已声明无发，不能同时要求该主体发丝随风飘动。")
+        add(prefix+"hair", pair[0], pair[1], message)
     words=goal_words+_clauses(field_text(fields,prefix+"hand_gesture"))+_clauses(field_text(fields,prefix+"action"))
     held,empty={},{}
     for word in words:

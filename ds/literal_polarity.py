@@ -20,6 +20,10 @@ for _target in ("窗外", "远方", "远处", "前方", "左侧", "右侧", "上
 
 _NEGATIVE = {prefix + phrase: atom for phrase, atom in _POSITIVE.items()
              for prefix in ("不", "不要", "绝不", "勿", "别", "禁止")}
+# A complete actor-owned camera-avoidance clause expresses negative gaze,
+# without selecting any positive direction or target.
+CAMERA_AVOIDANCE = ("避开镜头", "避开相机")
+_NEGATIVE.update({phrase: ("gaze", "camera:lens") for phrase in CAMERA_AVOIDANCE})
 
 
 def literal_polarities(text: object) -> list[tuple[str, str, bool, str]]:

@@ -48,7 +48,7 @@ class EndpointTests(unittest.TestCase):
         self.assertTrue(all(r["binding"]=="projection_unavailable" for r in rows))
         obs=observe_case(case)
         self.assertEqual(obs["strict_admission"],"blocked")
-        self.assertEqual(evaluate_case(case,obs)["counts"],{"pass":4,"fail":0,"unmeasured":1})
+        self.assertEqual(evaluate_case(case,obs)["counts"],{"pass":5,"fail":0,"unmeasured":0})
         # A source-only observation must never satisfy a ready-case oracle.
         forged=deepcopy(case);forged["expected"]["strict_admission"]="ready"
         obs["strict_admission"]="ready"
@@ -72,3 +72,18 @@ class EndpointTests(unittest.TestCase):
         obs=observe_case(blocked)
         obs["source_assertions"][0]["object_role"]="depicted"
         self.assertEqual(evaluate_case(blocked,obs)["counts"]["fail"],1)
+
+    def test_blocked_absence_requires_strict_rejection_and_exact_conflict_evidence(self):
+        case = CASES["S2-HAND-02"]
+        obs = observe_case(case)
+        for key, value in (("plan_candidate_count", 1), ("create_error", None),
+                           ("reported_conflicts", []), ("reported_questions", [{"text": "左手也拿着它"}])):
+            forged = deepcopy(obs)
+            forged[key] = value
+            self.assertEqual(evaluate_case(case, forged)["counts"]["unmeasured"], 1)
+        forged = deepcopy(obs)
+        forged["source_assertions"][1]["owner"] = "a.left_hand"
+        self.assertEqual(evaluate_case(case, forged)["counts"]["unmeasured"], 1)
+        changed = deepcopy(case)
+        changed["brief"] = case["brief"].replace("，同时保持。", "，左手也拿着它，同时保持。")
+        self.assertEqual(evaluate_case(changed, observe_case(changed))["counts"]["unmeasured"], 1)

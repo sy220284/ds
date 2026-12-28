@@ -176,9 +176,9 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
     conditional, sequential and unbound clauses are not pooled. A two-hand
     primary contact consumes one slot on each side.
     """
-    from .author_facts import scoped_clauses, field_text
+    from .author_facts import scoped_clauses, field_text, HAIR_ADJUST
     from .intent_planner import _hand_parts
-    from .semantic_domains import hand_atom
+    from .semantic_domains import hand_gesture_atom
     aliases={"伞":"雨伞","墙":"墙面"}
     result=[]
     for prefix in prefixes:
@@ -196,8 +196,9 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
             for origin,clause,uncertain in scoped_clauses(source):
                 if uncertain or clause!=source[origin:origin+len(clause)]:
                     continue
-                for phrase in _hand_parts(clause.strip()) or []:
-                    atom=hand_atom(phrase)
+                phrases = _hand_parts(clause.strip()) or ([clause.strip()] if HAIR_ADJUST.fullmatch(clause.strip()) else [])
+                for phrase in phrases:
+                    atom=hand_gesture_atom(phrase)
                     if not atom or atom.get("contact")=="touch":
                         continue
                     # A missing contact mode in hand_atom means a bounded

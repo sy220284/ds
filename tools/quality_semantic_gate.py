@@ -186,6 +186,50 @@ def _verified_primary_contact_coverage(text,proof,facts,admission):
             and not literal_primary_hand_conflicts({path:field},"",[f"subjects.{actor}."]))
 
 
+def _verified_blocked_hand_absences(text, obs, facts):
+    """Only certify the opposite hand of a proven rejected primary contact.
+
+    This is not complete-axis coverage: exact source rows, their independently
+    parsed endpoints, an actual strict rejection and zero candidates must agree.
+    Unknown residual clauses or a projected hand assertion defeat the proof.
+    """
+    from ds.semantic_domains import pieces, hand_endpoint_atoms
+    if (obs.get("strict_admission") != "blocked" or obs.get("create_error") != "plan_conflicts"
+            or type(obs.get("plan_candidate_count")) is not int or obs["plan_candidate_count"] != 0
+            or obs.get("live_subject_count") != 1 or obs.get("reported_questions") != []
+            or any(r.get("predicate") in _ENDPOINT_AXES for r in facts)):
+        return set()
+    source = obs.get("source_assertions")
+    conflicts = obs.get("reported_conflicts")
+    if (not isinstance(source,list) or not source or not isinstance(conflicts,list)
+            or not all(isinstance(r,dict) and _assertion_shape(r) and _source_endpoint_matches(text,r)
+                       and r.get("source_kind")=="author" and r.get("modality")=="asserted"
+                       and r.get("polarity")=="affirmed" for r in source)):
+        return set()
+    owners = {r["owner"].rsplit(".",1)[0] for r in source}
+    if len(owners)!=1:
+        return set()
+    actor = next(iter(owners))
+    path = f"subjects.{actor}.hand_gesture"
+    actual = {(actor+"."+side+"_hand",axis,value,role,part,(lo,hi))
+              for part,lo,hi in pieces(text) if _unquoted_span(text,{"raw":part,"span":[lo,hi]})
+              for side,axis,value,role,_ in hand_endpoint_atoms(part)}
+    observed = {(r["owner"],r["predicate"],r["value"],r["object_role"],r["raw"],tuple(r["span"])) for r in source}
+    if actual != observed:
+        return set()
+    absence = set()
+    for a in actual:
+        for b in actual:
+            if (a[0]!=b[0] or a[1] not in ("hold","contact.support") or b[1] not in ("hold","contact.support")
+                    or a[2]==b[2] or not any(isinstance(c,dict) and c.get("code")=="request_conflict"
+                        and c.get("path")==path and c.get("values") in ([a[4],b[4]],[b[4],a[4]]) for c in conflicts)):
+                continue
+            opposite = actor + (".left_hand" if a[0].endswith(".right_hand") else ".right_hand")
+            if not any(r[:3]==(opposite,a[1],a[2]) for r in actual):
+                absence.add((opposite,a[1],a[2]))
+    return absence
+
+
 def _verified_light_coverage(text,proof,facts,admission):
     from ds.portrait_cues import scoped_source_receivers,source_receiver_values
     from ds.semantic_domains import pieces
@@ -503,6 +547,8 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
     topology_count = _explicit_singleton_count(text,obs,facts) if valid_fact_collection else None
     scoped_absences = _verified_scoped_absences(text,obs,facts) if valid_fact_collection else set()
     conditional_absences = _verified_conditional_absences(text,obs) if valid_fact_collection else set()
+    blocked_hand_absences = (_verified_blocked_hand_absences(text,obs,facts) if valid_fact_collection
+                            and expected["strict_admission"] in ("blocked","not_ready") else set())
     checks = []
     for claim in expected["required"]:
         oracle_span = _span(text, claim)
@@ -528,6 +574,9 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
         elif (claim.get("polarity","affirmed") == "affirmed" and isinstance(claim["value"],str)
               and (claim["owner"],claim["predicate"],claim["value"]) in conditional_absences):
             checks.append(_check("forbidden","pass",claim,"verified conditional arm not applied in pending review"))
+        elif (claim.get("polarity","affirmed") == "affirmed" and isinstance(claim["value"],str)
+              and (claim["owner"],claim["predicate"],claim["value"]) in blocked_hand_absences):
+            checks.append(_check("forbidden","pass",claim,"exact opposite-hand absence in rejected contact conflict; no candidate delivered"))
         elif (claim["owner"], claim["predicate"]) in covered:
             checks.append(_check("forbidden", "pass", claim, "absence within explicitly complete axis"))
         else:
