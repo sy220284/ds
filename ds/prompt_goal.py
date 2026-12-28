@@ -210,6 +210,22 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                 omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
                                   "value":clause,"represented_by":list(actual)})
                 continue
+        if len(owners)==1 and not aliases:
+            from .author_facts import chair_book_activity
+            from .semantic_domains import page_corner_claim, page_corner_value, current_book_turn
+            owner=next(iter(owners)); pose=f"subjects.{owner}.pose"; action=f"subjects.{owner}.action"; hand=f"subjects.{owner}.hand_gesture"
+            if ((activity:=chair_book_activity(clause)) and
+                    all(path in represented and clause[slice(*span)] in model.get(path,"")
+                        for path,span in ((pose,activity[0]),(action,activity[1])))):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":clause,
+                                  "represented_by":[pose,action]})
+                continue
+            if ((corner:=page_corner_claim(clause)) and hand in represented
+                    and page_corner_value(clause) in model.get(hand,"")
+                    and ("书页" in corner["target"] or (action in represented and current_book_turn(represented[action])))):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":clause,
+                                  "represented_by":[hand] if "书页" in corner["target"] else [hand,action]})
+                continue
         # Quoted text and design notes are not redundant control settings.
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
