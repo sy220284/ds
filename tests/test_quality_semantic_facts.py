@@ -100,6 +100,18 @@ class SemanticFactQualityTests(unittest.TestCase):
         self.assertEqual(get(result,"receipt_integrity")[0]["status"],"fail")
         self.assertEqual(get(result,"receipt_path_span")[0]["status"],"fail")
 
+    def test_source_only_receipt_is_not_a_candidate_or_delivery_proof(self):
+        text = "女生在书馆，互斥画幅"
+        row = {**span(text, 0, len(text), state="retained_request"), "retained_in_goal": False}
+        blocked = plan(text, spans=[row], conflicts=[{"code":"request_conflict"}], candidate=False)
+        result = evaluate_plan(sample(text, admission="blocked"), blocked)
+        self.assertEqual(get(result,"receipt_integrity")[0]["status"],"pass")
+        self.assertEqual(get(result,"receipt_no_discarded")[0]["status"],"pass")
+        forged = plan(text, spans=[row], candidate=True)
+        self.assertEqual(get(evaluate_plan(sample(text), forged),"receipt_integrity")[0]["status"],"fail")
+        bad = deepcopy(blocked); bad["fact_receipt"]["spans"][0]["retained_in_goal"] = True
+        self.assertEqual(get(evaluate_plan(sample(text, admission="blocked"), bad),"receipt_integrity")[0]["status"],"fail")
+
     def test_relational_and_conditional_facts_not_measured_without_ir(self):
         text="如果下雨就撑伞"
         conditional=claim(text,"撑伞",axis="action",modality="conditional")
