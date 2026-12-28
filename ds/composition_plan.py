@@ -770,11 +770,66 @@ def plan_composition(scene, request, *, move=(), apply=False):
             'scope':'single_frame','actual_image':'not_inspected'}
 
 
+def _check_bound_recipe_slots(scene, parsed):
+    """Validate hard leading-line facts in the *final* planned geometry.
+
+    Layered composition must not bypass the same slot witness used by method
+    apply and recommendation. Evaluate after any explicitly planned moves,
+    preserve the original parameters/labels, and never infer an absent
+    binding or change the layer. In a local layer, edge direction is relative
+    to that declared region rather than the whole frame.
+    """
+    from .adaptive_bindings import slot_evidence, project_bound_method
+    from .core.domain_errors import OperationError
+    anchors=_anchors(scene)
+    conflicts=[]
+    for item,rendered in parsed:
+        if item["method"]!="atl-04-05aa77ec19ba":
+            continue
+        base=_BASE+".layers."+item["id"]
+        params=deepcopy(item["params"])
+        malformed=False
+        for key in ("line_feature","destination"):
+            token=item["bindings"].get(key)
+            if isinstance(token,list) and len(token)==1:
+                token=token[0]
+            if isinstance(token,str):
+                params[key]=token
+            elif isinstance(params[key],str) and params[key].startswith(
+                    ("anchor:","subject:","object:","reflection:")):
+                conflicts.append({"severity":"error","code":"PLAN_BINDING",
+                    "path":base+".bindings."+key,"message":"场景引用须写入对应 bindings，不能把机器标识作为画面文字。"})
+                malformed=True
+        if malformed:
+            continue
+        scope_box=None if item["scope"]=="frame" else anchors[item["scope"][7:]]["box"]
+        blockers,reviews=slot_evidence(scene,item["method"],params,frame_box=scope_box)
+        if item["scope"]=="frame" and item["role"]=="skeleton":
+            # An auxiliary local/path layer may serve a secondary region;
+            # the primary whole-frame line must respect the same first reader
+            # that the director and the explicit plan intent already chose.
+            blockers.extend(r for r in reviews if r["code"]=="ATLAS_PRIORITY_TARGET_REVIEW")
+        conflicts.extend({**r,"severity":"error","path":base+"."+r["path"]} for r in blockers)
+        if not blockers:
+            try:
+                # Check exact reference→readable label uniqueness only; the
+                # planned output continues using its original bound labels.
+                project_bound_method(scene,{**rendered,"parameters":params})
+            except OperationError as exc:
+                error=exc.data["error"]
+                conflicts.append({**error,"severity":"error",
+                                  "path":base+"."+error.get("path","params")})
+    if conflicts:
+        first=conflicts[0]
+        _bad(first["code"],first["message"],first["path"],conflicts=conflicts)
+
+
 def _validated_stored_plan(scene, plan):
     """Re-use the plan parser and authored constraints, without compiling."""
     parsed, intent = _parse(scene, plan, with_intent=True)
     claims = _check(scene, parsed)
     _check_intent(scene, intent)
+    _check_bound_recipe_slots(scene,parsed)
     anchors = _anchors(scene)
     for (anchor, axis), (number, _) in claims.items():
         box = anchors[anchor]['box']

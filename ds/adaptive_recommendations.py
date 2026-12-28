@@ -90,7 +90,12 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                                          'validation':None,'scope':'parameter_independent_static_evidence'}} if atlas else {})})
         else:
             feasible.append(row)
-    choices=diverse_family_order(feasible,records)[:MAX_CANDIDATES]
+    ordered=diverse_family_order(feasible,records)
+    choices=ordered[:MAX_CANDIDATES]
+    # Distinguish actual budget omissions from proven exclusions and from
+    # reference-only techniques. Exact re-query can inspect any omitted ID.
+    unexamined=[{'id':row['id'],'name':row['name'],'status':'unexamined'}
+                for row in ordered[MAX_CANDIDATES:]]
     for row in choices:
         method=records[row['id']]
         scoped=any('{subject}' in p for p in (method['target'],*method.get('writes',{})))
@@ -138,7 +143,10 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     available=diverse_family_order(available,records,preserve_status=True)
     available_total=len(available)
     available,same_effect_reference_count=collapse_equal_camera_looks(available,records)
-    ready=[r for r in available if r['status']=='ready']
+    visible_results=available[:limit]
+    # A displayed preference must be a selectable row in this exact report.
+    # Keep the total evaluated count separate from the user-facing limit.
+    ready=[r for r in visible_results if r['status']=='ready']
     if atlas:
         base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled+len(reference_only) else 'disabled',
                              ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
@@ -147,7 +155,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready
     return {**base,'binding_coverage':{**catalog_coverage(records),'requires_confirmation':binding_required},
             'status':'conditional' if unresolved_prefix or (atlas and available and not ready) else 'matches' if available else 'no_available_match',
-            **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':available[:limit],
+            **({'reasons':prefix['reasons']} if unresolved_prefix else {}),'results':visible_results,
             'disabled':disabled,'reference_only':reference_only,'reference_only_total':len(reference_only),'available_total':available_total,'available_effect_total':len(available),
             'same_effect_reference_count':same_effect_reference_count,'total_matches':total,
             'preferred':brief(ready[0]) if ready else None,'alternatives':[brief(r) for r in ready[1:3]],
@@ -156,7 +164,7 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
                        'note':'首选是当前已验证候选中的规格偏好，不是实图审美最优。',
                        'family_diversity':True,
                        'family_note':'保留明确编号、名称和别名及可行状态排序；其余共享控制族先展示不同族的代表，不认为同族画面等价。'},
-            'unexamined':max(0,total-len(choices)-static_disabled-len(reference_only)), 'suggestions':suggestions,
+            'unexamined':len(unexamined), 'unexamined_candidates':unexamined, 'suggestions':suggestions,
             'search':{'evaluated':len(choices),'max_candidates':MAX_CANDIDATES,'nodes':nodes,'complete_attempts':attempts,
                       'static_evaluated':static_evaluated,'static_disabled':static_disabled,
                       'max_nodes':MAX_CANDIDATES*MAX_QUERY_NODES,'max_complete_attempts':MAX_CANDIDATES*MAX_QUERY_ATTEMPTS,'bounded':True},
