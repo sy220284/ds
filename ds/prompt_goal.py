@@ -113,7 +113,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if type(value) is str:
             for clause, _ in _goal_clauses(value):
                 literals.setdefault(clause, []).append(path)
-    def evidence_rendered(item):
+    def evidence_rendered(item: dict[str, str]) -> bool:
         if item["phrase"] in rendered:
             return True
         # An exact wearing verb is syntax for the clothing field. The
