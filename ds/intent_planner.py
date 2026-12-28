@@ -981,6 +981,7 @@ class _EntityScope:
     exclusive_live: tuple[tuple[int, int], tuple[int, int]] | None = None
     absence: tuple[int, int] | None = None
     live_roster: tuple[tuple[int, int], ...] = ()
+    roster_place: tuple[int, int] | None = None
 
 
 _SINGULAR_ACTOR = re.compile(r"(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION)
@@ -1040,14 +1041,16 @@ def _entity_scope(clause: str) -> _EntityScope:
         if place and place.end() == selection.start():
             exclusive = (place.span(), selection.span("identity"))
     roster: tuple[tuple[int, int], ...] = ()
+    roster_place = None
     if not matches and (listed := _LOCATIVE_ROSTER.search(physical)):
         place = _location_body(physical, 0, listed.start())
         if place and place.end() == listed.start():
             roster = tuple(m.span() for m in _SINGULAR_ACTOR.finditer(physical, *listed.span("roster")))
+            roster_place = place.span()
     absence = _ABSENT_LIVE.match(physical)
     return _EntityScope(physical, tuple(m.span() for m in matches),
                         ambiguous, dangling, exclusive,
-                        absence.span() if absence else None, roster)
+                        absence.span() if absence else None, roster, roster_place)
 
 
 def _count(clauses: list[str]) -> tuple[int | None, bool]:
@@ -1635,6 +1638,21 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 put('scene', clause, clause, append=True)
             else:
                 add_unresolved({'text': clause, 'reason': '带引号或括注的原句保留；请明确所属视觉字段，画内文字不按控制项解析。'})
+            continue
+        if entity.live_roster:
+            # A proven roster gives distinct source entities, not a mapping
+            # to named scene IDs. Keep the location and each literal gender;
+            # preserve the owner-binding question and never apply by order.
+            if entity.roster_place and "scene" not in labelled:
+                a,b = entity.roster_place
+                put("scene",clause[a:b],clause[a:b],append=True,bounds=(a,b))
+            for a,b in entity.live_roster:
+                mention = source.cut(a,b)
+                if (gender := _gender_evidence(mention.text)) and (entity_span := mention.witness((0,len(mention.text)))):
+                    match, canonical = gender
+                    if witness := mention.witness(match.span()):
+                        author_atoms.append(AuthorAtom(None,"identity.gender",canonical,witness,entity=entity_span))
+            add_unresolved({"text":clause,"reason":"已识别实际人物名单；仍需显式绑定每个场景主体的ID，不按原文顺序自动指定。"})
             continue
         if entity.exclusive_live and len(owners) == 1:
             place, identity = entity.exclusive_live

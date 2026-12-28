@@ -167,13 +167,53 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
+def _source_atom_row(atom, text, outside, unique):
+    """Validate the parser's original witness independently of scene admission."""
+    if not isinstance(atom,AuthorAtom):
+        return None
+    witness = atom.witness
+    lo,hi = witness.start,witness.end
+    if (witness.state != "affirmed" or not 0 <= lo < hi <= len(text)
+            or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
+            or clause_modality(witness.text)):
+        return None
+    entity = atom.entity
+    if atom.path is None:
+        if (entity is None or entity.state != "affirmed"
+                or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
+                or text[entity.start:entity.end] != entity.text
+                or not all(i in outside for i in range(entity.start,entity.end))
+                or clause_modality(entity.text)):
+            return None
+        owner = f"entity:{entity.start}"
+        binding = "unbound_source_entity"
+    elif unique and atom.path.startswith(f"subjects.{unique}."):
+        owner = unique
+        binding = "projection_unavailable"
+    else:
+        return None
+    row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
+           "canonical":atom.canonical,"polarity":"affirmed","modality":"asserted",
+           "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
+           "binding":binding}
+    if entity is not None:
+        row["entity"] = {"span":[entity.start,entity.end],"raw":entity.text}
+    if atom.target is not None:
+        target = atom.target
+        if not (lo <= target.start < target.end <= hi and text[target.start:target.end] == target.text
+                and target.state == "affirmed" and atom.object_role):
+            return None
+        row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
+                           "object_raw":target.text}
+    return row
+
+
 def project(text,parsed,candidate,receipt,owners):
     """Return partial typed facts, never a claim to full semantic coverage."""
     result={"schema_version":VERSION,"scope":"partial_author_facts_not_image_verification",
-            "supported_axes":list(AXES),"complete":False,"facts":[]}
-    if not candidate or not receipt:
-        return result
-    fields=candidate.get("fields",{})
+            "supported_axes":list(AXES),"complete":False,"facts":[],"unprojected_facts":[]}
+    fields=(candidate or {}).get("fields",{})
+    receipt=receipt or {}
     outside={i for i,_ in _unquoted_characters(text)}
     unique=owners[0] if len(owners)==1 and owners[0]!="character." else None
     seen=set()
@@ -211,42 +251,31 @@ def project(text,parsed,candidate,receipt,owners):
                 result["facts"].append({"owner":owner,"axis":axis,"raw":text[lo:hi],"span":[lo,hi],
                     "canonical":canonical,"polarity":polarity,"modality":"asserted","source":field["source"],
                     "lock":bool(field.get("locked",False)),"relation":None,"path":path})
-    # The entity parser itself emits these atoms on the admitted source
-    # decision. Reuse the same path, candidate and source-receipt checks;
-    # never infer them from a default appearance or scene string.
+    # One source atom, one output row: an admitted projection or an
+    # unprojected assertion. Do not erase authored facts when a scene is
+    # blocked, and do not promote a source-local entity to a scene ID.
     for atom in parsed.get("_author_atoms", []):
-        if not isinstance(atom,AuthorAtom) or not unique:
+        row = _source_atom_row(atom,text,outside,unique)
+        if row is None:
             continue
-        path = atom.path
-        if not path.startswith(f"subjects.{unique}."):
+        key=(row["owner"],row["axis"],*row["span"],row["polarity"])
+        if key in seen:
             continue
+        seen.add(key)
+        path = row["path"]
         field = fields.get(path,{})
         expected = parsed.get("fields",{}).get(path,{})
-        witness = atom.witness
-        lo,hi = witness.start,witness.end
-        if (field.get("value") != expected.get("value") or field.get("value") is None
-                or field.get("status") not in ("specified","inherited","variable")
-                or not str(field.get("source","")).startswith("intent:")
-                or witness.state != "affirmed" or not 0 <= lo < hi <= len(text)
-                or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
-                or clause_modality(witness.text) or not _covered(receipt,lo,hi,path)):
-            continue
-        row = {"owner":unique,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
-               "canonical":atom.canonical,"polarity":"affirmed","modality":"asserted",
-               "source":field["source"],"lock":bool(field.get("locked",False)),
-               "relation":None,"path":path}
-        if atom.target is not None:
-            target = atom.target
-            if not (lo <= target.start < target.end <= hi and text[target.start:target.end] == target.text
-                    and target.state == "affirmed" and atom.object_role):
-                continue
-            row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
-                               "object_raw":target.text}
-        key=(unique,atom.axis,lo,hi,"affirmed")
-        if key not in seen and candidate_value_matches(row,field):
-            seen.add(key)
+        if (path is not None and field.get("value") == expected.get("value")
+                and field.get("value") is not None
+                and field.get("status") in ("specified","inherited","variable")
+                and str(field.get("source","")).startswith("intent:")
+                and _covered(receipt,*row["span"],path) and candidate_value_matches(row,field)):
+            row.update(source=field["source"],lock=bool(field.get("locked",False)),binding="scene_bound")
             result["facts"].append(row)
-    result["facts"].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
+        else:
+            result["unprojected_facts"].append(row)
+    for group in ("facts","unprojected_facts"):
+        result[group].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
     return result
 
 

@@ -67,6 +67,7 @@ def legacy_observation(case: dict, plan: dict, *, strict_admission: str) -> dict
     count = _resolved_subject_count(plan)
     return {"id": case["id"], "brief": text, "live_subject_count": count,
             "strict_admission": strict_admission, "facts": facts, "covered": [],
+            "unprojected_source_facts": ir.get("unprojected_facts", []) if isinstance(ir,dict) else [],
             "scope": "legacy_v1_partial_typed_projection_and_reported_count"}
 
 
