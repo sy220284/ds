@@ -17,12 +17,13 @@ from .frame_coordination import goal_primary_resolution, priority_claims
 from .frame_visibility import excluded_anchor_ids, literal_body_part_exclusions, motion_part_visible, project_frame
 from .scene_visual_effects import effect_value
 from .shot_semantics import frame_axes
+from .portrait_cues import FACE_SHARP_CLAIM
 
 _ACTIVE = {"specified", "inherited", "variable"}
 _MAX_READY = 4
 
 _SHARP = r"(?:双眼|眼神|目光|眼睛).{0,6}(?:锐利|凌厉|有神|清晰|坚定)|(?:锐利|凌厉|有神)(?:的)?眼神"
-_FOCUS = r"(?:面部|脸部|眼部|眼睛|双眼)(?:精准|清晰|精确)?(?:对焦|合焦|清晰)"
+_FOCUS = r"(?:面部|脸部|眼部|眼睛|双眼)(?:精准|清晰|精确)?(?:对焦|合焦|清晰)|"+FACE_SHARP_CLAIM.pattern
 _RELAX = r"慵懒|松弛|悠然"
 _TOUCH = r"(?:指尖|食指|手指|手部|手).{0,12}(?:触|放在|抵|贴)(?:在|着)?(?:下嘴唇|下唇|嘴唇|唇部|唇)"
 _HAIR_STILL = r"(?:静止|纹丝不动|不飘动|不扬起|整齐贴服|禁止风吹|无风)"

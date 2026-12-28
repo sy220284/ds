@@ -520,6 +520,11 @@ def _face_key_exclusions(words):
             yield match["key"].replace("伦勃朗式光", "伦勃朗光"), original
 
 
+# Source-bound local focus hierarchy; unlike lighting, clarity has no
+# implied brightness, source position, or mandatory focal length.
+FACE_SHARP_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:是最(?:清楚|清晰)的(?:地方|区域)|最(?:清楚|清晰))")
+FACE_SOFT_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)")
+
 def face_receiver_state(scene, actor, *, visible_face=None):
     """Observe actual scope/pose; body-back does not prove head-back."""
     from .fact_closure import _clauses, _BACK, _HEAD_BACK, _FACE_ABSENT, _OWNER, _LABEL
