@@ -195,9 +195,14 @@ def _cue_rows(text, path, keys=None):
     """Record bounded words using the same local author-fact scope."""
     from .author_facts import scoped_clauses, scoped_matches
     clauses = scoped_clauses(text)
+    # A ratio printed on an explicitly declared carrier remains text;
+    # never infer actual canvas dimensions from its visual payload.
+    from .intent_planner import _visible_text_clause
+    optical_clauses=([row for row in clauses if not _visible_text_clause(text[row[0]:row[0]+len(row[1])].strip())]
+                     if keys is None or keys & {"ratio","size"} else clauses)
     for key, pattern in _CUES.items():
         if keys is not None and key not in keys:continue
-        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=clauses):
+        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=optical_clauses if key in ("ratio","size") else clauses):
             if key == "full" and text[span.end:].startswith("裙"):
                 continue
             yield {"fact":key,"path":path,"state":span.state,"token":span.text}
