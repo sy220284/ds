@@ -129,7 +129,7 @@ def background_anchor(text: str) -> str | None:
 # Reuse physical held-object aliases and named visual carrier nouns.
 # Extra morphological endings establish a local noun, not its location,
 # material, color, attachment geometry, or existence in production.
-_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|植物)$")
+_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|墙|植物)$")
 _NON_OBJECT=re.compile(r"看向|望向|注视|看着|回头|微笑|站在|坐在|拿着|握住|已经|然后|随后|之前|之后|或者|还是|而且|并且|和|与|及|不|没|未|画作|图案|照片|海报|文字|倒影")
 _OBJECT_CANON={"book":"书","phone":"手机","coffee":"咖啡","key":"钥匙","pendant":"吊坠",
                "ring":"戒指","water_cup":"水杯","bouquet":"花束","flower":"花","umbrella":"雨伞"}
