@@ -11,6 +11,9 @@ R25: verified prior hashes against the pre-change checkout and compared full
 JSON on each alias. Only projection version 7 -> 8 and the duplicate inner
 pose caption in 00-portrait-single/16-layered-composition (and matching handoff)
 change. Schema, scene facts, trace constraints, and blocked output are unchanged.
+S6: verified all previous hashes and compared the corresponding JSON outputs.
+Only projection version 8 -> 9 changes for these public examples; new create
+regressions separately cover shadowing parser metadata and grouped prose.
 """
 
 import ast
