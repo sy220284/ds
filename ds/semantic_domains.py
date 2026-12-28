@@ -258,7 +258,8 @@ def conditional_actor_atoms(text):
     from .intent_planner import _EMPTY_HANDS_CONTROL
     if text=="空手" or _EMPTY_HANDS_CONTROL.fullmatch(text):
         return [("hands.state","empty",0,len(text))]
-    if re.fullmatch(r"撑(?:雨)?伞",text):
+    from .held_geometry import _UMBRELLA
+    if _UMBRELLA.fullmatch(text):
         return [("hand.hold","umbrella",0,len(text))]
     if hand := hand_atom(text):
         return [("hand_gesture",hand,0,len(text))]

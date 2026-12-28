@@ -404,6 +404,10 @@ class AuthorAtom:
     condition: AuthorSpan | None = None
     branch: str | None = None
     condition_scope: AuthorSpan | None = None
+    # An alternative has no asserted condition or chosen branch. Keep its
+    # exact disjunction separate from if/then/else evidence.
+    choice_scope: AuthorSpan | None = None
+    choice_connector: AuthorSpan | None = None
 
 
 def visible_text(text: object) -> str:
@@ -457,6 +461,50 @@ def _has_consequent(tail: str, continuation: str) -> bool:
                 or re.match(r"[，,]\s*"+_CONSEQUENT_OPEN+r"\s*[^，,。；;！？!?\s]+",continuation))
 
 
+# Disjunction syntax is shared by local parsing and every consumer of
+# author cues. A naked optional marker alone is not a choice; a repeated
+# modal connector is a choice only with an explicitly modal first arm.
+_CHOICE_PREFIX = r"(?:可以|可选择|可考虑|可能|也许|可|不确定(?:是否|该|要|是)?|尚未确定(?:是)?|未确定(?:是)?)"
+_CHOICE_LINK = r"(?:或者|或是|抑或|还是|或(?!许)|也可(?:以|选择|考虑)?|也可能)"
+_CHOICE_SUFFIX = r"(?:尚未决定|尚未确定|还没决定|未决定|未确定|不确定|待定|二选一|选其一)"
+_CHOICE_EXCLUSION = re.compile(r"^(?:不要|不出现|不得|不许|禁止|避免|不添加|不额外|不新增|不需要|不必|无需|无须|不用|别|勿|没有|无人|无文字|无水印|不是|并非)")
+_CHOICE_EPISTEMIC = re.compile(r"不确定|尚未确定|尚未决定|未决定|未确定|没决定|没有定|没说清楚|待定")
+_CHOICE_PAIR = re.compile(
+    r"^\s*(?:[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]\s*)?"
+    r"(?P<prefix>"+_CHOICE_PREFIX+r")?\s*(?P<left>[^，,；;。！？!?\n]+?)\s*"
+    r"(?:[，,]\s*)?(?P<connector>"+_CHOICE_LINK+r")\s*"
+    r"(?:可以|可选择|可考虑|可能|可)?\s*(?P<right>[^，,；;。！？!?\n]+?)"
+    r"\s*(?P<suffix>"+_CHOICE_SUFFIX+r")?\s*$")
+
+
+def alternative_arms(text: str):
+    """Return exact local spans for an unquoted two-arm visual choice.
+
+    Syntax may establish uncertainty even where a branch's meaning is not
+    yet supported by a typed domain. Nested alternatives, idiomatic 还是,
+    and repeated lexical 或 are not promoted to a two-arm graph.
+    """
+    if (not isinstance(text,str) or not re.search(_CHOICE_LINK,text)
+            or visible_text(text)!=text or _CONDITION.search(text) or _NEGATIVE_FIELD_LABEL.match(text)):
+        return None
+    match=_CHOICE_PAIR.fullmatch(text)
+    if not match or any(not match[key].strip() or re.search(_CHOICE_LINK,match[key])
+                        for key in ("left","right")):
+        return None
+    # "不要人影或倒影" excludes both, not a choice of which negation to
+    # implement. Keep the existing scoped negative grammar authoritative.
+    if not match["prefix"] and _CHOICE_EXCLUSION.match(match["left"]):
+        return None
+    connector=match["connector"]
+    if connector.startswith("也") and not match["prefix"]:
+        return None
+    if connector=="还是" and not (match["prefix"] or match["suffix"] or _CHOICE_EPISTEMIC.search(text)):
+        from .semantic_domains import conditional_actor_atoms
+        if not all(conditional_actor_atoms(match[key]) for key in ("left","right")):
+            return None
+    return match
+
+
 def clause_modality(text: str, *, continuation: str = "") -> str | None:
     """Recognize non-assertive scopes, not their unproven propositions."""
     value = visible_text(text).strip()
@@ -501,6 +549,8 @@ def clause_modality(text: str, *, continuation: str = "") -> str | None:
                 or only.start() != 0
                 or not re.fullmatch(LIGHT_CONTROL_CLAUSE, tail)):
             return "conditional"
+    if alternative_arms(text):
+        return "alternative"
     if _EPISTEMIC.match(value):
         return "epistemic"
     if OPTIONAL_PREFIX.match(value):
@@ -545,28 +595,42 @@ def scoped_clauses(text: object) -> list[tuple[int,str,bool]]:
     result = []
     conditional = None
     end = 0
-    for clause in _BOUNDARY.finditer(view):
-        value = clause.group()
-        if re.search(r"[。；;！？!?\n]", view[end:clause.start()]) or _MODAL_LABEL.match(value):
+    # Keep an explicit comma-spanning disjunction intact. Do not absorb
+    # unrelated adjacent clauses or lexical commas into the choice.
+    clauses=list(_BOUNDARY.finditer(view))
+    scopes=[]
+    i=0
+    while i<len(clauses):
+        lo,hi=clauses[i].span()
+        if i+1<len(clauses):
+            nxt=clauses[i+1]
+            if re.fullmatch(r"[，,]\s*",view[hi:nxt.start()]) and alternative_arms(text[lo:nxt.end()]):
+                hi=nxt.end()
+                i+=1
+        scopes.append((lo,hi))
+        i+=1
+    for lo,hi in scopes:
+        value=view[lo:hi]
+        if re.search(r"[。；;！？!?\n]", view[end:lo]) or _MODAL_LABEL.match(value):
             conditional = None
         elif conditional is not None and independent_after_condition(
                 view[conditional:end], value) is not None:
             conditional = None
-        modality = clause_modality(value, continuation=view[clause.end():])
+        modality = clause_modality(value, continuation=view[hi:])
         if modality == "conditional" and conditional is None:
-            conditional = clause.start()
+            conditional = lo
         uncertain = bool(conditional is not None or modality or
-                         local_question(text,clause.start(),text[clause.start():clause.end()]))
+                         local_question(text,lo,text[lo:hi]))
         # An explicitly permitted predicate following a contrast does not
         # inherit an established affirmative action. Keep separate offsets;
         # inside a conditional the entire relationship stays uncertain.
         contrast = _OPTIONAL_CONTRAST.search(value) if not uncertain else None
         if contrast and contrast.start() > 0:
-            result.append((clause.start(), value[:contrast.start()], False))
-            result.append((clause.start()+contrast.end(), value[contrast.end():], True))
+            result.append((lo, value[:contrast.start()], False))
+            result.append((lo+contrast.end(), value[contrast.end():], True))
         else:
-            result.append((clause.start(), value, uncertain))
-        end = clause.end()
+            result.append((lo, value, uncertain))
+        end = hi
     return result
 
 

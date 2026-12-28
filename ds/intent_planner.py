@@ -20,7 +20,7 @@ from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
-from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
+from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, alternative_arms, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -945,6 +945,14 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
             start = match.end()
     merged=[]
     for part in (part for part in result if part.text):
+        if merged:
+            previous=merged[-1]
+            gap=text[previous.offsets[-1]+1:part.offsets[0]]
+            if re.fullmatch(r"[，,]\s*",gap):
+                candidate=source.cut(previous.offsets[0],part.offsets[-1]+1)
+                if alternative_arms(candidate.text):
+                    merged[-1]=candidate
+                    continue
         if merged and re.fullmatch(RATIO_DIRECTION,part.text):
             previous=merged[-1]
             candidate=source.cut(previous.offsets[0],part.offsets[-1]+1)
@@ -1639,7 +1647,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         clause = original
         covered=set()
         actor_only=set()
-        if local_question(text, source.offsets[0], original):
+        modality = clause_modality(clause)
+        if modality!="alternative" and local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
         if correction := corrections.get(source.offsets[0]):
@@ -1666,7 +1675,6 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put('camera.angle', clause, clause)
             positive.append(clause)
             continue
-        modality = clause_modality(clause)
         if modality == "optional" and _complete_actor_operand(clause):
             # The author permits, but does not require, the predicate.
             # Its complete original text remains in the goal and receipt.
@@ -1689,7 +1697,23 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                           "hand.hold":"hand_gesture","hands.state":"hand_gesture"}.get(axis,axis)
                                     author_atoms.append(AuthorAtom(_subject_path(owners[0],path),axis,canonical,witness,
                                         modality="conditional",condition=condition,branch=branch,condition_scope=scope))
-            reason = ("条件或未知信息尚未确定；保留原文，不作为无条件事实或排除项。" if modality else
+            if modality=="alternative" and _unique_actor_scope(clause_sources,source,owners):
+                from .semantic_domains import conditional_actor_atoms
+                if arms:=alternative_arms(clause):
+                    scope=source.witness((0,len(clause)))
+                    connector=source.witness(arms.span("connector"))
+                    if scope and connector:
+                        for branch in ("left","right"):
+                            offset=arms.start(branch)
+                            for axis,canonical,lo,hi in conditional_actor_atoms(arms[branch]):
+                                if witness:=source.witness((offset+lo,offset+hi)):
+                                    path={"wardrobe.garment":"clothing","wardrobe.color":"clothing",
+                                          "hand.hold":"hand_gesture","hands.state":"hand_gesture"}.get(axis,axis)
+                                    author_atoms.append(AuthorAtom(_subject_path(owners[0],path),axis,canonical,witness,
+                                        modality="uncertain",branch=branch,choice_scope=scope,choice_connector=connector))
+            reason = ("两个备选尚未选定；保留原文，先明确一个方案，不自动采用动作、道具或构图。"
+                      if modality=="alternative" else
+                      "条件或未知信息尚未确定；保留原文，不作为无条件事实或排除项。" if modality else
                       "并列动作或否定范围尚未明确；保留原句，请确认同一画面的动作关系。")
             start = 0
             if len(owners) == 1 and (identity := _IDENTITY.match(clause)):
