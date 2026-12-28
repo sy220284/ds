@@ -12,6 +12,8 @@ ds compile portrait.json --delivery --require-coordination --handoff --json
 
 普通输出只打印精简提示词，提醒写到 stderr。JSON 中每个 `options` 项包含候选 ID、可复用的 `scene` 和 `prompt`。查看 `defaults`、`questions`、`shortfall` 可了解补入的设置、待确认文字和未凑足的数量。识别不到地点时可使用「场景：雨后街角」明确标注。多人、复杂布局和完整专业校验请继续使用 `plan`、`draft` 与 `compile`。
 
+候选的 `dimension_coverage` 使用 `grouped-dimension-states-v1`：全部 91 维仍逐一评估，`states` 按状态列出完整维度 ID，`counts` 对应该组数量，`details` 保存有效、锁定、待确认、不可见、派生及其他非缺省审查记录。只有完全未声明的 unknown 重复记录按确定规则省略，并以源规格和完整审查指纹绑定。候选选择及实际提示词不改变。需要逐维明细时，先 `ds choose candidates.json --number 1 --out scene.json`，再 `ds compile scene.json --delivery --handoff --json`（有待确认原文先明确确认）；完整 `prompt_projection.dimension_coverage.dimensions` 仍在交付回执中。这是候选报告去重，不是第二种创作模式或减少维度。
+
 ## 默认值和排序
 
 新入口使用版本化 `atlas-quality-v1`，先从明确的场景、人物/可见性、媒介、动作、已声明字段和可恢复的目标片段判定镜头职责，再从合法镜头候选中选择。未确认的词、引号与问句不冒充事实。若既有文字解析仍报告未处理的作者片段，保留原文并在候选 `policy.unresolved_author_text` 标明；不再叠加可能矛盾的人物神情、呼吸、视线、姿势、手部、发型、配饰及肤质缺省。场景/衣服/道具/天气/光源/具体色温及焦段不是自动填入值。自动 `create` 未给焦段时只在 `options[].policy.optical_choice` 展示该镜头角色的规划候选等效焦段（candidate_equivalent_focal_mm）（`suggested_not_applied`），不写入 SceneSpec 或提示词；明确焦段原样保留，非摄影投影不附物理焦段。显式 `shot-options --expand` 选择可登记等效视角意图，但不虚构物理焦距；用户已声明等效视角时不再补实际焦距。新单人写实且画幅未给时选择竖幅 9:16；已明确的画幅及宽屏风格格式保持原意。未指定景别时仅推荐完整人物框，从头到脚入画，不以自动局部裁切换取视觉份量；明确半身、头肩或特写时才选择对应拍摄范围。作者画幅未知、局部或画外主体且现有候选无可见性见证，以及未解析的非摄影媒介需要明确条件或改用 `plan`/`draft`。
