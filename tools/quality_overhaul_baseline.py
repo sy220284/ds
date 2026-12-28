@@ -77,12 +77,14 @@ def observe_case(case: dict) -> dict:
     constraints = plan.get("constraints", {})
     admission = "blocked"
     error = None
+    layout_facts = []
     if constraints.get("profile") == "portrait" and constraints.get("subject_count") == 1:
         try:
             result = create_portraits(text, count=1)
             status = result.get("delivery_status")
             if status == "ready" and result.get("options"):
                 admission = "ready"
+                layout_facts = result["options"][0].get("layout_facts",[])
             elif status == "needs_confirmation":
                 admission = "confirmation"
         except WorkflowError as exc:
@@ -91,6 +93,15 @@ def observe_case(case: dict) -> dict:
         admission = "confirmation"
     elif plan.get("candidates") and not plan.get("conflicts"):
         admission = "plan_only"
+    # Only delivered candidate layout facts qualify, never unbound source rows.
+    if layout_facts:
+        from copy import deepcopy
+        plan = deepcopy(plan)
+        plan["semantic_facts"]["facts"].extend(layout_facts)
+        admitted = {(r["axis"],tuple(r["span"])) for r in layout_facts}
+        plan["semantic_facts"]["unprojected_facts"] = [
+            r for r in plan["semantic_facts"]["unprojected_facts"]
+            if (r["axis"],tuple(r["span"])) not in admitted]
     obs = legacy_observation(case, plan, strict_admission=admission)
     obs["reported_questions"] = plan.get("questions", [])
     obs["reported_conflicts"] = plan.get("conflicts", [])

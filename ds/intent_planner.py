@@ -1331,8 +1331,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .literal_polarity import literal_polarities, polarity_conflict
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     from .joint_geometry import ranged_height
-    scales = {row.text for row in figure_height_claims({"goal": text})
-              if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
+    scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
+                    if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
+    scales = {row.text for row in scale_claims.values()}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
@@ -1425,6 +1426,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     author_atoms.append(AuthorAtom(path,axis,canonical,witness))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path == 'camera.angle':
+            from .shot_semantics import placed_camera_reference
+            reference = placed_camera_reference(value)
+            if reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference)):
+                add_unresolved({'text':phrase,'reason':'相机相对人体的高度尚未绑定唯一明确的真人；请明确参照人物。'})
+                return
         if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
             add_unresolved({'text':phrase,'reason':'镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。'})
             return
@@ -1841,8 +1848,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # no fabricated shoe coordinates or garment style.
             continue
         if len(owners) == 1 and clause in scales:
-            # Full-figure numerical instructions (including an explicitly
-            # excluded size) belong to the same final geometry evidence.
+            # Exact numeric source facts precede the layout solver. A
+            # literal plan without a layout cannot claim geometric admission.
+            claim = scale_claims.get(source.offsets[0])
+            if (claim is not None and claim.height is not None and .01 <= claim.height <= .98
+                    and claim.text == clause and (witness := source.witness((0,len(clause))))):
+                author_atoms.append(AuthorAtom("layout", "figure.frame_height", claim.height,
+                                               witness, scope_owner=owners[0]))
             continue
         if _FIGURE_HEIGHT_PREFIX.match(clause):
             # Unsolved ranges/inequalities/approximations and unknown units

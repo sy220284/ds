@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -193,6 +193,9 @@ def _source_atom_row(atom, text, outside, unique):
     elif atom.path == "negative" and atom.scope_owner == unique and unique and witness.state == "negated":
         owner = unique
         binding = "projection_unavailable"
+    elif atom.path == "layout" and atom.axis == "figure.frame_height" and unique and atom.scope_owner == unique and witness.state == "affirmed":
+        owner = unique
+        binding = "layout_pending"
     elif atom.path == "depth" and atom.scope_owner == "background" and witness.state == "affirmed":
         owner = "background"
         binding = "projection_unavailable"
@@ -271,7 +274,7 @@ def project(text,parsed,candidate,receipt,owners):
         path = row["path"]
         field = fields.get(path,{})
         expected = parsed.get("fields",{}).get(path,{})
-        if (path is not None and field.get("value") == expected.get("value")
+        if (path is not None and path != "layout" and field.get("value") == expected.get("value")
                 and field.get("value") is not None
                 and field.get("status") in ("specified","inherited","variable")
                 and str(field.get("source","")).startswith("intent:")
@@ -405,3 +408,66 @@ def candidate_value_matches(fact,field):
         return type(value) in (int,float) and value==canonical
     return any(a==axis and v==canonical and p==fact["polarity"]
                for a,v,_,_,p in _exact_atoms(fact["path"],fact["raw"],value))
+
+
+def project_layout_facts(graph, receipt, scene):
+    """Admit a previously parsed numeric fact only against the delivered layout.
+
+    Its source is the authored goal, not an invented intent-owned layout
+    field. No geometry is inferred from a face box, a default or a prompt.
+    """
+    pending = [row for row in graph.get("unprojected_facts",[]) if row.get("axis")=="figure.frame_height"]
+    if not pending:
+        return []
+    from .goal_claims import figure_height_claims
+    from .figure_scale import full_figure
+    from .global_layout_controls import layout_for_global_prompt
+    from .intent_planner import _owners
+    text = receipt.get("text")
+    if not isinstance(text,str) or scene.get("goal") != text:
+        return []
+    owners = _owners(scene)
+    if len(owners) != 1 or owners[0] == "character.":
+        return []
+    layout = scene.get("fields",{}).get("layout",{})
+    if layout.get("status") not in ("specified","inherited","variable"):
+        return []
+    anchors = [a for a in layout_for_global_prompt(scene).get("anchors",[])
+               if a.get("subject") == owners[0] and full_figure(a)
+               and a.get("role") not in ("面部","人物头肩","头肩","人物上半身","人物大腿以上")]
+    if len(anchors) != 1:
+        return []
+    height = anchors[0]["box"][3]
+    claims = { (c.start,c.end):c for c in figure_height_claims(scene) if c.height is not None }
+    # Source must remain in the exact goal, with no unresolved receipt rows.
+    # Layout validation has already run in create; verify the literal target
+    # independently here rather than granting credit from successful status.
+    rows=[]
+    for row in pending:
+        if (row.get("path")!="layout"
+                or row.get("owner")!=owners[0] or row.get("binding")!="layout_pending"
+                or row.get("source")!="intent:parser" or row.get("polarity")!="affirmed"
+                or row.get("modality")!="asserted"):
+            continue
+        span=row.get("span")
+        if not isinstance(span,list) or len(span)!=2 or any(type(i) is not int for i in span):
+            continue
+        claim=claims.get(tuple(span))
+        if (claim is None or claim.text!=row.get("raw") or claim.height!=row.get("canonical")
+                or not .01 <= claim.height <= .98 or abs(height-claim.height)>.0050001):
+            continue
+        lo,hi=span
+        position=lo
+        for part in receipt.get("spans",[]):
+            a,b=part["span"]
+            if b<=position:
+                continue
+            if a>position or part["state"] not in ("retained_prose","structured") or not part.get("retained_in_goal"):
+                break
+            position=min(hi,b)
+            if position==hi:
+                break
+        if position==hi:
+            rows.append({**row,"binding":"layout_verified","layout_source":layout.get("source"),
+                         "actual_frame_height":height})
+    return rows
