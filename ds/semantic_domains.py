@@ -142,6 +142,17 @@ def named_garment(text: str) -> NamedGarment | None:
                         (0,len(color_prefix)) if color else None)
 
 
+def wardrobe_color_claim(text):
+    """A complete actor wardrobe-color statement, independent of garment type."""
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    if not isinstance(text,str):
+        return None
+    match=re.fullmatch(r"(?:服装|衣服|衣物)(?:颜色|主色)(?:确定)?(?:是|为)(?P<color>[^，,；;。]+)",text)
+    if match and (color:=canonical_wardrobe_color(match["color"])):
+        return color, *match.span("color")
+    return None
+
+
 def wardrobe_value_atoms(text):
     """Exact independently owned garment/color values and source subspans.
 
@@ -149,6 +160,8 @@ def wardrobe_value_atoms(text):
     wardrobe-field ownership (e.g. a color-only author edit).
     """
     from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    if claim:=wardrobe_color_claim(text):
+        return [("wardrobe.color",*claim)]
     tokens=garment_atoms(text)
     if not tokens:
         color=canonical_wardrobe_color(text)

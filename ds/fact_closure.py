@@ -189,7 +189,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
-    from .semantic_domains import garment_layer, main_garment
+    from .semantic_domains import garment_layer, main_garment, wardrobe_color_claim
     from .intent_planner import _WEAR
     wardrobe_context=False
     slots={}
@@ -210,6 +210,12 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 bound=True
             if bound:
                 require_literal("light",word)
+        if wardrobe_color_claim(word):
+            from .intent_planner import _clause_sources, _unique_actor_scope, _owners
+            sources=_clause_sources(goal)
+            matching=[part for part in sources if part.text==word]
+            if len(matching)==1 and _unique_actor_scope(sources,matching[0],_owners({"fields":fields})):
+                require_literal(prefix+"clothing",word)
         if main_garment(word):
             require_literal(prefix+"clothing",word)
             wardrobe_context=True
