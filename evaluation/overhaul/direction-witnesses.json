@@ -20,7 +20,8 @@
       "witness_tests": [
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_strict_replay_preserves_both_authored_axes",
         "test_overhaul_recommendation_subject_and_shot.RecommendationSubjectShotTests.test_exact_shot_equivalence_not_distance_or_body_collapse",
-        "test_overhaul_typed_entities.TypedEntityTests.test_replay_rejects_tampered_relation"
+        "test_overhaul_typed_entities.TypedEntityTests.test_replay_rejects_tampered_relation",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_complete_standing_controls_share_location_and_pose_evidence"
       ],
       "remaining": "尚无覆盖所有领域的唯一完整决策IR",
       "image_paused": false,
@@ -872,7 +873,9 @@
       "witness_tests": [
         "test_overhaul_recommendation_closure.RecommendationClosure.test_declared_unique_line_and_primary_auto_bind_and_replay",
         "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_ready_candidate_does_not_get_replaced_by_keep_current",
-        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_both_preset_cli_forms_share_the_same_stdout_report"
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_both_preset_cli_forms_share_the_same_stdout_report",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_atomic_restoration_can_be_recommended_and_replayed",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_disjoint_intermediate_step_cannot_forget_original_goal_literal"
       ],
       "remaining": null,
       "image_paused": false,
@@ -885,7 +888,9 @@
         "test_overhaul_output_contract.OutputContractTests.test_every_json_export_refuses_empty_destination_before_processing",
         "test_handoff_receipt.HandoffReceiptTests.test_source_hash_tracks_raw_input_and_not_key_order_or_inserted_defaults",
         "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_equivalent_json_order_and_unbound_legacy_profile",
-        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_bad_preset_output_is_rejected_before_reading_input"
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_bad_preset_output_is_rejected_before_reading_input",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_final_literal_removal_standalone_and_extension_stay_blocked",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_provisional_prefix_does_not_defer_structured_light_protection"
       ],
       "remaining": null,
       "image_paused": false,
@@ -954,7 +959,8 @@
       "witness_tests": [
         "test_overhaul_typed_entities.TypedEntityTests.test_live_gender_and_depicted_gaze_are_separate_source_atoms",
         "test_overhaul_typed_entities.TypedEntityTests.test_candidate_check_rejects_wrong_field_and_relation_span",
-        "test_overhaul_source_graph.SourceGraphTests.test_admitted_source_atom_not_duplicated_as_pending"
+        "test_overhaul_source_graph.SourceGraphTests.test_admitted_source_atom_not_duplicated_as_pending",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_strict_fact_replay_blocks_contradictory_pose_and_wrong_venue"
       ],
       "remaining": "所有模块共享唯一完整决策结果仍缺",
       "image_paused": false,
@@ -967,9 +973,12 @@
         "test_overhaul_location_first.LocationFirstTests.test_front_location_and_actor_verb_do_not_merge",
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_front_view_and_body_extent_are_independent_literal_axes",
         "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_scope_preserves_quotes_author_offsets_and_modality",
-        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_route_mask_is_part_of_partition_key_and_list_is_private"
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_route_mask_is_part_of_partition_key_and_list_is_private",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_unknown_temporal_tail_is_not_truncated_into_a_venue",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_bound_bie_morpheme_is_not_a_prohibition",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_genuine_station_names_and_quoted_or_negated_actions_not_overclassified"
       ],
-      "remaining": "大型intent_planner的职责分离仍缺",
+      "remaining": "站立完成/稳定状态、场所词头与动词交界、别的非否定语素已有共享词法及重验；大型intent_planner的领域解析与职责分离仍需继续。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

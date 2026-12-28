@@ -6,6 +6,7 @@ from test_goal_context_catalog import BALANCE, FRONT, THIRDS, field, scene, with
 from ds.adaptive_parameters import recommend_parameters
 from ds.adaptive_recommendations import recommend_methods, recommend_scheme
 from ds.domain_errors import OperationError
+from ds.flow_contract import seal_recommendations
 from ds.method_application import apply_method, compose_methods
 from ds.methods import render_method
 
@@ -37,7 +38,7 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertIn(source['fields']['composition']['value'], result['fields']['composition']['value'])
         rc, cli = with_file(('recommend', '-'), source, '--selections', choices)
         self.assertEqual(rc, 0, cli)
-        self.assertEqual(cli, report)
+        self.assertEqual(cli, seal_recommendations(source, report, source_path="-"))
         self.assertEqual(with_file(('method', 'compose', '-'), source, '--selections', witness), (0, result))
         self.assertEqual(source, before)
 
@@ -50,7 +51,8 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertEqual(report['status'], 'ready', report)
         self.assertEqual([s['report']['status'] for s in report['steps']], ['conditional', 'conditional', 'ready'])
         self.assertEqual(report['steps'][1]['report']['reasons'][0]['related_path'], 'composition')
-        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices), (0, report))
+        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices),
+                         (0, seal_recommendations(source, report, source_path="-")))
         witness = report['recommended']['selection']
         self.assertEqual(compose_methods(source, witness, render_method), compose_methods(source, choices, render_method))
         self.assertEqual(source, before)
@@ -64,7 +66,8 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertIsNone(report['recommended'])
         self.assertIn('goal_context_review_required', {r['code'] for r in report['reasons']})
         self.assertEqual(report['steps'][0]['report']['status'], 'conditional')
-        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices), (0, report))
+        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices),
+                         (0, seal_recommendations(source, report, source_path="-")))
         single = recommend_parameters(THIRDS, replace['params'], scene=source)
         self.assertNotEqual(single['status'], 'ready')
         self.assertIsNone(single['recommended'])
@@ -139,5 +142,6 @@ class AdaptiveGoalAtomicTests(unittest.TestCase):
         self.assertIsNone(report['recommended'])
         self.assertEqual(len(report['steps']), 2)
         self.assertIn('method_structured_light', {r['code'] for r in report['reasons']})
-        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices), (0, report))
+        self.assertEqual(with_file(('recommend', '-'), source, '--selections', choices),
+                         (0, seal_recommendations(source, report, source_path="-")))
         self.assertEqual(source, before)

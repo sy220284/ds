@@ -189,6 +189,47 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    # A completed standalone standing predicate may follow an open
+    # physical place. Reuse the literal actor/source parser at final
+    # admission rather than rediscovering a venue from a substring.
+    from .author_facts import STATIC_STANDING, STANDING_BASE, manner_core
+    if isinstance(goal,str) and STATIC_STANDING.search(goal):
+        from .intent_planner import _unique_actor_scope, _owners
+        from .semantic_domains import pose_atom, location_atom, pieces
+        sources=_clause_sources(goal)
+        owners=_owners({"fields":fields})
+        for part in sources:
+            word=part.text
+            if not STATIC_STANDING.search(word):
+                continue
+            start=0
+            identity=_IDENTITY.match(word)
+            scope=_unique_actor_scope(sources,part,owners)
+            # A same-clause explicit identity is its own antecedent;
+            # the shared scope helper returns None rather than True for it.
+            if scope is False or (scope is None and not identity):
+                continue
+            if identity:
+                start=identity.end()
+            place=_predicate_place(word,start)
+            if place:
+                start=place.end()
+            predicate=actor_predicate(word,start,prefix)
+            if not predicate or predicate.axis!="pose" or not STATIC_STANDING.fullmatch(manner_core(predicate.text)):
+                continue
+            current=field_text(fields,prefix+"pose")
+            # A general standing statement may be satisfied by a more
+            # specific achieved standing state, not the converse.
+            if manner_core(predicate.text) in STANDING_BASE:
+                if not any(pose_atom(token)=="standing" for token,_,_ in pieces(current)):
+                    add(prefix+"pose",predicate.text,current,"作者明确的站立状态与当前姿态不相容或未保留。")
+            else:
+                require_literal(prefix+"pose",predicate.text)
+            if place and (expected:=location_atom(place.group())):
+                actual=field_text(fields,"scene")
+                places=[a[0] for token,_,_ in pieces(actual) if (a:=location_atom(token))]
+                if expected[0] not in places:
+                    add("scene",place.group(),actual,"作者的明确地点与当前场景不一致；不得把站立谓词并入地点。")
     # A complete opening creative actor carries only a grammatical gender
     # and the explicitly declared location, never an external identity.
     from .intent_planner import initial_locative_actor, _FEMALE_CUE, _MALE_CUE

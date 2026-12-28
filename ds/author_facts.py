@@ -14,7 +14,11 @@ import re
 from .core.literal_text import _unquoted_characters
 
 _ACTIVE = {"specified", "inherited", "variable"}
-_NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
+# 别 is a prohibition only as a free operator, not in productive
+# coordinating adverbs (分别), intensifiers (特别), or nominal compounds.
+# The same lexical boundary applies to residual scanning and scoped atoms.
+BIE_OPERATOR = r"(?<![分特区辨识鉴性类级个告离送道诀永话])别(?!人|的|处|名|称|样|具|致)"
+_NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|"+BIE_OPERATOR+r"|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _BOUNDARY = re.compile(r"[^，,。；;！？!?\n]+")
 _NEGATIVE_FIELD_LABEL = re.compile(r"^\s*(?:排除项|排除|负面提示)[：:]\s*")
 REPRESENTED_CARRIER_TERMS=("屏幕","广告牌","宣传牌","海报","画像","照片","倒影","画作","肖像画","壁画","墙画","插画","镜像","雕像")
@@ -35,6 +39,12 @@ BOTH_HANDS_VISIBLE = re.compile(r"(?:两手|双手)(?:均|都|完整|全部)?(?:
 SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
 _HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
 HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)
+# A completed stop and stable stance imply standing when affirmed, but
+# negating completion or stability does not negate the standing posture.
+STANDING_BASE = ("站着","站立")
+STANDING_SETTLED = ("站定","站住")
+STANDING_STABLE = ("站稳",)
+STATIC_STANDING = re.compile(r"(?:"+"|".join((*STANDING_BASE,*STANDING_SETTLED,*STANDING_STABLE))+r")")
 STATIC_SEATED = re.compile(r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 # Explicit reading of a physical book is a local object-use activity,
@@ -172,6 +182,15 @@ def location_span_allowed(text: str, start: int, stop: int) -> bool:
     if _local_body_region(text[start:]):
         return False
     value = text[start:stop]
+    # The noun head 站 is also the first character of a physical predicate.
+    # Inspect its complete original token before accepting a clipped place.
+    # Do not cut a genuine station name or a following nominal compound.
+    for action in STATIC_STANDING.finditer(text,start):
+        if action.start()>=stop:
+            break
+        tail=text[action.end():]
+        if re.match(r"(?:$|[，,。；;！？!?\s]|之后|以后|后|随后|然后|再|同时|并|且)",tail):
+            return False
     # A productive head can also be the first morpheme of a represented
     # carrier (for example 海 in 海报). The original token, not a clipped
     # prefix, determines whether this is a physical location.
@@ -521,8 +540,8 @@ def actor_predicate(clause: str, start: int, owner: str) -> ActorPredicate | Non
     core = manner_core(tail)
     # Known manner + a physically meaningful base (including an ordinary
     # standing/reading predicate, without guessing hand contact).
-    if core != tail or core in ("站着", "站立"):
-        simple = (("pose", STATIC_SEATED), ("pose", re.compile(r"站着|站立")),
+    if core != tail or STATIC_STANDING.fullmatch(core):
+        simple = (("pose", STATIC_SEATED), ("pose", STATIC_STANDING),
                   ("action", re.compile(r"迈步|跨步|看书|" + WALK_ACTIVITY)),
                   ("head_pose", re.compile(r"回头|回眸|回望|转头")),
                   ("expression", re.compile(r"微笑|浅笑|大笑")))
