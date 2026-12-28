@@ -186,6 +186,34 @@ def hand_atom(text):
     return fact
 
 
+def hand_endpoint_atoms(text):
+    """Refine an existing exact hand atom into sided physical endpoints.
+
+    An endpoint is a local physical relation, not a whole-object/layout
+    assertion. Preserve the exact named operand and known role.
+    """
+    from .intent_planner import _HAND_START
+    atom=hand_atom(text)
+    match=_HAND_START.match(text) if isinstance(text,str) else None
+    if not atom or not match:
+        return []
+    target=atom["object"]
+    bounds=(match.end(),len(text))
+    surface={"墙":"wall","墙面":"wall","栏杆":"railing","扶手":"handrail",
+             "地面":"ground","地板":"floor","桌面":"tabletop"}
+    if target in surface:
+        canonical,role=surface[target],"surface"
+    elif target in ("伞柄","雨伞柄"):
+        canonical,role="umbrella_handle","object"
+    elif target in ("自己的左膝","自己的右膝","左膝","右膝","膝盖"):
+        canonical,role=target,"body_part"
+    else:
+        canonical,role=_HELD_OBJECT_KEYS.get(target,target),"object"
+    axis={"support":"contact.support","hold":"hold","pinch":"contact.pinch","touch":"contact.touch"}.get(atom.get("contact"),"hold")
+    sides=("left","right") if atom["hand"]=="both" else (atom["hand"],)
+    return [(side,axis,canonical,role,bounds) for side in sides]
+
+
 def pose_atom(text):
     from .intent_planner import _actor_location
     from .author_facts import STATIC_SEATED

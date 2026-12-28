@@ -1558,6 +1558,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                          '_source_spans':source_spans})
         if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
             wardrobe_atoms(path,value,interval)
+        if len(owners)==1 and path == _subject_path(owners[0],"hand_gesture"):
+            from .semantic_domains import hand_endpoint_atoms
+            for hand_witness in source_spans:
+                if hand_witness.state!="affirmed":
+                    continue
+                for side,axis,canonical,role,(lo,hi) in hand_endpoint_atoms(hand_witness.text):
+                    target=AuthorSpan(hand_witness.text[lo:hi],hand_witness.start+lo,hand_witness.start+hi,"affirmed")
+                    author_atoms.append(AuthorAtom(path,axis,canonical,hand_witness,
+                        scope_owner=f"{owners[0]}.{side}_hand",target=target,object_role=role))
     def person(axis, value, phrase, *, append=False, bounds=None, source_spans=None):
         if len(owners)==1:
             put(_subject_path(owners[0],axis),value,phrase,append=append,bounds=bounds,source_spans=source_spans)

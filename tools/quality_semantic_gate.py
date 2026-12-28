@@ -127,6 +127,53 @@ def _verified_scalar_coverage(text: str, proof: dict, facts: list[dict]) -> bool
     return all(candidate_value_matches({**r,"axis":axis,"canonical":r["value"],"path":path},field) for r in rows)
 
 
+_ENDPOINT_AXES={"contact.support","hold","contact.pinch","contact.touch"}
+
+
+def _source_endpoint_matches(text,row):
+    from ds.semantic_domains import hand_endpoint_atoms
+    from ds.core.literal_text import _unquoted_characters
+    span=_span(text,row)
+    if span is None or not isinstance(row.get("owner"),str):
+        return False
+    outside={i for i,_ in _unquoted_characters(text)}
+    if not all(i in outside for i in range(*span)):
+        return False
+    return any(row["owner"].endswith(f".{side}_hand") and row.get("predicate")==axis
+               and _same_value(row.get("value"),canonical) and row.get("object_role")==role
+               for side,axis,canonical,role,_ in hand_endpoint_atoms(row["raw"]))
+
+
+def _verified_primary_contact_coverage(text,proof,facts,admission):
+    from ds.semantic_domains import pieces,hand_endpoint_atoms
+    from ds.body_contacts import literal_primary_hand_conflicts
+    owner,axis,path=proof.get("owner"),proof.get("predicate"),proof.get("path")
+    field=proof.get("field")
+    if (admission!="ready" or proof.get("complete") is not True or axis not in ("contact.support","hold")
+            or not isinstance(owner,str) or not isinstance(path,str) or not path.startswith("subjects.")
+            or not path.endswith(".hand_gesture") or not isinstance(field,dict)
+            or not str(field.get("source","")).startswith("intent:") or not isinstance(field.get("value"),str)
+            or field.get("status") not in ("specified","inherited","variable")):
+        return False
+    actor=path.split(".")[1]
+    if owner not in (f"{actor}.left_hand",f"{actor}.right_hand"):
+        return False
+    parts=list(pieces(field["value"]))
+    if not parts or any(not hand_endpoint_atoms(part) for part,_,_ in parts):
+        return False
+    actual={(f"{actor}.{side}_hand",kind,value,role,part)
+            for part,_,_ in parts for side,kind,value,role,_ in hand_endpoint_atoms(part)}
+    rows=[r for r in facts if r.get("owner") in (f"{actor}.left_hand",f"{actor}.right_hand") and r.get("predicate") in _ENDPOINT_AXES
+          and r.get("modality")=="asserted" and r.get("polarity")=="affirmed"]
+    if not rows or not all(r.get("source_kind")=="author" and _source_endpoint_matches(text,r) for r in rows):
+        return False
+    observed={(r["owner"],r["predicate"],r["value"],r["object_role"],r["raw"]) for r in rows}
+    witnesses=proof.get("evidence")
+    return (actual==observed and isinstance(witnesses,list) and all(isinstance(w,dict) and _span(text,w) is not None for w in witnesses)
+            and {(w["raw"],tuple(w["span"])) for w in witnesses}=={(r["raw"],tuple(r["span"])) for r in rows}
+            and not literal_primary_hand_conflicts({path:field},"",[f"subjects.{actor}."]))
+
+
 def evaluate_case(case: dict, observed: dict | None) -> dict:
     """Score every fixed oracle assertion, even for absent observations."""
     text, expected = _oracle(case)
@@ -139,14 +186,22 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
     coverage = obs.get("covered")
     covered = {(r.get("owner"), r.get("predicate")) for r in (coverage if isinstance(coverage, list) else [])
                if isinstance(r, dict) and isinstance(r.get("owner"), str) and isinstance(r.get("predicate"), str)
-               and _verified_scalar_coverage(text,r,facts)}
+               and (_verified_primary_contact_coverage(text,r,facts,obs.get("strict_admission")) if r.get("basis")=="actual_primary_contact_field"
+                    else _verified_scalar_coverage(text,r,facts))}
     covered = (covered if isinstance(fact_rows, list) and len(facts) == len(fact_rows)
                and all(_assertion_shape(row) for row in facts) else set())
+    # A contradictory author brief must preserve what was asserted while
+    # staying blocked. Source-only witnesses never satisfy a ready oracle.
+    source_only=obs.get("source_assertions",[])
+    required_rows=facts
+    if expected["strict_admission"] in ("not_ready","blocked") and obs.get("strict_admission") in ("blocked","confirmation"):
+        if isinstance(source_only,list):
+            required_rows=facts+[r for r in source_only if isinstance(r,dict) and _assertion_shape(r) and _source_endpoint_matches(text,r)]
     checks = []
     for claim in expected["required"]:
         oracle_span = _span(text, claim)
         matches = []
-        for row in facts:
+        for row in required_rows:
             if not _matches(row, claim) or row.get("source_kind") != "author":
                 continue
             s = _span(text, row)
@@ -155,7 +210,7 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
         checks.append(_check("required", "pass" if matches else "fail", claim,
                              "exact author witness" if matches else "required author fact missing or ungrounded"))
     for claim in expected["forbidden"]:
-        if any(_matches(row, claim) for row in facts):
+        if any(_matches(row, claim) for row in required_rows):
             checks.append(_check("forbidden", "fail", claim, "forbidden assertion observed"))
         elif (claim["owner"], claim["predicate"]) in covered:
             checks.append(_check("forbidden", "pass", claim, "absence within explicitly complete axis"))
