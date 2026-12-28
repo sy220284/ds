@@ -6,6 +6,7 @@ from copy import deepcopy
 from math import gcd
 import re
 from typing import Any
+from .field_labels import DELIVERY_LABELS
 
 __all__ = [
     "DeliveryError", "audit_delivery", "delivery_schema", "describe_delivery",
@@ -39,6 +40,24 @@ _ACTIVE = ("specified", "inherited", "variable")
 _ASPECT = re.compile(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})")
 _MAX_COUNT = 32
 _MAX_DIMENSION = 32768
+# One exact delivery quantity grammar for intake and strict scene validation.
+# A prefix establishes the canvas, not the dimensions of an in-frame object.
+_PIXEL_LABELS = tuple(sorted((*DELIVERY_LABELS, "画布尺寸", "输出像素", "输出尺寸", "画布", "尺寸"), key=len, reverse=True))
+_PIXEL_CLAIM = re.compile(
+    r"(?:(?:但|并且|并|且)?(?:要求|设定|设置)?(?P<label>" + "|".join(_PIXEL_LABELS) + r")\s*(?:明确为|明确是|为|是|[:：])?\s*)?"
+    r"(?P<size>(?P<w>[1-9][0-9]{0,5})\s*[×xX*乘]\s*(?P<h>[1-9][0-9]{0,5})(?:\s*(?P<unit>px|像素))?)")
+
+
+def delivery_pixel_claim(text: Any, *, allow_bare: bool = False) -> re.Match[str] | None:
+    if not isinstance(text, str):
+        return None
+    claim = _PIXEL_CLAIM.fullmatch(text)
+    return claim if claim and (claim["label"] or claim["unit"] or allow_bare) else None
+
+
+def delivery_pixel_dimensions(claim: re.Match[str]) -> dict[str, int] | None:
+    w, h = int(claim["w"]), int(claim["h"])
+    return {"width_px": w, "height_px": h} if 1 <= w <= _MAX_DIMENSION and 1 <= h <= _MAX_DIMENSION else None
 _MAX_METADATA_ASSETS = 128
 _MAX_TEXT = 2048
 _UNVERIFIED = (
@@ -209,11 +228,27 @@ def _effective(scene: dict, spec: dict | None) -> dict | None:
     return {**spec, "resolution_preset": preset, "width_px": width, "height_px": height}
 
 
+def _authored_pixel_issues(scene: Any, actual: tuple[Any, Any]) -> list[dict[str, str]]:
+    # Literal exact dimensions must survive removal, same-aspect edits and
+    # delivery replay. A represented/uncertain pixel pair is not a contract.
+    from .author_facts import scoped_clauses
+    goal = scene.get("goal", "") if isinstance(scene, dict) else None
+    if isinstance(goal, str):
+        for start, word, uncertain in scoped_clauses(goal):
+            if uncertain or word != goal[start:start+len(word)]:
+                continue
+            claim = delivery_pixel_claim(word.strip())
+            if claim and (wanted := delivery_pixel_dimensions(claim)) and actual != (wanted["width_px"], wanted["height_px"]):
+                return [_issue("DELIVERY_AUTHORED_SIZE_MISMATCH", _PATH,
+                               "明确交付像素宽高与当前规格不一致；请同步修改创作要求和交付规格。")]
+    return []
+
+
 def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
     """Check only explicitly declared delivery settings and geometric agreement."""
     spec, issues = _delivery(scene)
     if spec is None:
-        return issues
+        return issues or _authored_pixel_issues(scene, (None, None))
     issues.extend(_schema_keys(spec, _KEYS, _PATH, "DELIVERY_UNKNOWN_KEY"))
     if "source" in spec:
         size = (spec.get("width_px"), spec.get("height_px"))
@@ -247,6 +282,10 @@ def validate_delivery_manifest(scene: Any) -> list[dict[str, str]]:
             ratio = _active_aspect(scene)
             if ratio and dimensions[0] * ratio[1] != dimensions[1] * ratio[0]:
                 issues.append(_issue("DELIVERY_ASPECT_RATIO", _PATH, "像素宽高与已声明画幅不一致；请统一宽高和 aspect_ratio。"))
+    actual = (spec.get("width_px"), spec.get("height_px"))
+    if actual == (None, None) and derived:
+        actual = (derived[1], derived[2])
+    issues.extend(_authored_pixel_issues(scene, actual))
     if "format" in spec and not _choice(spec["format"], _FORMATS):
         issues.append(_issue("DELIVERY_FORMAT", f"{_PATH}.format", "成品格式仅支持 png、jpeg、webp。"))
     if "alpha" in spec and type(spec["alpha"]) is not bool:

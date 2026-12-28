@@ -33,7 +33,6 @@ _CAMERA_VIEW = r"(?:镜头|相机)"
 _FACE_ABSENT = re.compile(r"(?:脸|脸部|面部|正脸)(?:完全)?(?:不可见|不入画|在画外)")
 _HEAD_BACK = re.compile(r"后脑勺朝向" + _CAMERA_VIEW)
 _BACK = re.compile(r"(?:背(?:对|向)|后脑勺朝向)" + _CAMERA_VIEW)
-_PIXEL = re.compile(r"(?:(?:分辨率|尺寸|画布)[：:]?\s*)?(?P<w>[1-9]\d{0,5})\s*[×xX]\s*(?P<h>[1-9]\d{0,5})(?:\s*像素)?")
 _RATIO = re.compile(r"(?:(?:横幅|竖幅|画幅|宽高比)[：:]?\s*)?(?P<w>[1-9]\d{0,5})\s*[:：/]\s*(?P<h>[1-9]\d{0,5})")
 _LABEL = re.compile(r"^(?:人物|外貌|发型|服装|时段|手势|动作|视线|排除项|排除|负面提示)[：:]\s*")
 _OWNER = re.compile(r"^(?:一位|一个|一名)?(?:女生|女性|女子|男生|男性|男子|人物|主体)(?:正在)?")
@@ -160,9 +159,10 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # an in-frame object; a quoted label or qualified noun does not match.
     ratios=[m for x in _clauses(field_text(fields,"aspect_ratio"))+goal_words if (m:=_RATIO.fullmatch(x))]
     if ratios:
+        from .delivery_contract import delivery_pixel_claim
         a=ratios[0]
         for word in goal_words:
-            if (m:=_PIXEL.fullmatch(word)) and int(a["w"])*int(m["h"])!=int(a["h"])*int(m["w"]):
+            if (m:=delivery_pixel_claim(word, allow_bare=True)) and int(a["w"])*int(m["h"])!=int(a["h"])*int(m["w"]):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
     from .body_contacts import literal_primary_hand_conflicts
     for contact_path,first,second in literal_primary_hand_conflicts(fields,goal,prefixes):

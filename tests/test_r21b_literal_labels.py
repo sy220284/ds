@@ -69,7 +69,7 @@ class LiteralLabels(unittest.TestCase):
         self.assertEqual(create_portraits(text,count=1)["delivery_status"],"ready")
         offset=text.index("1024x1280")
         row=next(row for row in plan["fact_receipt"]["spans"] if row["span"][0]<=offset<row["span"][1])
-        self.assertEqual(row["paths"],["production.delivery"])
+        self.assertEqual(set(row["paths"]),{"production.delivery", "aspect_ratio"})
 
     def test_explicit_ratio_and_nonmatching_delivery_conflict(self):
         text = "女生在车站，画面比例：9:16；分辨率：1024×1280。"

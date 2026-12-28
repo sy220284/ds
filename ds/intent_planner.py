@@ -1954,18 +1954,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             else:
                 visible_literals.append((literal_axis, source))
             continue
-        if (key := _LABEL_PREFIX.match(clause)) and key[0].rstrip("：: ").strip() in _DELIVERY_LABELS:
-            from .delivery_contract import delivery_schema
-            value = clause[key.end():].strip()
-            if (size := re.fullmatch(r"([1-9][0-9]{0,4})\s*[xX×*]\s*([1-9][0-9]{0,4})(?:\s*(?:px|像素))?", value)
-                    ) and max(map(int,size.groups())) <= delivery_schema()["width_px"]["maximum"]:
-                dimensions = {"width_px":int(size[1]),"height_px":int(size[2])}
+        from .delivery_contract import delivery_pixel_claim, delivery_pixel_dimensions
+        size = delivery_pixel_claim(clause)
+        if size or ((key := _LABEL_PREFIX.match(clause)) and key[0].rstrip("：: ").strip() in _DELIVERY_LABELS):
+            if size and (dimensions := delivery_pixel_dimensions(size)):
                 if delivery_dimensions is not None and delivery_dimensions != dimensions:
                     conflicts.append({"code":"request_conflict","path":"production.delivery","message":"交付分辨率不同，请选定一组宽高。","values":[delivery_dimensions,dimensions]})
                 else:
                     delivery_dimensions = dimensions
-                    value_start = clause.index(value,key.end())
-                    if witness := source.witness((value_start,value_start+len(value)), "affirmed"):
+                    if witness := source.witness(size.span("size"), "affirmed"):
                         delivery_evidence.append(witness)
             else:
                 add_unresolved({"text":clause,"reason":"请填写明确且有效的像素宽×高。原文保留。"})
@@ -2931,6 +2928,12 @@ def _fact_receipt(text: str, parsed: dict, candidate: dict | None) -> dict:
 
     This is source preservation, not proof of a model's image compliance.
     """
+    if candidate is None:
+        # A rejected draft still preserves the exact input in its request.
+        # Do not claim delivery-field coverage or an extant scene goal.
+        return {"text": text, "spans": [{"span": [0, len(text)], "text": text,
+                 "state": "retained_request", "paths": [], "retained_in_goal": False}] if text else [],
+                "discarded": [], "scope": "source_preservation_not_image_verification"}
     paths = [set() for _ in text]
     ambiguous = [False for _ in text]
     fields = candidate.get("fields", {}) if candidate else {}
@@ -3111,7 +3114,13 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         w,h = dimensions["width_px"],dimensions["height_px"]
         divisor = gcd(w,h)
         requested["aspect_ratio"] = {"status":"specified","value":f"{w//divisor}:{h//divisor}",
-                                      "source":"derived:delivery-dimensions"}
+                                      "source":"intent:derived-delivery-dimensions"}
+        # The output width and height mathematically establish the aspect.
+        # Record the same exact source witness for both real destinations,
+        # without pretending the author supplied a separate aspect token.
+        parsed["fields"]["aspect_ratio"] = deepcopy(requested["aspect_ratio"])
+        parsed["evidence"].extend([{**row, "path": "aspect_ratio"} for row in parsed["evidence"]
+                                   if row["path"] == "production.delivery"])
     if mature and base is None and parsed.get('mature_lip_contact') and 'occlusion' not in requested:
         requested['occlusion'] = {'status':'specified','value':'触唇手指及其与下唇接触处清楚可见','source':'derived:mature:lip-contact'}
     if mature and base is None and profile == 'portrait' and len(owners) == 1 and 'aspect_ratio' not in requested:

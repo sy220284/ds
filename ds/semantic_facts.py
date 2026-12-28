@@ -88,6 +88,10 @@ def _exact_atoms(path, text, value):
         bounds=pair.span("ratio" if path=="aspect_ratio" else "shot") if pair else (0,len(text))
         if path=="aspect_ratio":
             ratio=_ratio(canonical_ratio(token,explicit=axis=="aspect_ratio"))
+            if ratio is None:
+                from .delivery_contract import delivery_pixel_claim, delivery_pixel_dimensions
+                if (claim := delivery_pixel_claim(token, allow_bare=True)) and (size := delivery_pixel_dimensions(claim)):
+                    ratio = _ratio(f'{size["width_px"]}:{size["height_px"]}')
             return atom(path,ratio,*bounds) if ratio and ratio==_ratio(value) else []
         shot=directional_frame(token)
         a,b=exact_frame_axes(shot[2] if shot else token),frame_axes(value)
