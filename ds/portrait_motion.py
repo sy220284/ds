@@ -7,7 +7,7 @@ import re
 
 from .goal_claims import goal_pieces
 from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
-                           excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST)
+                           excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST, CHAIR_BACK_LEAN)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
@@ -39,6 +39,8 @@ def actor_facts(fields):
     """Only inspect the unique actor's current fields, not the surrounding scene."""
     from .body_vocabulary import body_silhouette_facts
     facts = set()
+    chair_back=False
+    expressly_standing=False
     for path, row in fields.items():
         if not path.startswith(("subjects.", "character.")) or not path.endswith(
                 (".pose", ".action", ".hand_gesture", ".footwork", ".expression")):
@@ -49,8 +51,14 @@ def actor_facts(fields):
         facts.update(body_silhouette_facts(path.rsplit(".",1)[-1],value))
         if isinstance(value, str):
             for part in re.split("[，,；;。]", value):
-                if k := kind(part.strip()):
+                part=part.strip()
+                if path.endswith(".pose"):
+                    chair_back |= bool(CHAIR_BACK_LEAN.fullmatch(part))
+                    expressly_standing |= part in ("站着","站立") or part.startswith("站在")
+                if k := kind(part):
                     facts.add(k)
+    if chair_back and not expressly_standing:
+        facts.add("seated")
     return facts
 
 
@@ -332,7 +340,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
                 state = "airborne"
             elif _GROUNDED_PHASE.fullmatch(value):
                 state = "grounded"
-            elif value == "坐着" or SEATED_SUPPORT_PREFIX.fullmatch(value):
+            elif value == "坐着" or SEATED_SUPPORT_PREFIX.fullmatch(value) or CHAIR_BACK_LEAN.fullmatch(value):
                 states.setdefault("seat_support", (path, phrase))
         if axis in (None, "body_balance") and value == "坐骨落在支撑面":
             states.setdefault("seat_support", (path, phrase))

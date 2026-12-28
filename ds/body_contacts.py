@@ -178,7 +178,7 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
     """
     from .author_facts import scoped_clauses, field_text, HAIR_ADJUST
     from .intent_planner import _hand_parts
-    from .semantic_domains import hand_gesture_atom
+    from .semantic_domains import hand_gesture_atom, page_corner_claim, page_corner_value
     aliases={"伞":"雨伞","墙":"墙面"}
     result=[]
     for prefix in prefixes:
@@ -196,9 +196,14 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
             for origin,clause,uncertain in scoped_clauses(source):
                 if uncertain or clause!=source[origin:origin+len(clause)]:
                     continue
-                phrases = _hand_parts(clause.strip()) or ([clause.strip()] if HAIR_ADJUST.fullmatch(clause.strip()) else [])
+                raw=clause.strip()
+                corner=page_corner_claim(raw)
+                phrases = _hand_parts(raw) or ([raw] if HAIR_ADJUST.fullmatch(raw) or corner else [])
                 for phrase in phrases:
-                    atom=hand_gesture_atom(phrase)
+                    actual=phrase
+                    if corner and ("书页" in corner["target"] or page_corner_value(phrase) in re.split(r"[，,；;。]",field_text(fields,path))):
+                        actual=page_corner_value(phrase)
+                    atom=hand_gesture_atom(actual)
                     if not atom or atom.get("contact")=="touch":
                         continue
                     # A missing contact mode in hand_atom means a bounded
