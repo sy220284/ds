@@ -49,7 +49,7 @@ HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
 FULL_VISIBLE_CLAUSE = r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)"
 SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
-_DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
+_DISTANCE_ALIASES = {"远景":"远景", "大远景":"远景", "环境大远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(FULL_VISIBLE_CLAUSE)
 _FRAME_KEYS = ("shot","shot_size","shot_scale","scale","kind","setting","description","distance_class","size","景别")

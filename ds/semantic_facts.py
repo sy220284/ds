@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -197,6 +197,17 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
             return None
     elif atom.path is None:
         return None
+    elif (unique and atom.path==f"subjects.{unique}.hand_gesture"
+          and atom.axis in ("contact.support","hold","contact.pinch","contact.touch")):
+        from .semantic_domains import hand_endpoint_atoms
+        target=atom.target
+        if target is None or not any(
+                atom.scope_owner==f"{unique}.{side}_hand" and atom.axis==axis and atom.canonical==canonical
+                and atom.object_role==role and (target.start,target.end)==(lo+a,lo+b)
+                for side,axis,canonical,role,(a,b) in hand_endpoint_atoms(witness.text)):
+            return None
+        owner=atom.scope_owner
+        binding="projection_unavailable"
     elif unique and atom.path.startswith(f"subjects.{unique}."):
         owner = unique
         binding = "projection_unavailable"
@@ -396,6 +407,20 @@ def candidate_value_matches(fact,field):
     axis=fact["axis"]
     value=field.get("value")
     canonical=fact["canonical"]
+    if axis in ("contact.support","hold","contact.pinch","contact.touch"):
+        from .semantic_domains import hand_endpoint_atoms
+        relation=fact.get("relation")
+        if not isinstance(relation,dict) or fact.get("polarity")!="affirmed":
+            return False
+        raw=fact["raw"]
+        path=fact.get("path","")
+        if not path.startswith("subjects.") or not path.endswith(".hand_gesture"):
+            return False
+        owner=path.split(".")[1]
+        return any(part==raw and f"{owner}.{side}_hand"==fact.get("owner")
+                   and axis==kind and canonical==target and role==relation.get("object_role")
+                   and relation.get("object_raw")==raw[a:b] and relation.get("object_span")==[fact["span"][0]+a,fact["span"][0]+b]
+                   for part,_,_ in pieces(value) for side,kind,target,role,(a,b) in hand_endpoint_atoms(part))
     if axis == "object":
         from .semantic_domains import background_anchor
         return (fact["owner"]=="background" and fact["polarity"]=="affirmed"

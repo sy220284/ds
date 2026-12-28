@@ -166,3 +166,51 @@ def describe_contacts(actor, objects, names=None):
         if 'role' in row:phrase+='，'+ROLES[row['role']]
         clauses.append(phrase)
     return clauses
+
+
+def literal_primary_hand_conflicts(fields, goal, prefixes):
+    """Use the same physical object/hand atoms as semantic projection.
+
+    One hand has one primary grip or support target at a single instant.
+    Light touches need not consume that capacity. Distinct owner, depicted,
+    conditional, sequential and unbound clauses are not pooled. A two-hand
+    primary contact consumes one slot on each side.
+    """
+    from .author_facts import scoped_clauses, field_text
+    from .intent_planner import _hand_parts
+    from .semantic_domains import hand_atom
+    aliases={"伞":"雨伞","墙":"墙面"}
+    result=[]
+    for prefix in prefixes:
+        path=prefix+"hand_gesture"
+        sources=[goal] if len(prefixes)==1 else []
+        for key in (path,prefix+"action"):
+            row=fields.get(key,{})
+            if not str(row.get("source","")).startswith("default:"):
+                sources.append(field_text(fields,key))
+        occupied={}
+        seen=set()
+        for source in sources:
+            if not isinstance(source,str):
+                continue
+            for origin,clause,uncertain in scoped_clauses(source):
+                if uncertain or clause!=source[origin:origin+len(clause)]:
+                    continue
+                for phrase in _hand_parts(clause.strip()) or []:
+                    atom=hand_atom(phrase)
+                    if not atom or atom.get("contact")=="touch":
+                        continue
+                    # A missing contact mode in hand_atom means a bounded
+                    # possession/carry verb, not a light touch or no contact.
+                    target=aliases.get(atom["object"],atom["object"])
+                    sides=("left","right") if atom["hand"]=="both" else (atom["hand"],)
+                    for side in sides:
+                        key=(side,target)
+                        if key in seen:
+                            continue
+                        seen.add(key)
+                        for previous,raw in occupied.get(side,{}).items():
+                            if previous!=target:
+                                result.append((path,raw,phrase))
+                        occupied.setdefault(side,{})[target]=phrase
+    return result

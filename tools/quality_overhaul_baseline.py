@@ -22,7 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from ds.create import create_portraits
-from ds.intent_planner import plan_intent
+from ds.intent_planner import plan_intent, PlanError
 from ds.workflow import WorkflowError
 from tools.quality_semantic_gate import MANIFEST, FROZEN_SHA256, evaluate_manifest
 from tools.quality_semantic_facts import _resolved_subject_count
@@ -47,26 +47,32 @@ def legacy_observation(case: dict, plan: dict, *, strict_admission: str) -> dict
     text = case["brief"]
     ir = plan.get("semantic_facts")
     rows = ir.get("facts", []) if isinstance(ir, dict) and ir.get("schema_version") == "ds-semantic-facts-v1" else []
-    facts = []
-    for row in rows if isinstance(rows, list) else []:
-        if not isinstance(row, dict) or "canonical" not in row:
-            continue
-        if not all(isinstance(row.get(k), str) and row[k]
-                   for k in ("owner", "axis", "raw", "source", "polarity", "modality")):
-            continue
-        # Copy the exact v1 predicate, not a guessed relation or a new owner.
-        # With incomplete v1 projection the gate must leave absence unmeasured.
-        fact = {"owner": row["owner"], "predicate": row["axis"],
-                      "value": row["canonical"], "raw": row["raw"], "span": row.get("span"),
-                      "polarity": row["polarity"], "modality": row["modality"],
-                      "source_kind": "author" if row["source"].startswith("intent:") else "unknown"}
-        relation = row.get("relation")
-        if isinstance(relation,dict) and isinstance(relation.get("object_role"),str):
-            fact["object_role"] = relation["object_role"]
-        facts.append(fact)
+    def observation_rows(rows):
+        facts=[]
+        for row in rows if isinstance(rows,list) else []:
+            if not isinstance(row, dict) or "canonical" not in row:
+                continue
+            if not all(isinstance(row.get(k), str) and row[k]
+                       for k in ("owner", "axis", "raw", "source", "polarity", "modality")):
+                continue
+            # Copy the exact v1 predicate, not a guessed relation or a new owner.
+            # With incomplete v1 projection the gate must leave absence unmeasured.
+            fact = {"owner": row["owner"], "predicate": row["axis"],
+                          "value": row["canonical"], "raw": row["raw"], "span": row.get("span"),
+                          "polarity": row["polarity"], "modality": row["modality"],
+                          "source_kind": "author" if row["source"].startswith("intent:") else "unknown"}
+            relation = row.get("relation")
+            if isinstance(relation,dict) and isinstance(relation.get("object_role"),str):
+                fact["object_role"] = relation["object_role"]
+            facts.append(fact)
+        return facts
+    facts=observation_rows(rows)
+    pending=ir.get("unprojected_facts",[]) if isinstance(ir,dict) else []
+    source_assertions=observation_rows([r for r in pending if r.get("binding")=="projection_unavailable"
+        and r.get("modality")=="asserted" and r.get("axis") in ("contact.support","hold","contact.pinch","contact.touch")])
     count = _resolved_subject_count(plan)
     return {"id": case["id"], "brief": text, "live_subject_count": count,
-            "strict_admission": strict_admission, "facts": facts, "covered": [],
+            "strict_admission": strict_admission, "facts": facts, "covered": [], "source_assertions":source_assertions,
             "unprojected_source_facts": ir.get("unprojected_facts", []) if isinstance(ir,dict) else [],
             "scope": "legacy_v1_partial_typed_projection_and_reported_count"}
 
@@ -110,6 +116,37 @@ def verified_exclusive_coverage(plan: dict, scene: dict, layout_facts: list[dict
     return result
 
 
+def verified_primary_contact_coverage(plan: dict, scene: dict) -> list[dict]:
+    """Certify only a complete, exactly parsed current hand field."""
+    from ds.semantic_domains import pieces, hand_endpoint_atoms
+    from ds.semantic_facts import candidate_value_matches
+    from ds.body_contacts import literal_primary_hand_conflicts
+    if plan.get("questions") or plan.get("conflicts"):
+        return []
+    facts=plan.get("semantic_facts",{}).get("facts",[])
+    result=[]
+    for path,field in scene.get("fields",{}).items():
+        if (not path.startswith("subjects.") or not path.endswith(".hand_gesture")
+                or not str(field.get("source","")).startswith("intent:") or not isinstance(field.get("value"),str)):
+            continue
+        parts=list(pieces(field["value"]))
+        if not parts or any(not hand_endpoint_atoms(part) for part,_,_ in parts):
+            continue
+        actor=path.split(".")[1]
+        rows=[r for r in facts if r.get("path")==path and r["axis"] in ("contact.support","hold","contact.pinch","contact.touch")]
+        actual={(f"{actor}.{side}_hand",axis,value,role,part)
+                for part,_,_ in parts for side,axis,value,role,_ in hand_endpoint_atoms(part)}
+        observed={(r["owner"],r["axis"],r["canonical"],r["relation"]["object_role"],r["raw"]) for r in rows}
+        if actual!=observed or not all(candidate_value_matches(r,field) for r in rows) or literal_primary_hand_conflicts(scene["fields"],"",[f"subjects.{actor}."]):
+            continue
+        for owner in sorted({r["owner"] for r in rows}):
+            for axis in ("contact.support","hold"):
+                result.append({"owner":owner,"predicate":axis,"complete":True,"basis":"actual_primary_contact_field",
+                               "path":path,"field":field,
+                               "evidence":[{"raw":r["raw"],"span":r["span"]} for r in rows]})
+    return result
+
+
 def observe_case(case: dict) -> dict:
     text = case["brief"]
     plan = plan_intent({"text": text}, _include_choices=False)
@@ -126,10 +163,18 @@ def observe_case(case: dict) -> dict:
                 admission = "ready"
                 option=result["options"][0]
                 layout_facts = option.get("layout_facts",[])
-                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)
+                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)+verified_primary_contact_coverage(plan,option["scene"])
+                # Recheck newly admitted endpoint atoms against actual
+                # delivered fields, not merely a plan's possible scene.
+                from copy import deepcopy
+                from ds.semantic_facts import candidate_value_matches
+                plan=deepcopy(plan)
+                plan["semantic_facts"]["facts"]=[r for r in plan["semantic_facts"]["facts"]
+                    if r["axis"] not in ("contact.support","hold","contact.pinch","contact.touch")
+                    or candidate_value_matches(r,option["scene"]["fields"].get(r["path"],{}))]
             elif status == "needs_confirmation":
                 admission = "confirmation"
-        except WorkflowError as exc:
+        except (WorkflowError, PlanError) as exc:
             error = exc.code
     elif _resolved_subject_count(plan) is None and not plan.get("conflicts"):
         admission = "confirmation"
