@@ -55,7 +55,7 @@ _VAGUE_QUANTITY = (r'(?:(?:大约|约|大概|将近|近|至少|至多|最多|超
                   + r'|(?:' + _COUNT_NUMBER + r'|几|数|多|若干)?(?:群|组|队|批)'
                   + r'|很多|许多|众多|一些)')
 _VAGUE_COUNT = re.compile(_VAGUE_QUANTITY + _PERSON_DESCRIPTION)
-_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|肖像画|壁画|墙画|插画|倒影|镜像|雕像)'
+_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|肖像画|壁画|墙画|插画|倒影|镜像|雕像|画(?=中|里|内))'
 _EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有)?(?:' + _VAGUE_QUANTITY
                        + r'|(?:另(?:外)?)?' + _COUNT_NUMBER + _CLASSIFIER + r'?)?' + _PERSON_DESCRIPTION)
 # The represented noun may also follow a human description. Require an
@@ -971,7 +971,28 @@ def _has_person_cue(view: str) -> bool:
                 or re.search(_COUNT_NUMBER + r'人', view))
 
 
-def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
+@dataclass(frozen=True)
+class _EntityScope:
+    # All ranges are local to the unchanged recognition view.
+    physical: str
+    represented: tuple[tuple[int, int], ...]
+    ambiguous: bool
+    dangling: bool
+    exclusive_live: tuple[tuple[int, int], tuple[int, int]] | None = None
+    absence: tuple[int, int] | None = None
+    live_roster: tuple[tuple[int, int], ...] = ()
+
+
+_SINGULAR_ACTOR = re.compile(r"(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION)
+_LOCATIVE_ROSTER = re.compile(r"有(?P<roster>" + _SINGULAR_ACTOR.pattern
+                              + r"(?:(?:和|与|及|、)" + _SINGULAR_ACTOR.pattern + r")+)\Z")
+_EXCLUSIVE_LIVE = re.compile(r"(?:只有|仅有|唯一的真人是|唯一真人是)(?P<identity>(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION + r")$")
+_ABSENT_LIVE = re.compile(r"^(?:现场|实景中|实际场景中)?(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)")
+_RELATIVE_ACTOR = re.compile(r"^(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION
+                             + r"(?:站|坐|停|立)?(?:在|位于)(?:她|他)(?:的)?(?:旁边|身旁|身边|身后|前面|左侧|右侧)$")
+
+
+def _entity_scope(clause: str) -> _EntityScope:
     """Mask only proven represented-person spans, not a whole mixed sentence.
 
     A remaining locative with people after it is not a proven physical count.
@@ -983,7 +1004,18 @@ def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
     if _REPRESENTED_SUBJECT.match(clause):
         # No independent real subject is established in this clause; preserve
         # the represented person's action as contextual prose, not actor data.
-        return "\uffff" * len(clause), True, False, False
+        return _EntityScope("\uffff" * len(clause), ((0, len(clause)),), False, False)
+    if matches:
+        first = matches[0]
+        prefix = clause[:first.start()]
+        tail = clause[first.end():]
+        # A depicted *actor* can look at, touch or address another person
+        # within its own depicted scene. Do not treat its predicate operand
+        # as a second independent live identity. Leave proximity and joined
+        # roster forms to the ambiguity branch below.
+        if re.fullmatch(r"(?:(?:墙上|墙面上|手机|展板上)(?:的)?|(?:一|1)(?:幅|张)(?:的)?)*", prefix) and re.match(
+                r"看向|看着|望向|注视|凝视|回头|微笑|穿着|身穿|戴着", tail):
+            return _EntityScope("\uffff" * len(clause), ((0,len(clause)),), False, False)
     for match in matches:
         view[match.start():match.end()] = ['\uffff'] * len(match[0])
     physical = ''.join(view)
@@ -1000,7 +1032,22 @@ def _embedded_person_view(clause: str) -> tuple[str, bool, bool, bool]:
         if re.match(r'和|与|跟|同|及|、|旁|身边|身后|前面|后面', tail) and _has_person_cue(tail):
             ambiguous = True
     dangling = any(not physical[match.end():].strip() for match in locatives)
-    return physical, bool(matches), ambiguous, dangling
+    exclusive = None
+    if not matches and (selection := _EXCLUSIVE_LIVE.search(physical)):
+        # The exclusive roster must follow a proved locative, not arbitrary
+        # prefatory prose or a depicted/quoted setting.
+        place = _location_body(physical, 0, selection.start())
+        if place and place.end() == selection.start():
+            exclusive = (place.span(), selection.span("identity"))
+    roster: tuple[tuple[int, int], ...] = ()
+    if not matches and (listed := _LOCATIVE_ROSTER.search(physical)):
+        place = _location_body(physical, 0, listed.start())
+        if place and place.end() == listed.start():
+            roster = tuple(m.span() for m in _SINGULAR_ACTOR.finditer(physical, *listed.span("roster")))
+    absence = _ABSENT_LIVE.match(physical)
+    return _EntityScope(physical, tuple(m.span() for m in matches),
+                        ambiguous, dangling, exclusive,
+                        absence.span() if absence else None, roster)
 
 
 def _count(clauses: list[str]) -> tuple[int | None, bool]:
@@ -1035,7 +1082,9 @@ def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
         if label and label[0] != 'appearance':
             pending_locative = False
             continue
-        clause, _, ambiguous, dangling = _embedded_person_view(clause)
+        scope = _entity_scope(clause)
+        clause = scope.physical
+        ambiguous, dangling = scope.ambiguous, scope.dangling
         # Mask an explicitly off-frame referent before counting humans. This
         # does not resolve its gaze/action relationship as a physical subject.
         clause = _OFFFRAME_PARTICIPANT.sub(lambda m: "\uffff" * len(m.group()), clause)
@@ -1052,17 +1101,21 @@ def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
             # owner/count logic for any additional actor cues.
             generic_person = True
             continue
-        if re.search(r'^(?:不要人物|无人(?!机|车|船|驾驶)|不出现人物|没有人物|空镜)', clause):
+        if scope.absence:
             counts.add(0)
             continue
         if _NEGATED.match(clause):
+            continue
+        if scope.live_roster:
+            counts.add(len(scope.live_roster))
+            distinct = True
             continue
         if _PAIR_IDENTITY.search(clause):
             counts.add(2)
             distinct = True
         if side := _SIDE_IDENTITY.match(clause):
             sides.add(side["side"])
-        if _OTHER_IDENTITY.match(clause):
+        if _OTHER_IDENTITY.match(clause) or _RELATIVE_ACTOR.fullmatch(clause):
             other_mentions += 1
             if generic_person:
                 counts.add(2)
@@ -1132,7 +1185,25 @@ _FEMALE_CUE = re.compile(r"女性|女子|女生|女孩|女士|女人")
 _MALE_CUE = re.compile(r"男性|男子|男生|男孩|男士|男人")
 
 
-def _unique_actor_scope(sources, current, owners, pronoun=None):
+_DEPICTED_GAZE_PREFIX = re.compile(
+    r"(?:视线|目光|眼神)?(?:看向|望向|注视|看着|凝视)"
+    r"(?:(?:墙上|墙面上)(?:的)?|(?:一|1)(?:幅|张|面|尊)(?:的)?)*"
+)
+
+
+def _represented_gaze(clause: str, entity: _EntityScope, *, predicate_start: int = 0):
+    if entity.ambiguous or entity.dangling or len(entity.represented) != 1:
+        return None
+    start, end = entity.represented[0]
+    pronoun = _BOUND_PRONOUN.match(clause) if predicate_start == 0 else None
+    if start <= predicate_start or end != len(clause):
+        return None
+    if not _DEPICTED_GAZE_PREFIX.fullmatch(clause, pronoun.end() if pronoun else predicate_start, start):
+        return None
+    return (pronoun, (start, end))
+
+
+def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_target=False):
     """Only an explicit, uniquely compatible physical referent can bind.
 
     Return None if there is no affirmative actor evidence, False for actual
@@ -1148,8 +1219,12 @@ def _unique_actor_scope(sources, current, owners, pronoun=None):
         label = _label(view)
         if label and label[0] != "appearance":
             continue
-        physical, embedded, ambiguous, dangling = _embedded_person_view(view)
-        represented |= embedded or ambiguous or dangling
+        entity = _entity_scope(view)
+        physical = entity.physical
+        # The current exact gaze operand is a target, not an antecedent.
+        # Earlier represented actors still make ordinary pronouns ambiguous.
+        represented |= (entity.ambiguous or entity.dangling or
+                        (bool(entity.represented) and not (depicted_target and part is current)))
         # The current finite gaze predicate has a target, not a new
         # antecedent. Other human mentions in context remain ambiguous.
         if part is not current:
@@ -1483,7 +1558,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if bound and any(axes & {'aspect_ratio','framing','camera.lens_mm','camera.equivalent_focal_mm','light'} for _, axes in bound):
             add_unresolved({'text':clause,'reason':'控制词可能修饰画内物件，未转换为独立画面参数。原文仍保留。'})
             continue
-        physical, embedded, ambiguous, dangling = _embedded_person_view(masked)
+        entity = _entity_scope(masked)
+        physical, embedded = entity.physical, bool(entity.represented)
+        ambiguous, dangling = entity.ambiguous, entity.dangling
         if _BACKGROUND_PARTICIPANT.fullmatch(masked):
             if 'scene' not in labelled:
                 put('scene',clause,clause,append=True)
@@ -1517,6 +1594,22 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             else:
                 add_unresolved({'text': clause, 'reason': '带引号或括注的原句保留；请明确所属视觉字段，画内文字不按控制项解析。'})
             continue
+        if entity.exclusive_live and len(owners) == 1:
+            place, identity = entity.exclusive_live
+            if "scene" not in labelled:
+                put("scene", clause[slice(*place)], clause[slice(*place)], append=True, bounds=place)
+            identify_physical_person(physical[slice(*identity)], local_start=identity[0])
+            continue
+        # Exact visual targeting: use the same represented span that count
+        # and identity exclusion consumed. Do not bind a predicate whose
+        # subject is represented, or an ambiguous compound target.
+        if embedded and len(owners) == 1 and "gaze" not in labelled:
+            gaze = _represented_gaze(clause, entity)
+            if gaze and _unique_actor_scope(clause_sources, source, owners, gaze[0],
+                                           depicted_target=True) is True:
+                person("gaze", clause, clause, bounds=(0,len(clause)))
+                positive.append(clause)
+                continue
         # Scope is proved before routing a pronoun, not by stripping its
         # prefix and allowing the ordinary broad fallback to guess an owner.
         if re.match(r"(?:她|他)的(?:朋友|同伴|家人|亲人|孩子|同事|姐妹|兄弟)",clause):
@@ -1606,11 +1699,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         identity_prefix = _IDENTITY.match(clause)
         exact_mouth_literal = bool(MOUTH_LITERAL_PATTERN.fullmatch(clause)
             or identity_prefix and MOUTH_LITERAL_PATTERN.fullmatch(clause[identity_prefix.end():]))
-        if absent := re.match(r'^(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)',clause):
+        if entity.absence:
             # "无人山谷里的一条溪流" has one negative constraint and a
             # positive environment. Do not send the whole scene to negative.
-            remember_negative('不出现人物', absent.span())
-            end = absent.end() + int(clause[absent.end():].startswith('的'))
+            absence_text = clause[slice(*entity.absence)]
+            remember_negative(absence_text if absence_text.startswith(("现场","实景中","实际场景中"))
+                              else '不出现人物', entity.absence)
+            end = entity.absence[1] + int(clause[entity.absence[1]:].startswith('的'))
             source = source.cut(end).strip()
             clause = source.text
             if not clause: continue
@@ -1622,6 +1717,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # face/age/hair from a person represented in the image.
             if len(owners) == 1 and _has_person_cue(physical):
                 identify_physical_person(physical)
+                # A same-clause actor followed by a proved locative and
+                # exact depicted gaze target needs no anaphora guess.
+                if "gaze" not in labelled and (identity := _IDENTITY.match(physical)):
+                    location = _actor_location(physical, identity.end())
+                    place = _predicate_place(physical, identity.end())
+                    end = location.predicate[1] if location else place.end() if place else identity.end()
+                    if _represented_gaze(clause, entity, predicate_start=end):
+                        person("gaze", clause[end:], clause[end:], bounds=(end,len(clause)))
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         if (len(owners) == 1 and clause in ("脸部没有细节", "面部没有细节")
