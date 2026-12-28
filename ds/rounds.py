@@ -236,6 +236,16 @@ def start_round(
     from .flow_contract import refresh_intent_review
     from .method_parameter_receipts import preserve_unchanged_parameter_receipts
     refresh_intent_review(scene, result, explicit_purpose=True)
+    # A new independent round is not a way to discard a still contradictory
+    # setting/medium/control. Preserve just the prior brief as a draft witness
+    # when the retained values demonstrably conflict; old locks are unaffected.
+    from .scene_context import edited_goal_conflicts
+    prior_provenance = scene.get("provenance")
+    prior_goal = (prior_provenance.get("original_goal", scene["goal"])
+                  if isinstance(prior_provenance, dict) else scene["goal"])
+    if edited_goal_conflicts(result, prior_goal=prior_goal):
+        result.setdefault("provenance", {"original_goal": prior_goal})
+
     # A new goal may resolve a prior review, but a punctuation or prose edit
     # is not evidence that a still-mentioned, mismatched field was repaired.
     _carry_unresolved_goal_reviews(scene, result)

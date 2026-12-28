@@ -145,7 +145,9 @@ def preview_scene(scene):
 
 
 def _require_intent_resolution(scene):
+    from .scene_context import edited_goal_conflicts
     _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    hard.extend(edited_goal_conflicts(scene))
     from .mature_prompt import mature_scene, mature_visual_conflicts
     if mature_scene(scene):
         from .intent_planner import _owners
@@ -184,6 +186,11 @@ def valid_intent_review(review):
 
 
 def intent_delivery_issue(scene, *, delivery=False):
+    from .scene_context import edited_goal_conflicts
+    if hard := edited_goal_conflicts(scene):
+        return [{"severity":"error" if delivery else "warning", "code":"INTENT_HARD_CONFLICT",
+                 "path":"goal", "related_path":hard[0]["path"], "conflicts":hard,
+                 "message":"当前目标与保留的明确画面字段冲突；请修订 goal 与相关字段，不能仅确认原文。"}]
     if delivery:
         from .mature_prompt import mature_scene, mature_visual_conflicts
         if mature_scene(scene):
