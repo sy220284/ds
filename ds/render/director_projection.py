@@ -22,7 +22,28 @@ def director_prompt_row(plan: object, rendered: str) -> str | None:
     return "画面关系：" + "".join(cues) if cues else None
 
 
-def local_director_rows(plan: object, rows: list[str]) -> list[str]:
+def _rain_light_replacement(scene: dict[str, Any], relation: dict[str, Any], row: str) -> bool:
+    """An exact, complete source field already occurs in this exact cue.
+
+    No generic substring elision: preserve compound, qualified, unknown,
+    explicitly locked light fields and future relation wording.
+    """
+    from ..visual_locks import field_lock_owner
+    value = "霓虹反光"
+    path = "fields.light.value"
+    light = scene["fields"].get("light", {})
+    cue = relation["cue"]
+    return (relation["id"] == "environment.rain-umbrella"
+            and row == "光线：" + value and light.get("status") == "specified"
+            and light.get("value") == value and not field_lock_owner(scene, "light")
+            and cue.startswith("让透明伞的透光与已有霓虹反光相呼应")
+            and cue.count(value) == 1
+            and any(witness.get("path") == path and witness.get("value") == value
+                    for witness in relation.get("evidence", [])))
+
+
+def local_director_rows(plan: object, rows: list[str], *, scene: dict[str, Any],
+                        omissions: list[dict]) -> list[str]:
     """Place system relations by the owner paragraph, keeping authored prose intact.
 
     A missing/ambiguous paragraph is not license to guess a new owner. Use the
@@ -44,7 +65,7 @@ def local_director_rows(plan: object, rows: list[str]) -> list[str]:
             captions = ("构图", "动作与接触")
         elif identity == "portrait.context-attention":
             captions = ("动作与接触", "人物")
-        elif kind == "light_material" or identity.startswith("light."):
+        elif kind == "light_material" or identity.startswith("light.") or identity == "environment.rain-umbrella":
             captions = ("光线",)
         elif identity == "color.edge-depth":
             captions = ("场景", "配色")
@@ -60,8 +81,16 @@ def local_director_rows(plan: object, rows: list[str]) -> list[str]:
             matches = [index for index, row in enumerate(result) if row.startswith(label + "：")]
             if len(matches) == 1:
                 index = matches[0]
-                separator = "" if result[index].endswith(("。", "；", "！", "？")) else "；"
-                result[index] += separator + cue
+                if _rain_light_replacement(scene, relation, result[index]):
+                    # Keep the original literal in SceneSpec, sections and
+                    # evidence, and its one occurrence in the whole cue.
+                    result[index] = label + "：" + cue
+                    omissions.append({"path":"fields.light.value", "reason":"exact_light_represented_by_director",
+                                      "value":scene["fields"]["light"]["value"], "represented_by":["light"],
+                                      "director_relation":identity})
+                else:
+                    separator = "" if result[index].endswith(("。", "；", "！", "？")) else "；"
+                    result[index] += separator + cue
                 break
         else:
             fallback.append(cue)

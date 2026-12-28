@@ -8,7 +8,7 @@ from .compact_prompt import _rows
 from .director_projection import local_director_rows
 from ..unified_mode import dimension_coverage
 
-PROMPT_PROJECTION_VERSION = 8
+PROMPT_PROJECTION_VERSION = 9
 
 
 def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = False,
@@ -25,7 +25,7 @@ def unified_prompt(compiled: Mapping[str, Any], *, exact_layout_control: bool = 
     trace: list[dict] = []
     rows, omissions = _rows(compiled, compact=True, semantic_trace=trace,
                             exact_layout_control=exact_layout_control, professional=True, _frame=frame)
-    rows = local_director_rows(compiled.get("director_plan"), rows)
+    rows = local_director_rows(compiled.get("director_plan"), rows, scene=scene, omissions=omissions)
     output = "\n".join(rows)
     coverage = compiled["coverage"]
     decisions = dimension_coverage(scene, coverage["required"], coverage["missing"], visible_scene=frame[0])

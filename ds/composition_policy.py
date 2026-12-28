@@ -83,6 +83,10 @@ _STRONG_COLOR_DEFAULTS = {
 }
 
 _WIDE_SKIN = "自然肤质，肤色均匀，保留自然血色与明确身份特征，不主动新增局部标记。"
+_MID_SKIN = "肤色均匀，低反差的自然肤质纹理，保留自然血色，不磨皮，不主动新增局部标记。"
+# A lifecycle tier describes the amount of proposed detail, never the
+# person's actual skin or a camera's measured resolving power.
+_FINE_SKIN = _DEFAULT_VALUES["skin_finish"]
 _VISIBLE_ROLES = {"ordinary_portrait", "emotion_close", "action", "full_figure", "environment_full_figure"}
 _NEAR_FAMILIES = {"waist", "face", "threequarter", "headshoulders"}
 _BODY_FAMILIES = {"portrait", "envfull", "landmark"}
@@ -139,7 +143,7 @@ def owned_default_value(path,value) -> bool:
     if key in _PREVIOUS and value == _PREVIOUS[key]:return True
     if key in _VARIANTS and value == _VARIANTS[key]:return True
     if key in _STRONG_COLOR_DEFAULTS and value == _STRONG_COLOR_DEFAULTS[key]:return True
-    if key=="skin_finish" and value in (_WIDE_SKIN,"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。"):return True
+    if key=="skin_finish" and value in (_WIDE_SKIN,_MID_SKIN,"自然真实皮肤质感，细小毛孔与真实血色，不磨皮。"):return True
     from .scene_visual_effects import effect_value
     if effect_value(key,value):return True
     if key=="gaze":
@@ -442,6 +446,44 @@ def _visible_body(scene, family):
             and anchors[0]["box"][3] >= .45)
 
 
+
+def _skin_default_for_frame(scene, owner, family):
+    """Qualify implicit skin detail from an actual kept, visible-scale anchor.
+
+    Shot families describe body scope, not measured pixel resolution. A
+    waist/thigh portrait can preserve natural texture without inviting the
+    model to pull focus to invisible pore detail. Only a readable close
+    face/head-shoulder first-read receives the finest *proposed* finish.
+    Unknown, stale, small or environmental layouts remain coarse.
+    """
+    from .shot_semantics import READABLE_PARTIAL_HEIGHT
+    from .core.numeric import finite_number
+    from .frame_visibility import motion_part_visible
+    if (family in (*_BODY_FAMILIES, "environment", "scale") or not isinstance(owner, str)
+            or not motion_part_visible(scene, owner, "face")):
+        return _WIDE_SKIN
+    layout = _map(_value(scene["fields"], "layout"))
+    raw = layout.get("anchors")
+    if not isinstance(raw, list):
+        return _WIDE_SKIN
+    anchors = [a for a in raw
+               if isinstance(a, dict) and a.get("keep", True) and a.get("subject") == owner
+               and isinstance(box := a.get("box"), list) and len(box) == 4
+               and finite_number(box[3]) and READABLE_PARTIAL_HEIGHT <= box[3] <= 1]
+    if not anchors:
+        return _WIDE_SKIN
+    attention = layout.get("attention")
+    first = attention[0] if isinstance(attention, list) and attention else None
+    if first is None and len(raw) == 1:
+        first = anchors[0].get("id")
+    if any(a.get("id") == first and a.get("role") in ("面部", "人物头肩", "头肩")
+           for a in anchors) and family not in ("waist", "threequarter"):
+        return _FINE_SKIN
+    if any(a.get("role") in ("面部", "人物头肩", "头肩", "人物上半身", "人物大腿以上")
+           for a in anchors):
+        return _MID_SKIN
+    return _WIDE_SKIN
+
 def _readable_environment_body(scene, policy, family):
     """Coarse visible full-figure scale, not actual pixel inspection."""
     if (policy["facts"]["back"] or policy["facts"]["detail"] or policy["facts"]["offscreen"]
@@ -564,10 +606,23 @@ def inapplicable_defaults(scene:dict)->dict[str,str]:
             result.update({path:"author_role_or_visibility_changed" for path in ("light","palette","texture")})
     if role=="emotion_close" or _candidate_family(scene)=="face":
         paths(("pose","hand_gesture","ornament","hair_style"),"author_face_crop")
-    if prefix and _visible_body(scene, _candidate_family(scene)):
+    if prefix:
         row = fields.get(prefix+"skin_finish", {})
-        if _is_new_source(row) and row.get("value") == _DEFAULT_VALUES["skin_finish"]:
-            paths(("skin_finish",), "close_detail_not_visible")
+        # Retire a stale automatic high-detail proposal on a scope downgrade;
+        # no author-edit or lock is removed by this policy. The mutation
+        # transaction owns retirement and future fresh default selection.
+        if _is_new_source(row):
+            tiers = (_WIDE_SKIN, _MID_SKIN, _FINE_SKIN)
+            current = row.get("value")
+            if current == "自然真实皮肤质感，细小毛孔与真实血色，不磨皮。":
+                current = _FINE_SKIN
+            family = _candidate_family(scene)
+            anchors = _map(_value(fields,"layout")).get("anchors")
+            downgrade_evidence = (family in (*_BODY_FAMILIES, "environment", "scale", "waist", "threequarter")
+                                  or isinstance(anchors, list) and bool(anchors))
+            expected = _skin_default_for_frame(scene, policy["owner"], family)
+            if downgrade_evidence and current in tiers and tiers.index(current) > tiers.index(expected):
+                paths(("skin_finish",), "close_detail_not_visible")
     from .optics import is_overhead
     if is_overhead(fields):
         paths(("gaze","expression","physiology","skin_finish","pose"),"overhead_visibility_unknown")
@@ -682,7 +737,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         # Unresolved text with a skin cue is conservatively excluded by
         # _incompatible above. Do not add physical or identity details.
         if family == "face" and not policy["facts"]["special"]:
-            actor("skin_finish", _DEFAULT_VALUES["skin_finish"])
+            actor("skin_finish", _skin_default_for_frame(scene, policy["owner"], family))
         return finish()
     # Independent appearance constraints survive ordinary visible body and
     # action crops. They may not construct a new pose or perform an action.
@@ -696,7 +751,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             elif axis == "hand_gesture" and not body:
                 receipt["skipped"].append({"path":prefix+axis,"reason":"not_known_visible_hands"})
             else:
-                value = _WIDE_SKIN if axis == "skin_finish" and body else deepcopy(_DEFAULT_VALUES[axis])
+                value = _skin_default_for_frame(scene, policy["owner"], family) if axis == "skin_finish" else deepcopy(_DEFAULT_VALUES[axis])
                 actor(axis,value)
         if not unresolved_text and _passive_hold_gaze(scene,policy,family):
             gaze=deepcopy(_DEFAULT_VALUES["gaze"])
@@ -720,7 +775,8 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
             elif family=="face" and axis in ("hand_gesture","ornament"):
                 receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
             else:
-                actor(axis,deepcopy(_DEFAULT_VALUES[axis]))
+                value = _skin_default_for_frame(scene, policy["owner"], family) if axis == "skin_finish" else deepcopy(_DEFAULT_VALUES[axis])
+                actor(axis,value)
         # Skin finish already has a concrete, scoped proposal above. A new
         # generic texture instruction says nothing about a visible receiver.
         # Retain legacy lifecycle ownership of the old value, not emission.
