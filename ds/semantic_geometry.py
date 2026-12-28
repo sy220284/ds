@@ -5,6 +5,8 @@ measurement guarantees or claims about delivered image pixels.
 """
 from __future__ import annotations
 
+from .layout_ratio_geometry import GRID_FOCUS_TOLERANCE
+
 from collections import Counter
 from copy import deepcopy
 from decimal import Decimal
@@ -355,13 +357,13 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
                 plan=next(g for g in built if g["id"]==guide["id"])
                 for line in plan["paths"]:
                     (x1,y1),(x2,y2)=line
-                    if (abs(x1-x2)<1e-9 and abs(cx-x1)<=.025 and min(y1,y2)<=cy<=max(y1,y2)):
+                    if (abs(x1-x2)<1e-9 and abs(cx-x1)<=GRID_FOCUS_TOLERANCE and min(y1,y2)<=cy<=max(y1,y2)):
                         side="左" if x1<.5 else "右"
                         aligned=f"{names[primary]}轮廓中心靠声明的{side}侧黄金分割线"
                         result["details"].append(aligned)
                         cue += "；"+aligned
                         break
-                    if (abs(y1-y2)<1e-9 and abs(cy-y1)<=.025 and min(x1,x2)<=cx<=max(x1,x2)):
+                    if (abs(y1-y2)<1e-9 and abs(cy-y1)<=GRID_FOCUS_TOLERANCE and min(x1,x2)<=cx<=max(x1,x2)):
                         aligned=f"{names[primary]}轮廓中心靠声明的横向黄金分割线"
                         result["details"].append(aligned)
                         cue += "；"+aligned

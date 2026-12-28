@@ -779,23 +779,26 @@ def _check_bound_recipe_slots(scene, parsed):
     binding or change the layer. In a local layer, edge direction is relative
     to that declared region rather than the whole frame.
     """
-    from .adaptive_bindings import slot_evidence, project_bound_method
+    from .adaptive_bindings import slot_evidence, project_bound_method, RATIO_GRIDS
     from .core.domain_errors import OperationError
     anchors=_anchors(scene)
     conflicts=[]
     for item,rendered in parsed:
-        if item["method"]!="atl-04-05aa77ec19ba":
+        identity=item["method"]
+        if identity not in ("atl-04-05aa77ec19ba", *RATIO_GRIDS):
             continue
+        ratio=identity in RATIO_GRIDS
         base=_BASE+".layers."+item["id"]
-        params=deepcopy(item["params"])
+        params=deepcopy(rendered["parameters"] if ratio else item["params"])
         malformed=False
-        for key in ("line_feature","destination"):
+        keys=("primary","secondary") if ratio else ("line_feature","destination")
+        for key in keys:
             token=item["bindings"].get(key)
             if isinstance(token,list) and len(token)==1:
                 token=token[0]
             if isinstance(token,str):
                 params[key]=token
-            elif isinstance(params[key],str) and params[key].startswith(
+            elif ratio or isinstance(params[key],str) and params[key].startswith(
                     ("anchor:","subject:","object:","reflection:")):
                 conflicts.append({"severity":"error","code":"PLAN_BINDING",
                     "path":base+".bindings."+key,"message":"场景引用须写入对应 bindings，不能把机器标识作为画面文字。"})
@@ -804,6 +807,8 @@ def _check_bound_recipe_slots(scene, parsed):
             continue
         scope_box=None if item["scope"]=="frame" else anchors[item["scope"][7:]]["box"]
         blockers,reviews=slot_evidence(scene,item["method"],params,frame_box=scope_box)
+        if ratio:
+            blockers.extend(reviews)
         if item["scope"]=="frame" and item["role"]=="skeleton":
             # An auxiliary local/path layer may serve a secondary region;
             # the primary whole-frame line must respect the same first reader

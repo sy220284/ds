@@ -57,10 +57,12 @@ _ENUM_EXEMPLARS={
 # neither a label nor its presence proves that it is the correct narrative role.
 FILTERED_PATCHES = 'ds-light-filtered-patches'
 COUNTERWEIGHT = 'atl-23-725c9f8d4f6d'
+RATIO_GRIDS = ('ratio-golden-grid', 'ratio-fifths')
 
 _OBJECT_SLOTS={
     FILTERED_PATCHES: {'source','filter','receiver'},
     COUNTERWEIGHT: {'mass','counter'},
+    **{identity: {'primary','secondary'} for identity in RATIO_GRIDS},
     'atl-01-3ebfb6c88887':{'background_clue'},
     'atl-01-0d5b8076f24c':{'near_element','far_element'},
     'atl-01-f2704a9ceb23':{'near_anchor'},
@@ -100,6 +102,8 @@ _SLOT_CONTRACTS = {
         "mass": SlotSpec("target", ("counter",)),
         "counter": SlotSpec("target", ("mass",)),
     },
+    **{identity: {"primary": SlotSpec("focal_region", ("secondary",)),
+                  "secondary": SlotSpec("entity", ("primary",))} for identity in RATIO_GRIDS},
     TRIANGLE: {
         "vertex_subject": SlotSpec("entity", ("opposite_pair",)),
         "opposite_pair": SlotSpec("entity", ("vertex_subject",)),
@@ -274,6 +278,72 @@ def canonical_counterweight_parameters(scene,params):
     return {**params,**{k:v["reference"] for k,v in found.items()}} if len(found)==2 else params
 
 
+def _ratio_grid_anchors(scene, inventory, method_id, key, frame_box=None):
+    layout=scene.get("fields",{}).get("layout",{}).get("value")
+    retained={a["id"] for a in layout.get("anchors",[]) if a.get("keep",True)} if isinstance(layout,dict) else set()
+    fx,fy,fw,fh=frame_box or (0.,0.,1.,1.)
+    def inside(anchor):
+        x,y,w,h=anchor["box"]
+        return x>=fx-1e-9 and y>=fy-1e-9 and x+w<=fx+fw+1e-9 and y+h<=fy+fh+1e-9
+    return [a for a in inventory if a["kind"]=="layout_anchor" and not a["hidden"]
+            and a["id"] in retained and _role_compatible(slot_spec(method_id,key),a) and inside(a)]
+
+
+def _ratio_grid_bound(scene, method_id, params, inventory, frame_box=None):
+    found={}; reviews=[]
+    for key in ("primary","secondary"):
+        if key not in params:
+            continue
+        anchors=_ratio_grid_anchors(scene,inventory,method_id,key,frame_box)
+        matches=_matches(anchors,params[key])
+        if len(matches)!=1:
+            reviews.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED",key,
+                "比例网格的主焦和辅助结构分别需要唯一的可见保留布局锚点。",method_id=method_id))
+        else:
+            found[key]=matches[0]
+    return found,reviews
+
+
+def ratio_grid_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
+    """Geometry is declared design evidence, never an instruction to resize or crop."""
+    from .layout_ratio_geometry import GRID_FOCUS_TOLERANCE, grid_ratios
+    from .visual_method_witness import lead_priority_anchor
+    inventory=_binding_inventory(scene) if inventory is None else inventory
+    found,reviews=_ratio_grid_bound(scene,method_id,params,inventory,frame_box)
+    blockers=[]
+    primary=found.get("primary")
+    expected=lead_priority_anchor(scene,[a for a in inventory if not a["hidden"]]) if frame_box is None else None
+    if primary and expected and _identity(expected[0])!=_identity(primary):
+        blockers.append(_reason("ATLAS_PRIORITY_TARGET_REVIEW","primary",
+            "比例网格的主焦与现有首读点不同；保留原焦点或明确修订阅读顺序。",method_id=method_id,
+            required_anchor=expected[0]["id"],author_primary=expected[1]))
+    if primary and "secondary" in found and _identity(primary)==_identity(found["secondary"]):
+        blockers.append(_reason("ATLAS_BINDING_SELF_REFERENCE","secondary",
+            "比例网格主焦与辅助结构不能是同一实体。",method_id=method_id))
+    if primary and "axis" in params and "slot" in params:
+        kind="golden_grid" if method_id==RATIO_GRIDS[0] else "fifths"
+        slots=("靠近起始侧的分割线","靠近末尾侧的分割线") if kind=="golden_grid" else (
+            "靠起始侧的第一条分割线","第二条分割线","第三条分割线","靠末尾侧的第四条分割线")
+        if params["slot"] in slots:
+            target=grid_ratios(kind)[slots.index(params["slot"])]
+            x,y,w,h=primary["box"]
+            fx,fy,fw,fh=frame_box or (0.,0.,1.,1.)
+            cx,cy=(x+w/2-fx)/fw,(y+h/2-fy)/fh
+            axis=params["axis"]
+            wrong=(axis in ("宽度方向","宽高两个方向") and abs(cx-target)>GRID_FOCUS_TOLERANCE
+                   or axis in ("高度方向","宽高两个方向") and abs(cy-target)>GRID_FOCUS_TOLERANCE)
+            if wrong:
+                blockers.append(_reason("ATLAS_GEOMETRY_REFRAME_REQUIRED","slot",
+                    "已保留主焦锚点中心不在选定比例线附近；请选择相容位置或由作者明确调整布局，不自动移动主体。",
+                    method_id=method_id,reference=primary["reference"]))
+    return blockers,reviews
+
+
+def canonical_ratio_grid_parameters(scene,method_id,params):
+    found,_=_ratio_grid_bound(scene,method_id,params,_binding_inventory(scene))
+    return {**params,**{key:row["reference"] for key,row in found.items()}} if len(found)==2 else params
+
+
 def slot_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
     """Return typed role conflicts and unresolved witnessed identities.
 
@@ -283,6 +353,8 @@ def slot_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
     inventory = _binding_inventory(scene) if inventory is None else inventory
     if method_id==COUNTERWEIGHT:
         return counterweight_evidence(scene,params,inventory,frame_box=frame_box)
+    if method_id in RATIO_GRIDS:
+        return ratio_grid_evidence(scene,method_id,params,inventory,frame_box=frame_box)
     visible = [row for row in inventory if not row["hidden"]]
     blockers, reviews, resolved = [], [], {}
     for key in sorted(_OBJECT_SLOTS.get(method_id, ())):
@@ -399,6 +471,9 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
             issues.append(_reason("LIGHT_CARRIER_AUTHOR_LIGHT","light",
                 "先由作者确认并修订已有光线；此载体手法不会替换已有作者光线。"))
         return issues
+    if method_id in RATIO_GRIDS:
+        blockers,reviews=ratio_grid_evidence(scene,method_id,params,inventory)
+        return blockers+reviews+hidden_binding_conflicts(scene,{"id":method_id},params)
     if method_id==COUNTERWEIGHT:
         inventory=_binding_inventory(scene) if inventory is None else inventory
         blockers,reviews=counterweight_evidence(scene,params,inventory)
@@ -558,6 +633,16 @@ def project_registered_binding_text(scene, path, text, source):
     markers=("anchor:","subject:","object:","reflection:")
     has_raw=path=="composition" and isinstance(text,str) and any(m in text for m in markers)
     owned=has_raw and isinstance(source,str) and "method:"+COUNTERWEIGHT in source.split(" + ")
+    ratio_owned=has_raw and isinstance(source,str) and any("method:"+identity in source.split(" + ") for identity in RATIO_GRIDS)
+    if has_raw:
+        from .linked_method_contract import _matches
+        from .core.domain_errors import OperationError
+        for identity in RATIO_GRIDS:
+            matches,_=_matches(identity,text,parameters=True)
+            if (not isinstance(source,str) or "method:"+identity not in source.split(" + ")) and any(
+                    any(isinstance(p.get(k),str) and p[k].startswith(markers) for k in ("primary","secondary"))
+                    for _,_,p in matches):
+                raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED","比例网格锚点引用须保留登记手法来源。",path=path)
     if has_raw and not owned:
         from .linked_method_contract import _matches
         matches,_=_matches(COUNTERWEIGHT,text,parameters=True)
@@ -573,6 +658,9 @@ def project_registered_binding_text(scene, path, text, source):
             if not blockers and not reviews:
                 instruction=instruction.replace(f"小砝码宽度约占画面 {params['size']}%，","配重保持既有较小轮廓与占比，")
         text=text[:start]+instruction+text[stop:]
+    if ratio_owned and any(marker in text for marker in markers):
+        from .core.domain_errors import OperationError
+        raise OperationError("ATLAS_VISIBLE_BINDING_REQUIRED","比例网格引用缺少完整登记见证。",path=path)
     if owned and any(marker in text for marker in markers):
         from .core.domain_errors import OperationError
         raise OperationError("COUNTERWEIGHT_REFERENCE_SOURCE_REQUIRED","配重引用缺少完整登记见证；请重选相容手法。",path=path)
@@ -688,6 +776,10 @@ def binding_options(scene,method,key):
             elif len({_identity(o) for o in _matches(visible,a["label"])})!=1:
                 row.update(status="conditional",reason="多个不同实体共用可读标签；先明确区分标签。")
             options.append(row)
+    elif method["id"] in RATIO_GRIDS:
+        options=[{**a,"value":a["reference"],"status":"candidate"} for a in
+                 _ratio_grid_anchors(scene,inventory,method["id"],key)
+                 if len({_identity(r) for r in _matches(visible,a["label"])})==1]
     elif method["id"] == FILTERED_PATCHES:
         # This new method deliberately accepts exact anchor references only.
         # The selector value must therefore be the reference, not the label.
