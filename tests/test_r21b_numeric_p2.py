@@ -73,8 +73,9 @@ class NumericControlP2Tests(unittest.TestCase):
         self.assertEqual(approximate.constraint.operator,"approx")
         self.assertEqual(approximate.constraint.lower,Fraction(17,20))
         self.assertIsNone(approximate.height)
-        with self.assertRaises(WorkflowError):
-            create_portraits("女生在公园，人物约占画面高八成半")
+        report=create_portraits("女生在公园，人物约占画面高八成半",count=1)
+        self.assertEqual(report["delivery_status"],"ready")
+        self.assertAlmostEqual(report["options"][0]["scene"]["fields"]["layout"]["value"]["anchors"][0]["box"][3],.85)
 
 
     def test_camera_and_body_aliases_remain_exact_independent_axes(self):

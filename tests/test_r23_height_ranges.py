@@ -77,12 +77,12 @@ class JointHeightRangeTests(unittest.TestCase):
         with self.assertRaises(WorkflowError):
             create_portraits("女生在公园，侧躺，全身，9:16，人物占画高40%-60%")
 
-    def test_empty_intersection_crop_and_unsupported_approximation_reject(self):
+    def test_empty_intersection_crop_and_infeasible_approximation_reject(self):
         for brief in (
             "女生在公园，全身，人物占画高至少90%，人物占画高不超过80%",
             "女生在公园，全身，人物占画高85%，人物占画高60%-70%",
             "女生在公园，半身，人物占画高70%-80%",
-            "女生在公园，全身，人物约占画高85%",
+            "女生在公园，半身，人物约占画高85%",
             "女生在公园，全身，人物占画高85%或90%",
         ):
             with self.subTest(brief=brief):

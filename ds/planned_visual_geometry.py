@@ -61,10 +61,10 @@ def author_height_bounds(scene,anchor):
         return None
     from .frame_visibility import _owners
     from .goal_claims import figure_height_claims
-    from .joint_geometry import ranged_height, height_domains, height_in_domain, EPS
+    from .joint_geometry import ranged_height, approximate_height, height_domains, height_in_domain, EPS
     if set(_owners(scene))!={anchor.get("subject")}:
         return None
-    constraints=[c.constraint for c in figure_height_claims(scene)]
+    constraints=[c.constraint for c in figure_height_claims(scene) if not approximate_height(c.constraint)]
     if not any(ranged_height(c) for c in constraints):
         return None
     domain=height_domains(constraints)
