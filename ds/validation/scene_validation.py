@@ -464,7 +464,7 @@ def _prepare_assessment(scene: object) -> _PreparedAssessment:
             if "coherence" in scene and scene["coherence"] is None:
                 issues.append(_issue("COHERENCE_INVALID_POLICY", "coherence", "风格基准须为对象。"))
             issues.extend(validate_coherence(fields, scene.get("coherence")))
-            checked_scene = {"profile": profile, "fields": fields, "refs": refs or []}
+            checked_scene = {"profile": profile, "fields": fields, "refs": refs or [], "goal": scene.get("goal")}
             if "coherence" in scene:
                 checked_scene["coherence"] = scene["coherence"]
             if "production" in scene:
@@ -479,8 +479,10 @@ def _prepare_assessment(scene: object) -> _PreparedAssessment:
                     issues.extend(validate_production(checked_scene))
             else:
                 from ..action_stages import validate_action_stages
+                from ..delivery_contract import validate_delivery_manifest
 
                 issues.extend(validate_action_stages(checked_scene))
+                issues.extend(validate_delivery_manifest(checked_scene))
             from ..spatial_perception import validate_selected_methods
             issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))

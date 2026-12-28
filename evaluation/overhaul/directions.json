@@ -113,7 +113,9 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "typed_values; test_overhaul_typed_entities; test_r21b_numeric_p2: Chinese percentages, typed focal/camera values"
+        "typed_values; test_overhaul_typed_entities; test_r21b_numeric_p2: Chinese percentages, typed focal/camera values",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
+        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -295,7 +297,8 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_camera_scale; test_r21b_camera_controls: independent height and pitch"
+        "test_overhaul_camera_scale; test_r21b_camera_controls: independent height and pitch",
+        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -321,7 +324,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop"
+        "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
       ],
       "commit": null,
       "verified_main": null,
@@ -360,7 +364,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "optics; equivalent_focal_contract; frame_recipes: physical/typed focal constraints"
+        "optics; equivalent_focal_contract; frame_recipes: physical/typed focal constraints",
+        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -412,7 +417,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions"
+        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
       ],
       "commit": null,
       "verified_main": null,
@@ -956,7 +962,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
@@ -1008,7 +1015,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
@@ -1219,7 +1227,8 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
-        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
@@ -1233,7 +1242,9 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
-        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
+        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
