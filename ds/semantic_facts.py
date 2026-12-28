@@ -10,7 +10,7 @@ from fractions import Fraction
 from math import isfinite
 import re
 
-from .author_facts import AuthorAtom, AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
+from .author_facts import AuthorAtom, AuthorSpan, clause_modality, leg_flex_atom, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
 from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
@@ -161,8 +161,11 @@ def _exact_atoms(path, text, value):
         return []
     actor_axis=path.rsplit(".",1)[-1]
     if actor_axis == "footwork":
-        if text in {part for part,_,_ in pieces(value)} and (contact := foot_support_atom(text)):
-            return atom("body_support",contact)
+        if text in {part for part,_,_ in pieces(value)}:
+            if contact:=foot_support_atom(text):
+                return atom("body_support",contact)
+            if flex:=leg_flex_atom(text):
+                return atom("body_support",flex)
         return []
     if actor_axis in ("scene","clothing","hand_gesture"):
         return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
@@ -194,7 +197,7 @@ def _exact_atoms(path, text, value):
             return atom("action",gait)
     if actor_axis=="body_balance":
         from .author_facts import balance_direction_atom
-        if (balance:=balance_direction_atom(text)) and balance[0] in ("weight_depth","weight_lateral"):
+        if (balance:=balance_direction_atom(text)) and balance[0] in ("weight_depth","weight_lateral","support_leg"):
             return atom("body_balance",balance[1])
     return []
 
@@ -518,14 +521,14 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
             re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
     if axis in ("action","hair_motion","garment_motion","body_balance"):
-        known = ("walk","walk_forward","fast_walk","walk_along_wall") if axis=="action" else ("left","right","forward","backward")
+        known = ("walk","walk_forward","fast_walk","walk_along_wall") if axis=="action" else ("left","right","forward","backward","left_leg","right_leg") if axis=="body_balance" else ("left","right","forward","backward")
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
         if axis=="body_support":
-            return polarity=="affirmed" and valid_foot_support_atom(canonical)
+            return polarity=="affirmed" and (valid_foot_support_atom(canonical) or canonical in ("left_leg_bent","right_leg_bent","left_leg_relaxed_bent","right_leg_relaxed_bent"))
         if axis=="expression":
             return canonical=="smile" or canonical=="smile_releasing" and polarity=="affirmed"
         if axis=="gaze":
@@ -540,7 +543,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
                     and ((canonical.get("contact") == "adjust" and canonical.get("object") in ("发丝", "头发"))
                          or (canonical.get("contact") in (None,"hold","support","pinch","touch")
                              and (canonical.get("object") in BODY_KNEE_TARGETS or physical_object(canonical.get("object")) is not None))))
-        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
+        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying","leaning")
     if owner!="frame" or polarity!="affirmed":
         return False
     if axis in ("light.direction","light.source","light.receiver","shadow"):

@@ -312,7 +312,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, balance_direction_atom
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, LOCAL_LEG_LOAD, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
@@ -339,7 +339,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value) or LOCAL_LEG_LOAD.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))

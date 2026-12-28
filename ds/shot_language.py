@@ -216,7 +216,13 @@ def method_for_frame(fields, *, goal=None):
         destination = "人物"
         if attention and attention[0] == "landmark":
             destination = next((a["label"] for a in anchors if a.get("id")=="landmark"), "地标")
-        edge = "右下边缘" if cx < .5 else "左下边缘" if cx > .5 else "左右两侧边缘"
+        # The centered subject does not establish two physical line
+        # carriers. Design one entering edge unless the existing scene
+        # independently declares bilateral structure.
+        from .atlas_scene_plan import scene_carriers
+        bilateral=bool(re.search(r"(?:左右两侧|两侧|两边)(?:的)?"+re.escape(carrier),
+                                 scene_carriers(fields,goal=goal)))
+        edge = "右下边缘" if cx < .5 else "左下边缘" if cx > .5 or not bilateral else "左右两侧边缘"
         params = {"line_feature":carrier, "edge_start":edge, "destination":destination,
                   "intensity":"边缘清楚但不比主体亮"}
         instruction = f"让{carrier}的连续边缘从{edge}伸入并引向{destination}，线条不穿过人物面部，不在无关处形成更抢眼的分岔。"
