@@ -130,7 +130,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "f5ceb19e5fccd38f040b10e7ade2f585896cff82d740ca9003e88f1692266352",
+      "stdout": "7fb93c3700bbaba6564bd1bb076a5f97313c3fc7ad6416f1b5ad10efc0250bcb",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "asset_empty_current": {
@@ -205,5 +205,6 @@
   },
   "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2",
   "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged; R19/R20 changes only prompt_projection.version from 5 to 7",
+  "intentional_s1_semantic_change": "dense_plan_current adds exact source-bound female identity, supported semantic axes, and unprojected_facts; all non-semantic fields, existing facts, exit status and stderr are byte-identical to verified S0.",
   "intentional_cli_change": "Root help groups all commands; canonical four-step start uses create/choose/strict compile --out/frame-review. Existing usage_error code/status retained; COMMAND metavar changes invalid command text. compile/choose help describes durable output."
 }
