@@ -167,7 +167,7 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
-def _source_atom_row(atom, text, outside, unique):
+def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
     """Validate the parser's original witness independently of scene admission."""
     if not isinstance(atom,AuthorAtom):
         return None
@@ -178,15 +178,25 @@ def _source_atom_row(atom, text, outside, unique):
             or clause_modality(witness.text)):
         return None
     entity = atom.entity
-    if atom.path is None:
-        if (entity is None or entity.state != "affirmed"
+    if entity is not None:
+        if (entity.state != "affirmed"
                 or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
                 or text[entity.start:entity.end] != entity.text
                 or not all(i in outside for i in range(entity.start,entity.end))
                 or clause_modality(entity.text)):
             return None
-        owner = f"entity:{entity.start}"
-        binding = "unbound_source_entity"
+        source_id=f"entity:{entity.start}"
+        if atom.path is None:
+            owner=source_id
+            binding="unbound_source_entity"
+        elif (atom.scope_owner in owners and roster_bindings.get(source_id)==atom.scope_owner
+                and atom.path==f"subjects.{atom.scope_owner}.appearance" and atom.axis=="identity.gender"):
+            owner=atom.scope_owner
+            binding="projection_unavailable"
+        else:
+            return None
+    elif atom.path is None:
+        return None
     elif unique and atom.path.startswith(f"subjects.{unique}."):
         owner = unique
         binding = "projection_unavailable"
@@ -201,10 +211,38 @@ def _source_atom_row(atom, text, outside, unique):
         binding = "projection_unavailable"
     else:
         return None
+    if atom.modality == "corrected":
+        if not unique or atom.path != f"subjects.{unique}.clothing" or atom.axis not in ("wardrobe.color","wardrobe.garment"):
+            return None
+        binding="superseded"
+    elif atom.modality == "conditional":
+        from .author_facts import conditional_arms
+        from .semantic_domains import conditional_actor_atoms
+        condition,scope=atom.condition,atom.condition_scope
+        if (not unique or not atom.path or not atom.path.startswith(f"subjects.{unique}.")
+                or condition is None or scope is None or atom.branch not in ("then","else")
+                or not 0<=scope.start<=condition.start<condition.end<=lo<hi<=scope.end<=len(text)
+                or text[scope.start:scope.end]!=scope.text or text[condition.start:condition.end]!=condition.text
+                or not all(i in outside for i in range(scope.start,scope.end))):
+            return None
+        arms=conditional_arms(scope.text)
+        if (not arms or not arms[atom.branch]
+                or tuple(scope.start+i for i in arms.span("condition"))!=(condition.start,condition.end)):
+            return None
+        offset=scope.start+arms.start(atom.branch)
+        if not any(axis==atom.axis and canonical==atom.canonical and (offset+a,offset+b)==(lo,hi)
+                   for axis,canonical,a,b in conditional_actor_atoms(arms[atom.branch])):
+            return None
+        binding="condition_pending"
+    elif atom.modality != "asserted":
+        return None
     row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
-           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":"asserted",
+           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":atom.modality,
            "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
            "binding":binding}
+    if atom.modality=="conditional":
+        row["relation"]={"condition_span":[condition.start,condition.end],"condition_raw":condition.text,
+                         "branch":atom.branch,"scope_span":[scope.start,scope.end]}
     if entity is not None:
         row["entity"] = {"span":[entity.start,entity.end],"raw":entity.text}
     if atom.target is not None:
@@ -264,7 +302,7 @@ def project(text,parsed,candidate,receipt,owners):
     # unprojected assertion. Do not erase authored facts when a scene is
     # blocked, and do not promote a source-local entity to a scene ID.
     for atom in parsed.get("_author_atoms", []):
-        row = _source_atom_row(atom,text,outside,unique)
+        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}))
         if row is None:
             continue
         key=(row["owner"],row["axis"],*row["span"],row["polarity"])
@@ -274,7 +312,7 @@ def project(text,parsed,candidate,receipt,owners):
         path = row["path"]
         field = fields.get(path,{})
         expected = parsed.get("fields",{}).get(path,{})
-        if (path is not None and path != "layout" and field.get("value") == expected.get("value")
+        if (row["modality"] == "asserted" and path is not None and path != "layout" and field.get("value") == expected.get("value")
                 and field.get("value") is not None
                 and field.get("status") in ("specified","inherited","variable")
                 and str(field.get("source","")).startswith("intent:")

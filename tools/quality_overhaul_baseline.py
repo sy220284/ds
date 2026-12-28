@@ -71,6 +71,45 @@ def legacy_observation(case: dict, plan: dict, *, strict_admission: str) -> dict
             "scope": "legacy_v1_partial_typed_projection_and_reported_count"}
 
 
+def verified_exclusive_coverage(plan: dict, scene: dict, layout_facts: list[dict]) -> list[dict]:
+    """Only certify an exclusive *current* field checked against delivery.
+
+    An absence in the partial author graph is never coverage. Conditions,
+    multi-valued fields and unknown values stay outside this narrow contract.
+    """
+    from ds.semantic_facts import candidate_value_matches
+    graph=plan.get("semantic_facts",{})
+    if plan.get("questions") or plan.get("conflicts"):
+        return []
+    facts=graph.get("facts",[])+layout_facts
+    pending=graph.get("unprojected_facts",[])
+    fields=scene.get("fields",{})
+    axes={"camera.height","camera.pitch","identity.gender","figure.frame_height"}
+    result=[]
+    for owner,axis in sorted({(r["owner"],r["axis"]) for r in facts if r["axis"] in axes}):
+        rows=[r for r in facts if r["owner"]==owner and r["axis"]==axis]
+        if (not rows or any(r["modality"]!="asserted" or r["polarity"]!="affirmed" or r["canonical"]!=rows[0]["canonical"] for r in rows)
+                or any(r.get("owner")==owner and r.get("axis")==axis and r.get("modality")=="asserted" for r in pending
+                       if r.get("binding")!="layout_pending")):
+            continue
+        path=rows[0].get("path")
+        field=fields.get(path,{})
+        if field.get("status") not in ("specified","inherited","variable"):
+            continue
+        if axis=="figure.frame_height":
+            if any(r.get("binding")!="layout_verified" for r in rows):
+                continue
+            basis="actual_full_figure_layout"
+        else:
+            if not str(field.get("source","")).startswith("intent:") or not all(candidate_value_matches(r,field) for r in rows):
+                continue
+            basis="actual_exclusive_field"
+        result.append({"owner":owner,"predicate":axis,"complete":True,"basis":basis,
+                       "path":path,"field":field,"value":rows[0]["canonical"],
+                       "evidence":[{"raw":r["raw"],"span":r["span"]} for r in rows]})
+    return result
+
+
 def observe_case(case: dict) -> dict:
     text = case["brief"]
     plan = plan_intent({"text": text}, _include_choices=False)
@@ -78,13 +117,16 @@ def observe_case(case: dict) -> dict:
     admission = "blocked"
     error = None
     layout_facts = []
+    coverage = []
     if constraints.get("profile") == "portrait" and constraints.get("subject_count") == 1:
         try:
             result = create_portraits(text, count=1)
             status = result.get("delivery_status")
             if status == "ready" and result.get("options"):
                 admission = "ready"
-                layout_facts = result["options"][0].get("layout_facts",[])
+                option=result["options"][0]
+                layout_facts = option.get("layout_facts",[])
+                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)
             elif status == "needs_confirmation":
                 admission = "confirmation"
         except WorkflowError as exc:
@@ -103,6 +145,7 @@ def observe_case(case: dict) -> dict:
             r for r in plan["semantic_facts"]["unprojected_facts"]
             if (r["axis"],tuple(r["span"])) not in admitted]
     obs = legacy_observation(case, plan, strict_admission=admission)
+    obs["covered"] = coverage
     obs["reported_questions"] = plan.get("questions", [])
     obs["reported_conflicts"] = plan.get("conflicts", [])
     obs["create_error"] = error

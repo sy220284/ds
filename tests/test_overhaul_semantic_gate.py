@@ -43,7 +43,10 @@ def proven_observed():
              "object_role": "depicted", "polarity": "affirmed", "modality": "asserted",
              "source_kind": "author", "raw": "看着画中男子", "span": [2, 8]},
         ],
-        "covered": [{"owner": "a", "predicate": "identity.gender", "complete": True}],
+        "covered": [{"owner":"a","predicate":"identity.gender","complete":True,
+                     "basis":"actual_exclusive_field","path":"subjects.a.appearance",
+                     "field":{"value":"女生","status":"specified","source":"intent:literal"},
+                     "value":"female","evidence":[{"raw":"女生","span":[0,2]}]}],
     }
 
 

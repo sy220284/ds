@@ -32,7 +32,7 @@ from .intent_search import discover_choices
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
-_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode', 'mode'}
+_REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode', 'mode', 'subject_bindings'}
 _PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|女青年|男青年|青年|少年|人物)'
 _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
@@ -370,6 +370,12 @@ def _normalize_request(request: Any) -> dict:
         raise PlanError('plan_invalid_profile','profile 必须明确选择 portrait、scene 或 product；不填写则由现有规则确定。')
     if 'subjects' in request and type(request['subjects']) is not list:
         raise PlanError('plan_invalid_subjects','subjects 须为显式稳定主体 ID 数组；无人用 []，推断时省略此键。')
+    if 'subject_bindings' in request:
+        bindings=request['subject_bindings']
+        if ('text' not in request or request.get('mode')=='mature' or type(bindings) is not dict
+                or not bindings or any(not isinstance(k,str) or not re.fullmatch(r"entity:[0-9]+",k)
+                    or not isinstance(v,str) or not re.fullmatch(_SUBJECT_ID,v) for k,v in bindings.items())):
+            raise PlanError('plan_invalid_subject_bindings','subject_bindings 使用原文实体 ID 到场景主体 ID 的非空对象。')
     if 'goal_mode' in request and request['goal_mode'] not in ('preserve','replace'):
         raise PlanError('plan_invalid_goal_mode','goal_mode 只接受 preserve 或 replace。')
     if 'text' in request and 'goal' in request:
@@ -1280,18 +1286,54 @@ class _WardrobeCorrection:
     replacement: tuple[int,int] | None = None
     operand: tuple[int,int] | None = None
     contradictory: bool = False
+    superseded: tuple[int,int] | None = None
+    replacement_text: str | None = None
 
 
 def _wardrobe_corrections(text, sources):
     """Proved same-domain correction across one clause or adjacent comma.
     Do not treat an arbitrary '是' clause or quotes as replacement authority.
     """
+    if not any(token in text for token in ("改成","不是","并非")):
+        return {}
     from .semantic_domains import named_garment
+    from .goal_claims import local_question
+    from .author_facts import scoped_clauses
+    uncertain = [(start,start+len(word)) for start,word,pending in scoped_clauses(text) if pending]
+    def certain(part):
+        return not any(lo<=part.offsets[-1] and part.offsets[0]<hi for lo,hi in uncertain)
     result = {}
     for index,part in enumerate(sources):
         phrase = part.text
-        if _recognition_view(phrase) != phrase or clause_modality(phrase):
+        if (not certain(part) or _recognition_view(phrase) != phrase or clause_modality(phrase)
+                or local_question(text,part.offsets[0],phrase)):
             continue
+        # Revocation differs from exclusion: the old garment is source
+        # history, not a negative instruction about the resulting picture.
+        combined_revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+?)(?P<new_clause>改成(?P<new>.+))",phrase)
+        if combined_revision:
+            old,new = named_garment(combined_revision["old"]),named_garment(combined_revision["new"])
+            if old and new:
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    replacement=combined_revision.span("new_clause"),operand=combined_revision.span("new"),
+                    superseded=combined_revision.span("old"),replacement_text=combined_revision["new"])
+            continue
+        revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+)",phrase)
+        if revision and index+1 < len(sources):
+            following = sources[index+1]
+            separator = text[part.offsets[-1]+1:following.offsets[0]]
+            replacement = re.fullmatch(r"改成(?P<new>.+)",following.text)
+            if (replacement and certain(following) and re.fullmatch(r"\s*[，,]\s*",separator)
+                    and _recognition_view(following.text)==following.text
+                    and not clause_modality(following.text)
+                    and not local_question(text,following.offsets[0],following.text)
+                    and named_garment(revision["old"]) and named_garment(replacement["new"])):
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    superseded=revision.span("old"),replacement_text=replacement["new"])
+                result[following.offsets[0]] = _WardrobeCorrection(
+                    replacement=(0,len(following.text)),operand=replacement.span("new"),
+                    replacement_text=replacement["new"])
+                continue
         combined = re.fullmatch(r"(?:不是|并非)(?P<old>.+?)(?P<new_clause>而是(?P<new>.+))",phrase)
         if combined:
             old,new = named_garment(combined["old"]),named_garment(combined["new"])
@@ -1307,7 +1349,8 @@ def _wardrobe_corrections(text, sources):
         separator = text[part.offsets[-1]+1:next_part.offsets[0]]
         if not re.fullmatch(r"\s*[，,]\s*",separator):
             continue
-        if _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text):
+        if (not certain(next_part) or _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text)
+                or local_question(text,next_part.offsets[0],next_part.text)):
             continue
         replacement = re.fullmatch(r"(?:而是|是)(?P<new>.+)",next_part.text)
         if not replacement:
@@ -1321,10 +1364,29 @@ def _wardrobe_corrections(text, sources):
     return result
 
 
-def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset()) -> dict:
+def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset(), subject_bindings: dict | None = None) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
     clauses = [source.text for source in clause_sources]
+    roster_bindings = {}
+    unbound_roster = False
+    from .goal_claims import local_question
+    if subject_bindings is not None:
+        # Match an entire explicitly enumerated roster, never a guessed
+        # sequence of scene IDs, quoted actors or partial assignments.
+        rosters=[]
+        for part in clause_sources:
+            view=_recognition_view(part.text)
+            scope=_entity_scope(view)
+            if (scope.live_roster and view==part.text and not clause_modality(part.text)
+                    and not local_question(text,part.offsets[0],part.text)):
+                rosters.append({f"entity:{part.offsets[a]}" for a,b in scope.live_roster})
+        if (len(rosters)==1 and set(subject_bindings)==rosters[0] and len(subject_bindings)==len(owners)
+                and set(subject_bindings.values())==set(owners)):
+            roster_bindings=dict(subject_bindings)
+        else:
+            conflicts.append({"code":"subject_binding_conflict","path":"subjects",
+                              "message":"主体映射必须与同一明确真人名单的原文实体 ID 和声明主体一一对应。"})
     from .goal_claims import figure_height_claims, _FIGURE_HEIGHT_PREFIX
     from .portrait_motion import kind, HEADS, face_claims
     from .portrait_cues import named_light_tokens
@@ -1406,7 +1468,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if witness := source.witness(bounds, "negated"):
             negative_sources.append((value, witness))
 
-    def wardrobe_atoms(path,value,interval):
+    def wardrobe_atoms(path,value,interval, *, superseded=False):
         from .semantic_domains import garment_atoms, named_garment
         if not isinstance(value,str) or not interval:
             return
@@ -1423,7 +1485,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             for axis,canonical,part in (("wardrobe.garment",typed.kind,typed.kind_span),
                                         ("wardrobe.color",typed.color,typed.color_span)):
                 if canonical and part and (witness := source.witness((start+lo+part[0],start+lo+part[1]))):
-                    author_atoms.append(AuthorAtom(path,axis,canonical,witness))
+                    author_atoms.append(AuthorAtom(path,axis,canonical,witness,
+                                                   modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
         if path == 'camera.angle':
@@ -1491,7 +1554,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     })
         # Private witnesses feed the receipt. Candidate evidence retains its
         # established public shape; no second public facts schema.
-        evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0].removesuffix('.') if path.startswith(('subjects.','character.')) else 'frame',
+        evidence.append({'path':path,'phrase':phrase,'kind':'literal', 'owner':path.split('.')[1] if path.startswith('subjects.') else 'character' if path.startswith('character.') else 'frame',
                          '_source_spans':source_spans})
         if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
             wardrobe_atoms(path,value,interval)
@@ -1541,7 +1604,6 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         clause = original
         covered=set()
         actor_only=set()
-        from .goal_claims import local_question
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
@@ -1550,6 +1612,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),
                                   "message":"更正前后的服装条件相同，无法确定排除与保留。","values":[clause]})
                 continue
+            if correction.superseded:
+                a,b = correction.superseded
+                wardrobe_atoms(_subject_path(owners[0],"clothing"),clause[a:b],(a,b),superseded=True)
             if correction.excluded:
                 a,b = correction.excluded
                 remember_negative(clause[a:b],(a,b))
@@ -1572,6 +1637,23 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Its complete original text remains in the goal and receipt.
             continue
         if modality or _relation_controls(clause)[1]:
+            if modality=="conditional" and _unique_actor_scope(clause_sources,source,owners):
+                from .author_facts import conditional_arms
+                from .semantic_domains import conditional_actor_atoms
+                if arms:=conditional_arms(clause):
+                    condition=source.witness(arms.span("condition"))
+                    scope=source.witness((0,len(clause)))
+                    if condition and scope:
+                        for branch in ("then","else"):
+                            if not arms[branch]:
+                                continue
+                            offset=arms.start(branch)
+                            for axis,canonical,lo,hi in conditional_actor_atoms(arms[branch]):
+                                if witness:=source.witness((offset+lo,offset+hi)):
+                                    path={"wardrobe.garment":"clothing","wardrobe.color":"clothing",
+                                          "hand.hold":"hand_gesture","hands.state":"hand_gesture"}.get(axis,axis)
+                                    author_atoms.append(AuthorAtom(_subject_path(owners[0],path),axis,canonical,witness,
+                                        modality="conditional",condition=condition,branch=branch,condition_scope=scope))
             reason = ("条件或未知信息尚未确定；保留原文，不作为无条件事实或排除项。" if modality else
                       "并列动作或否定范围尚未明确；保留原句，请确认同一画面的动作关系。")
             start = 0
@@ -1751,13 +1833,32 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if entity.roster_place and "scene" not in labelled:
                 a,b = entity.roster_place
                 put("scene",clause[a:b],clause[a:b],append=True,bounds=(a,b))
+            hints=[]
+            missing_binding=False
             for a,b in entity.live_roster:
                 mention = source.cut(a,b)
-                if (gender := _gender_evidence(mention.text)) and (entity_span := mention.witness((0,len(mention.text)))):
-                    match, canonical = gender
-                    if witness := mention.witness(match.span()):
-                        author_atoms.append(AuthorAtom(None,"identity.gender",canonical,witness,entity=entity_span))
-            add_unresolved({"text":clause,"reason":"已识别实际人物名单；仍需显式绑定每个场景主体的ID，不按原文顺序自动指定。"})
+                if not (gender := _gender_evidence(mention.text)) or not (entity_span := mention.witness((0,len(mention.text)))):
+                    missing_binding=True
+                    continue
+                match,canonical=gender
+                entity_id=f"entity:{entity_span.start}"
+                owner=roster_bindings.get(entity_id)
+                hints.append(f"{entity_id}（{mention.text}）")
+                path=None
+                if owner:
+                    from .person_defaults import complete_identity
+                    path=_subject_path(owner,"appearance")
+                    completed=complete_identity(mention.text,goal=mention.text)
+                    put(path,completed,mention.text,bounds=(a,b))
+                    if completed != mention.text and field_text(fields,path)==completed:
+                        fields[path]["source"]="intent:literal + default:person"
+                else:
+                    missing_binding=True
+                if witness := mention.witness(match.span()):
+                    author_atoms.append(AuthorAtom(path,"identity.gender",canonical,witness,entity=entity_span,scope_owner=owner))
+            if missing_binding:
+                unbound_roster=True
+                add_unresolved({"path":"subjects","text":clause,"inferred_count":len(entity.live_roster),"reason":"已识别实际人物名单；请在 plan JSON 中声明 subjects，并用 subject_bindings 将以下原文实体逐一绑定到主体 ID："+"；".join(hints)+"。不按顺序猜测。"})
             continue
         if entity.exclusive_live and len(owners) == 1:
             place, identity = entity.exclusive_live
@@ -2420,7 +2521,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     if len(owners)==1:
         from .wardrobe_precision_vocabulary import wardrobe_color_excluded
         path=_subject_path(owners[0],"clothing")
-        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color"]
+        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color" and atom.modality=="asserted"]
         excluded_colors=[atom for atom in author_atoms if atom.path=="negative" and atom.scope_owner==owners[0]
                          and atom.axis=="wardrobe.color" and atom.witness.state=="negated"]
         for affirmative in positive_colors:
@@ -2456,9 +2557,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         conflicts.append({'code':'request_conflict','path':'aspect_ratio',
                           'message':'横幅/竖幅景别与明确宽高比不一致，请统一画幅方向。',
                           'values':sorted(shot_directions)+[ratio]})
+    if roster_bindings and {f"entity:{atom.entity.start}" for atom in author_atoms
+                            if atom.entity is not None and atom.path is not None} != set(roster_bindings):
+        conflicts.append({"code":"subject_binding_conflict","path":"subjects",
+                          "message":"主体映射没有完整落实到已核实的原文实体，不能部分应用。"})
     from .fact_closure import bounded_fact_conflicts
     conflicts.extend(bounded_fact_conflicts(fields,text,[_subject_path(owner,'appearance').removesuffix('appearance') for owner in owners]))
-    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions, '_author_atoms':author_atoms}
+    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions, '_author_atoms':author_atoms,'_roster_bindings':roster_bindings,'_unbound_roster':unbound_roster}
 
 
 
@@ -2694,7 +2799,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         has_identity_ref = isinstance(identity_refs,list) and any(isinstance(ref,dict) and ref.get("role")=="identity" for ref in identity_refs)
         parsed = parse_mature(text,owners,identity_ref=has_identity_ref,historical=_historical)
     else:
-        parsed=_parse_text(text,owners) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
+        parsed=_parse_text(text,owners,subject_bindings=request.get("subject_bindings")) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
     conflicts.extend(parsed['conflicts']); fatal |= bool(parsed['conflicts'])
     authored=request.get('fields',{})
     if type(authored) is not dict:
@@ -2706,6 +2811,11 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         if path in requested and value.get('value') != requested[path]['value']:
             conflicts.append({'code':'request_conflict','path':path,'message':'文本与精确字段矛盾，请修正请求。'}); fatal=True
         requested[path]=value
+    if base is None and parsed.get("_unbound_roster"):
+        # A known but unmapped mixed roster is not an invitation to invent
+        # the ordinary single-portrait default for each declared subject.
+        for owner in owners:
+            requested.setdefault(_subject_path(owner,"appearance"),{"status":"unknown","value":None,"source":"plan:open"})
     if base is None and parsed.get("delivery_dimensions") and "aspect_ratio" not in requested:
         from math import gcd
         dimensions = parsed["delivery_dimensions"]
@@ -2869,7 +2979,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         if key in _asked: continue
         _asked.add(key)
         questions.append({'path':item.get('path','request'),'message':f"待明确「{item['text']}」：{item['reason']}",
-                          'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item}})
+                          'text':item['text'], **{key:item[key] for key in ('clause','span') if key in item},
+                          **({"inferred_count":inferred} if item.get("path")=="subjects" and inferred is not None
+                             and inferred>0 and item.get("inferred_count")==inferred else {})})
     # A semantic ownership receipt is an independent check, not merely
     # presentation. A misplaced/dropped recognizable author span must also
     # enter the confirmation path even if the parser reported no question.
