@@ -569,6 +569,38 @@ def _atlas_portrait_relations(scene, body, field, subj, part, add):
 # template.  Symmetric architecture offers two existing side structures;
 # a window frame offers one existing local edge.  The surrounding composition
 # stays fixed while the person's head and shoulders have a reason to move.
+def _affordance_attention(context, side):
+    """Read-time acting based on the admitted location and planned free space.
+
+    Do not create contact targets, prop bindings or new coordinates. An
+    indoor browsing context need not prescribe a lateral side in a centered
+    frame; traversing/looking across other spaces requires the actual side.
+    """
+    if not context:
+        return None
+    kind, place = context["kind"], context["cue"]
+    if kind == "record_shop":
+        return (place+"已有陈列范围",
+                f"在{place}现有陈列范围内停留，头部轻倾，视线略低沿陈列方向浏览，"
+                "肩线随观察方向轻微错开，双脚稳落。")
+    if not side:
+        return None
+    if kind == "street" and place in {"车站", "站台"}:
+        return (place+"已有的通行方向",
+                f"沿{place}已有通行方向，脚步刚停稳，双脚前后错开、重心落于前脚；"
+                f"头部轻转向画面{side}，视线越过近处空间，肩线仍保留停步前的方向。")
+    if kind in {"garden", "flower_garden"}:
+        carrier = place+"植被"
+        return (carrier,
+                f"身体略向画面{side}的{carrier}倾近，头部微低，视线落向近处植被，"
+                "重心稳落支撑脚，另一脚略偏开，保留自然的肩颈弧度。")
+    if kind == "greenhouse":
+        return ("近远植被层次",
+                f"双脚稳定支撑，胸肩自然展开，头部略抬，视线越过近层植被落向画面{side}的较远植被，"
+                "身体不跨入植被所在区域。")
+    return None
+
+
 def _context_attention(scene, visible, actor, axes, field, part, add):
     # Do not perform another visibility/author-fact pass on ordinary
     # shots without one of the supported, already selected methods.
@@ -682,6 +714,11 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
         elif method and method["id"] == "atl-04-82cdb3b49e65" and carrier:
             cue = (f"视线在一侧已有的{carrier}结构上短暂停留，头部随之轻转，"
                    "双脚稳落当前支撑面，肩颈自然松开，站位不偏离中轴。")
+        elif (not method or method["id"] not in {"atl-04-f67358ac8452", "atl-04-05aa77ec19ba"}) and (
+                affordance := _affordance_attention(context, side)):
+            carrier, cue = affordance
+            if light_value == "侧光":
+                cue += "保留原有侧向受光。"
         elif side and (carrier or kind in _SPACE_CARRIERS):
             if method and method["id"]=="atl-04-f67358ac8452":
                 cue = (f"肩线与{carrier}开口边缘错开，身体微侧向画面{side}，视线越过近处开口边缘，"
