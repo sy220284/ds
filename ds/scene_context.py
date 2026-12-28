@@ -181,7 +181,7 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
-    from .author_facts import scoped_matches, scoped_clauses, open_locative
+    from .author_facts import scoped_matches, scoped_clauses, open_locative, non_location_domain
     from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _request_actor_start
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
@@ -197,8 +197,9 @@ def _location_evidence(text: object) -> set[str]:
     lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
     pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
     clauses = scoped_clauses(text)
+    scene_clauses = [row for row in clauses if not non_location_domain(row[1])]
     result = {lookup.get(span.text, span.text) for span in scoped_matches(
-        text, pattern, physical_owner=True, clauses=clauses) if span.state == "affirmed"}
+        text, pattern, physical_owner=True, clauses=scene_clauses) if span.state == "affirmed"}
     # Consume the same open locative boundary as the intent parser. A novel
     # place is still an author fact, even when no atlas synonym describes it.
     # Only a clause-leading or unique actor-leading locative is admitted;
@@ -222,13 +223,18 @@ def _location_evidence(text: object) -> set[str]:
             name = clause[left:right]
         else:
             continue
-        if re.search(pattern, name):
-            continue
         spans = scoped_matches(text, re.compile(re.escape(witness)),
                               physical_owner=True, clauses=clauses)
         if any(span.start == origin + start and span.end == origin + end
                and span.state == "affirmed" for span in spans):
-            result.add("literal:" + name)
+            # A real leading place may coexist with a later independent
+            # optical/color relation. Keep only the proven place's aliases,
+            # never the other noun that belongs to that residual domain.
+            known = set(re.findall(pattern, name))
+            if known:
+                result.update(lookup.get(noun,noun) for noun in known)
+            else:
+                result.add("literal:" + name)
     return result
 
 

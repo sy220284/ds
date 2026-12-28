@@ -20,7 +20,7 @@ from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
-from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
+from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, location_span_allowed, non_location_domain, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -151,7 +151,7 @@ class _ActorLocation:
 def _location_body(clause: str, start: int, end: int | None = None):
     limit = len(clause) if end is None else end
     matches = [m for m in (_LOCATION_BODY.match(clause, start, limit),
-                           open_location_body(clause, start, end)) if m]
+                           open_location_body(clause, start, end)) if m and location_span_allowed(clause,start,m.end())]
     return max(matches, key=lambda m:m.end(), default=None)
 
 
@@ -192,8 +192,12 @@ _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
 
 
 def _predicate_place(clause: str, start: int):
+    if non_location_domain(clause[start:]):
+        return None
     matches = [m for pattern in (_EXACT_LOCATION, _DECORATED_LOCATION)
-               if (m := pattern.match(clause, start))]
+               if (m := pattern.match(clause, start))
+               and (pref := re.match(r"在|位于|于",m.group()))
+               and location_span_allowed(clause,start+pref.end(),m.end())]
     # Prefer the existing exact parser when it has a complete source span.
     # Open locatives add an author-owned noun, not a new catalogue scene.
     if opened := open_locative(clause, start):
@@ -709,6 +713,9 @@ def _standalone_control_axes(text: str) -> set[str]:
     text = text.strip()
     if local_light_relation(text):
         return {"light"}
+    if domain := non_location_domain(text):
+        # A domain boundary need not mean its detailed fact is known.
+        return {domain}
     if support := _SUPPORT_PREFIX.match(text):
         # Even when the support target is unknown, it cannot belong to an
         # otherwise comma-list scene. Do not certify it as a complete verb.
@@ -2277,7 +2284,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 if place:
                     put("scene", place, place, append=True)
                 continue
-            location = _predicate_place(clause, prefix_end) or _EXACT_LOCATION.search(clause)
+            location = _predicate_place(clause, prefix_end) or (None if non_location_domain(clause) else _EXACT_LOCATION.search(clause))
             token = clause
             if re.fullmatch(r"背对镜头|(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", clause):
                 person("body_orientation", clause, clause)
@@ -2486,7 +2493,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # and never creates blocking IDs or support/contact relationships.
         identity_prefix = _IDENTITY.match(clause) if len(owners) == 1 else None
         location = (_predicate_place(clause, identity_prefix.end() if identity_prefix else 0)
-                    if len(owners) == 1 else None) or _EXACT_LOCATION.search(clause)
+                    if len(owners) == 1 else None) or (None if non_location_domain(clause) else _EXACT_LOCATION.search(clause))
         if not location and len(owners) == 1:
             location = re.search(r'(?:在|位于)(?:(?:雨后的?|清晨的?|傍晚的?)?(?:窗边|街角))(?=微笑|浅笑|大笑|回头|回眸|$)', clause)
         if len(owners) == 1 and re.fullmatch(r'(?:雨后的?|清晨的?|傍晚的?)?(?:街角|窗边)', clause):
@@ -2498,7 +2505,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
             known=True
-        elif (not _IDENTITY.search(clause) and not re.match(r"她|他|人物|主体",clause)
+        elif (not non_location_domain(clause) and not _IDENTITY.search(clause) and not re.match(r"她|他|人物|主体",clause)
                 and any(not set(range(m.start(),m.end())) <= actor_only for m in _ENVIRONMENT.finditer(clause))) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
             if 'scene' not in labelled: put('scene',clause,clause,append=True)
             known=True

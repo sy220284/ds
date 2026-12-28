@@ -70,6 +70,93 @@ _LOCATION_NONPLACE = re.compile(
 )
 
 
+# Directional operators describe a relation after a noun phrase. A bare
+# directional endpoint (向后、往左边) is not the place's terminal noun. Keep
+# proper names such as 向阳村 and a genuine following place noun intact.
+_RELATIVE_DIRECTION = re.compile(r"(?:向|朝|往)(?:画面|镜头)?(?:左|右|前|后|上|下)(?:侧|边|方)?")
+# Local actor regions can be support/contact or optical receivers; bare
+# place endings such as 上、下、边 must not turn them into a setting.
+_LOCAL_SUPPORT_PREFIX = re.compile(
+    r"(?:(?:自己|自身|本人|她|他|人物)(?:的)?)?"
+    r"(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼)|脚尖|脚踝|膝盖|手掌|眼睛|身体|身边|身后|头顶|脚下)"
+)
+_BODY_REGION = re.compile(
+    r"(?:(?:自己|自身|本人|她|他|人物|主体)(?:的)?)?"
+    r"(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼|颊|脸|耳)(?:部|掌|腕|踝|盖|尖|颊)?|"
+    r"面部暗侧|脸部暗侧|脸颊|面部|脸部|脸|下巴|下颌|额头|鼻梁|嘴唇|眼睛|头发|发丝|发梢|"
+    r"肩线|肩头|肩部|肩|颈部|手掌|脚尖|脚踝|膝盖|身体|躯干|身边|身后|头顶|脚下|背部|衣服|衣料|服装)"
+)
+_COLOR_ROLE = re.compile(r"(?:为|作为|用作|充当|担当)(?:主色(?:调)?|辅色|辅助色|强调色|点缀色|背景色)(?=[，,；;。]|但|且|而|并|同时|$)")
+_OPTICAL_RESULT = re.compile(
+    r"^(?:在|于)[^，,；;。]{1,30}?(?:上|处)(?:形成|留下|投下|出现|产生)"
+    r"[^，,；;。]{0,24}(?:光斑|光带|亮斑|阴影|影子|投影|反光)(?:$|[，,；;。])"
+)
+_OPTICAL_PATH = re.compile(
+    r"^(?:[^，,；;。]{0,16})?(?:主光|补光|轮廓光|背景光|环境光|反射光|反光|阳光|日光|窗光|灯光|天光|光线)"
+    r"(?:[^，,；;。]{0,12})?(?:照亮|照射|穿过|透过|投在|落在|照在|照到|反射到)"
+)
+
+
+def _local_body_region(text: str) -> bool:
+    if _LOCAL_SUPPORT_PREFIX.match(text):
+        return True
+    match = _BODY_REGION.match(text)
+    if match is None:
+        return False
+    # A complete part or a relative part endpoint is a local region; a
+    # compound physical venue (e.g. 脸谱馆) is not such an endpoint.
+    tail = text[match.end():]
+    return not tail or bool(re.match(r"(?:上|下|边|内|外|处|前|后|中|里)(?![场馆厅店市园台站桥路道街巷门廊])", tail))
+
+
+def non_location_domain(text: str) -> str | None:
+    """A conservative source-domain boundary, not a new fact extractor.
+
+    Exact explicit receivers and color-role expressions can terminate a
+    comma-list place field even when their detailed controls are unknown.
+    The parser must retain their source in review rather than using a
+    familiar environment noun to make the entire clause a setting.
+    """
+    view = visible_text(text).strip()
+    if not view:
+        return None
+    if _OPTICAL_RESULT.search(view):
+        return "light"
+    if prefix := _LOCATION_PREFIX.match(view):
+        if _local_body_region(view[prefix.end():]):
+            return "body_region"
+        # A genuine location may precede another unresolved predicate in
+        # the same clause. Its exact noun boundary is checked separately;
+        # do not erase that location merely because a later color or light
+        # relation appears in the source.
+        return None
+    if _OPTICAL_PATH.search(view):
+        return "light"
+    if _COLOR_ROLE.search(view):
+        return "palette"
+    return None
+
+
+def location_span_allowed(text: str, start: int, stop: int) -> bool:
+    """Check original-coordinate noun endpoints across open and known paths."""
+    if not 0 <= start < stop <= len(text):
+        return False
+    if _local_body_region(text[start:]):
+        return False
+    value = text[start:stop]
+    # A directional operator without a following physical noun inside the
+    # proposed span cannot belong to the setting. The verb/unknown tail is
+    # left to actor parsing or confirmation, including unregistered verbs.
+    for direction in _RELATIVE_DIRECTION.finditer(value):
+        if direction.start() and direction.end() == len(value):
+            return False
+        if direction.start():
+            suffix = value[direction.end():]
+            if suffix and not _LOCATION_END.fullmatch(suffix):
+                return False
+    return True
+
+
 def open_location_body(text: str, start: int, end: int | None = None) -> re.Match | None:
     """Physical noun phrase at a boundary already proved by the caller.
 
@@ -83,12 +170,12 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
     # 在 may denote progressive aspect; exclude such a verb-led remainder.
     if re.match(r"等待|考虑|思考|想念|准备|正在|进行", remaining):
         return None
-    if re.match(r"(?:(?:自己|自身|本人|她|他|人物)(?:的)?)?(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼)|脚尖|脚踝|膝盖|手掌|眼睛|身体|身边|身后|头顶|脚下)", remaining):
+    if _local_body_region(remaining):
         return None
     longest = None
     for stop in range(min(limit, start + 48), start + 1, -1):
         candidate = _LOCATION_TEXT.fullmatch(text, start, stop)
-        if not candidate or not _LOCATION_END.search(candidate.group()):
+        if not candidate or not _LOCATION_END.search(candidate.group()) or not location_span_allowed(text,start,stop):
             continue
         value = candidate.group()
         if _LOCATION_NONPLACE.search(value) or re.search(_HAND_WORD, value):
@@ -109,7 +196,7 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
 def open_locative(text: str, start: int = 0) -> re.Match | None:
     """An exact, affirmative place span at a proven actor/statement boundary."""
     prefix = _LOCATION_PREFIX.match(text, start)
-    if prefix and (body := open_location_body(text, prefix.end())):
+    if prefix and not non_location_domain(text[start:]) and (body := open_location_body(text, prefix.end())):
         return _OPEN_LOCATION.fullmatch(text, start, body.end())
     return None
 
