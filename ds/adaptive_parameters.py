@@ -266,7 +266,9 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
                              'camera_look_grading_review_required','camera_look_binding_required',
                              'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED',
                              'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED',
-                             'method_pose_support_required','method_pose_phase_required','method_pose_geometry_required'}
+                             'method_pose_support_required','method_pose_phase_required','method_pose_geometry_required',
+                             'method_catchlight_source_required','method_catchlight_receiver_review','method_catchlight_owner_required',
+                             'method_catchlight_secondary_required'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}), **({'scene_invariant':True} if error.get('scene_invariant') is True else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)

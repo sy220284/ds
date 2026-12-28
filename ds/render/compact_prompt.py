@@ -526,8 +526,11 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
     if semantic_trace is not None:
         from ..method_parameter_receipts import trusted_method_render
         from ..semantic_parameters import project_registered_field, project_registered_method
+        from ..catchlight_contract import CATCHLIGHT
         for path, entry in source_fields.items():
-            if not str(entry.get("source", "")).startswith(("method:","intent:literal + method:")) or not model.get(path):
+            source=str(entry.get("source",""))
+            catchlight_suffix=path=="light" and source.split(" + ")[-1]=="method:"+CATCHLIGHT
+            if (not source.startswith(("method:","intent:literal + method:")) and not catchlight_suffix) or not model.get(path):
                 continue
             original = authored_fields.get(path, {})
             # A visible field must exactly match its source entry before any
@@ -542,8 +545,8 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
             literal = raw if isinstance(raw, str) else raw.get("description") if isinstance(raw, dict) else None
             if selection is not None and isinstance(literal, str):
                 replay, origins = selection
-                if str(entry.get("source","")).startswith("intent:literal + method:"):
-                    # Trusted single literal-pose suffix only: the receipt
+                if source.startswith("intent:literal + method:") or catchlight_suffix:
+                    # Trusted registered refinement suffix only: the receipt
                     # verifies the entire field and the exact recipe.
                     literal=replay["instruction"]
                 method = project_registered_method(replay, source_instruction=literal, parameter_sources=origins)

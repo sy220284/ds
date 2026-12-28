@@ -101,7 +101,7 @@ class SemanticParameterTests(unittest.TestCase):
                     qualified += 1
                     self.assertEqual(q['parameters'],r['parameters'])
                     self.assertEqual(len(q['trace']), len(functions))
-        self.assertEqual(qualified, 55)
+        self.assertEqual(qualified, 56)
         r=render_method('atl-05-c808a8a8d8cf')
         source={'status':'specified','source':'method:'+r['id'],'value':r['instruction']}
         params={key:'catalog_default' for key in r['parameters']}

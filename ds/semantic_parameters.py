@@ -243,6 +243,10 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-17-e21e03f2006b": (
         "笑意消退：嘴角只保留{residue}的原笑意，{release_side}；{eye_change}。面颊逐渐松开，下颌不绷紧。",
         {"residue": lambda v: _band(v, 20, 50, ("极淡", "少量", "明显残余"))}),
+    "atl-24-41addcea8244": (
+        "眼神光：两眼各由同一{shape}在{position}形成主光斑，{footprint}；顺着眼球弧度和眼睑自然遮挡。{secondary}，不画成等亮星点。",
+        {"footprint":lambda v: _band(v,12,25,("细小点状","小而清晰，保留虹膜纹理","较宽但仍保留虹膜纹理")),
+         "secondary":lambda v: "不添加次光斑" if v==0 else "仅保留"+_count(v)+"个明显更弱的次光斑"}),
     "atl-20-06bff2374ae9": (
         "双重曝光：{base}作为第一眼可认的主图，叠入{overlay}为第二层；第二层视觉权重{strength}，{mask}，并且{blend}。第二层不在关键外缘制造重复主体轮廓。",
         {"strength": lambda v: _band(v, 20, 45, ("极轻", "次要但可辨", "较明显"))}),
@@ -297,7 +301,7 @@ def recommendation_replay_parameters(identity: str, witness: dict, *, bundle: bo
     origins=witness.get("sources",{})
     explicit={key:value for key,value in values.items()
               if not (key in recipe[1] and origins.get(key)=="catalog_default"
-                      and classify_numeric_parameter(identity,key)["treatment"]=="qualified_term"
+                      and classify_numeric_parameter(identity,key)["treatment"] in {"qualified_term","verbal_exact_count"}
                       and value==method["params"][key]["default"])}
     try:
         replay=render_method(identity,explicit,bundle=bundle)
@@ -371,9 +375,13 @@ def project_registered_method(rendered: dict, *, source_instruction: str,
                 "trace": [{**row, "action": "verbal_exact", "term": "不施加",
                            "parameter_source": (parameter_sources or {}).get(row["parameter"], "source_exact_zero")}
                           for row in trace]}
-    if any(row["status"] != "registered" or row["parameter"] not in functions
-           or (row["treatment"] != "verbal_exact_count" and row["parameter"] not in soft)
-           for row in trace):
+    if any(row["status"] != "registered" or row["parameter"] not in functions for row in trace):
+        return _fallback(source_instruction, values, "hard_or_unqualified_parameter", trace)
+    hard={row["parameter"] for row in trace if row["treatment"]!="verbal_exact_count" and row["parameter"] not in soft}
+    # A mixed exact/qualitative catchlight has a dedicated exact width role;
+    # never force an explicit percentage into an editorial intensity band.
+    # Other recipes keep their conservative full-literal fallback.
+    if hard and not (identity=="atl-24-41addcea8244" and hard=={"footprint"}):
         return _fallback(source_instruction, values, "hard_or_unqualified_parameter", trace)
     if identity == "atl-06-d3ccce0b5d3d" and values.get("accent_area_pct") == 0:
         return _fallback(source_instruction, values, "zero_accent_preserved", trace)
@@ -386,9 +394,11 @@ def project_registered_method(rendered: dict, *, source_instruction: str,
         if len({_levels(values[k]) for k in keys}) != 3:
             return _fallback(source_instruction, values, "indistinct_tonal_bands", trace)
     converted = {key: functions[key](value) if key in functions else value for key, value in values.items()}
+    if identity=="atl-24-41addcea8244" and "footprint" in hard:
+        converted["footprint"]=f"宽约虹膜直径的{values['footprint']}%"
     description = fmt.format(**converted)
     return {"status": "qualified", "instruction": description, "parameters": deepcopy(values),
-            "trace": [{**row, "action": "verbal_exact" if row["treatment"] == "verbal_exact_count" else "qualified",
+            "trace": [{**row, "action": "retain_exact" if row["parameter"] in hard else "verbal_exact" if row["treatment"] == "verbal_exact_count" else "qualified",
                        "term": converted[row["parameter"]],
                        "parameter_source": (parameter_sources or {}).get(row["parameter"], "caller_authorized" if row["parameter"] in soft else "exact_cardinality")} for row in trace]}
 

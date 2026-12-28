@@ -142,6 +142,16 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
                 except OperationError as exc:
                     error=exc.data["error"]
                     issues.append(_issue(error["code"],path,error["message"],("fields.framing.value","fields.scene","fields."+path.rsplit(".",1)[0]+".action")))
+    from .catchlight_contract import CATCHLIGHT, check_catchlight, _base
+    light = _current(scene["fields"],"light")
+    if "method:"+CATCHLIGHT in _sources(light):
+        try:
+            _,_,params=_base(light)
+            if params is not None:
+                check_catchlight(scene,params)
+        except OperationError as exc:
+            error=exc.data["error"]
+            issues.append(_issue(error["code"],"light",error["message"],("fields.framing.value","fields.scene")))
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):
