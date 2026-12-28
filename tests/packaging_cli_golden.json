@@ -130,7 +130,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "66deb23d6545773ee75246b221276e08fb70a45ca051dc7f0387b3e4057fa7ea",
+      "stdout": "a77d327afaae93058875eaa073bc94313ef2e7517ff964149d07a1edaf75f517",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "asset_empty_current": {
@@ -205,6 +205,7 @@
   },
   "additional_baseline": "104c994f34a848791a895fffdf4f8d21e2b97bb2",
   "intentional_prompt_change": "lighting_compact_current: direction/height grammatical split and current compact actor labels + visible lighting comparison; source and validation unchanged; R19/R20 changes only prompt_projection.version from 5 to 7",
+  "intentional_s3_semantic_change": "dense_plan_current adds source-specific direct/indirect receiver axes; prior semantic facts and all other JSON fields, exit and stderr unchanged.",
   "intentional_s2_semantic_change": "dense_plan_current adds four supported sided-contact axes; existing facts, pending facts, all other output fields, exit status and stderr remain identical.",
   "intentional_s1_semantic_change": "dense_plan_current adds exact source-bound female identity, supported semantic axes, and unprojected_facts; all non-semantic fields, existing facts, exit status and stderr are byte-identical to verified S0.",
   "intentional_cli_change": "Root help groups all commands; canonical four-step start uses create/choose/strict compile --out/frame-review. Existing usage_error code/status retained; COMMAND metavar changes invalid command text. compile/choose help describes durable output."

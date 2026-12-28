@@ -1489,6 +1489,16 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                                    modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path=="light":
+            from .portrait_cues import source_first_relation,source_receiver_values
+            relation=source_first_relation(value)
+            if relation:
+                unique=owners[0] if len(owners)==1 else None
+                reference=re.match(r"(她|他)(?:的)?",relation["receiver"])
+                if (source_receiver_values(relation,unique) is None or
+                        reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
+                    add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
+                    return
         if path == 'camera.angle':
             from .shot_semantics import placed_camera_reference
             reference = placed_camera_reference(value)
@@ -1558,6 +1568,22 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                          '_source_spans':source_spans})
         if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
             wardrobe_atoms(path,value,interval)
+        if path=="light":
+            from .portrait_cues import source_first_relation,contextual_direct_exclusion,scoped_source_receivers,source_receiver_values
+            if any(source_first_relation(w.text) or contextual_direct_exclusion(w.text) for w in source_spans):
+                relations=scoped_source_receivers(text)
+                for w in source_spans:
+                    for relation in relations:
+                        if relation["span"]!=(w.start,w.end):
+                            continue
+                        bound=source_receiver_values(relation,owners[0] if len(owners)==1 else None)
+                        if bound:
+                            source_id,axis,canonical,role=bound
+                            lo,hi=relation["target_span"]
+                            target=AuthorSpan(w.text[lo:hi],w.start+lo,w.start+hi,"affirmed")
+                            author_atoms.append(AuthorAtom(path,axis,canonical,
+                                AuthorSpan(w.text,w.start,w.end,"negated" if relation["negative"] else "affirmed"),
+                                scope_owner=source_id,target=target,object_role=role))
         if len(owners)==1 and path == _subject_path(owners[0],"hand_gesture"):
             from .semantic_domains import hand_endpoint_atoms
             for hand_witness in source_spans:
@@ -1984,6 +2010,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # remain scale constraints, never a person-absence instruction.
             add_unresolved({'text':clause,'reason':'人物画高约束尚未落实为确定可校验的取值；原文保留。'})
             continue
+        from .portrait_cues import contextual_direct_exclusion, scoped_source_receivers
+        if contextual_direct_exclusion(clause):
+            relation=next((r for r in scoped_source_receivers(text) if r["span"]==(source.offsets[0],source.offsets[-1]+1)
+                           and r.get("context_span")),None)
+            if relation:
+                # The receiver exclusion belongs to the adjacent named
+                # direct source, rather than every light in the picture.
+                put("light",clause,clause,append=True,bounds=(0,len(clause)))
+                continue
         if explicit_light_exclusion(clause):
             remember_negative(clause,(0,len(clause)))
             continue
