@@ -457,6 +457,9 @@ _PREDICATES = (
     ("hand_gesture", SHORT_HANDHELD),
     ("hand_gesture", HELD_SMALL_RELATION),
     ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
+    # An exact reading predicate without an object does not prove a book,
+    # phone, or page contact. Preserve the behaviour only.
+    ("action", re.compile(r"阅读")),
     ("action", re.compile(WALK_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
     ("mouth_expression", MOUTH_LITERAL_PATTERN),

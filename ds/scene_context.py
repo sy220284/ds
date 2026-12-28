@@ -182,7 +182,7 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
     from .author_facts import scoped_matches, scoped_clauses, non_location_domain
-    from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _predicate_place, _request_actor_start
+    from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _predicate_place, _request_actor_start, _front_actor_place, _bare_relative_place
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
         "海边": r"海边|海岸|临海|海滨|海滩|沙滩",
@@ -212,7 +212,14 @@ def _location_evidence(text: object) -> set[str]:
         identity = _IDENTITY.match(clause, request_start)
         start = identity.end() if identity else 0
         place = _predicate_place(clause, start)
-        if place is not None:
+        if (front := _front_actor_place(clause)) is not None:
+            start,end=0,front[1]
+            witness=clause[:end]
+            name=re.sub(r"^(?:在|位于|于)","",witness)
+        elif (bare := _bare_relative_place(clause)) is not None:
+            name,start,end=bare
+            witness=name
+        elif place is not None:
             witness = place.group()
             name = re.sub(r"^(?:在|位于|于)", "", witness)
             end = place.end()
@@ -253,7 +260,7 @@ def _goal_location_claims(goal: str) -> list[tuple[str, set[str]]]:
     A remembered, quoted or represented setting cannot force relocation.
     """
     from .author_facts import _EMBEDDED, scoped_clauses, scoped_matches
-    from .intent_planner import _actor_location, _IDENTITY, _label, _predicate_place, _request_actor_start
+    from .intent_planner import _actor_location, _IDENTITY, _label, _predicate_place, _request_actor_start, _front_actor_place
     claims = []
     clauses = scoped_clauses(goal)
     for origin, clause, uncertain in clauses:
@@ -272,7 +279,10 @@ def _goal_location_claims(goal: str) -> list[tuple[str, set[str]]]:
             request_start = _request_actor_start(clause)
             actor = _IDENTITY.match(clause, request_start)
             start = actor.end() if actor else request_start
-            if place := _predicate_place(clause, start):
+            if (front := _front_actor_place(clause)) is not None:
+                start,end=0,front[1]
+                name=clause[:end]
+            elif place := _predicate_place(clause, start):
                 start, end = place.span()
                 name = place.group()
             elif relation := _actor_location(clause, start):
