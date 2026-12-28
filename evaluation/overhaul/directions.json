@@ -777,7 +777,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
-        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full.",
+        "V30: qualified exact registered recipe suffix only, source-authored pose survives; no regex rewriting arbitrary prose. Broader deduplication remains. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -791,7 +792,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
-        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full.",
+        "V30: 11 actual pose recipes use role-sensitive professional visible relationships; exact current parameter schema and whole-source recipe fingerprint govern projection. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -846,7 +848,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "V30: actual recommend→choose exact and scheme retain qualified catalog-default numeric provenance rather than relabeling as explicit; raw exact values remain in witness, source and receipts. Explicit numerics equal to defaults, locks and stale receipt stay exact. 55 qualified recipes (formerly 44); 526/526 numeric schema inventory. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -873,7 +876,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
-        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays."
+        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays.",
+        "V30: default numeric replay values derive from fingerprinted catalog and full offered witness; model-facing qualified prose is separate from SceneSpec/receipt exact integers, without hiding authored values. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending."
       ],
       "commit": null,
       "verified_main": null,

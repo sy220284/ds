@@ -116,7 +116,8 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
             result['reasons']=[{'code':'EXPLICIT_APPEARANCE_REQUIRED','path':'params',
                                 'message':'请先选择需要调整的外貌参数；不自动填身份属性。'}]
         if prefix is not None and (result['status']=='ready' or _deferred_goal_only(result)):
-            item={'id':row['id'],'params':report['recommended']['parameters']}
+            from .semantic_parameters import recommendation_replay_parameters
+            item={'id':row['id'],'params':recommendation_replay_parameters(row['id'],report['recommended'])}
             if scoped:item['subject']=report['subject']
             full={'selections':[*resolved_prefix,item]}
             try:
@@ -300,7 +301,8 @@ def _scheme_preview(scene,selection, *, allow_extension=False, domain_policies=N
                 nodes+=independent['search']['nodes'];attempts+=independent['search']['complete_attempts']
                 if independent['status']!='disabled':status='conditional'
             return finish(status,report['reasons']),None,None
-        resolved.append({**item,'params':report['recommended']['parameters']})
+        from .semantic_parameters import recommendation_replay_parameters
+        resolved.append({**item,'params':recommendation_replay_parameters(item['id'],report['recommended'],bundle=options['bundle'])})
         if atlas_single_final:
             continue
         try:current=_compose_prefix(original,{'selections':resolved})

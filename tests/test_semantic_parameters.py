@@ -101,7 +101,7 @@ class SemanticParameterTests(unittest.TestCase):
                     qualified += 1
                     self.assertEqual(q['parameters'],r['parameters'])
                     self.assertEqual(len(q['trace']), len(functions))
-        self.assertEqual(qualified, 44)
+        self.assertEqual(qualified, 55)
         r=render_method('atl-05-c808a8a8d8cf')
         source={'status':'specified','source':'method:'+r['id'],'value':r['instruction']}
         params={key:'catalog_default' for key in r['parameters']}
@@ -171,3 +171,20 @@ class SemanticParameterTests(unittest.TestCase):
             self.assertEqual(q['parameters']['strength_pct'],0)
             self.assertEqual(q['trace'][0]['value'],0)
             self.assertEqual(q['trace'][0]['action'],'verbal_exact')
+
+    def test_pose_numeric_policy_and_frozen_review_disposition_agree(self):
+        from ds.method_observable_parts import POSE_RECIPES
+        from ds.early_method_review import early_method_review_rows
+        from ds.method_vocab_review_late import reviewed_method_vocabulary_rows
+        early,late=early_method_review_rows(),reviewed_method_vocabulary_rows()
+        for mid in POSE_RECIPES:
+            for k,spec in load_methods()[mid]['params'].items():
+                if spec['type'] not in ('integer','number'):
+                    continue
+                key=('method_param',mid+':'+k)
+                current=classify_numeric_parameter(mid,k)
+                self.assertEqual(current['treatment'],'qualified_term')
+                if key in early:
+                    self.assertEqual(early[key]['review_evidence']['numeric_policy'], current)
+                else:
+                    self.assertEqual(late[key]['review_basis'],'numeric:pose_action:qualified_term')

@@ -71,9 +71,12 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
     if not isinstance(entry, dict):
         return False
     try:
+        from .method_observable_parts import POSE_RECIPES
+        literal_pose=(method_id in POSE_RECIPES and path.endswith(".pose")
+                      and entry.get("source")==f"intent:literal + method:{method_id}")
         if (entry.get("status") not in {"specified", "inherited", "variable"}
                 or entry.get("locked") or appearance_lock_owner(scene, path)
-                or entry.get("source") != f"method:{method_id}"):
+                or (not literal_pose and entry.get("source") != f"method:{method_id}")):
             return False
         if _digest(entry) != receipt["entry_digest"]:
             return False
@@ -110,6 +113,12 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
                 return value.get("description") == projected["instruction"]
         if isinstance(value, dict):
             value = value.get("description")
+        if literal_pose:
+            from .method_observable_parts import _pose_base
+            base,ids,complete=_pose_base(entry)
+            return (complete and bool(base) and ids=={method_id}
+                    and value==base+"；"+replay["instruction"]
+                    and value.count(replay["instruction"])==1)
         return isinstance(value, str) and value == replay["instruction"]
     except (MethodError, KeyError, TypeError, ValueError, UnicodeError):
         return False

@@ -201,6 +201,39 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-10-fea310b59005": (
         "横向追拍：用{speed}快门随{subject}沿{direction}转动取景，{anchor}保持相对清楚，背景被拉成与运动一致的横向条带。",
         {"speed": lambda v: _band(v, 40, 100, ("偏慢", "适度偏慢", "较快"))}),
+    "atl-15-51dd05a9d11a": (
+        "随动与滞后：躯干处于{motion}，{element}相对附着点的运动方向{angle}滞后，形成自然弧线；附着处贴合身体，末端受重力回落。",
+        {"angle": lambda v: _band(v, 12, 30, ("轻微", "可辨地", "明显"))}),
+    "atl-15-8f455264550e": (
+        "预备动作：定格在{intent}的一瞬，重心相对自然站姿{lower}下沉；支撑脚已发力而主动作未完成，视线先确认{gaze}，另一侧手臂保留平衡空间。",
+        {"lower": lambda v: _band(v, 6, 13, ("稍", "适度", "明显"))}),
+    "atl-15-cb4cb8001760": (
+        "对立式站姿：{support}{load}承重，另一脚轻触地面并松开膝盖；肩线与骨盆{twist}反向错转，头颈自然回正。",
+        {"load": lambda v: _band(v, 65, 82, ("略多", "主要", "几乎独自")), "twist": lambda v: _band(v, 9, 23, ("轻微", "可辨地", "明显"))}),
+    "atl-21-03525b87cb96": (
+        "屈膝半蹲：两脚掌接地，{squat_depth}，躯干{torso_pitch_deg}以平衡重心；{knees}。{rest_hand}，双肩不随膝盖抬起。",
+        {"torso_pitch_deg": lambda v: _band(v, 12, 26, ("稍向前倾", "自然前倾", "明显前倾"))}),
+    "atl-21-160fed5e154c": (
+        "单侧倚墙分脚：{wall_contact}作为侧面接触，{front_foot}{offset_cm}向前错开、膝盖放松；主要重量仍由另一脚与贴墙接触共同承担。手部只取轻微落点，{hand_rest}；保留腋下小空隙，双肩不全摊在墙上。",
+        {"offset_cm": lambda v: _band(v, 12, 30, ("稍", "自然地", "明显"))}),
+    "atl-21-65080a47f582": (
+        "椅背承托的深坐：臀部{seat_offset_cm}坐面后缘，{back_contact}得到靠背承托；{feet}。{forearm}，颈部不前顶，肩线放松但身体不塌进靠背。",
+        {"seat_offset_cm": lambda v: _band(v, 4, 11, ("紧邻", "略离", "明显离开"))}),
+    "atl-21-7c38139f1f50": (
+        "高低台阶停站：静立在存在{rise_cm}高差的两级台阶，{upper_foot}完整落在上一级，另一脚留在下一级；{load_mode}。{torso}，高低脚分别压在真实踏面上。",
+        {"rise_cm": lambda v: _band(v, 12, 23, ("较低的", "清楚的", "较大的"))}),
+    "atl-21-7d6f14ef8165": (
+        "地面折腿侧坐：{fold_side}，支撑掌心{palm_offset_cm}臀部；主要重量仍压在臀侧和折起的腿上。{upper_body}，{free_hand}；受压衣料表现与地面的接触。",
+        {"palm_offset_cm": lambda v: _band(v, 16, 32, ("近贴", "适度离开", "较远地撑离"))}),
+    "atl-21-ad5e11d6c7f6": (
+        "台阶错层坐姿：坐骨落在台阶外侧平面，抬高{raised_knee}并让该脚踩在较高踏面，与另一脚形成{foot_height_cm}高差；低处腿{lower_leg}。{hand_rest}，高低两侧衣摆沿大腿形成不同折线。",
+        {"foot_height_cm": lambda v: _band(v, 13, 25, ("较小的", "可辨的", "较大的"))}),
+    "atl-21-ed273f18e9e6": (
+        "手入衣袋的放松站姿：两脚内缘{foot_span_cm}分开，{hip_shift}；{pocket_mode}。手在袋口使衣料随指尖轻凹，前臂斜线不平贴躯干，双肩不因插袋而齐耸。",
+        {"foot_span_cm": lambda v: _band(v, 12, 24, ("稍", "自然地", "明显"))}),
+    "atl-21-efafee3c58cf": (
+        "椅缘斜坐：坐骨压在椅面前段，骨盆从椅正前方{angle_deg}转向侧面；{forward_foot}略向前，另一鞋底留在膝下踩稳。{rest}，{upper_body}；两膝走势跟随骨盆，不让衣摆浮离椅面。",
+        {"angle_deg": lambda v: _band(v, 20, 36, ("小幅", "明显地", "较大幅度"))}),
     "atl-17-314529bdb61a": (
         "表情错拍：{trigger}之后两个不同反应阶段同框：当前主体{own_stage}；同伴{partner_actor}（{partner}）{partner_stage}。两人{stage_shift}错开，眉峰、眼睑、嘴角依各自阶段呈现，注意力仍由同一件事触发。",
         {"stage_shift": lambda v: _band(v, .2, .6, ("瞬息", "短暂", "清楚地"))}),
@@ -250,6 +283,27 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
         "复古成像边缘衰减：{falloff}，由画边向内的{band_pct}渐变带，{color_shift}。边界平滑而非硬圆框；必保主体及关键物证即使在画边也不压黑，局部色偏不改肤色和物体本色。颗粒、晕光、漏光独立，不自动叠加。",
         {"band_pct": _edge}),
 }
+
+
+def recommendation_replay_parameters(identity: str, witness: dict, *, bundle: bool = False) -> dict:
+    """Complete witness remains displayed; replay preserves numeric default provenance."""
+    values=deepcopy(witness["parameters"])
+    recipe=_RECIPES.get(identity)
+    if not recipe:
+        return values
+    method=_methods().get(identity)
+    if not method:
+        return values
+    origins=witness.get("sources",{})
+    explicit={key:value for key,value in values.items()
+              if not (key in recipe[1] and origins.get(key)=="catalog_default"
+                      and classify_numeric_parameter(identity,key)["treatment"]=="qualified_term"
+                      and value==method["params"][key]["default"])}
+    try:
+        replay=render_method(identity,explicit,bundle=bundle)
+    except MethodError:
+        return values
+    return explicit if replay["parameters"]==values else values
 
 
 def _fallback(instruction: str, parameters: dict, reason: str, trace: list | None = None) -> dict:
