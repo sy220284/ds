@@ -1575,6 +1575,19 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                                modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
+        if path=="scene" and isinstance(value,str) and value==phrase and source_spans is None and "atmosphere" not in labelled:
+            # A bounded physical atmosphere modifier and the actual place
+            # are separate scene roles, not an opaque invented location.
+            atmospheric_place = re.fullmatch(r"(?:在|位于|于)?(?P<air>晨雾|薄雾|轻雾|雨雾|雾气|雾)(?:中|里|内)的(?P<place>.+)",value)
+            if atmospheric_place and (place:=_location_body(value,atmospheric_place.start("place"))) and place.end()==len(value):
+                interval = source.locate(phrase,bounds=bounds)
+                if interval and source.witness(interval):
+                    cover(phrase,bounds=interval)
+                    for axis, group in (("atmosphere","air"),("scene","place")):
+                        a,b=atmospheric_place.span(group)
+                        put(axis,atmospheric_place[group],atmospheric_place[group],append=append,
+                            bounds=(interval[0]+a,interval[0]+b))
+                    return
         if path=="light":
             from .portrait_cues import local_light_relation,receiver_scope
             relation=local_light_relation(value)
