@@ -84,7 +84,30 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     prefix = prefixes[0] if unique else ""
     from .semantic_vocabulary import vocabulary_conflicts
     from .author_facts import visual_fact_conflicts
-    result=vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
+    # The parser, strict compiler and model projection all use the same
+    # bounded correction grammar. Current field truth must agree with the
+    # explicit replacement; historical clauses cannot oppose a new exclusion.
+    correction_conflicts=[]
+    if unique and isinstance(goal,str) and "改成" in goal:
+        from .intent_planner import _clause_sources, _wardrobe_corrections
+        sources=_clause_sources(goal)
+        corrections=_wardrobe_corrections(goal,sources)
+        current=field_text(fields,prefix+"clothing")
+        resolved=list(goal)
+        for part in sources:
+            correction=corrections.get(part.offsets[0])
+            if not correction or correction.replacement_text is None:
+                continue
+            if current != correction.replacement_text:
+                if correction.replacement:
+                    correction_conflicts.append({"code":"request_conflict","path":prefix+"clothing",
+                        "message":"服装更正的最终取值与当前字段不一致；请同步修改目标原文或服装字段。",
+                        "values":[part.text,current]})
+            else:
+                for pos in part.offsets:
+                    resolved[pos]=" "
+        goal="".join(resolved)
+    result=correction_conflicts+vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
     seen={(r["path"],*r["values"]) for r in result}
     def add(path,a,b,message):
         key=(path,a,b)

@@ -87,6 +87,46 @@ def _check(kind: str, status: str, expected: Any, reason: str) -> dict:
     return {"kind": kind, "status": status, "expected": expected, "reason": reason}
 
 
+def _verified_scalar_coverage(text: str, proof: dict, facts: list[dict]) -> bool:
+    """Require real current-field evidence, not an unsupported complete flag."""
+    owner,axis=proof.get("owner"),proof.get("predicate")
+    rows=[r for r in facts if r.get("owner")==owner and r.get("predicate")==axis
+          and r.get("modality")=="asserted" and r.get("polarity")=="affirmed"]
+    if any(r.get("owner")==owner and r.get("predicate")==axis and r.get("modality")=="asserted"
+           and r.get("polarity")=="negative" and _same_value(r.get("value"),proof.get("value")) for r in facts):
+        return False
+    witnesses=proof.get("evidence")
+    field=proof.get("field")
+    if (proof.get("complete") is not True or not rows or not isinstance(witnesses,list) or not witnesses
+            or not isinstance(field,dict) or field.get("status") not in ("specified","inherited","variable")
+            or any(r.get("polarity")!="affirmed" or r.get("source_kind")!="author"
+                   or not _same_value(r.get("value"),proof.get("value")) or _span(text,r) is None for r in rows)):
+        return False
+    if (any(not isinstance(w,dict) or _span(text,w) is None for w in witnesses)
+            or {(w["raw"],tuple(w["span"])) for w in witnesses}
+               != {(r["raw"],tuple(r["span"])) for r in rows}):
+        return False
+    if proof.get("basis")=="actual_full_figure_layout" and axis=="figure.frame_height" and proof.get("path")=="layout":
+        from ds.figure_scale import full_figure
+        value=field.get("value")
+        anchors=value.get("anchors",[]) if isinstance(value,dict) else []
+        actual=[a for a in anchors if isinstance(a,dict) and a.get("subject")==owner and full_figure(a)
+                and a.get("role") not in ("面部","头肩","人物头肩","人物上半身","人物大腿以上")]
+        if len(actual)!=1 or type(proof.get("value")) not in (int,float):
+            return False
+        box=actual[0].get("box")
+        return (isinstance(box,list) and len(box)==4 and all(type(v) in (int,float) for v in box)
+                and .01<=proof["value"]<=.98 and abs(box[3]-proof["value"])<=.0050001)
+    if proof.get("basis")!="actual_exclusive_field" or not str(field.get("source","")).startswith("intent:"):
+        return False
+    path="camera.angle" if owner=="frame" and axis in ("camera.height","camera.pitch") else (
+        f"subjects.{owner}.appearance" if axis=="identity.gender" and owner!="frame" else None)
+    if path is None or path!=proof.get("path"):
+        return False
+    from ds.semantic_facts import candidate_value_matches
+    return all(candidate_value_matches({**r,"axis":axis,"canonical":r["value"],"path":path},field) for r in rows)
+
+
 def evaluate_case(case: dict, observed: dict | None) -> dict:
     """Score every fixed oracle assertion, even for absent observations."""
     text, expected = _oracle(case)
@@ -98,8 +138,8 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
     # or malformed. The future in-process producer must warrant each complete axis.
     coverage = obs.get("covered")
     covered = {(r.get("owner"), r.get("predicate")) for r in (coverage if isinstance(coverage, list) else [])
-               if isinstance(r, dict) and r.get("complete") is True
-               and isinstance(r.get("owner"), str) and isinstance(r.get("predicate"), str)}
+               if isinstance(r, dict) and isinstance(r.get("owner"), str) and isinstance(r.get("predicate"), str)
+               and _verified_scalar_coverage(text,r,facts)}
     covered = (covered if isinstance(fact_rows, list) and len(facts) == len(fact_rows)
                and all(_assertion_shape(row) for row in facts) else set())
     checks = []
