@@ -47,10 +47,11 @@ BODY_SHOT_LABELS = {"full": "全身", "half": "半身", "three_quarter": "七分
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
-SHOT_CLAUSE = SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景)"
+FULL_VISIBLE_CLAUSE = r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)"
+SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
 _DISTANCE_ALIASES = {"远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
-_FULL_VISIBLE = re.compile(r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整)?(?:入画|可见|出现)")
+_FULL_VISIBLE = re.compile(FULL_VISIBLE_CLAUSE)
 _FRAME_KEYS = ("shot","shot_size","shot_scale","scale","kind","setting","description","distance_class","size","景别")
 
 
@@ -72,6 +73,8 @@ def exact_frame_axes(value: object) -> FrameAxes | None:
     """Exact public control token, including the finite actor/shot prefix."""
     if not isinstance(value, str):
         return None
+    if _FULL_VISIBLE.fullmatch(value.strip()):
+        return FrameAxes(body="full")
     text = re.sub(r"^"+SHOT_PREFIX, "", value.strip(), count=1)
     if re.fullmatch(FULL_WITH_DISTANCE, text):
         return FrameAxes("full", "远景" if "远景" in text else "全景")
@@ -161,6 +164,8 @@ def joined_frame_axes(left: object, right: object) -> str | None:
 
 
 def canonical_frame(value: str) -> str:
+    if _FULL_VISIBLE.fullmatch(value):
+        return "全身"
     if value.startswith("取") and exact_frame_axes(value):
         value = value[1:]
     value = {"全身人像":"全身", "全身照":"全身", "膝盖以上":"七分身"}.get(value,value)
@@ -310,6 +315,25 @@ def camera_axes(value: object) -> CameraAxes | None:
                   (qualifier == "轻微" and degree > 15) or
                   (qualifier == "斜" and not 1 < degree < 89))
     return CameraAxes(height, direction, degree, qualifier, conflict)
+
+
+# Separate axis labels are not new fields. A short value is only meaningful
+# inside its explicit label, and must not be interpreted as a free-standing
+# subject/body measurement or as the opposite optical axis.
+CAMERA_HEIGHT_LABELS = frozenset(("机位高度", "相机高度"))
+CAMERA_PITCH_LABELS = frozenset(("镜头俯仰", "俯仰角"))
+
+def labeled_camera_value(label: str, value: str) -> str | None:
+    if label in CAMERA_HEIGHT_LABELS:
+        value={"低":"低机位", "高":"高机位", "腰高":"腰高机位",
+               "胸高":"胸高机位", "眼高":"眼高机位"}.get(value,value)
+        axes=camera_axes(value)
+        return value if axes and not axes.conflict and axes.height and axes.direction is None else None
+    if label in CAMERA_PITCH_LABELS:
+        value={"向上":"仰拍", "向下":"俯拍"}.get(value,value)
+        axes=camera_axes(value)
+        return value if axes and not axes.conflict and axes.direction and axes.height is None else None
+    return value
 
 
 def camera_height(value):

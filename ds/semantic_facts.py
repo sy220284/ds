@@ -9,8 +9,8 @@ from __future__ import annotations
 from fractions import Fraction
 import re
 
-from .author_facts import AuthorSpan, clause_modality
-from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object
+from .author_facts import AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
+from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
 from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame
@@ -18,7 +18,7 @@ from .typed_values import canonical_ratio, focal_number, NUMBER_TOKEN
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -97,6 +97,18 @@ def _exact_atoms(path, text, value):
         if axis in ("camera.lens_mm","camera.equivalent_focal_mm") and not lens:
             lens=re.fullmatch(rf"({NUMBER_TOKEN})\s*(?:mm|毫米)?(?:定焦)?(?:镜头)?()",text,re.I)
         if path=="camera.angle":
+            if label:
+                from .shot_semantics import CAMERA_HEIGHT_LABELS, CAMERA_PITCH_LABELS, labeled_camera_value
+                key=label_match[1].strip()
+                if key in CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS:
+                    normalized=labeled_camera_value(key,text)
+                    a,b=camera_axes(normalized),camera_axes(value)
+                    if a and b and not a.conflict and not b.conflict:
+                        if key in CAMERA_HEIGHT_LABELS and a.height==b.height and a.height in _HEIGHT:
+                            return atom("camera.height",_HEIGHT[a.height])
+                        if key in CAMERA_PITCH_LABELS and _pitch(a)==_pitch(b):
+                            return atom("camera.pitch",_pitch(a))
+                    return []
             if lens and lens[2]:
                 offset+=lens.start(2)
                 text=lens[2]
@@ -109,6 +121,10 @@ def _exact_atoms(path, text, value):
             return atom(path,number,0,lens.start(2) if lens[2] else len(text))
         return []
     actor_axis=path.rsplit(".",1)[-1]
+    if actor_axis == "footwork":
+        if text in {part for part,_,_ in pieces(value)} and (contact := foot_support_atom(text)):
+            return atom("body_support",contact)
+        return []
     if actor_axis in ("scene","clothing","hand_gesture"):
         return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
     if actor_axis=="gaze":
@@ -198,9 +214,11 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     """Declare v1's measurable typed subset without consulting source text."""
     if modality!="asserted" or polarity not in ("affirmed","negative"):
         return False
-    if axis in ("expression","gaze","pose","clothing","hand_gesture"):
+    if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
+        if axis=="body_support":
+            return polarity=="affirmed" and valid_foot_support_atom(canonical)
         if axis=="expression":
             return canonical=="smile"
         if axis=="gaze":
@@ -212,7 +230,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
             return (polarity=="affirmed" and isinstance(canonical,dict)
                     and set(canonical)<= {"hand","object","contact"}
                     and canonical.get("hand") in ("left","right","both")
-                    and physical_object(canonical.get("object")) is not None
+                    and (canonical.get("object") in BODY_KNEE_TARGETS or physical_object(canonical.get("object")) is not None)
                     and canonical.get("contact") in (None,"hold","support","pinch","touch"))
         return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
     if owner!="frame" or polarity!="affirmed":

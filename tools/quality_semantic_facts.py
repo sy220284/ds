@@ -352,7 +352,7 @@ def _semantic_fact_check(fact, ir, text, fields, spans, issues):
                 continue
         owner,axis=row["owner"],row["axis"]
         path=("camera.angle" if axis in ("camera.height","camera.pitch") else axis) if owner=="frame" else (
-              "negative" if row["polarity"]=="negative" else f"subjects.{owner}.{axis}")
+              "negative" if row["polarity"]=="negative" else f"subjects.{owner}." + ("footwork" if axis=="body_support" else axis))
         if row.get("path")!=path or not _valid_span(text,row["span"]):
             continue
         lo,hi=row["span"]
