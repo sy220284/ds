@@ -1592,7 +1592,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 add_unresolved({'text':phrase,'reason':'相机相对人体的高度尚未绑定唯一明确的真人；请明确参照人物。'})
                 return
         if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
-            add_unresolved({'text':phrase,'reason':'镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。'})
+            from .shot_semantics import metric_camera_height_match
+            reason = ('相机离地高度无法确定或不是有效正数；请明确米或厘米值，原文保留。'
+                      if metric_camera_height_match(value) and axes.metric_height is None
+                      else '镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。')
+            add_unresolved({'text':phrase,'reason':reason})
             return
         if path in ('camera.lens_mm','camera.equivalent_focal_mm') and value is None:
             add_unresolved({'text':phrase,'reason':'焦距数值无效或含糊；请明确正数毫米值，原文保留。'})

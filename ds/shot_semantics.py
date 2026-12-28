@@ -249,7 +249,36 @@ def placed_camera_reference(value: object) -> str | None:
     match = re.match(r"(?:机位)?(?:相机|镜头)(?:放在|置于)(她|他|人物)的?腰部?",value)
     return match[1] if match else None
 _RELATIVE_EYE = r"(?:机位比眼睛略高|机位略高于人物眼睛)"
-HEIGHT = rf"(?:{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+_METRIC_CAMERA_HEAD = r"(?:相机|机位)(?:架在|架设在|放在|置于|位于)?"
+_METRIC_APPROX = r"(?:约|大约|大概)?"
+_METRIC_UNIT = r"(?:厘米|cm|米|m)"
+_METRIC_TAIL = r"[零一二三四五六七八九]?"
+_METRIC_HEIGHT = rf"{_METRIC_CAMERA_HEAD}离地{_METRIC_APPROX}{NUMBER_TOKEN}\s*{_METRIC_UNIT}{_METRIC_TAIL}(?:处)?"
+_METRIC_HEIGHT_MATCH = re.compile(rf"{_METRIC_CAMERA_HEAD}(?P<measure>离地(?P<approx>{_METRIC_APPROX})"
+    rf"(?P<number>{NUMBER_TOKEN})\s*(?P<unit>{_METRIC_UNIT})(?P<tail>{_METRIC_TAIL})(?:处)?)")
+
+
+def metric_camera_height_match(text):
+    return _METRIC_HEIGHT_MATCH.match(text) if isinstance(text, str) else None
+
+
+def _metric_height_value(match):
+    from math import isfinite
+    number = exact_number(match["number"])
+    if number is None:
+        return None
+    if match["tail"]:
+        tail = exact_number(match["tail"])
+        if match["unit"] != "米" or number.denominator != 1 or tail is None:
+            return None
+        number += tail / 10
+    if match["unit"] in ("厘米", "cm"):
+        number /= 100
+    height = float(number)
+    return (height, bool(match["approx"])) if height > 0 and isfinite(height) else None
+
+
+HEIGHT = rf"(?:{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
 LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|保持(?:镜头)?水平|镜头水平|水平|平视)"
 _PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
 _PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
@@ -267,6 +296,7 @@ class CameraAxes:
     degrees: float | None = None
     qualifier: str | None = None
     conflict: bool = False
+    metric_height: tuple[float, bool] | None = None
 
 
 def camera_axes(value: object) -> CameraAxes | None:
@@ -278,12 +308,18 @@ def camera_axes(value: object) -> CameraAxes | None:
     text = value.strip()
     if not re.fullmatch(CAMERA_ANGLE_CLAUSE, text):
         return None
-    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛")):
+    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛","机位离地","机位架","机位放在","机位置于","机位位于")):
         text = text[2:]
     height = None
+    metric_height = None
     if match := re.match(HEIGHT, text):
         literal = match[0]
-        if re.fullmatch(_RELATIVE_WAIST, literal):
+        metric = metric_camera_height_match(literal)
+        if metric and metric.end() == len(literal):
+            metric_height = _metric_height_value(metric)
+            if metric_height is None:
+                return CameraAxes(conflict=True)
+        elif re.fullmatch(_RELATIVE_WAIST, literal):
             height = "略低于腰"
         elif re.fullmatch(_RELATIVE_EYE, literal):
             height = "略高于眼"
@@ -294,11 +330,11 @@ def camera_axes(value: object) -> CameraAxes | None:
                       else "高" if literal.endswith("抬高") else literal[0])
         text = text[match.end():].lstrip("，, ")
     if not text:
-        return CameraAxes(height=height)
+        return CameraAxes(height=height, metric_height=metric_height)
     if re.fullmatch(LEVEL, text):
-        return CameraAxes(height, "level", 0.)
+        return CameraAxes(height, "level", 0., metric_height=metric_height)
     if text == "顶视":
-        return CameraAxes(height, "down", 90., "垂直")
+        return CameraAxes(height, "down", 90., "垂直", metric_height=metric_height)
     text = re.sub(r"^(?:镜头向上(?:倾斜)?|镜头朝上(?:拍)?|视轴向上)", "仰拍", text)
     text = re.sub(r"^(?:镜头向下(?:倾斜)?|镜头朝下(?:拍)?|视轴向下)", "俯拍", text)
     match = re.fullmatch(rf"(?P<qualifier>垂直|{_PITCH_QUANTIFIER})?(?P<direction>俯拍|仰拍|俯视|仰视|顶拍){_DEGREES}", text)
@@ -307,7 +343,7 @@ def camera_axes(value: object) -> CameraAxes | None:
     number = re.search(rf"({NUMBER_TOKEN})\s*(?:度|°)", text)
     exact = exact_number(number[1]) if number else None
     if number and exact is None:
-        return CameraAxes(height=height, conflict=True)
+        return CameraAxes(height=height, conflict=True, metric_height=metric_height)
     degree = float(exact) if exact is not None else None
     qualifier = match["qualifier"]
     direction = "up" if match["direction"].startswith("仰") else "down"
@@ -315,7 +351,7 @@ def camera_axes(value: object) -> CameraAxes | None:
         qualifier = "垂直"
     if qualifier == "垂直":
         conflict = degree is not None and abs(degree - 90.) > 1
-        return CameraAxes(height, direction, 90., qualifier, conflict)
+        return CameraAxes(height, direction, 90., qualifier, conflict, metric_height)
     if qualifier in ("轻微", "略微", "略"):
         qualifier = "轻微"
     if qualifier in ("明显", "斜", "陡"):
@@ -323,7 +359,7 @@ def camera_axes(value: object) -> CameraAxes | None:
     conflict = degree is not None and (not 0 < degree <= 90 or
                   (qualifier == "轻微" and degree > 15) or
                   (qualifier == "斜" and not 1 < degree < 89))
-    return CameraAxes(height, direction, degree, qualifier, conflict)
+    return CameraAxes(height, direction, degree, qualifier, conflict, metric_height)
 
 
 # Separate axis labels are not new fields. A short value is only meaningful
@@ -336,18 +372,27 @@ def labeled_camera_value(label: str, value: str) -> str | None:
     if label in CAMERA_HEIGHT_LABELS:
         value={"低":"低机位", "高":"高机位", "腰高":"腰高机位",
                "胸高":"胸高机位", "眼高":"眼高机位"}.get(value,value)
+        if value.startswith("离地"):
+            value = "相机" + value
         axes=camera_axes(value)
-        return value if axes and not axes.conflict and axes.height and axes.direction is None else None
+        return value if axes and not axes.conflict and (axes.height or axes.metric_height) and axes.direction is None else None
     if label in CAMERA_PITCH_LABELS:
         value={"向上":"仰拍", "向下":"俯拍"}.get(value,value)
         axes=camera_axes(value)
-        return value if axes and not axes.conflict and axes.direction and axes.height is None else None
+        return value if axes and not axes.conflict and axes.direction and axes.height is None and axes.metric_height is None else None
     return value
+
+
+def metric_height_fact(axes):
+    if axes and axes.metric_height:
+        height, approximate = axes.metric_height
+        return {"height_m": height, **({"approximate": True} if approximate else {})}
+    return None
 
 
 def camera_height(value):
     axes = camera_axes(value)
-    return axes.height if axes else None
+    return (metric_height_fact(axes) or axes.height) if axes else None
 
 
 def camera_pitch(value):
@@ -361,13 +406,22 @@ def join_camera_angles(left, right):
     if not a or not b or a.conflict or b.conflict:
         return None
     if any(x is not None and y is not None and x != y for x,y in
-           ((a.height,b.height),(a.direction,b.direction),(a.degrees,b.degrees),(a.qualifier,b.qualifier))):
+           ((a.height,b.height),(a.metric_height,b.metric_height),(a.direction,b.direction),(a.degrees,b.degrees),(a.qualifier,b.qualifier))):
         return None
     height = a.height or b.height
+    metric_height = a.metric_height or b.metric_height
+    # Absolute and person-relative heights are not interchangeable; without
+    # the person's actual geometry the relation cannot be proved.
+    if height and metric_height:
+        return None
     direction = a.direction or b.direction
     degrees = a.degrees if a.degrees is not None else b.degrees
     qualifier = a.qualifier or b.qualifier
     prefix = _HEIGHT_NAMES.get(height,"")
+    if metric_height:
+        meters, approximate = metric_height
+        numeral = str(int(meters)) if meters.is_integer() else format(Decimal(str(meters)), "f")
+        prefix = "相机离地" + ("约" if approximate else "") + numeral + "米"
     if not direction:
         return prefix or None
     if direction == "level":

@@ -7,6 +7,7 @@ and its receipt. It never interprets defaults, links or unresolved clauses.
 from __future__ import annotations
 
 from fractions import Fraction
+from math import isfinite
 import re
 
 from .author_facts import AuthorAtom, AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
@@ -54,14 +55,21 @@ def _camera_atoms(text, value):
     # Strip a redundant field prefix only for locating a proven height
     # token. Keep the prefix as part of a standalone pitch source phrase.
     shift=2 if text.startswith("机位") and not text.startswith(
-        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛")) else 0
-    height=re.match(HEIGHT,text[shift:]) if a.height else None
-    if height and a.height==b.height and a.height in _HEIGHT:
+        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛","机位离地","机位架","机位放在","机位置于","机位位于")) else 0
+    from .shot_semantics import metric_camera_height_match, metric_height_fact
+    height=re.match(HEIGHT,text[shift:]) if a.height or a.metric_height else None
+    if a.metric_height and (metric := metric_camera_height_match(text)) and a.metric_height == b.metric_height:
+        rows.append(("camera.height", metric_height_fact(a), *metric.span("measure"), "affirmed"))
+    elif height and a.height==b.height and a.height in _HEIGHT:
         rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
     start=shift+height.end() if height else 0
     while start<len(text) and text[start] in " ，,":
         start+=1
     if a.direction and _pitch(a)==_pitch(b):
+        # The exact direction/angle operand starts after a proven optical
+        # owner in this numeric syntax; preserve that source subspan.
+        if a.degrees is not None and re.match(r"镜头向(?:上|下)(?:倾斜)?", text[start:]):
+            start += 2
         rows.append(("camera.pitch",_pitch(a),start,len(text),"affirmed"))
     return rows
 
@@ -109,8 +117,12 @@ def _exact_atoms(path, text, value):
                     normalized=labeled_camera_value(key,text)
                     a,b=camera_axes(normalized),camera_axes(value)
                     if a and b and not a.conflict and not b.conflict:
-                        if key in CAMERA_HEIGHT_LABELS and a.height==b.height and a.height in _HEIGHT:
-                            return atom("camera.height",_HEIGHT[a.height])
+                        if key in CAMERA_HEIGHT_LABELS:
+                            from .shot_semantics import metric_height_fact
+                            if a.metric_height and a.metric_height == b.metric_height:
+                                return atom("camera.height",metric_height_fact(a))
+                            if a.height==b.height and a.height in _HEIGHT:
+                                return atom("camera.height",_HEIGHT[a.height])
                         if key in CAMERA_PITCH_LABELS and _pitch(a)==_pitch(b):
                             return atom("camera.pitch",_pitch(a))
                     return []
@@ -510,7 +522,10 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     if axis=="framing":
         return canonical in ("full","half","three_quarter","head","head_shoulders")
     if axis=="camera.height":
-        return canonical in tuple(_HEIGHT.values())
+        return (canonical in tuple(_HEIGHT.values()) or isinstance(canonical,dict)
+                and set(canonical) in ({"height_m"}, {"height_m","approximate"})
+                and type(canonical.get("height_m")) in (int,float) and canonical["height_m"] > 0 and isfinite(canonical["height_m"])
+                and canonical.get("approximate",True) is True)
     if axis=="camera.pitch":
         return canonical in ("level","up","down") or (
             isinstance(canonical,dict) and set(canonical)=={"direction","degrees"}
@@ -631,7 +646,9 @@ def candidate_value_matches(fact,field):
         return bool(a and not a.body_conflict and a.body==canonical)
     if axis in ("camera.height","camera.pitch"):
         a=camera_axes(value)
-        return bool(a and not a.conflict and canonical==(_HEIGHT.get(a.height) if axis=="camera.height" else _pitch(a)))
+        from .shot_semantics import metric_height_fact
+        return bool(a and not a.conflict and canonical==((metric_height_fact(a) or _HEIGHT.get(a.height))
+                                                        if axis=="camera.height" else _pitch(a)))
     if axis in ("camera.lens_mm","camera.equivalent_focal_mm"):
         return type(value) in (int,float) and value==canonical
     return any(a==axis and v==canonical and p==fact["polarity"]
