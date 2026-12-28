@@ -1126,6 +1126,11 @@ def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
             counts.add(len(scope.live_roster))
             distinct = True
             continue
+        from .actor_roster import pair_setting
+        if pair_setting(clause):
+            counts.add(2)
+            distinct = True
+            continue
         if _PAIR_IDENTITY.search(clause):
             counts.add(2)
             distinct = True
@@ -1374,6 +1379,22 @@ def _wardrobe_corrections(text, sources):
 def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset(), subject_bindings: dict | None = None) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
+    from .actor_roster import explicit_pair_gaze_graph, pair_setting, has_named_gaze_head
+    pair_graph = explicit_pair_gaze_graph(text)
+    pair_actors = {row.entity.start:row for row in pair_graph.actors} if pair_graph else {}
+    if pair_graph:
+        # Rejoin only the exact source spans of the independently proved
+        # actor clauses; the ordinary single-actor token splitter may have
+        # separated an identity from its following camera target.
+        full = _SourceSlice.from_text(text)
+        rejoined=[]
+        for part in clause_sources:
+            position=part.offsets[0]
+            if row := pair_actors.get(position):
+                rejoined.append(full.cut(position,row.predicate.end))
+            elif not any(row.entity.start < position < row.predicate.end for row in pair_actors.values()):
+                rejoined.append(part)
+        clause_sources=rejoined
     clauses = [source.text for source in clause_sources]
     roster_bindings = {}
     unbound_roster = False
@@ -1388,6 +1409,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if (scope.live_roster and view==part.text and not clause_modality(part.text)
                     and not local_question(text,part.offsets[0],part.text)):
                 rosters.append({f"entity:{part.offsets[a]}" for a,b in scope.live_roster})
+        if pair_graph:
+            rosters.append({r.entity_id for r in pair_graph.actors})
         if (len(rosters)==1 and set(subject_bindings)==rosters[0] and len(subject_bindings)==len(owners)
                 and set(subject_bindings.values())==set(owners)):
             roster_bindings=dict(subject_bindings)
@@ -1649,6 +1672,59 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
+        if setting := pair_setting(clause):
+            count,place,pose=setting
+            # The count is an explicit source requirement, not a subject ID.
+            if "scene" not in labelled:
+                anchor=clause[slice(*place)]
+                put("scene",anchor,anchor,append=True,bounds=place)
+            if pair_graph and source.offsets[0]==pair_graph.setting.start:
+                if roster_bindings:
+                    if pose:
+                        for actor in pair_graph.actors:
+                            owner=roster_bindings[actor.entity_id]
+                            phrase=clause[slice(*pose)]
+                            put(_subject_path(owner,"pose"),phrase,phrase,bounds=pose)
+                else:
+                    unbound_roster=True
+                    hints="；".join(f"{r.entity_id}（{r.entity.text}）" for r in pair_graph.actors)
+                    add_unresolved({"path":"subjects","text":clause,"inferred_count":2,
+                                    "reason":"已识别两个实际主体的原文主语；请声明 subjects 并用 subject_bindings 逐一绑定："+hints+"。不按顺序猜测。"})
+            elif not roster_bindings and (not owners or has_named_gaze_head(text)):
+                unbound_roster=True
+                if owners:
+                    add_unresolved({"path":"subjects","text":clause,"inferred_count":2,
+                                    "reason":"明确两人，但各自主语与视线关系尚未完整消歧；请分别声明主体及精确视线，不默认性别或绑定。"})
+            continue
+        if actor := pair_actors.get(source.offsets[0]):
+            if source.offsets[-1]+1==actor.predicate.end:
+                from .person_defaults import complete_identity
+                owner=roster_bindings.get(actor.entity_id)
+                appearance_path=_subject_path(owner,"appearance") if owner else None
+                gaze_path=_subject_path(owner,"gaze") if owner else None
+                gender_match,_=_gender_evidence(actor.entity.text)
+                witness=source.witness(gender_match.span())
+                author_atoms.append(AuthorAtom(appearance_path,"identity.gender",actor.gender,witness,
+                                               entity=actor.entity,scope_owner=owner))
+                target_entity=pair_graph.target_entity(actor)
+                if target_entity:
+                    target_id=f"entity:{target_entity.start}"
+                    canonical=f"subject:{roster_bindings[target_id]}" if owner else target_id
+                    role="live_subject"
+                else:
+                    canonical="camera:lens"
+                    role="camera"
+                author_atoms.append(AuthorAtom(gaze_path,"gaze.target",canonical,actor.predicate,
+                                               role,actor.target,actor.entity,owner,target_entity=target_entity))
+                if owner:
+                    end=actor.entity.end-actor.entity.start
+                    completed=complete_identity(actor.entity.text,goal=actor.entity.text)
+                    put(appearance_path,completed,actor.entity.text,bounds=(0,end))
+                    if completed!=actor.entity.text and field_text(fields,appearance_path)==completed:
+                        fields[appearance_path]["source"]="intent:literal + default:person"
+                    put(gaze_path,{"target":canonical,"description":actor.predicate.text},actor.predicate.text,
+                        bounds=(end,len(clause)))
+                continue
         if correction := corrections.get(source.offsets[0]):
             if correction.contradictory:
                 conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),

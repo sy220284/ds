@@ -491,6 +491,7 @@ class AuthorAtom:
     condition: AuthorSpan | None = None
     branch: str | None = None
     condition_scope: AuthorSpan | None = None
+    target_entity: AuthorSpan | None = None
 
 
 def visible_text(text: object) -> str:

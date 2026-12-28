@@ -167,7 +167,7 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
-def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
+def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_graph=None):
     """Validate the parser's original witness independently of scene admission."""
     if not isinstance(atom,AuthorAtom):
         return None
@@ -180,18 +180,40 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
     entity = atom.entity
     source_relation=None
     if entity is not None:
-        if (entity.state != "affirmed"
-                or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
+        if (entity.state != "affirmed" or not 0 <= entity.start < entity.end <= len(text)
                 or text[entity.start:entity.end] != entity.text
                 or not all(i in outside for i in range(entity.start,entity.end))
                 or clause_modality(entity.text)):
             return None
         source_id=f"entity:{entity.start}"
+        axis_path="appearance"
+        if atom.axis=="gaze.target":
+            graph=pair_graph
+            actor=next((r for r in graph.actors if r.entity==entity),None) if graph else None
+            if not actor or actor.predicate!=witness or actor.target!=atom.target:
+                return None
+            target_entity=graph.target_entity(actor)
+            if atom.target_entity!=target_entity:
+                return None
+            if target_entity is not None:
+                target_id=f"entity:{target_entity.start}"
+                mapped=roster_bindings.get(target_id)
+                canonical=f"subject:{mapped}" if atom.path is not None and mapped else target_id
+                if atom.path is not None and not mapped:
+                    return None
+                role="live_subject"
+            else:
+                canonical,role="camera:lens","camera"
+            if atom.canonical!=canonical or atom.object_role!=role:
+                return None
+            axis_path="gaze"
+        elif atom.axis!="identity.gender" or not entity.start<=lo<hi<=entity.end:
+            return None
         if atom.path is None:
             owner=source_id
             binding="unbound_source_entity"
         elif (atom.scope_owner in owners and roster_bindings.get(source_id)==atom.scope_owner
-                and atom.path==f"subjects.{atom.scope_owner}.appearance" and atom.axis=="identity.gender"):
+                and atom.path==f"subjects.{atom.scope_owner}.{axis_path}"):
             owner=atom.scope_owner
             binding="projection_unavailable"
         else:
@@ -280,6 +302,9 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
             return None
         row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
                            "object_raw":target.text}
+        if atom.target_entity is not None:
+            target_entity=atom.target_entity
+            row["relation"]["target_entity"]={"raw":target_entity.text,"span":[target_entity.start,target_entity.end]}
     if source_relation is not None and "context_span" in source_relation:
         a,b=source_relation["context_span"]
         row["relation"]["source_context"]={"span":[a,b],"raw":text[a:b]}
@@ -332,8 +357,13 @@ def project(text,parsed,candidate,receipt,owners):
     # One source atom, one output row: an admitted projection or an
     # unprojected assertion. Do not erase authored facts when a scene is
     # blocked, and do not promote a source-local entity to a scene ID.
-    for atom in parsed.get("_author_atoms", []):
-        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}))
+    source_atoms=parsed.get("_author_atoms", [])
+    pair_graph=None
+    if any(isinstance(a,AuthorAtom) and a.entity is not None and a.axis=="gaze.target" for a in source_atoms):
+        from .actor_roster import explicit_pair_gaze_graph
+        pair_graph=explicit_pair_gaze_graph(text)
+    for atom in source_atoms:
+        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}),pair_graph)
         if row is None:
             continue
         key=(row["owner"],row["axis"],*row["span"],row["polarity"])
@@ -376,10 +406,13 @@ def supports_fact(owner,axis,canonical,polarity,modality):
                 and owner != "frame" and (polarity=="affirmed" or axis=="wardrobe.color" and polarity=="negative")
                 and isinstance(canonical,str) and canonical in known)
     if axis in ("identity.gender","gaze.target"):
-        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
-                and owner != "frame" and polarity == "affirmed"
-                and canonical in (("female","male") if axis == "identity.gender"
-                                  else ("depicted_man","depicted_woman")))
+        if (not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner)
+                or owner=="frame" or polarity!="affirmed" or not isinstance(canonical,str)):
+            return False
+        if axis=="identity.gender":
+            return canonical in ("female","male")
+        return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
+            re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
@@ -489,6 +522,36 @@ def candidate_value_matches(fact,field):
         gender = _gender_evidence(value) if isinstance(value,str) else None
         return bool(gender and gender[1] == canonical and fact["raw"] in value)
     if axis == "gaze.target":
+        relation=fact.get("relation")
+        if isinstance(relation,dict) and relation.get("object_role") in ("live_subject","camera"):
+            from .actor_roster import gaze_predicate
+            from .intent_planner import _gender_evidence
+            raw=fact.get("raw")
+            parsed=gaze_predicate(raw) if isinstance(raw,str) else None
+            if (not parsed or not isinstance(value,dict) or value.get("target")!=canonical
+                    or value.get("description")!=raw or fact.get("polarity")!="affirmed"):
+                return False
+            kind,(a,b)=parsed
+            if (relation.get("object_raw")!=raw[a:b] or relation.get("object_span")!=[fact["span"][0]+a,fact["span"][0]+b]):
+                return False
+            if relation["object_role"]=="camera":
+                return kind=="camera" and canonical=="camera:lens" and "target_entity" not in relation
+            target=relation.get("target_entity")
+            owner_entity=fact.get("entity")
+            if (not isinstance(target,dict) or not isinstance(owner_entity,dict) or not isinstance(target.get("raw"),str)
+                    or not isinstance(owner_entity.get("raw"),str) or target.get("span")==owner_entity.get("span")):
+                return False
+            def exact_mention(row):
+                span=row.get("span")
+                return (isinstance(span,list) and len(span)==2 and all(type(i) is int for i in span)
+                        and 0<=span[0]<span[1] and span[1]-span[0]==len(row["raw"]))
+            if not exact_mention(target) or not exact_mention(owner_entity) or owner_entity["span"][1]!=fact["span"][0]:
+                return False
+            target_gender=_gender_evidence(target["raw"])
+            owner_gender=_gender_evidence(owner_entity["raw"])
+            return bool(target_gender and owner_gender and target_gender[1]==kind!=owner_gender[1]
+                        and isinstance(canonical,str) and re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical)
+                        and canonical!=f"subject:{fact.get('owner')}")
         from .intent_planner import _depicted_target_value, _entity_scope, _represented_gaze
         raw = fact["raw"]
         relation = fact.get("relation")
