@@ -9,11 +9,14 @@ from hashlib import sha256
 from string import Formatter
 import json
 import re
+from .author_facts import STANDING_BASE, STANDING_SETTLED, STANDING_STABLE
 
 BODY_FIELDS = frozenset(("pose","action","hand_gesture","head_pose","body_balance",
                          "body_orientation","footwork","interaction","motion"))
 BODY_TERMS = {"body": {
-    "standing": ("站着","站立","站姿"),
+    "standing": (*STANDING_BASE,"站姿"),
+    "standing_settled": STANDING_SETTLED,
+    "standing_stable": STANDING_STABLE,
     "seated": ("坐着","坐姿","坐定","坐稳"),
     "cross_legged": ("盘腿坐","盘腿坐姿"),
     "side_seated": ("侧坐","侧坐姿势"),
@@ -44,6 +47,7 @@ BODY_TERMS = {"body": {
     "lean_forward": ("身体前倾","躯干前倾"),
 }}
 BODY_PARENTS = {("body", k): (v,) for k,v in (
+    ("standing_settled","standing"),("standing_stable","standing"),
     ("cross_legged","seated"),("side_seated","seated"),
     ("single_knee","kneel"),("both_knees","kneel"),("heel_seat","both_knees"),
     ("airborne","jump"),("hair_tuck","hair_adjust"),
