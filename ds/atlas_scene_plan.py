@@ -52,6 +52,35 @@ def scene_carriers(fields, *, goal=None):
     return "" if _UNCERTAIN.search(visible) else remove_excluded_carriers(visible, fields, goal)
 
 
+# Explicit permission for a carrier to serve as context is not an
+# instruction to erase the physical place. A type is only downgraded when
+# grounded in the current scene (or its uniquely matching mountain alias).
+_CONTEXT_CLAIM = re.compile(r"(?P<target>"+_LANDMARK.pattern+r")"
+    r"(?:只是|仅是|只作为|仅作为|作为)(?:环境提示|背景线索|环境陪衬|背景)(?:，|,)?"
+    r"(?:不必|无需|可以不)(?:完整入画|完整可见|完整呈现|保留全貌)")
+
+
+def landmark_context_claim(text):
+    return _CONTEXT_CLAIM.fullmatch(text) if isinstance(text,str) else None
+
+
+def _context_target(types, text):
+    match=landmark_context_claim(text)
+    if not match:
+        return None
+    target=match["target"]
+    if target in types:
+        return target
+    # Snow mountain and peak refer to the same physical family only when
+    # there is exactly one named mountain carrier in the actual scene.
+    together=types & {"雪山","山峰"}
+    return next(iter(together)) if target in {"雪山","山峰"} and len(together)==1 else None
+
+
+def landmark_context_target(fields, text, *, goal=None):
+    return _context_target(set(_LANDMARK.findall(scene_carriers(fields,goal=goal))),text)
+
+
 def landmark_roles_for(fields, *, goal=None):
     """Roles of known scene carriers, in source order.
 
@@ -71,6 +100,10 @@ def landmark_roles_for(fields, *, goal=None):
     if not roles:
         return roles
     protected = set(goal_primary_targets(goal))
+    for source in (goal,field_text(fields,"depth")):
+        for _,clause,uncertain in scoped_clauses(source):
+            if not uncertain and (target:=_context_target(set(roles),clause.strip())):
+                roles[target]="context"
     for source in (goal, field_text(fields, "scene")):
         for _, clause, uncertain in scoped_clauses(source):
             if not uncertain and (match := _KEEP_CLAIM.fullmatch(clause.strip())):
