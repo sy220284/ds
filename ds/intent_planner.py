@@ -21,7 +21,7 @@ from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canon
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
 from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, location_span_allowed, non_location_domain, clause_modality, alternative_arms, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
-from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame, front_framing
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -668,6 +668,11 @@ _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身
 # as uncertain when entering the final-delivery gate.
 _CLOSED_EYELIDS = re.compile(r"(?:闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着)")
 _SHORT_STYLE = re.compile(r"(?:摄影风格(?:要|为|是)|画风(?:要|为|是))?(?:复古|胶片感)(?:摄影)?")
+_FILM_STYLE = re.compile(r"(?:偏冷|偏暖|冷调|暖调|低饱和)?胶片(?:风格|风|质感)")
+def _short_garment(text):
+    from .semantic_domains import named_garment
+    return bool(_SHORT_GARMENT.fullmatch(text) or
+                ((typed := named_garment(text)) and typed.kind and typed.color))
 _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免|禁止|不佩戴)(?:额外)?(?:背包|挎包|手提包|手持道具|道具|配饰|首饰|雀斑|痣|色斑|晒斑|痘印|局部标记)")
 
 
@@ -694,7 +699,7 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"skin_finish"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
-    if _SHORT_GARMENT.fullmatch(text):
+    if _short_garment(text):
         return {"clothing"}
     if _SHORT_WAVE.fullmatch(text):
         return {"action"}
@@ -725,8 +730,10 @@ def _standalone_control_axes(text: str) -> set[str]:
         return {"body_balance" if support["balance"] else "footwork"}
     if domains := _standalone_actor_domains(text):
         return domains
-    if _SHORT_STYLE.fullmatch(text):
+    if _SHORT_STYLE.fullmatch(text) or _FILM_STYLE.fullmatch(text):
         return {"style"}
+    if front_framing(text):
+        return {"framing", "body_orientation"}
     if _ONLY_FRAMING.fullmatch(text):
         return {"framing"}
     if text == "环境人像":
@@ -2397,9 +2404,22 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if len(owners) == 1 and (wind := WIND.fullmatch(clause)) and wind[1] != wind[2]:
             put("weather", clause, clause, append=True)
             continue
-        if len(owners) == 1 and DRIFT.fullmatch(clause):
+        if len(owners) == 1 and (drift := DRIFT.fullmatch(clause)):
+            # A style-bearing target can also establish identity; generic
+            # hair/garment nouns do not create a new hairstyle or clothing.
+            target=drift["targets"]
+            if target in ("短发","长发") and "hair" not in labelled:
+                person("hair",target,target,bounds=drift.span("targets"))
             put("motion", clause, clause, append=True)
             continue
+        # Two complete adjacent domains (place + optical description) are
+        # not a single location noun and must not be copied into both fields.
+        if len(owners)==1 and "scene" not in labelled and "light" not in labelled:
+            optical=re.search(r"(?:"+_LIGHT_CLAUSE+r")\Z",clause)
+            if optical and optical.start()>0 and (place:=_location_body(clause,0,optical.start())) and place.end()==optical.start():
+                put("scene",place.group(),place.group(),append=True,bounds=place.span())
+                put("light",optical.group(),optical.group(),append=True,bounds=optical.span())
+                continue
         if len(owners) == 1 and clause in ESTABLISHING:
             put("framing", "远景", clause)
             continue
@@ -2420,12 +2440,19 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if len(owners) == 1 and _CLOSED_EYELIDS.fullmatch(clause):
             person("eyelids", {"state":"closed","description":clause}, clause)
             continue
+        if _FILM_STYLE.fullmatch(clause) and "style" not in labelled:
+            put("style",clause,clause)
+            continue
+        if (front := front_framing(clause)) and len(owners)==1 and "framing" not in labelled and "body_orientation" not in labelled:
+            put("framing",front[2],clause)
+            person("body_orientation",front[1],front[1],bounds=front.span(1))
+            continue
         if _SHORT_STYLE.fullmatch(clause) and "style" not in labelled:
             put("style", "复古摄影" if "复古" in clause else "胶片感摄影", clause)
             continue
         if len(owners) == 1:
-            for pattern, axis in ((_SHORT_GARMENT, "clothing"), (_SHORT_WAVE, "action"), (_SHORT_HELD, "hand_gesture")):
-                if pattern.fullmatch(clause) and axis not in labelled:
+            for recognizes, axis in ((_short_garment, "clothing"), (_SHORT_WAVE.fullmatch, "action"), (_SHORT_HELD.fullmatch, "hand_gesture")):
+                if recognizes(clause) and axis not in labelled:
                     person(axis, clause, clause, append=axis in ("action", "hand_gesture"))
                     break
             else:

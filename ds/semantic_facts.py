@@ -74,6 +74,18 @@ def _camera_atoms(text, value):
     return rows
 
 
+def _motion_atoms(text):
+    from .portrait_cues import DRIFT, drift_targets
+    if drift := DRIFT.fullmatch(text):
+        direction={"左":"left","右":"right","前":"forward","后":"backward"}[drift["direction"]]
+        # The passive predicate starts after its explicit receiver. A bare
+        # predicate is not itself a motion fact; its receiver must be in the
+        # same complete source/field clause.
+        start=drift.start("passive") if drift["passive"] else 0
+        return [(target+"_motion",direction,start,len(text)) for target in sorted(drift_targets(drift))]
+    return []
+
+
 def _exact_atoms(path, text, value):
     """Interpret only a complete witness. Return axis/value/local bounds/polarity."""
     from .intent_planner import _label, _FRAME_PAIRS, _LENS_CLAUSE, _equivalent_lens_match
@@ -142,10 +154,8 @@ def _exact_atoms(path, text, value):
             return atom(*relation)
         return []
     if path == "motion":
-        from .portrait_cues import DRIFT, drift_targets
-        if text in {part for part,_,_ in pieces(value)} and (drift:=DRIFT.fullmatch(text)):
-            direction={"左":"left","右":"right","前":"forward","后":"backward"}[drift["direction"]]
-            return [row for target in sorted(drift_targets(drift)) for row in atom(target+"_motion",direction)]
+        if text in {part for part,_,_ in pieces(value)}:
+            return [row for a,v,s,e in _motion_atoms(text) for row in atom(a,v,s,e)]
         return []
     actor_axis=path.rsplit(".",1)[-1]
     if actor_axis == "footwork":
@@ -657,6 +667,10 @@ def candidate_value_matches(fact,field):
         return (relation.get("object_raw") == raw[start:end]
                 and relation.get("object_span") == [fact["span"][0]+start,fact["span"][0]+end]
                 and _depicted_target_value(raw[start:end]) == canonical)
+    if axis in ("hair_motion","garment_motion"):
+        return fact["polarity"]=="affirmed" and any(
+            a==axis and v==canonical and part[s:e]==fact["raw"]
+            for part,_,_ in pieces(value) for a,v,s,e in _motion_atoms(part))
     if axis=="aspect_ratio":
         return _ratio(value)==canonical
     if axis=="framing":

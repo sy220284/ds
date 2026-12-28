@@ -98,11 +98,14 @@ def named_garment(text: str) -> NamedGarment | None:
             return NamedGarment(None,None,color,generic.span("color"))
         return None
     prefix = text[:noun.start()]
-    color = canonical_wardrobe_color(prefix) if prefix else None
-    if prefix and color is None:
+    # Length describes the garment, not part of its color. Only a
+    # complete known length modifier immediately before the garment head.
+    color_prefix = re.sub(r"(?:长款|短款|中长款)$", "", prefix)
+    color = canonical_wardrobe_color(color_prefix) if color_prefix else None
+    if color_prefix and color is None:
         return None
     return NamedGarment(_GARMENT_KINDS[noun.group()],noun.span(),color,
-                        (0,noun.start()) if color else None)
+                        (0,len(color_prefix)) if color else None)
 
 
 def wardrobe_value_atoms(text):

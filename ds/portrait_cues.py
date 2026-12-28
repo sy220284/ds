@@ -7,12 +7,13 @@ GROUND = ("保留脚下地面", "鞋底下留出地面", "脚下留出地面")
 
 # Only an explicit crosswind and a joint, passive response (p. 334).
 WIND = re.compile(r"风从([左右])侧?(?:吹)?向([左右])侧?")
-_DRIFT_HAIR = r"头发|发丝|长发|发梢"
+_DRIFT_HAIR = r"头发|发丝|长发|短发|发梢"
 _DRIFT_GARMENT = r"裙摆|衣摆|衣角|衣料"
 _DRIFT_TARGET = rf"(?:{_DRIFT_HAIR}|{_DRIFT_GARMENT})"
 _DRIFT_MANNER = r"(?:仍然|仍|还|轻轻|轻微|微微|自然|明显)?"
 DRIFT = re.compile(rf"(?P<targets>{_DRIFT_TARGET}(?:(?:和|与){_DRIFT_TARGET})?)"
-                   rf"{_DRIFT_MANNER}(?:向|往)(?:身(?=[前后]))?(?P<direction>[左右前后])(?:侧|边|方)?{_DRIFT_MANNER}(?:飘动|飘起|飘|扬起|摆动)")
+                   rf"(?:(?P<passive>被风{_DRIFT_MANNER}吹)|{_DRIFT_MANNER})(?:向|往)(?:身(?=[前后]))?(?P<direction>[左右前后])(?:侧|边|方)?"
+                   rf"(?(passive)|{_DRIFT_MANNER}(?:飘动|飘起|飘|扬起|摆动))")
 
 
 def drift_targets(match):
