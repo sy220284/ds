@@ -192,3 +192,34 @@ def light_source_review(scene, identity, params, inventory):
             return {"reason": "studio_light_requires_affirmed_compatible_source",
                     "natural_source_declared": natural, "studio_source_declared": studio}
     return None
+
+def broad_light_role_review(scene, identity, policy):
+    """Review a large visual-design change before broad recommendation.
+
+    These are design revisions, not bans on deliberate named techniques.
+    Do not let a generic ready template erase an already coherent geometric
+    light relationship merely because that relationship was auto-proposed.
+    """
+    if not visible_actors(scene):
+        return None
+    next_command=["ds","recommend","SCENE.json","--method",identity,"--atlas"]
+    if identity=="atl-05-64180b8145da":
+        from .scene_visual_effects import specific_light
+        current=scene["fields"].get("light",{})
+        plan=specific_light(scene)
+        if (plan and plan[0]!="structure:中心对称"
+                and current.get("source")=="default:atlas-quality-v1" and current.get("value")==plan[1]):
+            return {"reason":"generic_primary_replaces_joint_scene_lighting","current_light":plan[1],
+                    "next_command":next_command,
+                    "message":"当前地标或结构已有联合明暗设计；直接改成正面柔光会移除该受光关系。若确实要更换主光，以方法名称/编号明确选择后重新检查构图和光影协调。"}
+        return None
+    if identity!="atl-05-e7e9ee49d08d":
+        return None
+    texts=_authored_light_texts(scene)
+    if _affirmative(texts,r"剪影"):
+        return None
+    role=(policy or {}).get("role")
+    if role in {"back_view","environment_establishing"} and _affirmative(texts,r"逆光|背光"):
+        return None
+    return {"reason":"silhouette_changes_subject_reading","next_command":next_command,
+            "message":"剪影改为轮廓优先并压暗人物正面细节，不作为普通人像默认精修；若确实需要剪影，以方法名称/编号明确选择，并确认相容的背景亮场和主体轮廓。"}
