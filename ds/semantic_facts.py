@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -178,6 +178,7 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
             or clause_modality(witness.text)):
         return None
     entity = atom.entity
+    source_relation=None
     if entity is not None:
         if (entity.state != "affirmed"
                 or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
@@ -197,6 +198,22 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
             return None
     elif atom.path is None:
         return None
+    elif atom.path=="light" and atom.axis in ("direct.receiver","indirect.receiver"):
+        from .portrait_cues import scoped_source_receivers,source_receiver_values
+        for relation in scoped_source_receivers(text):
+            if relation["span"]!=(lo,hi):
+                continue
+            bound=source_receiver_values(relation,unique)
+            a,b=relation["target_span"]
+            if (bound==(atom.scope_owner,atom.axis,atom.canonical,atom.object_role)
+                    and witness.state==("negated" if relation["negative"] else "affirmed")
+                    and atom.target and (atom.target.start,atom.target.end)==(lo+a,lo+b)):
+                source_relation=relation
+                break
+        if source_relation is None:
+            return None
+        owner=atom.scope_owner
+        binding="projection_unavailable"
     elif (unique and atom.path==f"subjects.{unique}.hand_gesture"
           and atom.axis in ("contact.support","hold","contact.pinch","contact.touch")):
         from .semantic_domains import hand_endpoint_atoms
@@ -263,6 +280,9 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
             return None
         row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
                            "object_raw":target.text}
+    if source_relation is not None and "context_span" in source_relation:
+        a,b=source_relation["context_span"]
+        row["relation"]["source_context"]={"span":[a,b],"raw":text[a:b]}
     return row
 
 
@@ -407,6 +427,28 @@ def candidate_value_matches(fact,field):
     axis=fact["axis"]
     value=field.get("value")
     canonical=fact["canonical"]
+    if axis in ("direct.receiver","indirect.receiver"):
+        from .portrait_cues import scoped_source_receivers,source_receiver_values
+        relation=fact.get("relation")
+        if not isinstance(relation,dict) or fact.get("path")!="light":
+            return False
+        actor=canonical.split(".")[0] if isinstance(canonical,str) and "." in canonical else None
+        for row in scoped_source_receivers(value,joined_field=True):
+            if row["raw"]!=fact["raw"] or source_receiver_values(row,actor)!=(fact["owner"],axis,canonical,relation.get("object_role")):
+                continue
+            if fact.get("polarity")!=("negative" if row["negative"] else "affirmed"):
+                continue
+            a,b=row["target_span"]
+            if relation.get("object_raw")!=row["raw"][a:b] or relation.get("object_span")!=[fact["span"][0]+a,fact["span"][0]+b]:
+                continue
+            context=relation.get("source_context")
+            if context:
+                if "context_span" not in row or value[slice(*row["context_span"])]!=context.get("raw"):
+                    continue
+            elif "context_span" in row:
+                continue
+            return True
+        return False
     if axis in ("contact.support","hold","contact.pinch","contact.touch"):
         from .semantic_domains import hand_endpoint_atoms
         relation=fact.get("relation")

@@ -147,6 +147,44 @@ def verified_primary_contact_coverage(plan: dict, scene: dict) -> list[dict]:
     return result
 
 
+def verified_light_source_coverage(plan: dict, scene: dict) -> list[dict]:
+    """A named direct source with an explicit ONLY receiver is exclusive.
+
+    Reflected fill is independent; incomplete or unrecognized light clauses
+    do not certify coverage.
+    """
+    from ds.portrait_cues import scoped_source_receivers,source_receiver_values
+    from ds.semantic_domains import pieces
+    from ds.semantic_facts import candidate_value_matches
+    from ds.intent_planner import _owners
+    if plan.get("questions") or plan.get("conflicts"):
+        return []
+    field=scene.get("fields",{}).get("light",{})
+    value=field.get("value")
+    if not isinstance(value,str) or not str(field.get("source","")).startswith("intent:"):
+        return []
+    actors=_owners(scene)
+    actor=actors[0] if len(actors)==1 else None
+    relations=scoped_source_receivers(value,joined_field=True)
+    if not relations or len(relations)!=len(list(pieces(value))):
+        return []
+    facts=plan.get("semantic_facts",{}).get("facts",[])
+    result=[]
+    for source in sorted({r["source_id"] for r in relations if r["mode"]=="direct" and r["only"] and not r["negative"]}):
+        current=[r for r in relations if r["source_id"]==source and r["mode"]=="direct"]
+        actual={(r["raw"],source_receiver_values(r,actor),"negative" if r["negative"] else "affirmed") for r in current}
+        rows=[r for r in facts if r["owner"]==source and r["axis"]=="direct.receiver"]
+        observed={(r["raw"],(r["owner"],r["axis"],r["canonical"],r["relation"]["object_role"]),r["polarity"]) for r in rows}
+        if actual!=observed or not all(candidate_value_matches(r,field) for r in rows):
+            continue
+        if len({r["receiver_key"] for r in current if not r["negative"]})!=1:
+            continue
+        result.append({"owner":source,"predicate":"direct.receiver","complete":True,"basis":"actual_exclusive_light_source",
+                       "path":"light","field":field,"actor":actor,
+                       "evidence":[{"raw":r["raw"],"span":r["span"]} for r in rows]})
+    return result
+
+
 def observe_case(case: dict) -> dict:
     text = case["brief"]
     plan = plan_intent({"text": text}, _include_choices=False)
@@ -163,14 +201,14 @@ def observe_case(case: dict) -> dict:
                 admission = "ready"
                 option=result["options"][0]
                 layout_facts = option.get("layout_facts",[])
-                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)+verified_primary_contact_coverage(plan,option["scene"])
+                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)+verified_primary_contact_coverage(plan,option["scene"])+verified_light_source_coverage(plan,option["scene"])
                 # Recheck newly admitted endpoint atoms against actual
                 # delivered fields, not merely a plan's possible scene.
                 from copy import deepcopy
                 from ds.semantic_facts import candidate_value_matches
                 plan=deepcopy(plan)
                 plan["semantic_facts"]["facts"]=[r for r in plan["semantic_facts"]["facts"]
-                    if r["axis"] not in ("contact.support","hold","contact.pinch","contact.touch")
+                    if r["axis"] not in ("contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver")
                     or candidate_value_matches(r,option["scene"]["fields"].get(r["path"],{}))]
             elif status == "needs_confirmation":
                 admission = "confirmation"

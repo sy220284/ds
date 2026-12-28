@@ -174,6 +174,38 @@ def _verified_primary_contact_coverage(text,proof,facts,admission):
             and not literal_primary_hand_conflicts({path:field},"",[f"subjects.{actor}."]))
 
 
+def _verified_light_coverage(text,proof,facts,admission):
+    from ds.portrait_cues import scoped_source_receivers,source_receiver_values
+    from ds.semantic_domains import pieces
+    from ds.core.literal_text import _unquoted_characters
+    field=proof.get("field")
+    source=proof.get("owner")
+    actor=proof.get("actor")
+    if (admission!="ready" or proof.get("complete") is not True or proof.get("predicate")!="direct.receiver"
+            or proof.get("path")!="light" or not isinstance(field,dict) or not isinstance(field.get("value"),str)
+            or field.get("status") not in ("specified","inherited","variable") or not str(field.get("source","")).startswith("intent:")):
+        return False
+    if actor is not None and not any(r.get("owner")==actor and r.get("predicate")=="identity.gender" for r in facts):
+        return False
+    value=field["value"]
+    relations=scoped_source_receivers(value,joined_field=True)
+    if len(relations)!=len(list(pieces(value))):
+        return False
+    current=[r for r in relations if r["source_id"]==source and r["mode"]=="direct"]
+    if not any(r["only"] and not r["negative"] for r in current) or len({r["receiver_key"] for r in current if not r["negative"]})!=1:
+        return False
+    rows=[r for r in facts if r.get("owner")==source and r.get("predicate")=="direct.receiver" and r.get("modality")=="asserted"]
+    outside={i for i,_ in _unquoted_characters(text)}
+    if not rows or not all(r.get("source_kind")=="author" and (span:=_span(text,r)) is not None
+                           and all(i in outside for i in range(*span)) for r in rows):
+        return False
+    actual={(r["raw"],source_receiver_values(r,actor),"negative" if r["negative"] else "affirmed") for r in current}
+    observed={(r["raw"],(r["owner"],r["predicate"],r["value"],r.get("object_role")),r["polarity"]) for r in rows}
+    witnesses=proof.get("evidence")
+    return (actual==observed and isinstance(witnesses,list) and all(isinstance(w,dict) and _span(text,w) is not None for w in witnesses)
+            and {(w["raw"],tuple(w["span"])) for w in witnesses}=={(r["raw"],tuple(r["span"])) for r in rows})
+
+
 def evaluate_case(case: dict, observed: dict | None) -> dict:
     """Score every fixed oracle assertion, even for absent observations."""
     text, expected = _oracle(case)
@@ -187,6 +219,7 @@ def evaluate_case(case: dict, observed: dict | None) -> dict:
     covered = {(r.get("owner"), r.get("predicate")) for r in (coverage if isinstance(coverage, list) else [])
                if isinstance(r, dict) and isinstance(r.get("owner"), str) and isinstance(r.get("predicate"), str)
                and (_verified_primary_contact_coverage(text,r,facts,obs.get("strict_admission")) if r.get("basis")=="actual_primary_contact_field"
+                    else _verified_light_coverage(text,r,facts,obs.get("strict_admission")) if r.get("basis")=="actual_exclusive_light_source"
                     else _verified_scalar_coverage(text,r,facts))}
     covered = (covered if isinstance(fact_rows, list) and len(facts) == len(fact_rows)
                and all(_assertion_shape(row) for row in facts) else set())
