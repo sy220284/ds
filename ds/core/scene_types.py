@@ -193,4 +193,5 @@ class HandoffReceipt(TypedDict):
     frame_projection: NotRequired[object]
     director_plan: NotRequired[object]
     render_preflight: NotRequired[object]
+    backend_profile_sha256: NotRequired[str]
     error: NotRequired[dict[str, object]]

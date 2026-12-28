@@ -30,7 +30,8 @@ def _source_sha256(source: object) -> str:
 def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneSpec, *, prompt_style: str,
                     delivery: bool, require_coordination: bool,
                     layout_policy: dict[str, str] | None = None, error: dict[str, object] | None = None,
-                    historical: bool = False, _frame: tuple[Any, Any] | None = None) -> HandoffReceipt:
+                    historical: bool = False, _frame: tuple[Any, Any] | None = None,
+                    backend_profile: dict[str, Any] | None = None) -> HandoffReceipt:
     """Project a compiled result without re-rendering, relaxing or adding constraints.
 
     The receipt is an admission report, not a replacement for the editable
@@ -101,6 +102,10 @@ def handoff_receipt(compiled: Mapping[str, Any], source: dict[str, Any] | SceneS
         result['frame_projection'] = compiled['frame_projection']
     if 'render_preflight' in compiled:
         result['render_preflight'] = compiled['render_preflight']
+        if admitted and backend_profile is not None:
+            # Bind the exact caller-supplied capability snapshot without copying
+            # its contents or path into the delivery receipt.
+            result['backend_profile_sha256'] = _source_sha256(backend_profile)
     if error is not None:
         # Preserve preflight in the same top-level location on either success
         # or failure. Keep the original error code/message and other details.

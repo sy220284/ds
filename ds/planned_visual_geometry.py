@@ -149,7 +149,7 @@ def position_cue(box):
     return horizontal
 
 
-def margin_cue(box):
+def margin_cue(box, *, omit_redundant_order=False):
     top=box[1];bottom=max(0.,1-box[1]-box[3])
     def band(gap):
         if gap<=1e-9:return "贴近画边但不截断"
@@ -161,13 +161,19 @@ def margin_cue(box):
     upper,lower=band(top),band(bottom)
     relation=("上方留边少于下方" if bottom-top>=.035 else
               "上方留边多于下方" if top-bottom>=.035 else "上下留边接近")
-    return f"上方{upper}、下方{lower}，{relation}"
+    cue = f"上方{upper}、下方{lower}"
+    # Distinct ordered margin bands already state the larger side. Preserve
+    # equality/near-equality (including boundary cases) or differences within
+    # one band; those convey information the two band labels do not.
+    if omit_redundant_order and upper != lower and relation != "上下留边接近":
+        return cue
+    return cue + "，" + relation
 
 
-def visible_box_margin_cue(anchor):
+def visible_box_margin_cue(anchor, *, omit_redundant_order=False):
     """Do not describe an authored partial-body boundary as a full-body margin."""
     box=anchor["box"]
-    cue=margin_cue(box)
+    cue=margin_cue(box, omit_redundant_order=omit_redundant_order)
     if anchor.get("role") in ("人物上半身","人物大腿以上") and abs(box[1]+box[3]-1.)<=1e-8:
         upper=cue.split("、下方",1)[0]
         boundary="腰部附近" if anchor["role"]=="人物上半身" else "大腿中下部"

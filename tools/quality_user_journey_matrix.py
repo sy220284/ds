@@ -195,6 +195,8 @@ class Matrix:
         report=self.tmp/"create.json"; source=self.tmp/"chosen.json"
         self.step("natural create saved candidates",["create","雨夜便利店，一个女生撑透明伞回头，霓虹反光，9:16","--count","5","--out",report],
                   lambda v:len(v["options"])==5 and report.exists())
+        self.step("empty export must not become preview",["create","女生在花园","--out",""],
+                  lambda v:error_code(v,"output_path") and "prompt" not in v,code=2)
         chosen=self.step("choose centered candidate",["choose",report,"--number","1","--out",source],
                          lambda v:scene_ok(v) and at(v,"fields","aspect_ratio","value")=="9:16" and source.exists())
         conditional=self.tmp/"conditional.json"
@@ -291,6 +293,16 @@ class Matrix:
         profile={"name":"synthetic offline backend","evidence":"declared","sizes":[{"width_px":800,"height_px":1000}]}
         self.step("offline backend exact size",["preflight",self.put("preflight-scene.json",pre),"--backend",self.put("backend.json",profile)],
                   lambda v:v["ok"] and v["scope"]=="offline_metadata" and not v["automatic_resize"] and v["expected_size"]=={"width_px":800,"height_px":1000})
+        handoff=self.tmp/"preflight-handoff.json"
+        self.step("strict single-frame backend handoff",["compile",self.tmp/"preflight-scene.json","--backend",self.tmp/"backend.json","--out",handoff],
+                  lambda v:v["prompt_scope"]=="delivery_admitted" and bool(v["backend_profile_sha256"]) and handoff.exists())
+        self.step("missing original profile stays unverified",["frame-review",self.tmp/"preflight-scene.json","--handoff",handoff],
+                  lambda v:not v["spec_ready"] and not v["handoff_admission"]["preflight_replayed"])
+        self.step("original profile replays preflight offline",["frame-review",self.tmp/"preflight-scene.json","--handoff",handoff,"--backend",self.tmp/"backend.json"],
+                  lambda v:v["spec_ready"] and v["handoff_admission"]["preflight_replayed"] and not v["backend_called"] and not v["media_read"])
+        changed_profile={**profile,"sizes":[*profile["sizes"],{"width_px":900,"height_px":1200}]}
+        self.step("different backend profile rejected",["frame-review",self.tmp/"preflight-scene.json","--handoff",handoff,"--backend",self.put("changed-backend.json",changed_profile)],
+                  lambda v:error_code(v,"FRAME_REVIEW_HANDOFF_BACKEND_MISMATCH"),code=2)
 
     def catalogs(self):
         r=self.repo;one=r("examples/00-portrait-single.json")
