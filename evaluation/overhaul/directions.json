@@ -34,7 +34,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "author_facts, semantic_domains, semantic_facts: shared source spans, owner, modality",
-        "V26 staged: shared exact frame axes compare full-body aliases without collapsing distance, environment or actor-count controls; actual lighthouse create/recommend/choose/strict compile no false conflict."
+        "V26 staged: shared exact frame axes compare full-body aliases without collapsing distance, environment or actor-count controls; actual lighthouse create/recommend/choose/strict compile no false conflict.",
+        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -48,7 +49,8 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_negative_scope; test_r21b_clause_scope: quoted/conditional clauses and wardrobe exclusions",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -138,7 +140,8 @@
         "semantic_domains.location_atom; test_overhaul_entity_scope",
         "test_overhaul_location_boundary: directional backstep, body receiver and regional color no longer false locations; 223/223",
         "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
-        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass.",
+        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending."
       ],
       "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
@@ -1173,7 +1176,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper"
+        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper",
+        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
