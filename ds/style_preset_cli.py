@@ -59,13 +59,8 @@ def dispatch_style_preset(ns,read_object,read_pair):
     if ns.atlas:
         from .atlas_recommendation import atlas_scheme
         report=atlas_scheme(scene,report,preset=True)
-    if ns.out or ns.summary or ns.atlas:
-        from .flow_contract import seal_recommendations, recommendation_report_summary, recommendation_summary
-        report=seal_recommendations(scene,report,source_path=ns.scene)
-        if ns.out:
-            from .intent_planner import write_new_json
-            write_new_json(ns.out,report)
-            return recommendation_report_summary(report,ns.out,ns.scene)
-        if ns.summary:
-            return recommendation_summary(report)
+    from .flow_contract import recommendation_response, recommendation_summary
+    report=recommendation_response(scene,report,source_path=ns.scene,output_path=ns.out)
+    if ns.summary and ns.out is None:
+        return recommendation_summary(report)
     return report
