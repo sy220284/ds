@@ -129,7 +129,7 @@ def background_anchor(text: str) -> str | None:
 # Reuse physical held-object aliases and named visual carrier nouns.
 # Extra morphological endings establish a local noun, not its location,
 # material, color, attachment geometry, or existence in production.
-_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|植物)$")
+_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|墙|柄|植物)$")
 _NON_OBJECT=re.compile(r"看向|望向|注视|看着|回头|微笑|站在|坐在|拿着|握住|已经|然后|随后|之前|之后|或者|还是|而且|并且|和|与|及|不|没|未|画作|图案|照片|海报|文字|倒影")
 _OBJECT_CANON={"book":"书","phone":"手机","coffee":"咖啡","key":"钥匙","pendant":"吊坠",
                "ring":"戒指","water_cup":"水杯","bouquet":"花束","flower":"花","umbrella":"雨伞"}
@@ -166,10 +166,11 @@ def hand_atom(text):
     if not hand or not target:
         return None
     verb=re.sub(r"^(?:轻轻|稳稳|自然|缓缓|用力|微微)","",match.group()[2:])
+    verb=re.sub(r"^(?:用|以)(?:整个)?(?:掌面|掌心)","",verb)
     fact={"hand":hand,"object":target}
     # Explicit physical contact classes; bare holding/possession predicates
     # are kept at the minimal hand/object relation rather than inventing force.
-    if verb.startswith("扶") or verb.startswith(("托住","托着")):
+    if verb.startswith(("扶","撑","托住","托着")):
         fact["contact"]="support"
     elif verb.startswith(("捏","夹")):
         fact["contact"]="pinch"
@@ -183,6 +184,34 @@ def hand_atom(text):
         # Lift/release/other phase semantics are outside v1.
         return None
     return fact
+
+
+def hand_endpoint_atoms(text):
+    """Refine an existing exact hand atom into sided physical endpoints.
+
+    An endpoint is a local physical relation, not a whole-object/layout
+    assertion. Preserve the exact named operand and known role.
+    """
+    from .intent_planner import _HAND_START
+    atom=hand_atom(text)
+    match=_HAND_START.match(text) if isinstance(text,str) else None
+    if not atom or not match:
+        return []
+    target=atom["object"]
+    bounds=(match.end(),len(text))
+    surface={"墙":"wall","墙面":"wall","栏杆":"railing","扶手":"handrail",
+             "地面":"ground","地板":"floor","桌面":"tabletop"}
+    if target in surface:
+        canonical,role=surface[target],"surface"
+    elif target in ("伞柄","雨伞柄"):
+        canonical,role="umbrella_handle","object"
+    elif target in ("自己的左膝","自己的右膝","左膝","右膝","膝盖"):
+        canonical,role=target,"body_part"
+    else:
+        canonical,role=_HELD_OBJECT_KEYS.get(target,target),"object"
+    axis={"support":"contact.support","hold":"hold","pinch":"contact.pinch","touch":"contact.touch"}.get(atom.get("contact"),"hold")
+    sides=("left","right") if atom["hand"]=="both" else (atom["hand"],)
+    return [(side,axis,canonical,role,bounds) for side in sides]
 
 
 def pose_atom(text):

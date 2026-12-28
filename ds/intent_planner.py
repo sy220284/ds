@@ -220,7 +220,7 @@ def _equivalent_lens_match(text: str, *, full: bool = True):
     return next((found for pattern in _EQUIV_LENS_CLAUSES
                  if (found := match(pattern, text, re.I))), None)
 
-_STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
+_STYLE_CLAUSE = r'(?:(?:纯)?(?:黑白|灰阶)(?:纪实)?摄影|(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画))'
 
 # A complete, finite control grammar shared by comma boundaries and inline
 # segmentation. A ratio/shot pair is matched before either of its components.
@@ -258,7 +258,7 @@ _LOCAL_BALANCE = re.compile(
 # a guessed physical contact, or permission to create a production structure.
 _HAND_START = re.compile(
     r'(?:左手|右手|双手)(?:轻轻|稳稳|自然|缓缓|用力|微微)?'
-    r'(?:托住|托着|托|捏住|捏着|捏|握住|握着|握|持着|持|拿起|拿着|拿|'
+    r'(?:(?:用|以)(?:整个)?(?:掌面|掌心)(?:撑住|撑|扶住|扶)|托住|托着|托|捏住|捏着|捏|握住|握着|握|持着|持|拿起|拿着|拿|'
     r'提起|提着|提|扶住|扶着|扶|抓住|抓着|抓|捧着|捧|按住|按着|按|'
     r'夹住|夹着|夹|勾住|勾着|勾|牵住|牵着|牵|抚摸|轻触|触碰|碰触|碰|拎着|拎|端着|端)'
 )
@@ -1558,6 +1558,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                          '_source_spans':source_spans})
         if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
             wardrobe_atoms(path,value,interval)
+        if len(owners)==1 and path == _subject_path(owners[0],"hand_gesture"):
+            from .semantic_domains import hand_endpoint_atoms
+            for hand_witness in source_spans:
+                if hand_witness.state!="affirmed":
+                    continue
+                for side,axis,canonical,role,(lo,hi) in hand_endpoint_atoms(hand_witness.text):
+                    target=AuthorSpan(hand_witness.text[lo:hi],hand_witness.start+lo,hand_witness.start+hi,"affirmed")
+                    author_atoms.append(AuthorAtom(path,axis,canonical,hand_witness,
+                        scope_owner=f"{owners[0]}.{side}_hand",target=target,object_role=role))
     def person(axis, value, phrase, *, append=False, bounds=None, source_spans=None):
         if len(owners)==1:
             put(_subject_path(owners[0],axis),value,phrase,append=append,bounds=bounds,source_spans=source_spans)
@@ -1663,6 +1672,19 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             add_unresolved({"text":clause[start:], "clause":clause,
                             "span":[start,len(clause)], "reason":reason})
             continue
+        from .author_facts import BOTH_HANDS_VISIBLE
+        if len(owners)==1 and BOTH_HANDS_VISIBLE.fullmatch(clause) and "occlusion" not in labelled:
+            put("occlusion",clause,clause)
+            continue
+        if len(owners)==1 and clause=="同时保持":
+            from .semantic_domains import hand_atom
+            preceding=[part.text for part in clause_sources if part.offsets[-1]<source.offsets[0]]
+            contacts=[hand_atom(part) for part in preceding[-2:]]
+            if len(contacts)==2 and all(contacts):
+                # The two contact predicates are already exact current
+                # fields; retain their simultaneous timing as authored
+                # prose rather than inventing a third action.
+                continue
         if prefix := REQUIREMENT_PREFIX.match(clause):
             tail = clause[prefix.end():].strip()
             if REQUIREMENT_PREFIX.match(tail):

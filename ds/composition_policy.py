@@ -782,6 +782,11 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     authored_frame = _value(fields,"framing") is not None or policy["exact_scale"] is not None or bool(policy.get("height_domain"))
     from .shot_semantics import frame_axes
     declared_axes = frame_axes(_value(fields,"framing"))
+    # Color/medium does not decide subject size. Keep the existing special
+    # portrait color/default policy, but ordinary monochrome portraits need
+    # the same readable full-figure geometry as ordinary color portraits.
+    mono_portrait=(role in ("ordinary_portrait","special_portrait") and not policy["facts"]["special"]
+                   and (policy["facts"]["monochrome"] or direction_id=="documentary-monochrome"))
     mechanism_fixed = bool(policy["exact_scale"] is not None or policy.get("height_domain") or declared_axes and declared_axes.body in ("half","three_quarter","head","head_shoulders"))
     if role=="action" and not authored_frame and any(row["id"].split("/")[-1].startswith(("waist-","threequarter-")) for row in pool) and local_object_capture(scene,policy["owner"]):
         preferred = "waist"
@@ -789,6 +794,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         preferred = "waist" if _value(fields,prefix+"head_pose") or policy["facts"]["gaze"] else "face"
     elif prior and role == "ordinary_portrait" and not authored_frame and not face_read and not context_requires_environment:
         preferred = prior["family"]
+    if mono_portrait and not authored_frame and not face_read and not context_requires_environment:
+        preferred="portrait"
     if author_primary and role == "ordinary_portrait" and not authored_frame:
         kinds = {row["kind"] for row in author_primary if row["status"] == "resolved"}
         if kinds == {"face"}:
@@ -906,17 +913,24 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
         This is a planned readable figure, not a claim that tall background
         architecture cannot be higher. Explicit scale takes precedence.
         """
+        from .shot_semantics import frame_axes, READABLE_FULL_FIGURE_HEIGHT
+        authored_axes=frame_axes(_value(fields,"framing"))
+        explicit_distance=bool(authored_axes and authored_axes.distance=="远景")
+        explicit_open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",
+                                              str(_value(fields,"composition"))))
+        if (mono_portrait and not person_first and policy["exact_scale"] is None and not policy.get("height_domain")
+                and not explicit_distance and not explicit_open_space and pose_kind(fields)!="lying"):
+            actual_axes=frame_axes(row.get("framing"))
+            if actual_axes and actual_axes.body not in ("half","three_quarter","head","head_shoulders") and (
+                    actual_axes.body=="full" or actual_axes.distance in ("全景","远景")):
+                if row["box"][3]+1e-9<READABLE_FULL_FIGURE_HEIGHT:
+                    return "shot_monochrome_scale"
         if not person_first:
             return None
         receipt=row.get("policy") or {}
         landmark_plan=receipt.get("landmark_plan")
         if reading(row) not in ("subject","face") or landmark_plan and landmark_plan.get("primary")!="figure":
             return "shot_person_first_reader"
-        from .shot_semantics import frame_axes, READABLE_FULL_FIGURE_HEIGHT
-        authored_axes=frame_axes(_value(fields,"framing"))
-        explicit_distance=bool(authored_axes and authored_axes.distance=="远景")
-        explicit_open_space=bool(re.fullmatch(r"大面积(?:海天|天空|环境|背景)?留白",
-                                              str(_value(fields,"composition"))))
         if policy["exact_scale"] is not None or policy.get("height_domain") or explicit_distance or explicit_open_space:
             # An authored distance, exact height or required empty region can
             # still give its first read to a small figure. Priority != scale.
@@ -1016,7 +1030,8 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
                              "status":"conditional" if reason=="shot_author_primary_unbound" else "disabled",
                              "message":{"shot_author_primary_unbound":"已有能绑定作者首读的候选，不用未绑定候选补数。",
                                         "shot_person_first_reader":"人物为主要求实际布局人物首读，不用地标首读或未证明首读的候选补数。",
-                                        "shot_person_first_scale":"人物为主要求保留当前画幅与场景下的可读人物尺度，不用远景小人物补数。"}[reason]})
+                                        "shot_person_first_scale":"人物为主要求保留当前画幅与场景下的可读人物尺度，不用远景小人物补数。",
+                                        "shot_monochrome_scale":"黑白色彩要求本身不代表远景小人物；未指定远景或人物缩小时保留可读尺度。"}[reason]})
     explanations={r["id"]:explain(r) for r in remaining}
     chosen=[];out=[]
     def score(r):return explanations[r["id"]]["score"]

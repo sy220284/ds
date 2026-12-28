@@ -144,6 +144,9 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         for word in goal_words:
             if (m:=_PIXEL.fullmatch(word)) and int(a["w"])*int(m["h"])!=int(a["h"])*int(m["w"]):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
+    from .body_contacts import literal_primary_hand_conflicts
+    for contact_path,first,second in literal_primary_hand_conflicts(fields,goal,prefixes):
+        add(contact_path,first,second,"同一只手同时占用两个不同的主要握持/承托目标；请明确当前动作阶段或分别分配双手。")
     if not unique:
         return result
     from .portrait_motion import support_phase_conflicts
