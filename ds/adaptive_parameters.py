@@ -297,6 +297,13 @@ def _domains(method,selected,roster,subject,sparse,scene=None):
         result[k].fixed(v)
     if issues:
         return result,issues
+    from .adaptive_bindings import COUNTERWEIGHT, counterweight_hints
+    if roster is not None and method['id']==COUNTERWEIGHT and 'size' not in selected:
+        width=counterweight_hints(scene,selected).get("size")
+        if width is not None and result['size'].contains(width):
+            result['size'].fixed(width)
+            result['size'].reasons.append(_reason('COUNTERWEIGHT_LAYOUT_WIDTH',
+                '已选或唯一可用配重锚点的布局宽度固定该数值。','params.size',derived_width_pct=width))
     req=method_requirements(method)
     roles=[selected[k] for k in req.get('actor_parameters',[]) if k in selected]
     if subject is not None:roles.append(subject)
@@ -346,7 +353,8 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
         if key in selected:return "selected"
         if key in hints and value==hints[key]:
             if key in derived_equivalent:return "scene_derived_equivalent"
-            if method["id"]=="atl-04-05aa77ec19ba" and key=="edge_start":
+            if ((method["id"]=="atl-04-05aa77ec19ba" and key=="edge_start")
+                    or (method["id"]=="atl-23-725c9f8d4f6d" and key=="size")):
                 return "scene_derived_geometry"
             return "scene_authored"
         rule=policy.get(key,{})
@@ -471,6 +479,8 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             row['range']=dom.bounds()
             row['range_scope']=('registered_bounds_style_policy_and_pairwise_constraints; full candidate requires render witness'
                                 if name in policy else 'registered_bounds_and_pairwise_constraints; full candidate requires render witness')
+            if any(r.get('code')=='COUNTERWEIGHT_LAYOUT_WIDTH' for r in dom.reasons):
+                row['range_scope']='current_layout_anchor_width; full candidate requires render witness'
             row['range_status']='disabled' if blocked else 'conditional'  # Bounds are an envelope, not a proof for every real number.
         elif spec['type'] in ('enum','boolean') or ('actor_parameters' in method_requirements(method) and name in method_requirements(method)['actor_parameters'] and roster is not None):
             values=spec.get('choices',[False,True] if spec['type']=='boolean' else sorted(roster or ()))

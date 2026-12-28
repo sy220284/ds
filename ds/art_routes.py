@@ -614,7 +614,8 @@ def recommend_bound_route(scene, identity, route, request=None, *, context_guard
                 sources[key]={"source":f"fields.{path}.value","kind":"scene_authored"}
         if mid==_BALANCE and _anchor_ref(resolved["counter"]):
             row=next(a for a in _value(scene,"layout")["anchors"] if "anchor:"+a["id"]==_anchor_ref(resolved["counter"]))
-            width=round(row["box"][2]*100)
+            from .adaptive_bindings import counterweight_width
+            width=counterweight_width(row["box"])
             path=resolved["counter"]["source"].rsplit(".",1)[0]+".box"
             try:_validate_value("size",width,spec["params"]["size"],mid)
             except MethodError:

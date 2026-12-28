@@ -56,9 +56,11 @@ _ENUM_EXEMPLARS={
 # Explicit slot candidate roles. Suggestions identify existing typed entities;
 # neither a label nor its presence proves that it is the correct narrative role.
 FILTERED_PATCHES = 'ds-light-filtered-patches'
+COUNTERWEIGHT = 'atl-23-725c9f8d4f6d'
 
 _OBJECT_SLOTS={
     FILTERED_PATCHES: {'source','filter','receiver'},
+    COUNTERWEIGHT: {'mass','counter'},
     'atl-01-3ebfb6c88887':{'background_clue'},
     'atl-01-0d5b8076f24c':{'near_element','far_element'},
     'atl-01-f2704a9ceb23':{'near_anchor'},
@@ -93,6 +95,10 @@ _SLOT_CONTRACTS = {
         "source": SlotSpec("directional_light", ("filter","receiver")),
         "filter": SlotSpec("partial_occluder", ("source","receiver")),
         "receiver": SlotSpec("receiving_surface", ("source","filter")),
+    },
+    COUNTERWEIGHT: {
+        "mass": SlotSpec("target", ("counter",)),
+        "counter": SlotSpec("target", ("mass",)),
     },
     TRIANGLE: {
         "vertex_subject": SlotSpec("entity", ("opposite_pair",)),
@@ -159,6 +165,115 @@ def _matches(inventory, value):
     return matches
 
 
+def _weight_anchors(scene, inventory, frame_box=None):
+    """Real retained frame-local anchors, not new scene objects or pixels."""
+    layout=scene.get("fields",{}).get("layout",{}).get("value")
+    retained={a["id"] for a in layout.get("anchors",[]) if a.get("keep",True)} if isinstance(layout,dict) else set()
+    x,y,w,h=frame_box or (0.,0.,1.,1.)
+    anchors=[]
+    for row in inventory:
+        if (row.get("hidden") or row.get("kind")!="layout_anchor" or row["id"] not in retained
+                or not _role_compatible(slot_spec(COUNTERWEIGHT,"mass"),row)):
+            continue
+        a,b,c,d=row["box"]
+        if a>=x-1e-9 and b>=y-1e-9 and a+c<=x+w+1e-9 and b+d<=y+h+1e-9:
+            anchors.append(row)
+    return anchors
+
+
+def _weight_pair_problem(mass, counter, frame_box=None):
+    """The recipe promises a larger primary and a smaller opposite region."""
+    if _identity(mass)==_identity(counter):
+        return "ATLAS_BINDING_SELF_REFERENCE", "配重与主体必须是不同的可见实体。"
+    a,b,w,h=mass["box"];c,d,v,k=counter["box"]
+    if w*h<=v*k+1e-9:
+        return "COUNTERWEIGHT_AREA_CONFLICT", "现有主体框面积并不大于配重框；不能按相反的主次面积编译。"
+    x,y,fw,fh=frame_box or (0.,0.,1.,1.)
+    opposite=((a+w/2-x-fw/2)*(c+v/2-x-fw/2)<-1e-9 or
+              (b+h/2-y-fh/2)*(d+k/2-y-fh/2)<-1e-9)
+    if not opposite:
+        return "COUNTERWEIGHT_SIDE_CONFLICT", "两个既有锚点没有处于相对的画面区域；请明确调整构图，而不是移写锚点。"
+    return None
+
+
+def counterweight_width(box, frame_box=None):
+    """Registered integer width of the actual design box, not pixel saliency."""
+    return round(100*box[2]/(frame_box[2] if frame_box else 1.))
+
+
+def _counterweight_bound(scene, params, inventory, frame_box=None):
+    """One exact anchor per specified slot; no guessed role or label."""
+    anchors=_weight_anchors(scene,inventory,frame_box)
+    found={};reviews=[]
+    for key in ("mass","counter"):
+        if key not in params:
+            continue
+        matches=_matches(anchors,params[key])
+        if len(matches)!=1:
+            reviews.append(_reason("ATLAS_VISIBLE_BINDING_REQUIRED",key,
+                "主重与配重需要各自唯一、可见、保留的实际布局锚点。",method_id=COUNTERWEIGHT))
+        else:
+            found[key]=matches[0]
+    return found,reviews
+
+
+def counterweight_evidence(scene, params, inventory=None, *, frame_box=None):
+    """One shared geometry/priority contract for search, apply and delivery."""
+    inventory=_binding_inventory(scene) if inventory is None else inventory
+    found,reviews=_counterweight_bound(scene,params,inventory,frame_box)
+    blockers=[]
+    from .visual_method_witness import lead_priority_anchor
+    primary=lead_priority_anchor(scene,[r for r in inventory if not r["hidden"]]) if frame_box is None else None
+    if primary and "mass" in found and _identity(primary[0])!=_identity(found["mass"]):
+        blockers.append(_reason("COUNTERWEIGHT_PRIORITY_CONFLICT","mass",
+            "配重主次与现有第一阅读点矛盾；保留原焦点，或由作者同步修订阅读顺序。",method_id=COUNTERWEIGHT,
+            required_anchor=primary[0]["id"]))
+    if "mass" in found and "counter" in found:
+        if problem:=_weight_pair_problem(found["mass"],found["counter"],frame_box):
+            blockers.append(_reason(problem[0],"counter",problem[1],method_id=COUNTERWEIGHT))
+    if "counter" in found and "size" in params:
+        expected=counterweight_width(found["counter"]["box"],frame_box)
+        if params["size"]!=expected:
+            blockers.append(_reason("COUNTERWEIGHT_WIDTH_CONFLICT","size",
+                "配重宽度必须与既有布局框的取整宽度一致；不能按示例百分比改变实际构图。",
+                method_id=COUNTERWEIGHT,derived_width_pct=expected))
+    return blockers,reviews
+
+
+def counterweight_hints(scene,selected):
+    """Only propose a unique compatible typed pair, preserving selected slots."""
+    inventory=_binding_inventory(scene);anchors=_weight_anchors(scene,inventory)
+    from .visual_method_witness import lead_priority_anchor
+    primary=lead_priority_anchor(scene,[r for r in inventory if not r["hidden"]])
+    found,_=_counterweight_bound(scene,selected,inventory)
+    # A selected actual counter independently determines its own width, even
+    # when the primary is not yet unambiguously chosen.
+    fallback={"size":counterweight_width(found["counter"]["box"])} if "counter" in found else {}
+    mass=found.get("mass") or (primary[0] if primary else None)
+    if mass is None or not any(a["reference"]==mass["reference"] for a in anchors):
+        return fallback
+    if "mass" in selected and "mass" not in found:
+        return fallback
+    candidates=[a for a in anchors if _weight_pair_problem(mass,a) is None]
+    if "counter" in selected:
+        c=found.get("counter")
+        candidates=[a for a in candidates if c and a["reference"]==c["reference"]]
+    if len(candidates)!=1:
+        return fallback
+    counter=candidates[0]
+    # Readable model-facing names must also be unambiguous.
+    for a in (mass,counter):
+        if len({_identity(o) for o in _matches([r for r in inventory if not r["hidden"]],a["label"])})!=1:
+            return fallback
+    return {"mass":mass["reference"],"counter":counter["reference"],"size":counterweight_width(counter["box"])}
+
+
+def canonical_counterweight_parameters(scene,params):
+    """Store exact resolved identities so a subsequent edit cannot rebind labels."""
+    found,_=_counterweight_bound(scene,params,_binding_inventory(scene))
+    return {**params,**{k:v["reference"] for k,v in found.items()}} if len(found)==2 else params
+
+
 def slot_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
     """Return typed role conflicts and unresolved witnessed identities.
 
@@ -166,6 +281,8 @@ def slot_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
     Anonymous legacy strings remain proposals, never strict physical witnesses.
     """
     inventory = _binding_inventory(scene) if inventory is None else inventory
+    if method_id==COUNTERWEIGHT:
+        return counterweight_evidence(scene,params,inventory,frame_box=frame_box)
     visible = [row for row in inventory if not row["hidden"]]
     blockers, reviews, resolved = [], [], {}
     for key in sorted(_OBJECT_SLOTS.get(method_id, ())):
@@ -278,6 +395,15 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
             issues.append(_reason("LIGHT_CARRIER_AUTHOR_LIGHT","light",
                 "先由作者确认并修订已有光线；此载体手法不会替换已有作者光线。"))
         return issues
+    if method_id==COUNTERWEIGHT:
+        inventory=_binding_inventory(scene) if inventory is None else inventory
+        blockers,reviews=counterweight_evidence(scene,params,inventory)
+        # A scene without a designed layout can still hold explicitly authored
+        # draft prose. Once a layout exists, a recipe cannot invent new weights.
+        if any(r["kind"]=="layout_anchor" for r in inventory) or any(
+                isinstance(params.get(k),str) and params[k].startswith(("anchor:","subject:","object:","reflection:")) for k in ("mass","counter")):
+            blockers.extend(reviews)
+        return blockers+hidden_binding_conflicts(scene,{"id":method_id},params)
     if method_id not in (TRIANGLE, "atl-04-05aa77ec19ba"):
         return []
     from .frame_visibility import subject_part_visible
@@ -425,9 +551,27 @@ def project_registered_binding_text(scene, path, text, source):
     from .methods import render_method
     if path == "light":
         validate_filtered_patch_value(scene, text, source)
+    markers=("anchor:","subject:","object:","reflection:")
+    has_raw=path=="composition" and isinstance(text,str) and any(m in text for m in markers)
+    owned=has_raw and isinstance(source,str) and "method:"+COUNTERWEIGHT in source.split(" + ")
+    if has_raw and not owned:
+        from .linked_method_contract import _matches
+        matches,_=_matches(COUNTERWEIGHT,text,parameters=True)
+        if any(any(isinstance(p.get(k),str) and p[k].startswith(markers) for k in ("mass","counter"))
+               for _,_,p in matches):
+            from .core.domain_errors import OperationError
+            raise OperationError("COUNTERWEIGHT_REFERENCE_SOURCE_REQUIRED","配重锚点引用需保留登记手法来源，不能以无来源文字替代。",path=path)
     for start,stop,identity,params in reversed(registered_binding_matches(path,text,source)):
         result=project_bound_method(scene,render_method(identity,params))
-        text=text[:start]+result["instruction"]+text[stop:]
+        instruction=result["instruction"]
+        if identity==COUNTERWEIGHT:
+            blockers,reviews=counterweight_evidence(scene,params)
+            if not blockers and not reviews:
+                instruction=instruction.replace(f"小砝码宽度约占画面 {params['size']}%，","配重保持既有较小轮廓与占比，")
+        text=text[:start]+instruction+text[stop:]
+    if owned and any(marker in text for marker in markers):
+        from .core.domain_errors import OperationError
+        raise OperationError("COUNTERWEIGHT_REFERENCE_SOURCE_REQUIRED","配重引用缺少完整登记见证；请重选相容手法。",path=path)
     return text
 
 
@@ -528,7 +672,19 @@ def binding_options(scene,method,key):
     inventory = _binding_inventory(scene)
     visible = [option for option in inventory if not option["hidden"]]
     options = [option for option in visible if _role_compatible(spec, option)]
-    if method["id"] == FILTERED_PATCHES:
+    if method["id"] == COUNTERWEIGHT:
+        from .visual_method_witness import lead_priority_anchor
+        primary=lead_priority_anchor(scene,[r for r in inventory if not r["hidden"]])
+        options=[]
+        for a in _weight_anchors(scene,inventory):
+            row={**a,"value":a["reference"],"status":"candidate"}
+            if ((key=="mass" and primary and _identity(a)!=_identity(primary[0]))
+                    or (key=="counter" and primary and _weight_pair_problem(primary[0],a))):
+                row.update(status="conditional",reason="与既有首读或主次几何不相容；须先明确修订布局。")
+            elif len({_identity(o) for o in _matches(visible,a["label"])})!=1:
+                row.update(status="conditional",reason="多个不同实体共用可读标签；先明确区分标签。")
+            options.append(row)
+    elif method["id"] == FILTERED_PATCHES:
         # This new method deliberately accepts exact anchor references only.
         # The selector value must therefore be the reference, not the label.
         # Filter independently unusable candidates with the same admission and
