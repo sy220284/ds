@@ -158,7 +158,7 @@ def background_anchor(text: str) -> str | None:
 # Reuse physical held-object aliases and named visual carrier nouns.
 # Extra morphological endings establish a local noun, not its location,
 # material, color, attachment geometry, or existence in production.
-_OBJECT_END=re.compile(r"(?:杯|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|墙|柄|植物)$")
+_OBJECT_END=re.compile(r"(?:杯(?:子)?|瓶|壶|罐|书|本|册|伞|包|袋|箱|盒|杆|框|茎|枝|叶|票|绳|球|钥匙|剪刀|扶手|书底|花束|手机|相机|笔|尺|环|坠|衣角|衣襟|领口|袖口|膝|膝盖|栏杆|墙|柄|植物)$")
 _NON_OBJECT=re.compile(r"看向|望向|注视|看着|回头|微笑|站在|坐在|拿着|握住|已经|然后|随后|之前|之后|或者|还是|而且|并且|和|与|及|不|没|未|画作|图案|照片|海报|文字|倒影")
 _OBJECT_CANON={"book":"书","phone":"手机","coffee":"咖啡","key":"钥匙","pendant":"吊坠",
                "ring":"戒指","water_cup":"水杯","bouquet":"花束","flower":"花","umbrella":"雨伞"}
@@ -259,6 +259,15 @@ def pose_atom(text):
     return None
 
 
+def hand_gesture_atom(text):
+    from .author_facts import HAIR_ADJUST
+    if isinstance(text, str) and (match := HAIR_ADJUST.fullmatch(text)):
+        side = _HANDS.get(match["side"])
+        if side:
+            return {"hand": side, "object": match["target"], "contact": "adjust"}
+    return hand_atom(text)
+
+
 def field_atoms(axis,text,value):
     """Decompose a witness only where individual candidate atoms agree."""
     if axis=="scene":
@@ -270,10 +279,10 @@ def field_atoms(axis,text,value):
         return [(a[0],lo+a[1],lo+a[2]) for part,lo,_ in pieces(text)
                 for a in garment_atoms(part) if a[0] in actual]
     if axis=="hand_gesture":
-        actual=[a for part,_,_ in pieces(value) if (a:=hand_atom(part))]
+        actual=[a for part,_,_ in pieces(value) if (a:=hand_gesture_atom(part))]
         # Identical text is additionally required: different authored hand
         # verbs must not be treated as synonymous just by reducing canonical.
-        if text in {p for p,_,_ in pieces(value)} and (a:=hand_atom(text)) and a in actual:
+        if text in {p for p,_,_ in pieces(value)} and (a:=hand_gesture_atom(text)) and a in actual:
             return [(a,0,len(text))]
     return []
 

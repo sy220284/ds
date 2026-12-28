@@ -154,7 +154,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -167,7 +168,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -180,7 +182,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -193,7 +196,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_r24_motion_coordination; portrait_motion.support_phase_conflicts"
+        "test_r24_motion_coordination; portrait_motion.support_phase_conflicts",
+        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up."
       ],
       "commit": null,
       "verified_main": null,
@@ -220,7 +224,9 @@
       "initial_evidence": "design_review",
       "evidence": [
         "action_stages; portrait_motion_witness: typed support and backstep phases",
-        "test_overhaul_capture_phase: before/after motion and expression only selected visible phase, current geometry/pose agree"
+        "test_overhaul_capture_phase: before/after motion and expression only selected visible phase, current geometry/pose agree",
+        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up.",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": "4f8412d137e6ed6e8f4630880fdcd7ecac1ea608",
       "verified_main": null,
@@ -234,11 +240,12 @@
       "initial_evidence": "design_review",
       "evidence": [
         "action_stages; portrait_motion_witness: typed support and backstep phases",
-        "test_overhaul_location_boundary: 海边向后退 correct scene + current action"
+        "test_overhaul_location_boundary: 海边向后退 correct scene + current action",
+        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up."
       ],
       "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
-      "remaining": "Complex toe/heel/weight transfer retains uncertain evidence, not claimed ready."
+      "remaining": "Sided toe contact and support are now admitted; heel-first/heel-lift and transitions across more gait phases still require evidence."
     },
     {
       "id": "018",
@@ -260,7 +267,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "emotion_beats_round6; r10_local_expression_consolidation"
+        "emotion_beats_round6; r10_local_expression_consolidation",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": null,
       "verified_main": null,
@@ -273,7 +281,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_r14_gaze_binding; test_joint_visible_light_motion"
+        "test_r14_gaze_binding; test_joint_visible_light_motion",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": null,
       "verified_main": null,
@@ -417,7 +426,8 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
-        "test_overhaul_local_light_paths: source->receiver, shadow and declared transmission routes independent; 96/96"
+        "test_overhaul_local_light_paths: source->receiver, shadow and declared transmission routes independent; 96/96",
+        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up."
       ],
       "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
@@ -431,7 +441,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
-        "test_overhaul_local_light_paths: explicitly transmitted distinct source/receiver supported; reflection remains independent"
+        "test_overhaul_local_light_paths: explicitly transmitted distinct source/receiver supported; reflection remains independent",
+        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up."
       ],
       "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
@@ -470,7 +481,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_multiple_lights: distinct key/fill/other lamp and direct/reversed source receiver, conflicting one role blocked; 110 targeted"
+        "test_overhaul_multiple_lights: distinct key/fill/other lamp and direct/reversed source receiver, conflicting one role blocked; 110 targeted",
+        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -565,7 +577,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_scene_director: four distinct scene affordance prototypes, 87 targeted; same 9:16 full .84; theme cafe guard"
+        "test_overhaul_scene_director: four distinct scene affordance prototypes, 87 targeted; same 9:16 full .84; theme cafe guard",
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -1205,11 +1218,12 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "092",
@@ -1218,11 +1232,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "093",
@@ -1231,11 +1246,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "094",
@@ -1244,11 +1260,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "095",
@@ -1257,11 +1274,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "096",
@@ -1270,11 +1288,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "097",
@@ -1283,11 +1302,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
+      "remaining": "Fixed 88 gate passes; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation remain."
     },
     {
       "id": "098",
