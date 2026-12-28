@@ -174,6 +174,22 @@ CORE_CASES={'context-candid':candid_case,'window-intimate':window_case,'sculptur
 
 
 class StylePresetWitnessTests(unittest.TestCase):
+    def test_sculptural_shadow_relation_requires_actual_carrier(self):
+        from ds.style_presets import recommend_style_preset, apply_style_preset
+        scene,request=fullbody_case()
+        self.assertEqual(recommend_style_preset(scene,"sculptural-editorial",request)["status"],"ready")
+        request["bindings"]["figure_relation"]="面部避开斜线边缘"
+        rejected=recommend_style_preset(scene,"sculptural-editorial",request)
+        self.assertNotEqual(rejected["status"],"ready")
+        self.assertIn("method_shadow_carrier_required",{r["code"] for r in rejected["reasons"]})
+        scene["fields"]["light"]["value"]+="；主对角线来自墙上的三角阴影"
+        scene["fields"]["layout"]["value"]["anchors"][1]["label"]="墙上的三角阴影"
+        valid=recommend_style_preset(scene,"sculptural-editorial",request)
+        self.assertEqual(valid["status"],"ready")
+        after=apply_style_preset(scene,"sculptural-editorial",request)
+        self.assertEqual(after["status"],"applied_spec")
+        self.assertIn("面部避开斜线边缘",after["prompt"])
+
     def test_each_core_preset_actual_cli_replays_without_content_change(self):
         from ds.style_presets import recommend_style_preset
         from ds.method_application import compose_methods

@@ -210,6 +210,33 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for current in _clauses(field_text(fields,"scene")):
                     if re.fullmatch(interior,current):
                         add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
+    from .shot_language import shadow_diagonal_claim, shadow_diagonal_carrier, shadow_diagonal_rendering, shadow_face_position
+    from .intent_planner import _unique_actor_scope, _owners
+    for word in goal_words:
+        if shadow_diagonal_claim(word):
+            if ("对角线构图" not in _clauses(field_text(fields,"composition"))
+                    and not shadow_diagonal_rendering(fields,goal=goal)):
+                require_literal("composition","对角线构图")
+            require_literal("light",word)
+            if not shadow_diagonal_carrier(fields,goal=goal):
+                add("light",word,field_text(fields,"light"),"明确的阴影斜边需要保留唯一实际受光面，不能被排除或替换。")
+        if shadow_face_position(word):
+            sources=_clause_sources(goal)
+            matching=[part for part in sources if part.text==word]
+            if len(matching)==1 and _unique_actor_scope(sources,matching[0],_owners({"fields":fields})):
+                require_literal("light",word)
+                for current in _clauses(field_text(fields,"light"))+goal_words:
+                    if shadow_face_position(current) not in (None,shadow_face_position(word)):
+                        add("light",word,current,"同一人物面部不能同时位于同一阴影边缘之外和阴影内部。")
+                if shadow_face_position(word):
+                    from .portrait_cues import face_receiver_state
+                    actor=prefix.split(".")[1] if prefix.startswith("subjects.") else "main"
+                    if face_receiver_state({"fields":fields,"goal":goal},actor,visible_face=True)!="visible":
+                        add("light",word,"面部不可确认","明确的脸部与阴影边界关系需要已知可见面部。")
+                    for path in ("pose","head_pose","body_orientation","framing"):
+                        current=field_text(fields,path if path=="framing" else prefix+path)
+                        if any(_FACE_ABSENT.fullmatch(part) or _HEAD_BACK.fullmatch(part) for part in _clauses(current)):
+                            add("light",word,current,"明确的脸部与阴影边界关系需要可见面部。")
     from .atlas_scene_plan import landmark_background_blur_claim
     from .portrait_cues import FACE_SHARP_CLAIM, FACE_SOFT_CLAIM
     from .palette_intent import accessory_accent_claim
