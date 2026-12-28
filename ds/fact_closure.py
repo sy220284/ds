@@ -88,10 +88,11 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # bounded correction grammar. Current field truth must agree with the
     # explicit replacement; historical clauses cannot oppose a new exclusion.
     correction_conflicts=[]
-    if unique and isinstance(goal,str) and "改成" in goal:
-        from .intent_planner import _clause_sources, _wardrobe_corrections
+    from .intent_planner import has_wardrobe_revision
+    if unique and has_wardrobe_revision(goal):
+        from .intent_planner import _clause_sources, _wardrobe_corrections, _owners
         sources=_clause_sources(goal)
-        corrections=_wardrobe_corrections(goal,sources)
+        corrections=_wardrobe_corrections(goal,sources,_owners({"fields":fields}))
         current=field_text(fields,prefix+"clothing")
         resolved=list(goal)
         for part in sources:
@@ -107,6 +108,25 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for pos in part.offsets:
                     resolved[pos]=" "
         goal="".join(resolved)
+    from .temporal_capture import has_temporal_syntax
+    if unique and prefix.startswith("subjects.") and isinstance(goal,str) and has_temporal_syntax(goal):
+        from .intent_planner import _clause_sources
+        from .temporal_capture import groups
+        owner=prefix.split(".")[1]
+        current_goal=list(goal)
+        for group in groups(goal,_clause_sources(goal),[owner]):
+            if not (current:=group.current):
+                continue
+            path=prefix+current.axis
+            actual=field_text(fields,path)
+            if actual!=current.raw:
+                correction_conflicts.append({"code":"request_conflict","path":path,
+                    "message":"已选定的当前瞬间与字段不一致；请同步修改目标或该字段。",
+                    "values":[current.raw,actual]})
+            else:
+                for start,end in group.parts:
+                    current_goal[start:end]=" "*(end-start)
+        goal="".join(current_goal)
     result=correction_conflicts+vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
     seen={(r["path"],*r["values"]) for r in result}
     def add(path,a,b,message):
@@ -147,6 +167,16 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     from .body_contacts import literal_primary_hand_conflicts
     for contact_path,first,second in literal_primary_hand_conflicts(fields,goal,prefixes):
         add(contact_path,first,second,"同一只手同时占用两个不同的主要握持/承托目标；请明确当前动作阶段或分别分配双手。")
+    # The same literal route cannot both transmit through and explicitly
+    # be completely blocked by its own medium. This endpoint requires no
+    # assumptions about the scene's other emitters, layers or actors.
+    from .portrait_cues import transmitted_light_relation
+    light_words=goal_words+_clauses(field_text(fields,"light"))
+    for word in dict.fromkeys(light_words):
+        raw=re.sub(r"^(?:光线|布光)[:：]\s*","",word)
+        relation=transmitted_light_relation(raw)
+        if relation and relation.get("opacity")=="opaque":
+            add("light",word,word,"同一明确光路不能穿透其已声明完全不透光的介质；请改为透光材质或明确另一条绕行光路。")
     if not unique:
         return result
     from .portrait_motion import support_phase_conflicts
@@ -156,7 +186,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     from .portrait_cues import portrait_conflicts, hair_receiver_conflict
     scene = {"fields": fields, "goal": goal}
     actor = "main" if prefix == "character." else prefix.split(".")[1]
-    portrait_conflicts(goal_words + _clauses(field_text(fields, "light")),
+    portrait_conflicts(light_words,
                        goal_words + _clauses(field_text(fields, "weather")),
                        goal_words + _clauses(field_text(fields, "motion")), add,
                        framing=field_text(fields, "framing"),

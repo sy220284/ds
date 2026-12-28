@@ -127,9 +127,10 @@ class PromptBlock(TypedDict):
 
 class GoalOmission(TypedDict):
     path: Literal["goal"]
-    reason: Literal["exact_literal_already_rendered", "superseded_author_correction"]
+    reason: Literal["exact_literal_already_rendered", "superseded_author_correction", "non_current_temporal_phase"]
     value: str
     represented_by: list[str]
+    source_span: NotRequired[list[int]]
 
 
 class GoalProjection(TypedDict):

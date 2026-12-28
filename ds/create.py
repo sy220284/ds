@@ -38,17 +38,33 @@ def _prompt_fact_projection(receipt, rendered):
     """Report exact emitted text or proven omission, not guessed semantic compliance."""
     prompt = rendered["prompt"]
     omissions = rendered.get("prompt_projection", {}).get("omitted", [])
+    temporal=[]
+    source=receipt["text"]
+    for omission in omissions:
+        span=omission.get("source_span")
+        if (omission.get("path")=="goal" and omission.get("reason") in
+                ("non_current_temporal_phase","exact_literal_already_rendered")
+                and isinstance(span,list) and len(span)==2 and all(type(i) is int for i in span)
+                and 0<=span[0]<span[1]<=len(source) and source[slice(*span)]==omission.get("value")):
+            temporal.append(omission)
     spans = []
     for row in receipt["spans"]:
         phrase = row["text"].strip(" ，,；;。！？!?\n")
         evidence = next((o for o in omissions if o.get("path") == "goal"
                          and o.get("reason") in ("exact_literal_already_rendered","superseded_author_correction")
                          and o.get("value") == phrase), None)
-        state = ("literal_present" if phrase and phrase in prompt else
+        lo,hi=row["span"]
+        phase_rows=[o for o in temporal if o["source_span"][0]<hi and lo<o["source_span"][1]]
+        history=(row["state"]=="retained_prose" and any(o["reason"]=="non_current_temporal_phase" for o in phase_rows)
+                 and all(source[i] in " ，,；;。！？!?\n" or any(a<=i<b for a,b in
+                         (o["source_span"] for o in phase_rows)) for i in range(lo,hi)))
+        state = ("non_current_frame" if history else
+                 "literal_present" if phrase and phrase in prompt else
                  "superseded_by_author" if evidence and evidence.get("reason")=="superseded_author_correction" else
                  "represented_by_projection" if evidence else "not_literal_verified")
         spans.append({"span":row["span"],"text":row["text"],"source_state":row["state"],
-                      "state":state,"paths":evidence.get("represented_by",[]) if evidence else row["paths"]})
+                      "state":state,"paths":list(dict.fromkeys(p for o in phase_rows for p in o.get("represented_by",[])))
+                      if history else evidence.get("represented_by",[]) if evidence else row["paths"]})
     return {"scope":"prompt_text_not_image_verification","spans":spans,
             "unverified_count":sum(row["state"] == "not_literal_verified" for row in spans)}
 
@@ -115,7 +131,8 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     from .visual_director import prepare_visual_design
     design = prepare_visual_design(scene, policy=policy, unresolved=bool(plan["questions"]))
     try:
-        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, _design=design, **args)
+        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, _design=design,
+                               _draft_intent_preview=bool(plan["questions"]), **args)
         candidate_scenes = preview.pop("_candidate_scenes")
     except WorkflowError as exc:
         if exc.code in ("shot_protected", "shot_scope_required", "shot_structure_required", "shot_unavailable"):
@@ -148,7 +165,8 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         if len(options) >= count:
             break
         selected = candidate_scenes[row["id"]]
-        compiled, frame = _compile_with_projection(selected, delivery=True)
+        compiled, frame = _compile_with_projection(selected, delivery=True,
+                                                   _draft_intent_preview=bool(plan["questions"]))
         compiled = require_coordination(compiled)
         if not compiled["ok"]:
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
