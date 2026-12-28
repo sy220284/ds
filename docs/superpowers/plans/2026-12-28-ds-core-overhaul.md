@@ -40,6 +40,15 @@
 - [ ] Build typed entity/actor attribution and shared scope resolution, replace overlapping ownership decisions rather than append a second parser. Preserve exact source and unresolved portions. Verify no unsupported assertion gets promoted. Add multi-person ownership as a bounded slice; do not claim wider coverage before testing it.
 - [ ] Run focused author/intent/semantic/CLI end-to-end checks, existing development and old regression suites. S1a gate covers S1 assertions, records remaining S2/S3 witnesses as planned rather than counting them as success. Freeze and run independent holdout only after final candidate, not tuning. Full suite, publish S1 in small ordered slices; actual main green.
 
+#### S1b.1 physical/referred entity boundary (first production slice)
+- [x] Freeze `tests/test_overhaul_entity_scope.py` on pending optical source. Observed 5 failing assertions/subcases, 2 existing controls pass; exit 1. No production change in this preflight.
+- [ ] On verified S0 main, route the existing represented-person scan, count and actor attribution through one typed scope result (original span, entity role, carrier, ambiguity, physical view). The authoritative scope must feed both `_count_details` and `_parse_text`, not add an unrelated second ownership heuristic. Preserve exact source offsets and current negation/off-frame/quote boundaries.
+- [ ] Bare `画中/画里` is a represented carrier only in a proven locative or content phrase, never a substring match on `画面` or an unrelated person. A represented-only action cannot create a live subject. A live actor gazing at a proven represented entity keeps that target as a gaze relation and must not adopt its gender or age.
+- [ ] Distinguish separate explicit live actor mentions from a correction or ambiguous repeated person. A known count does not authorize automatic individual-to-ID binding.
+- [ ] Parse an explicit location + exclusive live roster as separate grounded facts (e.g. `展厅里只有一位女生`): no location invented from depicted contents. A compatible pronoun may bind the proven unique real actor, not the depicted target.
+- [ ] Verify actual public plan/create regressions and the existing conservative represented/uncertain group controls. Split out any remaining ambiguity rather than making every sentence ready. Then project the same typed actor and entity facts into the fixed gate; never infer semantic completeness from mere text retention. Do not rewrite the frozen witness oracle.
+- [ ] Run focused intent-count, owner, literal source, semantic-gate, packaging and exact old baseline regression. Full local and remote verification before a production PR. Keep remaining S1 corrections, camera, numeric and scopes as individually tested slices.
+
 ### Task S2: Body and geometry
 **Files:** `body_contacts.py`, `portrait_motion.py`, `shot_semantics.py`, `shot_options.py`, `figure_scale.py`, `layout_geometry.py`, relevant visibility and transaction modules.
 - [ ] Separate contact/hold ownership and support/phase from visibility, prove two hands vs same palm conflict, full figure and author close frame, explicit height and aspect. Use S1 graph.
