@@ -167,7 +167,7 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
-def _source_atom_row(atom, text, outside, unique):
+def _source_atom_row(atom, text, outside, unique, owners, roster_bindings):
     """Validate the parser's original witness independently of scene admission."""
     if not isinstance(atom,AuthorAtom):
         return None
@@ -178,15 +178,25 @@ def _source_atom_row(atom, text, outside, unique):
             or clause_modality(witness.text)):
         return None
     entity = atom.entity
-    if atom.path is None:
-        if (entity is None or entity.state != "affirmed"
+    if entity is not None:
+        if (entity.state != "affirmed"
                 or not 0 <= entity.start <= lo < hi <= entity.end <= len(text)
                 or text[entity.start:entity.end] != entity.text
                 or not all(i in outside for i in range(entity.start,entity.end))
                 or clause_modality(entity.text)):
             return None
-        owner = f"entity:{entity.start}"
-        binding = "unbound_source_entity"
+        source_id=f"entity:{entity.start}"
+        if atom.path is None:
+            owner=source_id
+            binding="unbound_source_entity"
+        elif (atom.scope_owner in owners and roster_bindings.get(source_id)==atom.scope_owner
+                and atom.path==f"subjects.{atom.scope_owner}.appearance" and atom.axis=="identity.gender"):
+            owner=atom.scope_owner
+            binding="projection_unavailable"
+        else:
+            return None
+    elif atom.path is None:
+        return None
     elif unique and atom.path.startswith(f"subjects.{unique}."):
         owner = unique
         binding = "projection_unavailable"
@@ -292,7 +302,7 @@ def project(text,parsed,candidate,receipt,owners):
     # unprojected assertion. Do not erase authored facts when a scene is
     # blocked, and do not promote a source-local entity to a scene ID.
     for atom in parsed.get("_author_atoms", []):
-        row = _source_atom_row(atom,text,outside,unique)
+        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}))
         if row is None:
             continue
         key=(row["owner"],row["axis"],*row["span"],row["polarity"])
