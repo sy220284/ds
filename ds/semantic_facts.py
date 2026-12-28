@@ -205,12 +205,34 @@ def _source_atom_row(atom, text, outside, unique):
         if not unique or atom.path != f"subjects.{unique}.clothing" or atom.axis not in ("wardrobe.color","wardrobe.garment"):
             return None
         binding="superseded"
+    elif atom.modality == "conditional":
+        from .author_facts import conditional_arms
+        from .semantic_domains import conditional_actor_atoms
+        condition,scope=atom.condition,atom.condition_scope
+        if (not unique or not atom.path or not atom.path.startswith(f"subjects.{unique}.")
+                or condition is None or scope is None or atom.branch not in ("then","else")
+                or not 0<=scope.start<=condition.start<condition.end<=lo<hi<=scope.end<=len(text)
+                or text[scope.start:scope.end]!=scope.text or text[condition.start:condition.end]!=condition.text
+                or not all(i in outside for i in range(scope.start,scope.end))):
+            return None
+        arms=conditional_arms(scope.text)
+        if (not arms or not arms[atom.branch]
+                or tuple(scope.start+i for i in arms.span("condition"))!=(condition.start,condition.end)):
+            return None
+        offset=scope.start+arms.start(atom.branch)
+        if not any(axis==atom.axis and canonical==atom.canonical and (offset+a,offset+b)==(lo,hi)
+                   for axis,canonical,a,b in conditional_actor_atoms(arms[atom.branch])):
+            return None
+        binding="condition_pending"
     elif atom.modality != "asserted":
         return None
     row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
            "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":atom.modality,
            "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
            "binding":binding}
+    if atom.modality=="conditional":
+        row["relation"]={"condition_span":[condition.start,condition.end],"condition_raw":condition.text,
+                         "branch":atom.branch,"scope_span":[scope.start,scope.end]}
     if entity is not None:
         row["entity"] = {"span":[entity.start,entity.end],"raw":entity.text}
     if atom.target is not None:

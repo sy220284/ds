@@ -400,6 +400,9 @@ class AuthorAtom:
     # A superseded assertion is retained for source audit, never admitted
     # to current scene fields or converted into a negative instruction.
     modality: str = "asserted"
+    condition: AuthorSpan | None = None
+    branch: str | None = None
+    condition_scope: AuthorSpan | None = None
 
 
 def visible_text(text: object) -> str:
@@ -502,6 +505,22 @@ def clause_modality(text: str, *, continuation: str = "") -> str | None:
     if OPTIONAL_PREFIX.match(value):
         return "optional"
     return None
+
+
+def conditional_arms(text: str):
+    """A finite explicit if/then/else relation, with original local spans.
+
+    Arbitrary nested conditions, alternatives, and quoted predicates remain
+    pending prose. The condition itself is not a claim about current weather.
+    """
+    if visible_text(text) != text or clause_modality(text) != "conditional":
+        return None
+    match=re.fullmatch(r"(?:如果|假如|倘若|若是|若|要是)(?P<condition>[^，,；;。！？!?]+?)[，,]?\s*(?:就|则|便|那么)"
+                       r"(?P<then>[^，,；;。！？!?]+)(?:[，,]\s*否则(?P<else>[^，,；;。！？!?]+))?",text)
+    if not match or any(clause_modality(match[k]) or re.search(r"否则|或者|还是",match[k])
+                        for k in ("condition","then","else") if match[k]):
+        return None
+    return match
 
 
 def independent_after_condition(previous: str, current: str) -> int | None:

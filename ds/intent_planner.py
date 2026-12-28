@@ -1613,6 +1613,23 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Its complete original text remains in the goal and receipt.
             continue
         if modality or _relation_controls(clause)[1]:
+            if modality=="conditional" and _unique_actor_scope(clause_sources,source,owners):
+                from .author_facts import conditional_arms
+                from .semantic_domains import conditional_actor_atoms
+                if arms:=conditional_arms(clause):
+                    condition=source.witness(arms.span("condition"))
+                    scope=source.witness((0,len(clause)))
+                    if condition and scope:
+                        for branch in ("then","else"):
+                            if not arms[branch]:
+                                continue
+                            offset=arms.start(branch)
+                            for axis,canonical,lo,hi in conditional_actor_atoms(arms[branch]):
+                                if witness:=source.witness((offset+lo,offset+hi)):
+                                    path={"wardrobe.garment":"clothing","wardrobe.color":"clothing",
+                                          "hand.hold":"hand_gesture","hands.state":"hand_gesture"}.get(axis,axis)
+                                    author_atoms.append(AuthorAtom(_subject_path(owners[0],path),axis,canonical,witness,
+                                        modality="conditional",condition=condition,branch=branch,condition_scope=scope))
             reason = ("条件或未知信息尚未确定；保留原文，不作为无条件事实或排除项。" if modality else
                       "并列动作或否定范围尚未明确；保留原句，请确认同一画面的动作关系。")
             start = 0

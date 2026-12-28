@@ -218,3 +218,28 @@ def field_atoms(axis,text,value):
         if text in {p for p,_,_ in pieces(value)} and (a:=hand_atom(text)) and a in actual:
             return [(a,0,len(text))]
     return []
+
+
+def conditional_actor_atoms(text):
+    """Known consequent predicates reuse existing exact domain readers.
+
+    Returns only supported atoms; the condition's complete source remains
+    pending even if one branch cannot yet be decomposed.
+    """
+    from .intent_planner import _EMPTY_HANDS_CONTROL
+    if text=="空手" or _EMPTY_HANDS_CONTROL.fullmatch(text):
+        return [("hands.state","empty",0,len(text))]
+    if re.fullmatch(r"撑(?:雨)?伞",text):
+        return [("hand.hold","umbrella",0,len(text))]
+    if hand := hand_atom(text):
+        return [("hand_gesture",hand,0,len(text))]
+    if pose := pose_atom(text):
+        return [("pose",pose,0,len(text))]
+    wear=re.fullmatch(r"(?:身穿|穿着|穿)(?P<garment>.+)",text)
+    if wear and (garment:=named_garment(wear["garment"])):
+        offset=wear.start("garment")
+        return [(axis,value,offset+bounds[0],offset+bounds[1])
+                for axis,value,bounds in (("wardrobe.garment",garment.kind,garment.kind_span),
+                                          ("wardrobe.color",garment.color,garment.color_span))
+                if value and bounds]
+    return []
