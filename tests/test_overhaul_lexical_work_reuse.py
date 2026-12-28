@@ -75,10 +75,15 @@ class LexicalWorkReuseTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 with facts.lexical_work_scope():
                     facts.visible_text(text)
+                    escaped = copy_context()
                     with facts.lexical_work_scope():
                         facts.visible_text(text)
                     self.assertEqual(scan.call_count, 1)
                     raise RuntimeError("test cleanup")
+            previous = escaped.run(facts._lexical_work.get)
+            self.assertFalse(previous.active)
+            self.assertFalse(previous.visible)
+            self.assertFalse(previous.clauses)
             with facts.lexical_work_scope():
                 facts.visible_text(text)
             self.assertEqual(scan.call_count, 2)
@@ -91,17 +96,39 @@ class LexicalWorkReuseTests(unittest.TestCase):
             facts.visible_text(child)
             with facts.lexical_work_scope():
                 facts.scoped_clauses(child)
-                return facts._lexical_work.get()
+                work = facts._lexical_work.get()
+                return work.owner, set(work.visible), set(work.clauses)
         with facts.lexical_work_scope():
             facts.scoped_clauses(parent)
             current = facts._lexical_work.get()
             with ThreadPoolExecutor(max_workers=1) as pool:
-                inherited = pool.submit(copy_context().run, worker).result()
-            self.assertNotEqual(inherited.owner, current.owner)
-            self.assertEqual(set(inherited.visible), {child})
-            self.assertEqual(set(inherited.clauses), {child})
+                owner, visible, scoped = pool.submit(copy_context().run, worker).result()
+            self.assertIsNot(owner, current.owner)
+            self.assertEqual(visible, {child})
+            self.assertEqual(scoped, {child})
             self.assertEqual(set(current.visible), {parent})
             self.assertEqual(set(current.clauses), {parent})
+
+    def test_escaped_context_cannot_retain_or_reuse_completed_request_text(self):
+        text = "请求结束后不可留存的原文"
+        with facts.lexical_work_scope():
+            facts.scoped_clauses(text)
+            escaped = copy_context()
+        previous = escaped.run(facts._lexical_work.get)
+        self.assertFalse(previous.active)
+        self.assertFalse(previous.visible)
+        self.assertFalse(previous.clauses)
+        with patch.object(facts, "_unquoted_characters", wraps=facts._unquoted_characters) as scan:
+            escaped.run(facts.visible_text, text)
+            self.assertEqual(scan.call_count, 1)
+            def later_request():
+                with facts.lexical_work_scope():
+                    facts.visible_text(text)
+                    facts.visible_text(text)
+                    self.assertIsNot(facts._lexical_work.get(), previous)
+            escaped.run(later_request)
+            self.assertEqual(scan.call_count, 2)
+        self.assertFalse(previous.visible)
 
     def test_cache_bounds_without_changing_text_behavior(self):
         long = "景" * (facts._LEXICAL_TEXT_LIMIT + 1)

@@ -8,7 +8,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from threading import get_ident
+from threading import Thread, current_thread
 from dataclasses import dataclass, field
 import re
 from .core.literal_text import _unquoted_characters
@@ -419,7 +419,8 @@ _LEXICAL_TEXT_LIMIT = 4096
 
 @dataclass
 class _LexicalWork:
-    owner: int
+    owner: Thread
+    active: bool = True
     visible: dict[str, str] = field(default_factory=dict)
     clauses: dict[str, tuple[tuple[int, str, bool], ...]] = field(default_factory=dict)
 
@@ -431,23 +432,30 @@ _lexical_work: ContextVar[_LexicalWork | None] = ContextVar("lexical_work", defa
 def lexical_work_scope() -> Iterator[None]:
     """Reuse exact text scans, including nested compile calls, until return."""
     scope = _lexical_work.get()
-    owner = get_ident()
-    if scope is not None and scope.owner == owner:
+    owner = current_thread()
+    if scope is not None and scope.active and scope.owner is owner:
         yield
         return
     # Python 3.14 permits explicit context propagation into other threads.
     # A propagated context must not share its originating mutable cache.
-    token = _lexical_work.set(_LexicalWork(owner))
+    work = _LexicalWork(owner)
+    token = _lexical_work.set(work)
     try:
         yield
     finally:
+        # A copied Context can outlive this request; reset alone would leave
+        # its snapshot pointing at the old author text and cache.
+        work.active = False
+        work.visible.clear()
+        work.clauses.clear()
         _lexical_work.reset(token)
 
 
 def _current_work(text: str) -> _LexicalWork | None:
     scope = _lexical_work.get()
     # Preserve behavior for unusual str subclasses and oversized author text.
-    if scope is None or scope.owner != get_ident() or type(text) is not str or len(text) > _LEXICAL_TEXT_LIMIT:
+    if (scope is None or not scope.active or scope.owner is not current_thread()
+            or type(text) is not str or len(text) > _LEXICAL_TEXT_LIMIT):
         return None
     return scope
 
