@@ -185,6 +185,85 @@ def verified_light_source_coverage(plan: dict, scene: dict) -> list[dict]:
     return result
 
 
+def explicit_roster_probe(text: str, plan: dict) -> dict | None:
+    """Exercise the public explicit binding workflow, never bind the original plan.
+
+    Fixture actor IDs are deliberately assigned by source order here, as a user
+    of the CLI may choose them. Neither parser inference nor the frozen oracle
+    supplies the mapping; the original plan remains unbound and plan_only.
+    """
+    import tempfile
+    rows = [r for r in plan.get("semantic_facts", {}).get("unprojected_facts", [])
+            if r.get("binding") == "unbound_source_entity" and r.get("axis") == "identity.gender"]
+    rows.sort(key=lambda r: r["entity"]["span"][0])
+    if not 2 <= len(rows) <= 26 or len(rows) != _resolved_subject_count(plan):
+        return None
+    if len({r["owner"] for r in rows}) != len(rows) or any(c.get("can_apply") for c in plan.get("candidates", [])):
+        return None
+    actors = [chr(ord("a") + i) for i in range(len(rows))]
+    request = {"text": text, "subjects": actors,
+               "subject_bindings": dict(zip((r["owner"] for r in rows), actors))}
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        request_path, plan_path, scene_path = (root / name for name in ("request.json", "plan.json", "scene.json"))
+        request_path.write_text(json.dumps(request, ensure_ascii=False), encoding="utf-8")
+        planned = subprocess.run([sys.executable, "-m", "ds", "plan", str(request_path), "--json"],
+                                 cwd=ROOT, capture_output=True)
+        if planned.returncode:
+            return None
+        plan_path.write_bytes(planned.stdout)
+        bound = json.loads(planned.stdout)
+        if bound.get("conflicts") or any(q.get("blocking") for q in bound.get("questions", [])):
+            return None
+        applied = subprocess.run([sys.executable, "-m", "ds", "apply-plan", str(plan_path),
+                                  "--candidate", "literal", "--out", str(scene_path)],
+                                 cwd=ROOT, capture_output=True)
+        if applied.returncode or not scene_path.is_file():
+            return None
+        scene = json.loads(scene_path.read_text(encoding="utf-8"))
+    return {"request": request, "scene": scene, "source": "public_plan_then_apply_plan",
+            "facts": [r for r in bound.get("semantic_facts", {}).get("facts", [])
+                      if r.get("axis") == "identity.gender"]}
+
+
+def actual_subject_topology(text: str, scene: dict) -> dict | None:
+    """Record a delivered physical roster for explicit singleton briefs only."""
+    from ds.intent_planner import _entity_scope
+    from ds.semantic_domains import pieces
+    sources = [{"raw":part, "span":[lo,hi]} for part,lo,hi in pieces(text)
+               if _entity_scope(part).exclusive_live]
+    return {"scene": scene, "evidence": sources} if len(sources) == 1 else None
+
+
+def verified_named_wardrobe_coverage(plan: dict, scene: dict) -> list[dict]:
+    """A wholly understood named garment field proves only current authored atoms."""
+    from ds.semantic_domains import garment_atoms, named_garment
+    from ds.semantic_facts import candidate_value_matches
+    if plan.get("questions") or plan.get("conflicts"):
+        return []
+    graph = plan.get("semantic_facts", {})
+    result = []
+    for path, field in scene.get("fields", {}).items():
+        if not path.startswith("subjects.") or not path.endswith(".clothing") or not str(field.get("source", "")).startswith("intent:"):
+            continue
+        garments = garment_atoms(field.get("value"))
+        if len(garments) != 1 or not (garment := named_garment(garments[0][0])) or garment.color is None:
+            continue
+        owner = path.split(".")[1]
+        for axis, value in (("wardrobe.garment", garment.kind), ("wardrobe.color", garment.color)):
+            rows = [r for r in graph.get("facts", []) if r.get("owner") == owner and r.get("axis") == axis]
+            if (not rows or any(r.get("path") != path or r.get("modality") != "asserted"
+                                or r.get("polarity") != "affirmed" or r.get("canonical") != value
+                                or not candidate_value_matches(r, field) for r in rows)
+                    or any(r.get("owner") == owner and r.get("axis") == axis and r.get("modality") == "asserted"
+                           for r in graph.get("unprojected_facts", []))):
+                continue
+            result.append({"owner": owner, "predicate": axis, "complete": True,
+                           "basis": "actual_named_wardrobe_field", "path": path, "field": field, "value": value,
+                           "evidence": [{"raw": r["raw"], "span": r["span"]} for r in rows]})
+    return result
+
+
 def observe_case(case: dict) -> dict:
     text = case["brief"]
     plan = plan_intent({"text": text}, _include_choices=False)
@@ -193,6 +272,10 @@ def observe_case(case: dict) -> dict:
     error = None
     layout_facts = []
     coverage = []
+    topology = None
+    binding_probe = None
+    scoped_projection = None
+    conditional_projection = None
     if constraints.get("profile") == "portrait" and constraints.get("subject_count") == 1:
         try:
             result = create_portraits(text, count=1)
@@ -201,7 +284,12 @@ def observe_case(case: dict) -> dict:
                 admission = "ready"
                 option=result["options"][0]
                 layout_facts = option.get("layout_facts",[])
-                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)+verified_primary_contact_coverage(plan,option["scene"])+verified_light_source_coverage(plan,option["scene"])
+                coverage=verified_exclusive_coverage(plan,option["scene"],layout_facts)+verified_primary_contact_coverage(plan,option["scene"])+verified_light_source_coverage(plan,option["scene"])+verified_named_wardrobe_coverage(plan,option["scene"])
+                topology=actual_subject_topology(text,option["scene"])
+                graph_rows=plan.get("semantic_facts",{}).get("facts",[])
+                if (any(r.get("axis")=="wardrobe.color" and r.get("polarity")=="negative" for r in graph_rows)
+                        and any(r.get("owner")=="background" and r.get("axis")=="object" for r in graph_rows)):
+                    scoped_projection=option["scene"]
                 # Recheck newly admitted endpoint atoms against actual
                 # delivered fields, not merely a plan's possible scene.
                 from copy import deepcopy
@@ -212,12 +300,16 @@ def observe_case(case: dict) -> dict:
                     or candidate_value_matches(r,option["scene"]["fields"].get(r["path"],{}))]
             elif status == "needs_confirmation":
                 admission = "confirmation"
+                if (len(result.get("options",[])) == 1
+                        and any(r.get("binding")=="condition_pending" for r in plan.get("semantic_facts",{}).get("unprojected_facts",[]))):
+                    conditional_projection=result["options"][0]["scene"]
         except (WorkflowError, PlanError) as exc:
             error = exc.code
     elif _resolved_subject_count(plan) is None and not plan.get("conflicts"):
         admission = "confirmation"
     elif plan.get("candidates") and not plan.get("conflicts"):
         admission = "plan_only"
+        binding_probe = explicit_roster_probe(text, plan)
     # Only delivered candidate layout facts qualify, never unbound source rows.
     if layout_facts:
         from copy import deepcopy
@@ -229,6 +321,10 @@ def observe_case(case: dict) -> dict:
             if (r["axis"],tuple(r["span"])) not in admitted]
     obs = legacy_observation(case, plan, strict_admission=admission)
     obs["covered"] = coverage
+    if topology: obs["subject_topology"] = topology
+    if binding_probe: obs["binding_probe"] = binding_probe
+    if scoped_projection: obs["scoped_projection"] = scoped_projection
+    if conditional_projection: obs["conditional_projection"] = conditional_projection
     obs["reported_questions"] = plan.get("questions", [])
     obs["reported_conflicts"] = plan.get("conflicts", [])
     obs["create_error"] = error

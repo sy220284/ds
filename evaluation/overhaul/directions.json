@@ -15,1101 +15,1302 @@
       "id": "001",
       "direction": "实体归属图",
       "stage": "S1",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_entity_scope; test_overhaul_source_graph; test_overhaul_roster_binding: exact source entity IDs and depicted/live separation"
+      ],
+      "commit": "6e329f35e7a1454364b60256452a9a28edc82b2f",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; multiplayer open-language coverage remains."
     },
     {
       "id": "002",
       "direction": "统一语义控制",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "author_facts, semantic_domains, semantic_facts: shared source spans, owner, modality"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Planner still interprets clauses and fields separately; unify source graph before projection."
     },
     {
       "id": "003",
       "direction": "否定和排除范围",
       "stage": "S1",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_negative_scope; test_r21b_clause_scope: quoted/conditional clauses and wardrobe exclusions"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; extend to multi-domain relations."
     },
     {
       "id": "004",
       "direction": "纠正语义",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_corrections: explicit correction atoms"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Natural change wording like 改为 can retain superseded clothing."
     },
     {
       "id": "005",
       "direction": "多人物及代词",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_roster_binding; test_subject_ownership: explicit source mappings"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Natural multi-person pronouns and gaze owner still ambiguous."
     },
     {
       "id": "006",
       "direction": "叙述时间与画面阶段",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "action_stages; portrait_motion_witness: typed phase"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Do not project prior expression as the currently captured frame; fresh actual sequential counterexample."
     },
     {
       "id": "007",
       "direction": "条件及备选",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_conditional_graph: explicit if/else source evidence"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Uncertain alternatives must not preselect one action/prop; fresh actual counterexample."
     },
     {
       "id": "008",
       "direction": "数字与标点规范化",
       "stage": "S1",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "typed_values; test_overhaul_typed_entities; test_r21b_numeric_p2: Chinese percentages, typed focal/camera values"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; broader language scope remains."
     },
     {
       "id": "009",
       "direction": "开放实体、地点与目标",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "semantic_domains.location_atom; test_overhaul_entity_scope"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Open locations still absorb action, light-receiver and color phrases; root span ownership fix pending."
     },
     {
       "id": "010",
       "direction": "风险分级与确认",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_source_graph; test_overhaul_conditional_graph: preserves unresolved source, blocks conflicting actions"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Uniform risk and confirmation policy; avoid silently selecting uncertain branches."
     },
     {
       "id": "011",
       "direction": "同手占用",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+      ],
+      "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #69 release CI; additional natural-language interactions remain."
     },
     {
       "id": "012",
       "direction": "双手独立动作",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+      ],
+      "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #69 release CI; additional natural-language interactions remain."
     },
     {
       "id": "013",
       "direction": "局部动作与景别可见性",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_hand_coordination; test_overhaul_hand_endpoints: actual right/left primary contacts, half-body two hands protected; S2 total 3624/3624 local"
+      ],
+      "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #69 release CI; additional natural-language interactions remain."
     },
     {
       "id": "014",
       "direction": "支撑与重心",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_r24_motion_coordination; portrait_motion.support_phase_conflicts"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Complex multiple support points and dynamic weight transfer."
     },
     {
       "id": "015",
       "direction": "关节与接触幅度",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_r11_contact_contracts; held_contact_witness"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "General joint-angle and contact-range constraints."
     },
     {
       "id": "016",
       "direction": "动作阶段",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "action_stages; portrait_motion_witness: typed support and backstep phases"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual sequential expression and natural backstep language do not reliably map to selected frame."
     },
     {
       "id": "017",
       "direction": "步态与惯性",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "action_stages; portrait_motion_witness: typed support and backstep phases"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual sequential expression and natural backstep language do not reliably map to selected frame."
     },
     {
       "id": "018",
       "direction": "风与头发衣摆",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "portrait_cues; look_contract: typed crosswind/passive response and bald-hair contradiction"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Natural wind directions, garment and hair behavior still incomplete."
     },
     {
       "id": "019",
       "direction": "表情局部协调",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "emotion_beats_round6; r10_local_expression_consolidation"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Local expression intensity and yawn phase need natural-language evidence."
     },
     {
       "id": "020",
       "direction": "视线、头向与可见眼睛",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_r14_gaze_binding; test_joint_visible_light_motion"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Independent left/right visible eyes and target binding under complex poses."
     },
     {
       "id": "021",
       "direction": "机位高度、俯仰、方位、距离",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_camera_scale; test_r21b_camera_controls: independent height and pitch"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Natural relative camera distance/side movement and perspective not fully parsed."
     },
     {
       "id": "022",
       "direction": "人像主体尺度不被风格覆盖",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved"
+      ],
+      "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #69 release CI; no new image validation."
     },
     {
       "id": "023",
       "direction": "比例景别可行域",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; authored close/half remains supported."
     },
     {
       "id": "024",
       "direction": "完整人物与明确景别边界",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; authored close/half remains supported."
     },
     {
       "id": "025",
       "direction": "姿态相关包围框",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "portrait_motion.geometry; reflow_generated_pose; joint_geometry"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Complex authored pose-derived bounds remain incomplete."
     },
     {
       "id": "026",
       "direction": "焦距距离与透视",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "optics; equivalent_focal_contract; frame_recipes: physical/typed focal constraints"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Joint natural focal-distance-perspective decisions and actual image outcomes."
     },
     {
       "id": "027",
       "direction": "地标深度与轮廓",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "landmark_roles; multi_landmark_geometry: preserve named independent landmarks across aspect changes"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI; no image validation."
     },
     {
       "id": "028",
       "direction": "动作和视线留空",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "atlas_geometry_guard; test_r14_gaze_binding; rank_quality: static gaze/space protection"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Continuous action space and joint semantic ownership."
     },
     {
       "id": "029",
       "direction": "关节和物件边缘",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI."
     },
     {
       "id": "030",
       "direction": "画幅联动事务",
       "stage": "S2",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI."
     },
     {
       "id": "031",
       "direction": "光源路径受光对象",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Coordinated transmission, material response and natural ambient/reflected phrases remain; location misownership found."
     },
     {
       "id": "032",
       "direction": "直接光反射光环境光分离",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Coordinated transmission, material response and natural ambient/reflected phrases remain; location misownership found."
     },
     {
       "id": "033",
       "direction": "区域式光排除",
       "stage": "S3",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_direct_light: sole wall source exclusive face exclusion; independent reflection; forged proof rejected"
+      ],
+      "commit": "757872d7e1508dce36b8ef91cf6dd0582a8f603a",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #70 release CI."
     },
     {
       "id": "034",
       "direction": "主体朝向与光型",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_r24_light_coordination; test_r24_motion_coordination: hidden face and incompatible key mode blocked"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Complex source-to-pose visibility constraints."
     },
     {
       "id": "035",
       "direction": "多灯角色及组合",
       "stage": "S3",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_multiple_lights: distinct key/fill/other lamp and direct/reversed source receiver, conflicting one role blocked; 110 targeted"
+      ],
+      "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #71 release CI; multi-light physical appearance not verified."
     },
     {
       "id": "036",
       "direction": "阴影与遮挡几何",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
     },
     {
       "id": "037",
       "direction": "光质与光源表观大小",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
     },
     {
       "id": "038",
       "direction": "不同材质受光响应",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
     },
     {
       "id": "039",
       "direction": "物体绑定的色彩权重",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "palette_relations; test_r10_palette_relations: bound accent color controls"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Natural color scope still incorrectly enters location; enforce object/color binding."
     },
     {
       "id": "040",
       "direction": "曝光影调色温整合",
       "stage": "S3",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "lighting; global_look_controls; model_visual_language: exposure/temperature and natural tone controls"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Joint exposure/tone/temperature decisions remain."
     },
     {
       "id": "041",
       "direction": "明确视觉第一落点",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "rank_quality; visual_director: explicit subject-first and scene hierarchy"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Quality across all scene families and visually validated first-read ordering."
     },
     {
       "id": "042",
       "direction": "场景行为自适应",
       "stage": "S4",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_scene_director: four distinct scene affordance prototypes, 87 targeted; same 9:16 full .84; theme cafe guard"
+      ],
+      "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #71 CI and future broader coverage."
     },
     {
       "id": "043",
       "direction": "有意义的动作瞬间",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "More action phases, concrete gaze targets and occlusion structure; image outcomes pending."
     },
     {
       "id": "044",
       "direction": "真实视线落点",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "More action phases, concrete gaze targets and occlusion structure; image outcomes pending."
     },
     {
       "id": "045",
       "direction": "服装面料色系建议",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "visual_director defaults are scene-aware in selected domains"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Wardrobe/material/color proposals for unspecified clothing need scene-specific proof."
     },
     {
       "id": "046",
       "direction": "空间层次与遮挡",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "More action phases, concrete gaze targets and occlusion structure; image outcomes pending."
     },
     {
       "id": "047",
       "direction": "实际视觉动线",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "atlas/composition_policy: existing methods and priority fields; test_r25_site_director"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual scene-carrier geometries and dominant/supporting methods need joint selection rather than an adjective or count; aesthetic outcomes unverified."
     },
     {
       "id": "048",
       "direction": "可见几何主导手法",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "atlas/composition_policy: existing methods and priority fields; test_r25_site_director"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual scene-carrier geometries and dominant/supporting methods need joint selection rather than an adjective or count; aesthetic outcomes unverified."
     },
     {
       "id": "049",
       "direction": "主辅手法关系",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "atlas/composition_policy: existing methods and priority fields; test_r25_site_director"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual scene-carrier geometries and dominant/supporting methods need joint selection rather than an adjective or count; aesthetic outcomes unverified."
     },
     {
       "id": "050",
       "direction": "保留审美张力",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "atlas/composition_policy: existing methods and priority fields; test_r25_site_director"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual scene-carrier geometries and dominant/supporting methods need joint selection rather than an adjective or count; aesthetic outcomes unverified."
     },
     {
       "id": "051",
       "direction": "同一决策结果编译",
       "stage": "S6",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_s6_projection_cleanup; test_core_leaves: exact create/compile/handoff/review replay with unchanged scene fields"
+      ],
+      "commit": "11996e96420ff56edce3ea104e880040549ccec1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI."
     },
     {
       "id": "052",
       "direction": "语义去重",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "053",
       "direction": "自然画面语言",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "054",
       "direction": "关系表达主次",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "055",
       "direction": "光色材质对象绑定",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "056",
       "direction": "可见细节粒度",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted"
+      ],
+      "commit": "9e483217a046ec51e430f97606ed882c878464c9",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader visual detail/importance relationships and true outcome evaluation; no numeric force or auto cropping."
     },
     {
       "id": "057",
       "direction": "专业术语与精确数值",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "058",
       "direction": "必要限制与默认",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "059",
       "direction": "分离交付机器信息",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader prompt families, source-authored details/values preserved, visual efficacy not established."
     },
     {
       "id": "060",
       "direction": "视觉重要性信息预算",
       "stage": "S6",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted"
+      ],
+      "commit": "9e483217a046ec51e430f97606ed882c878464c9",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader visual detail/importance relationships and true outcome evaluation; no numeric force or auto cropping."
     },
     {
       "id": "061",
       "direction": "意图优先检索",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_recommendation_closure: advertised alternatives are actual selectable report IDs and primary follows declared first-reader"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "General semantic relevance/ranking beyond leading-line cases."
     },
     {
       "id": "062",
       "direction": "已存在实体自动绑定",
       "stage": "S5",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_recommendation_closure: unique typed visible line+primary+edge binding; ambiguity conditional; exact unexamined IDs and query expansion"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #72 CI, broader methods not validated."
     },
     {
       "id": "063",
       "direction": "可执行与参考分层",
       "stage": "S5",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_recommendation_closure: unique typed visible line+primary+edge binding; ambiguity conditional; exact unexamined IDs and query expansion"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #72 CI, broader methods not validated."
     },
     {
       "id": "064",
       "direction": "视觉效果签名及整合",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Existing camera-look role/vector equivalence; real-image comparison is not available"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No arbitrary near-equivalent parameter deletion without actual effect evidence."
     },
     {
       "id": "065",
       "direction": "删除无区别参数",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Existing camera-look role/vector equivalence; real-image comparison is not available"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No arbitrary near-equivalent parameter deletion without actual effect evidence."
     },
     {
       "id": "066",
       "direction": "主辅一体化方案",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_plan_slot_closure: bound layered direct/plan entry edge and primary; local scope midpoint and authorized move; 96 exact tests"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "General dominant/supporting method solver beyond leading-line composition."
     },
     {
       "id": "067",
       "direction": "硬软绑定约束",
       "stage": "S5",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_recommendation_closure: unique typed visible line+primary+edge binding; ambiguity conditional; exact unexamined IDs and query expansion"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #72 CI, broader methods not validated."
     },
     {
       "id": "068",
       "direction": "可用场景素材结构",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_recommendation_closure exposes typed selectors with source/role/conditional explanation"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "General asset applicability and image-validated effect metadata restructure not done."
     },
     {
       "id": "069",
       "direction": "素材作用与验证元数据",
       "stage": "S5",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "test_overhaul_recommendation_closure exposes typed selectors with source/role/conditional explanation"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "General asset applicability and image-validated effect metadata restructure not done."
     },
     {
       "id": "070",
       "direction": "未检索扩展路径",
       "stage": "S5",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_recommendation_closure: unique typed visible line+primary+edge binding; ambiguity conditional; exact unexamined IDs and query expansion"
+      ],
+      "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual #72 CI, broader methods not validated."
     },
     {
       "id": "071",
       "direction": "一致的交付状态",
       "stage": "S7",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+      ],
+      "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI and continued boundary testing."
     },
     {
       "id": "072",
       "direction": "自然到专业无损接续",
       "stage": "S7",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+      ],
+      "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI and continued boundary testing."
     },
     {
       "id": "073",
       "direction": "可复制修正命令",
       "stage": "S7",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+      ],
+      "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI and continued boundary testing."
     },
     {
       "id": "074",
       "direction": "条件绑定引导",
       "stage": "S7",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+      ],
+      "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI and continued boundary testing."
     },
     {
       "id": "075",
       "direction": "版本与输入契约",
       "stage": "S7",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected"
+      ],
+      "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated release CI and continued boundary testing."
     },
     {
       "id": "076",
       "direction": "编辑前后依赖变动",
       "stage": "S7",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict delivery rejects inconsistent old relations only after root fix; second wave in progress."
     },
     {
       "id": "077",
       "direction": "换景换风格过期关系",
       "stage": "S7",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict delivery rejects inconsistent old relations only after root fix; second wave in progress."
     },
     {
       "id": "078",
       "direction": "系列不变量",
       "stage": "S7",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Installed 6-shot series and audit/review; start and executable corrective commands; summary vs full 5603/324735 bytes"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader novice task study, series invariant checks and full-report duplication remain."
     },
     {
       "id": "079",
       "direction": "任务导向教学",
       "stage": "S7",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Installed 6-shot series and audit/review; start and executable corrective commands; summary vs full 5603/324735 bytes"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader novice task study, series invariant checks and full-report duplication remain."
     },
     {
       "id": "080",
       "direction": "报告体积",
       "stage": "S7",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
+      "evidence": [
+        "Installed 6-shot series and audit/review; start and executable corrective commands; summary vs full 5603/324735 bytes"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Broader novice task study, series invariant checks and full-report duplication remain."
     },
     {
       "id": "081",
       "direction": "共享事实中间层",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Single source decision graph not complete; planner and cross-module transaction coupling remain."
     },
     {
       "id": "082",
       "direction": "拆分解析器",
       "stage": "S1",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Single source decision graph not complete; planner and cross-module transaction coupling remain."
     },
     {
       "id": "083",
       "direction": "拆分候选与排名",
       "stage": "S2",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Single source decision graph not complete; planner and cross-module transaction coupling remain."
     },
     {
       "id": "084",
       "direction": "拆分导演决策",
       "stage": "S4",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Shared source/semantic facts; typed domain extraction; ranking and director separation; scene affordance helper"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Single source decision graph not complete; planner and cross-module transaction coupling remain."
     },
     {
       "id": "085",
       "direction": "统一事务校验",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Exact repeated-assessment experiment reduced 45→40 but added 83 lines and did not demonstrate wall-clock improvement; rejected a1e087f"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Keep strict validation; simplify transactions only with measured evidence of net benefit."
     },
     {
       "id": "086",
       "direction": "请求级复用",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_lexical_work_reuse: source lexing 7763→32 (actual profiling), bounded request cache, escaping ContextVar cleared; byte parity"
+      ],
+      "commit": "76706fa954d0407c14fc82abd3d97d191c89ad89",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Other repeated computations retained where needed for correctness; integrated CI pending."
     },
     {
       "id": "087",
       "direction": "稳定类型接口",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "S8 actual AST/parser audit: 47 registered/47 dispatched, no unreachable/duplicate; 53 packaging/history tests; live historical replay retained"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No speculative refactoring/deletion; typed interfaces and import separation need evidence of actual benefit."
     },
     {
       "id": "088",
       "direction": "拆分CLI分发",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "S8 actual AST/parser audit: 47 registered/47 dispatched, no unreachable/duplicate; 53 packaging/history tests; live historical replay retained"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No speculative refactoring/deletion; typed interfaces and import separation need evidence of actual benefit."
     },
     {
       "id": "089",
       "direction": "清理旧模式",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "S8 actual AST/parser audit: 47 registered/47 dispatched, no unreachable/duplicate; 53 packaging/history tests; live historical replay retained"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No speculative refactoring/deletion; typed interfaces and import separation need evidence of actual benefit."
     },
     {
       "id": "090",
       "direction": "主流程与高级子系统",
       "stage": "S8",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "S8 actual AST/parser audit: 47 registered/47 dispatched, no unreachable/duplicate; 53 packaging/history tests; live historical replay retained"
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "No speculative refactoring/deletion; typed interfaces and import separation need evidence of actual benefit."
     },
     {
       "id": "091",
       "direction": "新反例端到端回归",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "092",
       "direction": "独立语义度量",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "093",
       "direction": "门禁与成图区分",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "094",
       "direction": "独立冻结数据",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "095",
       "direction": "等价句变形测试",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "096",
       "direction": "多维度组合边界",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "097",
       "direction": "推荐执行与差异",
       "stage": "S9",
-      "status": "pending",
+      "status": "in_progress",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used"
+      ],
+      "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Strict 88 gate still incomplete; final integrated freeze, independent holdout, broader combinations and prompt-vs-image quality separation."
     },
     {
       "id": "098",
       "direction": "真实性能基准",
       "stage": "S9",
-      "status": "pending",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
-      "evidence": [],
-      "commit": null,
+      "evidence": [
+        "tools/quality_request_performance.py: six actual CLI scenarios ×5 interleaved runs, exact bytes/exit parity, sum medians 4.923→4.265s (-13.35%, shared machine descriptive); independent compile not accelerated"
+      ],
+      "commit": "480bdc5677d6d2008a3c20e930ea05456c6f8142",
       "verified_main": null,
-      "remaining": null
+      "remaining": "Actual integrated tree benchmark and broader load required; not a general speed guarantee."
     },
     {
       "id": "099",
       "direction": "真实多组匿名盲测",
       "stage": "S9",
-      "status": "pending",
+      "status": "blocked",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Prior blind evaluation 4 wins/2 losses, aggregate 138 vs137; no stable improvement proof. Fresh image runs explicitly paused by user."
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": "Await explicit authorization to resume image generation; do not infer aesthetic results from code tests."
+      "remaining": "Do not generate images until user explicitly resumes; genuine blind comparison and visual correction loop remain unverified."
     },
     {
       "id": "100",
       "direction": "成图纠偏闭环",
       "stage": "S9",
-      "status": "pending",
+      "status": "blocked",
       "initial_evidence": "design_review",
-      "evidence": [],
+      "evidence": [
+        "Prior blind evaluation 4 wins/2 losses, aggregate 138 vs137; no stable improvement proof. Fresh image runs explicitly paused by user."
+      ],
       "commit": null,
       "verified_main": null,
-      "remaining": null
+      "remaining": "Do not generate images until user explicitly resumes; genuine blind comparison and visual correction loop remain unverified."
     }
-  ]
+  ],
+  "verification_scope": "Local and named draft release evidence only; verified_on_main requires exact merged SHA and green main CI. No fresh image or reserved holdout validation."
 }

@@ -1,5 +1,6 @@
 """Offline single-portrait proposals using the same planner and delivery validators as the CLI."""
 from copy import deepcopy
+from .author_facts import lexical_work_scope
 from .compiler import _compile_with_projection
 from .directions import list_directions, direction_default_ratio, _wide_ratio
 from .frame_coordination import require_coordination
@@ -62,6 +63,7 @@ def _manual_plan_error(error, plan, scene):
     return WorkflowError(error.code, str(error).removeprefix(f"{error.path}: ") if error.path else str(error), error.path, details=details)
 
 
+@lexical_work_scope()
 def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     if not 1 <= count <= 8:
         raise WorkflowError("create_count", "候选数为 1 至 8。", "count")
