@@ -40,6 +40,24 @@ class PhysicalContextReuseTests(unittest.TestCase):
                 self.assertEqual(create_portraits(brief,count=3),first)
                 self.assertEqual(ev.call_count,1)
 
+    def test_scoped_composition_cues_reuse_without_sharing_mutable_rows(self):
+        import ds.composition_policy as policy
+        with patch.object(policy,"_derive_cue_rows",wraps=policy._derive_cue_rows) as scans:
+            for brief in ("女生在车站","女生在海边灯塔旁，全身，人物为主",
+                          "女生在街边，全身，9:16，人物占画面高度的75%"):
+                scans.reset_mock()
+                result=create_portraits(brief,count=3)
+                self.assertEqual(result["delivery_status"],"ready")
+                self.assertLessEqual(scans.call_count,30,brief)
+        with facts.lexical_work_scope():
+            raw="人物为主，竖幅9:16，画面不要出现文字"
+            before=list(policy._cue_rows(raw,"goal"))
+            edited=list(policy._cue_rows(raw,"goal"));edited[0]["state"]="edited"
+            self.assertEqual(list(policy._cue_rows(raw,"goal")),before)
+            self.assertEqual(list(policy._cue_rows(raw,"goal",set())),[])
+            self.assertEqual(list(policy._cue_rows(raw,"goal",{"ratio"})),
+                             [r for r in before if r["fact"]=="ratio"])
+
     def test_changed_sources_and_returned_mutations(self):
         scene={"goal":"女生在咖啡馆","fields":{"scene":field("咖啡馆")}}
         with facts.lexical_work_scope():

@@ -192,6 +192,12 @@ def _unquoted(text):
 
 
 def _cue_rows(text, path, keys=None):
+    """Reuse the exact scoped cue scan, never the candidate classification."""
+    from .author_facts import memoized_source_analysis
+    key=("composition-cues",text,path,keys is None,*sorted(keys or ()))
+    return memoized_source_analysis(key,lambda:_derive_cue_rows(text,path,keys))
+
+def _derive_cue_rows(text, path, keys=None):
     """Record bounded words using the same local author-fact scope."""
     from .author_facts import scoped_clauses, scoped_matches
     clauses = scoped_clauses(text)
@@ -200,12 +206,14 @@ def _cue_rows(text, path, keys=None):
     from .intent_planner import _visible_text_clause
     optical_clauses=([row for row in clauses if not _visible_text_clause(text[row[0]:row[0]+len(row[1])].strip())]
                      if keys is None or keys & {"ratio","size"} else clauses)
+    rows=[]
     for key, pattern in _CUES.items():
         if keys is not None and key not in keys:continue
         for span in scoped_matches(text, re.compile(pattern,re.I),clauses=optical_clauses if key in ("ratio","size") else clauses):
             if key == "full" and text[span.end:].startswith("裙"):
                 continue
-            yield {"fact":key,"path":path,"state":span.state,"token":span.text}
+            rows.append({"fact":key,"path":path,"state":span.state,"token":span.text})
+    return rows
 
 
 # Hard author-goal admission is narrower than proposal vetoes: only whole,
@@ -257,7 +265,7 @@ def _author_cue_evidence(scene, fields, prefix, keys=None):
     # A quoted goal clause is not author shot evidence. Still retain a writing
     # verb outside quotes as a conservative no-text veto.
     for start, piece in goal_pieces(scene):
-        rows=list(_cue_rows(piece,"goal",keys))
+        rows=_cue_rows(piece,"goal",keys)
         if local_question(scene["goal"], start, piece):
             for row in rows:row["state"]="uncertain"
         evidence.extend(rows)

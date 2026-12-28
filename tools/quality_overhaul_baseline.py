@@ -28,7 +28,7 @@ from tools.quality_semantic_gate import MANIFEST, FROZEN_SHA256, evaluate_manife
 from tools.quality_semantic_facts import _resolved_subject_count
 
 TRACKED = {
-    "ds.composition_policy": {"classify_scene", "rank_candidates"},
+    "ds.composition_policy": {"classify_scene", "rank_candidates", "_cue_rows", "_derive_cue_rows"},
     "ds.scene_visual_effects": {"scene_visual_evidence", "context_for", "_derive_scene_visual_evidence", "_derive_context"},
     "ds.shot_options": {"_candidate", "shot_options"},
     "ds.validation.scene_validation": {"_assess", "validate_scene"},

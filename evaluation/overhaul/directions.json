@@ -1217,7 +1217,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_lexical_work_reuse: source lexing 7763→32 (actual profiling), bounded request cache, escaping ContextVar cleared; byte parity",
-        "Six fixed ordinary briefs, three options each: actual pure physical evidence derivations 105 -> 6, primary context derivations 105 -> 11, same serialized byte sizes and prompt lengths. Exact actual depth/focus changes invalidate prepared landmark context. Request-local immutable source keys, private copies, bounded and cleared cache, thread ownership; no caching final frame/validation."
+        "Six fixed ordinary briefs, three options each: actual pure physical evidence derivations 105 -> 6, primary context derivations 105 -> 11, same serialized byte sizes and prompt lengths. Exact actual depth/focus changes invalidate prepared landmark context. Request-local immutable source keys, private copies, bounded and cleared cache, thread ownership; no caching final frame/validation.",
+        "The same pure source memo also reuses bounded composition cue scans (not classification/feasibility). Actual per-request function calls on six fixed briefs: 1245 total reads -> 101 real lexical derivations, including path, source text and exact axis-subset in the key. Returned rows remain private; candidate classification and strict validation still run."
       ],
       "commit": "76706fa954d0407c14fc82abd3d97d191c89ad89",
       "verified_main": null,
