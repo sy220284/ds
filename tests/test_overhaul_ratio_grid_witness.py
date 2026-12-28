@@ -94,11 +94,11 @@ class RatioFocus(unittest.TestCase):
         self.assertEqual(0,cli("compile","-","--delivery","--require-coordination",data=after)[0])
 
     def test_local_design_region_does_not_invent_outside_witness(self):
-        from ds.adaptive_bindings import ratio_grid_evidence
+        from ds.adaptive_bindings import ratio_method_evidence
         s=scene()
         s["fields"]["layout"]["value"]["anchors"][0]["box"]=[.28196601125,.2,.2,.64]
         # secondary left line is outside this declared local design region.
-        blockers,reviews=ratio_grid_evidence(s,GOLD,PARAMS,frame_box=(.2,.1,.6,.8))
+        blockers,reviews=ratio_method_evidence(s,GOLD,PARAMS,frame_box=(.2,.1,.6,.8))
         self.assertTrue(any(r["code"]=="ATLAS_VISIBLE_BINDING_REQUIRED" for r in reviews))
 
     def test_layered_plan_uses_same_ratio_focus_and_binding_contract(self):

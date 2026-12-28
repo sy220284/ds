@@ -771,7 +771,7 @@ def plan_composition(scene, request, *, move=(), apply=False):
 
 
 def _check_bound_recipe_slots(scene, parsed):
-    """Validate hard leading-line facts in the *final* planned geometry.
+    """Validate bound composition geometry in the *final* planned geometry.
 
     Layered composition must not bypass the same slot witness used by method
     apply and recommendation. Evaluate after any explicitly planned moves,
@@ -779,15 +779,15 @@ def _check_bound_recipe_slots(scene, parsed):
     binding or change the layer. In a local layer, edge direction is relative
     to that declared region rather than the whole frame.
     """
-    from .adaptive_bindings import slot_evidence, project_bound_method, RATIO_GRIDS
+    from .adaptive_bindings import slot_evidence, project_bound_method, RATIO_METHODS
     from .core.domain_errors import OperationError
     anchors=_anchors(scene)
     conflicts=[]
     for item,rendered in parsed:
         identity=item["method"]
-        if identity not in ("atl-04-05aa77ec19ba", *RATIO_GRIDS):
+        if identity not in ("atl-04-05aa77ec19ba", *RATIO_METHODS):
             continue
-        ratio=identity in RATIO_GRIDS
+        ratio=identity in RATIO_METHODS
         base=_BASE+".layers."+item["id"]
         params=deepcopy(rendered["parameters"] if ratio else item["params"])
         malformed=False

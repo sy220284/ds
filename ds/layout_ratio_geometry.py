@@ -102,6 +102,29 @@ def build(row, w, h):
     return paths
 
 
+
+def focus_targets(row,w,h):
+    """Normalized focal witnesses from the same actual construction paths.
+
+    A None coordinate means that axis is unconstrained. This represents
+    declared alignment only, never an instruction to change the layout.
+    """
+    kind=row["kind"]
+    if kind=="dynamic_symmetry":
+        paths=build({"kind":kind,"reciprocals":True},w,h)
+        start=2 if row["diagonal"]=="down" else 4
+        return [(p[-1][0]/w,p[-1][1]/h) for p in paths[start:start+2]]
+    if kind=="rabatment":
+        paths=build(row,w,h)
+        # Only internal edges are fold boundaries, not the outside frame.
+        if w>=h:
+            positions={x/w for path in paths for x,_ in path if 1e-9<x<w-1e-9}
+            return [(x,None) for x in sorted(positions)]
+        positions={y/h for path in paths for _,y in path if 1e-9<y<h-1e-9}
+        return [(None,y) for y in sorted(positions)]
+    raise ValueError("No unique focal target contract for this construction")
+
+
 def clause(row):
     kind = row['kind']
     if kind == 'rabatment':
