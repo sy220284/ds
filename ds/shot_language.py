@@ -98,11 +98,44 @@ _CARRIER_PATTERNS = {
 }
 
 
+# A shadow edge can carry the dominant geometry without a sloped object.
+# The receiving surface and visible shape are separate from an unknown
+# emitter, direction, or caster. Only complete affirmative claims qualify.
+_SHADOW_DIAGONAL = re.compile(
+    r"(?:主对角线|对角线构图(?:的主线)?)(?:来自|由|取自)(?P<surface>墙上|墙面上|墙壁上|地面上)(?:的)?"
+    r"(?P<shape>三角(?:形)?阴影|斜向阴影|斜线阴影)(?:形成|构成)?")
+_SHADOW_FACE_POSITION = re.compile(
+    r"(?:人物(?:的)?|主体(?:的)?)?(?:脸|脸部|面部)(?:保持在|处于|位于|落在|在)"
+    r"(?P<area>(?:同一)?阴影(?:的)?边缘(?:之外|外侧)|同一阴影(?:内|中))")
+
+def shadow_diagonal_claim(text):
+    return _SHADOW_DIAGONAL.fullmatch(text) if isinstance(text,str) else None
+
+def shadow_face_position(text):
+    match = _SHADOW_FACE_POSITION.fullmatch(text) if isinstance(text,str) else None
+    return ("outside" if "边缘" in match["area"] else "inside") if match else None
+
+def shadow_diagonal_carrier(fields, *, goal=None):
+    from .author_facts import excluded_carriers, field_text, scoped_clauses
+    text = field_text(fields,"light")
+    matches = [m for start,clause,uncertain in scoped_clauses(text)
+               if not uncertain and clause == text[start:start+len(clause)]
+               and (m:=shadow_diagonal_claim(clause.strip()))]
+    if len(matches)!=1:
+        return None
+    match=matches[0]
+    if match["surface"].startswith("墙") and "墙面" in excluded_carriers(fields,goal):
+        return None
+    return match["surface"]+"的"+match["shape"]
+
+
 def structural_carrier(fields, name, *, goal=None):
     """A carrier is a literal scene entity, not the method's example default."""
     pattern = _CARRIER_PATTERNS.get(METHODS.get(name))
     if pattern is None:
         return None
+    if METHODS.get(name) == "atl-04-7d2bebc94d76" and (shadow := shadow_diagonal_carrier(fields,goal=goal)):
+        return shadow
     from .atlas_scene_plan import scene_carriers
     match = re.search(pattern, scene_carriers(fields,goal=goal))
     return match.group() if match else None
@@ -181,7 +214,14 @@ def method_for_frame(fields, *, goal=None):
         instruction = f"人物沿{line}排列，较宽一侧保留干净的阅读空间。"
         checks = ["人物位于约定三分侧，另一侧保有连续、低干扰的空间。"]
     elif mid == "atl-04-7d2bebc94d76":
-        if body_axis:
+        if carrier and carrier == shadow_diagonal_carrier(fields,goal=goal):
+            direction = "右下到左上" if cx < .5 else "左下到右上"
+            params = {"diagonal_direction":direction, "diagonal_element":carrier,
+                      "figure_relation":"面部避开斜线边缘"}
+            instruction = (f"让{carrier}的斜边沿{direction}划分连续的明暗色块，"
+                           "人物面部避开这条边界。")
+            checks = ["对角线由实际受光面上的阴影斜边形成，面部没有被边界切过。"]
+        elif body_axis:
             carrier = f"人物{body_axis['action']}的身体动线"
             params = {"diagonal_direction": "左下到右上" if cx <= .5 else "右下到左上",
                       "diagonal_element": carrier, "figure_relation": "沿斜向前进"}

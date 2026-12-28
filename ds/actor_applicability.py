@@ -15,7 +15,7 @@ from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE
 # canonical contract as the registry's explicit min_actors_by_choice, so a
 # parameter advisor and the actual renderer/application cannot disagree.
 ACTOR_CHOICES = {
-    'atl-04-7d2bebc94d76': {'figure_relation': {'身体朝同一斜向伸展': 1}},
+    'atl-04-7d2bebc94d76': {'figure_relation': {'身体朝同一斜向伸展': 1, '面部避开斜线边缘': 1}},
     'atl-13-bd4091831155': {'reveal': {'周边人物': 1}},
     'atl-19-48605ced8bd8': {'reset': {'用一个全景重新交代人物位置': 1}},
     'ds-singleframe-circular-horizon': {'relation': {'圆形居中但人物错位': 1}},

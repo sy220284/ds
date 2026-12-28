@@ -90,6 +90,16 @@ def check_observable_method_parts(scene:dict, result:dict, actors:list[str], sub
     from .frame_visibility import explicit_body_part_exclusions, motion_part_visible, reference_part_visible
     identity=result['id']
     values=result.get('parameters',{})
+    if identity=='atl-04-7d2bebc94d76' and values.get('figure_relation')=='面部避开斜线边缘':
+        from .portrait_cues import face_receiver_state
+        from .shot_language import shadow_diagonal_carrier
+        carrier=shadow_diagonal_carrier(scene["fields"],goal=scene.get("goal"))
+        if carrier is None or carrier!=values.get("diagonal_element"):
+            raise OperationError("method_shadow_carrier_required","需明确当前受光面及真实阴影斜边，不按模板创造载体。",
+                                 method_id=identity,path="fields.light")
+        if len(actors)!=1 or face_receiver_state(scene,actors[0])!="visible":
+            raise OperationError("method_required_part_hidden","需绑定唯一可见脸部，以确认阴影边界与人物关系。",
+                                 method_id=identity,path="fields.framing.value")
     for actor in actors:
         groups=[]
         if actor==subject:

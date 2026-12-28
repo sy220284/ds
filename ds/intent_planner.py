@@ -762,6 +762,11 @@ def _standalone_control_axes(text: str) -> set[str]:
     from .portrait_cues import FACE_SHARP_CLAIM
     from .palette_intent import accessory_accent_claim
     from .author_facts import PERSON_FIRST
+    from .shot_language import shadow_diagonal_claim, shadow_face_position
+    if shadow_diagonal_claim(text):
+        return {"composition", "light"}
+    if shadow_face_position(text):
+        return {"light"}
     if landmark_background_blur_claim(text) or FACE_SHARP_CLAIM.fullmatch(text):
         return {"focus"}
     if accessory_accent_claim(text):
@@ -1973,6 +1978,20 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         from .portrait_cues import FACE_SHARP_CLAIM
         from .palette_intent import accessory_accent_claim
         from .author_facts import PERSON_FIRST
+        from .shot_language import shadow_diagonal_claim, shadow_face_position
+        if modality is None and shadow_diagonal_claim(clause):
+            if "composition" not in labelled and "light" not in labelled:
+                put("composition","对角线构图",clause,bounds=(0,len(clause)))
+                put("light",clause,clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"明确的光影构图载体需与已有构图及光线一致。"})
+            continue
+        if modality is None and shadow_face_position(clause):
+            if "light" not in labelled and _unique_actor_scope(clause_sources,source,owners):
+                put("light",clause,clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"阴影与面部的关系须绑定唯一实际人物。"})
+            continue
         if modality is None and (soft:=landmark_background_blur_claim(clause)):
             if "scene" not in labelled and "focus" not in labelled:
                 put("scene",soft["place"],soft["place"],append=True,bounds=soft.span("place"))
