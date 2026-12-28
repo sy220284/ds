@@ -217,6 +217,26 @@ def _predicate_place(clause: str, start: int):
         matches.append(opened)
     return max(matches, key=lambda m: m.end(), default=None)
 
+def qualified_exterior(clause: str) -> tuple[re.Match[str], re.Match[str], int] | None:
+    """Prove a real actor's specific exterior using a same-venue exclusion.
+
+    Only a complete matched spatial qualification is interpreted; arbitrary
+    parentheses, quoted text, and alternative locations remain untouched.
+    """
+    if not isinstance(clause,str) or not (identity:=_IDENTITY.match(clause)):
+        return None
+    if not (m:=re.fullmatch(r"(?P<verb>站在|坐在|蹲在)(?P<venue>[㐀-鿿]{2,30})(?P<open>[（(])(?P<outer>(?:玻璃墙|外墙|围墙|墙)外(?:面)?)[，,]\s*(?P<excluded>(?:不是|并非)(?P=venue)(?:里面|内部|内))(?P<close>[）)])",clause[identity.end():])):
+        return None
+    if (m["open"],m["close"]) not in (("（","）"),("(",")")):
+        return None
+    if not re.search(r"(?:馆|厅|店|楼|屋|房|舍|宅|院|建筑)$",m["venue"]):
+        return None
+    start=identity.end()
+    a,b=m.span("venue")
+    if not (place:=_location_body(clause,start+a,start+b)) or place.end()!=start+b:
+        return None
+    return identity,m,start
+
 
 from .portrait_cues import DRIFT, ESTABLISHING, GROUND, WIND, local_light_relation, tinted_receiver_relation
 from .shot_semantics import CAMERA_ANGLE_CLAUSE, camera_axes, join_camera_angles as join_angle
@@ -294,7 +314,7 @@ _LOCAL_COLOR_PAIR = re.compile(rf'{_COLOR}{_LOCAL_VISUAL}(?:和|与|搭配){_COL
 # Recognize carrier and reporting predicate separately: a quote is not a
 # camera, person, or action control. Unclosed/mixed prose remains unresolved.
 from .core.literal_text import _PROSE_LITERALS
-_TEXT_CARRIER = re.compile(r"(?P<carrier>广告牌|宣传牌|海报|书(?:籍)?封面|书页|牌子|标牌|招牌|路牌|卡片|屏幕|衣服|服装|衬衫|衣襟|袖口|裙摆)(?:上|里|中|内)?(?:的)?(?:字(?:样)?|文字|内容)?(?:是|为|写着|写有|印着|印有|显示|标有|标注为)\s*")
+_TEXT_CARRIER = re.compile(r"(?:(?:画面|画内)(?:左|右|上|下)(?:侧|边))?(?P<carrier>广告牌|宣传牌|海报|书(?:籍)?封面|书页|牌子|标牌|招牌|路牌|卡片|屏幕|衣服|服装|衬衫|衣襟|袖口|裙摆)(?:上|里|中|内)?(?:的)?(?:字(?:样)?|文字|内容)?(?:是|为|写着|写有|印着|印有|显示|标有|标注为)\s*")
 _GARMENT_TEXT_CARRIERS = frozenset(("衣服","服装","衬衫","衣襟","袖口","裙摆"))
 
 
@@ -1837,9 +1857,34 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # A true capture-intention introducer is syntax, not an unrecognized
         # field label. Keep its exact source in the receipt and only enter
         # the real actor parser when the immediate following noun is proved.
-        if len(owners)==1 and modality is None and (intro:=_PHOTO_REQUEST_PREAMBLE.match(clause)) and _IDENTITY.match(clause,intro.end()):
-            source=source.cut(intro.end())
-            clause,covered,actor_only=source.text,set(),set()
+        if len(owners)==1 and modality is None:
+            intro=_PHOTO_REQUEST_PREAMBLE.match(clause)
+            if intro and _IDENTITY.match(clause,intro.end()):
+                source=source.cut(intro.end())
+                clause,covered,actor_only=source.text,set(),set()
+            elif source.offsets[0]==0 and (label:=re.match(r"(?:提示文字|提示词)[:：]\s*",clause)):
+                # A prompt heading is not a rendered text carrier if the
+                # complete immediate body is an unquoted real actor/place.
+                # Ambiguous labels or standalone caption text remain pending.
+                identity=_IDENTITY.match(clause,label.end())
+                if (identity and _recognition_view(clause)==clause
+                        and (place:=_predicate_place(clause,identity.end())) and place.end()==len(clause)):
+                    source=source.cut(label.end())
+                    clause,covered,actor_only=source.text,set(),set()
+        if len(owners)==1 and modality is None and (qualified:=qualified_exterior(clause)):
+            identity,relation,offset=qualified
+            if "scene" not in labelled and "pose" not in labelled:
+                identify_physical_person(identity.group())
+                for key in ("venue","outer"):
+                    a,b=relation.span(key)
+                    put("scene",relation[key],relation[key],append=True,bounds=(offset+a,offset+b))
+                a,b=relation.span("verb")
+                person("pose",relation["verb"][0]+"着",relation["verb"],bounds=(offset+a,offset+b))
+                a,b=relation.span("excluded")
+                remember_negative(relation["excluded"],(offset+a,offset+b))
+            else:
+                add_unresolved({"text":clause,"reason":"已存在独立场景或姿态字段，请明确同一人物的外部位置；原文保留。"})
+            continue
         if setting := pair_setting(clause):
             count,place,pose=setting
             # The count is an explicit source requirement, not a subject ID.
