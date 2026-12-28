@@ -228,7 +228,7 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
             if any(r['code'] != 'ATLAS_VISIBLE_BINDING_REQUIRED' for r in actual):
                 return roster,actual,True
             reasons.extend(actual)
-        reasons.extend(pending_bindings(scene,method,selected,parameter_hints(scene,method,subject)))
+        reasons.extend(pending_bindings(scene,method,selected,parameter_hints(scene,method,subject,selected)))
     return roster,reasons,False
 
 
@@ -319,7 +319,9 @@ def _extras(method,key,domains):
 def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None, domain_policy=None):
     constraints=method.get('constraints',[])
     from .adaptive_context import equivalent_hint, parameter_hints
-    hints=parameter_hints(scene,method,subject)
+    hints=parameter_hints(scene,method,subject,selected)
+    from .adaptive_bindings import enum_pending, pending_bindings
+    binding_needs=pending_bindings(scene,method,selected,hints)
     derived_equivalent=equivalent_hint(scene,method)
     from .adaptive_policy import preference_values
     policy=domain_policy or {}
@@ -328,7 +330,10 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
     def provenance(key,value):
         if key in selected:return "selected"
         if key in hints and value==hints[key]:
-            return "scene_derived_equivalent" if key in derived_equivalent else "scene_authored"
+            if key in derived_equivalent:return "scene_derived_equivalent"
+            if method["id"]=="atl-04-05aa77ec19ba" and key=="edge_start":
+                return "scene_derived_geometry"
+            return "scene_authored"
         rule=policy.get(key,{})
         if "fixed" in rule:return "preset_fixed"
         if value in preference_values(rule,domains[key]):return "style_preferred"
@@ -360,9 +365,16 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
                 status,why,preview=_scope_check(scene,rendered,subject,values,append,goal_context_origin=goal_context_origin)
                 if pending and status!='disabled':
                     status,why='conditional',[*pending,*why]
-            from .adaptive_bindings import enum_pending
-            if status!='disabled' and (needed:=enum_pending(scene,method,values,selected)):
-                status,why='conditional',[*why,*needed]
+            # A scene hint proves only its exact value. If the bounded solver
+            # backtracks to an example default, the former binding proof must
+            # not be transferred to the new text.
+            if status!='disabled':
+                exact_hints={k:v for k,v in hints.items() if values.get(k)==v}
+                unresolved=(binding_needs if exact_hints==hints else
+                            pending_bindings(scene,method,selected,exact_hints))
+                needed=[*unresolved,*enum_pending(scene,method,values,selected)]
+                if needed:
+                    status,why='conditional',[*why,*[r for r in needed if r not in why]]
             candidate={'parameters':values,'sources':{k:provenance(k,values[k]) for k in values},'status':status,'reasons':why,
                        **({'preview':preview} if preview is not None else {})}
             if status=='ready':return candidate
@@ -521,7 +533,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
                     base_status,base_reasons='conditional',[*pending,*base_reasons]
                 from .adaptive_bindings import pending_bindings, enum_pending
                 from .adaptive_context import parameter_hints
-                exact_hints={k:v for k,v in parameter_hints(scene,method,subject).items() if values.get(k)==v}
+                exact_hints={k:v for k,v in parameter_hints(scene,method,subject,selected).items() if values.get(k)==v}
                 missing=[*pending_bindings(scene,method,selected,exact_hints),*enum_pending(scene,method,values,selected)]
                 if missing and base_status!='disabled':
                     base_status='conditional'

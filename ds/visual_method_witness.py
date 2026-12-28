@@ -67,10 +67,8 @@ def eye_line_conflict(scene, line):
     return None
 
 
-def lead_priority_review(scene, destination, inventory):
-    """The main leading-line endpoint cannot quietly displace the selected
-    first reader. Reuse the director's exact authored priority resolver.
-    """
+def lead_priority_anchor(scene, inventory):
+    """Resolve the existing first reader for both recommendation and review."""
     from .frame_coordination import goal_primary_resolution, priority_claims
     row=scene["fields"].get("layout",{})
     layout=row.get("value")
@@ -90,10 +88,17 @@ def lead_priority_review(scene, destination, inventory):
     anchor=next((a for a in inventory if a["reference"]=="anchor:"+first[0]),None)
     if not anchor:
         return None
-    expected=anchor.get("binding") or anchor["reference"]
-    if expected != destination:
-        return {"required_anchor":first[0],"required_label":anchor["label"],
-                "requested_reference":destination,"author_primary":bool(claims or priority)}
+    return anchor,bool(claims or priority)
+
+
+def lead_priority_review(scene, destination, inventory):
+    """The leading-line endpoint cannot displace the existing first reader."""
+    if primary:=lead_priority_anchor(scene,inventory):
+        anchor, authored = primary
+        expected=anchor.get("binding") or anchor["reference"]
+        if expected != destination:
+            return {"required_anchor":anchor["id"], "required_label":anchor["label"],
+                    "requested_reference":destination,"author_primary":authored}
     return None
 
 
