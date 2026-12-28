@@ -204,3 +204,41 @@ def check_catchlight(scene, params):
         raise OperationError("method_catchlight_secondary_required",
                              "额外次光斑需要已声明的较弱补光及受照目标和相对亮度；可保留单一主光斑，或先声明实际弱补光方案。",
                              method_id=CATCHLIGHT,path="fields.light")
+
+
+# A generic soft key describes subject-surface reflection, not necessarily
+# an iris. The existing neutral option remains valid without a proved shape.
+FRONT_SOFT = "atl-05-64180b8145da"
+_FRONT_REFLECTION_SHAPES = {"上缘横向软亮块":"横向窗缝", "上缘圆形柔亮斑":"圆形柔光源"}
+
+
+def front_reflection_issue(scene, params):
+    """Never prescribe a specific reflected outline from a method's own words."""
+    expected = _FRONT_REFLECTION_SHAPES.get(params.get("catchlight"))
+    if expected is None:
+        return None
+    from .linked_method_contract import _matches
+    from .visual_method_witness import visible_actors
+    try:
+        base,tags,_=split_light(scene["fields"].get("light",{}))
+    except OperationError as exc:
+        return dict(exc.data["error"])
+    # A replayed primary recipe can be appended to independent author light.
+    # Remove the exact method suffix before considering that prior source.
+    if tags and tags[-1]=="method:"+FRONT_SOFT:
+        text=_description(base)
+        matches,complete=_matches(FRONT_SOFT,text,parameters=True)
+        if complete and len(matches)==1 and matches[0][1]==len(text):
+            start=matches[0][0]
+            base={**base,"description":text[:start].rstrip("；")} if isinstance(base,dict) else text[:start].rstrip("；")
+            tags=tags[:-1]
+    if isinstance(base,dict) and "lights" in base:
+        actors=visible_actors(scene)
+        sources=_rig_source_shapes(scene,base,next(iter(actors)) if len(actors)==1 else None)
+    else:
+        sources=_plain_source_shapes(scene,base,tags)
+    if len(sources)==1 and expected in sources:
+        return None
+    return {"code":"method_front_reflection_source_required","path":"params.catchlight",
+            "message":"正面柔光的特定反光轮廓需与唯一已有主光形状相符；请选择自然反光，或先明确真实照明来源。",
+            "available_shapes":sorted(sources)}

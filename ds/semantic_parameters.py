@@ -121,7 +121,7 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
         "逆光轮廓：背灯位于主体后方偏{back_side}，{back_angle_deg}。沿发丝、斜肩或物件边沿形成{edge_width}，正面补光比缘光{front_fill_ev}偏弱；亮边不连成大块溢白。",
         {"back_angle_deg": lambda v: _band(v, 130, 160, ("侧后方", "斜后方", "接近正后方")), "front_fill_ev": _ev}),
     "atl-05-64180b8145da": (
-        "正面柔光：主光从相机一侧正面照向主体，{off_axis_deg}镜头轴，{height_deg}主体关注区；主体处可见{source_span_deg}的扩散面。可见反光呈{catchlight}，朝光面与转折处保留浅而宽的明暗过渡。",
+        "正面柔光：主光从相机一侧正面照向主体，{off_axis_deg}镜头轴，{height_deg}主体关注区；主体处可见{source_span_deg}的扩散面。主体表面的反光表现：{catchlight}；朝光面与转折处保留浅而宽的明暗过渡。",
         {"off_axis_deg": lambda v: _band(v, 8, 20, ("几乎贴合", "小幅偏离", "明显偏离")), "height_deg": _high, "source_span_deg": lambda v: _band(v, 25, 50, ("较窄", "较宽", "宽大"))}),
     "atl-05-1d520a8d7878": (
         "蝴蝶光：{light_shape}置于脸正中线上方，{elevation_deg}。鼻尖正下方留下{nose_shadow_pct}对称鼻影；下方反射补光比主光{fill_drop_ev}偏弱，仅提下巴阴影，两边颧骨仍对称显形。",
