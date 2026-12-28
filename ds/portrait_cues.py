@@ -39,7 +39,7 @@ _RELATION_DIRECTION = re.compile(
 _RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?)?"
                       r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
                       r"左颊|右颊|脸颊|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发梢|衣服|衣料|"
-                      r"服装|背景|墙面|地面|地板|窗帘|道具)(?:上|处)?")
+                      r"服装|背景|墙面|墙壁|墙|地面|地板|窗帘|道具)(?:上|处)?")
 _SOURCE_LOCATIONS = ("环境","门内","门外","窗内","窗外","天窗","天空","白墙","灰墙","墙面",
                      "地面","雪面","水面","玻璃面","窗洞","墙壁")
 _RELATION_SOURCE = (r"(?P<location>"+"|".join(_SOURCE_LOCATIONS)+r")(?:的)?"
@@ -56,10 +56,93 @@ _NAMED_RECEIVER = re.compile(r"(?P<mode>伦勃朗(?:式)?(?:主)?光|蝴蝶(?:�
 _NEGATIVE_FILL_RECEIVER = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:保持|使用|采用)负补光")
 
 
+_DIRECT_SOURCES={"窗光":"window_light","阳光":"sunlight","日光":"sunlight",
+                 "天光":"skylight","灯光":"lamp_light","自然光":"natural_light"}
+_REFLECTION_SOURCES={"墙面":"wall_reflection","白墙":"wall_reflection","灰墙":"wall_reflection",
+                     "墙壁":"wall_reflection","地面":"ground_reflection","雪面":"snow_reflection","水面":"water_reflection"}
+_DIRECT_RECEIVER=re.compile(r"(?P<source>"+"|".join(_DIRECT_SOURCES)+r")"
+    r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?:斜|直接)?"
+    r"(?:照射在|照亮|照在|照到|照射|照|落在|落到|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
+_INDIRECT_RECEIVER=re.compile(r"(?P<surface>"+"|".join(_REFLECTION_SOURCES)+r")(?:反射光|反光)"
+    r"(?:轻轻|微微|柔和地?)?(?:补亮|照亮|提亮)(?P<receiver>"+_RELATION_RECEIVER+r")")
+_CONTEXT_DIRECT_EXCLUSION=re.compile(r"不直接(?:照亮|照射在|照在|照到|照射|照)(?P<receiver>"+_RELATION_RECEIVER+r")")
+
+
+def contextual_direct_exclusion(text):
+    return _CONTEXT_DIRECT_EXCLUSION.fullmatch(text) if isinstance(text,str) else None
+
+
+def receiver_key(value):
+    return _RECEIVER_KEYS.get(re.sub(r"^(?:人物|主体|她|他)(?:的)?","",value).removesuffix("上").removesuffix("处"))
+
+
+def source_first_relation(text):
+    """One exact source->receiver statement, preserving light path and polarity."""
+    if not isinstance(text,str):
+        return None
+    if m:=_DIRECT_RECEIVER.fullmatch(text):
+        if m["only"] and m["negative"]:
+            return None
+        return {"kind":"source_receiver","mode":"direct","source_id":_DIRECT_SOURCES[m["source"]],
+                "receiver":m["receiver"],"target_span":m.span("receiver"),
+                "negative":bool(m["negative"]),"only":bool(m["only"])}
+    if m:=_INDIRECT_RECEIVER.fullmatch(text):
+        return {"kind":"source_receiver","mode":"indirect","source_id":_REFLECTION_SOURCES[m["surface"]],
+                "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":False,"only":False}
+    return None
+
+
+def source_receiver_values(relation, actor):
+    """Typed source identity and receiver, independent of light color."""
+    key=receiver_key(relation["receiver"])
+    if key is None:
+        return None
+    if key in ("face","cheeks","left_cheek","right_cheek","shadow_face","shoulder","hair","hair_tips","garment"):
+        if not actor:
+            return None
+        canonical=f"{actor}.{key}"
+        role="object" if key=="garment" else "body_part"
+    else:
+        canonical=key
+        role="surface" if key in ("wall","ground","floor","curtain") else "region" if key=="background" else "object"
+    return relation["source_id"],relation["mode"]+".receiver",canonical,role
+
+
+def scoped_source_receivers(text, *, joined_field=False):
+    """Bind a source-less direct exclusion only to an adjacent direct source."""
+    from .author_facts import scoped_clauses
+    if not isinstance(text,str):
+        return []
+    rows=[]
+    previous=None
+    end=0
+    for start,clause,pending in scoped_clauses(text):
+        raw=clause.strip()
+        lo=start+len(clause)-len(clause.lstrip())
+        if pending or text[start:start+len(clause)]!=clause:
+            previous=None
+            continue
+        relation=source_first_relation(raw)
+        if not relation and (m:=contextual_direct_exclusion(raw)) and previous and previous["mode"]=="direct":
+            sep=text[end:lo]
+            if re.fullmatch(r"\s*[，,；;]\s*" if joined_field else r"\s*[，,]\s*",sep):
+                relation={"kind":"source_receiver","mode":"direct","source_id":previous["source_id"],
+                          "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":True,"only":False,
+                          "context_span":previous["span"]}
+        if relation and receiver_key(relation["receiver"]):
+            relation={**relation,"raw":raw,"span":(lo,lo+len(raw)),"receiver_key":receiver_key(relation["receiver"])}
+            rows.append(relation)
+        previous=relation
+        end=lo+len(raw)
+    return rows
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
         return None
+    if relation:=source_first_relation(text):
+        return relation
     if m := _RELATION_DIRECTION.fullmatch(text):
         return {"kind":"direction","role":m["role"],"direction":m["direction"]}
     if m := _RECEIVER_FROM.fullmatch(text):
@@ -85,7 +168,7 @@ _RECEIVER_KEYS = {
     "面部":"face","脸部":"face","脸":"face","脸颊":"cheeks",
     "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
     "头发":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
-    "背景":"background","墙面":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
+    "背景":"background","墙面":"wall","墙壁":"wall","墙":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
 _LIGHT_PATTERNS = {"伦勃朗光":"rembrandt","蝴蝶光":"butterfly","正面柔光":"front_soft","侧光分割":"split"}
 _QUALITY_KEYS = {"自然光":"natural","柔光":"soft","硬光":"hard","阳光":"sunlight","天光":"skylight","灯光":"lamp"}
 _SHADOW_CASTERS = {"树影":"树","枝叶投影":"枝叶","窗框投影":"窗框","建筑投影":"建筑"}
@@ -325,6 +408,28 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
                 if direction!=other:
                     add("light",word,original,
                         "已声明主光方向与未另分角色的侧光方向冲突，请说明是否为不同光源。")
+    if scene is not None:
+        from .author_facts import field_text
+        relations=scoped_source_receivers(scene.get("goal"))+scoped_source_receivers(field_text(scene.get("fields",{}),"light"),joined_field=True)
+        direct={}
+        for relation in relations:
+            if relation["mode"]!="direct":
+                continue
+            key=relation["source_id"]
+            existing=direct.setdefault(key,{})
+            sig=(relation["receiver_key"],relation["negative"],relation["only"])
+            if sig in existing:
+                continue
+            for (target,negated,only),raw in existing.items():
+                receiver=relation["receiver_key"]
+                if ((target==receiver and negated!=relation["negative"])
+                        or (target!=receiver and not negated and not relation["negative"] and (only or relation["only"]))):
+                    add("light",raw,relation["raw"],"同一明确光源的直接受光目标相互矛盾；仅照某一区域与直接照其他区域不能同时成立。独立反射补光不属于该直接光。")
+            existing[sig]=relation["raw"]
+        if actor and any(not r["negative"] and r["receiver_key"] in ("face","cheeks","left_cheek","right_cheek","shadow_face") for r in relations):
+            if face_receiver_state(scene,actor)!="visible":
+                first=next(r["raw"] for r in relations if not r["negative"] and r["receiver_key"] in ("face","cheeks","left_cheek","right_cheek","shadow_face"))
+                add("light",first,"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
     if conflict := _named_key_conflict(evidence):
         add("light", *conflict)
