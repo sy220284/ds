@@ -484,7 +484,7 @@ def _prepare_assessment(scene: object) -> _PreparedAssessment:
             from ..spatial_perception import validate_selected_methods
             issues.extend(validate_selected_methods(fields))
             issues.extend(validate_global_scene(fields, subject_ids=declared_subject_ids))
-            issues.extend(validate_global_look(fields, scene=checked_scene))
+            issues.extend(validate_global_look(fields, scene={**checked_scene, "goal": scene.get("goal")}))
             from ..palette_relations import palette_relation_issues
             issues.extend(palette_relation_issues(checked_scene))
             from ..camera_look import validate_camera_look

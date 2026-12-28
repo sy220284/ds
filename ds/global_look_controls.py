@@ -421,6 +421,9 @@ def validate_global_look(fields: Any, *, scene: dict | None = None) -> list[dict
     scene_value = _active(fields, "scene")
     scene_controls = scene_value.get("controls") if isinstance(scene_value, dict) else None
     light_routes = scene_controls.get("light_interactions") if isinstance(scene_controls, dict) else None
+    if not errors and scene is not None and "palette" in active:
+        from .palette_intent import parser_palette_carrier_issues
+        errors.extend(parser_palette_carrier_issues(scene))
     return errors + (_physical_issues(active, labels, light_routes=light_routes) if not errors else [])
 
 

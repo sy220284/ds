@@ -48,6 +48,11 @@ _RELATION_INTENSITY = r"(?:轻轻|微微|柔和地?|均匀地?|明显地?|轻微
 _RECEIVER_FROM = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
                             r"(?P<source>"+_RELATION_SOURCE+r")(?P<intensity>"+_RELATION_INTENSITY+r")"+
                             r"(?:照亮|提亮|补亮|有细节|保留细节|保持细节)")
+_TINT_REGION = r"(?:面部|脸部|脸颊|脸|背景)"
+_TINT_LIGHT = r"(?P<tint>暖|冷)(?:色)?光(?:线)?"
+_TINT_RECEIVER = re.compile(r"(?P<receiver>"+_TINT_REGION+r")(?:由|受到|受)?"+
+                            _TINT_LIGHT+r"(?:照亮|照射)?")
+_TINT_SOURCELESS = re.compile(_TINT_LIGHT+r"(?:照亮|照在|照射在)(?P<receiver>"+_TINT_REGION+r")")
 _SHADOW_RECEIVER = re.compile(r"(?P<shape>(?:小片|大片|一小片|一大片|斑驳|细碎|清晰|柔和)?"
                               r"(?:树影|枝叶投影|窗框投影|建筑投影|阴影|光斑|光带))"
                               r"(?:落在|投在|投到|照在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
@@ -161,12 +166,22 @@ def scoped_source_receivers(text, *, joined_field=False):
     return rows
 
 
+def tinted_receiver_relation(text):
+    """An exact qualitative light color at a receiver, emitter unspecified."""
+    if isinstance(text,str) and (m:=(_TINT_RECEIVER.fullmatch(text) or _TINT_SOURCELESS.fullmatch(text))):
+        return {"kind":"tinted_receiver","receiver":m["receiver"],
+                "color":"warm" if m["tint"]=="暖" else "cool"}
+    return None
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
         return None
     if relation:=source_first_relation(text):
         return relation
+    if tint:=tinted_receiver_relation(text):
+        return tint
     if m := _RELATION_DIRECTION.fullmatch(text):
         return {"kind":"direction","role":m["role"],"direction":m["direction"]}
     if m := _RECEIVER_FROM.fullmatch(text):
@@ -210,6 +225,8 @@ def light_relation_atom(text):
     receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
     if receiver is None:
         return None
+    if kind=="tinted_receiver":
+        return "light.receiver",{"receiver":receiver,"color":relation["color"]}
     if kind=="named_receiver":
         mode=relation["mode"]
         if mode=="负补光":
@@ -251,6 +268,8 @@ def valid_light_relation_atom(axis, value):
     if axis=="shadow":
         return keys=={"occluder","receiver"} and value["occluder"] in _SHADOW_CASTERS.values()
     if axis=="light.receiver":
+        if keys=={"receiver","color"}:
+            return value["color"] in ("warm","cool") and receiver in ("face","cheeks","background")
         return (value.get("source") in _SOURCE_LOCATIONS and
                 (keys=={"receiver","source","color"} and value["color"] in ("warm","cool")
                  or keys=={"receiver","source","quality"} and value["quality"] in _QUALITY_KEYS.values()))
@@ -407,11 +426,20 @@ def hair_receiver_conflict(scene, prefix):
 def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
     evidence = {}
     direction_axes = {}
+    tint_receivers={}
     for word in lights:
         for mode, original in named_light_claims(word):
             evidence.setdefault(mode, original)
         word = re.sub(r"^(?:光线|布光)[:：]\s*", "", word)
         relation=local_light_relation(word)
+        if relation and relation["kind"]=="tinted_receiver":
+            receiver=receiver_key(relation["receiver"])
+            group=tint_receivers.setdefault(receiver,{})
+            color=relation["color"]
+            if group and color not in group:
+                add("light",next(iter(group.values())),word,
+                    "同一未分区受光部位的光色相互矛盾；请分别声明光源或明确各自受光区域。")
+            group.setdefault(color,word)
         if relation and (relation["kind"]=="direction" and relation["role"]=="主光"
                          or relation["kind"]=="source_receiver" and relation["source_id"]=="key_light" and relation.get("direction")):
             for axis,direction in _key_direction_axes(relation["direction"]).items():
@@ -435,6 +463,13 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
                         "已声明主光方向与未另分角色的侧光方向冲突，请说明是否为不同光源。")
     if scene is not None:
         from .author_facts import field_text
+        face_tint=next((word for region,tints in tint_receivers.items() if region in ("face","cheeks")
+                        for word in tints.values()),None)
+        if face_tint and actor and face_receiver_state(scene,actor)!="visible":
+            add("light",face_tint,"当前脸部未明确可见","已声明面部受光颜色，但当前脸部不可见或朝向不明确。")
+        if face_tint and any(re.fullmatch(_SILHOUETTE,mode) for mode in evidence):
+            add("light",face_tint,next(evidence[mode] for mode in evidence if re.fullmatch(_SILHOUETTE,mode)),
+                "面部明确受光与完整剪影冲突；请明确受光范围。")
         relations=scoped_source_receivers(scene.get("goal"))+scoped_source_receivers(field_text(scene.get("fields",{}),"light"),joined_field=True)
         direct={}
         source_directions={}

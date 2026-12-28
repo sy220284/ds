@@ -201,7 +201,7 @@ def _predicate_place(clause: str, start: int):
     return max(matches, key=lambda m: m.end(), default=None)
 
 
-from .portrait_cues import DRIFT, ESTABLISHING, GROUND, WIND, local_light_relation
+from .portrait_cues import DRIFT, ESTABLISHING, GROUND, WIND, local_light_relation, tinted_receiver_relation
 from .shot_semantics import CAMERA_ANGLE_CLAUSE, camera_axes, join_camera_angles as join_angle
 _ANGLE_CLAUSE = CAMERA_ANGLE_CLAUSE
 _FOCAL_UNIT = r'(?:mm|ｍｍ|毫米)'
@@ -707,6 +707,9 @@ def _standalone_actor_domains(text: str) -> set[str]:
 def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
+    from .palette_intent import regional_color_clause
+    if regional_color_clause(text):
+        return {"palette"}
     if local_light_relation(text):
         return {"light"}
     if support := _SUPPORT_PREFIX.match(text):
@@ -872,6 +875,7 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
     result = []
     start, pending, owner = 0, None, None
     conditional = None
+    from .palette_intent import regional_color_clause
     for match in [*re.finditer(r'[，,；;。!?！？\n]', view), None]:
         end = match.start() if match else len(text)
         if any(start <= position < end for position in routed_starts):
@@ -927,12 +931,17 @@ def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -
             # single axis must not become part of that label's operand.
             camera_boundary = bool(before and before[0].rstrip('：: ').strip() in
                                    CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS and camera_axes(masked))
-        starts_control = bool(owner and (independent or camera_boundary or _standalone_control_axes(masked) - {owner}))
+        label=_label(masked)
+        exact_color_control=bool(regional_color_clause(masked) or tinted_receiver_relation(
+            label[1] if label and label[0]=="light" else masked))
+        starts_control = bool(owner and (independent or camera_boundary or exact_color_control or _standalone_control_axes(masked) - {owner}))
         if pending is not None and ((key and not local_detail) or starts_control):
             result.extend(_split_scoped_sources(source.cut(pending,start-1).strip()))
             pending, owner = None, None
         if pending is None:
-            if label := _label(masked):
+            if exact_color_control:
+                result.extend(_split_scoped_sources(piece))
+            elif label:
                 pending, owner = start, label[0]
             elif piece.text:
                 result.extend(_split_scoped_sources(piece))
@@ -1396,7 +1405,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
                     if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
     scales = {row.text for row in scale_claims.values()}
-    labelled = {_label(c)[0] for c in clauses if _label(c)}
+    from .palette_intent import regional_color_clause, carrier_declared, surface_palette_value, merge_regional_palette
+    labelled = {_label(c)[0] for c in clauses if _label(c) and not regional_color_clause(c)}
+    deferred_surface_colors=[]
+    background_color=None
     corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
@@ -1534,6 +1546,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):
                     row['value']=fields[path]['value']+'；'+value
+            elif path=="palette" and append and (joined:=merge_regional_palette(fields[path]["value"],value)):
+                row["value"]=joined
             else:
                 message = ("机位高度或俯仰要求冲突，请分别选定高度和镜头方向。" if path == "camera.angle"
                            else "同一请求给出不同值，请选定一个。")
@@ -1719,6 +1733,28 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Keep the requirement modifier in the original source and
             # field; it is an authored exclusivity qualifier, not filler.
             # Actor classification normalizes it only for predicate matching.
+        # Local visual colour/light clauses are complete domains, not
+        # location nouns. Surface roles are resolved only after the actual
+        # explicit scene/depth carrier has been parsed (independent order).
+        if regional := regional_color_clause(clause):
+            if regional["kind"]=="surface":
+                deferred_surface_colors.append((source,regional))
+            elif background_color is not None and regional["color"]!=background_color:
+                conflicts.append({"code":"request_conflict","path":"palette",
+                                  "message":"同一未分区背景的明确色相冲突；请分别声明区域或选定颜色。",
+                                  "values":[background_color,regional["color"]]})
+            else:
+                background_color=regional["color"]
+                put("palette",regional["literal"],clause,append=True,bounds=(0,len(clause)))
+            continue
+        light_label=_label(clause)
+        tint_value=light_label[1] if light_label and light_label[0]=="light" else clause
+        if tint:=tinted_receiver_relation(tint_value):
+            if tint["receiver"]!="背景" and not _unique_actor_scope(clause_sources,source,owners):
+                add_unresolved({"text":clause,"reason":"明确的面部光色尚未绑定唯一真人；请确认受光主体。"})
+            else:
+                put("light",tint_value,clause,append=True,bounds=(0,len(clause)))
+            continue
         from .semantic_domains import wardrobe_color_exclusion, background_anchor
         if len(owners)==1 and (excluded_color := wardrobe_color_exclusion(clause)):
             # Scope the exclusion to the actual actor's clothes, never to
@@ -2518,6 +2554,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     add_unresolved({'text':fragment,'clause':clause,'span':[start,index],
                                        'reason':'这部分尚未转换成字段；请按场景、动作、光影或创作意图明确归类。原文仍保留。'})
                 start=None
+    for source,regional in deferred_surface_colors:
+        clause=source.text
+        covered,actor_only=set(),set()
+        if carrier_declared(regional["region"],text,fields,regional["color"]):
+            put("palette",surface_palette_value(regional),clause,append=True,bounds=(0,len(clause)))
+        else:
+            add_unresolved({"text":clause,"reason":f"配色落点{regional['region']}尚未被明确声明为实际入画载体、已被排除，或与其已有色相冲突；请明确可见位置及对应颜色再绑定色彩。原文保留，不新增物件。"})
     source = _SourceSlice.from_text("")
     if identity_fragments and len(owners)==1:
         path=_subject_path(owners[0],'appearance')

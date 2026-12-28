@@ -147,6 +147,10 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
+        if not paths and isinstance(represented.get("palette"),dict):
+            from .palette_intent import regional_palette_represented
+            if regional_palette_represented(clause,represented["palette"],model.get("palette")):
+                paths=["palette"]
         if not paths and mature_scene({"fields":declared_fields}):
             # Opt-in mature compounds may join two explicitly emitted axes.
             # A partial match or an omitted visible field never proves away
