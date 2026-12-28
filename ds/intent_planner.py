@@ -720,6 +720,9 @@ def _standalone_control_axes(text: str) -> set[str]:
     """Unambiguous controls may end an otherwise comma-list labelled value."""
     text = text.strip()
     from .palette_intent import regional_color_clause
+    from .shot_semantics import FRAME_LEVEL_ROLL
+    if FRAME_LEVEL_ROLL.fullmatch(text):
+        return {"camera.orientation"}
     if regional_color_clause(text):
         return {"palette"}
     if local_light_relation(text):
@@ -1857,6 +1860,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 person("clothing",garment,clause[a:b],bounds=(a,b))
                 positive.append(garment)
             continue
+        from .shot_semantics import FRAME_LEVEL_ROLL
+        if FRAME_LEVEL_ROLL.fullmatch(clause):
+            put("camera.orientation",{"roll_deg":0},clause)
+            continue
         # A complete camera control has an optical predicate, not an actor's
         # negated action (e.g. 镜头不仰也不俯 denotes zero pitch).
         if re.fullmatch(_ANGLE_CLAUSE, clause):
@@ -2496,6 +2503,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Common subject-predicate variants retain exact owner evidence.
             # A finite place before the sole actor also establishes the
             # subject/predicate boundary, without letting the place own verbs.
+            capture=re.fullmatch(r"(?P<prefix>在|位于|于)(?P<place>.+?)(?:为|给)(?P<actor>"+_IDENTITY.pattern+r")(?:拍摄|拍照)",clause)
+            if capture and "scene" not in labelled:
+                place=_location_body(clause,capture.start("place"),capture.end("place"))
+                if place and place.end()==capture.end("place"):
+                    put("scene",place.group(),place.group(),bounds=place.span())
+                    identify_physical_person(capture["actor"],local_start=capture.start("actor"))
+                    continue
             leading_actor = _IDENTITY.search(clause)
             lead_place_end = None
             if leading_actor and leading_actor.start() > 0:

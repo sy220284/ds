@@ -193,6 +193,15 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
+        if not paths and isinstance(represented.get("camera.orientation"),dict):
+            from .shot_semantics import FRAME_LEVEL_ROLL
+            orientation=represented["camera.orientation"]
+            # Frame-rotation wording is a synonym only when actually
+            # rendered as zero roll. A horizontal horizon is a distinct
+            # visual request and its authored phrase must remain.
+            if (FRAME_LEVEL_ROLL.fullmatch(clause) and "地平线" not in clause
+                    and orientation.get("roll_deg")==0 and "不旋转画框" in rendered):
+                paths=["camera.orientation"]
         if not paths and isinstance(represented.get("palette"),(str,dict)):
             from .palette_intent import regional_palette_represented
             if regional_palette_represented(clause,represented["palette"],model.get("palette")):
