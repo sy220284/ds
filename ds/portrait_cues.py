@@ -515,7 +515,7 @@ def face_receiver_state(scene, actor, *, visible_face=None):
 def hair_receiver_conflict(scene, prefix):
     """Exact actor-owned absence versus motion of that same hair."""
     from .fact_closure import _clauses, _OWNER, _LABEL
-    from .author_facts import field_text, visual_positive
+    from .author_facts import field_text, visual_positive, HAIR_ADJUST
     fields = scene["fields"]
     def clauses(*texts):
         return [_OWNER.sub("", _LABEL.sub("", part.strip()))
@@ -523,9 +523,9 @@ def hair_receiver_conflict(scene, prefix):
     identity_words = clauses(scene.get("goal"), field_text(fields, prefix+"hair"),
                              field_text(fields, prefix+"hair_style"))
     motion_words = clauses(scene.get("goal"), field_text(fields, "motion"),
-                           *(field_text(fields, prefix+axis) for axis in ("hair", "hair_style", "action")))
+                           *(field_text(fields, prefix+axis) for axis in ("hair", "hair_style", "action", "hand_gesture")))
     bald = next((word for word in identity_words if re.fullmatch(r"光头|秃头|没有头发|无头发|剃光头发", word)), None)
-    motion = next((word for word in motion_words if visual_positive(word, "wind") or DRIFT.fullmatch(word)), None)
+    motion = next((word for word in motion_words if visual_positive(word, "wind") or DRIFT.fullmatch(word) or HAIR_ADJUST.fullmatch(word)), None)
     return (bald, motion) if bald and motion else None
 
 

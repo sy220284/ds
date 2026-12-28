@@ -37,6 +37,11 @@ SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子
 # establish the object's physical endpoints.
 BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
 PHONE_USE = r"(?:玩|看)手机"
+# Current local activity, not a new prop or a guessed attachment to either hand.
+PLANT_CARE_ACTIVITY = re.compile(r"(?:正在|正)?(?:修剪|整理)(?:花朵|花枝|花束|鲜花|叶片|盆栽)")
+# Grooming uses a visible body endpoint, not a held object or a primary grip.
+HAIR_ADJUST = re.compile(r"(?P<side>左手|右手|一手)(?:轻轻|轻|自然|微微)?(?:整理|拨开|拨动|撩起)"
+                         r"(?:耳边|鬓边|脸侧|额前)?(?P<target>发丝|头发)")
 LOCAL_SMALL_OBJECT = re.compile(r"(?:"+HELD_SMALL_RELATION.pattern+r"|"+PHONE_USE+r"|"+BOOK_READING+r")")
 
 # Manner modifies how an affirmative predicate is performed, not its
@@ -391,6 +396,8 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 _PREDICATES = (
     *_LOCAL_BODY_STATES,
     ("hand_gesture", HAND_KNEE_CONTACT),
+    ("hand_gesture", HAIR_ADJUST),
+    ("action", PLANT_CARE_ACTIVITY),
     ("footwork", GROUND_FOOT_CONTACT),
     ("footwork", LIMB_FOOT_CONTACT),
     ("hand_gesture", SHORT_HANDHELD),
