@@ -220,7 +220,7 @@ def _equivalent_lens_match(text: str, *, full: bool = True):
     return next((found for pattern in _EQUIV_LENS_CLAUSES
                  if (found := match(pattern, text, re.I))), None)
 
-_STYLE_CLAUSE = r'(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画)'
+_STYLE_CLAUSE = r'(?:(?:纯)?(?:黑白|灰阶)(?:纪实)?摄影|(?:写实|自然|真实|商业)?(?:纪实摄影|静物摄影|摄影|水彩画|水彩插画|平面插画|3D渲染|油画))'
 
 # A complete, finite control grammar shared by comma boundaries and inline
 # segmentation. A ratio/shot pair is matched before either of its components.
