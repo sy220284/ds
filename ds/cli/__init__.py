@@ -658,7 +658,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     # An explicitly requested JSON export must not silently fall back to a
     # different stdout response. Reject invalid destinations before reading
     # inputs or doing work; omission remains the intentional stdout route.
-    if command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}:
+    if (command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}
+            or command == "style-preset" and ns.style_preset_action == "recommend"):
         destination = getattr(ns, "out", None)
         if destination is not None and (not destination.strip() or destination == "-" or "\0" in destination):
             raise _CommandError("compile_output_path" if command == "compile" else "output_path",
@@ -839,6 +840,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
+        from ..flow_contract import recommendation_response
         if getattr(ns,"preset",None):
             if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
@@ -848,14 +850,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
                 result=atlas_scheme(scene,result,preset=True)
-            if ns.out or ns.summary or ns.atlas:
-                from ..flow_contract import seal_recommendations, recommendation_report_summary
-                result=seal_recommendations(scene,result,source_path=ns.scene)
-                if ns.out:
-                    from ..intent_planner import write_new_json
-                    write_new_json(ns.out,result)
-                    return recommendation_report_summary(result,ns.out,ns.scene)
-            return result
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
         if getattr(ns,"preset_bindings",None):
             if ns.method:
                 command = ["ds", "recommend", ns.scene, "--method", ns.method, "--params", ns.preset_bindings]
@@ -874,13 +869,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_method
                 result = atlas_method(scene,ns.method,result,bundle=ns.bundle)
-            from ..flow_contract import seal_recommendations, recommendation_report_summary
-            sealed = seal_recommendations(scene,result,source_path=ns.scene,bundle=ns.bundle)
-            if ns.out:
-                from ..intent_planner import write_new_json
-                write_new_json(ns.out,sealed)
-                return recommendation_report_summary(sealed,ns.out,ns.scene)
-            return sealed
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out,bundle=ns.bundle)
         if ns.params is not None or ns.bundle:
             raise _CommandError("invalid_recommend_options","--params/--bundle 需要明确 --method。")
         from ..adaptive_recommendations import recommend_methods, recommend_scheme
@@ -892,25 +881,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
                 result=atlas_scheme(scene,result)
-            # Preserve the legacy full API object for an unsealed plain
-            # advisor read. Explicit --out/--summary or --atlas opts into
-            # the same selectable report contract as a preset.
-            if ns.out or ns.summary or ns.atlas:
-                from ..flow_contract import seal_recommendations, recommendation_report_summary
-                result=seal_recommendations(scene,result,source_path=ns.scene)
-                if ns.out:
-                    from ..intent_planner import write_new_json
-                    write_new_json(ns.out,result)
-                    return recommendation_report_summary(result,ns.out,ns.scene)
-            return result
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
         result = recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
-        from ..flow_contract import seal_recommendations, recommendation_report_summary
-        sealed = seal_recommendations(scene,result,source_path=ns.scene)
-        if ns.out:
-            from ..intent_planner import write_new_json
-            write_new_json(ns.out,sealed)
-            return recommendation_report_summary(sealed,ns.out,ns.scene)
-        return sealed
+        return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"
