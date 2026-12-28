@@ -44,12 +44,35 @@ def location_atom(text):
     return None
 
 
+# Explicit garment position is distinct from an arbitrary list of nouns.
+# The complete positional phrase and garment type must agree.
+_LAYER_PREFIX = re.compile(r"(?P<outer>外面(?:套着|套|穿着|穿)|外层(?:套着|套|穿着|穿)?)|(?P<lower>下身(?:穿着|穿)?)|(?P<foot>脚(?:穿着|穿|蹬着|蹬|踩着|踩))")
+_LAYER_HEADS = {
+    "outer": r"(?:夹克|外套|大衣|风衣|开衫|马甲|西装|羽绒服)",
+    "lower": r"(?:长裙|短裙|半身裙|裙子|裙|长裤|短裤|裤子|裤)",
+    "foot": r"(?:靴子|短靴|长靴|靴|运动鞋|皮鞋|鞋子|鞋)",
+}
+def garment_layer(text):
+    """Return a proved slot and the original noun interval, never a guess."""
+    from .intent_planner import _LITERAL_CONTEXT, _NEGATION_REMAINDER, _NON_NEGATIVE_TERMS
+    if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
+        return None
+    if prefix:=_LAYER_PREFIX.match(text):
+        noun=text[prefix.end():]
+        if (re.fullmatch(r"[㐀-鿿A-Za-z0-9· -]{1,30}",noun)
+                and not re.search(r"看向|看着|望向|注视|站在|坐在|走向|走过|拿着|手持|或者|还是",noun)
+                and re.search(_LAYER_HEADS[prefix.lastgroup]+r"\Z",noun)):
+            return prefix.lastgroup,prefix.end(),len(text)
+    return None
+
+
 def garment_atoms(text):
     from .intent_planner import _WEAR,_GARMENT_END,_LITERAL_CONTEXT,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS
     if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
         return []
     prefix=re.match(_WEAR,text)
-    start=prefix.end() if prefix else 0
+    layer=garment_layer(text)
+    start=layer[1] if layer else prefix.end() if prefix else 0
     rows=[]
     # Each coordinated member must independently end in clothing, else
     # this is a potentially different clause, not a garment list.
