@@ -327,7 +327,8 @@ HAND_SUPPORT_EXCLUSION = re.compile(
     r"(?P<hand>双手|两手|左手|右手)(?:未|没有|不|不要|别|禁止)(?:扶着|扶|撑着|撑|支撑)"
     r"(?P<target>栏杆|扶手|墙面|墙)")
 LOCAL_LEG_LOAD = re.compile(_SUPPORT_ACTOR +
-    r"(?:重量|体重|身体重量)(?:主要)?由(?P<side>左|右)腿(?:承担|承托|支撑)")
+    r"(?:(?P<load>(?:重量|体重|身体重量)(?:主要)?由)|(?:身体)?重心(?:落在?|在|压在?))"
+    r"(?P<side>左|右)腿(?(load)(?:承担|承托|支撑)|(?:上)?)")
 LOCAL_LEG_FLEX = re.compile(_SUPPORT_ACTOR +
     r"(?P<side>左|右)腿(?P<relaxed>放松(?:地)?)?(?:轻微|微微|微|稍微|稍)?(?:屈曲|屈|弯曲|弯着)")
 

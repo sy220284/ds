@@ -31,6 +31,12 @@ class LeaningSupportTests(unittest.TestCase):
             changed=deepcopy(s)
             changed["fields"][path]["value"]=value
             self.assertFalse(compile_scene(changed,strict=True)["ok"],path)
+    def test_existing_explicit_weight_on_leg_is_same_semantic_axis(self):
+        b="一位女生在古城石阶，左脚在高一级台阶，右脚落在低一级台阶，重心落左腿。"
+        p=plan_intent(b,_include_choices=False)
+        self.assertFalse(p["questions"] or p["conflicts"])
+        self.assertTrue(any(x["axis"]=="body_balance" and x["raw"]=="重心落左腿" and x["canonical"]=="left_leg"
+                            for x in p["semantic_facts"]["facts"]))
     def test_two_conflicting_primary_support_legs_require_clarification(self):
         p=plan_intent("女生在街角，重量主要由左腿承担，重量主要由右腿承担",_include_choices=False)
         self.assertTrue(p["conflicts"])
