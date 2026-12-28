@@ -29,7 +29,7 @@ from tools.quality_semantic_facts import _resolved_subject_count
 
 TRACKED = {
     "ds.composition_policy": {"classify_scene", "rank_candidates"},
-    "ds.scene_visual_effects": {"scene_visual_evidence", "context_for"},
+    "ds.scene_visual_effects": {"scene_visual_evidence", "context_for", "_derive_scene_visual_evidence", "_derive_context"},
     "ds.shot_options": {"_candidate", "shot_options"},
     "ds.validation.scene_validation": {"_assess", "validate_scene"},
     "ds.frame_visibility": {"project_frame"},

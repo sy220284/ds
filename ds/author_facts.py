@@ -575,8 +575,9 @@ class AuthorAtom:
 
 
 # Exact input slices repeatedly pass through several independent validators.
-# Cache only immutable lexical results within one operation, not parsed facts,
-# actor/scene state or validation outcomes. Bound both entries and input size.
+# Cache exact lexical scans and pure physical scene evidence within one
+# operation. No mutable scene, actor interpretation or validation outcome.
+# Bound both entries and input size; derived results are privately copied.
 _LEXICAL_LIMIT = 512
 _LEXICAL_TEXT_LIMIT = 4096
 
@@ -587,6 +588,7 @@ class _LexicalWork:
     active: bool = True
     visible: dict[str, str] = field(default_factory=dict)
     clauses: dict[str, tuple[tuple[int, str, bool], ...]] = field(default_factory=dict)
+    source_analysis: dict[tuple, object] = field(default_factory=dict)
 
 
 _lexical_work: ContextVar[_LexicalWork | None] = ContextVar("lexical_work", default=None)
@@ -612,6 +614,7 @@ def lexical_work_scope() -> Iterator[None]:
         work.active = False
         work.visible.clear()
         work.clauses.clear()
+        work.source_analysis.clear()
         _lexical_work.reset(token)
 
 
@@ -622,6 +625,27 @@ def _current_work(text: str) -> _LexicalWork | None:
             or type(text) is not str or len(text) > _LEXICAL_TEXT_LIMIT):
         return None
     return scope
+
+
+def memoized_source_analysis(key: tuple, derive):
+    """Reuse only a pure bounded source analysis within its owning request.
+
+    Callers own the complete dependency key. Neither a scene object nor a
+    validation result is a suitable key/value. Context copies cannot retain
+    request data after return, and returned dictionaries are never shared.
+    """
+    scope=_current_work("")
+    if (scope is None or any(type(item) not in (str,bool,type(None)) for item in key)
+            or sum(len(item) for item in key if isinstance(item,str))>_LEXICAL_TEXT_LIMIT*2):
+        return derive()
+    from copy import deepcopy
+    cache=scope.source_analysis
+    if key in cache:
+        return deepcopy(cache[key])
+    result=derive()
+    if len(cache)<64:
+        cache[key]=deepcopy(result)
+    return result
 
 
 def visible_text(text: object) -> str:
