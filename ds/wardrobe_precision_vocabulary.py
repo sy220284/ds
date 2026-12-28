@@ -111,6 +111,23 @@ def literal_palette_color(word):
     return None
 
 
+def canonical_wardrobe_color(word):
+    """Exact typed color name; preserve explicitly dark green rather than
+    treating a shade as an unspecified base color. No color from prose."""
+    if not isinstance(word,str) or not word:
+        return None
+    if word.removesuffix("色") in ("墨绿","深绿"):
+        return "dark_green"
+    base = qualified_garment_color(word)
+    return base.removesuffix("_base") if base else None
+
+
+def wardrobe_color_excluded(affirmative, excluded):
+    # An explicitly excluded broad family includes its known dark shade,
+    # not an unrelated named color. A precise shade is not a whole family.
+    return affirmative == excluded or affirmative == "dark_green" and excluded == "green"
+
+
 def qualified_garment_color(word):
     """An already bounded affirmative wearing predicate may entail base color."""
     aliases={'深蓝':'blue','浅蓝':'blue','藏青':'blue','米白':'white','酒红':'red'}

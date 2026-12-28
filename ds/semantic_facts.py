@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -173,7 +173,7 @@ def _source_atom_row(atom, text, outside, unique):
         return None
     witness = atom.witness
     lo,hi = witness.start,witness.end
-    if (witness.state != "affirmed" or not 0 <= lo < hi <= len(text)
+    if (witness.state not in ("affirmed","negated") or not 0 <= lo < hi <= len(text)
             or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
             or clause_modality(witness.text)):
         return None
@@ -190,10 +190,16 @@ def _source_atom_row(atom, text, outside, unique):
     elif unique and atom.path.startswith(f"subjects.{unique}."):
         owner = unique
         binding = "projection_unavailable"
+    elif atom.path == "negative" and atom.scope_owner == unique and unique and witness.state == "negated":
+        owner = unique
+        binding = "projection_unavailable"
+    elif atom.path == "depth" and atom.scope_owner == "background" and witness.state == "affirmed":
+        owner = "background"
+        binding = "projection_unavailable"
     else:
         return None
     row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
-           "canonical":atom.canonical,"polarity":"affirmed","modality":"asserted",
+           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":"asserted",
            "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
            "binding":binding}
     if entity is not None:
@@ -283,6 +289,20 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     """Declare v1's measurable typed subset without consulting source text."""
     if modality!="asserted" or polarity not in ("affirmed","negative"):
         return False
+    if axis == "object":
+        from .semantic_domains import _ENV_OBJECT_KINDS
+        from .wardrobe_precision_vocabulary import _COLOR_WORDS
+        kinds = set(_ENV_OBJECT_KINDS.values())
+        colors = set(_COLOR_WORDS) | {"dark_green"}
+        return (owner=="background" and polarity=="affirmed" and isinstance(canonical,str)
+                and canonical in kinds | {f"{color}_{kind}" for color in colors for kind in kinds})
+    if axis in ("wardrobe.color","wardrobe.garment"):
+        from .semantic_domains import _GARMENT_KINDS
+        from .wardrobe_precision_vocabulary import _COLOR_WORDS
+        known = set(_COLOR_WORDS) | {"dark_green"} if axis=="wardrobe.color" else set(_GARMENT_KINDS.values())
+        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
+                and owner != "frame" and (polarity=="affirmed" or axis=="wardrobe.color" and polarity=="negative")
+                and isinstance(canonical,str) and canonical in known)
     if axis in ("identity.gender","gaze.target"):
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner != "frame" and polarity == "affirmed"
@@ -335,6 +355,27 @@ def candidate_value_matches(fact,field):
     axis=fact["axis"]
     value=field.get("value")
     canonical=fact["canonical"]
+    if axis == "object":
+        from .semantic_domains import background_anchor
+        return (fact["owner"]=="background" and fact["polarity"]=="affirmed"
+                and any(part==fact["raw"] and background_anchor(part)==canonical
+                        for part,_,_ in pieces(value)))
+    if axis == "wardrobe.color" and fact["polarity"]=="negative":
+        from .semantic_domains import wardrobe_color_exclusion
+        return any(part==fact["raw"] and wardrobe_color_exclusion(part)==canonical
+                   for part,_,_ in pieces(value))
+    if axis in ("wardrobe.color","wardrobe.garment"):
+        from .semantic_domains import named_garment
+        for part,_,_ in pieces(value):
+            for garment,_,_ in garment_atoms(part):
+                typed = named_garment(garment)
+                if not typed:
+                    continue
+                bounds = typed.color_span if axis=="wardrobe.color" else typed.kind_span
+                if (bounds and garment[slice(*bounds)]==fact["raw"]
+                        and canonical==(typed.color if axis=="wardrobe.color" else typed.kind)):
+                    return True
+        return False
     if axis == "identity.gender":
         from .intent_planner import _gender_evidence
         gender = _gender_evidence(value) if isinstance(value,str) else None

@@ -1274,6 +1274,53 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
     return True
 
 
+@dataclass(frozen=True)
+class _WardrobeCorrection:
+    excluded: tuple[int,int] | None = None
+    replacement: tuple[int,int] | None = None
+    operand: tuple[int,int] | None = None
+    contradictory: bool = False
+
+
+def _wardrobe_corrections(text, sources):
+    """Proved same-domain correction across one clause or adjacent comma.
+    Do not treat an arbitrary '是' clause or quotes as replacement authority.
+    """
+    from .semantic_domains import named_garment
+    result = {}
+    for index,part in enumerate(sources):
+        phrase = part.text
+        if _recognition_view(phrase) != phrase or clause_modality(phrase):
+            continue
+        combined = re.fullmatch(r"(?:不是|并非)(?P<old>.+?)(?P<new_clause>而是(?P<new>.+))",phrase)
+        if combined:
+            old,new = named_garment(combined["old"]),named_garment(combined["new"])
+            if old and new:
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    (0,combined.start("new_clause")),combined.span("new_clause"),
+                    combined.span("new"),(old.kind,old.color)==(new.kind,new.color))
+            continue
+        excluded = re.fullmatch(r"(?:不是|并非)(?P<old>.+)",phrase)
+        if not excluded or index+1 == len(sources):
+            continue
+        next_part = sources[index+1]
+        separator = text[part.offsets[-1]+1:next_part.offsets[0]]
+        if not re.fullmatch(r"\s*[，,]\s*",separator):
+            continue
+        if _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text):
+            continue
+        replacement = re.fullmatch(r"(?:而是|是)(?P<new>.+)",next_part.text)
+        if not replacement:
+            continue
+        old,new = named_garment(excluded["old"]),named_garment(replacement["new"])
+        if old and new:
+            same = (old.kind,old.color)==(new.kind,new.color)
+            result[part.offsets[0]] = _WardrobeCorrection(excluded=(0,len(phrase)),contradictory=same)
+            result[next_part.offsets[0]] = _WardrobeCorrection(replacement=(0,len(next_part.text)),
+                                                              operand=replacement.span("new"),contradictory=same)
+    return result
+
+
 def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset()) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
@@ -1287,6 +1334,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     scales = {row.text for row in figure_height_claims({"goal": text})
               if row.height is not None or row.excluded_height is not None or ranged_height(row.constraint)}
     labelled = {_label(c)[0] for c in clauses if _label(c)}
+    corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
     author_atoms: list[AuthorAtom] = []
@@ -1357,6 +1405,25 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if witness := source.witness(bounds, "negated"):
             negative_sources.append((value, witness))
 
+    def wardrobe_atoms(path,value,interval):
+        from .semantic_domains import garment_atoms, named_garment
+        if not isinstance(value,str) or not interval:
+            return
+        a,b = interval
+        local = source.text[a:b]
+        start = local.find(value)
+        if start<0 or local.find(value,start+1)>=0:
+            return
+        start += a
+        for garment,lo,hi in garment_atoms(value):
+            typed = named_garment(garment)
+            if not typed:
+                continue
+            for axis,canonical,part in (("wardrobe.garment",typed.kind,typed.kind_span),
+                                        ("wardrobe.color",typed.color,typed.color_span)):
+                if canonical and part and (witness := source.witness((start+lo+part[0],start+lo+part[1]))):
+                    author_atoms.append(AuthorAtom(path,axis,canonical,witness))
+
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
         if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
             add_unresolved({'text':phrase,'reason':'镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。'})
@@ -1419,6 +1486,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # established public shape; no second public facts schema.
         evidence.append({'path':path,'phrase':phrase,'kind':'literal','owner':owners[0].removesuffix('.') if path.startswith(('subjects.','character.')) else 'frame',
                          '_source_spans':source_spans})
+        if len(owners)==1 and path == _subject_path(owners[0],"clothing"):
+            wardrobe_atoms(path,value,interval)
     def person(axis, value, phrase, *, append=False, bounds=None, source_spans=None):
         if len(owners)==1:
             put(_subject_path(owners[0],axis),value,phrase,append=append,bounds=bounds,source_spans=source_spans)
@@ -1469,6 +1538,21 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
+        if correction := corrections.get(source.offsets[0]):
+            if correction.contradictory:
+                conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),
+                                  "message":"更正前后的服装条件相同，无法确定排除与保留。","values":[clause]})
+                continue
+            if correction.excluded:
+                a,b = correction.excluded
+                remember_negative(clause[a:b],(a,b))
+            if correction.replacement and correction.operand:
+                a,b = correction.replacement
+                lo,hi = correction.operand
+                garment = clause[lo:hi]
+                person("clothing",garment,clause[a:b],bounds=(a,b))
+                positive.append(garment)
+            continue
         # A complete camera control has an optical predicate, not an actor's
         # negated action (e.g. 镜头不仰也不俯 denotes zero pitch).
         if re.fullmatch(_ANGLE_CLAUSE, clause):
@@ -1498,6 +1582,20 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             # Keep the requirement modifier in the original source and
             # field; it is an authored exclusivity qualifier, not filler.
             # Actor classification normalizes it only for predicate matching.
+        from .semantic_domains import wardrobe_color_exclusion, background_anchor
+        if len(owners)==1 and (excluded_color := wardrobe_color_exclusion(clause)):
+            # Scope the exclusion to the actual actor's clothes, never to
+            # a same-colored object or the frame's global palette.
+            remember_negative(clause,(0,len(clause)))
+            if witness := source.witness((0,len(clause)),"negated"):
+                author_atoms.append(AuthorAtom("negative","wardrobe.color",excluded_color,witness,
+                                               scope_owner=owners[0]))
+            continue
+        if "depth" not in labelled and (anchor := background_anchor(clause)):
+            put("depth",clause,clause,append=True,bounds=(0,len(clause)))
+            if witness := source.witness((0,len(clause))):
+                author_atoms.append(AuthorAtom("depth","object",anchor,witness,scope_owner="background"))
+            continue
         if FIRST_READ.fullmatch(clause.strip()):
             # A reading preference is not permission to add a physical
             # landmark, new setting, light or person. Preserve original
@@ -2308,6 +2406,17 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if spans:
                 evidence.append({'path':'negative','phrase':phrase,'kind':'literal','owner':'frame','_source_spans':spans})
     if len(owners)==1:
+        from .wardrobe_precision_vocabulary import wardrobe_color_excluded
+        path=_subject_path(owners[0],"clothing")
+        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color"]
+        excluded_colors=[atom for atom in author_atoms if atom.path=="negative" and atom.scope_owner==owners[0]
+                         and atom.axis=="wardrobe.color" and atom.witness.state=="negated"]
+        for affirmative in positive_colors:
+            for exclusion in excluded_colors:
+                if wardrobe_color_excluded(affirmative.canonical,exclusion.canonical):
+                    conflicts.append({"code":"request_conflict","path":path,
+                                      "message":"同一人物的服装颜色同时被要求与排除，请明确一个。",
+                                      "values":[affirmative.witness.text,exclusion.witness.text]})
         prefix=_subject_path(owners[0],"hand_gesture").removesuffix("hand_gesture")
         for explicit,excluded in held_object_conflicts(fields,text,prefix):
             conflicts.append({"code":"request_conflict","path":prefix+"hand_gesture",

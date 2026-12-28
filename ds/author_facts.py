@@ -396,6 +396,7 @@ class AuthorAtom:
     # Unbound source-local entity mention. Never infer a scene subject ID
     # from source order or use this field to create a scene person.
     entity: AuthorSpan | None = None
+    scope_owner: str | None = None
 
 
 def visible_text(text: object) -> str:
