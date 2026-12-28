@@ -159,7 +159,7 @@ def _matches(inventory, value):
     return matches
 
 
-def slot_evidence(scene, method_id, params, inventory=None):
+def slot_evidence(scene, method_id, params, inventory=None, *, frame_box=None):
     """Return typed role conflicts and unresolved witnessed identities.
 
     Role comes from the declared anchor, not from a persuasive-looking label.
@@ -203,9 +203,10 @@ def slot_evidence(scene, method_id, params, inventory=None):
         edge=params.get("edge_start")
         boxes=[o["box"] for o in visible if o["kind"]=="layout_anchor"
                and _identity(o)==resolved["line_feature"] and _carrier_role(o)=="line"]
+        midpoint=.5 if frame_box is None else frame_box[0]+frame_box[2]/2
         opposite=bool(boxes and (
-            (edge=="左下边缘" and all(box[0]>=.5 for box in boxes)) or
-            (edge=="右下边缘" and all(box[0]+box[2]<=.5 for box in boxes))))
+            (edge=="左下边缘" and all(box[0]>=midpoint for box in boxes)) or
+            (edge=="右下边缘" and all(box[0]+box[2]<=midpoint for box in boxes))))
         if opposite:
             blockers.append(_reason("ATLAS_LEADING_EDGE_CONFLICT","edge_start",
                 "已绑定引导线完全位于相反半幅；不能从指定边缘进入。请选择相容边缘或明确重构布局。",
