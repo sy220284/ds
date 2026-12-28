@@ -13,6 +13,8 @@ class RosterBindingTests(unittest.TestCase):
         p=plan_intent({"text":BRIEF,"subjects":["a","b"]},_include_choices=False)
         self.assertTrue(any(q["path"]=="subjects" and q["blocking"] for q in p["questions"]))
         self.assertFalse(any(c["can_apply"] for c in p["candidates"]))
+        from tools.quality_semantic_facts import _resolved_subject_count
+        self.assertEqual(_resolved_subject_count(p),2)
         s=p["candidates"][0]["scene"]
         for actor in ("a","b"):
             self.assertEqual(s["fields"][f"subjects.{actor}.appearance"]["status"],"unknown")

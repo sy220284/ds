@@ -54,3 +54,31 @@ class OverhaulBaselineTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ActualExclusiveCoverageTests(unittest.TestCase):
+    def test_verified_ready_camera_and_scale_can_prove_forbidden_alternative_absent(self):
+        from tools.quality_overhaul_baseline import observe_case
+        from tools.quality_semantic_gate import evaluate_case
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"evaluation/overhaul/semantic-witnesses-dev.json").read_text())
+        cases={r["id"]:r for r in manifest["cases"]}
+        for case_id in ("S1-CAMERA-01","S1-CAMERA-02","S1-RATIO-01","S1-RATIO-02"):
+            with self.subTest(case=case_id):
+                case=cases[case_id]
+                row=observe_case(case)
+                result=evaluate_case(case,row)
+                self.assertEqual(result["counts"],{"pass":result["denominator"],"fail":0,"unmeasured":0})
+                for proof in row["covered"]:
+                    self.assertTrue(proof["evidence"])
+                    self.assertIn(proof["basis"],("actual_exclusive_field","actual_full_figure_layout"))
+        # A source-only pending branch is not an exclusive actual field.
+        row=observe_case(cases["S1-CONDITION-01"])
+        self.assertFalse(any(r["predicate"] in ("hand.hold","hands.state") for r in row["covered"]))
+
+    def test_forged_complete_flag_without_actual_proof_does_not_pass(self):
+        from tools.quality_semantic_gate import evaluate_case
+        manifest=json.loads((Path(__file__).resolve().parents[1]/"evaluation/overhaul/semantic-witnesses-dev.json").read_text())
+        case=next(r for r in manifest["cases"] if r["id"]=="S1-CAMERA-01")
+        row=observe_case(case)
+        for proof in row["covered"]:
+            proof.pop("evidence",None)
+        self.assertEqual(evaluate_case(case,row)["counts"]["unmeasured"],2)
