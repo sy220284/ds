@@ -31,8 +31,8 @@ def pieces(text):
 
 def location_atom(text):
     from .intent_planner import _location_body,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS,_LITERAL_CONTEXT
-    from .author_facts import _LOCATION_NONPLACE
-    if (not isinstance(text,str) or _LOCATION_NONPLACE.search(text) or _LITERAL_CONTEXT.search(text)
+    from .author_facts import _LOCATION_NONPLACE, non_location_domain
+    if (not isinstance(text,str) or non_location_domain(text) or _LOCATION_NONPLACE.search(text) or _LITERAL_CONTEXT.search(text)
             or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text))
             or re.search(r"她|他|人物|主体|或者|也许|可能|想象|假设|如果",text)):
         return None
@@ -258,7 +258,8 @@ def conditional_actor_atoms(text):
     from .intent_planner import _EMPTY_HANDS_CONTROL
     if text=="空手" or _EMPTY_HANDS_CONTROL.fullmatch(text):
         return [("hands.state","empty",0,len(text))]
-    if re.fullmatch(r"撑(?:雨)?伞",text):
+    from .held_geometry import _UMBRELLA
+    if _UMBRELLA.fullmatch(text):
         return [("hand.hold","umbrella",0,len(text))]
     if hand := hand_atom(text):
         return [("hand_gesture",hand,0,len(text))]

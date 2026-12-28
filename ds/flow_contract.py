@@ -83,6 +83,17 @@ def _intent_assessment(scene, goal):
                         for q in plan["questions"] if q.get("blocking") and q["path"]=="refs")
         hard.extend(row for row in _unresolved_identity_alternatives(scene, goal, actors)
                     if not any(old["path"] == row["path"] for old in hard))
+        # Preserving unresolved author prose is not a choice between two
+        # alternatives. Reuse the same unquoted modal scope as the parser;
+        # retain editable draft previews, but don't let --accept-prose turn
+        # a pending action/prop into a delivery-ready image instruction.
+        from .author_facts import scoped_clauses, clause_modality, alternative_arms
+        for offset,value,pending in scoped_clauses(goal):
+            original=goal[offset:offset+len(value)]
+            if pending and clause_modality(original)=="alternative" and (arms:=alternative_arms(original)):
+                hard.append({"code":"request_conflict","path":"goal",
+                    "message":"原文含尚未选定的备选画面；请明确一个方案并同步修订 goal。",
+                    "values":[arms["left"],arms["right"]],"span":[offset,offset+len(value)]})
         eligible = eligible and not hard
         has_fact = bool(receipt and any(row["state"] == "structured" for row in receipt["spans"]))
         return questions, residual, eligible, hard, has_fact
@@ -145,7 +156,9 @@ def preview_scene(scene):
 
 
 def _require_intent_resolution(scene):
+    from .scene_context import edited_goal_conflicts
     _, _, _, hard, _ = _intent_assessment(scene, scene["goal"])
+    hard.extend(edited_goal_conflicts(scene))
     from .mature_prompt import mature_scene, mature_visual_conflicts
     if mature_scene(scene):
         from .intent_planner import _owners
@@ -184,6 +197,11 @@ def valid_intent_review(review):
 
 
 def intent_delivery_issue(scene, *, delivery=False):
+    from .scene_context import edited_goal_conflicts
+    if hard := edited_goal_conflicts(scene):
+        return [{"severity":"error" if delivery else "warning", "code":"INTENT_HARD_CONFLICT",
+                 "path":"goal", "related_path":hard[0]["path"], "conflicts":hard,
+                 "message":"当前目标与保留的明确画面字段冲突；请修订 goal 与相关字段，不能仅确认原文。"}]
     if delivery:
         from .mature_prompt import mature_scene, mature_visual_conflicts
         if mature_scene(scene):

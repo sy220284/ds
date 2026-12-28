@@ -601,7 +601,7 @@ def _affordance_attention(context, side):
     return None
 
 
-def _context_attention(scene, visible, actor, axes, field, part, add):
+def _context_attention(scene, visible, actor, axes, field, part, add, context=None):
     # Do not perform another visibility/author-fact pass on ordinary
     # shots without one of the supported, already selected methods.
     from .shot_language import METHODS
@@ -701,8 +701,7 @@ def _context_attention(scene, visible, actor, axes, field, part, add):
         # This is a single read-time acting proposal, not an identity fact
         # or an extra scene asset; no walking route or object contact is
         # manufactured from a location name.
-        from .scene_visual_effects import context_for, reader_side, _SPACE_CARRIERS, _near_curve_view
-        context = context_for(scene)
+        from .scene_visual_effects import reader_side, _SPACE_CARRIERS, _near_curve_view
         side_info = reader_side(visible)
         side = side_info[0] if side_info else None
         kind = context["kind"] if context else None
@@ -1102,7 +1101,32 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
             name, instruction, observation = cue
             add("light." + name, "environment", [named, field("framing"), clothing if body_cue else None], instruction, observation)
     if actor_primary and head and not overhead and face_readable:
-        _context_attention(scene, visible, actor, axes, field, part, add)
+        # Resolve physical site once for the acting and wardrobe decisions.
+        from .scene_visual_effects import context_for
+        context = context_for(scene) if body_frame else None
+        _context_attention(scene, visible, actor, axes, field, part, add, context)
+        if (body_frame and context and part("clothing") and not _forbidden(scene,"cloth")
+                and not nonphotographic_medium(scene["fields"])
+                and not any(target not in ("人物","主体","人物全身") for target in goal_primary_targets(scene.get("goal")))
+                and _value(scene,"visual_priority") is None
+                and all(field(path) for path in ("scene","layout","framing"))):
+            from .wardrobe_recommendations import automatic_wardrobe_cue
+            if wardrobe := automatic_wardrobe_cue(scene, actor, context):
+                witnesses=[field(path) for path in ("scene","layout","framing")]
+                for row in wardrobe["evidence"]:
+                    path=row["source"]
+                    if path.startswith("fields.") and path.endswith(".value"):
+                        witnesses.append(field(path[7:-6]))
+                    elif path=="goal":
+                        # The shared wardrobe context has already scoped this
+                        # fact. Bind the exact original affirmative span, not
+                        # an inferred weather type or a loose substring.
+                        hits=scoped_matches(scene.get("goal"),re.escape(row["cue"]),physical_owner=True)
+                        if hits and all(hit.state=="affirmed" for hit in hits):
+                            hit=hits[0]
+                            witnesses.append({"path":"goal","value":hit.text,"span":[hit.start,hit.end]})
+                add("portrait.context-wardrobe","wardrobe_design",witnesses,
+                    wardrobe["cue"],wardrobe["observation"])
     sharp = subj("gaze_expression", _SHARP) if eyes and not _forbidden(scene, "sharp") else None
     focus = field("focus", _FOCUS) if face else None
     # An explicitly different or unresolved focus is not permission to

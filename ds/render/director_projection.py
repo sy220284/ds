@@ -44,6 +44,8 @@ def local_director_rows(plan: object, rows: list[str]) -> list[str]:
             captions = ("构图", "动作与接触")
         elif identity == "portrait.context-attention":
             captions = ("动作与接触", "人物")
+        elif identity == "portrait.context-wardrobe":
+            captions = ("服装", "人物")
         elif kind == "light_material" or identity.startswith("light.") or identity == "environment.rain-umbrella":
             captions = ("光线",)
         elif identity == "color.edge-depth":
