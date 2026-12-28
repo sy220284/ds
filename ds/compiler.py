@@ -106,10 +106,11 @@ def compile_scene(scene: object, strict: bool = True, *, delivery: bool = False)
 
 
 @lexical_work_scope()
-def _compile_with_projection(scene: object, strict: bool = True, *, delivery: bool = False
+def _compile_with_projection(scene: object, strict: bool = True, *, delivery: bool = False,
+                             _draft_intent_preview: bool = False
                              ) -> tuple[CompileResult, tuple[Any, Any] | None]:
     """Compile once and retain the request-local view outside the wire result."""
-    result, normalized_scene = _assess(scene, strict or delivery, delivery)
+    result, normalized_scene = _assess(scene, strict or delivery, delivery, _draft_intent_preview=_draft_intent_preview)
     sections: list[Section] = []
     blocks: list[PromptBlock] = []
     production_text = {}

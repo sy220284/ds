@@ -352,14 +352,19 @@ class ReviewReopenRegressionTests(unittest.TestCase):
         with self.assertRaises(OperationError):
             plan_series(source,{'beats':[beat]},delivery=True)
 
-    def test_nonidentity_alternative_and_quoted_identity_are_not_hard_conflicts(self):
+    def test_unresolved_physical_alternative_blocks_but_quoted_identity_does_not(self):
         from ds.flow_contract import confirm_intent
         source = IntentReplayTests().source()
-        for goal in ('女生在海边，嘴角凝住，手里的书或杯子',
-                     '女生在海边，牌子写着“35岁男士或20岁女生”'):
-            with self.subTest(goal=goal):
-                pending = revise_scene(source,{'goal':goal})
-                self.assertTrue(compile_scene(confirm_intent(pending),delivery=True)['ok'])
+        # An explicitly unchosen physical prop is not soft aesthetic prose:
+        # accepting the paragraph must not silently select a branch. This
+        # expectation supersedes the old identity-only admission gate.
+        pending = revise_scene(source, {'goal': '女生在海边，嘴角凝住，手里的书或杯子'})
+        with self.assertRaises(OperationError) as caught:
+            confirm_intent(pending)
+        self.assertEqual(caught.exception.data['error']['code'], 'intent_delivery_blocked')
+        self.assertTrue(any(row['path']=='goal' for row in caught.exception.data['error']['details']['conflicts']))
+        quoted = revise_scene(source, {'goal': '女生在海边，牌子写着“35岁男士或20岁女生”'})
+        self.assertTrue(compile_scene(confirm_intent(quoted), delivery=True)['ok'])
 
     def test_exact_reviewer_phrase_refuses_both_cli_confirmation_paths(self):
         from tempfile import TemporaryDirectory

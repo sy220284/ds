@@ -57,11 +57,12 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_corrections: explicit correction atoms"
+        "test_overhaul_corrections: explicit correction atoms",
+        "test_overhaul_revision_followup: exact same-owner wardrobe revisions, final-only, corrected old/intermediate spans; 155/155 related"
       ],
-      "commit": null,
+      "commit": "a8c1e78df840f4a7f3035927a0c9043e0f36b89e",
       "verified_main": null,
-      "remaining": "Natural change wording like 改为 can retain superseded clothing."
+      "remaining": "Other domains and general labeled correction scope remain."
     },
     {
       "id": "005",
@@ -70,11 +71,12 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_roster_binding; test_subject_ownership: explicit source mappings"
+        "test_overhaul_roster_binding; test_subject_ownership: explicit source mappings",
+        "test_overhaul_two_actor_gaze: two explicit distinct source-owned actors; unbound plan_only, explicit reverse mapping via real plan/apply; 198/198 related"
       ],
-      "commit": null,
+      "commit": "813ee66515f77908885d252627e2ecd9b98c55cd",
       "verified_main": null,
-      "remaining": "Natural multi-person pronouns and gaze owner still ambiguous."
+      "remaining": "Same-sex ambiguous identity, pronouns and multi-action ownership remain."
     },
     {
       "id": "006",
@@ -83,11 +85,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "action_stages; portrait_motion_witness: typed phase"
+        "action_stages; portrait_motion_witness: typed phase",
+        "test_overhaul_capture_phase: explicit bounded capture moment, non_current_frame source evidence and strict mismatch; 12/12"
       ],
-      "commit": null,
+      "commit": "4f8412d137e6ed6e8f4630880fdcd7ecac1ea608",
       "verified_main": null,
-      "remaining": "Do not project prior expression as the currently captured frame; fresh actual sequential counterexample."
+      "remaining": "Arbitrary-length narrative sequences, ambiguous selected moment and other action domains."
     },
     {
       "id": "007",
@@ -96,11 +99,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_conditional_graph: explicit if/else source evidence"
+        "test_overhaul_conditional_graph: explicit if/else source evidence",
+        "test_overhaul_alternative_graph: unopened alternate arms retain source evidence, no auto prop/action/layout, 187/187"
       ],
-      "commit": null,
+      "commit": "561226c8e2c85f6d07cab460e1cc6465d830113d",
       "verified_main": null,
-      "remaining": "Uncertain alternatives must not preselect one action/prop; fresh actual counterexample."
+      "remaining": "Broader alternative scopes and cross-domain combinations."
     },
     {
       "id": "008",
@@ -122,11 +126,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "semantic_domains.location_atom; test_overhaul_entity_scope"
+        "semantic_domains.location_atom; test_overhaul_entity_scope",
+        "test_overhaul_location_boundary: directional backstep, body receiver and regional color no longer false locations; 223/223"
       ],
-      "commit": null,
+      "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
-      "remaining": "Open locations still absorb action, light-receiver and color phrases; root span ownership fix pending."
+      "remaining": "Open-vocabulary semantic roles remain incomplete; retain unsupported clauses for confirmation."
     },
     {
       "id": "010",
@@ -135,11 +140,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_source_graph; test_overhaul_conditional_graph: preserves unresolved source, blocks conflicting actions"
+        "test_overhaul_source_graph; test_overhaul_conditional_graph: preserves unresolved source, blocks conflicting actions",
+        "test_overhaul_public_alternative_admission: strict saved/manual/tampered alternatives cannot pass, trusted draft previews still work, explicit distributed identity exception; 146/146"
       ],
-      "commit": null,
+      "commit": "9cb65ebdbf4c389e280a12a42027eb9357c8ad99",
       "verified_main": null,
-      "remaining": "Uniform risk and confirmation policy; avoid silently selecting uncertain branches."
+      "remaining": "Broader risk severity policy and unknown facts remain."
     },
     {
       "id": "011",
@@ -213,11 +219,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "action_stages; portrait_motion_witness: typed support and backstep phases"
+        "action_stages; portrait_motion_witness: typed support and backstep phases",
+        "test_overhaul_capture_phase: before/after motion and expression only selected visible phase, current geometry/pose agree"
       ],
-      "commit": null,
+      "commit": "4f8412d137e6ed6e8f4630880fdcd7ecac1ea608",
       "verified_main": null,
-      "remaining": "Actual sequential expression and natural backstep language do not reliably map to selected frame."
+      "remaining": "Broad action timelines remain; no visual generation verification."
     },
     {
       "id": "017",
@@ -226,11 +233,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "action_stages; portrait_motion_witness: typed support and backstep phases"
+        "action_stages; portrait_motion_witness: typed support and backstep phases",
+        "test_overhaul_location_boundary: 海边向后退 correct scene + current action"
       ],
-      "commit": null,
+      "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
-      "remaining": "Actual sequential expression and natural backstep language do not reliably map to selected frame."
+      "remaining": "Complex toe/heel/weight transfer retains uncertain evidence, not claimed ready."
     },
     {
       "id": "018",
@@ -408,11 +416,12 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation"
+        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
+        "test_overhaul_local_light_paths: source->receiver, shadow and declared transmission routes independent; 96/96"
       ],
-      "commit": null,
+      "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
-      "remaining": "Coordinated transmission, material response and natural ambient/reflected phrases remain; location misownership found."
+      "remaining": "Natural ambiguous transport still unknown, no inferred emitter."
     },
     {
       "id": "032",
@@ -421,11 +430,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation"
+        "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
+        "test_overhaul_local_light_paths: explicitly transmitted distinct source/receiver supported; reflection remains independent"
       ],
-      "commit": null,
+      "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
-      "remaining": "Coordinated transmission, material response and natural ambient/reflected phrases remain; location misownership found."
+      "remaining": "General mixed ambient light/complex reflections not fully mapped."
     },
     {
       "id": "033",
@@ -473,11 +483,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls",
+        "test_overhaul_local_light_paths: bound receiver + edge, declared occluder OR emitter, hard-shadow wall independent of soft face light"
       ],
-      "commit": null,
+      "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
-      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
+      "remaining": "No actual shadow direction geometry or image proof."
     },
     {
       "id": "037",
@@ -486,11 +497,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls",
+        "test_overhaul_local_light_paths: soft local illumination; hard edge and intensity not treated as same mechanism"
       ],
-      "commit": null,
+      "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
-      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
+      "remaining": "Apparent source size calculation and physical verification remain."
     },
     {
       "id": "038",
@@ -499,11 +511,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls"
+        "test_static_light_paths; test_r15_bound_surfaces; test_r24_light_coordination: existing opacity/receiver and physical controls",
+        "test_overhaul_local_light_paths: declared translucent/opaque transmission, same explicit opaque route blocked, other surface allowed or layer ambiguous"
       ],
-      "commit": null,
+      "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
-      "remaining": "Joint shadow geometry, apparent source size and physically coordinated material response not fully solved."
+      "remaining": "Complex material interaction and realistic appearance not verified."
     },
     {
       "id": "039",
@@ -512,11 +525,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "palette_relations; test_r10_palette_relations: bound accent color controls"
+        "palette_relations; test_r10_palette_relations: bound accent color controls",
+        "test_overhaul_color_roles: separate background perceived hue, face light tint, tabletop accent only with actual carrier; alias and reversed role clauses, 87/87 followup"
       ],
-      "commit": null,
+      "commit": "041a247cb286b8031d13db2472ade9a0c3b39ab8",
       "verified_main": null,
-      "remaining": "Natural color scope still incorrectly enters location; enforce object/color binding."
+      "remaining": "Arbitrary objects/complex color relationships and physical image outcomes remain."
     },
     {
       "id": "040",
@@ -587,14 +601,15 @@
       "id": "045",
       "direction": "服装面料色系建议",
       "stage": "S4",
-      "status": "in_progress",
+      "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "visual_director defaults are scene-aware in selected domains"
+        "visual_director defaults are scene-aware in selected domains",
+        "test_overhaul_auto_wardrobe: 9 actual ordinary scene material/cut/palette proposals inside prompt, create/choose/strict/handoff/review exact; 63+20 related"
       ],
-      "commit": null,
+      "commit": "76c1d34bbd9c40702346f38face1acf83b8810a6",
       "verified_main": null,
-      "remaining": "Wardrobe/material/color proposals for unspecified clothing need scene-specific proof."
+      "remaining": "Specialized/unknown scenes and aesthetic output unverified."
     },
     {
       "id": "046",
@@ -993,11 +1008,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style"
+        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style",
+        "test_overhaul_goal_edit_coherence: edited scene/style/aspect conflicts block strict, confirm/round cannot waive, explicit repair respects lock and layout; 61 related"
       ],
-      "commit": null,
+      "commit": "16abaafebc247cbfdbbd8229a6df61f09b924359",
       "verified_main": null,
-      "remaining": "Strict delivery rejects inconsistent old relations only after root fix; second wave in progress."
+      "remaining": "Other edited dependent fields need broader mutation sweep."
     },
     {
       "id": "077",
@@ -1006,11 +1022,12 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style"
+        "Existing installed revise/reframe/relocate/switch-direction chain; reproducible stale raw goal against old scene/style",
+        "test_overhaul_scene_effect_relocation: old auto scene-owned light/depth cannot survive incompatible relocation; valid mixed scene and authored combinations allowed; 46 related"
       ],
-      "commit": null,
+      "commit": "6e27306228bf5076992d78340c4c146f7497d3e2",
       "verified_main": null,
-      "remaining": "Strict delivery rejects inconsistent old relations only after root fix; second wave in progress."
+      "remaining": "Other scene-dependent relations and actual generated results remain."
     },
     {
       "id": "078",
@@ -1312,5 +1329,5 @@
       "remaining": "Do not generate images until user explicitly resumes; genuine blind comparison and visual correction loop remain unverified."
     }
   ],
-  "verification_scope": "Local and named draft release evidence only; verified_on_main requires exact merged SHA and green main CI. No fresh image or reserved holdout validation."
+  "verification_scope": "Local and named draft release evidence only; verified_on_main requires exact merged SHA and green main CI. No fresh image or reserved holdout validation. Second-wave changes currently require integrated full CI."
 }

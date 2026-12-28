@@ -98,7 +98,21 @@ def goal_pieces(scene: dict) -> list[tuple[int, str]]:
         return []
     eligible = {index for index, _ in _unquoted_characters(goal)}
     result = []
+    # A proved single-frame selection replaces temporal source clauses only
+    # in this current-fact view. All original source offsets remain exact.
+    temporal={}
+    fields=scene.get("fields")
+    from .temporal_capture import has_temporal_syntax
+    if isinstance(fields,dict) and has_temporal_syntax(goal):
+        from .intent_planner import _owners
+        from .temporal_capture import matching_frames
+        temporal={start:group for group in matching_frames(goal,pieces,_owners(scene),fields)
+                  for start,_ in group.parts}
     for piece in pieces:
+        if group:=temporal.get(piece.offsets[0]):
+            if piece.offsets[0]==group.parts[0][0] and group.current:
+                result.append((group.current.span[0],group.current.raw))
+            continue
         witness = piece.witness((0,len(piece.text)))
         if witness is None or goal[witness.start:witness.end] != witness.text:
             return []

@@ -746,6 +746,69 @@ def _excluded_effect_context(scene, context):
     return bool(forbidden & _context_exclusion_targets(context["kind"], context.get("cue","")))
 
 
+
+def _street_effect_family(cue):
+    return "station" if cue in {"车站", "站台"} else "street"
+
+
+def _site_recipe_owners(path):
+    """Static recipe ownership, not a cache of any scene decision."""
+    owners = {}
+
+    def register(phrases, kind, cue=None):
+        for phrase in phrases:
+            owners.setdefault(phrase, set()).add((kind, cue))
+
+    # Night and rain are condition overlays, not independent physical sites.
+    # Their separate lighting/negative guards still apply.
+    for kind, row in _EFFECTS.items():
+        if kind not in {"night", "rainstreet"}:
+            register(row[2:4] if path == "light" else (row[1],), kind)
+    for cue, row in zip(_EFFECTS["street"][0].split("|"), _STREET_EFFECT_VARIANTS):
+        register(row[2:4] if path == "light" else (row[1],), "street", _street_effect_family(cue))
+    for kind, row in _LEGACY_EFFECTS.items():
+        if kind not in {"night", "rainstreet"}:
+            register(row[1:] if path == "light" else (row[0],), kind)
+    return {phrase: frozenset(sources) for phrase, sources in owners.items()}
+
+
+_SITE_RECIPE_OWNERS = {path: _site_recipe_owners(path) for path in ("light", "depth")}
+
+
+def _stale_registered_site_effect(path, value, context, evidence):
+    """Compare exact generated recipe ownership to affirmed current carriers.
+
+    Only an explicitly different physical site proves a stale proposal. A
+    compatible secondary carrier in a mixed scene is enough; changing primary
+    reading priority or retaining a generic scene effect is not a conflict.
+    """
+    if path not in _SITE_RECIPE_OWNERS:
+        return False
+    current = [part for part in evidence["components"] if part["state"] == "affirmed"]
+    if not current:
+        return False
+    kinds = {part["kind"] for part in current}
+    if context:
+        kinds.add(context["kind"])
+        kinds.update(part["kind"] for part in context.get("components", []))
+
+    street_families = {_street_effect_family(part["cue"]) for part in current if part["kind"] == "street"}
+    # A generic garden plan remains usable when a flower garden is confirmed;
+    # it does not assume extra flowers or require a particular plant species.
+    if "flower_garden" in kinds:
+        kinds.add("garden")
+
+    def supported(owner):
+        kind, cue = owner
+        return kind in kinds and (cue is None or cue in street_families)
+
+    # A depth value may combine several automatic recipes. Every exact
+    # site-specific clause must still have its carrier.
+    return any((phrase == value if path == "light" else phrase in value)
+               and not any(supported(owner) for owner in sources)
+               for phrase, sources in _SITE_RECIPE_OWNERS[path].items())
+
+
 def _excluded_owned_effect(scene, path, value, *, context, evidence):
     """Detect raw edits that exclude a carrier previously used by a plan.
 
@@ -760,6 +823,8 @@ def _excluded_owned_effect(scene, path, value, *, context, evidence):
     # deliver an unreviewed opposite plan. Explicit depth is never removed.
     vetoes = frame_clearance_vetoes(scene) if path=="depth" else {}
     if "frame_head_background" in vetoes:
+        return True
+    if _stale_registered_site_effect(path, value, context, evidence):
         return True
     if path=="depth" and _ARCHITECTURE_HEAD_SPACE in value and not (
             _architecture_head_space(scene,vetoes) and any(part["kind"]=="architecture" and part["state"]=="affirmed"
