@@ -277,8 +277,18 @@ def _method_evidence(scene,selection,policy,*,preset=False):
                       for layer in plan.get('layers',[]) if isinstance(layer,dict))
             if mid in _PLAN_REQUIRED and not known:
                 reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.layout.value','该手法须有现有已绑定的轴/成对结构、空域或重复组；请用构图几何计划确认，不按示例默认制造形状或场景。',method_id=mid))
-            if mid==_DIAGONAL and params.get('figure_relation')!='停在斜线的远端' and not known:
+            if mid==_DIAGONAL and params.get('figure_relation') in ('沿斜向前进','身体朝同一斜向伸展') and not known:
                 reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
+            if mid==_DIAGONAL and params.get('figure_relation')=='面部避开斜线边缘':
+                from .shot_language import shadow_diagonal_carrier
+                from .portrait_cues import face_receiver_state
+                carrier = shadow_diagonal_carrier(scene['fields'],goal=scene.get('goal'))
+                if not carrier or carrier != params.get('diagonal_element'):
+                    reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.light',
+                                        '先明确实际受光面与阴影斜边，不把示例当成场景载体。',method_id=mid))
+                if len(actors)!=1 or not all(face_receiver_state(scene,a)=='visible' for a in actors):
+                    reviews.append(_why('ATLAS_VISIBLE_BINDING_REQUIRED','fields.framing.value',
+                                        '阴影边缘与面部关系需绑定唯一可见脸部。',method_id=mid))
             slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
             blockers.extend(slot_blockers)
             for reason in actual_slot_blockers(scene, mid, params):

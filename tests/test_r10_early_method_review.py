@@ -17,7 +17,7 @@ class EarlyMethodReviewTests(unittest.TestCase):
         self.assertEqual(set(methods),set(records))
         self.assertEqual(len(methods),148)
         self.assertEqual(sum(len(m["params"]) for m in methods.values()),541)
-        self.assertEqual(sum(len(p.get("choices",[])) for m in methods.values() for p in m["params"].values()),575)
+        self.assertEqual(sum(len(p.get("choices",[])) for m in methods.values() for p in m["params"].values()),576)
         rows=early_method_review_rows(methods)
         for identity, m in methods.items():
             record=records[identity]
@@ -41,7 +41,7 @@ class EarlyMethodReviewTests(unittest.TestCase):
         pending=[k for k,v in rows.items() if v["audit_state"]=="pending_runtime_contract"]
         self.assertEqual(pending,[])
         reviewed=[k for k,v in rows.items() if v["audit_state"]=="reviewed"]
-        self.assertEqual(len(reviewed),148+541+575)
+        self.assertEqual(len(reviewed),148+541+576)
 
     def test_changed_method_does_not_inherit_review_and_retirements_are_audit_only(self):
         methods=load_methods()

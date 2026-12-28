@@ -23,6 +23,7 @@ GAZE_CAMERA = 'atl-22-0f5621eff52b'
 # Independent expectation, not derived from the code under test.
 ACTOR_OPTIONS = (
     ('atl-04-7d2bebc94d76','figure_relation','身体朝同一斜向伸展'),
+    ('atl-04-7d2bebc94d76','figure_relation','面部避开斜线边缘'),
     ('atl-13-bd4091831155','reveal','周边人物'),
     ('atl-19-48605ced8bd8','reset','用一个全景重新交代人物位置'),
     ('ds-singleframe-circular-horizon','relation','圆形居中但人物错位'),
