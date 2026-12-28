@@ -63,10 +63,20 @@ def local_director_rows(plan: object, rows: list[str], *, scene: dict[str, Any],
             captions = ("构图", "人物")
         elif identity == "motion.walk-space":
             captions = ("构图", "动作与接触")
-        elif identity == "portrait.context-attention":
-            captions = ("动作与接触", "人物")
-        elif identity == "portrait.context-wardrobe":
-            captions = ("服装", "人物")
+        elif identity in ("portrait.context-attention", "portrait.context-wardrobe"):
+            # These are complete, source-witnessed design cues for one
+            # person. Do not mix action or wardrobe with identity merely
+            # because the original brief left that individual field open.
+            label="动作与接触" if identity=="portrait.context-attention" else "服装"
+            existing=("动作与接触","动作与视线") if identity=="portrait.context-attention" else ("服装",)
+            matches=[i for i,line in enumerate(result) if line.startswith("人物：")]
+            if len(matches)==1 and not any(line.startswith(name+"：") for name in existing for line in result):
+                index=matches[0]+1
+                if identity=="portrait.context-attention" and index<len(result) and result[index].startswith("服装："):
+                    index+=1
+                result.insert(index,label+"："+cue)
+                continue
+            captions=(*existing,"人物")
         elif kind == "light_material" or identity.startswith("light.") or identity == "environment.rain-umbrella":
             captions = ("光线",)
         elif identity == "color.edge-depth":
