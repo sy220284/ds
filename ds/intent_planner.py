@@ -1408,7 +1408,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .palette_intent import regional_color_clause, carrier_declared, surface_palette_value, merge_regional_palette
     labelled = {_label(c)[0] for c in clauses if _label(c) and not regional_color_clause(c)}
     deferred_surface_colors=[]
-    background_color=None
+    background_color=background_role=background_literal=None
     corrections = _wardrobe_corrections(text,clause_sources) if len(owners)==1 and "clothing" not in labelled else {}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
@@ -1739,13 +1739,29 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if regional := regional_color_clause(clause):
             if regional["kind"]=="surface":
                 deferred_surface_colors.append((source,regional))
-            elif background_color is not None and regional["color"]!=background_color:
+            elif background_color is not None and (regional["color"]!=background_color
+                    or background_role and regional["role"] and background_role!=regional["role"]):
                 conflicts.append({"code":"request_conflict","path":"palette",
-                                  "message":"同一未分区背景的明确色相冲突；请分别声明区域或选定颜色。",
-                                  "values":[background_color,regional["color"]]})
+                                  "message":"同一未分区背景的明确色相或色彩角色冲突；请分别声明区域或选定颜色。",
+                                  "values":[background_literal,regional["literal"]]})
             else:
+                value=regional["literal"]
+                if background_color==regional["color"]:
+                    existing=fields["palette"]["value"]
+                    if regional["role"] in (None,background_role):
+                        value=existing
+                    elif isinstance(existing,str) and background_literal in existing.split("；"):
+                        # A role refinement supplies missing specificity,
+                        # not a second redundant copy of the same hue.
+                        value="；".join(regional["literal"] if item==background_literal else item
+                                       for item in existing.split("；"))
+                        fields["palette"]["value"]=value
+                        background_literal=regional["literal"]
+                else:
+                    background_literal=regional["literal"]
                 background_color=regional["color"]
-                put("palette",regional["literal"],clause,append=True,bounds=(0,len(clause)))
+                background_role=regional["role"] or background_role
+                put("palette",value,clause,append=True,bounds=(0,len(clause)))
             continue
         light_label=_label(clause)
         tint_value=light_label[1] if light_label and light_label[0]=="light" else clause

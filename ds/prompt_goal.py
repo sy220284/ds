@@ -147,7 +147,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
-        if not paths and isinstance(represented.get("palette"),dict):
+        if not paths and isinstance(represented.get("palette"),(str,dict)):
             from .palette_intent import regional_palette_represented
             if regional_palette_represented(clause,represented["palette"],model.get("palette")):
                 paths=["palette"]

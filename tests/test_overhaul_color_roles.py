@@ -118,6 +118,28 @@ class ColorRoleTests(unittest.TestCase):
             self.assertFalse(verdict["ok"])
             self.assertIn("GLOBAL_LOOK_PALETTE_CARRIER_UNBOUND",{i["code"] for i in verdict["issues"]})
 
+    def test_equivalent_hues_roles_and_word_orders_share_one_projection(self):
+        brief=("女生在咖啡馆，前景有桌面，桌面红为强调色，红色桌面为点色，"
+               "强调色为红色桌面，背景冷蓝，背景冷蓝色，背景冷蓝色为主色")
+        result=create_portraits(brief,count=1)
+        self.assertEqual(result["delivery_status"],"ready",result["questions"])
+        option=result["options"][0]
+        fields=option["scene"]["fields"]
+        palette=fields["palette"]["value"]
+        self.assertEqual(palette["description"],"背景冷蓝色为主色")
+        self.assertEqual(palette["controls"]["colors"],[
+            {"kind":"object","region":"桌面","color":"红色","description":"作为强调色"}])
+        self.assertEqual(option["prompt"].count("强调色"),1)
+        self.assertEqual(option["prompt"].count("背景冷蓝"),1)
+        self.assertNotIn("强调色为红色桌面",fields["scene"]["value"])
+        for row in option["fact_projection"]["spans"]:
+            if row["paths"]==["palette"]:
+                self.assertIn(row["state"],("literal_present","represented_by_projection"))
+        for phrase in ("红色桌面为点色","强调色为红色桌面"):
+            missing=create_portraits("女生在咖啡馆，"+phrase,count=1)
+            self.assertNotEqual(missing["delivery_status"],"ready")
+            self.assertNotIn(phrase,missing["options"][0]["scene"]["fields"]["scene"]["value"])
+
     def test_unqualified_background_color_is_not_invented_pigment(self):
         result=create_portraits("女生在咖啡馆，背景冷蓝色",count=1)
         self.assertEqual(result["delivery_status"],"ready")

@@ -4,8 +4,10 @@ from __future__ import annotations
 from copy import deepcopy
 import re
 
-_COLOR = r"(?:蓝灰|暖棕|青绿|雾蓝|米白|奶油白|鹅黄(?:色)?|(?:冷|暖|浅|深|暗|亮|纯)?(?:红|橙|黄|绿|青|蓝|紫|粉|白|黑|灰|棕|褐)(?:色)?)"
-_ROLE = r"(?:(?:为|作为|用作|作)(?P<role>主色|辅色|次色|强调色|点色)|(?P<short_role>为主|为辅))"
+_SWATCH = r"(?:蓝灰|暖棕|青绿|雾蓝|米白|奶油白|鹅黄)"
+_COLOR = r"(?:"+_SWATCH+r"(?:色)?|(?:冷|暖|浅|深|暗|亮|纯)?[红橙黄绿青蓝紫粉白黑灰棕褐](?:色)?)"
+_ROLE_WORD=r"主色|辅色|次色|强调色|点色"
+_ROLE = r"(?:(?:为|作为|用作|作)(?P<role>"+_ROLE_WORD+r")|(?P<short_role>为主|为辅))"
 _BACKGROUND = re.compile(r"背景(?:色(?:彩|调)?)?(?:为|是|呈|以|[：:])?\s*(?P<color>"+_COLOR+r")(?:色调)?(?:"+_ROLE+r")?")
 _SURFACE_ALIASES = {
     "桌面": r"(?:桌面|木桌|桌子|桌)",
@@ -15,7 +17,19 @@ _SURFACE_ALIASES = {
     "门框": r"门框",
     "栏杆": r"栏杆",
 }
-_SURFACE = re.compile(r"(?P<region>"+ "|".join(_SURFACE_ALIASES) +r")(?:以|为|呈|是|[：:])?\s*(?P<color>"+_COLOR+r")"+_ROLE)
+_REGION=r"(?P<region>"+ "|".join(_SURFACE_ALIASES) +r")"
+_SURFACE = re.compile(_REGION+r"(?:以|为|呈|是|[：:])?\s*(?P<color>"+_COLOR+r")"+_ROLE)
+_SURFACE_COLOR_FIRST=re.compile(r"(?P<color>"+_COLOR+r")(?:的)?"+_REGION+_ROLE)
+_SURFACE_ROLE_FIRST=re.compile(r"(?P<role>"+_ROLE_WORD+r")(?:为|是|用于|落在)(?P<color>"+_COLOR+r")(?:的)?"+_REGION)
+
+
+def _canonical_color(word):
+    base=word.removesuffix("色")
+    return base if re.fullmatch(_SWATCH,base) else base+"色"
+
+
+def _canonical_role(word):
+    return {"点色":"强调色","次色":"辅色","为主":"主色","为辅":"辅色"}.get(word,word)
 
 
 def regional_color_clause(text):
@@ -27,11 +41,11 @@ def regional_color_clause(text):
     if match:=_BACKGROUND.fullmatch(text):
         # The desired appearance of a background is not evidence that its
         # surface pigment, light source or post-processing has that hue.
-        return {"kind":"background","region":"背景","color":match["color"],
-                "role":match["role"] or match["short_role"],"literal":text}
-    if match:=_SURFACE.fullmatch(text):
-        role=match["role"] or {"为主":"主色","为辅":"辅色"}[match["short_role"]]
-        return {"kind":"surface","region":match["region"],"color":match["color"],"role":role,"literal":text}
+        return {"kind":"background","region":"背景","color":_canonical_color(match["color"]),
+                "role":_canonical_role(match["role"] or match["short_role"]),"literal":text}
+    if match:=(_SURFACE.fullmatch(text) or _SURFACE_COLOR_FIRST.fullmatch(text) or _SURFACE_ROLE_FIRST.fullmatch(text)):
+        role=_canonical_role(match["role"] or match.groupdict().get("short_role"))
+        return {"kind":"surface","region":match["region"],"color":_canonical_color(match["color"]),"role":role,"literal":text}
     return None
 
 
@@ -142,15 +156,23 @@ def merge_regional_palette(current, incoming):
 
 def regional_palette_represented(text, value, emitted):
     """Deduplicate only the exact region/hue/role that survived rendering."""
-    if not isinstance(value,dict) or not isinstance(emitted,str):
+    if not isinstance(value,(str,dict)) or not isinstance(emitted,str):
         return False
     relation=regional_color_clause(text)
     if not relation:
         return False
     if relation["kind"]=="background":
-        description=value.get("description","")
-        literal=relation["literal"]
-        return isinstance(description,str) and literal in description.split("；") and literal in emitted
+        description=value if isinstance(value,str) else value.get("description","")
+        if not isinstance(description,str):
+            return False
+        for part in description.split("；"):
+            stored=regional_color_clause(part)
+            if (stored and stored["kind"]=="background" and stored["color"]==relation["color"]
+                    and (relation["role"] is None or stored["role"]==relation["role"]) and part in emitted):
+                return True
+        return False
+    if not isinstance(value,dict):
+        return False
     row=surface_palette_value(relation)["controls"]["colors"][0]
     controls=value.get("controls",{})
     if not isinstance(controls,dict) or not isinstance(controls.get("colors"),list) or row not in controls["colors"]:
