@@ -2232,6 +2232,15 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if explicit_light_exclusion(clause):
             remember_negative(clause,(0,len(clause)))
             continue
+        from .shot_language import authored_side, authored_face_clearance, authored_gaze_room
+        if len(owners)==1 and not embedded:
+            if authored_side(clause) and "composition" not in labelled:
+                put("composition",clause,clause,bounds=(0,len(clause)))
+                continue
+            if authored_face_clearance(clause) or authored_gaze_room(clause):
+                # Retain the exact goal constraint; geometry must later prove
+                # it against actual candidate boxes, not a guessed face crop.
+                continue
         if _COMPLEX_NEGATION.search(clause):
             add_unresolved({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue

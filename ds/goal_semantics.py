@@ -245,7 +245,8 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
 
     # Exact placement requires the actual visible actor region, not prose.
     from .goal_claims import local_question
-    from .shot_language import authored_side, authored_pillar_between, allows_position
+    from .shot_language import (authored_side, authored_pillar_between, allows_position,
+                                authored_face_clearance, authored_gaze_room, FACE_SIDE_MARGIN, GAZE_ROOM_MARGIN)
     from .joint_geometry import spatial_problem
     owners=_owners(scene)
     visible=[a for a in layout_for_global_prompt(scene).get("anchors",[]) if a.get("keep",True)]
@@ -281,6 +282,23 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         literal_positions.add(value)
         if not position_matches(value):
             add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),position_message(value))
+    for start, text in pieces:
+        if local_question(scene["goal"],start,text) or len(owners)!=1:
+            continue
+        if room:=authored_gaze_room(text):
+            if witness is None or (witness["box"][0] if room=="左" else 1-witness["box"][0]-witness["box"][2]) < GAZE_ROOM_MARGIN-1e-8:
+                add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),
+                    "作者要求保留视线方向的画面空间；实际人物框需留出对应一侧余量。")
+        if authored_face_clearance(text):
+            from .portrait_cues import face_receiver_state
+            faces=[a for a in visible if a.get("subject")==owner and a.get("role")=="面部"]
+            box=faces[0]["box"] if len(faces)==1 else witness["box"] if witness is not None else None
+            # A protected actor envelope within both margins is sufficient
+            # for its contained face; no facial coordinates are manufactured.
+            if (box is None or face_receiver_state(scene,owner)!="visible"
+                    or min(box[0],1-box[0]-box[2]) < FACE_SIDE_MARGIN-1e-8):
+                add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),
+                    "作者要求脸部远离画面边缘；请提供合适的可见人物框或面部锚点。")
     composition=fields.get("composition",{})
     value=composition.get("value") if composition.get("status") in ("specified","inherited","variable") else None
     if position_request(value) and value not in literal_positions and not position_matches(value):

@@ -311,7 +311,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved"
+        "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -325,7 +326,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop",
-        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": null,
       "verified_main": null,
@@ -391,7 +393,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "atlas_geometry_guard; test_r14_gaze_binding; rank_quality: static gaze/space protection"
+        "atlas_geometry_guard; test_r14_gaze_binding; rank_quality: static gaze/space protection",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": null,
       "verified_main": null,
@@ -404,7 +407,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions"
+        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": null,
       "verified_main": null,
@@ -584,7 +588,8 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_scene_director: four distinct scene affordance prototypes, 87 targeted; same 9:16 full .84; theme cafe guard",
-        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -1300,7 +1305,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
-        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,

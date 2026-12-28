@@ -45,7 +45,25 @@ def shot_position(shot, x, *, paired_curve=False):
 
 def authored_side(value):
     """Exact qualitative position, not an inferred golden point."""
-    if isinstance(value,str) and (match := re.fullmatch(r"(?:人物|主体)(?:位于|在)画面偏([左右])(?:的?位置)?",value.strip())):
+    if isinstance(value,str) and (match := re.fullmatch(
+            r"(?:人物|主体)(?:要|应)?(?:位于|在|靠近?)画面(?:偏)?([左右])(?:侧|边|方)?(?:的?位置)?", value.strip())):
+        return match[1]
+    return None
+
+
+# Qualitative room is a relation between the actor and the frame, not a
+# second composition technique or an automatic small-person prescription.
+FACE_SIDE_MARGIN = .06
+GAZE_ROOM_MARGIN = .25
+
+
+def authored_face_clearance(value):
+    return isinstance(value,str) and bool(re.fullmatch(r"(?:人物(?:的)?)?(?:脸|脸部|面部)(?:不|不要|别)(?:贴边|贴画面边缘)",value.strip()))
+
+
+def authored_gaze_room(value):
+    if isinstance(value,str) and (match := re.fullmatch(
+            r"(?:留出|保留)(?:画面)?([左右])(?:边|侧|方)(?:的)?(?:视线|目光)空间",value.strip())):
         return match[1]
     return None
 
