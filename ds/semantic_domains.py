@@ -66,10 +66,21 @@ def garment_layer(text):
     return None
 
 
+def main_garment(text):
+    """An explicitly named subject garment, not a noun on a depicted object."""
+    if isinstance(text,str) and (match:=re.fullmatch(r"(?P<garment>.+?)(?:是|为)主体服装",text)):
+        if typed:=named_garment(match["garment"]):
+            if typed.kind and typed.color:
+                return match
+    return None
+
+
 def garment_atoms(text):
     from .intent_planner import _WEAR,_GARMENT_END,_LITERAL_CONTEXT,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS
     if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
         return []
+    if match:=main_garment(text):
+        return [(match["garment"],*match.span("garment"))]
     prefix=re.match(_WEAR,text)
     layer=garment_layer(text)
     start=layer[1] if layer else prefix.end() if prefix else 0

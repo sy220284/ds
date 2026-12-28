@@ -189,11 +189,14 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
-    from .semantic_domains import garment_layer
+    from .semantic_domains import garment_layer, main_garment
     from .intent_planner import _WEAR
     wardrobe_context=False
     slots={}
     for word in goal_words:
+        if main_garment(word):
+            require_literal(prefix+"clothing",word)
+            wardrobe_context=True
         wear_start=_IDENTITY.match(word)
         if re.match(_WEAR,word[wear_start.end():] if wear_start else word):
             wardrobe_context=True

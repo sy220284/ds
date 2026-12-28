@@ -701,8 +701,8 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"skin_finish"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
-    from .semantic_domains import garment_layer
-    if _short_garment(text) or garment_layer(text):
+    from .semantic_domains import garment_layer, main_garment
+    if _short_garment(text) or garment_layer(text) or main_garment(text):
         return {"clothing"}
     if _SHORT_WAVE.fullmatch(text):
         return {"action"}
@@ -2375,7 +2375,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             remember_negative(side_view["avoid"], side_view.span("avoid"))
             continue
         if len(owners)==1 and "clothing" not in labelled:
-            from .semantic_domains import garment_layer
+            from .semantic_domains import garment_layer, main_garment
+            if main_garment(clause):
+                person("clothing",clause,clause,bounds=(0,len(clause)))
+                continue
             if garment_layer(clause):
                 # 脚踩 also describes physical support. Require an already
                 # declared outfit before accepting this clothing idiom.

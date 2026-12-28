@@ -29,6 +29,13 @@ class LayeredWardrobeTests(unittest.TestCase):
         for value in ("白色毛衣","白色毛衣；外面套黑色夹克；下身灰色长裙"):
             s["fields"]["subjects.a.clothing"]["value"]=value
             self.assertFalse(compile_scene(s,strict=True)["ok"])
+    def test_explicit_main_garment_noun_not_unsafe_prefix(self):
+        b="女生在河岸散步，米白毛衣是主体服装"
+        p=plan_intent(b,_include_choices=False)
+        self.assertFalse(p["questions"] or p["conflicts"])
+        f=p["candidates"][0]["scene"]["fields"]
+        self.assertEqual(f["subjects.a.clothing"]["value"],"米白毛衣是主体服装")
+        self.assertTrue(any(x["axis"]=="clothing" and x["raw"]=="米白毛衣" for x in p["semantic_facts"]["facts"]))
     def test_duplicate_slot_requires_clarification(self):
         p=plan_intent("女生在窗边，身着白色毛衣，外面套黑色夹克，外面套红色大衣",_include_choices=False)
         self.assertTrue(p["conflicts"])
