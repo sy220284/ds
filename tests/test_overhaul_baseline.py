@@ -37,6 +37,13 @@ class OverhaulBaselineTests(unittest.TestCase):
         self.assertEqual(row["covered"], [])
         self.assertEqual(result["counts"], {"pass": 1, "fail": 3, "unmeasured": 2})
 
+    def test_unresolved_roster_is_not_a_proven_zero_person_scene(self):
+        brief = "照片里从左到右两位女性"
+        plan = plan_intent(brief, _include_choices=False)
+        row = legacy_observation({"id": "unknown", "brief": brief}, plan,
+                                 strict_admission="confirmation")
+        self.assertIsNone(row["live_subject_count"])
+
     def test_performance_record_has_real_candidates_and_calls(self):
         row = performance_case("女生在花园", count=1)
         self.assertEqual(row["candidate_count"], 1)

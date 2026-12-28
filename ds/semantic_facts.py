@@ -9,7 +9,7 @@ from __future__ import annotations
 from fractions import Fraction
 import re
 
-from .author_facts import AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
+from .author_facts import AuthorAtom, AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
 from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
@@ -19,7 +19,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -211,6 +211,41 @@ def project(text,parsed,candidate,receipt,owners):
                 result["facts"].append({"owner":owner,"axis":axis,"raw":text[lo:hi],"span":[lo,hi],
                     "canonical":canonical,"polarity":polarity,"modality":"asserted","source":field["source"],
                     "lock":bool(field.get("locked",False)),"relation":None,"path":path})
+    # The entity parser itself emits these atoms on the admitted source
+    # decision. Reuse the same path, candidate and source-receipt checks;
+    # never infer them from a default appearance or scene string.
+    for atom in parsed.get("_author_atoms", []):
+        if not isinstance(atom,AuthorAtom) or not unique:
+            continue
+        path = atom.path
+        if not path.startswith(f"subjects.{unique}."):
+            continue
+        field = fields.get(path,{})
+        expected = parsed.get("fields",{}).get(path,{})
+        witness = atom.witness
+        lo,hi = witness.start,witness.end
+        if (field.get("value") != expected.get("value") or field.get("value") is None
+                or field.get("status") not in ("specified","inherited","variable")
+                or not str(field.get("source","")).startswith("intent:")
+                or witness.state != "affirmed" or not 0 <= lo < hi <= len(text)
+                or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
+                or clause_modality(witness.text) or not _covered(receipt,lo,hi,path)):
+            continue
+        row = {"owner":unique,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
+               "canonical":atom.canonical,"polarity":"affirmed","modality":"asserted",
+               "source":field["source"],"lock":bool(field.get("locked",False)),
+               "relation":None,"path":path}
+        if atom.target is not None:
+            target = atom.target
+            if not (lo <= target.start < target.end <= hi and text[target.start:target.end] == target.text
+                    and target.state == "affirmed" and atom.object_role):
+                continue
+            row["relation"] = {"object_role":atom.object_role,"object_span":[target.start,target.end],
+                               "object_raw":target.text}
+        key=(unique,atom.axis,lo,hi,"affirmed")
+        if key not in seen and candidate_value_matches(row,field):
+            seen.add(key)
+            result["facts"].append(row)
     result["facts"].sort(key=lambda row:(row["span"],row["axis"],row["owner"]))
     return result
 
@@ -219,6 +254,11 @@ def supports_fact(owner,axis,canonical,polarity,modality):
     """Declare v1's measurable typed subset without consulting source text."""
     if modality!="asserted" or polarity not in ("affirmed","negative"):
         return False
+    if axis in ("identity.gender","gaze.target"):
+        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
+                and owner != "frame" and polarity == "affirmed"
+                and canonical in (("female","male") if axis == "identity.gender"
+                                  else ("depicted_man","depicted_woman")))
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
@@ -266,6 +306,23 @@ def candidate_value_matches(fact,field):
     axis=fact["axis"]
     value=field.get("value")
     canonical=fact["canonical"]
+    if axis == "identity.gender":
+        from .intent_planner import _gender_evidence
+        gender = _gender_evidence(value) if isinstance(value,str) else None
+        return bool(gender and gender[1] == canonical and fact["raw"] in value)
+    if axis == "gaze.target":
+        from .intent_planner import _depicted_target_value, _entity_scope, _represented_gaze
+        raw = fact["raw"]
+        relation = fact.get("relation")
+        if not isinstance(value,str) or raw not in value or not isinstance(relation,dict):
+            return False
+        binding = _represented_gaze(raw,_entity_scope(raw))
+        if not binding or relation.get("object_role") != "depicted":
+            return False
+        start,end = binding[1]
+        return (relation.get("object_raw") == raw[start:end]
+                and relation.get("object_span") == [fact["span"][0]+start,fact["span"][0]+end]
+                and _depicted_target_value(raw[start:end]) == canonical)
     if axis=="aspect_ratio":
         return _ratio(value)==canonical
     if axis=="framing":

@@ -384,6 +384,17 @@ class AuthorSpan:
     state: str
 
 
+@dataclass(frozen=True)
+class AuthorAtom:
+    """Typed evidence emitted at the owning parser decision, not a default."""
+    path: str
+    axis: str
+    canonical: object
+    witness: AuthorSpan
+    object_role: str | None = None
+    target: AuthorSpan | None = None
+
+
 def visible_text(text: object) -> str:
     if not isinstance(text, str):
         return ""

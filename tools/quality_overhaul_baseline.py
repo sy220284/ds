@@ -25,6 +25,7 @@ from ds.create import create_portraits
 from ds.intent_planner import plan_intent
 from ds.workflow import WorkflowError
 from tools.quality_semantic_gate import MANIFEST, FROZEN_SHA256, evaluate_manifest
+from tools.quality_semantic_facts import _resolved_subject_count
 
 TRACKED = {
     "ds.composition_policy": {"classify_scene", "rank_candidates"},
@@ -55,11 +56,15 @@ def legacy_observation(case: dict, plan: dict, *, strict_admission: str) -> dict
             continue
         # Copy the exact v1 predicate, not a guessed relation or a new owner.
         # With incomplete v1 projection the gate must leave absence unmeasured.
-        facts.append({"owner": row["owner"], "predicate": row["axis"],
+        fact = {"owner": row["owner"], "predicate": row["axis"],
                       "value": row["canonical"], "raw": row["raw"], "span": row.get("span"),
                       "polarity": row["polarity"], "modality": row["modality"],
-                      "source_kind": "author" if row["source"].startswith("intent:") else "unknown"})
-    count = plan.get("constraints", {}).get("subject_count")
+                      "source_kind": "author" if row["source"].startswith("intent:") else "unknown"}
+        relation = row.get("relation")
+        if isinstance(relation,dict) and isinstance(relation.get("object_role"),str):
+            fact["object_role"] = relation["object_role"]
+        facts.append(fact)
+    count = _resolved_subject_count(plan)
     return {"id": case["id"], "brief": text, "live_subject_count": count,
             "strict_admission": strict_admission, "facts": facts, "covered": [],
             "scope": "legacy_v1_partial_typed_projection_and_reported_count"}
@@ -81,6 +86,8 @@ def observe_case(case: dict) -> dict:
                 admission = "confirmation"
         except WorkflowError as exc:
             error = exc.code
+    elif _resolved_subject_count(plan) is None and not plan.get("conflicts"):
+        admission = "confirmation"
     elif plan.get("candidates") and not plan.get("conflicts"):
         admission = "plan_only"
     obs = legacy_observation(case, plan, strict_admission=admission)

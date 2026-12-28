@@ -20,7 +20,7 @@ from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
-from .author_facts import AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
+from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, clause_modality, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
@@ -1203,6 +1203,26 @@ def _represented_gaze(clause: str, entity: _EntityScope, *, predicate_start: int
     return (pronoun, (start, end))
 
 
+def _gender_evidence(text: str):
+    matches = [(m, gender) for pattern, gender in ((_FEMALE_CUE,"female"), (_MALE_CUE,"male"))
+               for m in pattern.finditer(text)]
+    if len({gender for _, gender in matches}) != 1 or not matches:
+        return None
+    return matches[0]
+
+
+def _depicted_target_value(text: str) -> str | None:
+    # A single depicted individual may be named by a gender noun. Group
+    # descriptions and ambiguous/unknown genders are not a singular target.
+    if (_VAGUE_COUNT.search(text) or _REPRESENTED_PAIR.search(text)
+            or any(_number_value(m["number"]) != 1 for m in _EXACT_COUNT.finditer(text))):
+        return None
+    identity = list(_IDENTITY.finditer(text))
+    if len(identity) != 1 or not (gender := _gender_evidence(identity[0].group())):
+        return None
+    return "depicted_man" if gender[1] == "male" else "depicted_woman"
+
+
 def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_target=False):
     """Only an explicit, uniquely compatible physical referent can bind.
 
@@ -1266,6 +1286,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     labelled = {_label(c)[0] for c in clauses if _label(c)}
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
+    author_atoms: list[AuthorAtom] = []
     negative_sources: list[tuple[str, AuthorSpan]] = []
     source = _SourceSlice.from_text("")
     clause, covered, actor_only = '', set(), set()
@@ -1300,6 +1321,24 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         row["_source_spans"] = [witness] if witness else []
         unresolved.append(row)
 
+    def gender_atom(part):
+        if len(owners) != 1 or not _IDENTITY.fullmatch(part.text):
+            return
+        if gender := _gender_evidence(part.text):
+            match, canonical = gender
+            if witness := part.witness(match.span()):
+                author_atoms.append(AuthorAtom(_subject_path(owners[0],"appearance"),
+                                               "identity.gender",canonical,witness))
+
+    def depicted_gaze_atom(gaze, predicate_start=0):
+        pronoun, target_bounds = gaze
+        start = pronoun.end() if pronoun else predicate_start
+        target = source.witness(target_bounds)
+        witness = source.witness((start,len(clause)))
+        if target and witness and (canonical := _depicted_target_value(target.text)):
+            author_atoms.append(AuthorAtom(_subject_path(owners[0],"gaze"),
+                                           "gaze.target",canonical,witness,"depicted",target))
+
     def remember_identity(phrase, part, *, dedupe=True):
         if not dedupe or phrase not in identity_fragments:
             identity_fragments.append(phrase)
@@ -1308,6 +1347,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         # A single identity may contain a separately owned hairstyle.
         # Record the remaining exact runs, not a fabricated joined interval.
         identity_sources.extend(part.runs((0,len(part.text))))
+        gender_atom(part)
 
     def remember_negative(value, bounds):
         negative.append(value)
@@ -1536,6 +1576,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 original_identity=value
                 value=complete_identity(value,goal=text)
                 known=person(path,value,clause)
+                if known and (bounds := source.locate(original_identity)):
+                    gender_atom(source.cut(*bounds))
                 if known and value!=original_identity:
                     fields[_subject_path(owners[0],path)]["source"]="intent:literal + default:person"
             else:
@@ -1608,6 +1650,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if gaze and _unique_actor_scope(clause_sources, source, owners, gaze[0],
                                            depicted_target=True) is True:
                 person("gaze", clause, clause, bounds=(0,len(clause)))
+                depicted_gaze_atom(gaze)
                 positive.append(clause)
                 continue
         # Scope is proved before routing a pronoun, not by stripping its
@@ -1723,8 +1766,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     location = _actor_location(physical, identity.end())
                     place = _predicate_place(physical, identity.end())
                     end = location.predicate[1] if location else place.end() if place else identity.end()
-                    if _represented_gaze(clause, entity, predicate_start=end):
+                    if gaze := _represented_gaze(clause, entity, predicate_start=end):
                         person("gaze", clause[end:], clause[end:], bounds=(end,len(clause)))
+                        depicted_gaze_atom(gaze,end)
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         if (len(owners) == 1 and clause in ("脸部没有细节", "面部没有细节")
@@ -2275,7 +2319,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                           'values':sorted(shot_directions)+[ratio]})
     from .fact_closure import bounded_fact_conflicts
     conflicts.extend(bounded_fact_conflicts(fields,text,[_subject_path(owner,'appearance').removesuffix('appearance') for owner in owners]))
-    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions}
+    return {'fields':fields,'evidence':evidence,'conflicts':conflicts,'unresolved':unresolved,'positive':positive, 'delivery_dimensions':delivery_dimensions, '_author_atoms':author_atoms}
 
 
 
