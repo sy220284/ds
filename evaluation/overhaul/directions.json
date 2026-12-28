@@ -20,7 +20,8 @@
       "evidence": [
         "test_overhaul_entity_scope; test_overhaul_source_graph; test_overhaul_roster_binding: exact source entity IDs and depicted/live separation",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release."
+        "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "6e329f35e7a1454364b60256452a9a28edc82b2f",
       "verified_main": null,
@@ -50,7 +51,8 @@
       "evidence": [
         "test_overhaul_negative_scope; test_r21b_clause_scope: quoted/conditional clauses and wardrobe exclusions",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending."
+        "V27 staged: shared exact location-first boundary for open physical noun+relative locator+live actor (no venue keyword expansion), existing typed shot aliases and dual source span projection; seven actual create→strict compile examples covering flower shop, record store, old factory, known cafe, reversed phrasing all ready; scope regressions exclude represented/quoted/conditional/imagined and half-skirt words, two goal-only edits block retained mismatched scene/framing. Fixed88/88; dev126 unchanged 55ready/65confirm/1 conflict/5 plan,235 typed pass/34 fail/290 unmeasured,266 legacy; old100/100; explicit16/16. Integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": null,
       "verified_main": null,
@@ -118,17 +120,18 @@
       "id": "008",
       "direction": "数字与标点规范化",
       "stage": "S1",
-      "status": "implemented_unverified",
+      "status": "verified_on_main",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "typed_values; test_overhaul_typed_entities; test_r21b_numeric_p2: Chinese percentages, typed focal/camera values",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
         "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": null,
-      "verified_main": null,
-      "remaining": "Actual integrated release CI; broader language scope remains."
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
+      "remaining": "Named numeric/typographical parsing, canvas and physical camera-height checks verified on main; broader language and approximate values remain open."
     },
     {
       "id": "009",
@@ -172,7 +175,8 @@
         "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
         "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release.",
-        "V29: both-hand registered stance cannot assign both hands while actual actor holds a prop; structured blocking and author hand atom evidence; broader unilateral allocation remains. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending."
+        "V29: both-hand registered stance cannot assign both hands while actual actor holds a prop; structured blocking and author hand atom evidence; broader unilateral allocation remains. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -189,7 +193,8 @@
         "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
         "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release.",
-        "V29: recipe owner scoped; previous recipe cannot prove another actor phase/support; actual two-actor append/no-op replay. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending."
+        "V29: recipe owner scoped; previous recipe cannot prove another actor phase/support; actual two-actor append/no-op replay. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -206,7 +211,8 @@
         "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
         "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release.",
-        "V29: registered visual endpoints distinguish physical offscreen stance from a recipe that explicitly depicts feet/legs; exact half/head/three-quarter admission, authored identity-preserving series retained. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending."
+        "V29: registered visual endpoints distinguish physical offscreen stance from a recipe that explicitly depicts feet/legs; exact half/head/three-quarter admission, authored identity-preserving series retained. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -345,7 +351,8 @@
         "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -362,7 +369,8 @@
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": null,
       "verified_main": null,
@@ -376,10 +384,11 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_monochrome_scale, geometry guards: ordinary default complete person, explicit small environment and explicit close preserved; installed reframe and strict compile actual."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_monochrome_scale, geometry guards: ordinary default complete person, explicit small environment and explicit close preserved; installed reframe and strict compile actual.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": null,
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Code/specification boundary verified on the named scope. Actual image quality remains paused."
     },
     {
@@ -419,7 +428,8 @@
       "evidence": [
         "landmark_roles; multi_landmark_geometry: preserve named independent landmarks across aspect changes",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": null,
       "verified_main": null,
@@ -450,7 +460,8 @@
         "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment."
+        "Staged single-landmark portrait: automatic person-led column fits .06 lateral margin before allocating real landmark, no shrinking .8029 whole-person height; lighthouse height .4747->.4310 still readable, actual boxes disjoint, explicit thirds unchanged. Added lighthouse/clocktower and strict compile tests. No generated image judgment.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": null,
       "verified_main": null,
@@ -460,16 +471,17 @@
       "id": "030",
       "direction": "画幅联动事务",
       "stage": "S2",
-      "status": "implemented_unverified",
+      "status": "verified_on_main",
       "initial_evidence": "design_review",
       "evidence": [
         "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": null,
-      "verified_main": null,
-      "remaining": "Actual integrated release CI."
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
+      "remaining": "Named aspect-ratio transactions and explicit canvas-lock invariants verified on main; broader subject/geometry combinations remain separate."
     },
     {
       "id": "031",
@@ -513,10 +525,11 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_direct_light: sole wall source exclusive face exclusion; independent reflection; forged proof rejected",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_direct_light: named direct source exclusive receiver, independent reflection, source mutation and forged endpoint guard all covered."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_direct_light: named direct source exclusive receiver, independent reflection, source mutation and forged endpoint guard all covered.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "757872d7e1508dce36b8ef91cf6dd0582a8f603a",
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Verified regional/source-specific exclusion and projection as code, not physical rendered appearance."
     },
     {
@@ -544,7 +557,8 @@
         "test_overhaul_multiple_lights: distinct key/fill/other lamp and direct/reversed source receiver, conflicting one role blocked; 110 targeted",
         "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "V31: explicit typed key/receiver and secondary relative level compatibility; primary and all unchanged typed knobs preserved, no extra emitter fabricated. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
+        "V31: explicit typed key/receiver and secondary relative level compatibility; primary and all unchanged typed knobs preserved, no extra emitter fabricated. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -646,7 +660,8 @@
         "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
         "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass.",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release."
+        "Staged #92: A16 initial creative actor/actual book support and page corner/leaning geometry, strict same-hand/book exclusion/airborne mutations; 55/126 direct-ready, one deliberate invalid canvas block, 235 typed pass/34 fail/290 unmeasured. Pending integrated release.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -685,16 +700,17 @@
       "id": "045",
       "direction": "服装面料色系建议",
       "stage": "S4",
-      "status": "implemented_unverified",
+      "status": "verified_on_main",
       "initial_evidence": "design_review",
       "evidence": [
         "visual_director defaults are scene-aware in selected domains",
         "test_overhaul_auto_wardrobe: 9 actual ordinary scene material/cut/palette proposals inside prompt, create/choose/strict/handoff/review exact; 63+20 related",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "76c1d34bbd9c40702346f38face1acf83b8810a6",
-      "verified_main": null,
-      "remaining": "Specialized/unknown scenes and aesthetic output unverified."
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
+      "remaining": "Named ordinary scene wardrobe defaults and exact installed workflow verified; specialized/unknown scene coverage and actual appearance remain unverified."
     },
     {
       "id": "046",
@@ -771,10 +787,11 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup; test_core_leaves: exact create/compile/handoff/review replay with unchanged scene fields",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_s6_projection_cleanup exact create/compile/handoff, model output preserves author and machine trace; test_core_leaves public CLI goldens and API parity; installed strict handoff and review."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_s6_projection_cleanup exact create/compile/handoff, model output preserves author and machine trace; test_core_leaves public CLI goldens and API parity; installed strict handoff and review.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "11996e96420ff56edce3ea104e880040549ccec1",
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Verified same source decision replay and strict prompt projection; broader aesthetic prompt economy remains S6 in-progress."
     },
     {
@@ -937,7 +954,8 @@
         "V26 staged: actual 30 authored-scene + 11 generated-scene recommend reports, no unexamined inventory accounting failure; unique declared actor binds in broad/exact/scheme advisor with explicit replay owner, ambiguous actor actual IDs and next-command selection, no change to canonical apply authorization; created-scene atlas ready 7→16 with 16/16 real choose + strict compile. Composition availability and broader semantic relevance remain open.",
         "V26 follow-up: exact individual inspections of all 39 budget-omitted composition methods across lighthouse/garden/stair/rain (156 checks) remained conditional, exclusively 252 missing catalog-binding slot reasons. Budget alone is not root cause; actual role-grounded binding and joint scene geometry are needed, not broader keyword search or guessed objects.",
         "V28 staged: actual lighthouse full-person layout (.5995 × .8029) and secondary landmark (.2605 × .431) yielded false-ready wrong 7% width, reversed visual priority and invented sculpture/flag. All three true red examples now rejected; existing unique anchor roles bind automatically, width 26 internal, actual choose+strict compile and raw-ref human projection; explicit multi-secondary/hidden/stale identity or size and author lock protected. Exact layout-derived range, canonical apply/compile and route use one width/role witness, no forced layout or image measurement. Across six scenes/18 atlas reports 37 displayed ready rows had actual choose+strict compile and inventory counts; this is contract execution, NOT actual aesthetic quality. Pose-ready revealed still-open support/action contradictions and invisible lower limbs; do not promote broader visual quality.",
-        "V29: actor-scoped static pose support requires actual scene/owner evidence; direct apply and persisted compile share the same admission as Atlas; broader visual source binding remains. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending."
+        "V29: actor-scoped static pose support requires actual scene/owner evidence; direct apply and persisted compile share the same admission as Atlas; broader visual source binding remains. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
@@ -952,7 +970,8 @@
       "evidence": [
         "test_overhaul_recommendation_closure: unique typed visible line+primary+edge binding; ambiguity conditional; exact unexamined IDs and query expansion",
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
-        "V26 staged: 26 strict atlas report contexts, 17/17 displayed ready actual choose and delivery compile; 15 ordinary draft contexts 57/57 choose, 45/57 strict compile, 12 incomplete source scene failures correctly not proof of delivery. No unexamined inventory accounting failure."
+        "V26 staged: 26 strict atlas report contexts, 17/17 displayed ready actual choose and delivery compile; 15 ordinary draft contexts 57/57 choose, 45/57 strict compile, 12 incomplete source scene failures correctly not proof of delivery. No unexamined inventory accounting failure.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
@@ -1013,7 +1032,8 @@
         "V28 staged: actual lighthouse full-person layout (.5995 × .8029) and secondary landmark (.2605 × .431) yielded false-ready wrong 7% width, reversed visual priority and invented sculpture/flag. All three true red examples now rejected; existing unique anchor roles bind automatically, width 26 internal, actual choose+strict compile and raw-ref human projection; explicit multi-secondary/hidden/stale identity or size and author lock protected. Exact layout-derived range, canonical apply/compile and route use one width/role witness, no forced layout or image measurement. Across six scenes/18 atlas reports 37 displayed ready rows had actual choose+strict compile and inventory counts; this is contract execution, NOT actual aesthetic quality. Pose-ready revealed still-open support/action contradictions and invisible lower limbs; do not promote broader visual quality.",
         "V29: registered pose support, phase, visible endpoints, held-prop capacity and silhouette envelope are shared hard/conditional gates; source-qualified replay retains literal pose. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
         "V31: Atlas/canonical apply/strict persisted compile share source, receiver, direction and secondary-capacity evidence. Real outdoor phantom window recommendation removed, named/typed supported source remains ready. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending.",
-        "V32: explicit parameter default text alone no longer passes Atlas/apply/strict for four registered local light recipes; actual source/typed roles and exact re-rendered suffixes shared. Scoped tests: test_overhaul_local_light_refinement; integrated release pending."
+        "V32: explicit parameter default text alone no longer passes Atlas/apply/strict for four registered local light recipes; actual source/typed roles and exact re-rendered suffixes shared. Scoped tests: test_overhaul_local_light_refinement; integrated release pending.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
@@ -1056,7 +1076,8 @@
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
         "V26 staged: 26 strict atlas report contexts, 17/17 displayed ready actual choose and delivery compile; 15 ordinary draft contexts 57/57 choose, 45/57 strict compile, 12 incomplete source scene failures correctly not proof of delivery. No unexamined inventory accounting failure.",
         "V26 follow-up: exact individual inspections of all 39 budget-omitted composition methods across lighthouse/garden/stair/rain (156 checks) remained conditional, exclusively 252 missing catalog-binding slot reasons. Budget alone is not root cause; actual role-grounded binding and joint scene geometry are needed, not broader keyword search or guessed objects.",
-        "V28 staged: actual lighthouse full-person layout (.5995 × .8029) and secondary landmark (.2605 × .431) yielded false-ready wrong 7% width, reversed visual priority and invented sculpture/flag. All three true red examples now rejected; existing unique anchor roles bind automatically, width 26 internal, actual choose+strict compile and raw-ref human projection; explicit multi-secondary/hidden/stale identity or size and author lock protected. Exact layout-derived range, canonical apply/compile and route use one width/role witness, no forced layout or image measurement. Across six scenes/18 atlas reports 37 displayed ready rows had actual choose+strict compile and inventory counts; this is contract execution, NOT actual aesthetic quality. Pose-ready revealed still-open support/action contradictions and invisible lower limbs; do not promote broader visual quality."
+        "V28 staged: actual lighthouse full-person layout (.5995 × .8029) and secondary landmark (.2605 × .431) yielded false-ready wrong 7% width, reversed visual priority and invented sculpture/flag. All three true red examples now rejected; existing unique anchor roles bind automatically, width 26 internal, actual choose+strict compile and raw-ref human projection; explicit multi-secondary/hidden/stale identity or size and author lock protected. Exact layout-derived range, canonical apply/compile and route use one width/role witness, no forced layout or image measurement. Across six scenes/18 atlas reports 37 displayed ready rows had actual choose+strict compile and inventory counts; this is contract execution, NOT actual aesthetic quality. Pose-ready revealed still-open support/action contradictions and invisible lower limbs; do not promote broader visual quality.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only. Newer stacked refinements or general applicability remain pending; the direction is not marked verified."
       ],
       "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
@@ -1066,16 +1087,17 @@
       "id": "071",
       "direction": "一致的交付状态",
       "stage": "S7",
-      "status": "implemented_unverified",
+      "status": "verified_on_main",
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
-      "verified_main": null,
-      "remaining": "Actual integrated release CI and continued boundary testing."
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
+      "remaining": "Named strict delivery, versioned source and single-backend workflow contract verified; continue testing new combinations. No actual pixel-quality claim."
     },
     {
       "id": "072",
@@ -1085,10 +1107,11 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Installed actual start/create/choose/plan/apply-plan/confirm-intent/compile/revise/diff/merge and strict delivery; test_overhaul_single_backend_replay."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Installed actual start/create/choose/plan/apply-plan/confirm-intent/compile/revise/diff/merge and strict delivery; test_overhaul_single_backend_replay.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Verified the core natural-to-professional transitions in the installed matrix. New beyond-matrix semantic combinations remain in scope-specific ledger rows."
     },
     {
@@ -1099,10 +1122,11 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Installed actual conditional choose rejects and explains binding; reframe/revise/relocate and actual bound choose; test_overhaul_recommendation_closure strict summary binding choices."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Installed actual conditional choose rejects and explains binding; reframe/revise/relocate and actual bound choose; test_overhaul_recommendation_closure strict summary binding choices.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Verified executable correction path for tested conditional flow; broader recommendation semantics tracked separately."
     },
     {
@@ -1113,10 +1137,11 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_single_backend_replay; test_overhaul_output_contract; independent installed matrix 77/77 leaves and 108/108 steps; profile digest and backend replay fail closed, export path rejected",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_recommendation_closure and installed actual conditional binding, ready recommendation consumption, changed source invalidation."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. test_overhaul_recommendation_closure and installed actual conditional binding, ready recommendation consumption, changed source invalidation.",
+        "Exact actual main 97d94514e463d6f6ea7b7e1db533d76dcb5ca00e (tree 860f871fbcc0e0e6bace9dd0dd732987f39dcb39, CI 52386747341: 3774/3774 tests, 17/17 steps, 92.08%); actual 108 targeted tests, installed 77/77 entries and 108/108 steps; fixed semantic gate 88/88. This verifies the named previously integrated code scope only."
       ],
       "commit": "5df731ff788b306a3cb91fad3796cce24fe918d1",
-      "verified_main": "a3442a6b183c548a98e1959a8077307c56422124",
+      "verified_main": "97d94514e463d6f6ea7b7e1db533d76dcb5ca00e",
       "remaining": "Verified tested conditional binding flow and invalidation. Full catalog-wide applicability remains in progress."
     },
     {
@@ -1486,5 +1511,5 @@
       "remaining": "Do not generate images until user explicitly resumes; genuine blind comparison and visual correction loop remain unverified."
     }
   ],
-  "verification_scope": "Exact actual main a3442a6b183c548a98e1959a8077307c56422124 CI 3754/3754 and independent installed 77/108 on named scoped workflow rows; fixed semantic gate actual main 87/88 (S2-HAND-02 forbidden axis unmeasured), staged latest 88/88. Other rows remain scoped implementation/partial. No fresh image or reserved holdout validation; no universal visual or semantic claim."
+  "verification_scope": "Actual main #77 exact tree: 3774/3774 CI, 108 targeted tests, 88/88 fixed witnesses and real installed 77/108. Verified statuses refer to specifically named code/specification scopes, not entire language/scene-space or aesthetic completion. Stacked refinements, independent held-out semantic evaluation, and fresh image feedback are not represented as completed; no new images or reserved holdout run."
 }

@@ -153,6 +153,11 @@ def recommend_methods(scene, *, query=None, dimension=None, subject=None, limit=
     if atlas:
         base['atlas'].update(status='ready' if ready else 'conditional' if available or total>len(choices)+static_disabled+len(reference_only) else 'disabled',
                              ranking_order=['complete_delivery_and_coordination','explicit_query_match','scene_role','preserve_values','minimize_edits','stable_id'])
+    # A complete unchanged plan and a selectable refinement are different
+    # deliverables. Do not treat no-ready discovery as proof the source fails.
+    if atlas and not ready and prefix is None and query is None:
+        from .atlas_recommendation import current_plan_admission
+        base['current_plan']=current_plan_admission(origin,axis)
     def brief(row):return {k:row[k] for k in ('id','name','status','recommended','preference','whole_scheme','atlas','family','applicability','camera_look_selected_effect','same_effect_reference_ids') if k in row}
     from .adaptive_bindings import catalog_coverage
     unresolved_prefix=prefix is not None and prefix['status']=='conditional' and not ready

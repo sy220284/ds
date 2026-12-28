@@ -159,6 +159,28 @@ def delivery_admission(scene):
             'issues':issues,'actual_image':'not_inspected'}
 
 
+def current_plan_admission(scene, dimension):
+    """Validate the unchanged source once when no refinement is selectable.
+
+    Keeping a scene is not a new registered method, replay witness, or claim
+    about pixels. The report can guide continuation without inventing a winner.
+    """
+    validation=delivery_admission(scene)
+    ready=validation['strict_delivery'] and validation['coordination']
+    result={
+        'status':'deliverable' if ready else 'needs_review',
+        'validation':validation,
+        'next_command':['ds','compile' if ready else 'validate','scene.json','--delivery','--require-coordination'],
+        'scope':'unchanged_source_scene',
+        'note':('原规格已通过交付与协调检查；无需应用新手法，可直接编译。'
+                if ready else '原规格尚未通过完整交付与协调检查；先检查原因，不把未选手法或原场景误当可投送结果。'),
+    }
+    active=scene['fields'].get(dimension)
+    if isinstance(active,dict) and active.get('status') in _ACTIVE:
+        result['active_field']={'path':dimension,**deepcopy(active)}
+    return result
+
+
 def _mirror_owners(scene,inventory,owners,params):
     """Use explicit same-subject reflection and mirror boxes, not optical inference.
 
