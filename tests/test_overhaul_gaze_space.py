@@ -58,3 +58,14 @@ class GazeSpaceTests(unittest.TestCase):
         scene = deepcopy(result["options"][0]["scene"])
         scene["goal"] += "，脸不贴边"
         self.assertFalse(compile_scene(scene, delivery=True)["ok"])
+
+    def test_new_exact_side_wording_requires_real_layout_for_strict_delivery(self):
+        import json
+        from pathlib import Path
+        scene=json.loads((Path(__file__).resolve().parents[1]/"examples/00-portrait-single.json").read_text())
+        scene["fields"]["composition"]["value"]="人物位于画面右侧"
+        scene["goal"]="人物位于画面右侧。"
+        scene["fields"].pop("layout",None)
+        result=compile_scene(scene,delivery=True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(any(x.get("related_path")=="layout" for x in result["issues"]))

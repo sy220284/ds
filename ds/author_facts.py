@@ -211,7 +211,7 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
-WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
+WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
 
 def walking_atom(text):
@@ -220,7 +220,7 @@ def walking_atom(text):
         return None
     if core.startswith(("快走","快步")):
         return "fast_walk"
-    if core=="前行" or core.endswith("向前迈步"):
+    if core=="前行" or core.endswith(("向前迈步","向前")):
         return "walk_forward"
     return "walk"
 

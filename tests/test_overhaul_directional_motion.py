@@ -57,3 +57,30 @@ class DirectionalMotionTests(unittest.TestCase):
     def test_bald_cannot_have_hair_drift_but_can_have_garment_drift(self):
         self.assertTrue(plan_intent("女生在海边，光头，头发向右飘",_include_choices=False)["conflicts"])
         self.assertEqual(create_portraits("女生在海边，光头，衣角向后扬起",count=1)["delivery_status"],"ready")
+
+    def test_simultaneous_forward_gait_and_turn_are_retained(self):
+        brief="女生在海边木栈道，一边缓步向前一边回眸"
+        plan=plan_intent(brief,_include_choices=False)
+        self.assertFalse(plan["questions"] or plan["conflicts"])
+        option=create_portraits(brief,count=1)["options"][0]
+        self.assertIn("缓步向前",option["scene"]["fields"]["subjects.a.action"]["value"])
+        self.assertIn("回眸",option["prompt"])
+
+    def test_body_relative_garment_drift_keeps_its_own_target(self):
+        brief="女生在寺院回廊，裙摆仍向身后摆动"
+        result=create_portraits(brief,count=1)
+        self.assertEqual(result["delivery_status"],"ready")
+        self.assertIn("裙摆仍向身后摆动",result["options"][0]["scene"]["fields"]["motion"]["value"])
+
+    def test_wardrobe_modified_actor_owns_both_simultaneous_actions(self):
+        brief="海风吹过海边木栈道，一位穿米白长裙的女生一边缓步向前一边回眸，目光越过镜头看向远处海面。"
+        plan=plan_intent(brief,_include_choices=False)
+        self.assertFalse(plan["questions"] or plan["conflicts"])
+        result=create_portraits(brief,count=1)
+        self.assertEqual(result["delivery_status"],"ready")
+        f=result["options"][0]["scene"]["fields"]
+        self.assertEqual(f["scene"]["value"],"海边木栈道")
+        self.assertEqual(f["weather"]["value"],"海风")
+        self.assertIn("米白长裙",f["subjects.a.clothing"]["value"])
+        self.assertIn("缓步向前",f["subjects.a.action"]["value"])
+        self.assertIn("回眸",f["subjects.a.head_pose"]["value"])
