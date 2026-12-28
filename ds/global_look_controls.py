@@ -267,7 +267,7 @@ def _scope_relation(first: dict, second: dict, *, first_bound: bool = False,
     return "same"
 
 
-def _physical_issues(active: dict, object_labels: dict | None = None, *, light_routes: Any = None) -> list[dict[str, str]]:
+def _physical_issues(active: dict, object_labels: dict | None = None, *, light_routes: Any = None, literal_routes: Any = None) -> list[dict[str, str]]:
     errors = []
     surface_rows = active.get("material", {}).get("surfaces", [])
     surfaces = {row["id"]: row for row in surface_rows}
@@ -353,6 +353,14 @@ def _physical_issues(active: dict, object_labels: dict | None = None, *, light_r
                                 f"fields.scene.value.controls.light_interactions.{index}.medium_region",
                                 "GLOBAL_LOOK_LIGHT_TRANSMISSION_CONFLICT",
                                 "同一透光介质已声明完全不透光，不能再要求通过它投射焦散亮纹；请明确透光区域或修订光路。")
+    # Free prose may declare exactly the same physical path as a typed
+    # transport relation. The material identity remains governed by the
+    # same unique region/layer test, not by guessed material properties.
+    for route in literal_routes or ():
+        if route.get("opacity") != "opaque":
+            check_transport(route["medium"], ("opacity",1), "fields.light.value",
+                            "GLOBAL_LOOK_LIGHT_TRANSMISSION_CONFLICT",
+                            "同一光路的介质已声明完全不透光，不能透过该表面照亮目标；请明确透光区域或另一条光路。")
     for index,row in enumerate(active.get("light", {}).get("reflections", [])):
         check_transport(row["source"], ("reflectivity",0),
                         f"fields.light.value.controls.reflections.{index}.source",
@@ -421,7 +429,18 @@ def validate_global_look(fields: Any, *, scene: dict | None = None) -> list[dict
     scene_value = _active(fields, "scene")
     scene_controls = scene_value.get("controls") if isinstance(scene_value, dict) else None
     light_routes = scene_controls.get("light_interactions") if isinstance(scene_controls, dict) else None
-    return errors + (_physical_issues(active, labels, light_routes=light_routes) if not errors else [])
+    if not errors and scene is not None and "palette" in active:
+        from .palette_intent import parser_palette_carrier_issues
+        errors.extend(parser_palette_carrier_issues(scene))
+    literal_routes = []
+    if not errors and any(row.get("opacity")==1 for row in active.get("material", {}).get("surfaces", [])):
+        from .author_facts import field_text
+        from .fact_closure import _clauses
+        from .portrait_cues import transmitted_light_relation
+        literal_routes = [route for word in _clauses(field_text(fields,"light"))
+                          if (route:=transmitted_light_relation(re.sub(r"^(?:光线|布光)[:：]\s*","",word)))]
+    return errors + (_physical_issues(active, labels, light_routes=light_routes,
+                                      literal_routes=literal_routes) if not errors else [])
 
 
 def _row_prose(row: dict, mapping: dict) -> list[str]:

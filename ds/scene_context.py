@@ -181,7 +181,7 @@ def goal_literal_review(before: dict, after: dict) -> dict | None:
 
 def _location_evidence(text: object) -> set[str]:
     """Bounded, physical setting cues; do not infer a new location from prose."""
-    from .author_facts import scoped_matches, scoped_clauses, open_locative
+    from .author_facts import scoped_matches, scoped_clauses, open_locative, non_location_domain
     from .intent_planner import _ENVIRONMENT, _IDENTITY, _actor_location, _request_actor_start
     # Finite equivalent setting names used by the existing planner/catalog.
     aliases = {
@@ -197,8 +197,9 @@ def _location_evidence(text: object) -> set[str]:
     lookup = {label: key for key, pattern in aliases.items() for label in pattern.split("|")}
     pattern = r"(?:" + "|".join(aliases.values()) + r"|" + _ENVIRONMENT.pattern + r")"
     clauses = scoped_clauses(text)
+    scene_clauses = [row for row in clauses if not non_location_domain(row[1])]
     result = {lookup.get(span.text, span.text) for span in scoped_matches(
-        text, pattern, physical_owner=True, clauses=clauses) if span.state == "affirmed"}
+        text, pattern, physical_owner=True, clauses=scene_clauses) if span.state == "affirmed"}
     # Consume the same open locative boundary as the intent parser. A novel
     # place is still an author fact, even when no atlas synonym describes it.
     # Only a clause-leading or unique actor-leading locative is admitted;
@@ -222,14 +223,165 @@ def _location_evidence(text: object) -> set[str]:
             name = clause[left:right]
         else:
             continue
-        if re.search(pattern, name):
-            continue
         spans = scoped_matches(text, re.compile(re.escape(witness)),
                               physical_owner=True, clauses=clauses)
         if any(span.start == origin + start and span.end == origin + end
                and span.state == "affirmed" for span in spans):
-            result.add("literal:" + name)
+            # A real leading place may coexist with a later independent
+            # optical/color relation. Keep only the proven place's aliases,
+            # never the other noun that belongs to that residual domain.
+            known = set(re.findall(pattern, name))
+            if known:
+                result.update(lookup.get(noun,noun) for noun in known)
+            else:
+                result.add("literal:" + name)
     return result
+
+
+
+def _setting_families(locations: set[str]) -> set[str]:
+    """A station platform can refine a station, not prove a different site."""
+    return {"车站" if token in {"车站", "站台", "地铁站", "火车站"} else token
+            for token in locations}
+
+
+def _goal_location_claims(goal: str) -> list[tuple[str, set[str]]]:
+    """Explicit actor/scene locatives only, never loose scene-word matches.
+
+    Reuse the planner's open noun and actor boundaries and source polarity.
+    A remembered, quoted or represented setting cannot force relocation.
+    """
+    from .author_facts import _EMBEDDED, open_locative, scoped_clauses, scoped_matches
+    from .intent_planner import _actor_location, _IDENTITY, _label, _request_actor_start
+    claims = []
+    clauses = scoped_clauses(goal)
+    for origin, clause, uncertain in clauses:
+        if uncertain:
+            continue
+        labelled = _label(clause)
+        if labelled:
+            if labelled[0] != "scene":
+                continue
+            name = labelled[1]
+            if not name or _EMBEDDED.search(name):
+                continue
+            start = clause.index(name)
+            end = start + len(name)
+        else:
+            request_start = _request_actor_start(clause)
+            actor = _IDENTITY.match(clause, request_start)
+            start = actor.end() if actor else request_start
+            if place := open_locative(clause, start):
+                start, end = place.span()
+                name = place.group()
+            elif relation := _actor_location(clause, start):
+                start, end = relation.predicate
+                left, right = relation.anchor
+                name = clause[left:right]
+            else:
+                continue
+        witness = clause[start:end]
+        # A topical image is still represented content (e.g. 在车站主题海报中),
+        # not a literal physical location. Reuse the existing media vocabulary.
+        if re.match(r"(?:的)?(?:主题|题材|风格)(?:的)?(?:" + _EMBEDDED.pattern + r")", clause[end:]):
+            continue
+        if not any(span.start == origin + start and span.end == origin + end and span.state == "affirmed"
+                   for span in scoped_matches(goal, re.compile(re.escape(witness)), physical_owner=True,
+                                              clauses=clauses)):
+            continue
+        locations = _setting_families(_location_evidence(name))
+        if locations:
+            claims.append((goal[origin + start:origin + end], locations))
+    return claims
+
+
+def _declared_style_medium(value: Any) -> str | None:
+    """Only a typed whole-frame medium or an exact recognized style clause."""
+    from .coherence import _MEDIUM_NAMES, _MEDIUM_RULES
+    from .intent_planner import _STYLE_CLAUSE
+    if isinstance(value, dict):
+        medium = value.get("render_medium")
+        return medium if value.get("scope") == "whole_frame" and isinstance(medium, str) and medium in _MEDIUM_NAMES else None
+    if not isinstance(value, str):
+        return None
+    word = "".join(value.split())
+    for medium, pattern in _MEDIUM_RULES.items():
+        if pattern.fullmatch(word):
+            return medium
+    if not re.fullmatch(_STYLE_CLAUSE, word, re.I):
+        return None
+    if word.endswith("摄影"):
+        return "photography"
+    if word.lower().endswith("3d渲染"):
+        return "3d"
+    if word.endswith(("水彩画", "水彩插画", "平面插画", "油画")):
+        return "illustration"
+    return None
+
+
+def edited_goal_conflicts(scene: dict, *, prior_goal: str | None = None) -> list[dict]:
+    """Strict delivery cannot treat a changed brief as unbound prose.
+
+    A draft may still go through the intentional two-step edit/catalog flow.
+    Compare only exact scoped location/medium/control evidence with active
+    stored fields; free narrative, missing fields and uncertain interpretations
+    are not contradictions. Do not automatically rewrite an authored value.
+    """
+    from .author_facts import scoped_clauses
+    from .goal_claims import control_value, equivalent, goal_claims
+    from .intent_planner import _label
+
+    provenance = scene.get("provenance", {})
+    if prior_goal is None:
+        prior_goal = provenance.get("original_goal") if isinstance(provenance, dict) else None
+    if not isinstance(prior_goal, str):
+        return []
+    goal = scene.get("goal")
+    fields = scene.get("fields")
+    if not isinstance(goal, str) or not isinstance(fields, dict):
+        return []
+    conflicts = []
+
+    def add(path, witness, value, message):
+        conflicts.append({"code": "request_conflict", "path": path, "message": message,
+                          "values": [witness, value]})
+
+    scene_row = fields.get("scene", {})
+    if isinstance(scene_row, dict) and scene_row.get("status") in _ACTIVE:
+        actual = _setting_families(_location_evidence(scene_row.get("value")))
+        desired = _goal_location_claims(goal)
+        # A multi-location statement can be an explicitly composed setting;
+        # never assume the first one defines the whole frame if others match.
+        if actual and len(desired) == 1 and not actual & desired[0][1]:
+            add("scene", desired[0][0], scene_row.get("value"),
+                "当前目标的明确位置与保留场景不一致；请同时修订场景和 goal，或使用 relocate 明确换景。")
+
+    style = fields.get("style", {})
+    if isinstance(style, dict) and style.get("status") in _ACTIVE:
+        actual_medium = _declared_style_medium(style.get("value"))
+        desired_media = []
+        for _, clause, uncertain in scoped_clauses(goal):
+            if uncertain:
+                continue
+            label = _label(clause)
+            if label and label[0] != "style":
+                continue
+            text = label[1] if label else clause
+            if medium := _declared_style_medium(text):
+                desired_media.append((text, medium))
+        if actual_medium and len({mode for _, mode in desired_media}) == 1:
+            text, requested = desired_media[0]
+            if actual_medium != requested:
+                add("style", text, style.get("value"),
+                    "当前目标的明确整幅媒介与保留风格不一致；请明确修订 style 与 goal 或选择适用的新方向。")
+
+    for claim in goal_claims(scene):
+        current = control_value(claim.path, fields.get(claim.path))
+        if current is not None and not equivalent(claim.path, claim.value, current):
+            if not any(row["path"] == claim.path for row in conflicts):
+                add(claim.path, claim.phrase, current,
+                    "当前目标的明确控制值与保留字段不一致；请明确修订相关字段与 goal，画幅变化使用 reframe 或同时修订 layout。")
+    return conflicts
 
 
 def _r15_enclosing_place(goal: str, source: str, proposed: set[str]) -> set[str]:

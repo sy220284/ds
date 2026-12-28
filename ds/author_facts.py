@@ -74,6 +74,93 @@ _LOCATION_NONPLACE = re.compile(
 )
 
 
+# Directional operators describe a relation after a noun phrase. A bare
+# directional endpoint (向后、往左边) is not the place's terminal noun. Keep
+# proper names such as 向阳村 and a genuine following place noun intact.
+_RELATIVE_DIRECTION = re.compile(r"(?:向|朝|往)(?:画面|镜头)?(?:左|右|前|后|上|下)(?:侧|边|方)?")
+# Local actor regions can be support/contact or optical receivers; bare
+# place endings such as 上、下、边 must not turn them into a setting.
+_LOCAL_SUPPORT_PREFIX = re.compile(
+    r"(?:(?:自己|自身|本人|她|他|人物)(?:的)?)?"
+    r"(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼)|脚尖|脚踝|膝盖|手掌|眼睛|身体|身边|身后|头顶|脚下)"
+)
+_BODY_REGION = re.compile(
+    r"(?:(?:自己|自身|本人|她|他|人物|主体)(?:的)?)?"
+    r"(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼|颊|脸|耳)(?:部|掌|腕|踝|盖|尖|颊)?|"
+    r"面部暗侧|脸部暗侧|脸颊|面部|脸部|脸|下巴|下颌|额头|鼻梁|嘴唇|眼睛|头发|发丝|发梢|"
+    r"肩线|肩头|肩部|肩|颈部|手掌|脚尖|脚踝|膝盖|身体|躯干|身边|身后|头顶|脚下|背部|衣服|衣料|服装)"
+)
+_COLOR_ROLE = re.compile(r"(?:为|作为|用作|充当|担当)(?:主色(?:调)?|辅色|辅助色|强调色|点缀色|背景色)(?=[，,；;。]|但|且|而|并|同时|$)")
+_OPTICAL_RESULT = re.compile(
+    r"^(?:在|于)[^，,；;。]{1,30}?(?:上|处)(?:形成|留下|投下|出现|产生)"
+    r"[^，,；;。]{0,24}(?:光斑|光带|亮斑|阴影|影子|投影|反光)(?:$|[，,；;。])"
+)
+_OPTICAL_PATH = re.compile(
+    r"^(?:[^，,；;。]{0,16})?(?:主光|补光|轮廓光|背景光|环境光|反射光|反光|阳光|日光|窗光|灯光|天光|光线)"
+    r"(?:[^，,；;。]{0,12})?(?:照亮|照射|穿过|透过|投在|落在|照在|照到|反射到)"
+)
+
+
+def _local_body_region(text: str) -> bool:
+    if _LOCAL_SUPPORT_PREFIX.match(text):
+        return True
+    match = _BODY_REGION.match(text)
+    if match is None:
+        return False
+    # A complete part or a relative part endpoint is a local region; a
+    # compound physical venue (e.g. 脸谱馆) is not such an endpoint.
+    tail = text[match.end():]
+    return not tail or bool(re.match(r"(?:上|下|边|内|外|处|前|后|中|里)(?![场馆厅店市园台站桥路道街巷门廊])", tail))
+
+
+def non_location_domain(text: str) -> str | None:
+    """A conservative source-domain boundary, not a new fact extractor.
+
+    Exact explicit receivers and color-role expressions can terminate a
+    comma-list place field even when their detailed controls are unknown.
+    The parser must retain their source in review rather than using a
+    familiar environment noun to make the entire clause a setting.
+    """
+    view = visible_text(text).strip()
+    if not view:
+        return None
+    if _OPTICAL_RESULT.search(view):
+        return "light"
+    if prefix := _LOCATION_PREFIX.match(view):
+        if _local_body_region(view[prefix.end():]):
+            return "body_region"
+        # A genuine location may precede another unresolved predicate in
+        # the same clause. Its exact noun boundary is checked separately;
+        # do not erase that location merely because a later color or light
+        # relation appears in the source.
+        return None
+    if _OPTICAL_PATH.search(view):
+        return "light"
+    if _COLOR_ROLE.search(view):
+        return "palette"
+    return None
+
+
+def location_span_allowed(text: str, start: int, stop: int) -> bool:
+    """Check original-coordinate noun endpoints across open and known paths."""
+    if not 0 <= start < stop <= len(text):
+        return False
+    if _local_body_region(text[start:]):
+        return False
+    value = text[start:stop]
+    # A directional operator without a following physical noun inside the
+    # proposed span cannot belong to the setting. The verb/unknown tail is
+    # left to actor parsing or confirmation, including unregistered verbs.
+    for direction in _RELATIVE_DIRECTION.finditer(value):
+        if direction.start() and direction.end() == len(value):
+            return False
+        if direction.start():
+            suffix = value[direction.end():]
+            if suffix and not _LOCATION_END.fullmatch(suffix):
+                return False
+    return True
+
+
 def open_location_body(text: str, start: int, end: int | None = None) -> re.Match | None:
     """Physical noun phrase at a boundary already proved by the caller.
 
@@ -87,12 +174,12 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
     # 在 may denote progressive aspect; exclude such a verb-led remainder.
     if re.match(r"等待|考虑|思考|想念|准备|正在|进行", remaining):
         return None
-    if re.match(r"(?:(?:自己|自身|本人|她|他|人物)(?:的)?)?(?:[左右双两](?:手|脚|膝|腿|臂|肩|眼)|脚尖|脚踝|膝盖|手掌|眼睛|身体|身边|身后|头顶|脚下)", remaining):
+    if _local_body_region(remaining):
         return None
     longest = None
     for stop in range(min(limit, start + 48), start + 1, -1):
         candidate = _LOCATION_TEXT.fullmatch(text, start, stop)
-        if not candidate or not _LOCATION_END.search(candidate.group()):
+        if not candidate or not _LOCATION_END.search(candidate.group()) or not location_span_allowed(text,start,stop):
             continue
         value = candidate.group()
         if _LOCATION_NONPLACE.search(value) or re.search(_HAND_WORD, value):
@@ -113,7 +200,7 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
 def open_locative(text: str, start: int = 0) -> re.Match | None:
     """An exact, affirmative place span at a proven actor/statement boundary."""
     prefix = _LOCATION_PREFIX.match(text, start)
-    if prefix and (body := open_location_body(text, prefix.end())):
+    if prefix and not non_location_domain(text[start:]) and (body := open_location_body(text, prefix.end())):
         return _OPEN_LOCATION.fullmatch(text, start, body.end())
     return None
 
@@ -408,6 +495,11 @@ class AuthorAtom:
     condition: AuthorSpan | None = None
     branch: str | None = None
     condition_scope: AuthorSpan | None = None
+    # An alternative has no asserted condition or chosen branch. Keep its
+    # exact disjunction separate from if/then/else evidence.
+    choice_scope: AuthorSpan | None = None
+    choice_connector: AuthorSpan | None = None
+    target_entity: AuthorSpan | None = None
 
 
 # Exact input slices repeatedly pass through several independent validators.
@@ -518,6 +610,50 @@ def _has_consequent(tail: str, continuation: str) -> bool:
                 or re.match(r"[，,]\s*"+_CONSEQUENT_OPEN+r"\s*[^，,。；;！？!?\s]+",continuation))
 
 
+# Disjunction syntax is shared by local parsing and every consumer of
+# author cues. A naked optional marker alone is not a choice; a repeated
+# modal connector is a choice only with an explicitly modal first arm.
+_CHOICE_PREFIX = r"(?:可以|可选择|可考虑|可能|也许|可|不确定(?:是否|该|要|是)?|尚未确定(?:是)?|未确定(?:是)?)"
+_CHOICE_LINK = r"(?:或者|或是|抑或|还是|或(?!许)|也可(?:以|选择|考虑)?|也可能)"
+_CHOICE_SUFFIX = r"(?:尚未决定|尚未确定|还没决定|未决定|未确定|不确定|待定|二选一|选其一)"
+_CHOICE_EXCLUSION = re.compile(r"^(?:不要|不出现|不得|不许|禁止|避免|不添加|不额外|不新增|不需要|不必|无需|无须|不用|别|勿|没有|无人|无文字|无水印|不是|并非)")
+_CHOICE_EPISTEMIC = re.compile(r"不确定|尚未确定|尚未决定|未决定|未确定|没决定|没有定|没说清楚|待定")
+_CHOICE_PAIR = re.compile(
+    r"^\s*(?:[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]\s*)?"
+    r"(?P<prefix>"+_CHOICE_PREFIX+r")?\s*(?P<left>[^，,；;。！？!?\n]+?)\s*"
+    r"(?:[，,]\s*)?(?P<connector>"+_CHOICE_LINK+r")\s*"
+    r"(?:可以|可选择|可考虑|可能|可)?\s*(?P<right>[^，,；;。！？!?\n]+?)"
+    r"\s*(?P<suffix>"+_CHOICE_SUFFIX+r")?\s*$")
+
+
+def alternative_arms(text: str):
+    """Return exact local spans for an unquoted two-arm visual choice.
+
+    Syntax may establish uncertainty even where a branch's meaning is not
+    yet supported by a typed domain. Nested alternatives, idiomatic 还是,
+    and repeated lexical 或 are not promoted to a two-arm graph.
+    """
+    if (not isinstance(text,str) or not re.search(_CHOICE_LINK,text)
+            or visible_text(text)!=text or _CONDITION.search(text) or _NEGATIVE_FIELD_LABEL.match(text)):
+        return None
+    match=_CHOICE_PAIR.fullmatch(text)
+    if not match or any(not match[key].strip() or re.search(_CHOICE_LINK,match[key])
+                        for key in ("left","right")):
+        return None
+    # "不要人影或倒影" excludes both, not a choice of which negation to
+    # implement. Keep the existing scoped negative grammar authoritative.
+    if not match["prefix"] and _CHOICE_EXCLUSION.match(match["left"]):
+        return None
+    connector=match["connector"]
+    if connector.startswith("也") and not match["prefix"]:
+        return None
+    if connector=="还是" and not (match["prefix"] or match["suffix"] or _CHOICE_EPISTEMIC.search(text)):
+        from .semantic_domains import conditional_actor_atoms
+        if not all(conditional_actor_atoms(match[key]) for key in ("left","right")):
+            return None
+    return match
+
+
 def clause_modality(text: str, *, continuation: str = "") -> str | None:
     """Recognize non-assertive scopes, not their unproven propositions."""
     value = visible_text(text).strip()
@@ -562,6 +698,8 @@ def clause_modality(text: str, *, continuation: str = "") -> str | None:
                 or only.start() != 0
                 or not re.fullmatch(LIGHT_CONTROL_CLAUSE, tail)):
             return "conditional"
+    if alternative_arms(text):
+        return "alternative"
     if _EPISTEMIC.match(value):
         return "epistemic"
     if OPTIONAL_PREFIX.match(value):
@@ -617,28 +755,42 @@ def _scan_scoped_clauses(text: str) -> list[tuple[int,str,bool]]:
     result = []
     conditional = None
     end = 0
-    for clause in _BOUNDARY.finditer(view):
-        value = clause.group()
-        if re.search(r"[。；;！？!?\n]", view[end:clause.start()]) or _MODAL_LABEL.match(value):
+    # Keep an explicit comma-spanning disjunction intact. Do not absorb
+    # unrelated adjacent clauses or lexical commas into the choice.
+    clauses=list(_BOUNDARY.finditer(view))
+    scopes=[]
+    i=0
+    while i<len(clauses):
+        lo,hi=clauses[i].span()
+        if i+1<len(clauses):
+            nxt=clauses[i+1]
+            if re.fullmatch(r"[，,]\s*",view[hi:nxt.start()]) and alternative_arms(text[lo:nxt.end()]):
+                hi=nxt.end()
+                i+=1
+        scopes.append((lo,hi))
+        i+=1
+    for lo,hi in scopes:
+        value=view[lo:hi]
+        if re.search(r"[。；;！？!?\n]", view[end:lo]) or _MODAL_LABEL.match(value):
             conditional = None
         elif conditional is not None and independent_after_condition(
                 view[conditional:end], value) is not None:
             conditional = None
-        modality = clause_modality(value, continuation=view[clause.end():])
+        modality = clause_modality(value, continuation=view[hi:])
         if modality == "conditional" and conditional is None:
-            conditional = clause.start()
+            conditional = lo
         uncertain = bool(conditional is not None or modality or
-                         local_question(text,clause.start(),text[clause.start():clause.end()]))
+                         local_question(text,lo,text[lo:hi]))
         # An explicitly permitted predicate following a contrast does not
         # inherit an established affirmative action. Keep separate offsets;
         # inside a conditional the entire relationship stays uncertain.
         contrast = _OPTIONAL_CONTRAST.search(value) if not uncertain else None
         if contrast and contrast.start() > 0:
-            result.append((clause.start(), value[:contrast.start()], False))
-            result.append((clause.start()+contrast.end(), value[contrast.end():], True))
+            result.append((lo, value[:contrast.start()], False))
+            result.append((lo+contrast.end(), value[contrast.end():], True))
         else:
-            result.append((clause.start(), value, uncertain))
-        end = clause.end()
+            result.append((lo, value, uncertain))
+        end = hi
     return result
 
 

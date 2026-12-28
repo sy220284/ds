@@ -48,6 +48,11 @@ _RELATION_INTENSITY = r"(?:轻轻|微微|柔和地?|均匀地?|明显地?|轻微
 _RECEIVER_FROM = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
                             r"(?P<source>"+_RELATION_SOURCE+r")(?P<intensity>"+_RELATION_INTENSITY+r")"+
                             r"(?:照亮|提亮|补亮|有细节|保留细节|保持细节)")
+_TINT_REGION = r"(?:面部|脸部|脸颊|脸|背景)"
+_TINT_LIGHT = r"(?P<tint>暖|冷)(?:色)?光(?:线)?"
+_TINT_RECEIVER = re.compile(r"(?P<receiver>"+_TINT_REGION+r")(?:由|受到|受)?"+
+                            _TINT_LIGHT+r"(?:照亮|照射)?")
+_TINT_SOURCELESS = re.compile(_TINT_LIGHT+r"(?:照亮|照在|照射在)(?P<receiver>"+_TINT_REGION+r")")
 _SHADOW_RECEIVER = re.compile(r"(?P<shape>(?:小片|大片|一小片|一大片|斑驳|细碎|清晰|柔和)?"
                               r"(?:树影|枝叶投影|窗框投影|建筑投影|阴影|光斑|光带))"
                               r"(?:落在|投在|投到|照在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
@@ -70,15 +75,77 @@ _SOURCE_POSITION = r"(?:(?:画面)?(?P<before>"+_SOURCE_DIRECTION+r")(?:方|侧|
 _SOURCE_AFTER = r"(?:(?:从|来自)(?:画面)?(?:(?P<after>"+_SOURCE_DIRECTION+r")(?:方|侧|面)|(?P<rear>背后)))?"
 _SOURCE_QUALITY = r"(?:柔和地?|强烈地?|轻轻|微微)?"
 _LIGHT_TO = r"(?:照射在|照亮|照在|照到|照射|照|落在|落到|打在|补亮|提亮|托起)"
-_SOURCE_HEAD = _SOURCE_POSITION+_SOURCE_QUALITY+r"(?P<source>"+_SOURCE_NAME+r")"+_SOURCE_AFTER
+_SOURCE_HEAD = _SOURCE_POSITION+r"(?P<quality_before>"+_SOURCE_QUALITY+r")(?P<source>"+_SOURCE_NAME+r")"+_SOURCE_AFTER
 _DIRECT_RECEIVER=re.compile(_SOURCE_HEAD+
-    r"(?P<only>只|仅)?(?P<negative>不直接|不)?"+_SOURCE_QUALITY+r"(?:斜|直接)?"+
+    r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")(?:斜|直接)?"+
     _LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
 _DIRECT_RECEIVER_REVERSED=re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠)"
-    +_SOURCE_HEAD+r"(?P<only>只|仅)?(?P<negative>不直接|不)?"+_SOURCE_QUALITY+_LIGHT_TO)
+    +_SOURCE_HEAD+r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")"+_LIGHT_TO)
 _INDIRECT_RECEIVER=re.compile(r"(?P<surface>"+"|".join(_REFLECTION_SOURCES)+r")(?:反射光|反光)"
     r"(?:轻轻|微微|柔和地?)?(?:补亮|照亮|提亮)(?P<receiver>"+_RELATION_RECEIVER+r")")
 _CONTEXT_DIRECT_EXCLUSION=re.compile(r"不直接(?:照亮|照射在|照在|照到|照射|照)(?P<receiver>"+_RELATION_RECEIVER+r")")
+
+# Receiver-first shadows express a local outcome. A named emitter and an
+# occluder are different roles; a bare shadow names neither. Strong light
+# is not by itself a hard shadow; only explicit edge terms below qualify.
+_SHADOW_CASTERS_PHRASE = r"(?:窗框|百叶窗|枝叶|树|建筑)"
+_SHADOW_EDGE = r"(?:轮廓清晰的硬阴影|硬边阴影|硬阴影|柔边阴影|软阴影|柔和的?阴影|阴影)"
+_SHADOW_LOCAL = re.compile(
+    r"(?:(?:(?P<caster>"+_SHADOW_CASTERS_PHRASE+r")|(?P<source>"+_SOURCE_NAME+r"))在)?"
+    r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:投下|投出|形成|呈现|另有|出现)(?P<edge>"+_SHADOW_EDGE+r")")
+_SHADOW_LOCAL_FORWARD = re.compile(
+    r"(?P<edge>"+_SHADOW_EDGE+r")(?:落在|投在|投到)(?P<receiver>"+_RELATION_RECEIVER+r")")
+
+# Complete explicit light transport, not evidence of a new emitter or
+# an inferred opacity from the material name. Only finite physical
+# transparency terms and directly named carriers qualify here.
+_TRANSMISSION_MEDIA = r"玻璃窗|玻璃|窗帘|纱帘|薄纱"
+_TRANSMISSION_OPACITY = {"透明":"transparent","半透明":"translucent","不透明":"opaque",
+                         "完全不透光":"opaque","完全透光":"transparent"}
+_TRANSMITTED_RECEIVER = re.compile(
+    r"(?P<source>"+_SOURCE_NAME+r")(?:穿过|透过)"
+    r"(?P<opacity>"+"|".join(_TRANSMISSION_OPACITY)+r")?(?P<medium>"+_TRANSMISSION_MEDIA+r")"
+    +_LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
+
+
+def _source_identity(source):
+    role={"主光":"key_light","补光":"fill_light","轮廓光":"rim_light","背景光":"background_light"}
+    return (_DIRECT_SOURCES.get(source) or role.get(source)
+            or ("other_lamp" if source.startswith("另一盏") else "lamp_light"))
+
+
+_SOURCE_IDS = frozenset((*_DIRECT_SOURCES.values(), "key_light", "fill_light",
+                         "rim_light", "background_light", "other_lamp"))
+
+
+def _local_shadow(text):
+    match = _SHADOW_LOCAL.fullmatch(text) or _SHADOW_LOCAL_FORWARD.fullmatch(text)
+    if not match:
+        return None
+    result = {"kind":"shadow_placement","receiver":match["receiver"]}
+    groups = match.groupdict()
+    shape = groups["edge"]
+    if "硬" in shape:
+        result["edge"] = "hard"
+    elif "软" in shape or "柔" in shape:
+        result["edge"] = "soft"
+    if groups.get("caster"):
+        result["occluder"] = groups["caster"]
+    if groups.get("source"):
+        result["source_id"] = _source_identity(groups["source"])
+    return result
+
+
+def transmitted_light_relation(text):
+    """A literal emitting role, transmitting medium, and receiving region."""
+    if not isinstance(text,str) or not (match:=_TRANSMITTED_RECEIVER.fullmatch(text)):
+        return None
+    result = {"kind":"transmission", "source_id":_source_identity(match["source"]),
+              "medium":match["medium"], "receiver":match["receiver"]}
+    if match["opacity"]:
+        result["opacity"] = _TRANSMISSION_OPACITY[match["opacity"]]
+    return result
+
 
 
 def contextual_direct_exclusion(text):
@@ -100,15 +167,14 @@ def source_first_relation(text):
         after=m["after"] or ("后" if m["rear"] else None)
         if m["before"] and after and m["before"]!=after:
             return None
-        role={"主光":"key_light","补光":"fill_light","轮廓光":"rim_light","背景光":"background_light"}
-        source_id=_DIRECT_SOURCES.get(source) or role.get(source)
-        if not source_id:
-            source_id="other_lamp" if source.startswith("另一盏") else "lamp_light"
+        source_id=_source_identity(source)
         relation={"kind":"source_receiver","mode":"direct","source_id":source_id,
                 "receiver":m["receiver"],"target_span":m.span("receiver"),
                 "negative":bool(m["negative"]),"only":bool(m["only"])}
         if direction:=m["before"] or after:
             relation["direction"]=direction
+        if any(m[key].startswith("柔和") for key in ("quality_before","quality_after")):
+            relation["quality"]="soft"
         return relation
     if m:=_INDIRECT_RECEIVER.fullmatch(text):
         return {"kind":"source_receiver","mode":"indirect","source_id":_REFLECTION_SOURCES[m["surface"]],
@@ -116,9 +182,9 @@ def source_first_relation(text):
     return None
 
 
-def source_receiver_values(relation, actor):
-    """Typed source identity and receiver, independent of light color."""
-    key=receiver_key(relation["receiver"])
+def receiver_scope(receiver, actor):
+    """Resolve an actual receiver without inferring actor identity."""
+    key=receiver_key(receiver)
     if key is None:
         return None
     if key in ("face","cheeks","left_cheek","right_cheek","shadow_face","shoulder","hair","hair_tips","garment"):
@@ -129,7 +195,14 @@ def source_receiver_values(relation, actor):
     else:
         canonical=key
         role="surface" if key in ("wall","ground","floor","curtain") else "region" if key=="background" else "object"
-    return relation["source_id"],relation["mode"]+".receiver",canonical,role
+    return canonical,role
+
+
+def source_receiver_values(relation, actor):
+    """Typed source identity and receiver, independent of light color."""
+    if scope:=receiver_scope(relation["receiver"],actor):
+        return relation["source_id"],relation["mode"]+".receiver",*scope
+    return None
 
 
 def scoped_source_receivers(text, *, joined_field=False):
@@ -161,12 +234,26 @@ def scoped_source_receivers(text, *, joined_field=False):
     return rows
 
 
+def tinted_receiver_relation(text):
+    """An exact qualitative light color at a receiver, emitter unspecified."""
+    if isinstance(text,str) and (m:=(_TINT_RECEIVER.fullmatch(text) or _TINT_SOURCELESS.fullmatch(text))):
+        return {"kind":"tinted_receiver","receiver":m["receiver"],
+                "color":"warm" if m["tint"]=="暖" else "cool"}
+    return None
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
         return None
     if relation:=source_first_relation(text):
         return relation
+    if relation:=transmitted_light_relation(text):
+        return relation
+    if relation:=_local_shadow(text):
+        return relation
+    if tint:=tinted_receiver_relation(text):
+        return tint
     if m := _RELATION_DIRECTION.fullmatch(text):
         return {"kind":"direction","role":m["role"],"direction":m["direction"]}
     if m := _RECEIVER_FROM.fullmatch(text):
@@ -210,6 +297,16 @@ def light_relation_atom(text):
     receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
     if receiver is None:
         return None
+    if kind=="source_receiver" and not relation["negative"] and "quality" in relation:
+        return "light.receiver",{"receiver":receiver,"source_id":relation["source_id"],"quality":relation["quality"]}
+    if kind=="shadow_placement":
+        return "shadow",{"receiver":receiver, **{key:relation[key] for key in
+                    ("edge","occluder","source_id") if key in relation}}
+    if kind=="transmission":
+        return "light.source",{"kind":"transmitted_path","receiver":receiver,
+                    **{key:relation[key] for key in ("source_id","medium","opacity") if key in relation}}
+    if kind=="tinted_receiver":
+        return "light.receiver",{"receiver":receiver,"color":relation["color"]}
     if kind=="named_receiver":
         mode=relation["mode"]
         if mode=="负补光":
@@ -249,12 +346,24 @@ def valid_light_relation_atom(axis, value):
     if receiver not in _RECEIVER_KEYS.values():
         return False
     if axis=="shadow":
-        return keys=={"occluder","receiver"} and value["occluder"] in _SHADOW_CASTERS.values()
+        return (keys <= {"occluder","receiver","edge","source_id"}
+                and not {"occluder","source_id"} <= keys
+                and ("occluder" not in value or value["occluder"] in (*_SHADOW_CASTERS.values(), "百叶窗"))
+                and ("source_id" not in value or value["source_id"] in _SOURCE_IDS)
+                and ("edge" not in value or value["edge"] in ("hard","soft")))
     if axis=="light.receiver":
+        if keys=={"receiver","source_id","quality"}:
+            return value["source_id"] in _SOURCE_IDS and value["quality"]=="soft"
+        if keys=={"receiver","color"}:
+            return value["color"] in ("warm","cool") and receiver in ("face","cheeks","background")
         return (value.get("source") in _SOURCE_LOCATIONS and
                 (keys=={"receiver","source","color"} and value["color"] in ("warm","cool")
                  or keys=={"receiver","source","quality"} and value["quality"] in _QUALITY_KEYS.values()))
     if axis=="light.source":
+        if value.get("kind")=="transmitted_path":
+            return ({"kind","receiver","source_id","medium"} <= keys <= {"kind","receiver","source_id","medium","opacity"}
+                    and value["source_id"] in _SOURCE_IDS and re.fullmatch(_TRANSMISSION_MEDIA,value["medium"]) is not None
+                    and ("opacity" not in value or value["opacity"] in _TRANSMISSION_OPACITY.values()))
         if value.get("kind")=="key":
             return keys=={"kind","pattern","receiver"} and value["pattern"] in _LIGHT_PATTERNS.values()
         if value.get("kind")=="negative_fill":
@@ -407,11 +516,20 @@ def hair_receiver_conflict(scene, prefix):
 def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
     evidence = {}
     direction_axes = {}
+    tint_receivers={}
     for word in lights:
         for mode, original in named_light_claims(word):
             evidence.setdefault(mode, original)
         word = re.sub(r"^(?:光线|布光)[:：]\s*", "", word)
         relation=local_light_relation(word)
+        if relation and relation["kind"]=="tinted_receiver":
+            receiver=receiver_key(relation["receiver"])
+            group=tint_receivers.setdefault(receiver,{})
+            color=relation["color"]
+            if group and color not in group:
+                add("light",next(iter(group.values())),word,
+                    "同一未分区受光部位的光色相互矛盾；请分别声明光源或明确各自受光区域。")
+            group.setdefault(color,word)
         if relation and (relation["kind"]=="direction" and relation["role"]=="主光"
                          or relation["kind"]=="source_receiver" and relation["source_id"]=="key_light" and relation.get("direction")):
             for axis,direction in _key_direction_axes(relation["direction"]).items():
@@ -435,6 +553,13 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
                         "已声明主光方向与未另分角色的侧光方向冲突，请说明是否为不同光源。")
     if scene is not None:
         from .author_facts import field_text
+        face_tint=next((word for region,tints in tint_receivers.items() if region in ("face","cheeks")
+                        for word in tints.values()),None)
+        if face_tint and actor and face_receiver_state(scene,actor)!="visible":
+            add("light",face_tint,"当前脸部未明确可见","已声明面部受光颜色，但当前脸部不可见或朝向不明确。")
+        if face_tint and any(re.fullmatch(_SILHOUETTE,mode) for mode in evidence):
+            add("light",face_tint,next(evidence[mode] for mode in evidence if re.fullmatch(_SILHOUETTE,mode)),
+                "面部明确受光与完整剪影冲突；请明确受光范围。")
         relations=scoped_source_receivers(scene.get("goal"))+scoped_source_receivers(field_text(scene.get("fields",{}),"light"),joined_field=True)
         direct={}
         source_directions={}
@@ -459,10 +584,16 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
                         or (target!=receiver and not negated and not relation["negative"] and (only or relation["only"]))):
                     add("light",raw,relation["raw"],"同一明确光源的直接受光目标相互矛盾；仅照某一区域与直接照其他区域不能同时成立。独立反射补光不属于该直接光。")
             existing[sig]=relation["raw"]
-        if actor and any(not r["negative"] and r["receiver_key"] in ("face","cheeks","left_cheek","right_cheek","shadow_face") for r in relations):
-            if face_receiver_state(scene,actor)!="visible":
-                first=next(r["raw"] for r in relations if not r["negative"] and r["receiver_key"] in ("face","cheeks","left_cheek","right_cheek","shadow_face"))
-                add("light",first,"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
+        face_parts=("face","cheeks","left_cheek","right_cheek","shadow_face")
+        face_claims=[r["raw"] for r in relations if not r["negative"] and r["receiver_key"] in face_parts]
+        for word in lights:
+            raw=re.sub(r"^(?:光线|布光)[:：]\s*","",word)
+            local=local_light_relation(raw)
+            if (local and local["kind"] in ("shadow_placement","transmission")
+                    and receiver_key(local["receiver"]) in face_parts):
+                face_claims.append(word)
+        if actor and face_claims and face_receiver_state(scene,actor)!="visible":
+            add("light",face_claims[0],"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
     if conflict := _named_key_conflict(evidence):
         add("light", *conflict)
