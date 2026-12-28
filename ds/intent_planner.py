@@ -1320,8 +1320,10 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
             # The word 游客 inside a named 女游客/男游客 is the
             # established actor, not evidence of a second participant.
             identity_ranges=[m.span() for m in _IDENTITY.finditer(physical)]
-            other |= any(not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
-                         for m in _OTHER_REFERENT.finditer(physical))
+            from .semantic_domains import background_population
+            other |= (not background_population(physical) and any(
+                not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
+                for m in _OTHER_REFERENT.finditer(physical)))
         if clause_modality(part.text) or _NEGATED.match(physical):
             continue
         if _VAGUE_COUNT.search(physical) or _MULTI_PERSON.search(physical):
@@ -1633,6 +1635,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 if (receiver_scope(relation["receiver"],unique) is None or
                         reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
                     add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
+                    return
+            if relation and relation["kind"]=="reflected_appearance" and relation.get("actor"):
+                reference=_BOUND_PRONOUN.fullmatch(relation["actor"])
+                if not _unique_actor_scope(clause_sources,source,owners,reference):
+                    add_unresolved({"text":phrase,"reason":"人物身后的倒影位置尚未绑定唯一真人；保留原文，请明确主体。"})
                     return
         if path == 'camera.angle':
             from .shot_semantics import placed_camera_reference

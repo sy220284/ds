@@ -271,10 +271,27 @@ def tinted_receiver_relation(text):
     return None
 
 
+# A named emitter is not a receiver. A colored visible reflection is not
+# a new emitter or proof it came from a nearby light of the same hue.
+_EMITTER_FIXTURES=("灯牌","灯箱","霓虹灯","路灯","台灯","壁灯")
+_LIGHT_HUES={"蓝":"blue","红":"red","绿":"green","紫":"purple","黄":"yellow","白":"white","暖":"warm","冷":"cool"}
+_EMITTER_COLOR=re.compile(r"(?:(?:画面)?(?P<direction>[左右前后上下])(?:侧|方|边)(?:的)?)?"
+    r"(?P<source>"+"|".join(_EMITTER_FIXTURES)+r")(?:发出|发着|发射)(?P<color>"+"|".join(_LIGHT_HUES)+r")(?:色)?光")
+_REFLECTED_SURFACES=("湿地","湿润地面","潮湿地面","湿漉漉的地面","积水","水面","湿石板","玻璃面")
+_REFLECTED_APPEARANCE=re.compile(r"(?P<color>"+"|".join(_LIGHT_HUES)+r")(?:色)?倒影(?:落在|映在|出现在)"
+    r"(?:(?P<actor>她|他|人物)(?:的)?身后(?:的)?)?(?P<receiver>"+"|".join(_REFLECTED_SURFACES)+r")")
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
         return None
+    if emitter:=_EMITTER_COLOR.fullmatch(text):
+        return {"kind":"emitter_color","source":emitter["source"],"color":_LIGHT_HUES[emitter["color"]],
+                **({"direction":emitter["direction"]} if emitter["direction"] else {})}
+    if reflection:=_REFLECTED_APPEARANCE.fullmatch(text):
+        return {"kind":"reflected_appearance","receiver":reflection["receiver"],"color":_LIGHT_HUES[reflection["color"]],
+                **({"actor":reflection["actor"],"relation":"behind_actor"} if reflection["actor"] else {})}
     if relation:=source_first_relation(text):
         return relation
     if relation:=transmitted_light_relation(text):
@@ -322,6 +339,12 @@ def light_relation_atom(text):
     if kind=="direction":
         return "light.direction",{"kind":_LIGHT_ROLES[relation["role"]],
                     "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
+    if kind=="emitter_color":
+        return "light.source",{"source":relation["source"],"color":relation["color"],
+                    **({"direction":_LIGHT_DIRECTIONS[relation["direction"]]} if "direction" in relation else {})}
+    if kind=="reflected_appearance":
+        return "light.receiver",{"receiver":relation["receiver"],"color":relation["color"],
+                    **({"relation":"behind_actor"} if relation.get("actor") else {})}
     receiver=re.sub(r"^(?:人物|主体|她|他)(?:的)?","",relation["receiver"])
     receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
     if receiver is None:
@@ -372,6 +395,14 @@ def valid_light_relation_atom(axis, value):
     if axis=="light.direction":
         dirs=set(_LIGHT_DIRECTIONS.values()) | {a+"_"+b for a in ("left","right") for b in ("front","rear","up","down")}
         return keys=={"kind","direction"} and value["kind"] in _LIGHT_ROLES.values() and value["direction"] in dirs
+    if axis=="light.source" and value.get("source") in _EMITTER_FIXTURES:
+        return ({"source","color"} <= keys <= {"source","color","direction"}
+                and value["color"] in _LIGHT_HUES.values()
+                and ("direction" not in value or value["direction"] in _LIGHT_DIRECTIONS.values()))
+    if axis=="light.receiver" and receiver in _REFLECTED_SURFACES:
+        return ({"receiver","color"} <= keys <= {"receiver","color","relation"}
+                and value["color"] in _LIGHT_HUES.values()
+                and ("relation" not in value or value["relation"]=="behind_actor"))
     if receiver not in _RECEIVER_KEYS.values():
         return False
     if axis=="shadow":
