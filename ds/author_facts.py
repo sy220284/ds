@@ -17,7 +17,12 @@ _ACTIVE = {"specified", "inherited", "variable"}
 _NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _BOUNDARY = re.compile(r"[^，,。；;！？!?\n]+")
 _NEGATIVE_FIELD_LABEL = re.compile(r"^\s*(?:排除项|排除|负面提示)[：:]\s*")
-_EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|肖像画|壁画|墙画|插画|镜像|雕像|文字|印花|图案")
+REPRESENTED_CARRIER_TERMS=("屏幕","广告牌","宣传牌","海报","画像","照片","倒影","画作","肖像画","壁画","墙画","插画","镜像","雕像")
+_EMBEDDED = re.compile("|".join((*REPRESENTED_CARRIER_TERMS,"文字","印花","图案")))
+# A negative wearing action is not a demand to remove an illustrated hat.
+_HEADWEAR_NOUN=r"(?:帽子|棒球帽|贝雷帽|草帽|渔夫帽|礼帽)"
+HEADWEAR_EXCLUSION=re.compile(r"(?:不要|不许|禁止|不|未|没有|别)(?:佩戴|戴)(?P<hat>"+_HEADWEAR_NOUN+r")")
+HEADWEAR_POSITIVE=re.compile(r"(?:戴着|戴|佩戴)?(?P<hat>"+_HEADWEAR_NOUN+r")")
 
 # Bounded visible held-object vocabulary shared by the free-text parser and
 # framing planner. Large props (e.g. umbrellas) are parseable but do not prove

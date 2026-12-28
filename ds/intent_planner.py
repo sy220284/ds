@@ -57,7 +57,8 @@ _VAGUE_QUANTITY = (r'(?:(?:大约|约|大概|将近|近|至少|至多|最多|超
                   + r'|(?:' + _COUNT_NUMBER + r'|几|数|多|若干)?(?:群|组|队|批)'
                   + r'|很多|许多|众多|一些)')
 _VAGUE_COUNT = re.compile(_VAGUE_QUANTITY + _PERSON_DESCRIPTION)
-_EMBEDDED_CARRIER = r'(?:屏幕|照片|画作|海报|画像|肖像画|壁画|墙画|插画|倒影|镜像|雕像|画(?=中|里|内))'
+from .author_facts import REPRESENTED_CARRIER_TERMS, HEADWEAR_EXCLUSION
+_EMBEDDED_CARRIER = r'(?:' + '|'.join(REPRESENTED_CARRIER_TERMS) + r'|画(?=中|里|内))'
 _EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有)?(?:' + _VAGUE_QUANTITY
                        + r'|(?:另(?:外)?)?' + _COUNT_NUMBER + _CLASSIFIER + r'?)?' + _PERSON_DESCRIPTION)
 # The represented noun may also follow a human description. Require an
@@ -284,7 +285,7 @@ _ACTION_PREFIX = re.compile(r'(?:修补|阅读|整理|编织|擦拭).+$')
 _LABEL_PREFIX = re.compile(r'(?:[一-龥A-Za-z_][一-龥A-Za-z_.]{0,30}|[A-Za-z_][A-Za-z0-9_.-]{0,30})\s*[:：]')
 # A fused token that directly modifies an object is not a camera command.
 _OBJECT_TAIL = re.compile(r'^(?:的|图案|印花|刺绣|海报|画作|画像|画面|照片|卡片|裙|衫|衣|裤|组件|布料|镜片)')
-_LITERAL_CONTEXT = re.compile(r'写有|印有|印着|画有|图案|海报|画作|画像|照片|屏幕|卡片|倒影')
+_LITERAL_CONTEXT = re.compile(r'写有|印有|印着|画有|图案|广告牌|宣传牌|海报|画作|画像|照片|屏幕|卡片|倒影')
 _COLOR = r'(?:蓝灰|暖棕|青绿|浅蓝|冷白|雾蓝|米白|深蓝|奶油白|鹅黄(?:色)?|蓝色|绿色|红色|白色|黑色|黄色|暖灰|红|蓝|白|黑|绿|黄|灰|粉|紫|橙|棕)'
 _PALETTE_RELATION = r'和|与|搭配|为主|为辅'
 _LOCAL_VISUAL = r'(?:海水|海面|天空|溪流|山峰|树叶|树林|木凳|木桌|桌面|墙面|屋顶|地面|石板|幕布)'
@@ -293,7 +294,7 @@ _LOCAL_COLOR_PAIR = re.compile(rf'{_COLOR}{_LOCAL_VISUAL}(?:和|与|搭配){_COL
 # Recognize carrier and reporting predicate separately: a quote is not a
 # camera, person, or action control. Unclosed/mixed prose remains unresolved.
 from .core.literal_text import _PROSE_LITERALS
-_TEXT_CARRIER = re.compile(r"(?P<carrier>海报|书(?:籍)?封面|书页|牌子|标牌|招牌|路牌|卡片|屏幕|衣服|服装|衬衫|衣襟|袖口|裙摆)(?:上|里|中|内)?(?:的)?(?:字(?:样)?|文字|内容)?(?:是|为|写着|写有|印着|印有|显示|标有|标注为)\s*")
+_TEXT_CARRIER = re.compile(r"(?P<carrier>广告牌|宣传牌|海报|书(?:籍)?封面|书页|牌子|标牌|招牌|路牌|卡片|屏幕|衣服|服装|衬衫|衣襟|袖口|裙摆)(?:上|里|中|内)?(?:的)?(?:字(?:样)?|文字|内容)?(?:是|为|写着|写有|印着|印有|显示|标有|标注为)\s*")
 _GARMENT_TEXT_CARRIERS = frozenset(("衣服","服装","衬衫","衣襟","袖口","裙摆"))
 
 
@@ -1326,8 +1327,20 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
         physical = entity.physical
         # The current exact gaze operand is a target, not an antecedent.
         # Earlier represented actors still make ordinary pronouns ambiguous.
-        represented |= (entity.ambiguous or entity.dangling or
-                        (bool(entity.represented) and not (depicted_target and part is current)))
+        represented |= entity.ambiguous or entity.dangling
+        if entity.represented and not (depicted_target and part is current):
+            # A marked self reference with the opposite, proved gender of
+            # every depicted antecedent can select the sole real actor.
+            # Ordinary pronouns, same-gender or unknown depictions stay
+            # ambiguous rather than guessing who is meant.
+            if pronoun and pronoun["self"]:
+                desired="female" if pronoun["gender"]=="她" else "male"
+                for a,b in entity.represented:
+                    cue=_gender_evidence(view[a:b])
+                    if not cue or cue[1]==desired:
+                        represented=True
+            else:
+                represented=True
         # The current finite gaze predicate has a target, not a new
         # antecedent. Other human mentions in context remain ambiguous.
         if part is not current:
@@ -1898,7 +1911,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 positive.append(garment)
             continue
         from .author_facts import HAND_SUPPORT_EXCLUSION
-        if len(owners)==1 and modality is None and HAND_SUPPORT_EXCLUSION.fullmatch(clause):
+        if len(owners)==1 and modality is None and (HAND_SUPPORT_EXCLUSION.fullmatch(clause) or HEADWEAR_EXCLUSION.fullmatch(clause)):
             remember_negative(clause,(0,len(clause)))
             continue
         from .shot_semantics import FRAME_LEVEL_ROLL
@@ -2246,6 +2259,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if scope:
                 raw_bounds = (0,len(clause))
                 polarities = literal_polarities(tail)
+                if pronoun and HEADWEAR_EXCLUSION.fullmatch(tail):
+                    remember_negative(tail,raw_bounds)
+                    continue
                 if pronoun and polarities and not polarities[0][2]:
                     remember_negative(tail,raw_bounds)
                     continue
