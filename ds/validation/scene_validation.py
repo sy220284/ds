@@ -494,7 +494,7 @@ def _prepare_assessment(scene: object) -> _PreparedAssessment:
 
 
 def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: bool,
-                         delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
+                         delivery: bool = False, *, _draft_intent_preview: bool = False) -> tuple[Assessment, SceneSpec | None]:
     issues = list(prepared.issues)
     fields, requirements = prepared.fields, prepared.requirements
     shape_ok, refs, production, aliases = prepared.shape_ok, prepared.refs, prepared.production, prepared.aliases
@@ -599,7 +599,7 @@ def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: b
                    if path in requirements and (path not in fields or fields[path]["status"] == "unknown")}
     if shape_ok and type(scene) is dict:
         from ..flow_contract import intent_delivery_issue
-        issues.extend(intent_delivery_issue(scene, delivery=delivery))
+        issues.extend(intent_delivery_issue(scene, delivery=delivery, _draft_intent_preview=_draft_intent_preview))
     missing: list[str] = []
     invalid_paths = {issue["path"] for issue in issues}
     for path, allow_na in sorted(requirements.items()):
@@ -663,8 +663,10 @@ def _complete_assessment(scene: object, prepared: _PreparedAssessment, strict: b
             "coordination_status": coordination_status(issues)}, normalized_scene
 
 
-def _assess(scene: object, strict: bool, delivery: bool = False) -> tuple[Assessment, SceneSpec | None]:
-    return _complete_assessment(scene, _prepare_assessment(scene), strict, delivery)
+def _assess(scene: object, strict: bool, delivery: bool = False, *,
+            _draft_intent_preview: bool = False) -> tuple[Assessment, SceneSpec | None]:
+    return _complete_assessment(scene, _prepare_assessment(scene), strict, delivery,
+                                _draft_intent_preview=_draft_intent_preview)
 
 
 def validate_scene(scene: object, strict: bool = False, *, delivery: bool = False,

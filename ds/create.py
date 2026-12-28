@@ -113,7 +113,8 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     from .visual_director import prepare_visual_design
     design = prepare_visual_design(scene, policy=policy, unresolved=bool(plan["questions"]))
     try:
-        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, _design=design, **args)
+        preview = shot_options(scene, avoid=avoid, _retain_scenes=True, _design=design,
+                               _draft_intent_preview=bool(plan["questions"]), **args)
         candidate_scenes = preview.pop("_candidate_scenes")
     except WorkflowError as exc:
         if exc.code in ("shot_protected", "shot_scope_required", "shot_structure_required", "shot_unavailable"):
@@ -146,7 +147,8 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         if len(options) >= count:
             break
         selected = candidate_scenes[row["id"]]
-        compiled, frame = _compile_with_projection(selected, delivery=True)
+        compiled, frame = _compile_with_projection(selected, delivery=True,
+                                                   _draft_intent_preview=bool(plan["questions"]))
         compiled = require_coordination(compiled)
         if not compiled["ok"]:
             raise WorkflowError("create_blocked", "候选未通过最终交付验证。", "fields",
