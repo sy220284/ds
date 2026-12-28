@@ -41,9 +41,10 @@ def _prompt_fact_projection(receipt, rendered):
     for row in receipt["spans"]:
         phrase = row["text"].strip(" ，,；;。！？!?\n")
         evidence = next((o for o in omissions if o.get("path") == "goal"
-                         and o.get("reason") == "exact_literal_already_rendered"
+                         and o.get("reason") in ("exact_literal_already_rendered","superseded_author_correction")
                          and o.get("value") == phrase), None)
         state = ("literal_present" if phrase and phrase in prompt else
+                 "superseded_by_author" if evidence and evidence.get("reason")=="superseded_author_correction" else
                  "represented_by_projection" if evidence else "not_literal_verified")
         spans.append({"span":row["span"],"text":row["text"],"source_state":row["state"],
                       "state":state,"paths":evidence.get("represented_by",[]) if evidence else row["paths"]})

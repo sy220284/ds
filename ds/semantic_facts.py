@@ -201,8 +201,14 @@ def _source_atom_row(atom, text, outside, unique):
         binding = "projection_unavailable"
     else:
         return None
+    if atom.modality == "corrected":
+        if not unique or atom.path != f"subjects.{unique}.clothing" or atom.axis not in ("wardrobe.color","wardrobe.garment"):
+            return None
+        binding="superseded"
+    elif atom.modality != "asserted":
+        return None
     row = {"owner":owner,"axis":atom.axis,"raw":witness.text,"span":[lo,hi],
-           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":"asserted",
+           "canonical":atom.canonical,"polarity":"affirmed" if witness.state=="affirmed" else "negative","modality":atom.modality,
            "source":"intent:parser","lock":False,"relation":None,"path":atom.path,
            "binding":binding}
     if entity is not None:
@@ -274,7 +280,7 @@ def project(text,parsed,candidate,receipt,owners):
         path = row["path"]
         field = fields.get(path,{})
         expected = parsed.get("fields",{}).get(path,{})
-        if (path is not None and path != "layout" and field.get("value") == expected.get("value")
+        if (row["modality"] == "asserted" and path is not None and path != "layout" and field.get("value") == expected.get("value")
                 and field.get("value") is not None
                 and field.get("status") in ("specified","inherited","variable")
                 and str(field.get("source","")).startswith("intent:")

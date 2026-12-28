@@ -1280,18 +1280,54 @@ class _WardrobeCorrection:
     replacement: tuple[int,int] | None = None
     operand: tuple[int,int] | None = None
     contradictory: bool = False
+    superseded: tuple[int,int] | None = None
+    replacement_text: str | None = None
 
 
 def _wardrobe_corrections(text, sources):
     """Proved same-domain correction across one clause or adjacent comma.
     Do not treat an arbitrary '是' clause or quotes as replacement authority.
     """
+    if not any(token in text for token in ("改成","不是","并非")):
+        return {}
     from .semantic_domains import named_garment
+    from .goal_claims import local_question
+    from .author_facts import scoped_clauses
+    uncertain = [(start,start+len(word)) for start,word,pending in scoped_clauses(text) if pending]
+    def certain(part):
+        return not any(lo<=part.offsets[-1] and part.offsets[0]<hi for lo,hi in uncertain)
     result = {}
     for index,part in enumerate(sources):
         phrase = part.text
-        if _recognition_view(phrase) != phrase or clause_modality(phrase):
+        if (not certain(part) or _recognition_view(phrase) != phrase or clause_modality(phrase)
+                or local_question(text,part.offsets[0],phrase)):
             continue
+        # Revocation differs from exclusion: the old garment is source
+        # history, not a negative instruction about the resulting picture.
+        combined_revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+?)(?P<new_clause>改成(?P<new>.+))",phrase)
+        if combined_revision:
+            old,new = named_garment(combined_revision["old"]),named_garment(combined_revision["new"])
+            if old and new:
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    replacement=combined_revision.span("new_clause"),operand=combined_revision.span("new"),
+                    superseded=combined_revision.span("old"),replacement_text=combined_revision["new"])
+            continue
+        revision = re.fullmatch(r"(?:身穿|穿着|穿)(?P<old>.+)",phrase)
+        if revision and index+1 < len(sources):
+            following = sources[index+1]
+            separator = text[part.offsets[-1]+1:following.offsets[0]]
+            replacement = re.fullmatch(r"改成(?P<new>.+)",following.text)
+            if (replacement and certain(following) and re.fullmatch(r"\s*[，,]\s*",separator)
+                    and _recognition_view(following.text)==following.text
+                    and not clause_modality(following.text)
+                    and not local_question(text,following.offsets[0],following.text)
+                    and named_garment(revision["old"]) and named_garment(replacement["new"])):
+                result[part.offsets[0]] = _WardrobeCorrection(
+                    superseded=revision.span("old"),replacement_text=replacement["new"])
+                result[following.offsets[0]] = _WardrobeCorrection(
+                    replacement=(0,len(following.text)),operand=replacement.span("new"),
+                    replacement_text=replacement["new"])
+                continue
         combined = re.fullmatch(r"(?:不是|并非)(?P<old>.+?)(?P<new_clause>而是(?P<new>.+))",phrase)
         if combined:
             old,new = named_garment(combined["old"]),named_garment(combined["new"])
@@ -1307,7 +1343,8 @@ def _wardrobe_corrections(text, sources):
         separator = text[part.offsets[-1]+1:next_part.offsets[0]]
         if not re.fullmatch(r"\s*[，,]\s*",separator):
             continue
-        if _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text):
+        if (not certain(next_part) or _recognition_view(next_part.text)!=next_part.text or clause_modality(next_part.text)
+                or local_question(text,next_part.offsets[0],next_part.text)):
             continue
         replacement = re.fullmatch(r"(?:而是|是)(?P<new>.+)",next_part.text)
         if not replacement:
@@ -1406,7 +1443,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if witness := source.witness(bounds, "negated"):
             negative_sources.append((value, witness))
 
-    def wardrobe_atoms(path,value,interval):
+    def wardrobe_atoms(path,value,interval, *, superseded=False):
         from .semantic_domains import garment_atoms, named_garment
         if not isinstance(value,str) or not interval:
             return
@@ -1423,7 +1460,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             for axis,canonical,part in (("wardrobe.garment",typed.kind,typed.kind_span),
                                         ("wardrobe.color",typed.color,typed.color_span)):
                 if canonical and part and (witness := source.witness((start+lo+part[0],start+lo+part[1]))):
-                    author_atoms.append(AuthorAtom(path,axis,canonical,witness))
+                    author_atoms.append(AuthorAtom(path,axis,canonical,witness,
+                                                   modality="corrected" if superseded else "asserted"))
 
     def put(path, value, phrase, *, append=False, bounds=None, source_spans=None):
         if path == 'camera.angle':
@@ -1550,6 +1588,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 conflicts.append({"code":"request_conflict","path":_subject_path(owners[0],"clothing"),
                                   "message":"更正前后的服装条件相同，无法确定排除与保留。","values":[clause]})
                 continue
+            if correction.superseded:
+                a,b = correction.superseded
+                wardrobe_atoms(_subject_path(owners[0],"clothing"),clause[a:b],(a,b),superseded=True)
             if correction.excluded:
                 a,b = correction.excluded
                 remember_negative(clause[a:b],(a,b))
@@ -2420,7 +2461,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     if len(owners)==1:
         from .wardrobe_precision_vocabulary import wardrobe_color_excluded
         path=_subject_path(owners[0],"clothing")
-        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color"]
+        positive_colors=[atom for atom in author_atoms if atom.path==path and atom.axis=="wardrobe.color" and atom.modality=="asserted"]
         excluded_colors=[atom for atom in author_atoms if atom.path=="negative" and atom.scope_owner==owners[0]
                          and atom.axis=="wardrobe.color" and atom.witness.state=="negated"]
         for affirmative in positive_colors:

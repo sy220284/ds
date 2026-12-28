@@ -117,7 +117,28 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
     omissions: list[GoalOmission] = []
     clauses = _goal_clauses(goal)
     connected = _connected_clause_indices([clause for clause, _ in clauses])
+    # The same complete correction decision used by the author parser can
+    # retire the old clause only if the new literal is actually emitted.
+    # A source-only correction, a changed field, or ambiguous ownership
+    # cannot authorize deleting the author's words.
+    revisions = {}
+    if "改成" in goal and len(owners)==1 and not aliases:
+        path=f"subjects.{next(iter(owners))}.clothing"
+        if isinstance(represented.get(path),str):
+            from .intent_planner import _clause_sources, _wardrobe_corrections
+            sources = _clause_sources(goal)
+            corrections = _wardrobe_corrections(goal,sources)
+            for source_slice in sources:
+                c=corrections.get(source_slice.offsets[0])
+                if (c and c.replacement_text==represented[path] and not c.contradictory
+                        and sum(phrase==source_slice.text for phrase,_ in clauses)==1):
+                    revisions[source_slice.text]=(path,c)
     for index, (clause, source) in enumerate(clauses):
+        if clause in revisions:
+            path,c=revisions[clause]
+            omissions.append({"path":"goal","reason":"superseded_author_correction" if c.superseded else "exact_literal_already_rendered",
+                              "value":clause,"represented_by":[path]})
+            continue
         if index in connected:
             retained.append(source)
             continue

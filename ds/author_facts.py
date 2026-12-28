@@ -397,6 +397,9 @@ class AuthorAtom:
     # from source order or use this field to create a scene person.
     entity: AuthorSpan | None = None
     scope_owner: str | None = None
+    # A superseded assertion is retained for source audit, never admitted
+    # to current scene fields or converted into a negative instruction.
+    modality: str = "asserted"
 
 
 def visible_text(text: object) -> str:
