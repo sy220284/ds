@@ -70,17 +70,21 @@ class IntentResidualProjectionTests(unittest.TestCase):
         for style in ('full', 'compact', 'legacy'):
             code, out = cli('compile', '-', '--prompt-style', style, data=scene)
             self.assertEqual(code, 0, out)
-            # R8 adds a cross-element director relation, not a second
-            # duplicate form field. The form itself must remain once, and
-            # referring to a source in the new relationship must add detail.
-            rows = out['prompt'].splitlines()
-            body = '\n'.join(row for row in rows if not row.startswith('画面关系：'))
-            relations = [row for row in rows if row.startswith('画面关系：')]
+            # The exact source and its visual relationship now share the
+            # actual light paragraph. One occurrence must witness both,
+            # not duplicate a standalone form field plus a detached cue.
+            prompt=out["prompt"]
+            rows=prompt.splitlines()
             for phrase in ('雨夜便利店门口', '霓虹反光', '撑透明伞回头', '纪实摄影', '9:16'):
-                self.assertEqual(body.count(phrase), 1, (style, phrase, out['prompt']))
-            self.assertEqual(len(relations), 1)
-            self.assertIn('霓虹反光', relations[0])
-            self.assertIn('伞缘和面部轮廓', relations[0])
+                self.assertEqual(prompt.count(phrase), 1, (style, phrase, prompt))
+            cue=next(r["cue"] for r in out["director_plan"]["relations"] if r["id"]=="environment.rain-umbrella")
+            self.assertEqual([row for row in rows if row.startswith("光线：")],["光线："+cue])
+            self.assertIn("伞缘和面部轮廓",cue)
+            self.assertFalse(any(row.startswith("画面关系：") and cue in row for row in rows))
+            self.assertEqual(next(r["text"] for r in out["sections"] if r["path"]=="light"),"霓虹反光")
+            self.assertTrue(any(row["path"]=="fields.light.value" and row["value"]=="霓虹反光"
+                                and row["reason"]=="exact_light_represented_by_director"
+                                for row in out["prompt_projection"]["omitted"]))
             self.assertEqual(out['scene'], snapshot)
             self.assertEqual(next(r['text'] for r in out['sections'] if r['path'] == 'goal'), FORM)
 
