@@ -7,7 +7,19 @@ GROUND = ("保留脚下地面", "鞋底下留出地面", "脚下留出地面")
 
 # Only an explicit crosswind and a joint, passive response (p. 334).
 WIND = re.compile(r"风从([左右])侧?(?:吹)?向([左右])侧?")
-DRIFT = re.compile(r"(?:头发|发丝|长发)(?:和|与)裙摆向([左右])侧?飘[动起]?")
+_DRIFT_HAIR = r"头发|发丝|长发|发梢"
+_DRIFT_GARMENT = r"裙摆|衣摆|衣角|衣料"
+_DRIFT_TARGET = rf"(?:{_DRIFT_HAIR}|{_DRIFT_GARMENT})"
+_DRIFT_MANNER = r"(?:仍然|仍|还|轻轻|轻微|微微|自然|明显)?"
+DRIFT = re.compile(rf"(?P<targets>{_DRIFT_TARGET}(?:(?:和|与){_DRIFT_TARGET})?)"
+                   rf"{_DRIFT_MANNER}(?:向|往)(?:身(?=[前后]))?(?P<direction>[左右前后])(?:侧|边|方)?{_DRIFT_MANNER}(?:飘动|飘起|飘|扬起|摆动)")
+
+
+def drift_targets(match):
+    if not match:
+        return set()
+    return {"hair" if re.fullmatch(_DRIFT_HAIR, target) else "garment"
+            for target in re.split(r"和|与", match["targets"])}
 NAMED_LIGHT = r"(?:伦勃朗式?光|蝴蝶光|负补光|侧光分割|正面柔光|逆光轮廓|阴影柔和)"
 
 
@@ -525,7 +537,7 @@ def hair_receiver_conflict(scene, prefix):
     motion_words = clauses(scene.get("goal"), field_text(fields, "motion"),
                            *(field_text(fields, prefix+axis) for axis in ("hair", "hair_style", "action", "hand_gesture")))
     bald = next((word for word in identity_words if re.fullmatch(r"光头|秃头|没有头发|无头发|剃光头发", word)), None)
-    motion = next((word for word in motion_words if visual_positive(word, "wind") or DRIFT.fullmatch(word) or HAIR_ADJUST.fullmatch(word)), None)
+    motion = next((word for word in motion_words if visual_positive(word, "wind") or "hair" in drift_targets(DRIFT.fullmatch(word)) or HAIR_ADJUST.fullmatch(word)), None)
     return (bald, motion) if bald and motion else None
 
 
@@ -626,24 +638,38 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
             add("light", main[0], "面部不可见", "当前面部不可见，不能指定可观察的面部主光塑形；请选择轮廓受光或调整可见范围。")
         elif face_state == "unresolved":
             add("light", main[0], "背对镜头", "人物背对镜头，当前未确认可见面部，请明确头部转向/脸部可见范围，或改用可见轮廓受光。")
-    drifts = {m[0]: m[1] for w in motions if (m := DRIFT.fullmatch(w))}
-    if drifts:
+    drifts = {m[0]: m for w in motions if (m := DRIFT.fullmatch(w))}
+    skirt = next((raw for raw, claim in drifts.items() if "裙摆" in claim["targets"]), None)
+    if skirt:
         from .shot_semantics import frame_axes
         axes = frame_axes(framing)
         if axes and axes.body in ("half", "head", "head_shoulders"):
-            add("framing", next(iter(drifts)), str(framing), "当前裁切无法同时展示头发与裙摆，请改用全身取景或只保留发丝动势。")
+            add("framing", skirt, str(framing), "当前裁切无法同时展示头发与裙摆，请改用全身取景或只保留发丝动势。" if "hair" in drift_targets(drifts[skirt]) else "当前裁切无法展示裙摆动势，请保留相应可见范围。")
     if any(re.search(r"旋转|转身|转圈|奔跑|跑动|风扇|鼓风|阵风|湍流|乱流", w) for w in movement):
         return
     winds = {m[0]: m[2] for w in weather if (m := WIND.fullmatch(w)) and m[1] != m[2]}
-    if len(set(winds.values())) > 1 or len(set(drifts.values())) > 1:
-        path, claims = ("weather", winds) if len(set(winds.values())) > 1 else ("motion", drifts)
-        a = next(iter(claims))
-        b = next(x for x in claims if claims[x] != claims[a])
-        add(path, a, b, "同一时刻指定了相反的方向，请选定风向与飘动方向。")
-    elif winds and drifts:
-        wind, drift = next(iter(winds)), next(iter(drifts))
-        if winds[wind] != drifts[drift]:
-            add("motion", wind, drift, "风向与头发、裙摆的飘动方向相反，请统一方向或说明额外的运动原因。")
+    if len(set(winds.values())) > 1:
+        a=next(iter(winds));b=next(x for x in winds if winds[x]!=winds[a])
+        add("weather",a,b,"同一时刻指定了相反的方向，请选定风向与飘动方向。")
+    groups={}
+    for raw,claim in drifts.items():
+        direction=claim["direction"]
+        for target in drift_targets(claim):
+            axis="lateral" if direction in "左右" else "depth"
+            group=groups.setdefault((target,axis),{})
+            if group and direction not in group:
+                add("motion",next(iter(group.values())),raw,"同一时刻同一部位指定了相反的飘动方向，请明确当前动作。")
+            group.setdefault(direction,raw)
+    # Relative walking and front/back material inertia cannot be inferred
+    # from a lateral ambient wind declaration. Compare like axes only.
+    from .author_facts import WALK_ACTIVITY, manner_core
+    moving=any(re.fullmatch(WALK_ACTIVITY,manner_core(w)) for w in movement)
+    if winds and not moving:
+        wind=next(iter(winds))
+        for drift, claim in drifts.items():
+            direction=claim["direction"]
+            if direction in "左右" and winds[wind]!=direction:
+                add("motion",wind,drift,"风向与头发、裙摆的飘动方向相反，请统一方向或说明额外的运动原因。")
 
 
 # Light names alone do not tell the generator where a shadow should end.

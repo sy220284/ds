@@ -58,7 +58,8 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_corrections: explicit correction atoms",
-        "test_overhaul_revision_followup: exact same-owner wardrobe revisions, final-only, corrected old/intermediate spans; 155/155 related"
+        "test_overhaul_revision_followup: exact same-owner wardrobe revisions, final-only, corrected old/intermediate spans; 155/155 related",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "a8c1e78df840f4a7f3035927a0c9043e0f36b89e",
       "verified_main": null,
@@ -86,7 +87,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "action_stages; portrait_motion_witness: typed phase",
-        "test_overhaul_capture_phase: explicit bounded capture moment, non_current_frame source evidence and strict mismatch; 12/12"
+        "test_overhaul_capture_phase: explicit bounded capture moment, non_current_frame source evidence and strict mismatch; 12/12",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "4f8412d137e6ed6e8f4630880fdcd7ecac1ea608",
       "verified_main": null,
@@ -129,7 +131,9 @@
       "initial_evidence": "design_review",
       "evidence": [
         "semantic_domains.location_atom; test_overhaul_entity_scope",
-        "test_overhaul_location_boundary: directional backstep, body receiver and regional color no longer false locations; 223/223"
+        "test_overhaul_location_boundary: directional backstep, body receiver and regional color no longer false locations; 223/223",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
@@ -199,7 +203,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_r24_motion_coordination; portrait_motion.support_phase_conflicts",
-        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up."
+        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up.",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests."
       ],
       "commit": null,
       "verified_main": null,
@@ -228,7 +233,9 @@
         "action_stages; portrait_motion_witness: typed support and backstep phases",
         "test_overhaul_capture_phase: before/after motion and expression only selected visible phase, current geometry/pose agree",
         "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up.",
-        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "4f8412d137e6ed6e8f4630880fdcd7ecac1ea608",
       "verified_main": null,
@@ -243,7 +250,9 @@
       "evidence": [
         "action_stages; portrait_motion_witness: typed support and backstep phases",
         "test_overhaul_location_boundary: 海边向后退 correct scene + current action",
-        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up."
+        "test_overhaul_sided_foot_support: backward-step source direction, exact sided toe contact and literal current weight-bearing; impossible airborne + support rejects; 89/89 related tests including light follow-up.",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "f5f4ad2cafd3fb5da200d19ce353a84f13bc3c48",
       "verified_main": null,
@@ -256,7 +265,9 @@
       "status": "in_progress",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "portrait_cues; look_contract: typed crosswind/passive response and bald-hair contradiction"
+        "portrait_cues; look_contract: typed crosswind/passive response and bald-hair contradiction",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": null,
       "verified_main": null,
@@ -311,7 +322,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved"
+        "test_overhaul_monochrome_scale: ordinary full-body 5 candidates >=0.50; explicit tiny figure and half-body preserved",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": "c0eb3bbb4eb6e7647689d988dd25f4b013d93560",
       "verified_main": null,
@@ -325,7 +337,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "r23_height_ranges; side_partial_fit; atlas_geometry_guard; test_overhaul_monochrome_scale: joint feasibility, no implicit crop",
-        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": null,
       "verified_main": null,
@@ -391,7 +404,9 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "atlas_geometry_guard; test_r14_gaze_binding; rank_quality: static gaze/space protection"
+        "atlas_geometry_guard; test_r14_gaze_binding; rank_quality: static gaze/space protection",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": null,
       "verified_main": null,
@@ -404,7 +419,8 @@
       "status": "implemented_unverified",
       "initial_evidence": "design_review",
       "evidence": [
-        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions"
+        "held_joint_geometry; test_audit_mutation_contract; layout_geometry_reframe_alias; goal_bound_controls: object/figure bounds and aspect transactions",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured."
       ],
       "commit": null,
       "verified_main": null,
@@ -584,7 +600,9 @@
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
         "test_overhaul_scene_director: four distinct scene affordance prototypes, 87 targeted; same 9:16 full .84; theme cafe guard",
-        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20."
+        "test_overhaul_local_actor_actions: exact hand-owned hair adjustment and local plant-care action, camera avoidance survives strict scene edits, bald/same-hand contradictions reject. A02 real corpus now ready; legacy 6/6, typed 5 pass/0 fail/1 unmeasured. 126/126 related tests; new proof tests 20/20.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -597,7 +615,9 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": null,
       "verified_main": null,
@@ -610,7 +630,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests."
       ],
       "commit": null,
       "verified_main": null,
@@ -637,7 +658,9 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop"
+        "test_overhaul_scene_director: station pause, garden/greenhouse attention, record store display space; no invented prop",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": null,
       "verified_main": null,
@@ -754,7 +777,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests."
       ],
       "commit": null,
       "verified_main": null,
@@ -1228,7 +1252,8 @@
       "evidence": [
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
         "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
-        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review."
+        "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
@@ -1244,7 +1269,9 @@
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
         "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
         "test_overhaul_delivery_pixel_claims: unified natural canvas grammar, exact mathematical ratio and source receipt; strict same-ratio edits and removal cannot evade authored dimensions; conflicting canvas retains request without scene claims. B14 actual development case fully recovered; B13 ratio fact recovered but approximate figure height still requires review.",
-        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending."
+        "test_overhaul_metric_camera_height: physical relative-to-ground height in m/cm and Chinese colloquial meter fraction, independent of optical pitch and approximate qualifier, no inferred body-relative level. Strict height edit and conflicting heights rejected; B15 development case fully passes, B03 height+pitch recovered but approximate figure scale remains pending.",
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,
@@ -1300,7 +1327,9 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_overhaul_observation_proofs: independent actual gate and proof tamper tests, 103/103 overhaul +21/21 related. Frozen 87/88, 0 fail, 1 unmeasured; no reserved holdout used",
-        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation."
+        "Frozen 88/88 development assertions now pass with zero failures/unmeasured: last blocked contact exclusion measured only from exact independently reparsed endpoints, actual strict rejection and zero candidates; proof tamper tests. Not population accuracy or image validation.",
+        "test_overhaul_gaze_space: natural authored side, face clearance and gaze room pass strict final-frame validation; both left/right full-person cases with 9:16 and readable scale, later edge/room violations and hidden face reject. B07 actual ready; three unsupported typed axes remain honestly unmeasured.",
+        "Final follow-up: A01 wardrobe-modified actor simultaneous predicates retain exact owner; bounded sea breeze/place and mist/place split; natural forward gait and body-relative garment drift. A01/A06/A18 actual ready, 11 supported typed passes and 5 unmeasured, no measured failures. V5 full had three subtests of one exact side fixture without a layout; strict geometry now required, fixture supplies its real half-body layout and dependent-text assertions remain; all related connected/gaze tests pass."
       ],
       "commit": "dcd153c0e8aa05312c71722d643358d447ee1717",
       "verified_main": null,

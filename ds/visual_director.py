@@ -538,9 +538,11 @@ def _atlas_portrait_relations(scene, body, field, subj, part, add):
                 and not subj("hair_style", _HAIR_STILL)):
             wind = WIND.fullmatch(_text(weather["value"]))
             drift = DRIFT.fullmatch(_text(motion["value"]))
-            if wind and drift and wind[1] != wind[2] == drift[1]:
+            from .portrait_cues import drift_targets
+            if (wind and drift and drift_targets(drift)=={"hair","garment"} and "裙摆" in drift["targets"]
+                    and wind[1] != wind[2] == drift["direction"]):
                 add("motion.wind", "motion_composition", [weather, motion, frame],
-                    f"发根贴合头部，细发梢先向{drift[1]}扬起，裙摆同向稍滞后，褶皱从腰部向下展开。",
+                    f"发根贴合头部，细发梢先向{drift['direction']}扬起，裙摆同向稍滞后，褶皱从腰部向下展开。",
                     "发梢与裙摆是否顺风同向，轻重两种材质的响应有无差别？")
     angle = field("camera.angle")
     if (angle and body in ("half", "full", "three_quarter") and part("head") and part("face")
