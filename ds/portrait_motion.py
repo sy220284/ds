@@ -69,9 +69,10 @@ def crop_compatible(value, scale, *, local_object=False):
     elif scale == "七分身":
         allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
+    from .semantic_domains import hand_atom
     return bool(parts) and all(kind(part) in allowed or
                                (scale in ("半身", "七分身") and re.fullmatch(WALK_ACTIVITY, part)) or
-                               (local_object and scale in ("半身", "七分身") and LOCAL_SMALL_OBJECT.fullmatch(part))
+                               (local_object and scale in ("半身", "七分身") and (LOCAL_SMALL_OBJECT.fullmatch(part) or hand_atom(part)))
                                for part in parts)
 
 
@@ -114,6 +115,39 @@ def chin_rest_crop_conflict(scene, owner, gesture):
             (left if side=="左手" else right if side=="右手" else left or right if side=="双手" else left and right))
 
 
+def _paired_primary_contacts(value):
+    """Two exactly owned, independent contact endpoints, not a whole prop."""
+    from .semantic_domains import hand_atom
+    if not isinstance(value,str):
+        return []
+    parts=[p.strip() for p in re.split(r"[，,；;。]",value) if p.strip()]
+    atoms=[hand_atom(part) for part in parts]
+    if len(parts)!=2 or any(not atom or atom.get("contact")=="touch" for atom in atoms):
+        return []
+    if {atom["hand"] for atom in atoms}!={"left","right"}:
+        return []
+    return parts
+
+
+def _explicit_contact_pair(scene, prefix, value):
+    from .author_facts import BOTH_HANDS_VISIBLE, field_text, _HELD_OBJECT_KEYS
+    from .semantic_domains import hand_atom
+    from .body_contacts import literal_primary_hand_conflicts
+    fields=scene.get("fields",{})
+    if not BOTH_HANDS_VISIBLE.fullmatch(field_text(fields,"occlusion")):
+        return []
+    parts=_paired_primary_contacts(value)
+    if not parts or literal_primary_hand_conflicts(fields,scene.get("goal"),[prefix]):
+        return []
+    excluded=excluded_local_objects(fields,scene.get("goal"))
+    for part in parts:
+        atom=hand_atom(part)
+        key="umbrella" if atom["object"] in ("伞","伞柄","雨伞柄") else _HELD_OBJECT_KEYS.get(atom["object"])
+        if key in excluded:
+            return []
+    return parts
+
+
 def local_object_capture(scene, owner):
     """Exact local object activity, not a guess from an arbitrary noun.
 
@@ -144,6 +178,9 @@ def local_object_capture(scene, owner):
         if row.get("status") not in ("specified","inherited","variable") or str(row.get("source","")).startswith("default:"):
             continue
         value=row.get("value")
+        if axis=="hand_gesture" and (pair:=_explicit_contact_pair(scene,prefix,value)):
+            actions.extend(pair)
+            continue
         if not isinstance(value,str) or not LOCAL_SMALL_OBJECT.fullmatch(value):
             return None
         actions.append(value)
@@ -158,12 +195,15 @@ def local_object_capture(scene, owner):
 _HOLD_PROTECTION="持物手与物件完整入画"
 _READ_PROTECTION="书本与阅读关系完整入画"
 _PHONE_PROTECTION="手机与使用关系完整入画"
-_CAPTURE_PROTECTIONS=(_HOLD_PROTECTION,_READ_PROTECTION,_PHONE_PROTECTION)
+_PAIR_PROTECTION="双手及各自接触点完整入画"
+_CAPTURE_PROTECTIONS=(_HOLD_PROTECTION,_READ_PROTECTION,_PHONE_PROTECTION,_PAIR_PROTECTION)
 
 
 def local_capture_protections(capture):
     """Separate witnessed attachment from mere object-directed use."""
     parts=capture.split("，") if capture else []
+    if capture and _paired_primary_contacts(capture):
+        return (_PAIR_PROTECTION,)
     return tuple(cue for cue,pattern in ((_HOLD_PROTECTION,HELD_SMALL_RELATION),
                                           (_READ_PROTECTION,re.compile(BOOK_READING)),
                                           (_PHONE_PROTECTION,re.compile(PHONE_USE)))
