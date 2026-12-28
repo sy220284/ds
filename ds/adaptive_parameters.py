@@ -265,7 +265,8 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
         conditional=code in {'method_subject_required','method_gaze_target_unresolved',
                              'camera_look_grading_review_required','camera_look_binding_required',
                              'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED',
-                             'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED'}
+                             'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED',
+                             'method_pose_support_required','method_pose_phase_required','method_pose_geometry_required'}
         return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)
@@ -367,9 +368,9 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
     role_keys=req.get('actor_parameters',[])
     constraints=[*constraints,*[{'left':a,'right':b,'op':'ne','message':'各角色须为不同主体。'} for i,a in enumerate(role_keys) for b in role_keys[i+1:] if not any(r['op']=='ne' and {r['left'],r['right']}=={a,b} for r in constraints)]]
     active=list(selected) if sparse else list(method['params'])
-    nodes=0;attempts=0;last=[];conditional=None
+    nodes=0;attempts=0;last=[];conditional=None;scene_invariant_block=False
     def visit(ds):
-        nonlocal nodes,attempts,last,conditional
+        nonlocal nodes,attempts,last,conditional,scene_invariant_block
         nodes+=1
         if nodes>max_nodes or attempts>=max_attempts:return None
         valid,why=_propagate(ds,constraints)
@@ -403,12 +404,18 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             if status=='ready':return candidate
             if status=='conditional' and conditional is None:conditional=candidate
             last=why
+            # These scene-side pose failures are independent of every
+            # catalog knob. Do not exhaust parameter samples to rediscover
+            # the same original silhouette or occupied-hand conflict.
+            if any(r['code'] in {'method_pose_geometry_required','method_pose_hand_conflict'}
+                   for r in why):
+                scene_invariant_block=True
             return None
         # Solve the most restricted numeric/finite domain first, with a stable
         # order tie-break. Unselected free strings never invent subject prose.
         key=min(remaining,key=lambda k:(len(ds[k].samples(extras(k,ds))),active.index(k)))
         for value in ds[key].samples(extras(key,ds)):
-            if nodes>=max_nodes or attempts>=max_attempts:break
+            if scene_invariant_block or nodes>=max_nodes or attempts>=max_attempts:break
             ds_next=deepcopy(ds);ds_next[key].fixed(value)
             if found:=visit(ds_next):return found
             if conditional is not None and pending:return conditional

@@ -101,7 +101,7 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
     return paths, affirmative, registered
 
 
-def _visual_recipe_conflicts(scene, visible):
+def _visual_recipe_conflicts(scene, visible, *, strict=False):
     """Only intact source-qualified registered prose can imply a recipe.
     The same known geometry/role predicates used for Atlas also reject old
     persisted hard contradictions; unknown legacy prose remains editable.
@@ -123,6 +123,25 @@ def _visual_recipe_conflicts(scene, visible):
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"], path,error["message"],("fields.layout.value","framing")))
+    from .actor_applicability import actor_path_parts
+    from .method_observable_parts import POSE_RECIPES, check_observable_method_parts
+    for path,row in scene["fields"].items():
+        owner=actor_path_parts(path)
+        if not owner or owner[1]!="pose" or not _active(row) or not isinstance(row.get("value"),str):
+            continue
+        for identity in sorted(POSE_RECIPES & {tok.removeprefix("method:") for tok in _sources(row) if tok.startswith("method:")}):
+            matches,complete=_matches(identity,row["value"],parameters=True)
+            if not complete or not matches:
+                if strict:
+                    issues.append(_issue("method_pose_recipe_review_required",path,
+                        "登记姿势来源已不能精确重放；请明确重新选择姿势或修订为作者文字。",("fields.framing.value","fields.scene")))
+                continue
+            for _,_,params in matches:
+                try:
+                    check_observable_method_parts(scene,{"id":identity,"parameters":params},[owner[0]],owner[0])
+                except OperationError as exc:
+                    error=exc.data["error"]
+                    issues.append(_issue(error["code"],path,error["message"],("fields.framing.value","fields.scene","fields."+path.rsplit(".",1)[0]+".action")))
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):
@@ -165,7 +184,7 @@ def validate_catalog_semantics(scene: dict, *, strict: bool = False) -> list[dic
     scopes = _scopes(scene)
     owners = scene_actor_ids(scene)
     visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
-    issues = _visual_recipe_conflicts(scene, visible)
+    issues = _visual_recipe_conflicts(scene, visible, strict=strict)
     from .bound_surface_identity import primary_surface_conflicts
     for owner, path, witness in primary_surface_conflicts(scene):
         issues.append(_issue("BOUND_SURFACE_AUTHOR_MATERIAL_CONFLICT", "material",

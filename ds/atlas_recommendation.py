@@ -324,6 +324,18 @@ def _author_guard(before,after,selection,*,preset=False):
             continue
         if path in append_paths and _preserves_value(path,old.get('value'),(new or {}).get('value'),append_paths):
             continue
+        if old.get('source')=='intent:literal' and isinstance(new,dict):
+            # An exact registered pose refinement preserves the original
+            # authored fact byte-for-byte; it is not a replacement of it.
+            from .method_observable_parts import POSE_RECIPES, refine_literal_pose
+            from .methods import render_method
+            steps=[step for step in selection['selections'] if step['id'] in POSE_RECIPES
+                   and resolve_method_path(before['fields'],_get(step['id'])['target'],step.get('subject'))==path]
+            if len(steps)==1:
+                step=steps[0]
+                exact=refine_literal_pose(old,render_method(step['id'],step.get('params'),bundle=bool(step.get('bundle'))))
+                if exact==(new.get('value'),new.get('source')):
+                    continue
         if (old.get('source')==SOURCE and owned_default_value(path,old.get('value'))
                 and not old.get('locked') and field_lock_owner(before,path) is None):
             owned.append({'path':path,'source':SOURCE,'reason':'exact_unlocked_atlas_default_re_evaluated'})
