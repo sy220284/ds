@@ -20,7 +20,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver")
+        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -141,6 +141,12 @@ def _exact_atoms(path, text, value):
         if text in {part for part,_,_ in pieces(value)} and (relation := light_relation_atom(text)):
             return atom(*relation)
         return []
+    if path == "motion":
+        from .portrait_cues import DRIFT, drift_targets
+        if text in {part for part,_,_ in pieces(value)} and (drift:=DRIFT.fullmatch(text)):
+            direction={"左":"left","右":"right","前":"forward","后":"backward"}[drift["direction"]]
+            return [row for target in sorted(drift_targets(drift)) for row in atom(target+"_motion",direction)]
+        return []
     actor_axis=path.rsplit(".",1)[-1]
     if actor_axis == "footwork":
         if text in {part for part,_,_ in pieces(value)} and (contact := foot_support_atom(text)):
@@ -170,6 +176,14 @@ def _exact_atoms(path, text, value):
                 return atom(a,_ATOMS.get(canonical,canonical),polarity="affirmed" if affirmed else "negative")
     if actor_axis=="pose" and (pose:=pose_atom(text)):
         return atom("pose",pose)
+    if actor_axis=="action":
+        from .author_facts import walking_atom
+        if gait:=walking_atom(text):
+            return atom("action",gait)
+    if actor_axis=="body_balance":
+        from .author_facts import balance_direction_atom
+        if (balance:=balance_direction_atom(text)) and balance[0] in ("weight_depth","weight_lateral"):
+            return atom("body_balance",balance[1])
     return []
 
 
@@ -391,8 +405,8 @@ def project(text,parsed,candidate,receipt,owners):
                 or field.get("status") not in ("specified","inherited","variable")
                 or not str(field.get("source","")).startswith("intent:")):
             continue
-        if path.startswith("subjects.") or path=="negative":
-            if not unique or (path!="negative" and not path.startswith(f"subjects.{unique}.")):
+        if path.startswith("subjects.") or path in ("negative","motion"):
+            if not unique or (path not in ("negative","motion") and not path.startswith(f"subjects.{unique}.")):
                 continue
             owner=unique
         elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene","light"):
@@ -491,6 +505,10 @@ def supports_fact(owner,axis,canonical,polarity,modality):
             return canonical in ("female","male")
         return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
             re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
+    if axis in ("action","hair_motion","garment_motion","body_balance"):
+        known = ("walk","walk_forward","fast_walk") if axis=="action" else ("left","right","forward","backward")
+        return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
+                and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
