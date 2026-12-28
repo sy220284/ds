@@ -21,7 +21,7 @@ from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canon
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
 from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, location_span_allowed, non_location_domain, clause_modality, alternative_arms, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
-from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame
+from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame, front_framing
 from .assets import apply_assets
 from .core.scene_contract import _ALIAS_RE, _SUBJECT_RE, _SUBJECT_ID
 from .core.literal_text import _unquoted_characters
@@ -29,11 +29,13 @@ from .validation.scene_validation import validate_scene
 from .draft import build_draft
 from .intent_search import discover_choices
 
+from .person_defaults import ROLE_NOUN, GENDERED_ROLE
+
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
 _ACTIVE = {'specified', 'inherited', 'variable'}
 _REQUEST_KEYS = {'text', 'goal', 'profile', 'detail_level', 'subjects', 'fields', 'production', 'refs', 'coherence', 'selections', 'goal_mode', 'mode', 'subject_bindings'}
-_PERSON = r'(?:成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|女青年|男青年|青年|少年|人物)'
+_PERSON = r'(?:' + GENDERED_ROLE + r'|成年女性|成年女子|成年女生|成年男子|成年男性|成年男人|成年女人|成年人|女士|男士|女性|女子|女生|女孩|男生|男子|男性|男人|女人|男孩|老年女性|老年男性|老年人|老人|女青年|男青年|青年|少年|人物)'
 _NUMBER = r'(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)'
 _AGE_PHRASE = _NUMBER + '岁'
 # Internal namespace sentinel cannot collide with a valid subject ID.
@@ -668,6 +670,11 @@ _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身
 # as uncertain when entering the final-delivery gate.
 _CLOSED_EYELIDS = re.compile(r"(?:闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着)")
 _SHORT_STYLE = re.compile(r"(?:摄影风格(?:要|为|是)|画风(?:要|为|是))?(?:复古|胶片感)(?:摄影)?")
+_FILM_STYLE = re.compile(r"(?:偏冷|偏暖|冷调|暖调|低饱和)?胶片(?:风格|风|质感)")
+def _short_garment(text):
+    from .semantic_domains import named_garment
+    return bool(_SHORT_GARMENT.fullmatch(text) or
+                ((typed := named_garment(text)) and typed.kind and typed.color))
 _PERSON_EXCLUSION = re.compile(r"(?:无|没有|不要|不出现|不添加|避免|禁止|不佩戴)(?:额外)?(?:背包|挎包|手提包|手持道具|道具|配饰|首饰|雀斑|痣|色斑|晒斑|痘印|局部标记)")
 
 
@@ -694,7 +701,7 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"skin_finish"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
-    if _SHORT_GARMENT.fullmatch(text):
+    if _short_garment(text):
         return {"clothing"}
     if _SHORT_WAVE.fullmatch(text):
         return {"action"}
@@ -725,8 +732,10 @@ def _standalone_control_axes(text: str) -> set[str]:
         return {"body_balance" if support["balance"] else "footwork"}
     if domains := _standalone_actor_domains(text):
         return domains
-    if _SHORT_STYLE.fullmatch(text):
+    if _SHORT_STYLE.fullmatch(text) or _FILM_STYLE.fullmatch(text):
         return {"style"}
+    if front_framing(text):
+        return {"framing", "body_orientation"}
     if _ONLY_FRAMING.fullmatch(text):
         return {"framing"}
     if text == "环境人像":
@@ -1228,8 +1237,8 @@ _BOUND_ADJUST = re.compile(r"(?:正|正在)?把[一-龥]{0,12}(?:领口|袖口|�
 _BOUND_RECEIVER = re.compile(r"(?:身上|脸上|面部|肩部)的(?:主光|补光|轮廓光)(?:却)?(?:是|来自|由)(?:窗外|门外|墙面|天窗|天空)(?:的)?(?:冷光|暖光|自然光|阳光|天光|反射光|柔光|硬光|灯光)")
 _BOUND_SPEECH = re.compile(r"(?:和|与|跟)(?:镜头外|画外)的(?:朋友|同伴|某人|人)(?:说话|交谈)")
 _OTHER_REFERENT = re.compile(r"朋友|同伴|行人|路人|游客|人群|另一人|对方")
-_FEMALE_CUE = re.compile(r"女性|女子|女生|女孩|女士|女人")
-_MALE_CUE = re.compile(r"男性|男子|男生|男孩|男士|男人")
+_FEMALE_CUE = re.compile(r"女"+ROLE_NOUN+r"|女性|女子|女生|女孩|女士|女人")
+_MALE_CUE = re.compile(r"男"+ROLE_NOUN+r"|男性|男子|男生|男孩|男士|男人")
 
 
 _DEPICTED_GAZE_PREFIX = re.compile(
@@ -1295,7 +1304,11 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
         # The current finite gaze predicate has a target, not a new
         # antecedent. Other human mentions in context remain ambiguous.
         if part is not current:
-            other |= bool(_OTHER_REFERENT.search(physical))
+            # The word 游客 inside a named 女游客/男游客 is the
+            # established actor, not evidence of a second participant.
+            identity_ranges=[m.span() for m in _IDENTITY.finditer(physical)]
+            other |= any(not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
+                         for m in _OTHER_REFERENT.finditer(physical))
         if clause_modality(part.text) or _NEGATED.match(physical):
             continue
         if _VAGUE_COUNT.search(physical) or _MULTI_PERSON.search(physical):
@@ -2397,9 +2410,28 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if len(owners) == 1 and (wind := WIND.fullmatch(clause)) and wind[1] != wind[2]:
             put("weather", clause, clause, append=True)
             continue
-        if len(owners) == 1 and DRIFT.fullmatch(clause):
+        if len(owners)==1 and "action" not in labelled and "gaze" not in labelled:
+            from .author_facts import PATH_GAZE_PHASE
+            if phase:=PATH_GAZE_PHASE.fullmatch(clause):
+                person("action",phase["phase"],phase["phase"],append=True,bounds=phase.span("phase"))
+                person("gaze",phase["gaze"],phase["gaze"],bounds=phase.span("gaze"))
+                continue
+        if len(owners) == 1 and (drift := DRIFT.fullmatch(clause)):
+            # A style-bearing target can also establish identity; generic
+            # hair/garment nouns do not create a new hairstyle or clothing.
+            target=drift["targets"]
+            if target in ("短发","长发") and "hair" not in labelled:
+                person("hair",target,target,bounds=drift.span("targets"))
             put("motion", clause, clause, append=True)
             continue
+        # Two complete adjacent domains (place + optical description) are
+        # not a single location noun and must not be copied into both fields.
+        if len(owners)==1 and "scene" not in labelled and "light" not in labelled:
+            optical=re.search(r"(?:"+_LIGHT_CLAUSE+r")\Z",clause)
+            if optical and optical.start()>0 and (place:=_location_body(clause,0,optical.start())) and place.end()==optical.start():
+                put("scene",place.group(),place.group(),append=True,bounds=place.span())
+                put("light",optical.group(),optical.group(),append=True,bounds=optical.span())
+                continue
         if len(owners) == 1 and clause in ESTABLISHING:
             put("framing", "远景", clause)
             continue
@@ -2420,12 +2452,19 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if len(owners) == 1 and _CLOSED_EYELIDS.fullmatch(clause):
             person("eyelids", {"state":"closed","description":clause}, clause)
             continue
+        if _FILM_STYLE.fullmatch(clause) and "style" not in labelled:
+            put("style",clause,clause)
+            continue
+        if (front := front_framing(clause)) and len(owners)==1 and "framing" not in labelled and "body_orientation" not in labelled:
+            put("framing",front[2],clause)
+            person("body_orientation",front[1],front[1],bounds=front.span(1))
+            continue
         if _SHORT_STYLE.fullmatch(clause) and "style" not in labelled:
             put("style", "复古摄影" if "复古" in clause else "胶片感摄影", clause)
             continue
         if len(owners) == 1:
-            for pattern, axis in ((_SHORT_GARMENT, "clothing"), (_SHORT_WAVE, "action"), (_SHORT_HELD, "hand_gesture")):
-                if pattern.fullmatch(clause) and axis not in labelled:
+            for recognizes, axis in ((_short_garment, "clothing"), (_SHORT_WAVE.fullmatch, "action"), (_SHORT_HELD.fullmatch, "hand_gesture")):
+                if recognizes(clause) and axis not in labelled:
                     person(axis, clause, clause, append=axis in ("action", "hand_gesture"))
                     break
             else:
@@ -2783,7 +2822,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if None in ages:
             ages.discard(None)
             add_unresolved({'text': combined, 'reason': '年龄表达无法唯一转换为数值；请确认。'})
-        gender_conflict=bool(re.search(r'女生|女孩|女子|女性|女人|女士',recognition) and re.search(r'男生|男孩|男子|男性|男人|男士',recognition))
+        gender_conflict=bool(_FEMALE_CUE.search(recognition) and _MALE_CUE.search(recognition))
         if len(ages)>1 or gender_conflict:
             conflicts.append({'code':'request_conflict','path':path,
                               'message':'同一主体的年龄或性别描述不一致，请明确身份或多人归属。','values':[identity,existing]})

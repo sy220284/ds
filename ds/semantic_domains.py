@@ -81,7 +81,7 @@ _GARMENT_KINDS = {
     "衬衫":"shirt", "衬衣":"shirt", "T恤":"shirt", "上衣":"top", "毛衣":"sweater",
     "卫衣":"sweatshirt", "西装":"suit", "长裤":"trousers", "短裤":"shorts",
 }
-_GARMENT_NOUN = re.compile("|".join(sorted(_GARMENT_KINDS,key=len,reverse=True)) + r"$")
+_GARMENT_NOUN = re.compile(r"(?:" + "|".join(sorted(_GARMENT_KINDS,key=len,reverse=True)) + r")\Z")
 
 
 def named_garment(text: str) -> NamedGarment | None:
@@ -98,11 +98,14 @@ def named_garment(text: str) -> NamedGarment | None:
             return NamedGarment(None,None,color,generic.span("color"))
         return None
     prefix = text[:noun.start()]
-    color = canonical_wardrobe_color(prefix) if prefix else None
-    if prefix and color is None:
+    # Length describes the garment, not part of its color. Only a
+    # complete known length modifier immediately before the garment head.
+    color_prefix = re.sub(r"(?:长款|短款|中长款)$", "", prefix)
+    color = canonical_wardrobe_color(color_prefix) if color_prefix else None
+    if color_prefix and color is None:
         return None
     return NamedGarment(_GARMENT_KINDS[noun.group()],noun.span(),color,
-                        (0,noun.start()) if color else None)
+                        (0,len(color_prefix)) if color else None)
 
 
 def wardrobe_value_atoms(text):
