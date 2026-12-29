@@ -52,3 +52,14 @@ class CameraStairCoordination(unittest.TestCase):
         for row in create_portraits(base+'，人物占高80%',count=3)['options']:
             self.assertAlmostEqual(.8,row['scene']['fields']['layout']['value']['anchors'][0]['box'][3])
             self.assertFalse(row['id'].endswith('/high-right'))
+
+    def test_specific_light_witness_matches_coastal_stair_projection(self):
+        from ds.scene_visual_effects import specific_light
+        from ds.visual_method_witness import broad_light_role_review
+        for angle in ('','，相机在人物右前方，镜头向下俯拍45度'):
+            with self.subTest(angle=angle):
+                row=create_portraits('女生在海边石质旋梯上，全身，人物为主，9:16'+angle,count=1)['options'][0]
+                scene=row['scene']; plan=specific_light(scene)
+                self.assertIsNotNone(plan)
+                self.assertEqual(scene['fields']['light']['value'],plan[1])
+                self.assertIsNotNone(broad_light_role_review(scene,'atl-05-64180b8145da',row['policy']))

@@ -14,7 +14,7 @@ class CurrentPlanAdmission(unittest.TestCase):
         return scene
 
     def test_exact_current_plan_is_deliverable_not_a_fake_method_candidate(self):
-        for brief in ('女生在海岸灯塔旁全身照，人物为主','女生站在海滨石质旋梯上回望，人物为主，全身，平视'):
+        for brief in ('女生在海岸灯塔旁全身照，人物为主','女生站在海滨石质旋梯上回望，人物为主，全身'):
             with self.subTest(brief=brief), TemporaryDirectory() as tmp:
                 scene=self.source(brief)
                 src=Path(tmp)/'original scene.json';src.write_text(json.dumps(scene,ensure_ascii=False))
@@ -62,21 +62,18 @@ class CurrentPlanAdmission(unittest.TestCase):
             self.assertNotIn('current_plan',report)
 
     def test_readable_near_stair_ready_method_really_replays(self):
-        # The newly preferred near stair geometry changes its light default.
-        # Preserve the no-refinement test above with an explicit flat view;
-        # the unconstrained near stair must expose a genuinely usable method.
+        # Preserve the specific lighting in broad search, but allow a user
+        # to deliberately choose a different compatible source design.
         scene=self.source('女生站在海滨石质旋梯上回望，人物为主，全身')
         self.assertIn('明显斜俯拍',scene['fields']['camera.angle']['value'])
         with TemporaryDirectory() as tmp:
             src=Path(tmp)/'scene.json';src.write_text(json.dumps(scene,ensure_ascii=False))
             saved=Path(tmp)/'recommendation.json'
-            rc,report=cli('recommend',src,'--dimension','light','--atlas','--out',saved)
+            identity='atl-05-64180b8145da'
+            rc,report=cli('recommend',src,'--method',identity,'--atlas','--out',saved)
             self.assertEqual(0,rc,report)
-            full=json.loads(saved.read_text())
-            self.assertIsNotNone(full['preferred'])
-            self.assertNotIn('current_plan',full)
-            idx=next(i+1 for i,r in enumerate(full['results']) if r['id']==full['preferred']['id'])
-            rc,selected=cli('choose',saved,'--number',str(idx),'--scene',src)
+            self.assertEqual('ready',report['results'][0]['status'])
+            rc,selected=cli('choose',saved,'--id',identity,'--scene',src)
             self.assertEqual(0,rc,selected)
             self.assertEqual(scene['fields']['layout'],selected['fields']['layout'])
             self.assertNotEqual(scene['fields']['light'],selected['fields']['light'])
