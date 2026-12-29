@@ -365,7 +365,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         if path in fields:
             writes.pop(path)
     if "camera.angle" not in fields:
-        writes["camera.angle"] = STAIR_PORTRAIT_PAIR_ANGLE if paired_curve and angle==STAIR_PORTRAIT_ANGLE else angle
+        from .optics import numeric_pitch, pitch_view_label
+        authored_pitch = numeric_pitch(fields)
+        # The rotation was supplied independently of camera height. Do not
+        # fill a competing eye-level angle or a guessed elevated stair position.
+        writes["camera.angle"] = (pitch_view_label(authored_pitch) if authored_pitch is not None
+                                  else STAIR_PORTRAIT_PAIR_ANGLE if paired_curve and angle==STAIR_PORTRAIT_ANGLE else angle)
         if (shot=="high-right" and scale=="全身" and angle==STAIR_PORTRAIT_ANGLE and "camera.orientation" not in fields
                 and "camera.orientation" not in fixed and "camera.orientation" not in brief.get("prepare",[])):
             writes["camera.orientation"]={"pitch_deg":STAIR_PORTRAIT_PITCH}
@@ -746,12 +751,11 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # A neighbouring higher stair tread provides a feasible oblique high
     # viewpoint without needing an architecture-scale distance. The authored
     # camera remains authoritative. The fit and actual crop still get checked.
-    from .optics import is_oblique_downward
-    camera = fields.get("camera.angle", {}).get("value")
+    from .stair_carrier import near_stair_camera_compatible
     distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama",
                           "pixel-narrative", "low-poly-cinematic", "vaporwave-dream", "dream-mist-layers")
     if (stair_near and not landmark and not any(d in distant_directions for d in directions)
-            and (camera is None or is_oblique_downward(fields))):
+            and near_stair_camera_compatible(fields, allow_automatic=True)):
         from .scene_visual_effects import paired_rail_evidence
         x=2/3
         if paired_rail_evidence(base) and pinned.get("composition") not in ("三分构图","三分法",*CENTER,"中心对称","对称构图"):

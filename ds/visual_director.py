@@ -1044,7 +1044,9 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
                     f"人物行进方向朝画面{side}侧较宽的空间，脚步和身体朝向呼应留白。",
                     "检查较宽一侧是否留在实际行进方向前方，双脚完整且步伐自然。")
     if overhead and actor_primary and part("head") and field("framing"):
-        add("camera.overhead", "environment", [field("camera.angle"), field("framing")],
+        from .optics import numeric_pitch
+        optical_witness = field("camera.orientation") if numeric_pitch(visible["fields"]) is not None else None
+        add("camera.overhead", "environment", [field("camera.angle"), optical_witness, field("framing")],
             "视轴垂直向下，按头肩的俯视投影组织遮挡，避免把人物压成远处的小点。" if axes and axes.body in ("half", "head") else
             "视轴垂直向下，按俯视投影处理头肩与躯干的遮挡。",
             "检查画面是否正顶拍，身体可见范围是否符合指定裁切。")

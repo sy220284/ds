@@ -69,8 +69,8 @@ def _near_curve_view(scene):
         return False
     if not affirmative_stair(_value(scene,"scene"), CURVED_STAIR_PATTERN):
         return False
-    from .optics import is_oblique_downward
-    if not is_oblique_downward(fields):
+    from .stair_carrier import near_stair_camera_compatible
+    if not near_stair_camera_compatible(fields):
         return False
     value = layout.get("value")
     if not isinstance(value,dict) or not isinstance(anchors := value.get("anchors"),list):

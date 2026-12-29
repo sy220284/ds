@@ -292,9 +292,14 @@
         "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_body_relative_height_checks_actual_referent",
         "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_explicitly_opposed_direction_words_never_get_a_pitch",
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan",
-        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_incompatible_or_unspecified_pitch_does_not_claim_oblique_geometry"
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_incompatible_or_unspecified_pitch_does_not_claim_oblique_geometry",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。 结构化水平位置不再改变明确斜俯视几何；高位水平光轴不作斜俯视证据。",
+      "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。 结构化水平位置不再改变明确斜俯视几何；高位水平光轴不作斜俯视证据。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -361,9 +366,14 @@
         "test_frame_recipes.FrameRecipeTests.test_focus_independent_authored_distance_and_optical_controls",
         "test_goal_bound_controls.GoalBoundControlTests.test_atomic_revision_updates_only_bound_lens_aspect_shot_and_gaze_spans",
         "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_distance_does_not_invent_focus_and_rotation_does_not_translate_camera",
-        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_placement_pitch_and_yaw_coexist_with_exact_author_source"
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_placement_pitch_and_yaw_coexist_with_exact_author_source",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "明示主体相对水平位置仅表达相对方位，和真实拍摄距离、焦平面、焦距、yaw独立审计，不推断数值旋转/透视/焦距；未知尺度下通用联合求解未完成。",
+      "remaining": "明示主体相对水平位置仅表达相对方位，和真实拍摄距离、焦平面、焦距、yaw独立审计，不推断数值旋转/透视/焦距；未知尺度下通用联合求解未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -641,9 +651,14 @@
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan",
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_specific_light_witness_matches_coastal_stair_projection",
         "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_physical_curved_steps_have_same_joint_geometry_and_light",
-        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object"
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -846,9 +861,14 @@
         "test_overhaul_ratio_grid_witness.RatioFocus.test_layered_plan_uses_same_ratio_focus_and_binding_contract",
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_dynamic_respects_physical_aspect_selected_diagonal_and_final_plan",
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_rabatment_rejects_square_and_wrong_internal_fold",
-        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_local_dynamic_uses_region_aspect_not_global_frame"
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_local_dynamic_uses_region_aspect_not_global_frame",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。",
+      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1086,9 +1106,14 @@
         "test_r23_rank_quality.RankQualityTests.test_diversity_cannot_spend_a_full_mechanism_penalty",
         "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names",
         "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
-        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry"
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "普通左右/明确画外目标、落点和常规注视同用独立领域语义、原文重验和实际候选左右配重，不将普通方向猜为画外目标；通用候选决策与排序的独立接口仍待验证。 实际近处弧形阶面候选以人物首读仍保留可辨尺度与场所构图；明确80%不被替换。",
+      "remaining": "普通左右/明确画外目标、落点和常规注视同用独立领域语义、原文重验和实际候选左右配重，不将普通方向猜为画外目标；通用候选决策与排序的独立接口仍待验证。 实际近处弧形阶面候选以人物首读仍保留可辨尺度与场所构图；明确80%不被替换。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1099,9 +1124,14 @@
         "test_overhaul_scene_director.SceneAdaptiveDirector.test_four_locations_deliver_distinct_visible_action_and_preserve_frame",
         "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_prepared_context_revalidates_depth_and_focus",
         "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_physical_curved_steps_have_same_joint_geometry_and_light",
-        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object"
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_structured_numeric_pitch_does_not_exclude_every_shot_or_invent_camera_height",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
       ],
-      "remaining": "导演与其他模块共同的完整决策结果仍缺 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。",
+      "remaining": "导演与其他模块共同的完整决策结果仍缺 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
