@@ -20,6 +20,7 @@ from .appearance_controls import appearance_lock_owner
 from .typed_values import (RATIO_CLAUSE as _RATIO_CLAUSE, bounded_integer, canonical_ratio,
                            NUMBER_TOKEN, focal_number, RATIO_DIRECTION, ratio_directions)
 from .author_facts import FOOT_SUBJECT, GROUND_FOOT_CONTACT, LIMB_FOOT_CONTACT, HAND_KNEE_CONTACT, local_body_state_axis
+from .author_facts import SourceSlice as _SourceSlice, memoized_intent_clauses
 from .author_facts import AuthorAtom, AuthorSpan, SHORT_HANDHELD, SEATED_SUPPORT_PREFIX, LOCAL_SMALL_OBJECT, actor_predicate, held_object_conflicts, FIRST_READ, field_text, open_locative, open_location_body, location_span_allowed, non_location_domain, clause_modality, alternative_arms, independent_after_condition, OPTIONAL_PREFIX, REQUIREMENT_PREFIX, LIGHT_CONTROL_CLAUSE, explicit_light_exclusion
 from .shot_semantics import SHOT_CLAUSE as _SHOT_CLAUSE, canonical_frame, joined_frame_axes, directional_frame, front_framing, FRONT_SHOT_CLAUSE, represented_frame_clause
 from .assets import apply_assets
@@ -607,68 +608,6 @@ def _inline_boundary(prefix: str) -> bool:
                                  ((place := _predicate_place(remainder, 0)) and place.end() == len(remainder)))
 
 
-@dataclass(frozen=True)
-class _SourceSlice:
-    """Internal lexical slice; each current character retains its original offset."""
-
-    text: str
-    offsets: tuple[int, ...]
-
-    @classmethod
-    def from_text(cls, text: str, start: int = 0) -> _SourceSlice:
-        return cls(text, tuple(range(start, start + len(text))))
-
-    def cut(self, start: int = 0, end: int | None = None) -> _SourceSlice:
-        return _SourceSlice(self.text[start:end], self.offsets[start:end])
-
-    def strip(self, chars: str | None = None) -> _SourceSlice:
-        start = len(self.text) - len(self.text.lstrip(chars))
-        return self.cut(start, len(self.text.rstrip(chars)))
-
-    def without(self, excluded: list[tuple[int, int]]) -> _SourceSlice:
-        parts = []
-        start = 0
-        for a, b in excluded:
-            parts.append(self.cut(start, a))
-            start = b
-        parts.append(self.cut(start))
-        return _SourceSlice("".join(p.text for p in parts),
-                            tuple(i for p in parts for i in p.offsets))
-
-    def locate(self, phrase: str, *, bounds: tuple[int, int] | None = None) -> tuple[int, int] | None:
-        # A parser rule must establish one occurrence within its own clause.
-        # No "first match" or global phrase lookup for indistinguishable hits.
-        if bounds is not None:
-            a, b = bounds
-            return bounds if 0 <= a < b <= len(self.text) and self.text[a:b] == phrase else None
-        if not phrase:
-            return None
-        start = self.text.find(phrase)
-        return (start, start + len(phrase)) if start >= 0 and self.text.find(phrase,start + 1) < 0 else None
-
-    def witness(self, bounds: tuple[int, int], state: str = "affirmed") -> AuthorSpan | None:
-        a, b = bounds
-        if not 0 <= a < b <= len(self.text):
-            return None
-        start, end = self.offsets[a], self.offsets[b - 1] + 1
-        # A deleted negation/normalization must not be presented as a
-        # contiguous source phrase. Its independently bound parts can still
-        # have exact witnesses.
-        if end - start != b - a:
-            return None
-        return AuthorSpan(self.text[a:b], start, end, state)
-
-    def runs(self, bounds: tuple[int, int], state: str = "affirmed") -> list[AuthorSpan]:
-        a,b = bounds
-        rows = []
-        start = a
-        for end in range(a + 1, b + 1):
-            if end == b or self.offsets[end] != self.offsets[end - 1] + 1:
-                if witness := self.witness((start,end),state):
-                    rows.append(witness)
-                start = end
-        return rows
-
 
 def _split_inline_controls(piece: str) -> list[str]:
     """Compatibility text view of the source-positioned lexer."""
@@ -1007,6 +946,12 @@ def _clauses(text: str, *, routed_starts: frozenset[int] = frozenset()) -> list[
 
 
 def _clause_sources(text: str, *, routed_starts: frozenset[int] = frozenset()) -> list[_SourceSlice]:
+    """The exact source partition is shared within a lexical request only."""
+    return memoized_intent_clauses(
+        text, routed_starts, lambda: _derive_clause_sources(text, routed_starts=routed_starts))
+
+
+def _derive_clause_sources(text: str, *, routed_starts: frozenset[int]) -> list[_SourceSlice]:
     source = _SourceSlice.from_text(text)
     view = _recognition_view(text)
     result = []

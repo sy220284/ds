@@ -5,7 +5,7 @@ local to the matched phrase; an unrelated later negative cannot erase it.
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Thread, current_thread
@@ -583,6 +583,69 @@ class AuthorSpan:
     state: str
 
 
+@dataclass(frozen=True, slots=True)
+class SourceSlice:
+    """Internal lexical slice; each current character retains its original offset."""
+
+    text: str
+    offsets: tuple[int, ...]
+
+    @classmethod
+    def from_text(cls, text: str, start: int = 0) -> SourceSlice:
+        return cls(text, tuple(range(start, start + len(text))))
+
+    def cut(self, start: int = 0, end: int | None = None) -> SourceSlice:
+        return SourceSlice(self.text[start:end], self.offsets[start:end])
+
+    def strip(self, chars: str | None = None) -> SourceSlice:
+        start = len(self.text) - len(self.text.lstrip(chars))
+        return self.cut(start, len(self.text.rstrip(chars)))
+
+    def without(self, excluded: list[tuple[int, int]]) -> SourceSlice:
+        parts = []
+        start = 0
+        for a, b in excluded:
+            parts.append(self.cut(start, a))
+            start = b
+        parts.append(self.cut(start))
+        return SourceSlice("".join(p.text for p in parts),
+                            tuple(i for p in parts for i in p.offsets))
+
+    def locate(self, phrase: str, *, bounds: tuple[int, int] | None = None) -> tuple[int, int] | None:
+        # A parser rule must establish one occurrence within its own clause.
+        # No "first match" or global phrase lookup for indistinguishable hits.
+        if bounds is not None:
+            a, b = bounds
+            return bounds if 0 <= a < b <= len(self.text) and self.text[a:b] == phrase else None
+        if not phrase:
+            return None
+        start = self.text.find(phrase)
+        return (start, start + len(phrase)) if start >= 0 and self.text.find(phrase,start + 1) < 0 else None
+
+    def witness(self, bounds: tuple[int, int], state: str = "affirmed") -> AuthorSpan | None:
+        a, b = bounds
+        if not 0 <= a < b <= len(self.text):
+            return None
+        start, end = self.offsets[a], self.offsets[b - 1] + 1
+        # A deleted negation/normalization must not be presented as a
+        # contiguous source phrase. Its independently bound parts can still
+        # have exact witnesses.
+        if end - start != b - a:
+            return None
+        return AuthorSpan(self.text[a:b], start, end, state)
+
+    def runs(self, bounds: tuple[int, int], state: str = "affirmed") -> list[AuthorSpan]:
+        a,b = bounds
+        rows = []
+        start = a
+        for end in range(a + 1, b + 1):
+            if end == b or self.offsets[end] != self.offsets[end - 1] + 1:
+                if witness := self.witness((start,end),state):
+                    rows.append(witness)
+                start = end
+        return rows
+
+
 @dataclass(frozen=True)
 class AuthorAtom:
     """Typed evidence emitted at the owning parser decision, not a default."""
@@ -624,6 +687,7 @@ class _LexicalWork:
     visible: dict[str, str] = field(default_factory=dict)
     clauses: dict[str, tuple[tuple[int, str, bool], ...]] = field(default_factory=dict)
     source_analysis: dict[tuple, object] = field(default_factory=dict)
+    intent_clauses: dict[tuple[str, frozenset[int]], tuple[SourceSlice, ...]] = field(default_factory=dict)
 
 
 _lexical_work: ContextVar[_LexicalWork | None] = ContextVar("lexical_work", default=None)
@@ -650,6 +714,7 @@ def lexical_work_scope() -> Iterator[None]:
         work.visible.clear()
         work.clauses.clear()
         work.source_analysis.clear()
+        work.intent_clauses.clear()
         _lexical_work.reset(token)
 
 
@@ -680,6 +745,31 @@ def memoized_source_analysis(key: tuple, derive):
     result=derive()
     if len(cache)<64:
         cache[key]=deepcopy(result)
+    return result
+
+
+
+def memoized_intent_clauses(
+        text: str, routed_starts: frozenset[int],
+        derive: Callable[[], list[SourceSlice]]) -> list[SourceSlice]:
+    """Reuse pure exact source partitions, including the routing dependency.
+
+    Slices and their offsets are immutable. Consumers receive a fresh list;
+    no actor attribution, extracted fact, field, or validation is cached.
+    Nonstandard, oversized, or excessive keys retain uncached behavior.
+    """
+    scope = _current_work(text)
+    if (scope is None or type(routed_starts) is not frozenset
+            or len(routed_starts) > 128
+            or any(type(i) is not int or not 0 <= i < len(text) for i in routed_starts)):
+        return derive()
+    key = (text, routed_starts)
+    cache = scope.intent_clauses
+    if key in cache:
+        return list(cache[key])
+    result = derive()
+    if len(cache) < min(64, _LEXICAL_LIMIT):
+        cache[key] = tuple(result)
     return result
 
 
