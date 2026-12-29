@@ -1303,7 +1303,7 @@ def _count_details(clauses: list[str], *, allow_initial_actor=True) -> tuple[int
 # A bound predicate must stay within a single source slice.  These
 # grammatical shapes do not infer prop identity, gaze target geometry, or
 # temporal ordering; unknown relations continue through confirmation.
-_BOUND_PRONOUN = re.compile(r"^(?P<gender>她|他)(?P<self>本人|自己)?(?:实际|确实)?(?!的)")
+from .gaze_semantics import BOUND_ACTOR_PRONOUN as _BOUND_PRONOUN
 _BOUND_GAZE = re.compile(r"(?P<head>视线|目光|眼神)(?:越过镜头|越过相机)?(?:落在|落向|停在|看向|望向|看着|注视|追随|直视)(?P<target>[一-龥]{1,20})")
 _BOUND_RELATION = re.compile(r"然后|随后|接着|同时|并且|并(?=低头|转身|回头|闭眼|抬头|举手|放下|微笑)|但是|还是|或者|之前|之后|因为|转身|回头|闭眼|挥手|放下|微笑|大笑|不|没|未|别|禁止")
 _BOUND_WAVE = re.compile(r"(?:左手|右手|双手)(?:轻轻|自然|缓缓|微微)?(?:挥手|招手)")
@@ -1452,6 +1452,40 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
         if not cue.search(identities[0][1]):
             return False
     return True
+
+
+def source_pronoun_operand(text, sources, current, owners, *, scope=None):
+    """Replay the parser's singleton referent proof for a complete operand.
+
+    Field values alone never establish ownership. The returned offset
+    refers to the untouched original source slice, not normalized prose.
+    """
+    from .goal_claims import local_question
+    raw = current.text
+    pronoun = _BOUND_PRONOUN.match(raw)
+    witness = current.witness((0, len(raw)))
+    if (not pronoun or not witness or text[witness.start:witness.end] != raw
+            or _recognition_view(raw) != raw or clause_modality(raw)
+            or local_question(text, witness.start, raw)):
+        return None
+    if scope is None:
+        scope = _unique_actor_scope(sources, current, owners, pronoun)
+    return pronoun.end() if scope is True else None
+
+
+def source_pronoun_gaze(text, sources, current, owners, *, scope=None):
+    from .gaze_semantics import pronoun_gaze_fact
+    atom = pronoun_gaze_fact(current.text)
+    return atom if atom and source_pronoun_operand(text,sources,current,owners,scope=scope)==atom[0] else None
+
+
+def source_pronoun_hand(text, sources, current, owners, *, scope=None):
+    from .semantic_domains import hand_gesture_atom
+    start = source_pronoun_operand(text,sources,current,owners,scope=scope)
+    if start is not None and (tail := current.text[start:]) and not _BOUND_RELATION.search(tail):
+        if atom := hand_gesture_atom(tail):
+            return start, atom
+    return None
 
 
 @dataclass(frozen=True)
@@ -2555,6 +2589,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 if pronoun and polarities and not polarities[0][2]:
                     remember_negative(tail,raw_bounds)
                     continue
+                exact = source_pronoun_gaze(text, clause_sources, source, owners, scope=scope)
+                if exact and exact[2] and "gaze" not in labelled:
+                    target = exact[1]
+                    value = {"target": target, "description": clause} if target == "camera:lens" else clause
+                    person("gaze", value, clause, bounds=raw_bounds)
+                    positive.append(clause)
+                    continue
                 gaze = _BOUND_GAZE.fullmatch(tail)
                 gaze_text = tail
                 if gaze:
@@ -2577,7 +2618,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     positive.append(clause)
                     continue
                 if pronoun and "hand_gesture" not in labelled and (
-                        _BOUND_WAVE.fullmatch(tail) or
+                        source_pronoun_hand(text,clause_sources,source,owners,scope=scope)
+                        or _BOUND_WAVE.fullmatch(tail) or
                         (_hand_parts(tail) and not _BOUND_RELATION.search(tail))):
                     person("hand_gesture",clause,clause,append=True,bounds=raw_bounds)
                     positive.append(clause)
@@ -3279,8 +3321,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         for axis in ('gaze', 'expression'):
             path = _subject_path(owners[0], axis)
             value = fields.get(path, {}).get('value')
-            if axis == 'gaze' and isinstance(value, dict) and value.get('target') == 'camera:lens':
-                facts = [('gaze', 'camera:lens', True, 'camera:lens')]
+            from .goal_claims import control_value
+            target = control_value(path, fields.get(path, {})) if axis == "gaze" else None
+            if target is not None:
+                facts = [("gaze", target, True, value)]
             else:
                 facts = literal_polarities(value)
             if pair := polarity_conflict([*facts, *exclusions], axis=axis):

@@ -178,7 +178,9 @@ def _exact_atoms(path, text, value):
         return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
     if actor_axis=="gaze":
         from .goal_claims import _gaze_literal, control_value
-        target=_gaze_literal(text)
+        from .gaze_semantics import pronoun_gaze_fact
+        bound = pronoun_gaze_fact(text)
+        target=bound[1] if bound and bound[2] else _gaze_literal(text)
         actual=control_value(path,{"status":"specified","value":value})
         if target is not None and target==actual:
             return atom("gaze",_ATOMS.get(target,target))
@@ -437,6 +439,7 @@ def project(text,parsed,candidate,receipt,owners):
     outside={i for i,_ in _unquoted_characters(text)}
     unique=owners[0] if len(owners)==1 and owners[0]!="character." else None
     seen=set()
+    source_parts=None
     for evidence in parsed.get("evidence",[]):
         path=evidence.get("path")
         field=fields.get(path,{})
@@ -460,6 +463,16 @@ def project(text,parsed,candidate,receipt,owners):
                     or clause_modality(witness.text)
                     or not _covered(receipt,witness.start,witness.end,path)):
                 continue
+            if path.endswith((".gaze", ".hand_gesture")):
+                from .gaze_semantics import BOUND_ACTOR_PRONOUN
+                if BOUND_ACTOR_PRONOUN.match(witness.text):
+                    from .intent_planner import _clause_sources, source_pronoun_gaze, source_pronoun_hand
+                    if source_parts is None:
+                        source_parts = _clause_sources(text)
+                    current=next((p for p in source_parts if p.offsets[0]==witness.start and p.text==witness.text),None)
+                    binder=source_pronoun_gaze if path.endswith(".gaze") else source_pronoun_hand
+                    if current is None or not binder(text,source_parts,current,owners):
+                        continue
             for axis,canonical,s,e,polarity in _exact_atoms(path,witness.text,field["value"]):
                 if witness.state!=("affirmed" if polarity=="affirmed" else "negated"):
                     continue

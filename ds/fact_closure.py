@@ -215,6 +215,22 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    # An admitted pronoun-owned exact hand operand may not disappear or
+    # silently change its contact object during a later scene transaction.
+    from .gaze_semantics import BOUND_ACTOR_PRONOUN
+    if isinstance(goal,str) and any(BOUND_ACTOR_PRONOUN.match(word) for word in goal_words):
+        from .intent_planner import _owners, source_pronoun_hand
+        sources=_clause_sources(goal)
+        owners=_owners({"fields":fields})
+        current_hands=_clauses(field_text(fields,prefix+"hand_gesture"))
+        for part in sources:
+            if part.text not in goal_words or not BOUND_ACTOR_PRONOUN.match(part.text):
+                continue
+            if bound:=source_pronoun_hand(goal,sources,part,owners):
+                start,_=bound
+                if part.text not in current_hands and part.text[start:] not in current_hands:
+                    add(prefix+"hand_gesture",part.text,field_text(fields,prefix+"hand_gesture"),
+                        "明确指代人物的实际手部接触与当前字段不一致；请同步修订原文和字段。")
     # A complete static body predicate may follow an open
     # physical place. Reuse the literal actor/source parser at final
     # admission rather than rediscovering a venue from a substring.

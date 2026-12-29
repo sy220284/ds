@@ -354,6 +354,17 @@ def hand_gesture_atom(text):
     return hand_atom(text)
 
 
+def owned_hand_gesture_atom(text):
+    """A physical hand operand inside an already owner-bound field.
+
+    Source callers must additionally prove the pronoun owner. Do not
+    admit arbitrary pronouns merely because a hand noun is recognizable.
+    """
+    from .gaze_semantics import BOUND_ACTOR_PRONOUN
+    prefix=BOUND_ACTOR_PRONOUN.match(text) if isinstance(text,str) else None
+    return hand_gesture_atom(text[prefix.end():] if prefix else text)
+
+
 def field_atoms(axis,text,value):
     """Decompose a witness only where individual candidate atoms agree."""
     if axis=="scene":
@@ -365,10 +376,10 @@ def field_atoms(axis,text,value):
         return [(a[0],lo+a[1],lo+a[2]) for part,lo,_ in pieces(text)
                 for a in garment_atoms(part) if a[0] in actual]
     if axis=="hand_gesture":
-        actual=[a for part,_,_ in pieces(value) if (a:=hand_gesture_atom(part))]
+        actual=[a for part,_,_ in pieces(value) if (a:=owned_hand_gesture_atom(part))]
         # Identical text is additionally required: different authored hand
         # verbs must not be treated as synonymous just by reducing canonical.
-        if text in {p for p,_,_ in pieces(value)} and (a:=hand_gesture_atom(text)) and a in actual:
+        if text in {p for p,_,_ in pieces(value)} and (a:=owned_hand_gesture_atom(text)) and a in actual:
             return [(a,0,len(text))]
     return []
 
