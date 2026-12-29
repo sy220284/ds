@@ -1165,14 +1165,14 @@ def _count(clauses: list[str]) -> tuple[int | None, bool]:
     return count, uncertain
 
 
-def _count_details(clauses: list[str]) -> tuple[int | None, bool, bool, bool]:
+def _count_details(clauses: list[str], *, allow_initial_actor=True) -> tuple[int | None, bool, bool, bool]:
     """Physical count, unresolved binding, distinct-actor evidence, unknown visibility."""
     counts = set()
     sides = set()
     distinct = False
     other_mentions = 0
     unknown_frame = False
-    generic_person = False
+    generic_person = allow_initial_actor and initial_locative_actor(clauses) is not None
     uncertain_plural = False
     pending_locative = False
     from .person_defaults import current_identity_view
@@ -1338,6 +1338,39 @@ def _depicted_target_value(text: str) -> str | None:
     return "depicted_man" if gender[1] == "male" else "depicted_woman"
 
 
+def initial_locative_actor(clauses):
+    """Prove the first grammatical subject of a standalone creative brief.
+
+    A bare third-person pronoun with a complete physical location establishes
+    a new fictional singleton only when the entire brief has no independent,
+    depicted or otherwise ambiguous person reference. It does not identify a
+    real-world person or authorize changing a supplied reference identity.
+    """
+    if not clauses or not re.match(r"(?:她|他)(?:在|位于|于)",clauses[0]):
+        return None
+    first=clauses[0]
+    if _recognition_view(first)!=first or clause_modality(first):
+        return None
+    place=_predicate_place(first,1)
+    if not place or place.end()!=len(first):
+        return None
+    for raw in clauses:
+        view=_recognition_view(raw)
+        scope=_entity_scope(view)
+        physical=scope.physical
+        if (scope.ambiguous or scope.dangling or scope.represented
+                or _VAGUE_COUNT.search(physical) or _MULTI_PERSON.search(physical)
+                or _OTHER_REFERENT.search(physical)
+                or _FRAME_UNCERTAINTY.search(physical)
+                or any(m.group()!="人物" for m in _IDENTITY.finditer(physical))
+                or any(_number_value(m["number"])!=1 for m in _EXACT_COUNT.finditer(physical))
+                or re.search(r"(?:她|他)(?:本人|自己|的(?:朋友|同伴|家人|亲人|孩子|同事|姐妹|兄弟))",physical)
+                or re.search(r"参考图|参考人物|原人物|照片中|同一个人|同一人|原照|原图|换脸",physical)
+                or re.match("他" if first[0]=="她" else "她",physical)):
+            return None
+    return first[0], place.group()
+
+
 def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_target=False):
     """Only an explicit, uniquely compatible physical referent can bind.
 
@@ -1391,6 +1424,8 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
         identities.extend((part.offsets[0]+m.start(), m.group())
                           for m in _IDENTITY.finditer(physical)
                           if m.group() != "人物")
+    if not identities and (initial:=initial_locative_actor([p.text for p in sources])):
+        identities.append((sources[0].offsets[0], "女性" if initial[0]=="她" else "男性"))
     if represented or len(identities) > 1:
         return False
     if other and not (pronoun and pronoun["self"]):
@@ -1523,7 +1558,7 @@ def _wardrobe_corrections(text, sources, owners):
     return result
 
 
-def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset(), subject_bindings: dict | None = None) -> dict:
+def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset(), subject_bindings: dict | None = None, allow_initial_actor=True) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
     from .actor_roster import explicit_pair_gaze_graph, pair_setting, has_named_gaze_head
@@ -1581,6 +1616,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     frames = capture_groups(text,clause_sources,owners)
     temporal_parts = {start: group for group in frames for start,_ in group.parts}
     corrections = _wardrobe_corrections(text,clause_sources,owners)
+    initial_actor=initial_locative_actor(clauses) if allow_initial_actor and len(owners)==1 else None
     identity_fragments=[]
     identity_sources: list[AuthorSpan] = []
     author_atoms: list[AuthorAtom] = []
@@ -1847,6 +1883,18 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         covered=set()
         actor_only=set()
         modality = clause_modality(clause)
+        if (initial_actor and source is clause_sources[0] and "scene" not in labelled
+                and "appearance" not in labelled and not local_question(text,source.offsets[0],clause)):
+            gender,place=initial_actor
+            witness=source.witness((0,1))
+            if witness:
+                identity_fragments.append("女性" if gender=="她" else "男性")
+                identity_sources.append(witness)
+                author_atoms.append(AuthorAtom(_subject_path(owners[0],"appearance"),
+                    "identity.gender","female" if gender=="她" else "male",witness,scope_owner=owners[0]))
+                cover(gender,bounds=(0,1))
+                put("scene",place,place,bounds=(1,len(clause)))
+                continue
         if frame := temporal_parts.get(source.offsets[0]):
             current=frame.current
             if current is None:
@@ -1978,6 +2026,26 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         from .portrait_cues import FACE_SHARP_CLAIM
         from .palette_intent import accessory_accent_claim
         from .author_facts import PERSON_FIRST
+        from .author_facts import chair_book_activity
+        from .semantic_domains import page_corner_claim, page_corner_value, current_book_turn, book_turn_before
+        if modality is None and (activity:=chair_book_activity(clause)):
+            if ("pose" not in labelled and "action" not in labelled and
+                    _unique_actor_scope(clause_sources,source,owners)):
+                a,b=activity[0]
+                person("pose",clause[a:b],clause[a:b],bounds=(a,b))
+                a,b=activity[1]
+                person("action",clause[a:b],clause[a:b],append=True,bounds=(a,b))
+            else:
+                add_unresolved({"text":clause,"reason":"椅背承托与翻书动作须归属唯一明确人物。"})
+            continue
+        if modality is None and (corner:=page_corner_claim(clause)):
+            if ("hand_gesture" not in labelled and _unique_actor_scope(clause_sources,source,owners)
+                and ("书页" in corner["target"] or (book_turn_before(clause_sources,source,owners)
+                     and current_book_turn(field_text(fields,_subject_path(owners[0],"action")))))):
+                person("hand_gesture",page_corner_value(clause),clause,append=True,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"手指捏住的一角尚未绑定唯一人物与当前实际书页。"})
+            continue
         from .shot_language import shadow_diagonal_claim, shadow_face_position
         if modality is None and shadow_diagonal_claim(clause):
             if "composition" not in labelled and "light" not in labelled:
@@ -3319,7 +3387,15 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
     clauses=_clauses(text) if natural else []
     if len(clauses) > MAX_CLAUSES:
         raise PlanError('plan_budget', f'一次最多 {MAX_CLAUSES} 个短句；未截断或悄悄丢弃输入。')
-    inferred, uncertain_plural, distinct_roster, unknown_visibility = _count_details(clauses) if natural else (None, False, False, False)
+    # A grammatical actor can initiate a new creative brief, but may not
+    # supply fallback identity for a pre-existing scene or a referenced cast.
+    prod=request.get("production",{})
+    declared_fields=request.get("fields",{})
+    allow_initial_actor=(base is None and not request.get("refs") and not request.get("coherence")
+                         and not (isinstance(prod,dict) and (prod.get("cast") or prod.get("reference_edits")))
+                         and not (isinstance(declared_fields,dict) and any(path.endswith(".appearance") for path in declared_fields)))
+    inferred, uncertain_plural, distinct_roster, unknown_visibility = _count_details(
+        clauses,allow_initial_actor=allow_initial_actor) if natural else (None, False, False, False)
     if mature:
         from .mature_prompt import mature_roster
         inferred, uncertain_plural = mature_roster(text,inferred,uncertain_plural)
@@ -3366,7 +3442,7 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         has_identity_ref = isinstance(identity_refs,list) and any(isinstance(ref,dict) and ref.get("role")=="identity" for ref in identity_refs)
         parsed = parse_mature(text,owners,identity_ref=has_identity_ref,historical=_historical)
     else:
-        parsed=_parse_text(text,owners,subject_bindings=request.get("subject_bindings")) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
+        parsed=_parse_text(text,owners,subject_bindings=request.get("subject_bindings"),allow_initial_actor=allow_initial_actor) if natural else {'fields':{},'evidence':[],'conflicts':[],'unresolved':[],'positive':[]}
     conflicts.extend(parsed['conflicts']); fatal |= bool(parsed['conflicts'])
     authored=request.get('fields',{})
     if type(authored) is not dict:

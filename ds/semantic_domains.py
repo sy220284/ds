@@ -236,12 +236,39 @@ def physical_object(text):
     return None
 
 
+# The bare "翻起的一角" lacks a named object. Bind it only to an
+# already established current book-turn action, not arbitrary paper/props.
+_PAGE_CORNER = re.compile(r"(?P<hand>左手|右手)(?P<only>只|仅)?(?P<verb>捏住|捏着|捏|夹住|夹着|夹)(?P<target>翻起的(?:书页)?一角|书页一角)")
+def page_corner_claim(text):
+    return _PAGE_CORNER.fullmatch(text) if isinstance(text,str) else None
+
+def page_corner_value(text):
+    if match:=page_corner_claim(text):
+        return text if "书页" in match["target"] else text.replace("翻起的一角","翻起的书页一角")
+    return None
+
+def current_book_turn(value):
+    from .author_facts import BOOK_PAGE_TURN
+    return any(BOOK_PAGE_TURN.fullmatch(part) for part,_,_ in pieces(value)) if isinstance(value,str) else False
+
+def book_turn_before(sources,current,owners):
+    from .author_facts import BOOK_PAGE_TURN, chair_book_activity
+    from .intent_planner import _unique_actor_scope
+    for part in sources:
+        if part.offsets[0]>=current.offsets[0]:
+            break
+        if (BOOK_PAGE_TURN.fullmatch(part.text) or chair_book_activity(part.text)) and _unique_actor_scope(sources,part,owners):
+            return True
+    return False
+
 def hand_atom(text):
     from .intent_planner import _HAND_START,_hand_parts
     if not isinstance(text,str):
         return None
     if contact := hand_knee_atom(text):
         return contact
+    if (corner:=page_corner_claim(text)) and "书页" in corner["target"]:
+        return {"hand":_HANDS[corner["hand"]],"object":"page_corner","contact":"pinch"}
     # This parser already admits bounded hand/verb/opaque object phrases.
     # Decompose only a single proven hand predicate with an unambiguous noun.
     if _hand_parts(text) != [text] or not (match:=_HAND_START.match(text)):
@@ -255,7 +282,7 @@ def hand_atom(text):
     fact={"hand":hand,"object":target}
     # Explicit physical contact classes; bare holding/possession predicates
     # are kept at the minimal hand/object relation rather than inventing force.
-    if verb.startswith(("扶","撑","托住","托着")):
+    if verb.startswith(("扶","撑","托住","托着")) or (verb=="托" and target=="书底"):
         fact["contact"]="support"
     elif verb.startswith(("捏","夹")):
         fact["contact"]="pinch"
@@ -301,12 +328,14 @@ def hand_endpoint_atoms(text):
 
 def pose_atom(text):
     from .intent_planner import _actor_location
-    from .author_facts import STATIC_SEATED
+    from .author_facts import STATIC_SEATED, CHAIR_BACK_LEAN
     if not isinstance(text,str):
         return None
     core=manner_core(text)
     if STATIC_SEATED.fullmatch(core):
         return "seated"
+    if CHAIR_BACK_LEAN.fullmatch(core):
+        return "leaning"
     if core in ("站着","站立"):
         return "standing"
     relation=_actor_location(core,0)

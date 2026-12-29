@@ -192,7 +192,9 @@ def _exact_atoms(path, text, value):
     if actor_axis=="pose" and (pose:=pose_atom(text)):
         return atom("pose",pose)
     if actor_axis=="action":
-        from .author_facts import walking_atom
+        from .author_facts import walking_atom, BOOK_PAGE_TURN
+        if BOOK_PAGE_TURN.fullmatch(text):
+            return atom("action","turn_page")
         if gait:=walking_atom(text):
             return atom("action",gait)
     if actor_axis=="body_balance":
@@ -226,6 +228,13 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_
             or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
             or clause_modality(witness.text)):
         return None
+    if atom.axis=="identity.gender" and witness.text in ("她","他"):
+        from .intent_planner import initial_locative_actor, _clause_sources
+        parts=_clause_sources(text)
+        initial=initial_locative_actor([part.text for part in parts])
+        if (not initial or not parts or lo!=parts[0].offsets[0] or hi!=lo+1
+                or initial[0]!=witness.text or atom.canonical!=("female" if witness.text=="她" else "male")):
+            return None
     entity = atom.entity
     source_relation=None
     if entity is not None:
@@ -521,7 +530,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
             re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
     if axis in ("action","hair_motion","garment_motion","body_balance"):
-        known = ("walk","walk_forward","fast_walk","walk_along_wall") if axis=="action" else ("left","right","forward","backward","left_leg","right_leg") if axis=="body_balance" else ("left","right","forward","backward")
+        known = ("walk","walk_forward","fast_walk","walk_along_wall","turn_page") if axis=="action" else ("left","right","forward","backward","left_leg","right_leg") if axis=="body_balance" else ("left","right","forward","backward")
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
@@ -542,7 +551,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
                     and canonical.get("hand") in ("left","right","both")
                     and ((canonical.get("contact") == "adjust" and canonical.get("object") in ("发丝", "头发"))
                          or (canonical.get("contact") in (None,"hold","support","pinch","touch")
-                             and (canonical.get("object") in BODY_KNEE_TARGETS or physical_object(canonical.get("object")) is not None))))
+                             and (canonical.get("object") in BODY_KNEE_TARGETS or canonical.get("object")=="page_corner" or physical_object(canonical.get("object")) is not None))))
         return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying","leaning")
     if owner!="frame" or polarity!="affirmed":
         return False
@@ -628,7 +637,9 @@ def candidate_value_matches(fact,field):
     if axis == "identity.gender":
         from .intent_planner import _gender_evidence
         gender = _gender_evidence(value) if isinstance(value,str) else None
-        return bool(gender and gender[1] == canonical and fact["raw"] in value)
+        raw=fact["raw"]
+        return bool(gender and gender[1]==canonical and
+                    (raw in value or (raw,canonical) in (("她","female"),("他","male"))))
     if axis == "gaze.target":
         relation=fact.get("relation")
         if isinstance(relation,dict) and relation.get("object_role") in ("live_subject","camera"):
