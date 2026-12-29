@@ -1163,12 +1163,19 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "variants":
         scene, options = _read_pair(ns.scene, ns.options)
         from ..compiler import validate_scene
+        from ..frame_coordination import require_coordination
         from ..workflow import variants
 
-        base_delivery = validate_scene(scene, delivery=True)["ok"]
+        # A structurally complete source can still require a coordination
+        # review. Only a fully admitted base grants delivery-ready search;
+        # other valid bases may remain editable drafts, never ready claims.
+        base_delivery = require_coordination(validate_scene(scene, delivery=True))["ok"]
         base_strict = base_delivery or validate_scene(scene, strict=True)["ok"]
+        def admission(candidate):
+            report = validate_scene(candidate, strict=base_strict, delivery=base_delivery)
+            return require_coordination(report) if base_delivery else report
         result = variants(scene, options, count=ns.count, seed=ns.seed, report=ns.report,
-                          validator=lambda candidate: validate_scene(candidate, strict=base_strict, delivery=base_delivery))
+                          validator=admission)
         if ns.report:
             result["validation_mode"] = "delivery" if base_delivery else "strict" if base_strict else "draft_only"
             result["delivery_ready"] = bool(base_delivery and result["ok"])
