@@ -770,6 +770,9 @@ def _standalone_control_axes(text: str) -> set[str]:
     from .shot_semantics import FRAME_LEVEL_ROLL
     if FRAME_LEVEL_ROLL.fullmatch(text):
         return {"camera.orientation"}
+    from .camera_intent import camera_control
+    if control:=camera_control(text):
+        return {control.path}
     if regional_color_clause(text):
         return {"palette"}
     if local_light_relation(text):
@@ -1770,6 +1773,22 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 row['value'] = joined
             elif path == 'framing' and (joined := joined_frame_axes(fields[path]['value'], value)):
                 row['value'] = joined
+            elif (path=="camera.orientation" and isinstance(fields[path]["value"],dict) and isinstance(value,dict)
+                  and all(fields[path]["value"][axis]==value[axis] for axis in fields[path]["value"].keys() & value.keys())):
+                row["value"]={**fields[path]["value"],**value}
+            elif path=="camera.distance":
+                from .camera_intent import camera_control, camera_control_matches
+                control=camera_control(value)
+                previous=camera_control(fields[path]["value"])
+                if control and camera_control_matches(control,fields[path]["value"]):
+                    row["value"]=fields[path]["value"]
+                elif previous and camera_control_matches(previous,value):
+                    row["value"]=value
+                else:
+                    conflicts.append({"code":"request_conflict","path":path,
+                                      "message":"拍摄距离要求冲突，请核实同一距离与参照。",
+                                      "values":[fields[path]["value"],value]})
+                    return
             elif append and isinstance(value,str) and isinstance(fields[path]['value'],str):
                 if value not in fields[path]['value'].split('；'):
                     row['value']=fields[path]['value']+'；'+value
@@ -2019,6 +2038,14 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         from .shot_semantics import FRAME_LEVEL_ROLL
         if FRAME_LEVEL_ROLL.fullmatch(clause):
             put("camera.orientation",{"roll_deg":0},clause)
+            continue
+        from .camera_intent import camera_control
+        if control:=camera_control(clause):
+            if (not control.valid or control.reference and
+                    not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(control.reference))):
+                add_unresolved({"text":clause,"reason":"机位距离、对焦距离或旋转轴的数值、方向及参照须明确有效；保留原文。"})
+                continue
+            put(control.path,control.value,clause)
             continue
         from .atlas_scene_plan import landmark_context_claim, landmark_background_blur_claim
         from .portrait_cues import FACE_SHARP_CLAIM

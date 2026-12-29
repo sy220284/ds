@@ -242,9 +242,11 @@
       "witness_tests": [
         "test_overhaul_camera_axis_language.CameraAxisLanguageTests.test_height_and_pitch_compound_do_not_conflate_roll",
         "test_overhaul_metric_camera_height.MetricCameraHeightTests.test_ground_distance_of_actor_or_object_is_not_a_camera_height",
-        "test_overhaul_camera_scale.CameraScaleTests.test_relative_camera_must_bind_a_real_actor"
+        "test_overhaul_camera_scale.CameraScaleTests.test_relative_camera_must_bind_a_real_actor",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_exact_controls_create_and_strict_replay_in_both_orders",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_manual_fields_cannot_authorize_an_ambiguous_subject_distance"
       ],
-      "remaining": "自然距离和方位的联合透视决策尚不完整",
+      "remaining": "已支持明确的拍摄距离、焦平面、偏航与横滚分轴及原文重验；自然距离和方位的通用联合透视决策尚不完整",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -300,9 +302,10 @@
       "code_contract": "精确焦距/等效焦距和已指定拍摄方向不混淆，焦距变化不隐性改画幅",
       "witness_tests": [
         "test_frame_recipes.FrameRecipeTests.test_focus_independent_authored_distance_and_optical_controls",
-        "test_goal_bound_controls.GoalBoundControlTests.test_atomic_revision_updates_only_bound_lens_aspect_shot_and_gaze_spans"
+        "test_goal_bound_controls.GoalBoundControlTests.test_atomic_revision_updates_only_bound_lens_aspect_shot_and_gaze_spans",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_distance_does_not_invent_focus_and_rotation_does_not_translate_camera"
       ],
-      "remaining": "焦距、距离、透视的通用联合求解尚未完成",
+      "remaining": "明确拍摄距离与焦平面独立，当前不虚构光轴距离或焦距；焦距、距离、透视的通用联合求解尚未完成",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -662,7 +665,8 @@
       "witness_tests": [
         "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_explicit_value_equal_to_default_is_not_softened",
         "test_overhaul_layered_light_receipts.LayeredLightReceipts.test_local_light_numeric_terms_preserve_the_direction_and_explicit_exactness",
-        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_default_reflection_width_professional_but_explicit_number_and_zero_preserved"
+        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_default_reflection_width_professional_but_explicit_number_and_zero_preserved",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_equal_metric_aliases_do_not_erase_the_more_specific_reference"
       ],
       "remaining": null,
       "image_paused": false,
