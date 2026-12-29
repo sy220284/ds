@@ -300,10 +300,11 @@ def validate_atlas_scene_plan(scene):
     value = layout.get("value")
     if not isinstance(value, dict):
         return issues
-    from .author_facts import excluded_carriers, scoped_matches, field_text
+    from .author_facts import excluded_carriers, field_text
     from .figure_scale import full_figure
+    from .stair_carrier import STAIR_SUPPORT_PATTERN, affirmative_stair
     if ("楼梯" in excluded_carriers(fields,scene.get("goal")) and any(full_figure(a) for a in value.get("anchors",[]) if isinstance(a,dict))
-            and any(h.state=="affirmed" for h in scoped_matches(field_text(fields,"scene"),r"(?:螺旋楼梯|旋梯|楼梯|台阶)(?:上|的梯段)",physical_owner=True))):
+            and affirmative_stair(field_text(fields,"scene"), STAIR_SUPPORT_PATTERN)):
         issues.append({"severity":"error","code":"SHOT_SUPPORT_EXCLUDED","path":"fields.negative",
                        "message":"全身人物站在明确阶面，但同时排除了可见承重楼梯；请选择可隐藏足部的相容景别或修订排除。"})
     controls=value.get("controls",{})

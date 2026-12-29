@@ -31,6 +31,7 @@ from .draft import build_draft
 from .intent_search import discover_choices
 
 from .person_defaults import ROLE_NOUN, GENDERED_ROLE
+from .stair_carrier import STAIR_PATTERN
 
 MAX_TEXT = 12000
 MAX_CLAUSES = 80
@@ -86,7 +87,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'玻璃温室|火车站|温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|螺旋楼梯|弧形楼梯|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|楼梯|旋梯|台阶|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'玻璃温室|火车站|温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|' + STAIR_PATTERN + r'|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 from .author_facts import BIE_OPERATOR
@@ -116,7 +117,7 @@ _LANDMARK_PLACE_BODY = (
 _COMPOUND_STAIR_PLACE = (
     r"(?:(?:海边|海岸|花园|庭院|古镇|博物馆|美术馆|图书馆)(?:的)?)?"
     r"(?:石质|石砌|石雕|木质|木制|大理石|砖石|金属|石)?"
-    r"(?:螺旋楼梯|弧形楼梯|旋梯|楼梯|台阶)(?:附近|上|旁|边|前|后|下)"
+    r"(?:" + STAIR_PATTERN + r")(?:附近|上|旁|边|前|后|下)"
 )
 _COMPOUND_GENERIC_PLACE = (
     r"(?:(?:昏暗|明亮|黑暗)的?)?(?:现代|古老|老式|老|旧)?(?:美术馆|博物馆|建筑|图书馆)(?:的)?"
@@ -1575,7 +1576,10 @@ def _wardrobe_corrections(text, sources, owners):
 def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] = frozenset(), subject_bindings: dict | None = None, allow_initial_actor=True) -> dict:
     fields, evidence, conflicts, unresolved, positive, negative = {}, [], [], [], [], []
     clause_sources = _clause_sources(text, routed_starts=routed_starts)
-    from .actor_roster import explicit_pair_gaze_graph, pair_setting, has_named_gaze_head
+    from .actor_roster import explicit_pair_gaze_graph, pair_setting, has_named_gaze_head, explicit_side_roster, mutual_side_gaze
+    side_roster=explicit_side_roster(text)
+    side_actors={row.entity.start:row for row in side_roster}
+    side_gaze=mutual_side_gaze(text,side_roster)
     pair_graph = explicit_pair_gaze_graph(text)
     pair_actors = {row.entity.start:row for row in pair_graph.actors} if pair_graph else {}
     if pair_graph:
@@ -1607,6 +1611,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 rosters.append({f"entity:{part.offsets[a]}" for a,b in scope.live_roster})
         if pair_graph:
             rosters.append({r.entity_id for r in pair_graph.actors})
+        if side_roster:
+            rosters.append({r.entity_id for r in side_roster})
         if (len(rosters)==1 and set(subject_bindings)==rosters[0] and len(subject_bindings)==len(owners)
                 and set(subject_bindings.values())==set(owners)):
             roster_bindings=dict(subject_bindings)
@@ -1998,6 +2004,51 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 if owners:
                     add_unresolved({"path":"subjects","text":clause,"inferred_count":2,
                                     "reason":"明确两人，但各自主语与视线关系尚未完整消歧；请分别声明主体及精确视线，不默认性别或绑定。"})
+            continue
+        if side_actor := side_actors.get(source.offsets[0]):
+            if source.offsets[-1]+1==side_actor.clause.end:
+                from .person_defaults import complete_identity
+                owner=roster_bindings.get(side_actor.entity_id)
+                appearance_path=_subject_path(owner,"appearance") if owner else None
+                clothing_path=_subject_path(owner,"clothing") if owner else None
+                base_offset=side_actor.entity.start
+                ident=side_actor.identity
+                gender_match,_=_gender_evidence(ident.text)
+                witness=source.witness((ident.start-base_offset+gender_match.start(),ident.start-base_offset+gender_match.end()))
+                author_atoms.append(AuthorAtom(appearance_path,"identity.gender",side_actor.gender,witness,
+                                               entity=side_actor.entity,scope_owner=owner))
+                for axis,canonical,witness in side_actor.garment_witnesses():
+                    author_atoms.append(AuthorAtom(clothing_path,axis,canonical,witness,
+                                                   entity=side_actor.entity,scope_owner=owner))
+                if owner:
+                    completed=complete_identity(ident.text,goal=ident.text)
+                    put(appearance_path,completed,ident.text,bounds=(ident.start-base_offset,ident.end-base_offset))
+                    if completed!=ident.text and field_text(fields,appearance_path)==completed:
+                        fields[appearance_path]["source"]="intent:literal + default:person"
+                    garment=side_actor.clothing
+                    put(clothing_path,garment.text,clause[ident.end-base_offset:],bounds=(ident.end-base_offset,len(clause)))
+                    # Being on the left/right describes placement, not a
+                    # portrait appearance. Do not invent an anchor or size.
+                    prefix=clause[:ident.start-base_offset]
+                    add_unresolved({"path":"layout","text":prefix,"reason":"人物归属已绑定；请保留该人物的明确画面方向并核对实际布局。"})
+                else:
+                    unbound_roster=True
+                    hints="；".join(f"{r.entity_id}（{r.entity.text}）" for r in side_roster)
+                    add_unresolved({"path":"subjects","text":clause,"inferred_count":2,
+                                    "reason":"已识别两个侧向真人的独立身份与服装；请声明 subjects 并用 subject_bindings 逐一绑定："+hints+"。不按顺序猜测。"})
+                continue
+        if side_gaze and source.offsets[0]==side_gaze[0].start and source.offsets[-1]+1==side_gaze[0].end:
+            predicate,target=side_gaze
+            for actor,other in ((side_roster[0],side_roster[1]),(side_roster[1],side_roster[0])):
+                owner=roster_bindings.get(actor.entity_id)
+                path=_subject_path(owner,"gaze") if owner else None
+                canonical=f"subject:{roster_bindings[other.entity_id]}" if owner else other.entity_id
+                author_atoms.append(AuthorAtom(path,"gaze.target",canonical,predicate,
+                                               "live_subject",target,actor.entity,owner,target_entity=other.entity))
+                if owner:
+                    put(path,{"target":canonical,"description":predicate.text},predicate.text,bounds=(0,len(clause)))
+            if not roster_bindings:
+                add_unresolved({"path":"subjects","text":clause,"inferred_count":2,"reason":"已识别两位源实体的相互注视；请先明确主体绑定，不推断场景 ID。"})
             continue
         if actor := pair_actors.get(source.offsets[0]):
             if source.offsets[-1]+1==actor.predicate.end:
@@ -3650,6 +3701,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         fatal |= bool(actual_conflicts)
     candidates=[]
     if candidate is not None and not fatal:
+        from .actor_roster import persist_binding_receipt
+        if not _historical:
+            persist_binding_receipt(candidate,text,parsed)
         candidates.append(_candidate('literal',candidate,base,parsed['evidence'],conflicts,historical=_historical))
     selections=request.get('selections',[])
     if selections and candidates:
