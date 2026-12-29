@@ -719,8 +719,8 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"skin_finish"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
-    from .semantic_domains import garment_layer, main_garment
-    if _short_garment(text) or garment_layer(text) or main_garment(text):
+    from .semantic_domains import garment_layer, main_garment, wardrobe_color_claim
+    if _short_garment(text) or garment_layer(text) or main_garment(text) or wardrobe_color_claim(text):
         return {"clothing"}
     if _SHORT_WAVE.fullmatch(text):
         return {"action"}
@@ -2038,7 +2038,13 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             else:
                 put("light",tint_value,clause,append=True,bounds=(0,len(clause)))
             continue
-        from .semantic_domains import wardrobe_color_exclusion, background_anchor, background_population
+        from .semantic_domains import wardrobe_color_exclusion, wardrobe_color_claim, background_anchor, background_population
+        if wardrobe_color_claim(clause):
+            if "clothing" not in labelled and _unique_actor_scope(clause_sources,source,owners):
+                person("clothing",clause,clause,bounds=(0,len(clause)))
+            else:
+                add_unresolved({"text":clause,"reason":"服装颜色需绑定唯一明确真人及服饰字段；原文保留。"})
+            continue
         if len(owners)==1 and (excluded_color := wardrobe_color_exclusion(clause)):
             # Scope the exclusion to the actual actor's clothes, never to
             # a same-colored object or the frame's global palette.
