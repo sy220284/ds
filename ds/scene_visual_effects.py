@@ -57,8 +57,8 @@ def _near_curve_view(scene):
     from .author_facts import scoped_matches
     if not any(hit.state == "affirmed" for hit in scoped_matches(str(_value(scene,"scene")), r"旋梯|螺旋楼梯", physical_owner=True)):
         return False
-    angle = _value(scene,"camera.angle")
-    if not isinstance(angle,str) or not re.search(r"斜俯拍|俯拍|俯视|高机位",angle):
+    from .optics import is_oblique_downward
+    if not is_oblique_downward(fields):
         return False
     value = layout.get("value")
     if not isinstance(value,dict) or not isinstance(anchors := value.get("anchors"),list):

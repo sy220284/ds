@@ -275,9 +275,11 @@
         "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_different_placement_is_not_overwritten_or_inferred_from_yaw",
         "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_current_actor_height_and_redundantly_owned_pitch_are_independent",
         "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_body_relative_height_checks_actual_referent",
-        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_explicitly_opposed_direction_words_never_get_a_pitch"
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_explicitly_opposed_direction_words_never_get_a_pitch",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_incompatible_or_unspecified_pitch_does_not_claim_oblique_geometry"
       ],
-      "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。",
+      "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。 结构化水平位置不再改变明确斜俯视几何；高位水平光轴不作斜俯视证据。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -619,9 +621,11 @@
         "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region",
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_every_family_requires_declared_distinct_visible_anchors",
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout",
-        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan"
       ],
-      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1035,9 +1039,10 @@
       "witness_tests": [
         "test_r23_rank_quality.RankQualityTests.test_diversity_cannot_spend_a_full_mechanism_penalty",
         "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names",
-        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry"
       ],
-      "remaining": "普通左右/明确画外目标、落点和常规注视同用独立领域语义、原文重验和实际候选左右配重，不将普通方向猜为画外目标；通用候选决策与排序的独立接口仍待验证。",
+      "remaining": "普通左右/明确画外目标、落点和常规注视同用独立领域语义、原文重验和实际候选左右配重，不将普通方向猜为画外目标；通用候选决策与排序的独立接口仍待验证。 实际近处弧形阶面候选以人物首读仍保留可辨尺度与场所构图；明确80%不被替换。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
