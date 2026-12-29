@@ -210,6 +210,43 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for current in _clauses(field_text(fields,"scene")):
                     if re.fullmatch(interior,current):
                         add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
+    from .atlas_scene_plan import landmark_background_blur_claim
+    from .portrait_cues import FACE_SHARP_CLAIM, FACE_SOFT_CLAIM
+    from .palette_intent import accessory_accent_claim
+    focus_words=_clauses(field_text(fields,"focus"))
+    for word in goal_words:
+        if soft:=landmark_background_blur_claim(word):
+            require_literal("scene",soft["place"])
+            require_literal("focus",word)
+            from .author_facts import excluded_carriers
+            if soft["target"] in excluded_carriers(fields,goal):
+                add("scene",word,soft["target"],"已指定实际背景载体，不能同时排除同一载体。")
+        if FACE_SHARP_CLAIM.fullmatch(word) or accessory_accent_claim(word):
+            from .intent_planner import _unique_actor_scope, _owners
+            sources=_clause_sources(goal)
+            matching=[part for part in sources if part.text==word]
+            if len(matching)==1 and _unique_actor_scope(sources,matching[0],_owners({"fields":fields})):
+                if FACE_SHARP_CLAIM.fullmatch(word):
+                    require_literal("focus",word)
+                    for current in focus_words:
+                        if FACE_SOFT_CLAIM.fullmatch(current):
+                            add("focus",word,current,"同一面部不能同时作为最清晰区域和失焦区域。")
+                    from .portrait_cues import face_receiver_state
+                    actor=prefix.split(".")[1] if prefix.startswith("subjects.") else "main"
+                    if any(_BACK.fullmatch(_OWNER.sub("",part)) or part=="背影"
+                           for part in goal_words+_clauses(field_text(fields,prefix+"body_orientation"))):
+                        if face_receiver_state({"fields":fields,"goal":goal},actor,visible_face=True)!="visible":
+                            add("focus",word,"背对镜头","面部最清晰与当前背向人物缺少可见脸部证明，请明确回头或改选焦点。")
+                    for path in ("pose","head_pose","body_orientation","framing"):
+                        current=field_text(fields,path if path=="framing" else prefix+path)
+                        if any(_FACE_ABSENT.fullmatch(part) or _HEAD_BACK.fullmatch(part) for part in _clauses(current)):
+                            add("focus",word,current,"已经指定面部清晰焦点，当前可见面部被排除。")
+                elif accent:=accessory_accent_claim(word):
+                    require_literal(prefix+"ornament",accent["item"])
+                    require_literal(prefix+"garment_palette",word)
+                    for neg in neg_words+goal_words:
+                        if re.fullmatch(r"(?:不要|禁止|不戴|不佩戴|不使用|不出现)"+re.escape(accent["item"]),neg):
+                            add(prefix+"ornament",word,neg,"明确强调色载体与同一佩戴物排除冲突。")
     from .semantic_domains import garment_layer, main_garment, wardrobe_color_claim
     from .intent_planner import _WEAR
     wardrobe_context=False
