@@ -291,7 +291,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
     return 'ready',[],preview
 
 
-def _domains(method,selected,roster,subject,sparse,scene=None):
+def _domains(method,selected,roster,subject,sparse,scene=None,*,append=False):
     params=method['params']; result={k:_Domain.build(p) for k,p in params.items()}
     issues=[]
     for k,v in selected.items():
@@ -320,7 +320,7 @@ def _domains(method,selected,roster,subject,sparse,scene=None):
                     if key in selected and selected[key]==option:issues.append(reason)
                     else:result[key].remove(option,reason)
         from .adaptive_bindings import visible_choice_restrictions
-        for key,options in visible_choice_restrictions(scene,method).items():
+        for key,options in visible_choice_restrictions(scene,method,append=append).items():
             for option,reason in options.items():
                 if key in selected and selected[key]==option:issues.append(reason)
                 else:result[key].remove(option,reason)
@@ -465,7 +465,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
     policy=validate_domain_policy(method,domain_policy)
     selected=deepcopy(selected);sparse=method.get('parameter_policy')=='explicit' and not bundle
     roster,pending,blocked=_context(scene,method,selected,subject,sparse,defer_linked_context=goal_context_origin is not None)
-    domains,issues=_domains(method,selected,roster,subject,sparse,scene)
+    domains,issues=_domains(method,selected,roster,subject,sparse,scene,append=append)
     if not issues and policy:
         issues.extend(intersect_policy(domains,policy,selected))
     reasons=[*pending,*issues]

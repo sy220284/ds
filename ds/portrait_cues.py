@@ -441,6 +441,19 @@ def _key_direction_axes(direction):
             if any(c in pair for c in direction)}
 
 
+def _relation_key_axes(relation):
+    if relation and (relation["kind"]=="direction" and relation["role"]=="主光"
+                     or relation["kind"]=="source_receiver" and relation["source_id"]=="key_light" and relation.get("direction")):
+        return _key_direction_axes(relation["direction"])
+    return {}
+
+
+def _named_key_axes(mode):
+    if mode not in ("左侧光","右侧光","左侧逆光","右侧逆光"):
+        return {}
+    return {"lateral":mode[0],**({"depth":"后"} if mode.endswith("逆光") else {})}
+
+
 def named_light_claims(value):
     """Exact locally affirmed named mechanisms and unaltered source tokens."""
     from .fact_closure import _clauses
@@ -596,16 +609,22 @@ def is_registered_portrait_light_method(identity):
     return identity in _REGISTERED_FACE_LIGHTS or identity in _REGISTERED_GENERIC_KEYS
 
 
-def registered_portrait_light_claims(scene,actor):
-    """Admit exact registry recipes as current mechanism evidence, not authored text."""
+def registered_portrait_light_evidence(scene,actor):
+    """Complete, source-qualified current recipes, with their exact parameters.
+
+    Count distinct ordered clauses rather than deduplicating a method ID:
+    repeated primary-light selections are evidence of two current positions,
+    not grounds for dropping both claims. Unknown or quoted recipes do not
+    establish physical geometry.
+    """
     entry=scene.get("fields",{}).get("light",{})
     if entry.get("status") not in {"specified","inherited","variable"}:
         return []
     raw=entry.get("value")
     text=raw.get("description","") if isinstance(raw,dict) else raw
     tokens=str(entry.get("source") or "").split(" + ")
-    registry={mid:name for mid,name in _REGISTERED_FACE_LIGHTS.items() if tokens.count("method:"+mid)==1}
-    generic={mid:name for mid,name in _REGISTERED_GENERIC_KEYS.items() if tokens.count("method:"+mid)==1}
+    registry={mid:name for mid,name in _REGISTERED_FACE_LIGHTS.items() if "method:"+mid in tokens}
+    generic={mid:name for mid,name in _REGISTERED_GENERIC_KEYS.items() if "method:"+mid in tokens}
     if generic and face_receiver_state(scene,actor)=="visible":
         registry.update(generic)
     if not registry:
@@ -613,16 +632,72 @@ def registered_portrait_light_claims(scene,actor):
     from .linked_method_contract import _matches
     claimed=[]
     for mid,name in registry.items():
+        count=tokens.count("method:"+mid)
+        if not count:
+            continue
         matches,complete=_matches(mid,text,parameters=True)
-        if complete and len(matches)==1:
-            claimed.append(name)
+        ordered=sorted(matches,key=lambda row:(row[0],row[1]))
+        if (complete and len(ordered)==count
+                and all(a[1]<=b[0] for a,b in zip(ordered,ordered[1:]))):
+            claimed.extend((name,text[start:end],params) for start,end,params in ordered)
     return claimed
 
 
-def portrait_light_conflicts(lights,add,*,scene=None,actor=None):
+def _registered_key_side(params):
+    side=params.get("key_side")
+    return {"画面左侧":"左","画面右侧":"右"}.get(side)
+
+
+def required_primary_key_side(scene, method_id, *, append=False):
+    """Known lateral axis from the same current portrait-light constraints.
+
+    A replacement may change an editable earlier recipe, but an append must
+    preserve it. Only the sole visible portrait owner gives the unqualified
+    main-key relation its unique receiver. No guessed lights or actor bindings.
+    """
+    from .actor_applicability import scene_actor_ids
+    from .visual_method_witness import visible_actors
+    from .fact_closure import _clauses
+    from .author_facts import field_text
+    actors=visible_actors(scene)
+    if len(actors)!=1 or len(scene_actor_ids(scene))!=1:
+        return None
+    actor=next(iter(actors))
+    if method_id in _REGISTERED_GENERIC_KEYS and face_receiver_state(scene,actor)!="visible":
+        return None
+    words=_clauses(scene.get("goal"))
+    sides=set()
+    if append:
+        words+=_clauses(field_text(scene["fields"],"light"))
+        sides.update(side for mode,_,params in registered_portrait_light_evidence(scene,actor)
+                     if mode in _MAIN_LIGHT and (side:=_registered_key_side(params)))
+    for word in words:
+        relation=local_light_relation(re.sub(r"^(?:光线|布光)[:：]\s*", "", word))
+        if side:=_relation_key_axes(relation).get("lateral"):
+            sides.add(side)
+        for mode,_ in named_light_claims(word):
+            if side:=_named_key_axes(mode).get("lateral"):
+                sides.add(side)
+    return "画面"+next(iter(sides))+"侧" if len(sides)==1 else None
+
+
+def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),add_position=None):
     evidence = {}
     direction_axes = {}
     tint_receivers={}
+    registered_words={raw for _,raw,_ in registered}
+    position_add=add_position or add
+
+    def report_direction(first,second,message):
+        callback=position_add if first in registered_words or second in registered_words else add
+        callback("light",first,second,message)
+
+    def note_direction(axis,direction,word):
+        previous=direction_axes.setdefault(axis,{})
+        if previous and direction not in previous:
+            report_direction(next(iter(previous.values())),word,
+                "同一未分配角色的主光在同一方向轴相互冲突，请选择主光方向或明确不同光源角色。")
+        previous.setdefault(direction,word)
     for word in lights:
         for mode, original in named_light_claims(word):
             evidence.setdefault(mode, original)
@@ -636,26 +711,36 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None):
                 add("light",next(iter(group.values())),word,
                     "同一未分区受光部位的光色相互矛盾；请分别声明光源或明确各自受光区域。")
             group.setdefault(color,word)
-        if relation and (relation["kind"]=="direction" and relation["role"]=="主光"
-                         or relation["kind"]=="source_receiver" and relation["source_id"]=="key_light" and relation.get("direction")):
-            for axis,direction in _key_direction_axes(relation["direction"]).items():
-                previous=direction_axes.setdefault(axis,{})
-                if previous and direction not in previous:
-                    add("light",next(iter(previous.values())),word,
-                        "同一未分配角色的主光在同一方向轴相互冲突，请选择主光方向或明确不同光源角色。")
-                previous.setdefault(direction,word)
+        for axis,direction in _relation_key_axes(relation).items():
+            note_direction(axis,direction,word)
+    # Canonical recipes and authored key-light prose share the same direction
+    # axis. Do not infer a camera-side coordinate from a fill/rim light or
+    # convert unsigned face-relative angles into world-space angles.
+    positions={}
+    for mode,raw,params in registered:
+        evidence.setdefault(mode,mode)
+        if mode not in _MAIN_LIGHT:
+            continue
+        if side:=_registered_key_side(params):
+            note_direction("lateral",side,raw)
+        # A single repeated shaping recipe also owns the exact positions on
+        # its own reference axes. Compare like parameters of the same mode.
+        for axis in ("azimuth_deg","elevation_deg","off_axis_deg","height_deg"):
+            if axis not in params:
+                continue
+            prior=positions.setdefault((mode,axis),{})
+            value=params[axis]
+            if prior and value not in prior:
+                position_add("light",next(iter(prior.values())),raw,
+                    "同一主光塑形配方在同一角度轴上指定了不同位置；请选择一个主光位置，明确替换而非叠加旧配方。")
+            prior.setdefault(value,raw)
     # A role-bound key and legacy unbound lateral mode share the same
     # direction constraint unless a distinct fill/background role was named.
     for mode, original in evidence.items():
-        if mode not in ("左侧光","右侧光","左侧逆光","右侧逆光"):
-            continue
-        named_axes = {"lateral":mode[0]}
-        if mode.endswith("逆光"):
-            named_axes["depth"]="后"
-        for axis,direction in named_axes.items():
+        for axis,direction in _named_key_axes(mode).items():
             for other,word in direction_axes.get(axis,{}).items():
                 if direction!=other:
-                    add("light",word,original,
+                    report_direction(word,original,
                         "已声明主光方向与未另分角色的侧光方向冲突，请说明是否为不同光源。")
     if scene is not None:
         from .author_facts import field_text
