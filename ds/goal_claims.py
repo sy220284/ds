@@ -421,12 +421,23 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
 
 
 def equivalent(path: str, a: Any, b: Any) -> bool:
-    """Aspect ratios represent proportions, not the author's unreduced spelling."""
+    """Compare exact registered controls without erasing distinct shot axes."""
     if path == "aspect_ratio" and isinstance(a, str) and isinstance(b, str):
         left = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", a)
         right = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", b)
         if left and right:
             return int(left[1]) * int(right[2]) == int(left[2]) * int(right[1])
+    if path == "framing" and isinstance(a, str) and isinstance(b, str):
+        from .shot_semantics import SHOT_CLAUSE, exact_frame_axes, is_environment_full
+        # A full-body photograph and a full-body shot are the same explicit
+        # scope. Keep distance, actor-count qualifiers and environment intent
+        # independent; never match an arbitrary description or garment word.
+        if re.fullmatch(SHOT_CLAUSE, a) and re.fullmatch(SHOT_CLAUSE, b):
+            left, right = exact_frame_axes(a), exact_frame_axes(b)
+            count = lambda v: next((p for p in ("单人", "双人") if v.startswith(p)), None)
+            if (left is not None and left == right and count(a) == count(b)
+                    and is_environment_full(a) == is_environment_full(b)):
+                return True
     return a == b
 
 

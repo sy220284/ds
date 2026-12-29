@@ -392,6 +392,13 @@ def _binding_guidance(report, row, source_path):
                       if isinstance(r, dict) and isinstance(r.get("code"), str) and r["code"] in codes and isinstance(r.get("path"), str)
                       and r["path"].startswith("params.")})
     source = source_path if source_path != "-" else "scene.json"
+    import re
+    missing_subject = any(isinstance(r,dict) and r.get("code")=="method_subject_required" for r in reasons)
+    subject_ids = sorted({actor for r in reasons if isinstance(r,dict) and r.get("code")=="method_subject_required"
+                          and isinstance(r.get("subjects"),list) for actor in r["subjects"]
+                          if isinstance(actor,str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}",actor)})
+    subject_hint = ("请从已声明主体 " + "、".join(subject_ids) + " 中明确选择一个真实归属。"
+                    if subject_ids else "请先明确已声明主体 ID。")
     if report.get("preset") is not None:
         # Bound preset request is not a flat method parameter object.
         command = ["ds", "recommend", source, "--preset", report["preset"], "--bindings", "bindings.json"]
@@ -407,17 +414,28 @@ def _binding_guidance(report, row, source_path):
         identity = (failing[-1]["method_id"] if failing and isinstance(failing[-1], dict)
                     and isinstance(failing[-1].get("method_id"), str) else row["id"])
         hint = f"保留原组合，在 selection.json 的 selections 中补齐 {identity} 的确认后 params，再复核完整组合；不得丢弃前缀。"
+        if missing_subject:
+            hint += " 在对应 selection 的 subject 字段填写主体 ID。" + subject_hint
         schema = ["ds", "method", "schema", identity, "--scene", source, "--json"]
     else:
-        command = ["ds", "recommend", source, "--method", row["id"], "--params", "bindings.json"]
+        command = ["ds", "recommend", source, "--method", row["id"]]
+        subject_only = missing_subject and not report.get("selected") and all(
+            isinstance(r,dict) and r.get("code")=="method_subject_required" for r in reasons)
+        if not subject_only:
+            command += ["--params", "bindings.json"]
         if isinstance(row.get("subject"), str):
             command += ["--subject", row["subject"]]
+        elif missing_subject:
+            command += ["--subject", "SUBJECT_ID"]
         if report.get("parameter_mode") == "bundle":
             command.append("--bundle")
         hint = "bindings.json 是扁平参数对象；保留已明确的参数，补真实值。若缺可见实体，先在原规格明确声明，禁止编造。"
         if not pending:
             hint = "先按 reasons 修订原规格或选择相容参数；bindings.json 为已确认的扁平参数对象。"
         schema = ["ds", "method", "schema", row["id"], "--scene", source, "--json"]
+        if missing_subject:
+            hint = subject_hint + (" 将命令中的 SUBJECT_ID 替换为所选 ID。" + ("" if subject_only else " " + hint))
+            schema += ["--subject", "SUBJECT_ID"]
     # Preserve the advisor's existing, typed, scene-grounded selectors in the
     # actionable summary.  In particular, do not replace declared anchor
     # references with scene-word hints: only these selectors carry the actual
