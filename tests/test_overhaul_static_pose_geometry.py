@@ -94,3 +94,12 @@ class StaticPoseGeometry(unittest.TestCase):
         self.assertFalse(bounded_fact_conflicts(sitting,"不要坐稳",["subjects.a."]))
         self.assertTrue(bounded_fact_conflicts(stable,"不要坐稳",["subjects.a."]))
         self.assertTrue(bounded_fact_conflicts(stable,"不要坐着",["subjects.a."]))
+
+    def test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict(self):
+        for phrase in ("站稳？", "单膝跪地？", "侧躺？", "深蹲还是坐定？", "如果下雨，坐定"):
+            with self.subTest(phrase=phrase):
+                p=plan_intent("女生在天台，"+phrase,_include_choices=False)
+                self.assertTrue(p["questions"],p)
+                self.assertFalse(p["conflicts"],p["conflicts"])
+                self.assertTrue(p["candidates"])
+                self.assertFalse(p["candidates"][0]["scene"]["fields"].get("subjects.a.pose",{}).get("value"))
