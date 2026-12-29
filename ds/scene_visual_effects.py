@@ -57,8 +57,8 @@ def _near_curve_view(scene):
     from .author_facts import scoped_matches
     if not any(hit.state == "affirmed" for hit in scoped_matches(str(_value(scene,"scene")), r"旋梯|螺旋楼梯", physical_owner=True)):
         return False
-    angle = _value(scene,"camera.angle")
-    if not isinstance(angle,str) or not re.search(r"斜俯拍|俯拍|俯视|高机位",angle):
+    from .optics import is_oblique_downward
+    if not is_oblique_downward(fields):
         return False
     value = layout.get("value")
     if not isinstance(value,dict) or not isinstance(anchors := value.get("anchors"),list):
@@ -290,7 +290,7 @@ _WEATHER_LIGHTS = {
 _WEATHER_PATTERNS = {"overcast": r"阴天|阴沉天空", "clear": r"晴天|晴朗无云|晴空"}
 
 
-def specific_light(scene):
+def specific_light(scene, *, _context=None):
     """Candidate-specific light plan keyed to persisted geometry or method."""
     fields = scene.get("fields", {})
     layout = _value(scene, "layout")
@@ -318,6 +318,16 @@ def specific_light(scene):
             name = "窗框"
         if name in _STRUCTURAL_LIGHTS:
             return "structure:"+name, _STRUCTURAL_LIGHTS[name]
+    # The near coastal stair has a real joint light relationship, not merely
+    # a generic light after projection. Expose the same witness to proposal,
+    # recommendation review and later field comparison.
+    if _near_curve_view(scene):
+        context = _context if _context is not None else scene_context_for(scene)[0]
+        from .author_facts import excluded_carriers
+        forbidden = excluded_carriers(fields,scene.get("goal"))
+        if (context and context["kind"] == "coast" and not _excluded_effect_context(scene,context)
+                and not forbidden & {"栏杆","扶手"}):
+            return "structure:coastal-near-stair", _NEAR_COAST_LIGHT
     return None
 
 
@@ -1002,17 +1012,14 @@ def expected_effects(scene, family, policy, *, _context_evidence=None):
             values["light"] = _WEATHER_LIGHTS["overcast:"+("near" if family in _CLOSE else "wide")]
             context = {**context,"weather":weather,"lighting_variant":"weather:overcast"}
         elif not _EXPLICIT_LIGHT.search(authored_goal + scene_text):
-            variant = specific_light(scene)
+            variant = specific_light(scene,_context=context)
             if variant and context["kind"] not in ("night","night_shop"):
                 values["light"] = variant[1]
                 context = {**context, "lighting_variant": variant[0]}
             elif row:
                 values["light"] = row[2] if family in _CLOSE else row[3]
-    if values.get("light") in _EFFECTS["coast"][2:4]:
-        if _near_curve_view(scene) and not forbidden & {"栏杆","扶手"}:
-            values["light"] = _NEAR_COAST_LIGHT
-        elif "天空" in forbidden or forbidden & {"栏杆","扶手"}:
-            values["light"] = _COAST_NO_SKY_LIGHT
+    if values.get("light") in _EFFECTS["coast"][2:4] and ("天空" in forbidden or forbidden & {"栏杆","扶手"}):
+        values["light"] = _COAST_NO_SKY_LIGHT
     return context, values
 
 

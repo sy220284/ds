@@ -821,7 +821,11 @@ def _has_consequent(tail: str, continuation: str) -> bool:
 _CHOICE_PREFIX = r"(?:可以|可选择|可考虑|可能|也许|可|不确定(?:是否|该|要|是)?|尚未确定(?:是)?|未确定(?:是)?)"
 _CHOICE_LINK = r"(?:或者|或是|抑或|还是|或(?!许)|也可(?:以|选择|考虑)?|也可能)"
 _CHOICE_SUFFIX = r"(?:尚未决定|尚未确定|还没决定|未决定|未确定|不确定|待定|二选一|选其一)"
-_CHOICE_EXCLUSION = re.compile(r"^(?:不要|不出现|不得|不许|禁止|避免|不添加|不额外|不新增|不需要|不必|无需|无须|不用|别|勿|没有|无人|无文字|无水印|不是|并非)")
+# Modal prohibition scopes over both operands of a disjunction. Distinguish
+# "不可裁切或拉伸" from epistemic "不能确定A或B"/"不可能…"; the latter
+# remains an unresolved choice rather than an asserted negative control.
+_PROHIBITIVE_MODAL = r"(?:不可以|不可(?!以|能|知|确定|避免)|不能)(?!确定|判断|知道|决定|确认|辨别)"
+_CHOICE_EXCLUSION = re.compile(r"^(?:不要|不出现|不得|不许|禁止|避免|不添加|不额外|不新增|不需要|不必|无需|无须|不用|别|勿|没有|无人|无文字|无水印|不是|并非|"+_PROHIBITIVE_MODAL+r")")
 _CHOICE_EPISTEMIC = re.compile(r"不确定|尚未确定|尚未决定|未决定|未确定|没决定|没有定|没说清楚|待定")
 _CHOICE_PAIR = re.compile(
     r"^\s*(?:[一-龥A-Za-z_][一-龥A-Za-z_.0-9-]*\s*[:：]\s*)?"
@@ -829,6 +833,12 @@ _CHOICE_PAIR = re.compile(
     r"(?:[，,]\s*)?(?P<connector>"+_CHOICE_LINK+r")\s*"
     r"(?:可以|可选择|可考虑|可能|可)?\s*(?P<right>[^，,；;。！？!?\n]+?)"
     r"\s*(?P<suffix>"+_CHOICE_SUFFIX+r")?\s*$")
+
+
+# Explicit hand-emptiness assertions, distinct from hands being off-frame.
+BOTH_HANDS_EMPTY_OWNER = r"(?:双手|两手)(?:全都|都|均)?"
+ALL_HANDS_EMPTY_CLAUSE = (r"(?:"+BOTH_HANDS_EMPTY_OWNER+r"|入画的手(?:全都|都|均)?)"
+                          r"(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)")
 
 
 def alternative_arms(text: str):

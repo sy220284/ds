@@ -60,3 +60,22 @@ class CurrentPlanAdmission(unittest.TestCase):
             self.assertEqual(rc,0,report)
             self.assertIsNotNone(report['preferred'])
             self.assertNotIn('current_plan',report)
+
+    def test_readable_near_stair_ready_method_really_replays(self):
+        # Preserve the specific lighting in broad search, but allow a user
+        # to deliberately choose a different compatible source design.
+        scene=self.source('女生站在海滨石质旋梯上回望，人物为主，全身')
+        self.assertIn('明显斜俯拍',scene['fields']['camera.angle']['value'])
+        with TemporaryDirectory() as tmp:
+            src=Path(tmp)/'scene.json';src.write_text(json.dumps(scene,ensure_ascii=False))
+            saved=Path(tmp)/'recommendation.json'
+            identity='atl-05-64180b8145da'
+            rc,report=cli('recommend',src,'--method',identity,'--atlas','--out',saved)
+            self.assertEqual(0,rc,report)
+            self.assertEqual('ready',report['results'][0]['status'])
+            rc,selected=cli('choose',saved,'--id',identity,'--scene',src)
+            self.assertEqual(0,rc,selected)
+            self.assertEqual(scene['fields']['layout'],selected['fields']['layout'])
+            self.assertNotEqual(scene['fields']['light'],selected['fields']['light'])
+            rc,result=cli('compile','-','--delivery','--require-coordination',data=selected)
+            self.assertEqual(0,rc,result)

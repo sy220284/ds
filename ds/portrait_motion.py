@@ -13,13 +13,14 @@ BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
 JUMP = r"(?:跳跃|跳起|起跳|腾空|跃起)"
 JUMP_PREP = r"(?:准备跳起|准备起跳|起跳前|屈膝蓄力)"
-LAND = r"(?:落地|刚落地|着地|着地瞬间|落地瞬间|落地后)"
+LAND = r"(?:落地|刚落地|已经落地|已落地|着地|已经着地|已着地|着地瞬间|落地瞬间|落地后)"
 LOW = r"(?:蹲下|蹲着|蹲姿|半蹲|跪姿|跪坐|跪下|蹲在.+|系鞋带|双手触地)"
 SEAT = r"(?:坐着|坐姿|坐下|盘腿坐|坐在.+)"
 LYING = r"(?:侧躺|侧卧|平躺|仰卧|俯卧|趴着|躺下|躺在.+)(?:一手撑头(?:听人说话)?)?"
 STRETCH = r"(?:伸懒腰|伸展身体|伸个懒腰)"
 UPPER = r"(?:" + HAIR_ADJUST.pattern + r"|双手抱臂|双臂交叉|双手插兜|双手插袋|抬手遮阳|挥手|双手合十|手指贴在嘴唇上|(?:左手|右手|一手|单手|双手)托腮)"
-FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑)"
+from .mouth_vocabulary import MOUTH_OPEN_ACTIVITY
+FACE = r"(?:打哈欠|哈欠打到一半|打了个哈欠|眨眼|闭眼|眼睛半闭|半闭眼|嘴唇张开|闭眼微笑|抿嘴|微笑|大笑|" + MOUTH_OPEN_ACTIVITY + r")"
 FOOT = r"(?:一脚刚落地另一脚脚尖还没离地|脚尖先落地|脚跟抬起|重心后移)"
 KINDS = (("lying", LYING), ("seated", SEAT), ("low", LOW), ("backstep", BACKSTEP),
          ("stride", STRIDE), ("jump_prepare", JUMP_PREP), ("landing", LAND), ("jump", JUMP), ("foot", FOOT), ("stretch", STRETCH), ("upper", UPPER), ("face", FACE))
@@ -315,7 +316,8 @@ _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
 # either endpoint: it can describe a transition spanning both.
 _AIRBORNE_PHASE = re.compile(r"(?:腾空|跳起|跃起)")
 _GROUNDED_PHASE = re.compile(JUMP_PREP + "|" + LAND)
-_FEET_AIRBORNE = re.compile(r"(?:双脚|两脚)(?:仍|已经|已|完全)?离地")
+_FEET_AIRBORNE = re.compile(r"(?:双脚|两脚)(?:(?:仍|已经|已|完全|同时|都|均|全都)){0,2}(?:离地|悬空|离开地面)")
+_BOTH_KNEES_CONTACT = re.compile(r"(?:双膝|两膝|两侧膝盖)(?:均|都|同时)?(?:贴地|触地|着地|接地|跪地)")
 
 
 
@@ -340,6 +342,12 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
                 channel, direction = relative
                 balance_states.setdefault(channel, {}).setdefault(direction, (path, phrase))
         if axis in (None, "action", "pose"):
+            from .body_vocabulary import static_pose_literal
+            pose=static_pose_literal(value)
+            if pose and pose.body_key=="single_knee":
+                states.setdefault("single_knee", (path,phrase))
+            if re.fullmatch(WALK_ACTIVITY,value) or re.fullmatch(BACKSTEP,value):
+                states.setdefault("walking",(path,phrase))
             if _AIRBORNE_PHASE.fullmatch(value):
                 states.setdefault("body_airborne", (path, phrase))
                 state = "airborne"
@@ -351,7 +359,11 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
             states.setdefault("seat_support", (path, phrase))
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
+                states.setdefault("feet_airborne",(path,phrase))
                 state = "airborne"
+            elif _BOTH_KNEES_CONTACT.fullmatch(value):
+                states.setdefault("both_knees_contact",(path,phrase))
+                state = "grounded"
             elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value) or LOCAL_LEG_LOAD.fullmatch(value):
                 state = "grounded"
         if state:
@@ -377,6 +389,14 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
         if len(directions) > 1:
             (_,a),(b_path,b) = directions.values()
             add(b_path, a, b, "同一时刻的肩线或同一轴重心方向互斥；请明确当前身体关系。")
+    if "walking" in states and "feet_airborne" in states:
+        a_path,a=states["walking"]
+        _,b=states["feet_airborne"]
+        add(a_path,a,b,"明确同一静帧的走路与双脚同时悬空不相容；请明确是行走支撑还是跳跃阶段。")
+    if "single_knee" in states and "both_knees_contact" in states:
+        a_path,a=states["single_knee"]
+        _,b=states["both_knees_contact"]
+        add(a_path,a,b,"单膝跪地的当前支撑与双膝同时触地互斥；请明确实际支点。")
     if "airborne" in states and "grounded" in states:
         a_path, a = states["airborne"]
         g_path, g = states["grounded"]

@@ -25,6 +25,11 @@ MOUTH_TERMS={
   'both_corners':('双侧嘴角上扬','两侧嘴角微微上扬','双侧嘴角'),
  }
 }
+# Current action explicitly declares an opening, not its magnitude.
+# Its action phase stays in expression; the aperture fact can be checked
+# against independent mouth specifications without overwriting them.
+MOUTH_OPEN_ACTIVITY = r"(?:正在)?(?:张嘴|张口)打哈欠"
+
 # A full aperture / smile-shape declaration is a mouth control, not the
 # shorter emotional keyword contained inside it. Keep the literal spelling.
 # Bare affect words such as 微笑/浅笑 remain a general expression choice.

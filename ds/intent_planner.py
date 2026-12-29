@@ -688,7 +688,8 @@ def _split_inline_sources(source: _SourceSlice) -> list[_SourceSlice]:
 # literal parser and receipt. Full matches avoid splitting in-frame text
 # ("回头微笑的雕像") and keep the author's comma-list scene description.
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
-_EMPTY_HANDS_CONTROL = re.compile(r"(?:双手|两手|入画的手)(?:自然放松|自然|放松)?(?:空着|空手|空置)")
+from .author_facts import ALL_HANDS_EMPTY_CLAUSE
+_EMPTY_HANDS_CONTROL = re.compile(ALL_HANDS_EMPTY_CLAUSE)
 _SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|皮肤细腻|自然肤质|皮肤质感自然)")
 # Finite standalone phrases; do not consume depicted garments or props as actor facts.
 _SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|毛衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
@@ -1016,6 +1017,17 @@ def _derive_clause_sources(text: str, *, routed_starts: frozenset[int]) -> list[
             # single axis must not become part of that label's operand.
             camera_boundary = bool(before and before[0].rstrip('：: ').strip() in
                                    CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS and camera_axes(masked))
+            # A labelled horizontal placement and a following independent
+            # vertical or horizontal camera claim are distinct controls.
+            # Keep their original source bounds, not one opaque camera string.
+            from .camera_intent import camera_control
+            prior_control,following_control=camera_control(previous),camera_control(masked)
+            prior_placement=bool(prior_control and prior_control.axis=="camera.placement")
+            following_placement=bool(following_control and following_control.axis=="camera.placement")
+            if prior_placement and (camera_axes(masked) or following_placement):
+                camera_boundary=True
+            if following_placement and (prior_label:=_label(previous)) and camera_axes(prior_label[1]):
+                camera_boundary=True
         label=_label(masked)
         exact_color_control=bool(regional_color_clause(masked) or tinted_receiver_relation(
             label[1] if label and label[0]=="light" else masked))
@@ -1797,7 +1809,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             elif path=="palette" and append and (joined:=merge_regional_palette(fields[path]["value"],value)):
                 row["value"]=joined
             else:
-                message = ("机位高度或俯仰要求冲突，请分别选定高度和镜头方向。" if path == "camera.angle"
+                message = ("机位高度、水平位置或俯仰要求冲突，请分别选定位置与镜头方向。" if path == "camera.angle"
                            else "同一请求给出不同值，请选定一个。")
                 conflicts.append({'code':'request_conflict','path':path,'message':message,
                                   'values':[fields[path]['value'],value]})
@@ -2045,7 +2057,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if control:=camera_control(clause):
             if (not control.valid or control.reference and
                     not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(control.reference))):
-                add_unresolved({"text":clause,"reason":"机位距离、对焦距离或旋转轴的数值、方向及参照须明确有效；保留原文。"})
+                add_unresolved({"text":clause,"reason":"机位位置、拍摄距离、对焦距离或旋转轴的数值、方向及参照须明确有效；保留原文。"})
                 continue
             put(control.path,control.value,clause)
             continue

@@ -226,7 +226,8 @@ def _derive_cue_rows(text, path, keys=None):
 _OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
 _HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
 _NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
-_EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
+from .author_facts import ALL_HANDS_EMPTY_CLAUSE
+_EMPTY_ALL = re.compile(r"^"+ALL_HANDS_EMPTY_CLAUSE+r"(?=$|[，,、；;。])")
 
 
 def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:
@@ -898,11 +899,18 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # For a readable stair portrait, select the admitted nearby high view
     # rather than the architectural overview. Respect an explicit camera
     # direction, framing, face-first request, and named first reader.
+    from .optics import is_oblique_downward
     camera = _value(fields,"camera.angle")
-    near_stair = bool(contextual and not prior and not author_primary and not face_read and not person_first
-        and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))
-        and any(row["id"].endswith("/high-right") and .50 <= row["box"][3] <= .65
-                and row["box"][1]+row["box"][3] >= .88 for row in pool))
+    stair_candidates = [row for row in pool if row["id"].endswith("/high-right")
+                        and .50 <= row["box"][3] <= .65 and row["box"][1]+row["box"][3] >= .88]
+    # First reader and coverage are separate. A readable, explicitly bound
+    # subject can lead a near stair view without filling a close portrait's
+    # box; a different author target or unresolved reader cannot be replaced.
+    stair_subject = any((p := (row.get("policy") or {}).get("author_primary", {})).get("status") == "resolved"
+                        and p.get("kind") == "subject" for row in stair_candidates)
+    near_stair = bool(contextual and not prior and not face_read
+        and (not author_primary and not person_first or stair_subject)
+        and (camera is None or is_oblique_downward(fields)) and stair_candidates)
     if near_stair:
         preferred = "high"
         if direction is None:

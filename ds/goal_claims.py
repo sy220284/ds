@@ -59,7 +59,10 @@ def control_value(path: str, entry: Any) -> str | float | None:
         from .intent_planner import _SHOT_CLAUSE
         return value if isinstance(value, str) and re.fullmatch(_SHOT_CLAUSE, value) else None
     if axis == "camera.angle":
-        from .intent_planner import _ANGLE_CLAUSE
+        from .shot_semantics import CAMERA_ANGLE_CLAUSE
+        if isinstance(value,dict):
+            value=value.get("vertical")
+        _ANGLE_CLAUSE=CAMERA_ANGLE_CLAUSE
         return re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
     if axis == "body_orientation":
         from .author_facts import scoped_clauses
