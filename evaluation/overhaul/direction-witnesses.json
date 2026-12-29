@@ -37,7 +37,12 @@
         "test_overhaul_negative_scope.NegativeScopeTests.test_local_exclusion_and_independent_background_object",
         "test_overhaul_negative_scope.NegativeScopeTests.test_quoted_and_conditional_exclusions_are_not_asserted",
         "test_overhaul_gaze_direction.GazeDirection.test_atomic_eye_direction_negation_remains_negative_and_conflicts",
-        "test_overhaul_gaze_direction.GazeDirection.test_uncertain_represented_and_non_gaze_owners_not_admitted"
+        "test_overhaul_gaze_direction.GazeDirection.test_uncertain_represented_and_non_gaze_owners_not_admitted",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_each_negated_operand_has_exact_source_and_keeps_positive_target",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_no_new_positive_or_cross_scope_from_unresolved_group",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_strict_replay_rejects_dropped_exclusions_and_opposite_target",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_explicit_nominal_negative_atom_is_not_a_positive_gaze",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_group_not_attributed_to_other_person_or_represented_source"
       ],
       "remaining": null,
       "image_paused": false,
@@ -1000,7 +1005,7 @@
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict",
         "test_overhaul_gaze_direction.GazeDirection.test_exact_gaze_lookup_does_not_import_intent_planner"
       ],
-      "remaining": "静态姿态共用身体词汇、场所边界和局部问句/条件排除；眼球方向/目标/极性整合为不向上导入intent_planner的独立领域语法。大型intent_planner其他领域解析和职责分离仍待继续。",
+      "remaining": "静态姿态共用身体词汇、场所边界和局部问句/条件排除；独立眼球方向/目标/极性语法不向上导入intent_planner，精确共同否定操作数由相同词法分区、作者证据与最终复验消费。其他领域的完整解析和职责分离仍待继续。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

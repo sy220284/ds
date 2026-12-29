@@ -1044,7 +1044,8 @@ def _derive_clause_sources(text: str, *, routed_starts: frozenset[int]) -> list[
             gap=text[previous.offsets[-1]+1:part.offsets[0]]
             if re.fullmatch(r"[，,]\s*",gap):
                 candidate=source.cut(previous.offsets[0],part.offsets[-1]+1)
-                if alternative_arms(candidate.text):
+                from .gaze_semantics import negative_gaze_operands
+                if alternative_arms(candidate.text) or negative_gaze_operands(candidate.text):
                     merged[-1]=candidate
                     continue
         if merged and re.fullmatch(RATIO_DIRECTION,part.text):
@@ -2118,6 +2119,18 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put('camera.angle', clause, clause)
             positive.append(clause)
             continue
+        from .gaze_semantics import literal_gaze_fact, negative_gaze_operands
+        if modality is None and len(owners)==1 and _recognition_view(clause)==clause:
+            group=negative_gaze_operands(clause)
+            atom=literal_gaze_fact(clause)
+            if ((group or atom and not atom[1])
+                    and _unique_actor_scope(clause_sources,source,owners)):
+                if group:
+                    for raw,lo,hi,_ in group:
+                        remember_negative(raw,(lo,hi))
+                else:
+                    remember_negative(clause,(0,len(clause)))
+                continue
         if modality == "optional" and _complete_actor_operand(clause):
             # The author permits, but does not require, the predicate.
             # Its complete original text remains in the goal and receipt.
