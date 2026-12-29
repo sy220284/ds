@@ -72,11 +72,14 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         return False
     try:
         from .method_observable_parts import POSE_RECIPES
+        from .catchlight_contract import CATCHLIGHT
+        light_detail=(method_id==CATCHLIGHT and path=="light"
+                      and str(entry.get("source","")).split(" + ")[-1]==f"method:{CATCHLIGHT}")
         literal_pose=(method_id in POSE_RECIPES and path.endswith(".pose")
                       and entry.get("source")==f"intent:literal + method:{method_id}")
         if (entry.get("status") not in {"specified", "inherited", "variable"}
                 or entry.get("locked") or appearance_lock_owner(scene, path)
-                or (not literal_pose and entry.get("source") != f"method:{method_id}")):
+                or (not literal_pose and not light_detail and entry.get("source") != f"method:{method_id}")):
             return False
         if _digest(entry) != receipt["entry_digest"]:
             return False
@@ -91,6 +94,16 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
         if resolve_method_path(fields, replay["target"], subject[0] if subject else None) != path:
             return False
         value = entry.get("value")
+        if light_detail:
+            from .catchlight_contract import _base, refine_catchlight
+            from .core.domain_errors import OperationError
+            try:
+                base,tags,params=_base(entry)
+                prior={**entry,"value":base,"source":" + ".join(tags) if tags else None}
+                exact=refine_catchlight(prior,replay)
+                return params==parameters and exact==(value,entry.get("source"))
+            except OperationError:
+                return False
         if path.endswith(".mouth_expression"):
             from .facial_controls import method_mouth_value
             return value == method_mouth_value(replay)
@@ -180,6 +193,15 @@ def record_method_parameter_receipt(scene: dict, path: str, result: dict) -> Non
         "parameter_sources": deepcopy(result.get("parameter_sources")),
         "entry_digest": _digest(scene["fields"][path]),
     }
+    from .catchlight_contract import CATCHLIGHT
+    if result["id"]==CATCHLIGHT:
+        previous=trusted_method_parameter_sources(scene,path)
+        prior=receipts.get(path,{})
+        if previous and prior.get("method_id")==result["id"] and prior.get("parameters")==receipt["parameters"]:
+            # Reapplying the exact same detail cannot erase earlier explicit
+            # authorship just because this call omitted an unchanged knob.
+            receipt["parameter_sources"]={key:"explicit" if previous.get(key)=="explicit" else origin
+                                          for key,origin in receipt["parameter_sources"].items()}
     if valid_method_parameter_receipts({path: receipt}) and _matches(scene, path, receipt):
         updated = {**receipts, path: receipt}
         if not valid_method_parameter_receipts(updated):

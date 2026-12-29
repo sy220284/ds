@@ -282,6 +282,11 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     if result["id"] in POSE_RECIPES and fields.get(primary, {}).get("locked"):
         raise OperationError("locked_field", f"rule cannot change locked field {primary}", path=primary)
     check_observable_method_parts(original, result, actors, subject)
+    from .catchlight_contract import CATCHLIGHT, check_catchlight, refine_catchlight
+    if result["id"] == CATCHLIGHT:
+        if fields.get(primary, {}).get("locked"):
+            raise OperationError("locked_field", f"rule cannot change locked field {primary}", path=primary)
+        check_catchlight(original,result["parameters"])
     candidate = deepcopy(scene)
     primary_written = False
     for path, value in writes.items():
@@ -366,6 +371,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             if current == typed and existing.get("source") == source:
                 continue
             value = typed
+        elif path == primary and result["id"] == CATCHLIGHT:
+            value,source = refine_catchlight(existing,result)
         elif lost := lost_typed_keys(path, current, value):
             code = {"light": "method_structured_light", "palette": "method_structured_palette"}.get(
                 path, "method_structured_controls")

@@ -564,8 +564,8 @@ NUMERIC_POLICY = {
         'jaw_ratio': ('4b6053f1e6d715ec715b541f5643610a1f2359084bf7a00986969b5de91d6289', 'anatomy', 'minimal_numeric_fallback'),
     },
     'atl-24-41addcea8244': {
-        'footprint': ('cbbef596c81ba88b1c37563ae8d6366ab95ba3219678dc6b4d9b4a74d7052308', 'lighting', 'minimal_numeric_fallback'),
-        'secondary': ('8ddc4c2e47f505dc222ae9e74c18e7d8ce1d543f775321c056c790b89db58f0b', 'lighting', 'minimal_numeric_fallback'),
+        'footprint': ('cbbef596c81ba88b1c37563ae8d6366ab95ba3219678dc6b4d9b4a74d7052308', 'lighting', 'qualified_term'),
+        'secondary': ('8ddc4c2e47f505dc222ae9e74c18e7d8ce1d543f775321c056c790b89db58f0b', 'lighting', 'verbal_exact_count'),
     },
     'atl-24-44b13d7a0dfe': {
         'pitch': ('7415a641c6a0e6a79f56bbb299f24366056ec1126433453addb4feca41446cca', 'texture_rendering', 'minimal_numeric_fallback'),
@@ -1058,6 +1058,7 @@ NUMERIC_POLICY = {
 
 # Bind semantic prose to the reviewed complete method definition as well.
 RECIPE_FINGERPRINTS = {
+    'atl-24-41addcea8244': 'ca5ce03fc9ebaef34d8458d6548b4a4c5f31e6e217d7c9d1efa4bf90dde21da0',
     'atl-21-efafee3c58cf': '7511d5bdf54715de27eaf6136d40ab9adab1db32ce8f82cccac6ae9a7e045568',
     'atl-21-ed273f18e9e6': '56c9d619459499d2f9f4eaebf57123c271a0674ec5f119cdd944e79158521f45',
     'atl-21-ad5e11d6c7f6': 'ddbc800b9f9db728c6f41b24c9954280b547c00dbeb1d5b38588eb311c8e1f37',

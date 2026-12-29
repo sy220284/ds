@@ -480,7 +480,8 @@
       "evidence": [
         "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
         "test_overhaul_local_light_paths: source->receiver, shadow and declared transmission routes independent; 96/96",
-        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up."
+        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up.",
+        "V31: current unique actual main-light shape and actor receiver required for corneal catchlight; authored clauses or typed key rig, never the default fixture or generated recipe itself. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
@@ -495,7 +496,8 @@
       "evidence": [
         "test_overhaul_direct_light; test_overhaul_multiple_lights: source-specific direct/reflected receiver relation",
         "test_overhaul_local_light_paths: explicitly transmitted distinct source/receiver supported; reflection remains independent",
-        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up."
+        "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up.",
+        "V31: eye reflection is a local refinement of existing light, preserves source/rig rather than replacing primary; additional planned weaker highlights require independently declared lower-level targeted fill. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": "a493702906dc0ccaae6c1855a893f10537a61395",
       "verified_main": null,
@@ -522,7 +524,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_r24_light_coordination; test_r24_motion_coordination: hidden face and incompatible key mode blocked"
+        "test_r24_light_coordination; test_r24_motion_coordination: hidden face and incompatible key mode blocked",
+        "V31: both eyes actually visible, not closed/back/one-eye or unreadable full shot without eye anchor; current face-key exclusion and full silhouette cannot supply frontal iris detail. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -537,7 +540,8 @@
       "evidence": [
         "test_overhaul_multiple_lights: distinct key/fill/other lamp and direct/reversed source receiver, conflicting one role blocked; 110 targeted",
         "test_overhaul_reflected_light_direction: independent reflector position, source/receiver order and exact face-dark-side binding, no invented receiver; 89/89 related tests including foot support follow-up.",
-        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main."
+        "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
+        "V31: explicit typed key/receiver and secondary relative level compatibility; primary and all unchanged typed knobs preserved, no extra emitter fabricated. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": "08e4b14e126013f94b168764e046f0687799c18e",
       "verified_main": null,
@@ -821,7 +825,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
-        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests."
+        "test_overhaul_directional_motion: same shared gait grammar recognises forward/fast walking and coordinated contact; independent hair/garment directions with actual actor+source proof, explicit atmospheric locative split. Same-target opposite lateral directions or absent hair fail closed; independent axes allowed; A06/A18 ready with 8/8 supported typed facts, 3 unmeasured outside scope. 106/106 related tests.",
+        "V31: same current main source shape and declared lateral direction tied to local iris reflection; exact text/rig and source suffix replay; no inferred optical measurement. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -835,7 +840,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_detail_priority: actual seven-part/half shot no micro pores, head/face read retains details, author lock unchanged; layout prose ordered by existing attention; frame-review and replay exact; 41/41 independent targeted",
-        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full."
+        "Staged model-only role projection: exact generated position and joint clearance already represented by visible semantic box folded; registered concrete figure-ground cue preserved, no removal of author/locked/named-method/crop constraints, separate automatic acting and wardrobe paragraphs preserve full exact director cues. Six 3-option prompts 12509 -> 12095 chars (-3.31%) with changed landmark fit; no new image claim. Scene/trace remain full.",
+        "V31: iris-level treatment gated by readable current near-body/eye anchor scope; no automatic crop/zoom and no default full-body microscopic detail. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": "9e483217a046ec51e430f97606ed882c878464c9",
       "verified_main": null,
@@ -849,7 +855,8 @@
       "initial_evidence": "design_review",
       "evidence": [
         "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
-        "V30: actual recommend→choose exact and scheme retain qualified catalog-default numeric provenance rather than relabeling as explicit; raw exact values remain in witness, source and receipts. Explicit numerics equal to defaults, locks and stale receipt stay exact. 55 qualified recipes (formerly 44); 526/526 numeric schema inventory. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending."
+        "V30: actual recommend→choose exact and scheme retain qualified catalog-default numeric provenance rather than relabeling as explicit; raw exact values remain in witness, source and receipts. Explicit numerics equal to defaults, locks and stale receipt stay exact. 55 qualified recipes (formerly 44); 526/526 numeric schema inventory. Scoped tests: test_overhaul_recommended_parameter_provenance, test_semantic_parameters; full integrated verification pending.",
+        "V31: verified catchlight default footprint projects into visible qualitative language, exact count zero is verbal not a fake numeric \"0个\"; explicit width is retained exactly in mixed projection. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": null,
       "verified_main": null,
@@ -998,7 +1005,8 @@
         "Verified exact main a3442a6b183c548a98e1959a8077307c56422124 (CI 52353513436: 3754/3754, 17/17, 92.08%); independent installed main wheel 77/77 entries, 108/108 workflow steps; no actual images. Main includes the earlier scoped implementation; newer staged evidence and wider validation are not all on main.",
         "V26 staged: actual 30 authored-scene + 11 generated-scene recommend reports, no unexamined inventory accounting failure; unique declared actor binds in broad/exact/scheme advisor with explicit replay owner, ambiguous actor actual IDs and next-command selection, no change to canonical apply authorization; created-scene atlas ready 7→16 with 16/16 real choose + strict compile. Composition availability and broader semantic relevance remain open.",
         "V28 staged: actual lighthouse full-person layout (.5995 × .8029) and secondary landmark (.2605 × .431) yielded false-ready wrong 7% width, reversed visual priority and invented sculpture/flag. All three true red examples now rejected; existing unique anchor roles bind automatically, width 26 internal, actual choose+strict compile and raw-ref human projection; explicit multi-secondary/hidden/stale identity or size and author lock protected. Exact layout-derived range, canonical apply/compile and route use one width/role witness, no forced layout or image measurement. Across six scenes/18 atlas reports 37 displayed ready rows had actual choose+strict compile and inventory counts; this is contract execution, NOT actual aesthetic quality. Pose-ready revealed still-open support/action contradictions and invisible lower limbs; do not promote broader visual quality.",
-        "V29: registered pose support, phase, visible endpoints, held-prop capacity and silhouette envelope are shared hard/conditional gates; source-qualified replay retains literal pose. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending."
+        "V29: registered pose support, phase, visible endpoints, held-prop capacity and silhouette envelope are shared hard/conditional gates; source-qualified replay retains literal pose. Scoped tests: test_overhaul_pose_recipe_coordination; integrated release pending.",
+        "V31: Atlas/canonical apply/strict persisted compile share source, receiver, direction and secondary-capacity evidence. Real outdoor phantom window recommendation removed, named/typed supported source remains ready. Scoped tests: test_overhaul_catchlight_source_contract; integrated release pending."
       ],
       "commit": "8e7609b4ee6bd4ee7b1c131381c74ec8e842cf91",
       "verified_main": null,
