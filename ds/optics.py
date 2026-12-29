@@ -282,19 +282,51 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     return None
 
 
-def is_oblique_downward(fields: dict) -> bool:
-    """Shared explicit downward-view evidence, independent of camera height and translation.
+def numeric_pitch(fields: dict) -> float | None:
+    """An active, valid numeric optical rotation; yaw and height are not pitch."""
+    orientation = _value(fields, "camera.orientation")
+    if not isinstance(orientation, dict) or "pitch_deg" not in orientation or _orientation_issues(orientation):
+        return None
+    return float(orientation["pitch_deg"])
 
-    A level, upward or vertical-top optical axis cannot establish the nearby
-    oblique site geometry. An unknown pitch is not an authored downward view.
+
+def view_pitch(fields: dict) -> tuple[str, float | None, str | None] | None:
+    """One view classification for textual and numeric authoring forms.
+
+    A position, an unrelated rotation axis and an unknown orientation are
+    not evidence of pitch. Incompatible declarations are left to validation,
+    never used to drive a fallback composition or lighting proposal.
     """
-    pitch = declared_pitch(fields.get("camera.angle"))
+    declared = declared_pitch(fields.get("camera.angle"))
+    numeric = numeric_pitch(fields)
+    if numeric is None:
+        return declared
+    if declared and explicit_pitch_conflict(fields, numeric):
+        return None
+    # Preserve a proved vertical/level classification within its existing
+    # numeric tolerance instead of changing the creative view at the boundary.
+    if declared and declared[1] in (0.,90.):
+        return declared
+    return ("up" if numeric > 0 else "down" if numeric < 0 else "level", abs(numeric), None)
+
+
+def pitch_view_label(pitch: float) -> str:
+    """A direction label only. No invented tripod height or shooting distance."""
+    if pitch == 0:
+        return "镜头保持水平"
+    direction = "俯拍" if pitch < 0 else "仰拍"
+    return "垂直"+direction if abs(pitch) == 90 else direction
+
+
+def is_oblique_downward(fields: dict) -> bool:
+    """Shared explicit downward-view evidence, independent of camera height and translation."""
+    pitch = view_pitch(fields)
     return bool(pitch and pitch[0] == "down" and (pitch[1] is None or 0 < pitch[1] < 90))
 
 
 def is_overhead(fields: dict) -> bool:
     """Only a declared vertical view, never a high camera position alone."""
-    pitch = declared_pitch(fields.get("camera.angle"))
+    pitch = view_pitch(fields)
     return bool(pitch and pitch[:2] == ("down", 90.0))
 
 

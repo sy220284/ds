@@ -14,3 +14,22 @@ def affirmative_stair(text, pattern=STAIR_PATTERN):
     # Imported lazily: the author domain consumes the same noun grammar.
     from .author_facts import scoped_matches
     return any(hit.state == "affirmed" for hit in scoped_matches(text, pattern, physical_owner=True))
+
+
+def near_stair_camera_compatible(fields, *, allow_automatic=False):
+    """Eligibility for the above-head oblique stair design, not all stairs.
+
+    Low/torso/eye-relative height and downward optical rotation are independent
+    and may coexist in a brief; that combination is not the specific higher
+    stair-tread view. Do not infer a physical height from a numeric pitch or
+    from an absolute height whose support/elevation is unknown.
+    """
+    from .optics import is_oblique_downward, numeric_pitch
+    from .shot_semantics import camera_height
+    angle = fields.get("camera.angle", {})
+    value = angle.get("value") if angle.get("status") in ("specified","inherited","variable") else None
+    height = camera_height(value)
+    if isinstance(height,str) and height in ("低","腰","胸","眼","略低于腰","略高于眼"):
+        return False
+    return (is_oblique_downward(fields)
+            or allow_automatic and value is None and numeric_pitch(fields) is None)

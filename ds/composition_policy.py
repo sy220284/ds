@@ -899,8 +899,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # For a readable stair portrait, select the admitted nearby high view
     # rather than the architectural overview. Respect an explicit camera
     # direction, framing, face-first request, and named first reader.
-    from .optics import is_oblique_downward
-    camera = _value(fields,"camera.angle")
+    from .stair_carrier import near_stair_camera_compatible
     stair_candidates = [row for row in pool if row["id"].endswith("/high-right")
                         and .50 <= row["box"][3] <= .65 and row["box"][1]+row["box"][3] >= .88]
     # First reader and coverage are separate. A readable, explicitly bound
@@ -910,7 +909,7 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
                         and p.get("kind") == "subject" for row in stair_candidates)
     near_stair = bool(contextual and not prior and not face_read
         and (not author_primary and not person_first or stair_subject)
-        and (camera is None or is_oblique_downward(fields)) and stair_candidates)
+        and near_stair_camera_compatible(fields, allow_automatic=True) and stair_candidates)
     if near_stair:
         preferred = "high"
         if direction is None:

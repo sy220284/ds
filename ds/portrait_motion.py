@@ -916,7 +916,10 @@ def anatomy_plan(scene, height):
     exact = head_count(scene)
     if exact is not None and not 7 <= exact <= 8:
         return None
-    perspective = bool(re.search("仰|俯|低机位|高机位", str(fields.get("camera.angle",{}).get("value"))))
+    from .optics import view_pitch
+    pitch = view_pitch(fields)
+    perspective = bool(pitch and pitch[0] != "level" or
+                       re.search("仰|俯|低机位|高机位", str(fields.get("camera.angle",{}).get("value"))))
     static = pose in (None,"face")
     if static and not perspective:
         return {"head_count_range":[exact,exact] if exact else [7,8],
@@ -939,10 +942,13 @@ def review_notes(scene, height, crop):
     lens = report["equivalent_focal_intent_mm"]
     if lens is None:
         lens = report["focal_length_35mm_eq"]
+    from .optics import view_pitch
     angle = str(fields.get("camera.angle", {}).get("value"))
-    if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and re.search("仰|俯|低机位|高机位", angle):
+    pitch = view_pitch(fields)
+    perspective = bool(pitch and pitch[0] != "level" or re.search("仰|俯|低机位|高机位", angle))
+    if not crop and height >= .75 and isinstance(lens, (float,int)) and lens <= 28 and perspective:
         notes.append("广角配合大占幅与倾斜机位，近摄时易夸大近端肢体。检查机距和头脚透视。")
-    elif not crop and height >= .75 and lens is None and report["focal_length_mm"] is not None and re.search("仰|俯|低机位|高机位", angle):
+    elif not crop and height >= .75 and lens is None and report["focal_length_mm"] is not None and perspective:
         notes.append("倾斜机位配合大占幅，检查头脚透视与机距。未声明感光面或等效焦距，不能确认镜头视角。")
     if not crop and pose_kind(fields) != "lying" and height <= .15 and (
             any(k.endswith((".expression",".gaze",".eyelids")) and row.get("value") for k,row in fields.items())
