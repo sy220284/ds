@@ -509,7 +509,7 @@ NUMERIC_POLICY = {
         'travel': ('6448db7cfdbebb65d38b9fef4226fef69d578706df08c53890310ab72eaadf75', 'camera_geometry', 'internal_exact'),
     },
     'atl-23-725c9f8d4f6d': {
-        'size': ('ba64b9dcdd6b2daecf56dd4cb80cfdafda77ca473db34dedcc2a039559a00b67', 'composition_geometry', 'internal_exact'),
+        'size': ('2007231996b62a047bf5566d84ddaee62eb336eaca8b22b3205c9c6d1c5d7ad1', 'composition_geometry', 'internal_exact'),
     },
     'atl-23-7356777b3f13': {
         'gap': ('5356d2beb5c403f87ad28a47d3a0419c8a4e3ee72bf3cbf9c5cbb8b4454650ef', 'camera_geometry', 'internal_exact'),

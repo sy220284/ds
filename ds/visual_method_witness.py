@@ -69,7 +69,7 @@ def eye_line_conflict(scene, line):
 
 def lead_priority_anchor(scene, inventory):
     """Resolve the existing first reader for both recommendation and review."""
-    from .frame_coordination import goal_primary_resolution, priority_claims
+    from .frame_coordination import controls_for, goal_primary_resolution, priority_claims
     row=scene["fields"].get("layout",{})
     layout=row.get("value")
     if not isinstance(layout,dict):
@@ -83,12 +83,25 @@ def lead_priority_anchor(scene, inventory):
     if unresolved and value.get("value") is not None:
         return None
     first=(claims or priority or layout.get("attention",[]))[:1]
+    duties=[r for r in controls_for(scene).get("element_duties",[]) if r.get("role")=="primary"]
+    if duties:
+        if len(duties)!=1:
+            return None
+        duty=duties[0]
+        if "anchor" in duty:
+            ids=[duty["anchor"]] if duty["anchor"] in anchors else []
+        else:
+            ids=[a["id"] for a in inventory if a["kind"]=="layout_anchor" and not a["hidden"]
+                 and a.get("binding")=="object:"+duty["object"] and a["id"] in anchors]
+        if len(ids)!=1 or first and first!=ids:
+            return None  # Existing coordination gate owns the explicit conflict.
+        first=ids
     if not first or first[0] not in anchors:
         return None
-    anchor=next((a for a in inventory if a["reference"]=="anchor:"+first[0]),None)
+    anchor=next((a for a in inventory if a["reference"]=="anchor:"+first[0] and not a["hidden"]),None)
     if not anchor:
         return None
-    return anchor,bool(claims or priority)
+    return anchor,bool(claims or priority or duties)
 
 
 def lead_priority_review(scene, destination, inventory):
