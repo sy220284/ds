@@ -30,8 +30,8 @@ READABLE_TORSO_CROP_HEIGHT = .65
 
 
 TYPED_SHOTS = {
-    "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full", "全身照":"full",
-    "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "上半身": "half",
+    "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full", "全身照":"full", "全身肖像":"full",
+    "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "半身照":"half", "半身肖像":"half", "上半身": "half",
     "three_quarter": "three_quarter", "three-quarter": "three_quarter", "七分身": "three_quarter", "膝上景": "three_quarter", "膝上": "three_quarter", "膝盖以上":"three_quarter",
     "headshot": "head", "face_close_up": "head", "头肩近景": "head_shoulders", "头肩特写": "head_shoulders", "面部特写": "head", "脸部特写": "head", "特写":"head",
 }
@@ -48,7 +48,7 @@ FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境�
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
 FULL_VISIBLE_CLAUSE = r"(?:(?:人物|主体)(?:本人)?全身拍摄|(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)|(?:人物|主体)?保留(?:完整)?(?:头脚|头和脚|头顶和脚底))"
-SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
+SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身肖像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身人像|半身肖像|半身照|上半身|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
 _DISTANCE_ALIASES = {"远景":"远景", "大远景":"远景", "环境大远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(FULL_VISIBLE_CLAUSE)
@@ -175,7 +175,7 @@ def canonical_frame(value: str) -> str:
         return "全身"
     if value.startswith("取") and exact_frame_axes(value):
         value = value[1:]
-    value = {"全身人像":"全身", "全身照":"全身", "膝盖以上":"七分身"}.get(value,value)
+    value = {"全身人像":"全身", "全身照":"全身", "全身肖像":"全身", "半身人像":"半身", "半身照":"半身", "半身肖像":"半身", "上半身":"半身", "膝盖以上":"七分身"}.get(value,value)
     axes = exact_frame_axes(value)
     if axes and axes.body == "full" and axes.distance in ("远景", "全景"):
         return "全身环境全景" if is_environment_full(value) else "全身" + axes.distance

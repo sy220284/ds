@@ -217,6 +217,49 @@ def _predicate_place(clause: str, start: int):
         matches.append(opened)
     return max(matches, key=lambda m: m.end(), default=None)
 
+def _bare_relative_place(value: str):
+    """A complete physical venue plus its own explicit relative locator.
+
+    The actor boundary licenses this open noun without a leading 在. Require
+    the venue itself to be recognized by the existing noun grammar; a body
+    part, depicted person, light path or arbitrary profession is not a place.
+    """
+    # A bare setting cannot contain a live actor or a gaze-landing operator.
+    # The shared goal guard also sees entire actor clauses, not just scene
+    # fields, so accepting one of them as a place would break relocation.
+    if _IDENTITY.search(value) or re.search(r"(?:视线|目光)(?:落在|落向|停在|朝向|投向)",value):
+        return None
+    relation = re.fullmatch(r"(.+?)(?:里面|外面|门口|入口|出口|旁边|附近|里|内|外|旁|边|上|下|前|后)",value)
+    if not relation:
+        return None
+    from .semantic_domains import location_atom
+    if (place:=location_atom(value)) and place[1:]==(0,len(value)):
+        if (venue:=_location_body(value,0,relation.end(1))) and venue.end()==relation.end(1):
+            return place
+    return None
+
+
+def _leading_place_end(prefix: str) -> int | None:
+    """Shared exact fronted place boundary before a proven live actor."""
+    value=prefix.removesuffix("的")
+    if _LEADING_PLACE.fullmatch(value) or _bare_relative_place(value):
+        return len(value)
+    if lead := _predicate_place(value,0):
+        from .semantic_domains import location_atom
+        if location_atom(lead.group()) and (lead.end()==len(value) or _REQUEST_PREAMBLE.fullmatch(value[lead.end():])):
+            return lead.end()
+    return None
+
+
+def _front_actor_place(clause: str):
+    actor=_IDENTITY.search(clause)
+    if (actor and actor.start()>0 and _recognition_view(clause[:actor.end()])==clause[:actor.end()]
+            and not _LITERAL_CONTEXT.search(clause[:actor.end()]) and not clause_modality(clause[:actor.end()])
+            and (end:=_leading_place_end(clause[:actor.start()])) is not None):
+        return actor,end
+    return None
+
+
 def qualified_exterior(clause: str) -> tuple[re.Match[str], re.Match[str], int] | None:
     """Prove a real actor's specific exterior using a same-venue exclusion.
 
@@ -557,7 +600,8 @@ def _inline_boundary(prefix: str) -> bool:
         return True
     identity = _IDENTITY.match(value)
     remainder = value[identity.end():].strip() if identity else value
-    return path is None and bool((identity and not remainder) or
+    front = _front_actor_place(value) if path is None else None
+    return path is None and bool((front and front[0].end()==len(value)) or (identity and not remainder) or
                                  ((place := _predicate_place(remainder, 0)) and place.end() == len(remainder)))
 
 
@@ -655,6 +699,13 @@ def _split_inline_sources(source: _SourceSlice) -> list[_SourceSlice]:
         value_start += 1
     if _COMPLEX_NEGATION.search(view) or _NEGATED.match(view):
         return [source]
+    # A complete predicate after a fronted place + physical actor belongs
+    # to the same ordinary predicate parser used after a comma. Don't let
+    # the fronted-place branch own or drop a gaze/head/action suffix.
+    if not label and view==piece and not _LITERAL_CONTEXT.search(view) and not clause_modality(view):
+        front=_front_actor_place(view)
+        if front and front[0].end()<len(view) and _complete_actor_operand(view[front[0].end():].strip()):
+            return [source.cut(0,front[0].end()).strip(),source.cut(front[0].end()).strip()]
     hand = _HAND_START.search(view, value_start)
     if hand and hand.start() > value_start and _hand_boundary(view[:hand.start()].rstrip()):
         # This is the first hand marker, so recursion cannot repeatedly split
@@ -2744,16 +2795,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                     put("scene",place.group(),place.group(),bounds=place.span())
                     identify_physical_person(capture["actor"],local_start=capture.start("actor"))
                     continue
-            leading_actor = _IDENTITY.search(clause)
-            lead_place_end = None
-            if leading_actor and leading_actor.start() > 0:
-                prefix = clause[:leading_actor.start()]
-                if _LEADING_PLACE.fullmatch(prefix):
-                    lead_place_end = len(prefix)
-                elif lead_place := _predicate_place(prefix, 0):
-                    if lead_place.end() == len(prefix) or _REQUEST_PREAMBLE.fullmatch(prefix[lead_place.end():]):
-                        lead_place_end = lead_place.end()
-            if leading_actor and lead_place_end is not None and "scene" not in labelled:
+            if (front := _front_actor_place(clause)) and "scene" not in labelled:
+                leading_actor,lead_place_end=front
                 place = clause[:lead_place_end]
                 if lead_place_end < leading_actor.start():
                     # The capture verb is syntax, not part of the setting
