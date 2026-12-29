@@ -418,8 +418,17 @@ def _sample_indices(size: int, count: int, rng: random.Random) -> list[int]:
     return indices
 
 
-def _validation_errors(report: Mapping[str, Any]) -> list[dict[str, str]]:
-    return [issue for issue in report.get("issues", ()) if issue.get("severity") == "error"]
+def _rejection_issues(report: Mapping[str, Any]) -> list[dict[str, str]]:
+    issues = report.get("issues", ())
+    errors = [issue for issue in issues if issue.get("severity") == "error"]
+    if any(issue.get("code") == "COORDINATION_REVIEW_REQUIRED" for issue in errors):
+        # Retain the concrete blockers behind the coordination envelope, not
+        # ordinary advisory warnings. This makes failed variant searches
+        # actionable without promoting unrelated suggestions to hard errors.
+        from .frame_coordination import coordination_status
+        errors.extend(issue for issue in issues if issue.get("severity") != "error"
+                      and coordination_status([issue]) == "needs_review")
+    return errors
 
 
 def _variant_search(
@@ -450,7 +459,7 @@ def _variant_search(
         if not base["ok"]:
             raise WorkflowError(
                 "invalid_variants_base", "场景底稿含有校验错误；先修正底稿，再生成变体。", "scene",
-                details={"issues": _validation_errors(base), "coverage": base.get("coverage")},
+                details={"issues": _rejection_issues(base), "coverage": base.get("coverage")},
             )
 
     axes: list[tuple[str, list[Any], int | None]] = []
@@ -552,7 +561,7 @@ def _variant_search(
                 accepted.append(candidate)
                 return
         errors = {}
-        for issue in _validation_errors(validation):
+        for issue in _rejection_issues(validation):
             key = issue["path"], issue["code"]
             errors.setdefault(key, issue.get("message", ""))
         rejections.update(errors.keys())

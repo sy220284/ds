@@ -192,6 +192,7 @@ def _require_intent_resolution(scene):
 def confirm_intent(scene):
     from .validation.scene_validation import validate_scene
     from .compiler import compile_scene
+    from .frame_coordination import require_coordination
     if not validate_scene(scene)["ok"]:
         raise OperationError("intent_invalid_scene", "先修正原规格，再确认意图。")
     review = intent_review(scene)
@@ -201,7 +202,7 @@ def confirm_intent(scene):
     result = deepcopy(scene)
     result["provenance"]["intent_review"] = {**review, "goal": result["goal"], "state": "accepted"}
     # Explicit prose acceptance is not a waiver of semantic contradictions.
-    compiled = compile_scene(result, delivery=True)
+    compiled = require_coordination(compile_scene(result, delivery=True))
     if not compiled["ok"]:
         raise OperationError("intent_delivery_blocked", "意图已检查，但仍有交付冲突；先修正规格。",
                              details={"issues": compiled["issues"]})
@@ -338,14 +339,18 @@ def choose_candidate(report, *, identity=None, number=None, accept_prose=False):
         raise OperationError("choose_invalid", "候选未通过规格检查。")
     review = intent_review(scene)
     if accept_prose and review:
-        scene = confirm_intent(scene)
-    # Revalidate the precise preview geometry, without promoting unresolved
-    # intent. A failed preview is not eligible even for history.
-    preview, _review = preview_scene(scene)
+        # Confirmation already proves the final accepted scene against the
+        # full coordinated delivery gate. Do not strip that proof and compile
+        # the same approved candidate a second time as a preview.
+        return confirm_intent(scene)
+    # Pending drafts remain editable. A ready selection, including an
+    # accepted review receipt, must replay the actual scene, not a copy with
+    # its current intent proof removed.
+    pending = bool(review and (review["state"] != "accepted" or review["goal"] != scene["goal"]))
+    candidate = preview_scene(scene)[0] if pending else scene
     from .compiler import _compile_with_projection
-    pending = bool(_review and (_review["state"] != "accepted" or _review["goal"] != scene["goal"]))
     compiled = require_coordination(_compile_with_projection(
-        preview, delivery=True, _draft_intent_preview=pending)[0])
+        candidate, delivery=True, _draft_intent_preview=pending)[0])
     if not compiled["ok"]:
         raise OperationError("choose_invalid", "候选不再满足交付条件；重新预览。",
                              details={"issues": compiled["issues"]})

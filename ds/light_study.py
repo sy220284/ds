@@ -8,6 +8,7 @@ import re
 from typing import Any, NamedTuple
 
 from .compiler import compile_scene
+from .frame_coordination import require_coordination
 from .render.render_service import prepare_render_prompt
 from .validation.scene_validation import validate_scene
 from .delivery_contract import expected_manifest
@@ -190,9 +191,9 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
                             raise LightStudyError("LIGHT_STUDY_LOCKED_TONE", "全幅影调层已固定。", "fields.composition")
                         layer.setdefault("params", {})["scale"] = label
             reconcile_field_edits(base, shot)
-            result = compile_scene(shot, delivery=True)
+            result = require_coordination(compile_scene(shot, delivery=True))
             if not result["ok"]:
-                raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体与底稿规格冲突。", f"shots.{shot_id}", details={"issues": result["issues"]})
+                raise LightStudyError("LIGHT_STUDY_SCENE", "影调变体未通过完整交付与协调检查。", f"shots.{shot_id}", details={"issues": result["issues"]})
             rendered = prepare_render_prompt(result, "unified", None)
             shots.append({"shot_id": shot_id, "label": label, "scene": shot, "prompt": rendered["prompt"],
                           "prompt_style": rendered["prompt_style"],
@@ -214,10 +215,10 @@ def build_light_study(scene: Any, *, mode: str = "light") -> dict[str, Any]:
         shot = deepcopy(base)
         shot["fields"]["light"] = _light_field(subject_id, variant)
         reconcile_field_edits(base, shot)
-        result = compile_scene(shot, delivery=True)
+        result = require_coordination(compile_scene(shot, delivery=True))
         if not result["ok"]:
             raise LightStudyError(
-                "LIGHT_STUDY_SCENE", "布光变体与底稿规格冲突。", f"shots.{variant.shot_id}",
+                "LIGHT_STUDY_SCENE", "布光变体未通过完整交付与协调检查。", f"shots.{variant.shot_id}",
                 details={"issues": result["issues"]},
             )
         rendered = prepare_render_prompt(result, "unified", None)
