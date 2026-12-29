@@ -23,8 +23,11 @@ _ENTAILS = {
 }
 _TIME = r"(?:清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|正午|黎明|凌晨|午夜)"
 _SIDE = r"左手|右手|双手|两手"
-_HOLD = re.compile(r"(?P<side>"+_SIDE+r")(?:轻轻|自然|稳稳)?(?:拿着|拿|握着|握住|握|端着|端|捧着|捧|持着|持|手持)(?:一杯|一只|一部|一本|一朵)?(?:咖啡杯|咖啡|水杯|手机|书本|书籍|书|花束|花|雨伞)")
-_EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:全都|都|均)?(?:自然放松|放松|自然)?(?:空着|空置|空手|不持物|不拿东西|不拿道具|不持道具)")
+# An obligation asserts the requested current-frame state, not a new action
+# phase or an optional alternative. Preserve the complete raw witness.
+_HAND_REQUIREMENT = r"(?:同时)?(?:必须|务必|一定要)?"
+_HOLD = re.compile(r"(?P<side>"+_SIDE+r")"+_HAND_REQUIREMENT+r"(?:轻轻|自然|稳稳)?(?:拿着|拿|握着|握住|握|端着|端|捧着|捧|持着|持|手持)(?:一杯|一只|一部|一本|一朵)?(?:咖啡杯|咖啡|水杯|手机|书本|书籍|书|花束|花|雨伞)")
+_EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:全都|都|均)?"+_HAND_REQUIREMENT+r"(?:自然放松|放松|自然)?(?:空着|空置|空手|不持物|不拿东西|不拿道具|不持道具)")
 _CLOSED = r"(?:闭眼|闭目|合眼|双眼紧闭|双眼闭合|眼睛闭合|眼睛紧闭|闭上双眼)"
 _CAMERA = r"(?:看向镜头|看镜头|看相机|看向相机|注视镜头|直视镜头|对视镜头)"
 _CLOSED_GAZE = re.compile(_CLOSED+_CAMERA)
@@ -52,6 +55,29 @@ def _clauses(text):
         return []
     return [word.strip() for start,word,question in scoped_clauses(text)
             if not question and word == text[start:start+len(word)]]
+
+
+def _hand_state(text, inherited_side=None):
+    """Complete actor-local state; only an explicit conjunction supplies an omitted side."""
+    core = re.sub(r"^同时", "", _OWNER.sub("", _LABEL.sub("",text)))
+    for state, pattern in (("held",_HOLD),("empty",_EMPTY)):
+        if match := pattern.fullmatch(core):
+            return match["side"], state
+        if inherited_side and (match := pattern.fullmatch(inherited_side+core)):
+            return match["side"], state
+    return None
+
+
+def _hand_states(word):
+    if one := _hand_state(word):
+        return (one,)
+    # Only complete asserted operands participate. In particular a temporal
+    # sequence (先…随后…), choice, quote or question does not share a current state.
+    for link in re.finditer(r"并且|同时|又|且|并|还",word):
+        first = _hand_state(word[:link.start()])
+        if first and (second := _hand_state(word[link.end():],first[0])):
+            return first,second
+    return ()
 
 
 def _fact(phrase, path, axis=None, negative=False):
@@ -492,10 +518,10 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     words=goal_words+_clauses(field_text(fields,prefix+"hand_gesture"))+_clauses(field_text(fields,prefix+"action"))
     held,empty={},{}
     for word in words:
-        for pattern,table in ((_HOLD,held),(_EMPTY,empty)):
-            if m:=pattern.fullmatch(_OWNER.sub("",word)):
-                for side in ("左手","右手") if m["side"] in ("双手","两手") else (m["side"],):
-                    table.setdefault(side,word)
+        for owner,state in _hand_states(word):
+            table = held if state=="held" else empty
+            for side in ("左手","右手") if owner in ("双手","两手") else (owner,):
+                table.setdefault(side,word)
     for side in sorted(held.keys() & empty.keys()):
         add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物和空手；请明确接触关系。")
     # Exact known target-directed gaze can be present solely in a retained

@@ -197,9 +197,10 @@
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness",
         "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity",
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
-        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal"
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_same_hand_obligations_cannot_be_submitted_as_residual_prose"
       ],
-      "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。",
+      "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。 同一只手的完整并列义务、显式同帧前缀与继承手部归属亦不得在确认后绕过。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -785,7 +786,8 @@
       "code_contract": "参考、条件、可执行、未检索与原场景可交付路径分开显示",
       "witness_tests": [
         "test_recommendation_catalog_budget.RecommendationCatalogBudgetTests.test_scope_reference_separate_in_broad_cli_and_exact_still_queryable",
-        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate"
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays"
       ],
       "remaining": null,
       "image_paused": false,
@@ -1205,7 +1207,8 @@
       "witness_tests": [
         "test_overhaul_recommendation_closure.RecommendationClosure.test_limit_never_advertises_unselectable_alternatives",
         "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_exact_and_scheme_light_replay_retains_catalog_default_intent",
-        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate"
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays"
       ],
       "remaining": null,
       "image_paused": false,
