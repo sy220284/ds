@@ -624,9 +624,10 @@
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout",
         "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry",
-        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan"
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_specific_light_witness_matches_coastal_stair_projection"
       ],
-      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -787,7 +788,8 @@
       "witness_tests": [
         "test_recommendation_catalog_budget.RecommendationCatalogBudgetTests.test_scope_reference_separate_in_broad_cli_and_exact_still_queryable",
         "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate",
-        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays"
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays",
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_specific_light_witness_matches_coastal_stair_projection"
       ],
       "remaining": null,
       "image_paused": false,
