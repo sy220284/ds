@@ -58,3 +58,25 @@ class PhysicalConfirmation(unittest.TestCase):
                 self.assertFalse(out["ok"],out)
                 self.assertTrue(any(i.get("severity")=="error" and i.get("code")!="INTENT_CONFIRMATION_REQUIRED"
                                     for i in out["issues"]),out["issues"])
+
+    def test_same_hand_obligations_cannot_be_submitted_as_residual_prose(self):
+        from copy import deepcopy
+        original=create_portraits('女生在公园，全身，9:16',count=1)['options'][0]['scene']
+        for clause in ('左手同时必须空着又必须握住咖啡杯',
+                       '左手必须空着，同时左手必须握住咖啡杯',
+                       '左手空着又握住咖啡杯', '左手握住咖啡杯并且空着',
+                       '双手必须空着且右手拿咖啡杯'):
+            with self.subTest(clause=clause):
+                brief='女生在公园，全身，9:16，'+clause
+                plan=plan_intent(brief,_include_choices=False)
+                self.assertTrue(any(x['path']=='subjects.a.hand_gesture' for x in plan['conflicts']),plan['conflicts'])
+                scene=deepcopy(original);scene['goal']=brief
+                result=compile_scene(scene,delivery=True)
+                self.assertFalse(result['ok'],result)
+                self.assertTrue(any(i.get('severity')=='error' and i.get('code')!='INTENT_CONFIRMATION_REQUIRED' for i in result['issues']))
+        for clause in ('左手一开始空着，随后握住咖啡杯','左手空着且右手必须握住咖啡杯',
+                       '左手可以空着或者握住咖啡杯','如果左手空着又握住咖啡杯',
+                       '海报写着“左手空着又握住咖啡杯”','左手空着又握住咖啡杯？'):
+            with self.subTest(clause=clause):
+                p=plan_intent('女生在公园，'+clause,_include_choices=False)
+                self.assertFalse(any(x['path']=='subjects.a.hand_gesture' for x in p['conflicts']),p['conflicts'])
