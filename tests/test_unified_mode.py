@@ -21,6 +21,20 @@ def cli(*args, data=None):
 
 
 class UnifiedModeTests(unittest.TestCase):
+    def test_new_cli_help_exposes_only_one_creation_mode(self):
+        for module, args, deprecated in (
+            ("ds", ("compile",), "--prompt-style"),
+            ("ds", ("series-plan",), "--prompt-style"),
+            ("ds", ("plan",), "--detail-level"),
+            ("ds.compare", ("create",), "--prompt-style"),
+        ):
+            with self.subTest(module=module, args=args):
+                result = subprocess.run([sys.executable, "-m", module, *args, "--help"],
+                                        cwd=ROOT, capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn(deprecated, result.stdout)
+                self.assertIn("统一", result.stdout)
+
     def test_new_plan_aliases_identical_and_all_axes_accounted(self):
         plans = []
         for flags in ((), ('--detail-level', 'core'), ('--detail-level', 'professional')):
