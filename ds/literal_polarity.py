@@ -10,7 +10,7 @@ import re
 
 from .literal_text import _unquoted_characters
 
-from .gaze_semantics import literal_gaze_fact
+from .gaze_semantics import literal_gaze_fact, negative_gaze_operands
 # Expression and gaze are separate axes even when a source joins them.
 _POSITIVE = {"微笑": ("expression", "微笑")}
 _NEGATIVE = {prefix + "微笑": ("expression", "微笑")
@@ -24,7 +24,10 @@ def literal_polarities(text: object) -> list[tuple[str, str, bool, str]]:
     # A masked phrase can mention a control without declaring it.
     if sum(1 for _ in _unquoted_characters(text)) != len(text):
         return []
-    clauses = re.split(r"[，,；;。\n]", text.strip().rstrip("。；;"))
+    clean=text.strip().rstrip("。；;")
+    if group:=negative_gaze_operands(clean):
+        return [("gaze",target,False,raw) for raw,_,_,target in group]
+    clauses = re.split(r"[，,；;。\n]", clean)
     facts = []
     for clause in clauses:
         phrase = clause.strip()

@@ -125,6 +125,36 @@ def literal_gaze_fact(value):
     return None
 
 
+def negative_gaze_operands(value):
+    """Conjunction of independently complete negative ocular propositions.
+
+    No distributive negation, alternatives, mixed positive/negative arms,
+    owner changes, unknown targets, or implicit second predicate. Preserve
+    every operand's exact local source interval.
+    """
+    if not isinstance(value,str) or len(value)>256:
+        return ()
+    arm_start=1 if value.startswith("既") else 0
+    spans=[]
+    for connector in re.finditer(r"\s*(?:[，,]\s*)?也\s*",value):
+        spans.append((arm_start,connector.start()))
+        arm_start=connector.end()
+    if not spans or len(spans)>3:
+        return ()
+    spans.append((arm_start,len(value)))
+    result=[]
+    for lo,hi in spans:
+        raw=value[lo:hi]
+        trimmed=raw.strip()
+        lo+=len(raw)-len(raw.lstrip())
+        hi=lo+len(trimmed)
+        fact=literal_gaze_fact(trimmed)
+        if not fact or fact[1]:
+            return ()
+        result.append((trimmed,lo,hi,fact[0]))
+    return tuple(result)
+
+
 def literal_gaze_target(value):
     fact = literal_gaze_fact(value)
     return fact[0] if fact and fact[1] else None
