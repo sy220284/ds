@@ -366,7 +366,7 @@ def recommendation_summary(report):
     disabled = report.get("disabled", [])
     preferred = report.get("preferred", next((x for x in results if isinstance(x,dict) and x.get("status")=="ready"),None))
     return {"view": "summary", "status": report.get("status"), "applied": False,
-            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "reference_only_total", "unexamined", "note", "reasons") if k in report},
+            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "reference_only_total", "unexamined", "note", "reasons", "current_plan") if k in report},
             **({"search":{k:report["search"][k] for k in ("static_evaluated","static_disabled","evaluated","max_candidates","bounded")
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],
@@ -376,7 +376,8 @@ def recommendation_summary(report):
             "disabled_count": len(disabled) if isinstance(disabled, list) else 0,
             "disabled": [row(x) for x in disabled[:6]] if isinstance(disabled, list) else [],
             "preferred": row(preferred), "alternatives": [row(x) for x in report.get("alternatives", [])],
-            "next": ("先按 reasons 检查原场景和检索条件，再重新运行 recommend；可用 ds validate SCENE --json 检查原场景。"
+            "next": (report["current_plan"]["note"] if "current_plan" in report
+                     else "先按 reasons 检查原场景和检索条件，再重新运行 recommend；可用 ds validate SCENE --json 检查原场景。"
                      if report.get("status") == "disabled" and not results and report.get("reasons")
                      else "若无 ready 首选，保持原方案；根据原因补真实绑定，或用 method schema ID / recommend SCENE --method ID 查看精确参数；完整报告可省略 --summary。")}
 
@@ -541,6 +542,8 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
     # expansion commands without inventing availability or adding another
     # search/paging engine. A prefix search must preserve its original scheme.
     source = "scene.json" if source_path=="-" else source_path
+    if plan:=sealed.get("current_plan"):
+        plan["next_command"][2]=source
     for row in sealed.get("unexamined_candidates", []):
         command=["ds","recommend",source,"--query",row["id"]]
         if sealed.get("subject") is not None:
@@ -680,4 +683,6 @@ def recommendation_report_summary(report, saved_path, source_path):
         for r in summary["results"] if r["replay_ready"]]
     summary["next_commands"] += [" ".join(quote(arg) for arg in r["next_command"])
                                  for r in summary["results"] if r.get("next_command")]
+    if plan:=summary.get("current_plan"):
+        summary["next_commands"].insert(0," ".join(quote(arg) for arg in plan["next_command"]))
     return summary
