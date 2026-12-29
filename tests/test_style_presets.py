@@ -234,7 +234,11 @@ class StylePresetWitnessTests(unittest.TestCase):
         scene,req=window_case()
         code,report=request_cli(scene,'window-intimate',req,alias=True)
         self.assertEqual(code,0)
-        self.assertEqual(report,recommend_style_preset(scene,'window-intimate',req))
+        from ds.flow_contract import seal_recommendations
+        expected=recommend_style_preset(scene,'window-intimate',req)
+        # The public CLI now always returns the exact selectable envelope;
+        # the domain advisor API retains its original unsealed data.
+        self.assertEqual(report,seal_recommendations(scene,expected,source_path='-'))
 
     def test_each_core_preset_has_a_real_context_block_or_conditional(self):
         cases=[]

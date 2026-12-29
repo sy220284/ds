@@ -820,7 +820,8 @@
       "code_contract": "草稿、条件和最终严格交付状态一致，后端凭据可重放且不伪造后端",
       "witness_tests": [
         "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_saved_compile_summary_leads_to_replay_and_observation_admission",
-        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_absent_profile_is_not_inferred_and_changed_profile_is_rejected"
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_absent_profile_is_not_inferred_and_changed_profile_is_rejected",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_plain_scheme_stdout_and_saved_reports_are_equivalent_and_selectable"
       ],
       "remaining": null,
       "image_paused": false,
@@ -854,7 +855,8 @@
       "code_contract": "条件推荐、当前方案及可选方法契约不混淆；真正绑定后可选并严格编译",
       "witness_tests": [
         "test_overhaul_recommendation_closure.RecommendationClosure.test_declared_unique_line_and_primary_auto_bind_and_replay",
-        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_ready_candidate_does_not_get_replaced_by_keep_current"
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_ready_candidate_does_not_get_replaced_by_keep_current",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_both_preset_cli_forms_share_the_same_stdout_report"
       ],
       "remaining": null,
       "image_paused": false,
@@ -866,7 +868,8 @@
       "witness_tests": [
         "test_overhaul_output_contract.OutputContractTests.test_every_json_export_refuses_empty_destination_before_processing",
         "test_handoff_receipt.HandoffReceiptTests.test_source_hash_tracks_raw_input_and_not_key_order_or_inserted_defaults",
-        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_equivalent_json_order_and_unbound_legacy_profile"
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_equivalent_json_order_and_unbound_legacy_profile",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_bad_preset_output_is_rejected_before_reading_input"
       ],
       "remaining": null,
       "image_paused": false,

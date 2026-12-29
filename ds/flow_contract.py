@@ -579,6 +579,17 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
 
 
 
+
+def recommendation_response(scene, report, *, source_path="scene.json", output_path=None, bundle=False):
+    """Use one replay envelope for stdout and saved CLI recommendations."""
+    sealed = seal_recommendations(scene, report, source_path=source_path, bundle=bundle)
+    if output_path is not None:
+        from .intent_planner import write_new_json
+        write_new_json(output_path, sealed)
+        return recommendation_report_summary(sealed,output_path,source_path)
+    return sealed
+
+
 def choose_recommendation(report, scene, *, identity=None, number=None, source_path="scene.json"):
     from .method_application import compose_methods
     from .methods import render_method
