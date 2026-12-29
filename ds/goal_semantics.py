@@ -467,7 +467,15 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     # A visible horizontal frame is a roll requirement, independently of
     # physical height or optical pitch. Quoted/conditional text is no claim.
     from .shot_semantics import FRAME_LEVEL_ROLL
-    from .author_facts import scoped_clauses
+    from .author_facts import scoped_clauses, field_text
+    from .semantic_domains import background_population
+    for start,word,uncertain in scoped_clauses(scene.get("goal","")):
+        if not uncertain and word==scene["goal"][start:start+len(word)] and background_population(word):
+            from .semantic_domains import pieces as field_pieces
+            actual={v for path in ("scene","depth") for v,_,_ in field_pieces(field_text(fields,path))}
+            if word not in actual:
+                add("GOAL_LITERAL_CONFLICT","depth",word,start,start+len(word),
+                    "明确指定远处背景行人；当前场景和空间字段没有该要求，请同步保留原文关系。")
     for start,word,uncertain in scoped_clauses(scene.get("goal","")):
         if not uncertain and word==scene["goal"][start:start+len(word)] and FRAME_LEVEL_ROLL.fullmatch(word):
             row=fields.get("camera.orientation",{})

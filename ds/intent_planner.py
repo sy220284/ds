@@ -133,6 +133,8 @@ _ACTOR_LOCATION_VERB = re.compile(r"(?:独自)?(?P<verb>坐在|站在|蹲在|躺
 _LOCATION_BODY = re.compile(_PLACE_BODY)
 _FROM_LOCATION_VERB = re.compile(r"走出来|走出去|走进|步入|走出")
 _REQUEST_PREAMBLE = re.compile(r"(?:请)?(?:拍摄|拍)\s*")
+_PHOTO_REQUEST_PREAMBLE = re.compile(
+    r"(?:(?:我)?(?:想要|需要|想拍|希望拍摄)|(?:请)?(?:拍摄|拍|制作|生成))(?:一张|一幅)(?:照片|人像|肖像)[:：]\s*")
 
 
 def _request_actor_start(clause: str) -> int:
@@ -1318,8 +1320,10 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
             # The word 游客 inside a named 女游客/男游客 is the
             # established actor, not evidence of a second participant.
             identity_ranges=[m.span() for m in _IDENTITY.finditer(physical)]
-            other |= any(not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
-                         for m in _OTHER_REFERENT.finditer(physical))
+            from .semantic_domains import background_population
+            other |= (not background_population(physical) and any(
+                not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
+                for m in _OTHER_REFERENT.finditer(physical)))
         if clause_modality(part.text) or _NEGATED.match(physical):
             continue
         if _VAGUE_COUNT.search(physical) or _MULTI_PERSON.search(physical):
@@ -1632,6 +1636,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                         reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
                     add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
                     return
+            if relation and relation["kind"]=="reflected_appearance" and relation.get("actor"):
+                reference=_BOUND_PRONOUN.fullmatch(relation["actor"])
+                if not _unique_actor_scope(clause_sources,source,owners,reference):
+                    add_unresolved({"text":phrase,"reason":"人物身后的倒影位置尚未绑定唯一真人；保留原文，请明确主体。"})
+                    return
         if path == 'camera.angle':
             from .shot_semantics import placed_camera_reference
             reference = placed_camera_reference(value)
@@ -1797,6 +1806,12 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if modality!="alternative" and local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
             continue
+        # A true capture-intention introducer is syntax, not an unrecognized
+        # field label. Keep its exact source in the receipt and only enter
+        # the real actor parser when the immediate following noun is proved.
+        if len(owners)==1 and modality is None and (intro:=_PHOTO_REQUEST_PREAMBLE.match(clause)) and _IDENTITY.match(clause,intro.end()):
+            source=source.cut(intro.end())
+            clause,covered,actor_only=source.text,set(),set()
         if setting := pair_setting(clause):
             count,place,pose=setting
             # The count is an explicit source requirement, not a subject ID.
@@ -1983,7 +1998,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             else:
                 put("light",tint_value,clause,append=True,bounds=(0,len(clause)))
             continue
-        from .semantic_domains import wardrobe_color_exclusion, background_anchor
+        from .semantic_domains import wardrobe_color_exclusion, background_anchor, background_population
         if len(owners)==1 and (excluded_color := wardrobe_color_exclusion(clause)):
             # Scope the exclusion to the actual actor's clothes, never to
             # a same-colored object or the frame's global palette.
@@ -1991,6 +2006,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if witness := source.witness((0,len(clause)),"negated"):
                 author_atoms.append(AuthorAtom("negative","wardrobe.color",excluded_color,witness,
                                                scope_owner=owners[0]))
+            continue
+        if "depth" not in labelled and background_population(clause):
+            put("depth",clause,clause,append=True,bounds=(0,len(clause)))
             continue
         if "depth" not in labelled and (anchor := background_anchor(clause)):
             put("depth",clause,clause,append=True,bounds=(0,len(clause)))
