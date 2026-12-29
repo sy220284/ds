@@ -440,53 +440,12 @@ HEAD_ORIENTATION_CUE = (
     + _HEAD_ROTATION_NOUN + _HEAD_ROTATION_MODIFIER + r"(?:" + _HEAD_ROTATION_VERB + r"|转向|转|扭))"
 )
 
-# The same finite target vocabulary serves parsing, exact projection and
-# goal/field conflict checks. A landing predicate needs an explicit gaze
-# noun: "落在窗外" alone could describe light, fabric or an object.
-GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
-                         "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
-                         "海面","海水","天空")
-_GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
 # A current movement phase can introduce a gaze change, not a new actor
 # or an independent scene. Retain the full phase and concrete gaze target.
 PATH_GAZE_PHASE = re.compile(
     r"(?P<phase>(?:走到|行至|来到)(?:转角|拐角|路口|门口|楼梯平台)(?:的时候|时)(?:抬眼|抬起目光))"
     r"(?P<gaze>(?:望向|看向|注视)(?:另一侧的|左侧的|右侧的|前方的)?(?:廊柱|立柱|柱子|拱门|门廊|楼梯|窗户|窗外|远处|海面|天空))")
-GAZE_LANDING_CLAUSE = r"(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:" + _GAZE_LOCATION_TARGET + r")"
-_GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
-_OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
-                      "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
-                      "上方":"offscreen:up","下方":"offscreen:down"}
-
-def gaze_landing_target(value):
-    if isinstance(value,str) and (match := _GAZE_LANDING.fullmatch(value)):
-        target = match["target"]
-        if target in ("镜头","相机"):
-            return None if match["outside"] else "camera:lens"
-        return _OFFSCREEN_TARGETS.get(target,target) if match["outside"] else target
-    return None
-
-
-def gaze_landing_terms():
-    """Exact synonyms, preserving ordinary direction vs explicit offscreen."""
-    groups={}
-    def add(key, phrase):groups.setdefault(key,set()).add(phrase)
-    sides={"左侧":"left","左边":"left","左方":"left","右侧":"right","右边":"right","右方":"right"}
-    for target in GAZE_LOCATION_TARGETS:
-        key="camera" if target in ("镜头","相机") else sides.get(target,target)
-        for prefix in ("看向","望向","看着","注视","看"):
-            add(key,prefix+target)
-        for noun in ("视线","目光"):
-            for verb in ("落在","落向","停在"):
-                add(key,noun+verb+target)
-                if target in _OFFSCREEN_TARGETS:
-                    offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
-                    add(offscreen,noun+verb+"画外"+target)
-        if target in _OFFSCREEN_TARGETS:
-            offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
-            for prefix in ("看向","望向","看着","注视"):
-                add(offscreen,prefix+"画外"+target)
-    return {key:tuple(sorted(phrases)) for key,phrases in groups.items()}
+from .gaze_semantics import GAZE_LANDING_CLAUSE
 
 
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN

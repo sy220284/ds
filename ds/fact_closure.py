@@ -510,7 +510,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     gaze=fields.get(prefix+"gaze",{})
     actual=control_value(prefix+"gaze",gaze)
     if isinstance(gaze.get("value"),dict):
-        from .author_facts import GAZE_LOCATION_TARGETS
+        from .gaze_semantics import GAZE_LOCATION_TARGETS
         if actual not in ("camera:lens","offscreen:left","offscreen:right","offscreen:up","offscreen:down",*GAZE_LOCATION_TARGETS):
             actual=None
     gaze_goal=next((w for w in goal_words if _gaze_literal(literal(w)) is not None),None)

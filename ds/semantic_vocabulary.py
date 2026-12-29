@@ -9,8 +9,8 @@ from functools import lru_cache
 import json
 import hashlib
 import re
-from .author_facts import scoped_clauses, field_text, gaze_landing_terms
-from .literal_polarity import CAMERA_AVOIDANCE
+from .author_facts import scoped_clauses, field_text
+from .gaze_semantics import gaze_landing_terms
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 from .body_vocabulary import (BODY_FIELDS,BODY_TERMS,BODY_PARENTS,BODY_ASSET_FACTS,
@@ -484,10 +484,10 @@ def _literal(word, axis=None, negative=False):
         text=body.strip()
     if axis is None:text=_OWNER.sub('',text)
     explicit_axis=axis is not None
-    # The same exact camera-avoidance proposition drives natural parsing and
-    # strict scene edits; do not require two independent synonym lists.
-    if axis in (None, 'gaze') and text in CAMERA_AVOIDANCE:
-        return ('gaze', 'camera', False)
+    if axis in (None,"gaze"):
+        from .gaze_semantics import literal_gaze_fact, vocabulary_gaze_key
+        if gaze := literal_gaze_fact(text):
+            return ("gaze", vocabulary_gaze_key(gaze[0]), gaze[1] and not negative)
     if text != "不露齿闭唇笑":
         for prefix in _NEG:
             if text.startswith(prefix):negative=True;text=text[len(prefix):];break

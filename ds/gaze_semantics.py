@@ -1,0 +1,174 @@
+"""Shared, finite ocular-direction and target grammar.
+
+A target is evidence only when the complete explicit predicate is supported.
+An ordinary left/right direction never implies an off-screen destination,
+camera orientation, body rotation, or a new person or object.
+"""
+from __future__ import annotations
+
+import re
+
+# The same finite target vocabulary serves parsing, exact projection and
+# goal/field conflict checks. A landing predicate needs an explicit gaze
+# noun: "落在窗外" alone could describe light, fabric or an object.
+GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
+                         "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
+                         "海面","海水","天空")
+_GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
+# An explicit ocular direction is distinct from camera/body rotation and
+# from a concrete off-screen target. The same grammar is used by admission,
+# source replay and geometric ranking. Never infer an off-screen location.
+_DIRECTIONAL_GAZE_NOUNS = ("视线", "目光", "眼睛", "眼神")
+_DIRECTIONAL_GAZE_VERBS = ("向", "朝", "朝向")
+_DIRECTIONAL_GAZE_SIDES = {"左": "左侧", "右": "右侧", "左侧": "左侧", "右侧": "右侧",
+                           "左方": "左侧", "右方": "右侧", "左边": "左侧", "右边": "右侧"}
+_DIRECTIONAL_GAZE_NOUN = r"(?:" + "|".join(_DIRECTIONAL_GAZE_NOUNS) + r")"
+_DIRECTIONAL_GAZE_PREDICATE = (r"(?:" + "|".join(_DIRECTIONAL_GAZE_VERBS) + r")"
+                               r"(?P<side>" + "|".join(_DIRECTIONAL_GAZE_SIDES) + r")(?:看)?")
+_DIRECTIONAL_GAZE = re.compile(_DIRECTIONAL_GAZE_NOUN + _DIRECTIONAL_GAZE_PREDICATE)
+_DIRECTIONAL_GAZE_NEG = r"(?:不要|禁止|绝不|不|勿|别)"
+_DIRECTIONAL_GAZE_POLARITY = re.compile(
+    r"(?P<pre>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_NOUN
+    + r"(?P<inner>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_PREDICATE
+)
+GAZE_LANDING_CLAUSE = (r"(?:(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:"
+                       + _GAZE_LOCATION_TARGET + r")|" + _DIRECTIONAL_GAZE.pattern.replace("(?P<side>", "(?:") + r")")
+_GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
+_OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
+                      "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
+                      "上方":"offscreen:up","下方":"offscreen:down"}
+
+def directional_gaze_fact(value):
+    """Exact ocular direction and polarity, without an inferred gaze target."""
+    if isinstance(value,str) and (m := _DIRECTIONAL_GAZE_POLARITY.fullmatch(value)):
+        if m["pre"] and m["inner"]:
+            return None
+        return _DIRECTIONAL_GAZE_SIDES[m["side"]], not (m["pre"] or m["inner"])
+    return None
+
+
+# A finite direct predicate. Owner identification and clause modality are
+# checked by the caller. The optional nominal head does not supply an owner.
+_DIRECT_VERB = r"(?:直视|看向|看着|望向|注视|对视|看)"
+_DIRECT_GAZE = re.compile(
+    r"(?:(?:视线|目光|眼神|眼睛)[:：]?\s*)?" + _DIRECT_VERB
+    + r"(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")"
+)
+_DIRECT_NEG = re.compile(
+    r"(?P<pre>" + _DIRECTIONAL_GAZE_NEG + r")?"
+    r"(?:(?:视线|目光|眼神|眼睛)[:：]?\s*)?"
+    r"(?P<inner>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECT_VERB
+    + r"(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")"
+)
+# Keep lexer phrases separate from uncertain or invalid target combinations.
+# Both landing and explicit off-screen directional declarations have one
+# source vocabulary, rather than a parser-only and a ranking-only copy.
+GAZE_CONTROL_CLAUSE = (
+    r"(?:" + _DIRECT_VERB + r"(?:" + _GAZE_LOCATION_TARGET + r")|"
+    + _DIRECT_VERB + r"画外(?:" + "|".join(_OFFSCREEN_TARGETS) + r")|"
+    + GAZE_LANDING_CLAUSE + r")"
+)
+CAMERA_AVOIDANCE = ("避开镜头", "避开相机")
+
+
+def canonical_gaze_target(target):
+    if target in ("镜头", "相机"):
+        return "camera:lens"
+    return _DIRECTIONAL_GAZE_SIDES.get(target, target)
+
+
+def _target(match):
+    target = match["target"]
+    if match["outside"]:
+        # Explicit offscreen direction is distinct from an ordinary
+        # direction; there is no supported offscreen camera/unknown binding.
+        return _OFFSCREEN_TARGETS.get(target)
+    return canonical_gaze_target(target)
+
+
+def gaze_landing_target(value):
+    if isinstance(value,str) and (direction := _DIRECTIONAL_GAZE.fullmatch(value)):
+        return _DIRECTIONAL_GAZE_SIDES[direction["side"]]
+    if isinstance(value,str) and (match := _GAZE_LANDING.fullmatch(value)):
+        return _target(match)
+    return None
+
+
+def unresolved_gaze_target(value):
+    """Known target-bearing syntax whose offscreen binding is not supported."""
+    if not isinstance(value,str):
+        return False
+    m = _GAZE_LANDING.fullmatch(value) or _DIRECT_GAZE.fullmatch(value)
+    return bool(m and m["outside"] and _target(m) is None)
+
+
+def literal_gaze_fact(value):
+    """Complete target/direction plus polarity; no quote or owner inference."""
+    if not isinstance(value,str):
+        return None
+    if direction := directional_gaze_fact(value):
+        return direction
+    if value in CAMERA_AVOIDANCE:
+        return "camera:lens", False
+    if m := _DIRECT_NEG.fullmatch(value):
+        if m["pre"] and m["inner"]:
+            return None
+        if (target := _target(m)) is not None:
+            return target, not (m["pre"] or m["inner"])
+    # A prefixed negative landing predicate and its exact positive form.
+    for negative in ("不要", "禁止", "绝不", "不", "勿", "别"):
+        if value.startswith(negative):
+            target = gaze_landing_target(value[len(negative):])
+            return (target, False) if target is not None else None
+    if (target := gaze_landing_target(value)) is not None:
+        return target, True
+    return None
+
+
+def literal_gaze_target(value):
+    fact = literal_gaze_fact(value)
+    return fact[0] if fact and fact[1] else None
+
+
+def gaze_horizontal_side(value):
+    """A proved ordinary or explicitly offscreen horizontal direction."""
+    if not isinstance(value,str):
+        return None
+    target = literal_gaze_target(value) or canonical_gaze_target(value)
+    if target in ("左侧", "offscreen:left"):
+        return "left"
+    if target in ("右侧", "offscreen:right"):
+        return "right"
+    return None
+
+
+def vocabulary_gaze_key(target):
+    if target in ("左侧", "右侧"):
+        return {"左侧":"left","右侧":"right"}[target]
+    if target == "camera:lens":
+        return "camera"
+    if target.startswith("offscreen:"):
+        return target.replace(":", "_")
+    return target
+
+
+def gaze_landing_terms():
+    """Exact synonyms, preserving ordinary direction vs explicit offscreen."""
+    groups={}
+    def add(key, phrase):groups.setdefault(key,set()).add(phrase)
+    sides={"左侧":"left","左边":"left","左方":"left","右侧":"right","右边":"right","右方":"right"}
+    for target in GAZE_LOCATION_TARGETS:
+        key="camera" if target in ("镜头","相机") else sides.get(target,target)
+        for prefix in ("看向","望向","看着","注视","看"):
+            add(key,prefix+target)
+        for noun in ("视线","目光"):
+            for verb in ("落在","落向","停在"):
+                add(key,noun+verb+target)
+                if target in _OFFSCREEN_TARGETS:
+                    offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
+                    add(offscreen,noun+verb+"画外"+target)
+        if target in _OFFSCREEN_TARGETS:
+            offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
+            for prefix in ("看向","望向","看着","注视"):
+                add(offscreen,prefix+"画外"+target)
+    return {key:tuple(sorted(phrases)) for key,phrases in groups.items()}

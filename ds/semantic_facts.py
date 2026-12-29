@@ -548,7 +548,8 @@ def supports_fact(owner,axis,canonical,polarity,modality):
             return canonical=="smile" or canonical=="smile_releasing" and polarity=="affirmed"
         if axis=="gaze":
             return isinstance(canonical,str) and canonical in (
-                "camera","left","right","up","down","窗外","远方","远处","前方")
+                "camera","left","right","up","down","窗外","远方","远处","前方",
+                "offscreen:left","offscreen:right","offscreen:up","offscreen:down")
         if axis=="clothing":
             return polarity=="affirmed" and isinstance(canonical,str) and bool(garment_atoms(canonical))
         if axis=="hand_gesture":

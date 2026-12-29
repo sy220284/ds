@@ -21,12 +21,9 @@ CENTER = ("人物居中", "主体居中", "中心构图")
 def gaze_column(gaze):
     if isinstance(gaze, dict):
         gaze = gaze.get("target")
-    if isinstance(gaze, str):
-        if re.fullmatch(r"(?:看向|看着|注视)?左(?:边|侧|方)|offscreen:left", gaze):
-            return 2/3
-        if re.fullmatch(r"(?:看向|看着|注视)?右(?:边|侧|方)|offscreen:right", gaze):
-            return 1/3
-    return .5
+    from .gaze_semantics import gaze_horizontal_side
+    side = gaze_horizontal_side(gaze)
+    return 2/3 if side == "left" else 1/3 if side == "right" else .5
 
 
 def shot_position(shot, x, *, paired_curve=False):

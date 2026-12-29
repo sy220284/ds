@@ -311,9 +311,8 @@ _FRAME_PAIRS = (
     re.compile(rf'(?P<ratio>{_RATIO_CLAUSE})\s*(?P<shot>(?:横幅|竖幅)?{_SHOT_CLAUSE})'),
 )
 _LIGHT_CLAUSE = LIGHT_CONTROL_CLAUSE
-from .author_facts import GAZE_LANDING_CLAUSE
+from .gaze_semantics import GAZE_LANDING_CLAUSE, GAZE_CONTROL_CLAUSE as _GAZE_CLAUSE
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
-_GAZE_CLAUSE = r'(?:(?:看向|望向|看着|注视|看)(?:镜头|相机|窗外|远方|远处|前方|左侧|右侧|左边|右边|左方|右方|左上方|右上方|左下方|右下方|上方|下方)|对视镜头|' + GAZE_LANDING_CLAUSE + r')'
 _EXPRESSION_CLAUSE = r'笑意刚起|笑意未退|嘴角刚扬起|微笑|大笑|浅笑|平静|惊喜|好奇|专注'
 _GAZE_STANDALONE = re.compile(r'(?:视线|目光)?(?:看向|注视|看着)[一-龥]{1,16}')
 _WEAR = r'(?:穿着|身穿|身着|穿)(?!过|越|梭|行)'
@@ -1604,7 +1603,8 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     from .goal_claims import figure_height_claims, _FIGURE_HEIGHT_PREFIX
     from .portrait_motion import kind, HEADS, face_claims
     from .portrait_cues import named_light_tokens
-    from .literal_polarity import CAMERA_AVOIDANCE, literal_polarities, polarity_conflict
+    from .literal_polarity import literal_polarities, polarity_conflict
+    from .gaze_semantics import CAMERA_AVOIDANCE
     face_sizes = {piece for _, piece, _, _ in face_claims({"goal": text})}
     from .joint_geometry import design_height_claim
     scale_claims = {row.start: row for row in figure_height_claims({"goal": text})
@@ -2459,6 +2459,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if re.match(r"(?:她|他)的(?:朋友|同伴|家人|亲人|孩子|同事|姐妹|兄弟)",clause):
             add_unresolved({"text":clause,"reason":"该动作可能属于另一人；请明确动作主体。"})
             continue
+        from .gaze_semantics import unresolved_gaze_target
+        if not embedded and unresolved_gaze_target(clause):
+            add_unresolved({"text":clause,"reason":"视线声明了画外目标但未给可识别的画外方向；请明确直视镜头或画外方向。"})
+            continue
         if (pronoun := _BOUND_PRONOUN.match(clause)) or _BOUND_GAZE.match(clause):
             scope = _unique_actor_scope(clause_sources, source, owners, pronoun)
             tail = clause[pronoun.end():] if pronoun else clause
@@ -2562,6 +2566,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             if authored_face_clearance(clause) or authored_gaze_room(clause):
                 # Retain the exact goal constraint; geometry must later prove
                 # it against actual candidate boxes, not a guessed face crop.
+                continue
+        if len(owners)==1 and not embedded:
+            from .gaze_semantics import directional_gaze_fact
+            if (direction := directional_gaze_fact(clause)) and not direction[1]:
+                remember_negative(clause,(0,len(clause)))
                 continue
         if _COMPLEX_NEGATION.search(clause):
             add_unresolved({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
