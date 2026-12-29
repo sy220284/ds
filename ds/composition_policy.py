@@ -206,10 +206,15 @@ def _derive_cue_rows(text, path, keys=None):
     from .intent_planner import _visible_text_clause
     optical_clauses=([row for row in clauses if not _visible_text_clause(text[row[0]:row[0]+len(row[1])].strip())]
                      if keys is None or keys & {"ratio","size"} else clauses)
+    # Depicted shot descriptions cannot constrain the actual body extent.
+    from .shot_semantics import represented_frame_clause
+    frame_clauses = [row for row in clauses if not represented_frame_clause(row[1].strip())]
     rows=[]
     for key, pattern in _CUES.items():
         if keys is not None and key not in keys:continue
-        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=optical_clauses if key in ("ratio","size") else clauses):
+        cue_clauses = (optical_clauses if key in ("ratio","size") else frame_clauses
+                       if key in ("full","face_crop","detail","environment","environment_first") else clauses)
+        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=cue_clauses):
             if key == "full" and text[span.end:].startswith("裙"):
                 continue
             rows.append({"fact":key,"path":path,"state":span.state,"token":span.text})

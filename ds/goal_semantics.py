@@ -148,6 +148,9 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
                 (qualifier in ("轻微","斜") and actual_degrees is None and qualifier != actual_qualifier
                  and (orientation_pitch is None or actual_qualifier is not None)))
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)
+    if path.endswith(".body_orientation"):
+        # An absent field is not proof of this explicit actor control.
+        return actual != wanted
     if actual is None:
         return False
     if path == "aspect_ratio":
