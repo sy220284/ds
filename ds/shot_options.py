@@ -739,9 +739,10 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         and pinned.get("composition") not in ("左侧大面积留白", "右侧大面积留白")
         and pinned.get("framing") not in ("远景", "全景")
         and not named_environment_primary)
+    from .stair_carrier import STAIR_SUPPORT_PATTERN, affirmative_stair
     stair_near = portrait_context and context and not policy["facts"]["back"] and motion.pose_kind(fields) not in motion.LABELS and any(
         part.get("kind") == "stairs" for part in context.get("components", [context])) and bool(
-        re.search(r"(?:旋梯|楼梯|台阶)(?:上|的梯段)", str(fields.get("scene", {}).get("value", ""))))
+        affirmative_stair(fields.get("scene", {}).get("value", ""), STAIR_SUPPORT_PATTERN))
     # A neighbouring higher stair tread provides a feasible oblique high
     # viewpoint without needing an architecture-scale distance. The authored
     # camera remains authoritative. The fit and actual crop still get checked.

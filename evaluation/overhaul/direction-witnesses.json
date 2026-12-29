@@ -25,9 +25,14 @@
         "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
         "test_overhaul_gaze_direction.GazeDirection.test_author_direction_is_not_replaced_by_opposite_or_closed_eye",
         "test_overhaul_gaze_direction.GazeDirection.test_explicit_offscreen_target_remains_distinct_from_plain_side",
-        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_replay_rejects_mutated_height_or_pitch"
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_replay_rejects_mutated_height_or_pitch",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_same_gender_side_actors_keep_separate_identity_and_wardrobe_sources",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_mapping_reverses_subject_ids_without_swapping_clothes",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_same_gender_mutual_gaze_has_two_entity_targets",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun"
       ],
-      "remaining": "尚无覆盖所有领域的唯一完整决策IR",
+      "remaining": "尚无覆盖所有领域的唯一完整决策IR 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -198,7 +203,8 @@
         "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity",
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal",
-        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_same_hand_obligations_cannot_be_submitted_as_residual_prose"
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_same_hand_obligations_cannot_be_submitted_as_residual_prose",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_excluded_stair_cannot_deliver_a_full_body_standing_on_it"
       ],
       "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。 同一只手的完整并列义务、显式同帧前缀与继承手部归属亦不得在确认后绕过。",
       "image_paused": false,
@@ -625,9 +631,11 @@
         "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_subject_priority_does_not_erase_readable_stair_geometry",
         "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_independent_horizontal_placement_preserves_explicit_oblique_stair_plan",
-        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_specific_light_witness_matches_coastal_stair_projection"
+        "test_overhaul_camera_stair_coordination.CameraStairCoordination.test_specific_light_witness_matches_coastal_stair_projection",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_physical_curved_steps_have_same_joint_geometry_and_light",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object"
       ],
-      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1009,9 +1017,14 @@
         "test_overhaul_typed_entities.TypedEntityTests.test_live_gender_and_depicted_gaze_are_separate_source_atoms",
         "test_overhaul_typed_entities.TypedEntityTests.test_candidate_check_rejects_wrong_field_and_relation_span",
         "test_overhaul_source_graph.SourceGraphTests.test_admitted_source_atom_not_duplicated_as_pending",
-        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_strict_fact_replay_blocks_contradictory_pose_and_wrong_venue"
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_strict_fact_replay_blocks_contradictory_pose_and_wrong_venue",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_same_gender_side_actors_keep_separate_identity_and_wardrobe_sources",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_mapping_reverses_subject_ids_without_swapping_clothes",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_same_gender_mutual_gaze_has_two_entity_targets",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun"
       ],
-      "remaining": "所有模块共享唯一完整决策结果仍缺",
+      "remaining": "所有模块共享唯一完整决策结果仍缺 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1031,9 +1044,16 @@
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict",
         "test_overhaul_gaze_direction.GazeDirection.test_exact_gaze_lookup_does_not_import_intent_planner",
-        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_represented_or_other_actor_does_not_provide_height_reference"
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_represented_or_other_actor_does_not_provide_height_reference",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_physical_curved_steps_have_same_joint_geometry_and_light",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_same_gender_side_actors_keep_separate_identity_and_wardrobe_sources",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_mapping_reverses_subject_ids_without_swapping_clothes",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_explicit_same_gender_mutual_gaze_has_two_entity_targets",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
+        "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun"
       ],
-      "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。",
+      "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1055,9 +1075,11 @@
       "code_contract": "场景导演在已知场景复用实体、真实环境和光源证据，场景更换失效",
       "witness_tests": [
         "test_overhaul_scene_director.SceneAdaptiveDirector.test_four_locations_deliver_distinct_visible_action_and_preserve_frame",
-        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_prepared_context_revalidates_depth_and_focus"
+        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_prepared_context_revalidates_depth_and_focus",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_physical_curved_steps_have_same_joint_geometry_and_light",
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_unproven_curve_not_inferred_from_straight_steps_or_represented_object"
       ],
-      "remaining": "导演与其他模块共同的完整决策结果仍缺",
+      "remaining": "导演与其他模块共同的完整决策结果仍缺 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

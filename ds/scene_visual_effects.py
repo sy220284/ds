@@ -5,6 +5,7 @@ import re
 from copy import deepcopy
 from .core.literal_text import _unquoted_characters
 from .palette_relations import DEFAULT_NATURAL_PALETTE
+from .stair_carrier import STAIR_PATTERN, CURVED_STAIR_PATTERN, affirmative_stair
 
 # The nearby oblique staircase portrait, unlike a top-down architecture
 # survey, preserves readable person and supporting curve in the same frame.
@@ -19,6 +20,18 @@ _COAST_NO_SKY_DEPTH = "以已有海岸线和远处水面形成空间纵深，人
 _COAST_NO_SKY_LIGHT = "侧向自然光塑造人物受光面与暗面，远处水面保持亮暗纹理，人物轮廓清楚。"
 _NEAR_COAST_NO_SKY_DEPTH = "近中景以连续阶面为主，远处海面从弧形外缘开口方向显露，人物轮廓避开水面边界。"
 _NEAR_CURVE_NO_RAIL_DEPTH = "沿已有旋梯弧线展开近远空间，让斜向弧边引向右下侧人物，对侧上方已有色块或远层环境作对角配重。完整人物略过半幅高度，头顶落在上三分线与画面中线之间，鞋底接近画面下缘并留出余量。台阶边线避开眼睛，鞋尖完整留在画内。"
+
+
+# A curved flight need not be a spiral. Preserve the original exact
+# wording for the legacy spiral nouns, but use shape-only language otherwise.
+_CURVE_DEPTH = _NEAR_CURVE_DEPTH.replace("旋梯弧线", "阶道弧线")
+_CURVE_NO_RAIL_DEPTH = _NEAR_CURVE_NO_RAIL_DEPTH.replace("旋梯弧线", "阶道弧线")
+
+
+def _curve_depth(scene, *, no_rail=False):
+    if affirmative_stair(_value(scene,"scene"), r"旋梯|螺旋楼梯"):
+        return _NEAR_CURVE_NO_RAIL_DEPTH if no_rail else _NEAR_CURVE_DEPTH
+    return _CURVE_NO_RAIL_DEPTH if no_rail else _CURVE_DEPTH
 
 
 _RAIL_PAIR = r"内外(?:两道|两条|两侧|双道)?(?:弧形|曲线|雕花|镂空|实心|石质|石|金属|木质|木|铁艺|有立柱的){0,6}(?:扶手|栏杆)"
@@ -54,8 +67,7 @@ def _near_curve_view(scene):
     layout = fields.get("layout", {})
     if layout.get("source") != "shot:high-right:auto":
         return False
-    from .author_facts import scoped_matches
-    if not any(hit.state == "affirmed" for hit in scoped_matches(str(_value(scene,"scene")), r"旋梯|螺旋楼梯", physical_owner=True)):
+    if not affirmative_stair(_value(scene,"scene"), CURVED_STAIR_PATTERN):
         return False
     from .optics import is_oblique_downward
     if not is_oblique_downward(fields):
@@ -144,7 +156,7 @@ _EFFECTS = {
         "有方向的环境光沿桥身形成连续明暗，人物落在轮廓可辨的空间节点。",
         2 / 3, True),
     "stairs": (
-        r"楼梯|旋梯|台阶|坡道",
+        STAIR_PATTERN + "|坡道",
         "把已可见的连续阶面或通路从近处延伸到中景，人物与边缘错位，脚下留出可辨的支撑空间。",
         "选现有侧向环境光塑造人物与近处阶面，阴影不淹没轮廓。",
         "让连续阶面在已有环境光下形成有方向的明暗节奏，人物站位与阶面边线分离。",
@@ -865,8 +877,11 @@ def _excluded_owned_effect(scene, path, value, *, context, evidence):
         return True
     if path=="depth" and any(t in value and t != _wide_reader_depth(scene, context) for t in _SPACE_DEPTH_VARIANTS):
         return True
-    if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
+    if ((path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_CURVE_DEPTH,_NEAR_COAST_DEPTH,_NEAR_COAST_NO_SKY_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH,_CURVE_NO_RAIL_DEPTH))) or (path == "light" and value==_NEAR_COAST_LIGHT)) and not _near_curve_view(scene):
         return True
+    if path == "depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_CURVE_DEPTH,_NEAR_CURVE_NO_RAIL_DEPTH,_CURVE_NO_RAIL_DEPTH)):
+        if _curve_depth(scene, no_rail=any(t in value for t in (_NEAR_CURVE_NO_RAIL_DEPTH,_CURVE_NO_RAIL_DEPTH))) not in value:
+            return True
     if visual_exclusion(scene,"flowers"):
         flower=_EFFECTS["flower_garden"]
         if (path=="depth" and flower[1] in value) or (path=="light" and value in flower[2:4]):
@@ -888,7 +903,7 @@ def _excluded_owned_effect(scene, path, value, *, context, evidence):
     forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
     if "天空" in forbidden and (path=="depth" and any(t in value for t in (_EFFECTS["coast"][1],_NEAR_COAST_DEPTH)) or path=="light" and value==_EFFECTS["coast"][3]):
         return True
-    if forbidden & {"栏杆","扶手"} and (path=="depth" and _NEAR_CURVE_DEPTH in value or path=="light" and value==_NEAR_COAST_LIGHT):
+    if forbidden & {"栏杆","扶手"} and (path=="depth" and any(t in value for t in (_NEAR_CURVE_DEPTH,_CURVE_DEPTH)) or path=="light" and value==_NEAR_COAST_LIGHT):
         return True
     for kind, targets in _EXCLUDED_CONTEXTS.items():
         if kind=="aperture":
@@ -978,7 +993,7 @@ def expected_effects(scene, family, policy, *, _context_evidence=None):
     forbidden=excluded_carriers(scene.get("fields",{}),scene.get("goal"))
     if "depth" in values:
         if _near_curve_view(scene):
-            near_depth=_NEAR_CURVE_NO_RAIL_DEPTH if forbidden & {"栏杆","扶手"} else _NEAR_CURVE_DEPTH
+            near_depth=_curve_depth(scene, no_rail=bool(forbidden & {"栏杆","扶手"}))
             coast_depth=_NEAR_COAST_NO_SKY_DEPTH if "天空" in forbidden else _NEAR_COAST_DEPTH
             values["depth"] = values["depth"].replace(_EFFECTS["stairs"][1],near_depth).replace(_EFFECTS["coast"][1],coast_depth)
         elif "天空" in forbidden:

@@ -225,7 +225,7 @@ def _covered(receipt,lo,hi,path):
     return False
 
 
-def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_graph=None):
+def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_graph=None, side_roster=(), side_gaze=None):
     """Validate the parser's original witness independently of scene admission."""
     if not isinstance(atom,AuthorAtom):
         return None
@@ -255,9 +255,13 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_
         if atom.axis=="gaze.target":
             graph=pair_graph
             actor=next((r for r in graph.actors if r.entity==entity),None) if graph else None
-            if not actor or actor.predicate!=witness or actor.target!=atom.target:
+            if actor and actor.predicate==witness and actor.target==atom.target:
+                target_entity=graph.target_entity(actor)
+            elif (side_gaze and side_gaze==(witness,atom.target)
+                  and len(side_roster)==2 and entity in tuple(r.entity for r in side_roster)):
+                target_entity=next(r.entity for r in side_roster if r.entity!=entity)
+            else:
                 return None
-            target_entity=graph.target_entity(actor)
             if atom.target_entity!=target_entity:
                 return None
             if target_entity is not None:
@@ -272,6 +276,11 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_
             if atom.canonical!=canonical or atom.object_role!=role:
                 return None
             axis_path="gaze"
+        elif atom.axis in ("wardrobe.color","wardrobe.garment"):
+            actor=next((r for r in side_roster if r.entity==entity),None)
+            if not actor or (atom.axis,atom.canonical,witness) not in actor.garment_witnesses():
+                return None
+            axis_path="clothing"
         elif atom.axis!="identity.gender" or not entity.start<=lo<hi<=entity.end:
             return None
         if atom.path is None:
@@ -470,8 +479,14 @@ def project(text,parsed,candidate,receipt,owners):
     if any(isinstance(a,AuthorAtom) and a.entity is not None and a.axis=="gaze.target" for a in source_atoms):
         from .actor_roster import explicit_pair_gaze_graph
         pair_graph=explicit_pair_gaze_graph(text)
+    side_roster=()
+    side_gaze=None
+    if any(isinstance(a,AuthorAtom) and a.entity is not None and a.axis in ("wardrobe.color","wardrobe.garment") for a in source_atoms):
+        from .actor_roster import explicit_side_roster, mutual_side_gaze
+        side_roster=explicit_side_roster(text)
+        side_gaze=mutual_side_gaze(text,side_roster)
     for atom in source_atoms:
-        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}),pair_graph)
+        row = _source_atom_row(atom,text,outside,unique,owners,parsed.get("_roster_bindings",{}),pair_graph,side_roster,side_gaze)
         if row is None:
             continue
         key=(row["owner"],row["axis"],*row["span"],row["polarity"])
@@ -656,6 +671,9 @@ def candidate_value_matches(fact,field):
             from .intent_planner import _gender_evidence
             raw=fact.get("raw")
             parsed=gaze_predicate(raw) if isinstance(raw,str) else None
+            if not parsed:
+                from .actor_roster import bound_mutual_gaze_matches
+                return bound_mutual_gaze_matches(fact,value)
             if (not parsed or not isinstance(value,dict) or value.get("target")!=canonical
                     or value.get("description")!=raw or fact.get("polarity")!="affirmed"):
                 return False
