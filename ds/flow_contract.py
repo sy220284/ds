@@ -226,6 +226,9 @@ def intent_delivery_issue(scene, *, delivery=False, _draft_intent_preview=False)
                  "path":"goal", "related_path":hard[0]["path"], "conflicts":hard,
                  "message":"当前目标与保留的明确画面字段冲突；请修订 goal 与相关字段，不能仅确认原文。"}]
     if delivery:
+        from .actor_roster import source_binding_issues
+        if bound_issues := source_binding_issues(scene):
+            return bound_issues
         from .mature_prompt import mature_scene, mature_visual_conflicts
         if mature_scene(scene):
             from .intent_planner import _owners

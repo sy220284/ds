@@ -55,7 +55,7 @@ def provenance_issues(scene: dict) -> list[dict]:
     raw = scene.get('provenance')
     if raw is None and 'provenance' not in scene:
         return []
-    invalid = not isinstance(raw, dict) or set(raw) - {'original_goal', 'goal_review', 'intent_review', 'method_parameter_receipts'}
+    invalid = not isinstance(raw, dict) or set(raw) - {'original_goal', 'goal_review', 'intent_review', 'method_parameter_receipts', 'author_subject_bindings'}
     if not invalid:
         invalid = not _text(raw.get('original_goal'))
     if not invalid and 'goal_review' in raw:
@@ -73,9 +73,12 @@ def provenance_issues(scene: dict) -> list[dict]:
     if not invalid and 'method_parameter_receipts' in raw:
         from .method_parameter_receipts import valid_method_parameter_receipts
         invalid = not valid_method_parameter_receipts(raw['method_parameter_receipts'])
+    if not invalid and 'author_subject_bindings' in raw:
+        from .actor_roster import valid_binding_receipt
+        invalid = not valid_binding_receipt(raw['author_subject_bindings'])
     if invalid:
         return [{'severity':'error','code':'INVALID_PROVENANCE','path':'provenance',
-                 'message':'provenance 仅保存 original_goal、goal_review、intent_review 和 method_parameter_receipts；来源记录不进入提示词。'}]
+                 'message':'provenance 仅保存 original_goal、goal_review、intent_review、method_parameter_receipts 和 author_subject_bindings；来源记录不进入提示词。'}]
     issues = []
     goal = scene.get('goal', '')
     for row in raw.get('goal_review', []):
@@ -628,6 +631,8 @@ def revise_goal_context(before: dict, after: dict, changes: dict) -> None:
             reviews.extend({'path': path, 'previous_fragments': list(dict.fromkeys(pending[path]))} for path in sorted(pending))
 
     after['goal'] = goal
+    if goal != before['goal']:
+        provenance.pop('author_subject_bindings', None)
     if goal != before['goal'] or pending or provenance:
         provenance.setdefault('original_goal', before['goal'])
         if reviews:

@@ -265,3 +265,133 @@ def bound_mutual_gaze_matches(fact, value):
             and fact.get("polarity")=="affirmed" and isinstance(canonical,str)
             and bool(re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical))
             and canonical!=f"subject:{fact.get('owner')}")
+
+
+BINDING_KEY = "author_subject_bindings"
+
+
+def valid_binding_receipt(value):
+    return (isinstance(value,dict) and set(value)=={"goal","bindings"}
+            and isinstance(value["goal"],str) and bool(value["goal"].strip())
+            and isinstance(value["bindings"],dict) and bool(value["bindings"])
+            and all(isinstance(k,str) and re.fullmatch(r"entity:[0-9]+",k)
+                    and isinstance(v,str) and re.fullmatch(r"[a-z][a-z0-9_-]*",v)
+                    for k,v in value["bindings"].items())
+            and len(set(value["bindings"].values()))==len(value["bindings"]))
+
+
+def _side_layout_matches(scene, actor, owner):
+    """Use a real subject-owned visual anchor, never infer one from the side noun."""
+    fields=scene.get("fields",{})
+    layout=fields.get("layout",{})
+    if layout.get("status") not in ("specified","inherited","variable") or not isinstance(layout.get("value"),dict):
+        return False
+    anchors=layout["value"].get("anchors",[])
+    if not isinstance(anchors,list):
+        return False
+    centers=[]
+    for anchor in anchors:
+        if not isinstance(anchor,dict) or anchor.get("subject")!=owner or anchor.get("role")!="人物" or anchor.get("keep") is False:
+            continue
+        box=anchor.get("box")
+        if not isinstance(box,list) or len(box)!=4 or any(type(v) not in (int,float) for v in box):
+            return False
+        centers.append(box[0]+box[2]/2)
+    return bool(centers and all(x<.5 if actor.side=="左" else x>.5 for x in centers))
+
+
+def persist_binding_receipt(scene, text, parsed):
+    """Attach an explicit, re-verifiable binding and settle only witnessed sides."""
+    mapping=parsed.get("_roster_bindings",{})
+    if not mapping or scene.get("goal")!=text:
+        return
+    sides=explicit_side_roster(text)
+    if not sides and not explicit_pair_gaze_graph(text):
+        return
+    provenance=scene.setdefault("provenance",{"original_goal":text})
+    provenance[BINDING_KEY]={"goal":text,"bindings":dict(mapping)}
+    if not sides:
+        return
+    # The layout is a supplied/retained field, not a new generated default.
+    for actor in sides:
+        owner=mapping.get(actor.entity_id)
+        if not owner or not _side_layout_matches(scene,actor,owner):
+            continue
+        a,b=actor.entity.start,actor.identity.start
+        prefix=text[a:b]
+        rows=[r for r in parsed["unresolved"] if r.get("path")=="layout" and any(
+              (w.start,w.end)==(a,b) for w in r.get("_source_spans",[]))]
+        if not rows:
+            continue
+        parsed["unresolved"]=[r for r in parsed["unresolved"] if r not in rows]
+        parsed["fields"]["layout"]=scene["fields"]["layout"].copy()
+        parsed["evidence"].append({"path":"layout","phrase":prefix,"kind":"literal","owner":owner,
+                                    "_source_spans":[AuthorSpan(prefix,a,b,"affirmed")]})
+
+
+def source_binding_issues(scene):
+    """Recompute the source graph and check current fields, not a saved result."""
+    from .intent_planner import _gender_evidence
+    from .actor_applicability import scene_actor_ids
+    from .author_facts import field_text
+    from .semantic_domains import wardrobe_value_atoms, pose_atom
+    text=scene.get("goal","")
+    pair=explicit_pair_gaze_graph(text)
+    sides=explicit_side_roster(text)
+    provenance=scene.get("provenance",{})
+    receipt=provenance.get(BINDING_KEY) if isinstance(provenance,dict) else None
+    def issue(code,path,message):
+        return {"severity":"error","code":code,"path":path,"message":message}
+    if receipt is not None and (not valid_binding_receipt(receipt) or receipt["goal"]!=text or not (pair or sides)):
+        return [issue("INTENT_SUBJECT_BINDINGS_STALE","provenance."+BINDING_KEY,
+                      "主体绑定与当前原文已不一致；请通过 revise 明确修订目标或重新 plan 绑定。")]
+    if not pair and not sides:
+        return []
+    actors=pair.actors if pair else sides
+    if (not valid_binding_receipt(receipt) or receipt["goal"]!=text
+            or set(receipt["bindings"])!={actor.entity_id for actor in actors}
+            or set(receipt["bindings"].values())!=set(scene_actor_ids(scene))):
+        return [issue("INTENT_SUBJECT_BINDINGS_REQUIRED","provenance."+BINDING_KEY,
+                      "当前原文有明确真人关系，须通过 plan 的 subject_bindings 保留完整绑定并重新应用。")]
+    mapping=receipt["bindings"]
+    fields=scene["fields"]
+    mutual=mutual_side_gaze(text,sides)
+    pair_pose=None
+    if pair and (setting:=pair_setting(pair.setting.text)) and setting[2]:
+        pair_pose=pose_atom(pair.setting.text[slice(*setting[2])])
+    issues=[]
+    def check_gaze(owner,target,description):
+        path=f"subjects.{owner}.gaze"
+        entry=fields.get(path,{})
+        value=entry.get("value")
+        if (entry.get("status") not in ("specified","inherited","variable")
+                or not isinstance(value,dict) or value.get("target")!=target
+                or value.get("description",description)!=description):
+            issues.append(issue("INTENT_SUBJECT_GAZE_CHANGED",path,"当前视线与已绑定的原文主体目标冲突；请同步修订原文及绑定。"))
+    for actor in actors:
+        owner=mapping[actor.entity_id]
+        path=f"subjects.{owner}.appearance"
+        current=_gender_evidence(field_text(fields,path) or "")
+        if not current or current[1]!=actor.gender:
+            issues.append(issue("INTENT_SUBJECT_IDENTITY_CHANGED",path,"当前身份与原文绑定的真人不符。"))
+        if pair:
+            if pair_pose:
+                path=f"subjects.{owner}.pose"
+                if pose_atom(field_text(fields,path) or "")!=pair_pose:
+                    issues.append(issue("INTENT_SUBJECT_POSE_CHANGED",path,"当前姿态与原文共同站姿/坐姿事实不符。"))
+            target=pair.target_entity(actor)
+            canonical=f"subject:{mapping[f'entity:{target.start}']}" if target else "camera:lens"
+            check_gaze(owner,canonical,actor.predicate.text)
+        else:
+            path=f"subjects.{owner}.clothing"
+            current=wardrobe_value_atoms(field_text(fields,path) or "")
+            current_values={(axis,canonical) for axis,canonical,_,_ in current}
+            if any((axis,canonical) not in current_values for axis,canonical,_ in actor.garment_witnesses()):
+                issues.append(issue("INTENT_SUBJECT_WARDROBE_CHANGED",path,"当前服装与原文绑定的真人服装事实不符。"))
+            if not _side_layout_matches(scene,actor,owner):
+                issues.append(issue("INTENT_SUBJECT_LAYOUT_REQUIRED","fields.layout",
+                                    f"原文 {actor.entity.text} 的真实人物锚点未证实在要求一侧；请明确布局。"))
+            if mutual:
+                other=next(row for row in sides if row!=actor)
+                check_gaze(owner,f"subject:{mapping[other.entity_id]}",mutual[0].text)
+    return issues

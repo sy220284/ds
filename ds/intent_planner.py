@@ -3701,6 +3701,9 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         fatal |= bool(actual_conflicts)
     candidates=[]
     if candidate is not None and not fatal:
+        from .actor_roster import persist_binding_receipt
+        if not _historical:
+            persist_binding_receipt(candidate,text,parsed)
         candidates.append(_candidate('literal',candidate,base,parsed['evidence'],conflicts,historical=_historical))
     selections=request.get('selections',[])
     if selections and candidates:
