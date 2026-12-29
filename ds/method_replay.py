@@ -113,14 +113,15 @@ def replay_registered_append(fields, primary, writes, result):
     latest = (tokens[-1] == token and start >= 0 and start in outside
               and text[start:] == instruction
               and (start == 0 or (text[start-1] == "；" and start-1 in outside)))
-    if identity == "atl-04-cf9e3946d821" and (unambiguous or not latest or count > 1):
+    from .visual_method_witness import EYE_THIRDS, opposite_eye_lines
+    if identity == EYE_THIRDS and (unambiguous or not latest or count > 1):
         # This recipe sets one principal subject's eye on a vertical thirds
         # line. The two lines are exclusive in that same composition owner.
         # Different methods/actors/layers are not prohibited by this rule.
         chosen = canonical["parameters"].get("subject_line")
         for _, _, prior in matches:
             previous = prior.get("subject_line")
-            if {previous, chosen} == {"左侧纵向三分线", "右侧纵向三分线"}:
+            if opposite_eye_lines(previous, chosen):
                 raise OperationError("method_append_conflict",
                                      ("同一主体不能同时落在左右两条纵向三分线；请明确替换原手法。"
                                       if unambiguous else "旧三分线配方的参数证据存在歧义；无法证明新旧落位相容，请明确替换原手法。"),
