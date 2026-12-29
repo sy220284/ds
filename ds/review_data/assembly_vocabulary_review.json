@@ -448,9 +448,9 @@
       "reason": "同基础人物路线+暖白/轻色偏和窗光确认，已有主题绑定。"
     },
     "style_preset:sculptural-editorial": {
-      "digest": "a14d8ab8ca96036ada2f0d0201e3ee38e2db44d9a0dbf19853ae6517adc95f3f",
+      "digest": "e892514d39249495f5c1f99464766f577919d63c6c1c9dd454ff5390acafb20f",
       "disposition": "preserve_distinct_contract",
-      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫。"
+      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫；新增静态阴影边缘关系仅在真实受光面和可见面部成立时可回放，不改变原有斜向选项。"
     },
     "style_preset:high-key-copyspace": {
       "digest": "b01a576d28c5f2df38eeb37ff4749f9a67f20fb6bc6898b00e51afa56323ec2b",
