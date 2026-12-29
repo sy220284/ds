@@ -172,9 +172,15 @@
       "code_contract": "关节或接触端点不能归属错误身体部位，真实可行的不同接触族仍合法",
       "witness_tests": [
         "test_r11_contact_contracts.R11ContactContracts.test_finger_grips_cannot_belong_to_forearm",
-        "test_r11_contact_contracts.R11ContactContracts.test_reciprocal_interlacing_and_non_grasp_touch_are_allowed"
+        "test_r11_contact_contracts.R11ContactContracts.test_reciprocal_interlacing_and_non_grasp_touch_are_allowed",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_grip_disjoint_boxes_block_readable_prompt_and_final_handoff",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_legacy_hand_and_typed_body_endpoint_share_the_geometry_guard",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_attached_part_can_satisfy_parent_contact_but_detached_part_cannot",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_review_and_method_recommendation_reject_same_invalid_geometry",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_absent_or_unbound_endpoint_evidence_never_becomes_geometry",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness"
       ],
-      "remaining": "尚无一般关节角度及接触可达性求解",
+      "remaining": "已用真实可见保留且明确归属的接触部位/目标框排除全分离情况，旧手部/新typed及部件脱离共用校验；无真实关节位置、深度、轮廓或可达性证据时仍不能声称关节角度及一般力学求解。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
