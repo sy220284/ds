@@ -91,14 +91,29 @@ python -m ds template apply selected.json open-curve-stair-close --params params
 
 ```sh
 python -m ds validate ready.json --strict --json
-python -m ds compile ready.json > prompt.txt
-python -m ds frame-review ready.json > review-plan.json
+python -m ds compile ready.json --out handoff.json
 ```
 
-`prompt.txt` 是可以直接复制给生图工具的提示词，不夹带 CLI 日志。
-DS 不调用生成服务，也不处理外部账号、凭证或工具注入方式。更换生成工具不需要改写这条 CLI 链。
-如果生成器支持区域布局，可另用 `ds layout-map ready.json` 导出结构，按该生成器接口提交；
-仅靠文本提示的框位仍需成图后核查。
+第二条命令执行完整交付和协调检查；成功且 `prompt_scope=delivery_admitted` 才能正式投送。
+从 `handoff.json` 取出 `prompt` 字段，与已绑定的参考图、必需的结构化控制条件一并交给外部生成器，不把审计字段当成提示词。
+不带 `--out` 或严格交付参数的普通 `compile` 只是规格预览，即使能输出文字也不能替代正式投送。
+DS 不调用生成服务，也不处理外部账号或凭证。若生成器支持区域布局，可另用 `ds layout-map ready.json` 查看结构，按生成器接口提交；仅靠文本描述的框位仍须成图后核查。
+
+### 成图后核对
+
+将实际生成的本地原图路径替换 `actual.png`，使用同一最终场景及交付回执，先导出复查计划：
+
+```sh
+python -m ds frame-review ready.json --handoff handoff.json --artifact-image actual.png --json > review-plan.json
+```
+
+从 `review-plan.json` 复制 `observation_template` 到 `observations.json`，保留 `plan_id`、`artifact_sha256` 与各检查项 ID。逐项看实际图，填写 `pass`、`fail` 或 `unknown`，记录实见细节；未观察的保持 unknown。再严格验收：
+
+```sh
+python -m ds frame-review ready.json --handoff handoff.json --artifact-image actual.png --observed observations.json --strict-production --json
+```
+
+只有实际观察和交付绑定通过才算验收成功。不要把模板中的未知项默认改成 pass。更改场景或重新生成后重新导出对应回执、计划和观察记录；DS 的文件绑定核对不等于自动看图。
 
 ### 特别检查：人物尺度、机位与表情
 
