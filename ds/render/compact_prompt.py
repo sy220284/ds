@@ -524,53 +524,53 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
     semantic = semantic_trace is not None
     projected_methods: set[str] = set()
     if semantic_trace is not None:
-        from ..method_parameter_receipts import trusted_method_render
+        from ..method_parameter_receipts import trusted_method_renders
         from ..semantic_parameters import project_registered_field, project_registered_method
-        from ..catchlight_contract import CATCHLIGHT
+        from ..local_light_refinement import LOCAL_LIGHT_RECIPES
+        from ..visual_locks import field_lock_owner
         for path, entry in source_fields.items():
             source=str(entry.get("source",""))
-            catchlight_suffix=path=="light" and source.split(" + ")[-1]=="method:"+CATCHLIGHT
-            if (not source.startswith(("method:","intent:literal + method:")) and not catchlight_suffix) or not model.get(path):
+            light_layers=path=="light" and any(t.startswith("method:") and t.removeprefix("method:") in LOCAL_LIGHT_RECIPES
+                                                for t in source.split(" + "))
+            if (not source.startswith(("method:","intent:literal + method:")) and not light_layers) or not model.get(path):
                 continue
-            original = authored_fields.get(path, {})
+            original=authored_fields.get(path,{})
             # A visible field must exactly match its source entry before any
             # numeric semantics are authorized; partial visibility is not proof.
-            if original != entry:
+            if original!=entry:
                 continue
-            selection = trusted_method_render(compiled["scene"], path)
-            if path in compiled["scene"].get("coherence", {}).get("fixed", {}):
-                selection = None
-            target = "subjects.main." + path.removeprefix("character.") if path.startswith("character.") else path
-            raw = entry.get("value")
-            literal = raw if isinstance(raw, str) else raw.get("description") if isinstance(raw, dict) else None
-            if selection is not None and isinstance(literal, str):
-                replay, origins = selection
-                if source.startswith("intent:literal + method:") or catchlight_suffix:
-                    # Trusted registered refinement suffix only: the receipt
-                    # verifies the entire field and the exact recipe.
-                    literal=replay["instruction"]
-                method = project_registered_method(replay, source_instruction=literal, parameter_sources=origins)
-            else:
-                method = project_registered_field(entry, expected_target=target)
-            text = model[path]
-            # Replace only the exact canonical instruction embedded once in
-            # the active field; supplemental pose/light/control clauses survive.
-            if (method["status"] == "qualified" and isinstance(literal, str)
-                    and isinstance(text, str) and text.count(literal) == 1):
-                model[path] = text.replace(literal, method["instruction"], 1)
-                projected_methods.add(path)
-            from ..visual_locks import field_lock_owner
-            locked = bool(field_lock_owner(compiled["scene"], path))
-            for item in method["trace"]:
-                origin = (selection[1].get(item["parameter"], "unknown") if selection else
-                          "locked" if locked else "unknown")
-                fallback = ({"action": "retain_exact", "reason": method.get("reason", "visible_instruction_not_exact")}
-                            if path not in projected_methods else {})
-                semantic_trace.append({"path": f"fields.{path}.value",
-                                       "parameter_source": origin, **item, **fallback})
-            if not method["trace"] and method["status"] == "literal_fallback":
-                semantic_trace.append({"path": f"fields.{path}.value", "value": literal,
-                                       "action": "retain_exact", "reason": method["reason"]})
+            selections=trusted_method_renders(compiled["scene"],path)
+            if path in compiled["scene"].get("coherence",{}).get("fixed",{}):
+                selections=[]
+            target="subjects.main."+path.removeprefix("character.") if path.startswith("character.") else path
+            raw=entry.get("value")
+            literal=raw if isinstance(raw,str) else raw.get("description") if isinstance(raw,dict) else None
+            locked=bool(field_lock_owner(compiled["scene"],path))
+            for selection in selections or [None]:
+                exact=literal
+                if selection is not None and isinstance(literal,str):
+                    replay,origins=selection
+                    if source.startswith("intent:literal + method:") or light_layers:
+                        # Each exact registered suffix has an independent origin
+                        # and must still verify the full current field.
+                        exact=replay["instruction"]
+                    method=project_registered_method(replay,source_instruction=exact,parameter_sources=origins)
+                else:
+                    method=project_registered_field(entry,expected_target=target)
+                text=model[path]
+                applied=(method["status"]=="qualified" and isinstance(exact,str)
+                         and isinstance(text,str) and text.count(exact)==1)
+                if applied:
+                    model[path]=text.replace(exact,method["instruction"],1)
+                    projected_methods.add(path)
+                for item in method["trace"]:
+                    origin=(selection[1].get(item["parameter"],"unknown") if selection else "locked" if locked else "unknown")
+                    fallback=({"action":"retain_exact","reason":method.get("reason","visible_instruction_not_exact")}
+                              if not applied else {})
+                    semantic_trace.append({"path":f"fields.{path}.value","parameter_source":origin,**item,**fallback})
+                if not method["trace"] and method["status"]=="literal_fallback":
+                    semantic_trace.append({"path":f"fields.{path}.value","value":exact,
+                                           "action":"retain_exact","reason":method["reason"]})
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
