@@ -196,12 +196,17 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     from .body_vocabulary import STATIC_POSE_TOKEN, static_pose_literal, static_pose_entails, body_value_facts
     if isinstance(goal,str) and STATIC_POSE_TOKEN.search(goal):
         from .intent_planner import _unique_actor_scope, _owners
+        from .goal_claims import local_question
+        from .author_facts import clause_modality
         from .semantic_domains import pose_atom, location_atom, pieces
         sources=_clause_sources(goal)
         owners=_owners({"fields":fields})
         for part in sources:
             word=part.text
-            if not STATIC_POSE_TOKEN.search(word):
+            if (not STATIC_POSE_TOKEN.search(word) or local_question(goal,part.offsets[0],word)
+                    or clause_modality(word)):
+                # The lexer may split away a local question mark. Recheck
+                # the original author scope, just as the planner does.
                 continue
             start=0
             identity=_IDENTITY.match(word)

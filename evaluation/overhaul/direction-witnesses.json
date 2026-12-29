@@ -178,7 +178,8 @@
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_attached_part_can_satisfy_parent_contact_but_detached_part_cannot",
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_review_and_method_recommendation_reject_same_invalid_geometry",
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_absent_or_unbound_endpoint_evidence_never_becomes_geometry",
-        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness"
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness",
+        "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity"
       ],
       "remaining": "已用真实可见保留且明确归属的接触部位/目标框排除全分离情况，旧手部/新typed及部件脱离共用校验；无真实关节位置、深度、轮廓或可达性证据时仍不能声称关节角度及一般力学求解。",
       "image_paused": false,
@@ -989,7 +990,8 @@
         "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_genuine_station_names_and_quoted_or_negated_actions_not_overclassified",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_exact_predicate_after_an_actual_place_keeps_both_sources",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_quoted_or_negated_pose_is_not_asserted",
-        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting"
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict"
       ],
       "remaining": "静态姿态已共用现有身体词汇和场所边界；完成/稳定的站坐不反向等价基态否定。大型intent_planner的领域解析与职责分离仍待继续。",
       "image_paused": false,
