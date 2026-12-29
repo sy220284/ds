@@ -54,7 +54,10 @@ def exact_number(text: str) -> Fraction | None:
 
 
 RATIO_DIRECTION = r"(?:横幅|竖幅|横版|竖版|横构图|竖构图|横图|竖图)"
-_RATIO_PREFIX = rf"(?:画幅|宽高比|输出比例|{RATIO_DIRECTION})"
+# An actual final-image directive is not the numeric text printed on an
+# object. The complete prefix binds the following pair to delivery.
+_OUTPUT_RATIO_PREFIX = r"(?:实际|最终)(?:照片|成图|出图|输出画面|输出图像)(?:的)?(?:画幅|宽高比|比例)?(?:请)?(?:使用|采用|用|设为|为|是)"
+_RATIO_PREFIX = rf"(?:{_OUTPUT_RATIO_PREFIX}|画幅|宽高比|输出比例|{RATIO_DIRECTION})"
 _RATIO_LITERAL = rf"{NUMBER_TOKEN}\s*[:：/／比]\s*{NUMBER_TOKEN}"
 _LEGACY_RATIO_LITERAL = rf"{ARABIC_DECIMAL}\s*[:：/／]\s*{ARABIC_DECIMAL}"
 _DIRECTION_SUFFIX = rf"\s*(?:[，,]\s*)?{RATIO_DIRECTION}"
@@ -78,6 +81,11 @@ def ratio_literal_match(text: str, *, explicit: bool = False) -> re.Match[str] |
     if match and (match["prefix"] or match["direction"] or explicit or re.fullmatch(literal,match["ratio"])):
         return match
     return None
+
+
+def output_ratio_literal_match(text: str) -> re.Match[str] | None:
+    match=ratio_literal_match(text)
+    return match if match and match["prefix"] and re.fullmatch(_OUTPUT_RATIO_PREFIX,match["prefix"]) else None
 
 
 def _ratio_number(value: Fraction | None) -> str | None:

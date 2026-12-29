@@ -279,7 +279,7 @@ _COLOR = r'(?:蓝灰|暖棕|青绿|浅蓝|冷白|雾蓝|米白|深蓝|奶油白|
 _PALETTE_RELATION = r'和|与|搭配|为主|为辅'
 _LOCAL_VISUAL = r'(?:海水|海面|天空|溪流|山峰|树叶|树林|木凳|木桌|桌面|墙面|屋顶|地面|石板|幕布)'
 _LOCAL_COLOR_PAIR = re.compile(rf'{_COLOR}{_LOCAL_VISUAL}(?:和|与|搭配){_COLOR}{_LOCAL_VISUAL}')
-# Visible text requires a proven carrier and a complete quoted payload.
+# Visible text requires a proven carrier and a complete quoted or bounded numeric payload.
 # Recognize carrier and reporting predicate separately: a quote is not a
 # camera, person, or action control. Unclosed/mixed prose remains unresolved.
 from .core.literal_text import _PROSE_LITERALS
@@ -291,12 +291,19 @@ def _visible_text_clause(text: str) -> str | None:
     if not (match := _TEXT_CARRIER.match(text)):
         return None
     payload = text[match.end():].strip()
-    if len(payload) < 3 or payload[0] not in _PROSE_LITERALS:
-        return None
-    closing = _PROSE_LITERALS[payload[0]]
-    # No guesses about nested quotes, extra clauses or escapes.
-    if payload[-1] != closing or closing in payload[1:-1] or not payload[1:-1].strip():
-        return None
+    # A bounded unquoted numeric inscription is unambiguous when its
+    # actual carrier and reporting predicate are explicit. Do not accept
+    # arbitrary unquoted prose or a ratio after an extra instruction.
+    from .typed_values import ratio_literal_match
+    from .delivery_contract import delivery_pixel_claim
+    if ratio_literal_match(payload) or delivery_pixel_claim(payload,allow_bare=True):
+        pass
+    else:
+        if len(payload) < 3 or payload[0] not in _PROSE_LITERALS:
+            return None
+        closing = _PROSE_LITERALS[payload[0]]
+        if payload[-1] != closing or closing in payload[1:-1] or not payload[1:-1].strip():
+            return None
     return "clothing_detail" if match["carrier"] in _GARMENT_TEXT_CARRIERS else "scene"
 
 
