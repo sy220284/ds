@@ -931,13 +931,20 @@ def hidden_binding_conflicts(scene,method,selected):
     return issues
 
 
-def visible_choice_restrictions(scene,method):
+def visible_choice_restrictions(scene,method,*,append=False):
     """Only registered visual requirements, never all interaction roles."""
     if scene is None:return {}
     from .visual_method_witness import EYE_THIRDS, EYE_LINES
     if method['id']==EYE_THIRDS:
         return {"subject_line": {line: issue for line in EYE_LINES
                                  if (issue := eye_room_blocker(scene, line))}}
+    if "key_side" in method["params"]:
+        from .portrait_cues import is_registered_portrait_light_method, required_primary_key_side
+        if is_registered_portrait_light_method(method["id"]) and (side:=required_primary_key_side(scene,method["id"],append=append)):
+            return {"key_side":{option:_reason("REGISTERED_KEY_POSITION_CONFLICT","key_side",
+                "当前明确主光来向与该选择冲突；请选择与现有主光相容的方向，或明确修改创作意图。",
+                required_side=side,related_path="fields.light")
+                for option in method["params"]["key_side"].get("choices",[]) if option!=side}}
     if method['id']!='atl-02-1da560802298':return {}
     from .frame_visibility import _scopes, subject_part_visible
     scopes=_scopes(scene)

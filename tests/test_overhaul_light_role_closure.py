@@ -28,7 +28,7 @@ class LightRoleClosure(unittest.TestCase):
     def assert_blocked(self,s):
         rc,out=cli('compile','-','--delivery','--require-coordination',data=s)
         self.assertNotEqual(rc,0,out.get('prompt',out.get('error')))
-        self.assertTrue(any(r['code'] in ('REGISTERED_LIGHT_ROLE_CONFLICT','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT','GOAL_LITERAL_CONFLICT') and r['path'] in ('light','fields.light') for r in out['issues']),out['issues'])
+        self.assertTrue(any(r['code'] in ('REGISTERED_LIGHT_ROLE_CONFLICT','METHOD_SINGLE_FRAME_PRIMARY_CONFLICT','GOAL_LITERAL_CONFLICT','REGISTERED_KEY_POSITION_CONFLICT') and r['path'] in ('light','fields.light') for r in out['issues']),out['issues'])
 
     def test_face_focus_cannot_be_silhouetted(self):
         s=self.source('女生在花店半身人像，面部是最清晰的区域')
@@ -110,3 +110,77 @@ class LightRoleClosure(unittest.TestCase):
                 self.assertEqual(r['status'],'disabled',r['reasons'])
                 self.assertIn('REGISTERED_LIGHT_ROLE_CONFLICT',{x['code'] for x in r['reasons']})
                 self.assertLessEqual(r['search']['complete_attempts'],1)
+
+    def test_source_qualified_primary_direction_cannot_override_authored_axis(self):
+        for method in (REMBRANDT, 'atl-05-6abebc6447ca'):
+            for claim in ('主光来自右侧','主光从右侧照射面部','右侧光'):
+                with self.subTest(method=method,claim=claim):
+                    s=self.source('女生在摄影棚，半身，'+claim)
+                    # Keep the original literal too: append may not bypass it.
+                    rc,result=cli('method','apply','-',method,'--append',data=s)
+                    self.assertNotEqual(rc,0,result.get('fields',{}).get('light'))
+                    self.assert_blocked(self.persisted(s,method))
+        # The same left-side physical direction is legal, and the auxiliary
+        # light is not a second principal light on the same axis.
+        for brief in ('女生在摄影棚，半身，主光来自左侧',
+                      '女生在摄影棚，半身，补光来自右侧'):
+            with self.subTest(brief=brief):
+                s=self.source(brief)
+                rc,result=cli('method','apply','-',REMBRANDT,'--append',data=s)
+                self.assertEqual(rc,0,result)
+                rc,prompt=cli('compile','-','--delivery','--require-coordination',data=result)
+                self.assertEqual(rc,0,prompt)
+
+    def test_distinct_registered_primary_positions_cannot_share_one_key(self):
+        s=self.source('女生在摄影棚，半身')
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            source=root/'scene.json'; source.write_text(json.dumps(s,ensure_ascii=False))
+            for params in ({'key_side':'画面右侧'},{'azimuth_deg':65},{'elevation_deg':42}):
+                with self.subTest(params=params):
+                    left=self.persisted(s,REMBRANDT)
+                    param=root/'params.json'; param.write_text(json.dumps(params,ensure_ascii=False))
+                    rc,result=cli('method','apply','-',REMBRANDT,'--append','--params',param,data=left)
+                    self.assertNotEqual(rc,0,result.get('fields',{}).get('light'))
+                    old=deepcopy(left)
+                    old['fields']['light']['source']+=' + method:'+REMBRANDT
+                    old['fields']['light']['value']+='；'+render_method(REMBRANDT,params)['instruction']
+                    self.assert_blocked(old)
+                    selection=root/'selection.json'
+                    selection.write_text(json.dumps({'selections':[{'id':REMBRANDT},
+                        {'id':REMBRANDT,'params':params,'append':True}]},ensure_ascii=False))
+                    rc,report=cli('recommend',source,'--selections',selection,'--atlas')
+                    self.assertEqual(rc,0,report)
+                    self.assertNotEqual(report['status'],'ready',report)
+            duplicate=self.persisted(s,REMBRANDT)
+            rc,out=cli('method','apply','-',REMBRANDT,'--append',data=duplicate)
+            self.assertEqual(rc,0,out)
+            self.assertEqual(out['fields']['light'],duplicate['fields']['light'])
+
+    def test_quoted_or_unbound_recipe_does_not_claim_current_key_position(self):
+        s=self.source('女生在摄影棚，半身，主光来自右侧')
+        recipe=render_method(REMBRANDT)['instruction']
+        for source,value in (('author','布光示例：“'+recipe+'”'),
+                             ('method:'+REMBRANDT,'布光示例：“'+recipe+'”')):
+            with self.subTest(source=source):
+                current=deepcopy(s)
+                current['fields']['light']={'status':'specified','source':source,'value':value+'；主光来自右侧'}
+                rc,out=cli('compile','-','--delivery','--require-coordination',data=current)
+                self.assertEqual(rc,0,out.get('issues',out))
+
+    def test_unbound_primary_side_recommendation_uses_author_axis_before_search(self):
+        s=self.source('女生在摄影棚，半身，主光来自右侧')
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp);src=root/'scene.json';sel=root/'selection.json'
+            src.write_text(json.dumps(s,ensure_ascii=False))
+            sel.write_text(json.dumps({'selections':[{'id':REMBRANDT,'append':True}]}))
+            rc,r=cli('recommend',src,'--selections',sel,'--atlas')
+            self.assertEqual(rc,0,r)
+            self.assertEqual(r['status'],'ready',r['reasons'])
+            self.assertEqual(r['recommended']['selection']['selections'][0]['params']['key_side'],'画面右侧')
+            p=root/'report.json';p.write_text(json.dumps(r,ensure_ascii=False))
+            rc,chosen=cli('choose',p,'--number','1','--scene',src)
+            self.assertEqual(rc,0,chosen)
+            rc,out=cli('compile','-','--delivery','--require-coordination',data=chosen)
+            self.assertEqual(rc,0,out)
+            self.assertIn('画面右侧',out['prompt'])

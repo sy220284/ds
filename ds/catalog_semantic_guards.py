@@ -165,12 +165,13 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
     # A registered full primary recipe must satisfy the same facial-light
     # relationships as an explicit prose technique, including in draft edits.
     if len(visible)==1 and len(scene_actor_ids(scene))==1:
-        from .portrait_cues import registered_portrait_light_claims, portrait_light_conflicts
+        from .portrait_cues import registered_portrait_light_evidence, portrait_light_conflicts
         actor=next(iter(visible))
-        if names:=registered_portrait_light_claims(scene,actor):
+        if registered:=registered_portrait_light_evidence(scene,actor):
+            names={name for name,_,_ in registered}
             from .fact_closure import _clauses as literal_clauses
             from .author_facts import field_text,scoped_matches
-            for name in names:
+            for name in sorted(names):
                 pattern=re.escape(name)
                 # A named method cannot circumvent an author exclusion just
                 # because its model-facing literal omits the technique name.
@@ -183,9 +184,15 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
                 if axis=="light" and (first in names or second in names):
                     issues.append({**_issue("REGISTERED_LIGHT_ROLE_CONFLICT","light",message,("goal","focus","framing")),
                                    "values":[first,second]})
+            def position_conflict(axis,first,second,message):
+                # Unlike a different primary mechanism, a position conflict
+                # may be resolved by a different parameter on the same method.
+                # Do not dispatch it to the advisor's fixed-role early exit.
+                issues.append({**_issue("REGISTERED_KEY_POSITION_CONFLICT","light",message,("goal","framing")),
+                               "values":[first,second]})
             portrait_light_conflicts([*literal_clauses(scene.get("goal")),
-                                      *literal_clauses(field_text(scene["fields"],"light")),*names],
-                                     conflict,scene=scene,actor=actor)
+                                      *literal_clauses(field_text(scene["fields"],"light"))],
+                                     conflict,scene=scene,actor=actor,registered=registered,add_position=position_conflict)
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):

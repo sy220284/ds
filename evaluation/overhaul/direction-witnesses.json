@@ -477,7 +477,10 @@
       "witness_tests": [
         "test_overhaul_multiple_lights.MultipleLightTests.test_same_main_role_direction_and_receiver_conflicts",
         "test_overhaul_multiple_lights.MultipleLightTests.test_actual_role_binding_independent_and_delivered_field_verified",
-        "test_overhaul_local_light_refinement.LocalLightRefinement.test_known_typed_fill_and_visible_face_retains_actual_rig"
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_known_typed_fill_and_visible_face_retains_actual_rig",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_source_qualified_primary_direction_cannot_override_authored_axis",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_distinct_registered_primary_positions_cannot_share_one_key",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_quoted_or_unbound_recipe_does_not_claim_current_key_position"
       ],
       "remaining": null,
       "image_paused": false,
@@ -870,9 +873,10 @@
         "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
         "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words",
         "test_visual_method_witness.VisualMethodWitness.test_eye_thirds_gaze_room_is_shared_by_recommendation_application_and_delivery",
-        "test_visual_method_witness.VisualMethodWitness.test_persisted_exclusive_eye_lines_are_not_deliverable"
+        "test_visual_method_witness.VisualMethodWitness.test_persisted_exclusive_eye_lines_are_not_deliverable",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_unbound_primary_side_recommendation_uses_author_axis_before_search"
       ],
-      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。",
+      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证唯一人像受光主体的完整主光配方与作者方向共享轴约束，两个不同主灯位置不得叠加；推荐先收缩明确方向域、应用及交付复验，补光独立。非通用全灯组求解。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1157,9 +1161,11 @@
         "test_overhaul_pronoun_replay.PronounReplayTests.test_unproved_referent_never_becomes_strict_source_claim",
         "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_target_cannot_hide_a_contradictory_description_or_missing_field",
         "test_visual_method_witness.VisualMethodWitness.test_eye_thirds_gaze_room_is_shared_by_recommendation_application_and_delivery",
-        "test_visual_method_witness.VisualMethodWitness.test_persisted_exclusive_eye_lines_are_not_deliverable"
+        "test_visual_method_witness.VisualMethodWitness.test_persisted_exclusive_eye_lines_are_not_deliverable",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_source_qualified_primary_direction_cannot_override_authored_axis",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_distinct_registered_primary_positions_cannot_share_one_key"
       ],
-      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本 单帧与系列验收共用证据前置和退出状态，明确strict-production缺真实回执不会以计划预览退出0；其他CLI事务与类型仍未全域证明。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。",
+      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本 单帧与系列验收共用证据前置和退出状态，明确strict-production缺真实回执不会以计划预览退出0；其他CLI事务与类型仍未全域证明。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证唯一人像受光主体的完整主光配方与作者方向共享轴约束，两个不同主灯位置不得叠加；推荐先收缩明确方向域、应用及交付复验，补光独立。非通用全灯组求解。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1289,7 +1295,8 @@
       "witness_tests": [
         "test_overhaul_sided_foot_support.SidedSupportTests.test_sided_contact_cannot_be_combined_with_whole_body_airborne",
         "test_overhaul_light_role_closure.LightRoleClosure.test_primary_receiver_exclusion_survives_exact_recipe",
-        "test_overhaul_gaze_space.GazeSpaceTests.test_later_geometry_edit_cannot_violate_explicit_room_or_face_clearance"
+        "test_overhaul_gaze_space.GazeSpaceTests.test_later_geometry_edit_cannot_violate_explicit_room_or_face_clearance",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_distinct_registered_primary_positions_cannot_share_one_key"
       ],
       "remaining": null,
       "image_paused": false,
@@ -1302,7 +1309,8 @@
         "test_overhaul_recommendation_closure.RecommendationClosure.test_limit_never_advertises_unselectable_alternatives",
         "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_exact_and_scheme_light_replay_retains_catalog_default_intent",
         "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate",
-        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays"
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_readable_near_stair_ready_method_really_replays",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_unbound_primary_side_recommendation_uses_author_axis_before_search"
       ],
       "remaining": null,
       "image_paused": false,
