@@ -573,9 +573,11 @@
       "code_contract": "明确主次关系、线条和配重使用同一视觉职责，冲突不自动叠加",
       "witness_tests": [
         "test_overhaul_plan_slot_closure.PlanSlotClosure.test_existing_author_read_order_not_silently_replaced",
-        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_no_guess_between_two_viable_existing_secondary_anchors"
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_no_guess_between_two_viable_existing_secondary_anchors",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_independent_axes_priority_and_missing_source",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region"
       ],
-      "remaining": "通用多手法的联合优先级仍需超出已支持的线条/配重族",
+      "remaining": "黄金分割/五分法也已共享主焦、可见绑定与比例锚线；其他比例构造及通用多手法联合优先级待核实",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -768,9 +770,14 @@
       "code_contract": "真实主次方案共享实体、可见性、几何及前后事务校验",
       "witness_tests": [
         "test_overhaul_plan_slot_closure.PlanSlotClosure.test_authorized_move_validates_final_not_stale_geometry",
-        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_direct_apply_and_strict_compile_cannot_bypass_actual_geometry"
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_direct_apply_and_strict_compile_cannot_bypass_actual_geometry",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_wrong_existing_primary_rejected",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_width_focus_preserved_and_projected_then_revalidated",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_no_automatic_focus_binding",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_local_design_region_does_not_invent_outside_witness",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_layered_plan_uses_same_ratio_focus_and_binding_contract"
       ],
-      "remaining": "通用多手法的联合求解尚未完成",
+      "remaining": "黄金分割/五分法与直接应用/严格编译共享现有几何；其他构造及通用多手法联合求解尚未完成",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
