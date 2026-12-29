@@ -1016,6 +1016,17 @@ def _derive_clause_sources(text: str, *, routed_starts: frozenset[int]) -> list[
             # single axis must not become part of that label's operand.
             camera_boundary = bool(before and before[0].rstrip('：: ').strip() in
                                    CAMERA_HEIGHT_LABELS | CAMERA_PITCH_LABELS and camera_axes(masked))
+            # A labelled horizontal placement and a following independent
+            # vertical or horizontal camera claim are distinct controls.
+            # Keep their original source bounds, not one opaque camera string.
+            from .camera_intent import camera_control
+            prior_control,following_control=camera_control(previous),camera_control(masked)
+            prior_placement=bool(prior_control and prior_control.axis=="camera.placement")
+            following_placement=bool(following_control and following_control.axis=="camera.placement")
+            if prior_placement and (camera_axes(masked) or following_placement):
+                camera_boundary=True
+            if following_placement and (prior_label:=_label(previous)) and camera_axes(prior_label[1]):
+                camera_boundary=True
         label=_label(masked)
         exact_color_control=bool(regional_color_clause(masked) or tinted_receiver_relation(
             label[1] if label and label[0]=="light" else masked))
@@ -1797,7 +1808,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             elif path=="palette" and append and (joined:=merge_regional_palette(fields[path]["value"],value)):
                 row["value"]=joined
             else:
-                message = ("机位高度或俯仰要求冲突，请分别选定高度和镜头方向。" if path == "camera.angle"
+                message = ("机位高度、水平位置或俯仰要求冲突，请分别选定位置与镜头方向。" if path == "camera.angle"
                            else "同一请求给出不同值，请选定一个。")
                 conflicts.append({'code':'request_conflict','path':path,'message':message,
                                   'values':[fields[path]['value'],value]})
@@ -2045,7 +2056,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if control:=camera_control(clause):
             if (not control.valid or control.reference and
                     not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(control.reference))):
-                add_unresolved({"text":clause,"reason":"机位距离、对焦距离或旋转轴的数值、方向及参照须明确有效；保留原文。"})
+                add_unresolved({"text":clause,"reason":"机位位置、拍摄距离、对焦距离或旋转轴的数值、方向及参照须明确有效；保留原文。"})
                 continue
             put(control.path,control.value,clause)
             continue

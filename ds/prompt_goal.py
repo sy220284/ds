@@ -242,6 +242,11 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                     if control.path=="camera.distance":
                         if control.path in represented and literal in model.get(control.path,""):
                             paths=[control.path]
+                    elif control.axis=="camera.placement":
+                        # The authored horizontal component must actually
+                        # be printed; do not treat it as an optical angle.
+                        if control.path in represented and literal in rendered:
+                            paths=[control.path]
                     elif any(literal in line for line in rendered.splitlines()
                              if line.startswith("必须遵守的精确约束：")):
                         paths=[control.path]

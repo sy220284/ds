@@ -24,7 +24,8 @@
         "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_complete_standing_controls_share_location_and_pose_evidence",
         "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
         "test_overhaul_gaze_direction.GazeDirection.test_author_direction_is_not_replaced_by_opposite_or_closed_eye",
-        "test_overhaul_gaze_direction.GazeDirection.test_explicit_offscreen_target_remains_distinct_from_plain_side"
+        "test_overhaul_gaze_direction.GazeDirection.test_explicit_offscreen_target_remains_distinct_from_plain_side",
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_replay_rejects_mutated_height_or_pitch"
       ],
       "remaining": "尚无覆盖所有领域的唯一完整决策IR",
       "image_paused": false,
@@ -42,7 +43,10 @@
         "test_overhaul_gaze_conjunction.GazeConjunction.test_no_new_positive_or_cross_scope_from_unresolved_group",
         "test_overhaul_gaze_conjunction.GazeConjunction.test_strict_replay_rejects_dropped_exclusions_and_opposite_target",
         "test_overhaul_gaze_conjunction.GazeConjunction.test_explicit_nominal_negative_atom_is_not_a_positive_gaze",
-        "test_overhaul_gaze_conjunction.GazeConjunction.test_group_not_attributed_to_other_person_or_represented_source"
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_group_not_attributed_to_other_person_or_represented_source",
+        "test_overhaul_prohibition_scope.ProhibitionScope.test_prohibition_is_not_an_unresolved_alternative",
+        "test_overhaul_prohibition_scope.ProhibitionScope.test_epistemic_or_conditional_scope_does_not_become_prohibition",
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_quoted_or_unbound_actor_placement_is_not_projected"
       ],
       "remaining": null,
       "image_paused": false,
@@ -262,9 +266,14 @@
         "test_overhaul_metric_camera_height.MetricCameraHeightTests.test_ground_distance_of_actor_or_object_is_not_a_camera_height",
         "test_overhaul_camera_scale.CameraScaleTests.test_relative_camera_must_bind_a_real_actor",
         "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_exact_controls_create_and_strict_replay_in_both_orders",
-        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_manual_fields_cannot_authorize_an_ambiguous_subject_distance"
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_manual_fields_cannot_authorize_an_ambiguous_subject_distance",
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_placement_pitch_and_yaw_coexist_with_exact_author_source",
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_different_placement_is_not_overwritten_or_inferred_from_yaw",
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_current_actor_height_and_redundantly_owned_pitch_are_independent",
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_strict_body_relative_height_checks_actual_referent",
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_explicitly_opposed_direction_words_never_get_a_pitch"
       ],
-      "remaining": "已支持明确的拍摄距离、焦平面、偏航与横滚分轴及原文重验；自然距离和方位的通用联合透视决策尚不完整",
+      "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -298,7 +307,8 @@
       "witness_tests": [
         "test_r23_side_partial_fit.SidePartialFitTests.test_default_full_body_is_not_reinterpreted_as_partial_crop",
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_declared_body_and_distance_both_survive",
-        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_non_body_or_depicted_controls_do_not_become_live_orientation"
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_non_body_or_depicted_controls_do_not_become_live_orientation",
+        "test_overhaul_prohibition_scope.ProhibitionScope.test_prohibition_is_not_an_unresolved_alternative"
       ],
       "remaining": null,
       "image_paused": false,
@@ -325,9 +335,10 @@
       "witness_tests": [
         "test_frame_recipes.FrameRecipeTests.test_focus_independent_authored_distance_and_optical_controls",
         "test_goal_bound_controls.GoalBoundControlTests.test_atomic_revision_updates_only_bound_lens_aspect_shot_and_gaze_spans",
-        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_distance_does_not_invent_focus_and_rotation_does_not_translate_camera"
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_distance_does_not_invent_focus_and_rotation_does_not_translate_camera",
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_placement_pitch_and_yaw_coexist_with_exact_author_source"
       ],
-      "remaining": "明确拍摄距离与焦平面独立，当前不虚构光轴距离或焦距；焦距、距离、透视的通用联合求解尚未完成",
+      "remaining": "明示主体相对水平位置仅表达相对方位，和真实拍摄距离、焦平面、焦距、yaw独立审计，不推断数值旋转/透视/焦距；未知尺度下通用联合求解未完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1003,9 +1014,10 @@
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_quoted_or_negated_pose_is_not_asserted",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict",
-        "test_overhaul_gaze_direction.GazeDirection.test_exact_gaze_lookup_does_not_import_intent_planner"
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_gaze_lookup_does_not_import_intent_planner",
+        "test_overhaul_camera_phrase_scope.CameraPhraseScope.test_represented_or_other_actor_does_not_provide_height_reference"
       ],
-      "remaining": "静态姿态共用身体词汇、场所边界和局部问句/条件排除；独立眼球方向/目标/极性语法不向上导入intent_planner，精确共同否定操作数由相同词法分区、作者证据与最终复验消费。其他领域的完整解析和职责分离仍待继续。",
+      "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

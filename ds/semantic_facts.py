@@ -20,7 +20,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
+        "camera.equivalent_focal_mm","camera.placement","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -88,11 +88,12 @@ def _motion_atoms(text):
 def _exact_atoms(path, text, value):
     """Interpret only a complete witness. Return axis/value/local bounds/polarity."""
     from .camera_intent import camera_control, camera_control_matches
-    if path in ("camera.distance","camera.focus_distance_m","camera.orientation"):
+    if path in ("camera.angle","camera.distance","camera.focus_distance_m","camera.orientation"):
         control=camera_control(text)
         if control and control.path==path and camera_control_matches(control,value):
             return [(control.axis,control.canonical,0,len(text),"affirmed")]
-        return []
+        if path!="camera.angle":
+            return []
     from .intent_planner import _label, _FRAME_PAIRS, _LENS_CLAUSE, _equivalent_lens_match
     label=_label(text)
     offset=0

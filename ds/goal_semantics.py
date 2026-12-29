@@ -499,7 +499,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     bound=bool(current and _unique_actor_scope(sources,current,_owners(scene),_BOUND_PRONOUN.fullmatch(control.reference)))
                 if not bound or not camera_control_matches(control,value):
                     add("GOAL_LITERAL_CONFLICT",control.path,raw,offset,offset+len(raw),
-                        "明确的相机距离、焦平面或旋转轴与现字段或实际参照不一致；请同时核实原文与字段。")
+                        "明确的机位位置、相机距离、焦平面或旋转轴与现字段或实际参照不一致；请同时核实原文与字段。")
         if not uncertain and word==scene["goal"][start:start+len(word)] and FRAME_LEVEL_ROLL.fullmatch(word):
             row=fields.get("camera.orientation",{})
             value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None
@@ -518,6 +518,15 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             add("GOAL_LITERAL_CONFLICT", claim.path, claim.token, claim.start, claim.end,
                 f"goal 中的明确控制「{claim.phrase}」与 {claim.path} 当前值冲突；请一次明确修订目标或字段，不会自动改锁。")
         if claim.path == "camera.angle":
+            from .shot_semantics import placed_camera_reference
+            if reference:=placed_camera_reference(claim.value):
+                from .intent_planner import _clause_sources, _unique_actor_scope, _BOUND_PRONOUN
+                sources=_clause_sources(scene.get("goal",""))
+                current=next((part for part in sources if part.offsets[0]<=claim.start
+                              and claim.end<=part.offsets[-1]+1),None)
+                if not current or not _unique_actor_scope(sources,current,_owners(scene),_BOUND_PRONOUN.fullmatch(reference)):
+                    add("GOAL_LITERAL_CONFLICT",claim.path,claim.token,claim.start,claim.end,
+                        "人体相对机位高度的参照尚未绑定唯一实际人物；请同步核实参照主体与原文。")
             # An explicitly authored angle cannot be bypassed by storing a
             # vague camera.angle description alongside a contradictory pitch.
             from .optics import declared_pitch

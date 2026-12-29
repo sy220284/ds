@@ -437,6 +437,10 @@ def camera_report(fields: Any) -> dict[str, Any]:
     distance_control=camera_control(_value(fields,"camera.distance"))
     shooting_distance=(distance_control.canonical if distance_control and distance_control.path=="camera.distance"
                        and distance_control.valid else None)
+    camera_angle=_value(fields,"camera.angle")
+    placement_control=camera_control(camera_angle.get("horizontal")) if isinstance(camera_angle,dict) else None
+    shooting_placement=(placement_control.canonical if placement_control and placement_control.axis=="camera.placement"
+                        and placement_control.valid else None)
     authored_coc = _value(fields, "camera.circle_of_confusion_mm")
     coc = _positive_float(authored_coc)
     coc_source = "explicit" if coc is not None else None
@@ -513,6 +517,7 @@ def camera_report(fields: Any) -> dict[str, Any]:
         # An authored shooting-distance intention is not proof of an axial
         # focus plane, magnification, perspective, or an implied crop.
         **({"shooting_distance_intent":shooting_distance} if shooting_distance else {}),
+        **({"shooting_placement_intent":shooting_placement} if shooting_placement else {}),
         "sensor": sensor, "orientation": orientation,
         "fov_deg": angle, "diagonal_crop_factor_35mm": crop, "focal_length_35mm_eq": equivalent,
         "equivalent_focal_intent_mm": equivalent_intent, "equivalence_status": equivalence_status,
