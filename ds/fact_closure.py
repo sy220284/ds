@@ -285,6 +285,30 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         message = ("当前主体已声明无发，不能同时要求整理不存在的头发。" if HAIR_ADJUST.fullmatch(pair[1])
                    else "当前主体已声明无发，不能同时要求该主体发丝随风飘动。")
         add(prefix+"hair", pair[0], pair[1], message)
+    # Explicit headwear exclusion is bound to the actual actor. A depicted
+    # person's hat does not supply that actor's ornament.
+    from .author_facts import HEADWEAR_EXCLUSION, HEADWEAR_POSITIVE
+    from .intent_planner import _BOUND_PRONOUN, _clause_sources, _unique_actor_scope, _owners
+    hats=[]
+    for word in _clauses(field_text(fields,"negative"))+goal_words:
+        tail=word
+        if pronoun:=_BOUND_PRONOUN.match(word):
+            tail=word[pronoun.end():]
+            if not HEADWEAR_EXCLUSION.fullmatch(tail):
+                continue
+            sources=_clause_sources(goal)
+            current=[part for part in sources if part.text==word]
+            if len(current)!=1 or not _unique_actor_scope(sources,current[0],_owners({"fields":fields}),pronoun):
+                continue
+        if exclusion:=HEADWEAR_EXCLUSION.fullmatch(tail):
+            hats.append((exclusion["hat"],word))
+    if hats:
+        for path in (prefix+"ornament",prefix+"clothing"):
+            for word in _clauses(field_text(fields,path)):
+                if actual:=HEADWEAR_POSITIVE.fullmatch(word):
+                    for excluded,raw in hats:
+                        if excluded=="帽子" or actual["hat"]==excluded:
+                            add(path,raw,word,"同一实际人物已要求不佩戴该帽饰，当前衣饰字段与其冲突。")
     words=goal_words+_clauses(field_text(fields,prefix+"hand_gesture"))+_clauses(field_text(fields,prefix+"action"))
     held,empty={},{}
     for word in words:
