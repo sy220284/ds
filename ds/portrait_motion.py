@@ -6,7 +6,7 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
-from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, WAIT_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
+from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, STATIC_STANDING, WALK_ACTIVITY, WAIT_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
                            excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST, CHAIR_BACK_LEAN)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(?:一步)?|倒退一步)"
@@ -54,7 +54,7 @@ def actor_facts(fields):
                 part=part.strip()
                 if path.endswith(".pose"):
                     chair_back |= bool(CHAIR_BACK_LEAN.fullmatch(part))
-                    expressly_standing |= part in ("站着","站立") or part.startswith("站在")
+                    expressly_standing |= bool(STATIC_STANDING.fullmatch(manner_core(part))) or part.startswith("站在")
                 if k := kind(part):
                     facts.add(k)
     if chair_back and not expressly_standing:

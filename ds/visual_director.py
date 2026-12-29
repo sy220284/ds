@@ -129,9 +129,10 @@ def diagonal_body_plan(scene, *, propose=False):
            for text in (scene.get("goal"), field_text(fields, "negative"))
            for _, clause, _ in scoped_clauses(text)):
         return None
+    from .author_facts import STATIC_STANDING
     if (motion._scoped_motion_cue(scene, motion._WALK + r"|步伐|走动|移动|动身|行动|动作",
                                  ("negated", "uncertain"))
-            or motion._scoped_motion_cue(scene, r"静止|站立不动|双脚不动|保持原地|保持不动|站定|站立|站着",
+            or motion._scoped_motion_cue(scene, r"静止|站立不动|双脚不动|保持原地|保持不动|"+STATIC_STANDING.pattern,
                                         ("affirmed", "uncertain"))):
         return None
     row = fields.get(path)
@@ -140,7 +141,7 @@ def diagonal_body_plan(scene, *, propose=False):
         if not propose or field_lock_owner(scene, path):
             return None
         # Unresolved intent never authorizes filling a pose slot.
-        if motion._scoped_motion_cue(scene, r"坐|蹲|躺|跪|站立|停步|静止|跑|跳|走|迈步|跨步",
+        if motion._scoped_motion_cue(scene, r"坐|蹲|躺|跪|停步|静止|跑|跳|走|迈步|跨步|"+STATIC_STANDING.pattern,
                                     ("affirmed", "uncertain")):
             return None
         action = BODY_DIAGONAL_ACTION
