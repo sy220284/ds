@@ -10,15 +10,18 @@
 ```bash
 python -m ds method schema ratio-golden-grid --json
 python -m ds method render ratio-golden-grid --json
-python -m ds method apply examples/02-scene.json ratio-golden-grid --json > golden-scene.json
+python -m ds recommend scene-with-anchors.json --method ratio-golden-grid --params params.json --json
+python -m ds method apply scene-with-anchors.json ratio-golden-grid --params params.json --json > golden-scene.json
 python -m ds compile golden-scene.json --json
 ```
 
-有既定人物/物件时用 `--params params.json` 指定 `primary` 与 `secondary`，例如：
+比例骨架的六种手法须先在场景布局中声明两个不同、可见、保留的锚点。用 `--params params.json` 指定 `primary` 与 `secondary`，例如已有 girl 与 rail 锚点时：
 
 ```json
-{"primary":"已声明的回眸女生","secondary":"已声明的旋梯弧形栏杆","axis":"高度方向","slot":"靠近起始侧的分割线"}
+{"primary":"anchor:girl","secondary":"anchor:rail","axis":"高度方向","slot":"靠近起始侧的分割线"}
 ```
+
+该例要求 girl 锚点的纵向中心靠近起始侧黄金分割线（设计容差为画高 2.5%）；若宽高两个方向同时选择，就需两轴同时满足。推荐与直接应用均复核实际锚点；不相容时选择相容位置或明确修改布局，绝不自动移动、裁切或缩放主体。没有实际锚点时仅可 `method render` 预览配方。动态对称还须与实际画幅（局部层使用局部区域宽高）选定主斜线的垂足交会相符；矩形折入须有真实内侧方界，正方形没有可供选择的内侧方界。和谐三角、根号矩形的主次角色可按锚点验证，但手法本身没有唯一主焦坐标，不强造一个点或特定三角区。
 
 几何示例：保留原有 layout anchors，把这条放进 `controls.geometry`；同时明确 `fields.aspect_ratio`。`box` 是构造占用的局部区域，坐标为全画面 `[x,y,宽,高]`。
 

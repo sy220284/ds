@@ -1,0 +1,1218 @@
+{
+  "schema_version": 1,
+  "scope": "finite_code_witnesses_for_all_directions; not_complete_population_semantics_or_actual_image_verification",
+  "directions": [
+    {
+      "id": "001",
+      "code_contract": "真人、倒影、画内人物分别归属；不得凭形象重写真人性别或人数",
+      "witness_tests": [
+        "test_overhaul_entity_scope.EntityScopeOverhaulTests.test_depicted_man_is_not_the_live_womans_identity",
+        "test_overhaul_source_graph.SourceGraphTests.test_named_roster_has_independent_source_entities_without_scene_binding",
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_reflected_identity_is_not_a_second_live_subject"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "002",
+      "code_contract": "同一显式景别、数字和人物朝向采用共享语义及原文来源；交付须重验",
+      "witness_tests": [
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_strict_replay_preserves_both_authored_axes",
+        "test_overhaul_recommendation_subject_and_shot.RecommendationSubjectShotTests.test_exact_shot_equivalence_not_distance_or_body_collapse",
+        "test_overhaul_typed_entities.TypedEntityTests.test_replay_rejects_tampered_relation",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_complete_standing_controls_share_location_and_pose_evidence",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
+        "test_overhaul_gaze_direction.GazeDirection.test_author_direction_is_not_replaced_by_opposite_or_closed_eye",
+        "test_overhaul_gaze_direction.GazeDirection.test_explicit_offscreen_target_remains_distinct_from_plain_side"
+      ],
+      "remaining": "尚无覆盖所有领域的唯一完整决策IR",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "003",
+      "code_contract": "否定、条件和画内文字不提升为实际肯定，局部排除不误伤其他实体",
+      "witness_tests": [
+        "test_overhaul_negative_scope.NegativeScopeTests.test_local_exclusion_and_independent_background_object",
+        "test_overhaul_negative_scope.NegativeScopeTests.test_quoted_and_conditional_exclusions_are_not_asserted",
+        "test_overhaul_gaze_direction.GazeDirection.test_atomic_eye_direction_negation_remains_negative_and_conflicts",
+        "test_overhaul_gaze_direction.GazeDirection.test_uncertain_represented_and_non_gaze_owners_not_admitted",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_each_negated_operand_has_exact_source_and_keeps_positive_target",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_no_new_positive_or_cross_scope_from_unresolved_group",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_strict_replay_rejects_dropped_exclusions_and_opposite_target",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_explicit_nominal_negative_atom_is_not_a_positive_gaze",
+        "test_overhaul_gaze_conjunction.GazeConjunction.test_group_not_attributed_to_other_person_or_represented_source"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "004",
+      "code_contract": "已明确同主人的纠正仅替换被修订事实，锁和独立事实保留",
+      "witness_tests": [
+        "test_overhaul_revision_followup.RevisionFollowup.test_actual_plan_create_and_strict_compile_only_use_final_revision",
+        "test_overhaul_revision_followup.RevisionFollowup.test_revision_does_not_erase_independent_same_color_background_or_exclusion"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "005",
+      "code_contract": "多人物明确ID绑定不按顺序猜测；未绑定必须待确认",
+      "witness_tests": [
+        "test_overhaul_roster_binding.RosterBindingTests.test_three_person_roster_respects_explicit_mapping_and_local_age",
+        "test_overhaul_two_actor_gaze.TwoActorNaturalGazeTests.test_explicit_reverse_mapping_preserves_distinct_gaze_targets",
+        "test_overhaul_two_actor_gaze.TwoActorNaturalGazeTests.test_unbound_group_preserves_count_source_entities_and_gaze"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "006",
+      "code_contract": "显式选定的时间阶段生效，未选择的历史动作和顺序不自动变成当前动作",
+      "witness_tests": [
+        "test_overhaul_capture_phase.CapturePhaseTests.test_current_selection_survives_cli_choose_and_strict_compile",
+        "test_overhaul_capture_phase.CapturePhaseTests.test_sequence_without_capture_is_not_a_current_smile",
+        "test_overhaul_capture_phase.CapturePhaseTests.test_edited_current_phase_must_agree_with_explicit_selector"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "007",
+      "code_contract": "未决条件或备选保持原文，确认散文不能代替选择一个分支",
+      "witness_tests": [
+        "test_overhaul_alternative_graph.AlternativeGraphTests.test_accepting_prose_does_not_select_one_branch",
+        "test_overhaul_public_alternative_admission.PublicAlternativeAdmissionTests.test_handwritten_no_receipt_strict_validate_compile_and_export_block",
+        "test_overhaul_conditional_graph.ConditionalGraphTests.test_replay_rejects_forged_condition_relation"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "008",
+      "code_contract": "中文数值、绝对高度和真实输出像素受精确范围与原文证据约束",
+      "witness_tests": [
+        "test_overhaul_delivery_pixel_claims.DeliveryPixelClaimTests.test_exact_natural_canvas_declarations_bind_without_shape_guess",
+        "test_overhaul_metric_camera_height.MetricCameraHeightTests.test_metric_height_and_tilt_are_independent_exact_source_facts",
+        "test_overhaul_printed_ratio_scope.PrintedRatioScopeTests.test_printed_pixel_pair_is_not_delivery_size"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "009",
+      "code_contract": "生产性真实地点及前后相对语法不吞动作，不把画内或抽象词当物理地点",
+      "witness_tests": [
+        "test_overhaul_physical_place_heads.PhysicalPlaceHeads.test_open_physical_place_head_and_full_boundary",
+        "test_overhaul_physical_place_heads.PhysicalPlaceHeads.test_represented_carrier_is_not_clipped_to_a_physical_head",
+        "test_overhaul_location_boundary.LocationDomainBoundaryTests.test_actual_create_never_certifies_false_location"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "010",
+      "code_contract": "硬冲突严拒，未决信息只给草稿，作者选择后才可执行",
+      "witness_tests": [
+        "test_overhaul_public_alternative_admission.PublicAlternativeAdmissionTests.test_public_non_delivery_is_only_draft_and_no_json_bypass_exists",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_current_non_deliverable_scene_remains_needs_review",
+        "test_flow_delivery.FlowDeliveryTests.test_accepted_prose_is_exact_and_does_not_waive_other_gates"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "011",
+      "code_contract": "同手两个主要握持或支撑不可同时通过严格交付",
+      "witness_tests": [
+        "test_overhaul_hand_coordination.HandCoordinationTests.test_same_hand_independent_primary_contacts_do_not_admit",
+        "test_overhaul_hand_coordination.HandCoordinationTests.test_strict_compiler_cannot_bypass_conflict_by_mutating_field"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "012",
+      "code_contract": "明确双手分工及同一物件的相容接触合法且保留原端点",
+      "witness_tests": [
+        "test_overhaul_hand_coordination.HandCoordinationTests.test_two_hands_and_equivalent_same_target_stay_legal",
+        "test_overhaul_hand_endpoints.EndpointTests.test_explicit_side_target_and_role_match_delivered_field_in_both_orders"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "013",
+      "code_contract": "局部动作按可见部位校验；明确半身不自动变整身，等待不猜脚或车",
+      "witness_tests": [
+        "test_overhaul_hand_coordination.HandCoordinationTests.test_local_pair_visibility_contract_survives_strict_revalidation",
+        "test_overhaul_waiting_activity.WaitingActivityTests.test_transport_waiting_uses_actor_action_and_keeps_real_location",
+        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_explicit_half_body_excludes_required_feet_not_local_pose"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "014",
+      "code_contract": "已声明支撑物、支撑腿和重心一致；同人双主要支撑矛盾可复查",
+      "witness_tests": [
+        "test_overhaul_leaning_support.LeaningSupportTests.test_real_lean_location_leg_balance_and_excluded_hands",
+        "test_overhaul_leaning_support.LeaningSupportTests.test_two_conflicting_primary_support_legs_require_clarification",
+        "test_overhaul_sided_foot_support.SidedSupportTests.test_sided_contact_cannot_be_combined_with_whole_body_airborne"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "015",
+      "code_contract": "关节或接触端点不能归属错误身体部位，真实可行的不同接触族仍合法",
+      "witness_tests": [
+        "test_r11_contact_contracts.R11ContactContracts.test_finger_grips_cannot_belong_to_forearm",
+        "test_r11_contact_contracts.R11ContactContracts.test_reciprocal_interlacing_and_non_grasp_touch_are_allowed",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_grip_disjoint_boxes_block_readable_prompt_and_final_handoff",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_legacy_hand_and_typed_body_endpoint_share_the_geometry_guard",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_attached_part_can_satisfy_parent_contact_but_detached_part_cannot",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_review_and_method_recommendation_reject_same_invalid_geometry",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_absent_or_unbound_endpoint_evidence_never_becomes_geometry",
+        "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness",
+        "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity"
+      ],
+      "remaining": "已用真实可见保留且明确归属的接触部位/目标框排除全分离情况，旧手部/新typed及部件脱离共用校验；无真实关节位置、深度、轮廓或可达性证据时仍不能声称关节角度及一般力学求解。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "016",
+      "code_contract": "腾空、落地、座位支撑互斥条件在计划和后续编辑重新验收",
+      "witness_tests": [
+        "test_r24_motion_coordination.MotionCoordination.test_current_phase_and_explicit_foot_contact_conflict_at_plan",
+        "test_r24_motion_coordination.MotionCoordination.test_phase_conflicts_rechecked_after_edit_not_waived_by_author_field",
+        "test_overhaul_capture_phase.CapturePhaseTests.test_current_landing_not_historical_airborne"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "017",
+      "code_contract": "倒退侧足及正向步态与明确支撑一致，不把局部风向改成步态",
+      "witness_tests": [
+        "test_overhaul_sided_foot_support.SidedSupportTests.test_backward_step_preserves_side_contact_and_current_support",
+        "test_overhaul_directional_motion.DirectionalMotionTests.test_simultaneous_forward_gait_and_turn_are_retained"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "018",
+      "code_contract": "风、头发、衣摆作用各自目标，同目标反向冲突及无发时发丝拒绝",
+      "witness_tests": [
+        "test_overhaul_directional_motion.DirectionalMotionTests.test_explicit_wind_and_same_target_opposition_rejected_not_other_axis",
+        "test_overhaul_directional_motion.DirectionalMotionTests.test_bald_cannot_have_hair_drift_but_can_have_garment_drift",
+        "test_overhaul_passive_material.PassiveMaterialTests.test_passive_source_survives_strict_edit"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "019",
+      "code_contract": "表情状态与动作阶段区分，具体局部表情冲突被挡且隐藏细节不投影",
+      "witness_tests": [
+        "test_r10_local_expression_consolidation.LocalExpressionConsolidation.test_phase_only_is_not_visible_signature_change_but_state_is",
+        "test_r10_local_expression_consolidation.LocalExpressionConsolidation.test_explicit_negative_and_compound_incompatibility",
+        "test_r10_local_expression_consolidation.LocalExpressionConsolidation.test_hidden_local_region_does_not_become_new_facial_geometry"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "020",
+      "code_contract": "注视目标明确可见且有唯一绑定；闭眼或不可见眼部不能补画不实光斑",
+      "witness_tests": [
+        "test_r14_gaze_binding.GazeIdentityTests.test_missing_and_hidden_exact_do_not_bind_an_unrelated_anchor",
+        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_closed_eyes_or_one_eye_not_a_pair_even_with_actual_source",
+        "test_overhaul_local_actor_actions.LocalActorActionTests.test_strict_edit_cannot_reverse_camera_avoidance"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "021",
+      "code_contract": "相机高度、镜头俯仰、横滚彼此独立，绝对或相对参照必须真实",
+      "witness_tests": [
+        "test_overhaul_camera_axis_language.CameraAxisLanguageTests.test_height_and_pitch_compound_do_not_conflate_roll",
+        "test_overhaul_metric_camera_height.MetricCameraHeightTests.test_ground_distance_of_actor_or_object_is_not_a_camera_height",
+        "test_overhaul_camera_scale.CameraScaleTests.test_relative_camera_must_bind_a_real_actor",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_exact_controls_create_and_strict_replay_in_both_orders",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_manual_fields_cannot_authorize_an_ambiguous_subject_distance"
+      ],
+      "remaining": "已支持明确的拍摄距离、焦平面、偏航与横滚分轴及原文重验；自然距离和方位的通用联合透视决策尚不完整",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "022",
+      "code_contract": "普通人物首读全身不可因黑白等风格缩成远景；明确小人物及近景优先",
+      "witness_tests": [
+        "test_overhaul_monochrome_scale.MonochromeGeometryTests.test_ordinary_monochrome_is_readable_at_all_default_candidates",
+        "test_overhaul_monochrome_scale.MonochromeGeometryTests.test_explicit_small_environmental_figure_is_not_overridden",
+        "test_overhaul_monochrome_scale.MonochromeGeometryTests.test_explicit_close_view_is_not_replaced_by_full_portrait"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "023",
+      "code_contract": "画幅、范围与人物框联合求可行域，越界或数学不可行必须拒绝",
+      "witness_tests": [
+        "test_r23_height_ranges.JointHeightRangeTests.test_joint_open_bounds_and_exclusions_stay_inside_author_domain",
+        "test_r23_side_partial_fit.SidePartialFitTests.test_real_seaside_right_third_half_requires_explicit_tradeoff_at_9_16",
+        "test_r23_height_ranges.JointHeightRangeTests.test_imported_scene_must_witness_joint_intersection_not_independent_tolerances"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "024",
+      "code_contract": "默认完整人物，规格别名与明确半身、面部或距离不被自动裁切改写",
+      "witness_tests": [
+        "test_r23_side_partial_fit.SidePartialFitTests.test_default_full_body_is_not_reinterpreted_as_partial_crop",
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_declared_body_and_distance_both_survive",
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_non_body_or_depicted_controls_do_not_become_live_orientation"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "025",
+      "code_contract": "受支持的姿态选择真实姿态框，不能复用正立全身包围框",
+      "witness_tests": [
+        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_static_body_shape_cannot_reuse_neutral_full_figure_envelope",
+        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_full_figure_does_not_invent_wall_chair_or_stair",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_existing_low_seated_and_lying_terms_use_the_real_silhouette",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_wrong_stale_standing_envelope_is_rejected_not_silently_reframed",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_exact_authored_height_and_canvas_survive_low_pose",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_low_silhouette_does_not_erase_specific_knee_support"
+      ],
+      "remaining": "已有静态站/坐/跪/蹲/卧词汇统一姿态语义、可见包围框和交付重验；明确比例/画幅不被改写。同低姿不能互换具体单膝/双膝支撑；复杂或过渡动作的实际关节及姿态包围框仍需证据。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "026",
+      "code_contract": "精确焦距/等效焦距和已指定拍摄方向不混淆，焦距变化不隐性改画幅",
+      "witness_tests": [
+        "test_frame_recipes.FrameRecipeTests.test_focus_independent_authored_distance_and_optical_controls",
+        "test_goal_bound_controls.GoalBoundControlTests.test_atomic_revision_updates_only_bound_lens_aspect_shot_and_gaze_spans",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_distance_does_not_invent_focus_and_rotation_does_not_translate_camera"
+      ],
+      "remaining": "明确拍摄距离与焦平面独立，当前不虚构光轴距离或焦距；焦距、距离、透视的通用联合求解尚未完成",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "027",
+      "code_contract": "已声明地标轮廓保持，人物首读不缩小人物换取地标位置",
+      "witness_tests": [
+        "test_overhaul_landmark_portrait_clearance.LandmarkPortraitClearanceTests.test_implicit_landmark_column_moves_not_subject_height",
+        "test_overhaul_landmark_context_intent.LandmarkContextIntentTests.test_do_not_demote_wrong_or_explicitly_protected_landmark"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "028",
+      "code_contract": "人物注视和动作留空由真实锚点校验，近边脸部与主体框不能互相伪证",
+      "witness_tests": [
+        "test_overhaul_gaze_space.GazeSpaceTests.test_right_subject_and_left_gaze_room_keep_readable_complete_figure",
+        "test_overhaul_gaze_space.GazeSpaceTests.test_face_clearance_cannot_claim_hidden_face_from_a_safe_body_box"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "029",
+      "code_contract": "完整人物与手持物组联合边界必须保持在画内，保留作者目标",
+      "witness_tests": [
+        "test_held_joint_geometry.HeldJointGeometryTests.test_ranged_height_joint_replan_does_not_escape_author_domain",
+        "test_held_joint_geometry.HeldJointGeometryTests.test_missing_group_requires_remeasure_not_unsafe_scale",
+        "test_r23_height_ranges.JointHeightRangeTests.test_footwear_edge_is_preserved_by_complete_scale_and_scope_guard"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "030",
+      "code_contract": "改画幅时重新求布局，不得沿用旧几何或未经作者允许缩人裁切",
+      "witness_tests": [
+        "test_audit_mutation_contract.MutationContractTests.test_revise_and_merge_same_layout_cannot_bypass_reframe",
+        "test_overhaul_goal_edit_coherence.GoalEditCoherenceTests.test_ratio_goal_edit_does_not_authorize_automatic_cropping",
+        "test_overhaul_delivery_pixel_claims.DeliveryPixelClaimTests.test_strict_delivery_rejects_same_ratio_but_different_author_size"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "031",
+      "code_contract": "实光源、介质和受光对象端点独立且必须有实际来源",
+      "witness_tests": [
+        "test_overhaul_direct_light.DirectLightTests.test_source_specific_receiver_facts_match_exact_author_and_current_light",
+        "test_static_light_paths.StaticLightPathsTests.test_scattering_route_binds_source_medium_and_receiver",
+        "test_overhaul_local_light_paths.LocalLightPaths.test_transmitting_property_and_receiver_are_explicit_not_invented"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "032",
+      "code_contract": "主光、反射、补光不能被合并成错误的受光关系",
+      "witness_tests": [
+        "test_overhaul_direct_light.DirectLightTests.test_distinct_named_source_and_reflection_are_not_collapsed",
+        "test_overhaul_reflected_light_direction.ReflectedLightDirectionTests.test_positioned_reflector_is_bound_without_losing_the_direct_source",
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_two_compatible_light_details_share_original_source_without_self_proof"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "033",
+      "code_contract": "同光源只照墙不得强行加直接脸光；明确不同反射保持",
+      "witness_tests": [
+        "test_overhaul_direct_light.DirectLightTests.test_same_source_exclusive_wall_and_direct_face_conflict",
+        "test_overhaul_direct_light.DirectLightTests.test_forged_exclusive_source_coverage_cannot_certify_absence",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_primary_receiver_exclusion_survives_exact_recipe"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "034",
+      "code_contract": "背向、隐藏脸部与特定面部布光相协调；明确剪影不被无关禁用",
+      "witness_tests": [
+        "test_overhaul_light_role_closure.LightRoleClosure.test_named_face_shaping_needs_actual_visible_face",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_explicit_deliberate_silhouette_not_banned",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_direct_face_light_conflicts_with_dark_silhouette"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "035",
+      "code_contract": "同主灯角色的冲突与相容独立灯组合区分，保留既有typed light rig",
+      "witness_tests": [
+        "test_overhaul_multiple_lights.MultipleLightTests.test_same_main_role_direction_and_receiver_conflicts",
+        "test_overhaul_multiple_lights.MultipleLightTests.test_actual_role_binding_independent_and_delivered_field_verified",
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_known_typed_fill_and_visible_face_retains_actual_rig"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "036",
+      "code_contract": "遮挡、投影面、阴影斜边和相对软硬按已知载体关系重新验收",
+      "witness_tests": [
+        "test_overhaul_shadow_geometry.ShadowGeometryTests.test_registered_method_direct_apply_and_delivery",
+        "test_overhaul_shadow_geometry.ShadowGeometryTests.test_shadow_face_exclusion_conflict",
+        "test_overhaul_layered_light_receipts.LayeredLightReceipts.test_shadow_softness_must_increase_with_actual_gap"
+      ],
+      "remaining": "真实阴影方向和像素几何未被模拟或验证",
+      "image_paused": false,
+      "remaining_kind": "image_validation"
+    },
+    {
+      "id": "037",
+      "code_contract": "反光形状和相对软硬有实际光源证明，未指定形状不强制虚构",
+      "witness_tests": [
+        "test_overhaul_generic_reflection_source.GenericReflectionSource.test_unspecified_shape_default_does_not_impose_reflector",
+        "test_overhaul_generic_reflection_source.GenericReflectionSource.test_actual_round_source_allows_exact_shaped_reflection_but_not_wrong_shape",
+        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_close_portrait_without_actual_emitter_shape_not_ready"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "038",
+      "code_contract": "已明确不透明/透光材质与实际光路径一致，未知不猜透过或焦散",
+      "witness_tests": [
+        "test_overhaul_local_light_paths.LocalLightPaths.test_inline_opaque_route_is_blocked_in_plan_and_strict_edit",
+        "test_r15_bound_surfaces.BoundSurfaceAuthorIdentity.test_exact_primary_material_contradiction_not_authorized",
+        "test_static_light_paths.StaticLightPathsTests.test_projected_caustic_has_separate_receiving_surface"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "039",
+      "code_contract": "色彩角色与具体载体独立，明确物体强调色不变成整画面或服装默认",
+      "witness_tests": [
+        "test_overhaul_color_roles.ColorRoleTests.test_actual_cli_bound_palette_and_light_are_independent",
+        "test_overhaul_color_roles.ColorRoleTests.test_parser_owned_color_cannot_survive_removal_of_declared_carrier",
+        "test_r10_palette_relations.PaletteRelations.test_bound_accent_is_replayed_by_object_id_and_requires_visible_real_carrier"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "040",
+      "code_contract": "调色、局部受光和曝光方案彼此独立，不覆盖明确作者锁与相容布光",
+      "witness_tests": [
+        "test_camera_look.CameraLookTests.test_bright_is_grading_only_even_overcast_and_locked_color",
+        "test_camera_look.CameraLookTests.test_grading_conflict_and_reverse_protection",
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_product_and_actual_background_hotspot_preserve_normal_exposure"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "041",
+      "code_contract": "明确第一阅读目标优先，候选排序不牺牲意图换取多样性",
+      "witness_tests": [
+        "test_r23_rank_quality.RankQualityTests.test_person_first_uses_quality_order_within_same_mechanism",
+        "test_r23_rank_quality.RankQualityTests.test_person_first_without_any_actual_reader_is_not_admitted",
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_declared_visual_duty_is_shared_first_read_without_attention"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "042",
+      "code_contract": "多个真实场景产出不同且可解释的动作/环境关系，保持人物与画幅",
+      "witness_tests": [
+        "test_overhaul_scene_director.SceneAdaptiveDirector.test_four_locations_deliver_distinct_visible_action_and_preserve_frame",
+        "test_r25_site_director.SiteDirector.test_existing_walk_keeps_real_action_and_gets_wider_side_direction"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "043",
+      "code_contract": "时间阶段必须有明确动作和情绪证据，默认行为不创造不在场道具",
+      "witness_tests": [
+        "test_overhaul_capture_phase.CapturePhaseTests.test_explicit_action_selection_does_not_invent_a_past_pose",
+        "test_overhaul_scene_director.SceneAdaptiveDirector.test_existing_guards_and_current_scene_scope",
+        "test_overhaul_waiting_activity.WaitingActivityTests.test_transport_waiting_uses_actor_action_and_keeps_real_location"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "044",
+      "code_contract": "视线目标是作者或实际可见实体，不用随意默认物替代，回放保持",
+      "witness_tests": [
+        "test_r14_gaze_binding.GazeIdentityTests.test_exact_object_id_visible_distinction_and_receipt",
+        "test_overhaul_two_actor_gaze.TwoActorNaturalGazeTests.test_locked_gaze_and_single_actor_create_cannot_override_pair_scope"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "045",
+      "code_contract": "不同已知场景服装面料、颜色建议区分，用户指定衣着始终优先",
+      "witness_tests": [
+        "test_overhaul_auto_wardrobe.AutoWardrobe.test_actual_cli_material_and_color_across_distinct_affordances",
+        "test_overhaul_auto_wardrobe.AutoWardrobe.test_explicit_clothing_background_style_and_scope_win"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "046",
+      "code_contract": "实际前、中、远景和场景关系保留，换景时旧自动元素重新核验",
+      "witness_tests": [
+        "test_overhaul_scene_effect_relocation.StaleSceneEffectTests.test_relocate_partial_update_cannot_deliver_old_station_light_and_depth",
+        "test_r25_site_director.SiteDirector.test_coastal_arch_window_is_frame_not_generic_coast_only",
+        "test_overhaul_focus_context.FocusContextTests.test_explicit_depth_focus_and_accent"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "047",
+      "code_contract": "引导线与现存主锚点/入口边实际绑定，错误方向不可推荐交付",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_declared_unique_line_and_primary_auto_bind_and_replay",
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_anchored_line_cannot_enter_from_the_opposite_side",
+        "test_overhaul_plan_slot_closure.PlanSlotClosure.test_preview_apply_and_stored_delivery_share_edge_witness"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "048",
+      "code_contract": "几何主导构图必须有真实主体与作用载体；重复无效建议不占候选",
+      "witness_tests": [
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_real_geometry_supplies_existing_roles_and_adaptive_size",
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_conflicting_size_role_and_nonexistent_objects_never_ready",
+        "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "049",
+      "code_contract": "明确主次关系、线条和配重使用同一视觉职责，冲突不自动叠加",
+      "witness_tests": [
+        "test_overhaul_plan_slot_closure.PlanSlotClosure.test_existing_author_read_order_not_silently_replaced",
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_no_guess_between_two_viable_existing_secondary_anchors",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_independent_axes_priority_and_missing_source",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_every_family_requires_declared_distinct_visible_anchors",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
+      ],
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "050",
+      "code_contract": "代码保留显式视觉重心、对角和环境空间，不以评分假装审美验证",
+      "witness_tests": [
+        "test_r25_site_director.SiteDirector.test_gate_and_cultivation_have_real_wider_side_without_shrinking_person",
+        "test_overhaul_shadow_geometry.ShadowGeometryTests.test_shadow_diagonal"
+      ],
+      "remaining": "视觉张力的最终强弱需要真实图像",
+      "image_paused": false,
+      "remaining_kind": "image_validation"
+    },
+    {
+      "id": "051",
+      "code_contract": "create、compile 和 handoff 使用相同的已核决策，无秘密丢字段",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_canonical_create_compile_handoff_exact",
+        "test_r25_prompt_projection.PromptProjectionQuality.test_one_canonical_projection_strictly_replays_author_scene"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "052",
+      "code_contract": "同一实际动作、几何或主光的重复自动文案只输出一次，作者原文不删",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_held_group_uses_one_full_figure_requirement",
+        "test_r25_prompt_projection.PromptProjectionQuality.test_automatic_single_visual_centre_and_motion_do_not_repeat_labels",
+        "test_overhaul_prompt_role_projection.PromptRoleProjectionTests.test_generated_position_and_clearance_are_not_duplicate_rows"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "053",
+      "code_contract": "模型提示词使用实际可见专业关系，不将审计内部信息或提案当视觉事实",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_parser_uncertainty_is_trace_not_model_instruction",
+        "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_pose_default_uses_visible_professional_relationships"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "054",
+      "code_contract": "主体及背景视觉职责、主次阅读顺序单独保留并严格对应真实布局",
+      "witness_tests": [
+        "test_s6_detail_priority.DetailAndPriority.test_layout_description_matches_actual_first_read_without_rewriting_indices",
+        "test_r25_prompt_projection.PromptProjectionQuality.test_authored_and_multi_anchor_read_order_stay_independent"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "055",
+      "code_contract": "光影、色彩、材质和物体关系由实际受光端点或锚点保持",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_rain_reflection_relation_stays_with_the_actual_light",
+        "test_overhaul_color_roles.ColorRoleTests.test_equivalent_hues_roles_and_word_orders_share_one_projection",
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_actual_reflecting_surface_and_receiving_relationship_retained"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "056",
+      "code_contract": "视觉细节依据实际入画范围调整，近景保留面部细节，远景不捏造微纹理",
+      "witness_tests": [
+        "test_s6_detail_priority.DetailAndPriority.test_skin_detail_is_proportional_to_visible_subject_scope",
+        "test_s6_detail_priority.DetailAndPriority.test_author_skin_detail_not_replaced",
+        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_outdoor_full_body_does_not_invent_window_or_eye_detail"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "057",
+      "code_contract": "默认数值转换为可见专业描述，显式同默认值或锁不被软化",
+      "witness_tests": [
+        "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_explicit_value_equal_to_default_is_not_softened",
+        "test_overhaul_layered_light_receipts.LayeredLightReceipts.test_local_light_numeric_terms_preserve_the_direction_and_explicit_exactness",
+        "test_overhaul_catchlight_source_contract.CatchlightSourceContract.test_default_reflection_width_professional_but_explicit_number_and_zero_preserved",
+        "test_overhaul_authored_optical_axes.AuthoredOpticalAxesTests.test_equal_metric_aliases_do_not_erase_the_more_specific_reference"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "058",
+      "code_contract": "只撤销已失效的自动默认；保留作者明确镜头、动作、光影和身份限制",
+      "witness_tests": [
+        "test_s6_detail_priority.DetailAndPriority.test_explicit_shot_revision_retires_only_stale_automatic_skin_detail",
+        "test_s6_projection_cleanup.ProjectionCleanup.test_exact_authored_turn_and_camera_constraints_not_dropped",
+        "test_overhaul_scene_effect_relocation.StaleSceneEffectTests.test_explicitly_claimed_old_effect_not_retired_or_mislabelled_as_automatic"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "059",
+      "code_contract": "机器可重放交付凭据不混入提示词，完整trace仍可查",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_parser_uncertainty_is_trace_not_model_instruction",
+        "test_handoff_receipt.HandoffReceiptTests.test_opt_in_receipt_retains_prompt_constraints_refs_and_hash_without_full_trace"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "060",
+      "code_contract": "自动细节信息随尺度和视觉第一读调整；不省略显式作者细节",
+      "witness_tests": [
+        "test_s6_detail_priority.DetailAndPriority.test_layout_description_matches_actual_first_read_without_rewriting_indices",
+        "test_s6_detail_priority.DetailAndPriority.test_only_redundant_secondary_margin_comparator_is_omitted",
+        "test_r25_prompt_projection.PromptProjectionQuality.test_same_direction_fixed_axes_one_group_without_dropping_any_value"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "061",
+      "code_contract": "推荐只把可执行、绑定相容的方案排到可选位置，明确意图不被多样性压过",
+      "witness_tests": [
+        "test_recommendation_catalog_budget.RecommendationCatalogBudgetTests.test_diversification_does_not_promote_conditional_or_hide_exact",
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_limit_never_advertises_unselectable_alternatives",
+        "test_r23_rank_quality.RankQualityTests.test_diversity_cannot_spend_a_full_mechanism_penalty"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "062",
+      "code_contract": "已存在且唯一的实体自动绑定；缺少或多义实体不猜测",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_auto_binding_never_guesses_ambiguous_or_missing_priority",
+        "test_overhaul_recommendation_subject_and_shot.RecommendationSubjectShotTests.test_unique_declared_subject_binds_for_exact_and_broad_advice"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "063",
+      "code_contract": "参考、条件、可执行、未检索与原场景可交付路径分开显示",
+      "witness_tests": [
+        "test_recommendation_catalog_budget.RecommendationCatalogBudgetTests.test_scope_reference_separate_in_broad_cli_and_exact_still_queryable",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "064",
+      "code_contract": "只合并有精确等效向量/作用域证据的效果，明确不同向量仍区分",
+      "witness_tests": [
+        "test_r10_camera_look_equivalence.CameraLookEquivalence.test_same_global_parameter_vector_produces_exact_same_compiled_prompt_and_is_noop",
+        "test_r10_camera_look_equivalence.CameraLookEquivalence.test_distinct_default_effect_vectors_are_not_falsely_claimed_equivalent"
+      ],
+      "remaining": "全图集不同手法的实际视觉等效需成图",
+      "image_paused": false,
+      "remaining_kind": "image_validation"
+    },
+    {
+      "id": "065",
+      "code_contract": "删除或合并只能基于注册的等效作用，保留真实差异和源审计",
+      "witness_tests": [
+        "test_r10_camera_look_equivalence.CameraLookEquivalence.test_recommendation_groups_only_witnessed_same_effect_and_reports_reference_ids",
+        "test_r10_early_method_review.EarlyMethodReviewTests.test_changed_method_does_not_inherit_review_and_retirements_are_audit_only"
+      ],
+      "remaining": "真实视觉近似参数的进一步删除需成图证据",
+      "image_paused": false,
+      "remaining_kind": "image_validation"
+    },
+    {
+      "id": "066",
+      "code_contract": "真实主次方案共享实体、可见性、几何及前后事务校验",
+      "witness_tests": [
+        "test_overhaul_plan_slot_closure.PlanSlotClosure.test_authorized_move_validates_final_not_stale_geometry",
+        "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_direct_apply_and_strict_compile_cannot_bypass_actual_geometry",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_wrong_existing_primary_rejected",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_width_focus_preserved_and_projected_then_revalidated",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_no_automatic_focus_binding",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_local_design_region_does_not_invent_outside_witness",
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_layered_plan_uses_same_ratio_focus_and_binding_contract",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_dynamic_respects_physical_aspect_selected_diagonal_and_final_plan",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_rabatment_rejects_square_and_wrong_internal_fold",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_local_dynamic_uses_region_aspect_not_global_frame"
+      ],
+      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "067",
+      "code_contract": "硬绑定不可通过参数默认、自证、锁或stale数据绕过，明确缺失项",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_bound_selector_marks_ambiguous_label_and_nonprimary_target",
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_explicit_default_examples_cannot_create_new_prop_or_light",
+        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_both_hands_recipe_cannot_erase_held_prop"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "068",
+      "code_contract": "素材注册规格、适用范围与可见绑定可查，人物或产品不靠错误类别补充",
+      "witness_tests": [
+        "test_catalog_contract.CatalogContractTests.test_actorless_profile_filters_presets_and_methods_but_not_exact_ids",
+        "test_catalog_contract.CatalogContractTests.test_coverage_reports_every_schema_global_control_route"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "069",
+      "code_contract": "审计元数据精确对应注册方法及选择范围，未证据的外部视觉结果不冒充",
+      "witness_tests": [
+        "test_r10_early_method_review.EarlyMethodReviewTests.test_every_early_method_parameter_and_retained_enum_witness_matches_registry",
+        "test_recommendation_catalog_budget.RecommendationCatalogBudgetTests.test_discovery_exposes_existing_scope_and_catalog_kind"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "070",
+      "code_contract": "检索上限后的未检索项数量准确且有可执行扩展路径",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_unexamined_inventory_has_exact_expansion_path",
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_limit_never_advertises_unselectable_alternatives"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "071",
+      "code_contract": "草稿、条件和最终严格交付状态一致，后端凭据可重放且不伪造后端",
+      "witness_tests": [
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_saved_compile_summary_leads_to_replay_and_observation_admission",
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_absent_profile_is_not_inferred_and_changed_profile_is_rejected",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_plain_scheme_stdout_and_saved_reports_are_equivalent_and_selectable"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "072",
+      "code_contract": "自然简报到专业计划、应用、编译连续且保留原意图和身份",
+      "witness_tests": [
+        "test_overhaul_roster_binding.RosterBindingTests.test_cli_plan_apply_with_explicit_source_binding",
+        "test_flow_delivery.FlowDeliveryTests.test_plan_apply_persists_unresolved_intent",
+        "test_s6_projection_cleanup.ProjectionCleanup.test_canonical_create_compile_handoff_exact"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "073",
+      "code_contract": "实际条件推荐的可复制选择/绑定步骤可执行，并非孤立的错误信息",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_strict_summary_surfaces_real_binding_choices_and_can_close",
+        "test_overhaul_recommendation_subject_and_shot.RecommendationSubjectShotTests.test_ambiguous_actor_guidance_has_executable_subject_selection"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "074",
+      "code_contract": "条件推荐、当前方案及可选方法契约不混淆；真正绑定后可选并严格编译",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_declared_unique_line_and_primary_auto_bind_and_replay",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_ready_candidate_does_not_get_replaced_by_keep_current",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_both_preset_cli_forms_share_the_same_stdout_report",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_atomic_restoration_can_be_recommended_and_replayed",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_disjoint_intermediate_step_cannot_forget_original_goal_literal"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "075",
+      "code_contract": "输入无效与空输出拒绝，真实源哈希和版本契约保持原请求",
+      "witness_tests": [
+        "test_overhaul_output_contract.OutputContractTests.test_every_json_export_refuses_empty_destination_before_processing",
+        "test_handoff_receipt.HandoffReceiptTests.test_source_hash_tracks_raw_input_and_not_key_order_or_inserted_defaults",
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_equivalent_json_order_and_unbound_legacy_profile",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_bad_preset_output_is_rejected_before_reading_input",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_final_literal_removal_standalone_and_extension_stay_blocked",
+        "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_provisional_prefix_does_not_defer_structured_light_protection"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "076",
+      "code_contract": "实际修改事务同步作者事实、几何、接触及锁，旧证据不可重用",
+      "witness_tests": [
+        "test_audit_mutation_contract.MutationContractTests.test_variant_ratio_change_requires_reframe_at_final_candidate",
+        "test_overhaul_goal_edit_coherence.GoalEditCoherenceTests.test_edited_style_and_geometric_claims_cannot_be_delivered_with_old_values",
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_strict_replay_preserves_both_authored_axes"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "077",
+      "code_contract": "换景换风格失效的自动光、深度、色彩重新核验，独立身份和明确值保留",
+      "witness_tests": [
+        "test_overhaul_scene_effect_relocation.StaleSceneEffectTests.test_raw_scene_change_checks_all_owned_components_not_just_palette",
+        "test_overhaul_scene_effect_relocation.StaleSceneEffectTests.test_explicitly_claimed_old_effect_not_retired_or_mislabelled_as_automatic"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "078",
+      "code_contract": "系列固定身份、画幅和外观锁跨镜头生效，未实测不能宣称脸部一致",
+      "witness_tests": [
+        "test_series_delivery_closure.ReviewCoverageTests.test_text_only_check_does_not_pass_when_fixed_face_and_reference_unchecked",
+        "test_series_delivery_closure.ConsistentDeliveryGeometryTests.test_manifest_requires_matching_explicit_aspect_even_without_exact_dimensions",
+        "test_appearance_series_locks.AppearanceSeriesLocksTests.test_fixed_hair_backs_independent_shots_and_direct_leaf_locks_cannot_disappear"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "079",
+      "code_contract": "入门说明区分草稿和最终凭据；明确的绑定/推荐流程可回放",
+      "witness_tests": [
+        "test_handoff_receipt.HandoffReceiptTests.test_start_and_plan_distinguish_final_receipt_from_draft_prompt",
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_strict_summary_surfaces_real_binding_choices_and_can_close"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "080",
+      "code_contract": "默认报告分组压缩但可精确重建完整状态，不丢未决或派生记录",
+      "witness_tests": [
+        "test_overhaul_candidate_ledger_economy.CandidateLedgerEconomyTests.test_create_reports_reconstruct_exact_full_ledger_and_replay",
+        "test_overhaul_candidate_ledger_economy.CandidateLedgerEconomyTests.test_draft_preview_does_not_lose_pending_dimension"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "081",
+      "code_contract": "同一受支持实体、事实来源、极性和关系可由明确原文与当前字段重放",
+      "witness_tests": [
+        "test_overhaul_typed_entities.TypedEntityTests.test_live_gender_and_depicted_gaze_are_separate_source_atoms",
+        "test_overhaul_typed_entities.TypedEntityTests.test_candidate_check_rejects_wrong_field_and_relation_span",
+        "test_overhaul_source_graph.SourceGraphTests.test_admitted_source_atom_not_duplicated_as_pending",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_strict_fact_replay_blocks_contradictory_pose_and_wrong_venue"
+      ],
+      "remaining": "所有模块共享唯一完整决策结果仍缺",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "082",
+      "code_contract": "共享领域词法、地点与动作边界，不为前置地点或全身别名单独猜测意图",
+      "witness_tests": [
+        "test_overhaul_location_first.LocationFirstTests.test_front_location_and_actor_verb_do_not_merge",
+        "test_overhaul_front_framing_aliases.FrontFramingAliases.test_front_view_and_body_extent_are_independent_literal_axes",
+        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_scope_preserves_quotes_author_offsets_and_modality",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_route_mask_is_part_of_partition_key_and_list_is_private",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_unknown_temporal_tail_is_not_truncated_into_a_venue",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_bound_bie_morpheme_is_not_a_prohibition",
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_genuine_station_names_and_quoted_or_negated_actions_not_overclassified",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_exact_predicate_after_an_actual_place_keeps_both_sources",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_quoted_or_negated_pose_is_not_asserted",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_static_pose_question_is_not_a_locked_pose_or_a_delivery_conflict",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_gaze_lookup_does_not_import_intent_planner"
+      ],
+      "remaining": "静态姿态共用身体词汇、场所边界和局部问句/条件排除；独立眼球方向/目标/极性语法不向上导入intent_planner，精确共同否定操作数由相同词法分区、作者证据与最终复验消费。其他领域的完整解析和职责分离仍待继续。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "083",
+      "code_contract": "排序优先实际可行读者与明确意图，完全相同交付提示词不靠多样性重复",
+      "witness_tests": [
+        "test_r23_rank_quality.RankQualityTests.test_diversity_cannot_spend_a_full_mechanism_penalty",
+        "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
+      ],
+      "remaining": "普通左右/明确画外目标、落点和常规注视同用独立领域语义、原文重验和实际候选左右配重，不将普通方向猜为画外目标；通用候选决策与排序的独立接口仍待验证。",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "084",
+      "code_contract": "场景导演在已知场景复用实体、真实环境和光源证据，场景更换失效",
+      "witness_tests": [
+        "test_overhaul_scene_director.SceneAdaptiveDirector.test_four_locations_deliver_distinct_visible_action_and_preserve_frame",
+        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_prepared_context_revalidates_depth_and_focus"
+      ],
+      "remaining": "导演与其他模块共同的完整决策结果仍缺",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "085",
+      "code_contract": "编辑、推荐、编译统一执行严验证，损害严格约束的缓存或重复检查删减拒绝",
+      "witness_tests": [
+        "test_overhaul_goal_edit_coherence.GoalEditCoherenceTests.test_accept_prose_does_not_waive_physical_mismatch",
+        "test_audit_mutation_contract.MutationContractTests.test_compose_cannot_bypass_scene_replacement",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_real_create_and_goal_claims_share_exact_partition"
+      ],
+      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "086",
+      "code_contract": "请求级纯词法、物理环境计算可复用，不跨请求泄漏，不缓存最终验证",
+      "witness_tests": [
+        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_create_scans_each_short_source_once_per_request",
+        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_escaped_context_cannot_retain_or_reuse_completed_request_text",
+        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_supplied_evidence_cannot_poison_normal_context",
+        "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_scope_does_not_leak_partition_to_threads_or_later_requests"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "087",
+      "code_contract": "核心类型及叶依赖边界真实约束，公共接口与实际CLI行为一致",
+      "witness_tests": [
+        "test_core_leaves.CoreLeafTests.test_no_upward_leaf_imports_including_delayed_ones",
+        "test_core_leaves.CoreLeafTests.test_axis_tables_have_single_owner_and_compatible_domain_exports",
+        "test_packaging_boundaries.PackagingBoundaries.test_canonical_services_execute_without_compiler_or_cli_facade"
+      ],
+      "remaining": "全域类型边界非已完整覆盖",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "088",
+      "code_contract": "CLI与领域服务隔离，公开帮助/错误/版本及真实调用行为可核",
+      "witness_tests": [
+        "test_packaging_boundaries.PackagingBoundaries.test_cli_package_retains_entry_and_domain_operation_aliases",
+        "test_packaging_boundaries.PackagingBoundaries.test_cli_help_error_and_version_byte_parity"
+      ],
+      "remaining": "大型CLI dispatcher仍需有证据的职责拆分",
+      "image_paused": false,
+      "remaining_kind": "code_gap"
+    },
+    {
+      "id": "089",
+      "code_contract": "模型输出只有同一自然提示词语义，旧样式名不形成不同创作模式",
+      "witness_tests": [
+        "test_s6_projection_cleanup.ProjectionCleanup.test_canonical_create_compile_handoff_exact",
+        "test_handoff_receipt.HandoffReceiptTests.test_full_and_legacy_receipts_preserve_exact_style_prompt",
+        "test_unified_mode.UnifiedModeTests.test_new_cli_help_exposes_only_one_creation_mode",
+        "test_unified_mode.UnifiedModeTests.test_new_plan_aliases_identical_and_all_axes_accounted"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "090",
+      "code_contract": "基础核心层不加载高阶领域，领域服务不依赖CLI桥接",
+      "witness_tests": [
+        "test_core_leaves.CoreLeafTests.test_fresh_leaf_imports_do_not_load_compiler_or_domains",
+        "test_packaging_boundaries.PackagingBoundaries.test_core_canonical_and_legacy_imports_do_not_load_domains",
+        "test_packaging_boundaries.PackagingBoundaries.test_canonical_services_execute_without_compiler_or_cli_facade"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "091",
+      "code_contract": "固定端到端反例的分母不会因为错误或缺失报告减少",
+      "witness_tests": [
+        "test_overhaul_semantic_gate.OverhaulSemanticGateTests.test_missing_positive_cannot_reduce_denominator",
+        "test_overhaul_observation_proofs.ActualObservationProofsTests.test_standalone_gate_uses_checkout_and_reports_incomplete_not_import_error"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "092",
+      "code_contract": "正负事实覆盖必须有真实来源证明，无独立覆盖证据的absence未测",
+      "witness_tests": [
+        "test_overhaul_semantic_gate.OverhaulSemanticGateTests.test_absence_without_explicit_coverage_is_unmeasured",
+        "test_overhaul_semantic_gate.OverhaulSemanticGateTests.test_wrong_span_or_non_author_evidence_fails",
+        "test_overhaul_observation_proofs.ActualObservationProofsTests.test_scoped_projection_proves_exact_exclusion_not_entire_axis"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "093",
+      "code_contract": "交付检查与实际像素证据分开，固定外貌无法从纯文字推断",
+      "witness_tests": [
+        "test_series_delivery_closure.ReviewCoverageTests.test_text_only_check_does_not_pass_when_fixed_face_and_reference_unchecked",
+        "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_saved_compile_summary_leads_to_replay_and_observation_admission"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "094",
+      "code_contract": "固定开发oracle分母及原文不可变；独立留出不拿来调参",
+      "witness_tests": [
+        "test_overhaul_semantic_gate.OverhaulSemanticGateTests.test_real_frozen_manifest_denominator",
+        "test_overhaul_semantic_gate.OverhaulSemanticGateTests.test_witness_author_source_drift_is_rejected"
+      ],
+      "remaining": "独立留出最终冻结验收按当前暂停约束不执行",
+      "image_paused": false,
+      "remaining_kind": "holdout_paused"
+    },
+    {
+      "id": "095",
+      "code_contract": "正反顺序、等价词和原文准确归属保持同一控制，排除歧义",
+      "witness_tests": [
+        "test_overhaul_observation_proofs.ActualObservationProofsTests.test_equivalent_roster_and_condition_paraphrases",
+        "test_overhaul_color_roles.ColorRoleTests.test_equivalent_hues_roles_and_word_orders_share_one_projection",
+        "test_overhaul_hand_endpoints.EndpointTests.test_explicit_side_target_and_role_match_delivered_field_in_both_orders"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "096",
+      "code_contract": "实际人体/布局/光影组合冲突经过计划与严格复验，既有相容组合保留",
+      "witness_tests": [
+        "test_overhaul_sided_foot_support.SidedSupportTests.test_sided_contact_cannot_be_combined_with_whole_body_airborne",
+        "test_overhaul_light_role_closure.LightRoleClosure.test_primary_receiver_exclusion_survives_exact_recipe",
+        "test_overhaul_gaze_space.GazeSpaceTests.test_later_geometry_edit_cannot_violate_explicit_room_or_face_clearance"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "097",
+      "code_contract": "真实推荐候选逐个选择严格编译，不以相同效果或假ready凑选项",
+      "witness_tests": [
+        "test_overhaul_recommendation_closure.RecommendationClosure.test_limit_never_advertises_unselectable_alternatives",
+        "test_overhaul_recommended_parameter_provenance.RecommendedParameterProvenance.test_exact_and_scheme_light_replay_retains_catalog_default_intent",
+        "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_exact_current_plan_is_deliverable_not_a_fake_method_candidate"
+      ],
+      "remaining": null,
+      "image_paused": false,
+      "remaining_kind": null
+    },
+    {
+      "id": "098",
+      "code_contract": "六个固定场景对请求级重复计算与完整报告字节使用实际基准，缺失证据不猜",
+      "witness_tests": [
+        "test_overhaul_lexical_work_reuse.LexicalWorkReuseTests.test_create_scans_each_short_source_once_per_request",
+        "test_overhaul_physical_context_reuse.PhysicalContextReuseTests.test_reuse_actual_derivations_and_no_cross_request",
+        "test_overhaul_candidate_ledger_economy.CandidateLedgerEconomyTests.test_create_reports_reconstruct_exact_full_ledger_and_replay"
+      ],
+      "remaining": "需在最终实际主线重新执行冻结性能基准",
+      "image_paused": false,
+      "remaining_kind": "final_main_benchmark"
+    },
+    {
+      "id": "099",
+      "code_contract": "同题、同设置、随机匿名、原图逐组评审；当前明确暂停真实生图和盲评",
+      "witness_tests": [],
+      "remaining": "用户暂停，暂无实际可审图像",
+      "image_paused": true,
+      "remaining_kind": "image_paused"
+    },
+    {
+      "id": "100",
+      "code_contract": "真实成图失败反馈可追溯原始提示词、模型与实测，复验原作者场景",
+      "witness_tests": [],
+      "remaining": "用户暂停，暂无实际可审图像",
+      "image_paused": true,
+      "remaining_kind": "image_paused"
+    }
+  ]
+}

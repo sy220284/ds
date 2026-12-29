@@ -366,7 +366,7 @@ def recommendation_summary(report):
     disabled = report.get("disabled", [])
     preferred = report.get("preferred", next((x for x in results if isinstance(x,dict) and x.get("status")=="ready"),None))
     return {"view": "summary", "status": report.get("status"), "applied": False,
-            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "reference_only_total", "unexamined", "note", "reasons") if k in report},
+            "actual_image": "not_inspected", **{k: report[k] for k in ("total_matches", "available_total", "available_effect_total", "same_effect_reference_count", "reference_only_total", "unexamined", "note", "reasons", "current_plan") if k in report},
             **({"search":{k:report["search"][k] for k in ("static_evaluated","static_disabled","evaluated","max_candidates","bounded")
                           if k in report["search"]}} if "static_evaluated" in report.get("search",{}) else {}),
             "results": [row(x) for x in results[:12]] if isinstance(results, list) else [],
@@ -376,7 +376,8 @@ def recommendation_summary(report):
             "disabled_count": len(disabled) if isinstance(disabled, list) else 0,
             "disabled": [row(x) for x in disabled[:6]] if isinstance(disabled, list) else [],
             "preferred": row(preferred), "alternatives": [row(x) for x in report.get("alternatives", [])],
-            "next": ("先按 reasons 检查原场景和检索条件，再重新运行 recommend；可用 ds validate SCENE --json 检查原场景。"
+            "next": (report["current_plan"]["note"] if "current_plan" in report
+                     else "先按 reasons 检查原场景和检索条件，再重新运行 recommend；可用 ds validate SCENE --json 检查原场景。"
                      if report.get("status") == "disabled" and not results and report.get("reasons")
                      else "若无 ready 首选，保持原方案；根据原因补真实绑定，或用 method schema ID / recommend SCENE --method ID 查看精确参数；完整报告可省略 --summary。")}
 
@@ -392,6 +393,13 @@ def _binding_guidance(report, row, source_path):
                       if isinstance(r, dict) and isinstance(r.get("code"), str) and r["code"] in codes and isinstance(r.get("path"), str)
                       and r["path"].startswith("params.")})
     source = source_path if source_path != "-" else "scene.json"
+    import re
+    missing_subject = any(isinstance(r,dict) and r.get("code")=="method_subject_required" for r in reasons)
+    subject_ids = sorted({actor for r in reasons if isinstance(r,dict) and r.get("code")=="method_subject_required"
+                          and isinstance(r.get("subjects"),list) for actor in r["subjects"]
+                          if isinstance(actor,str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}",actor)})
+    subject_hint = ("请从已声明主体 " + "、".join(subject_ids) + " 中明确选择一个真实归属。"
+                    if subject_ids else "请先明确已声明主体 ID。")
     if report.get("preset") is not None:
         # Bound preset request is not a flat method parameter object.
         command = ["ds", "recommend", source, "--preset", report["preset"], "--bindings", "bindings.json"]
@@ -407,17 +415,28 @@ def _binding_guidance(report, row, source_path):
         identity = (failing[-1]["method_id"] if failing and isinstance(failing[-1], dict)
                     and isinstance(failing[-1].get("method_id"), str) else row["id"])
         hint = f"保留原组合，在 selection.json 的 selections 中补齐 {identity} 的确认后 params，再复核完整组合；不得丢弃前缀。"
+        if missing_subject:
+            hint += " 在对应 selection 的 subject 字段填写主体 ID。" + subject_hint
         schema = ["ds", "method", "schema", identity, "--scene", source, "--json"]
     else:
-        command = ["ds", "recommend", source, "--method", row["id"], "--params", "bindings.json"]
+        command = ["ds", "recommend", source, "--method", row["id"]]
+        subject_only = missing_subject and not report.get("selected") and all(
+            isinstance(r,dict) and r.get("code")=="method_subject_required" for r in reasons)
+        if not subject_only:
+            command += ["--params", "bindings.json"]
         if isinstance(row.get("subject"), str):
             command += ["--subject", row["subject"]]
+        elif missing_subject:
+            command += ["--subject", "SUBJECT_ID"]
         if report.get("parameter_mode") == "bundle":
             command.append("--bundle")
         hint = "bindings.json 是扁平参数对象；保留已明确的参数，补真实值。若缺可见实体，先在原规格明确声明，禁止编造。"
         if not pending:
             hint = "先按 reasons 修订原规格或选择相容参数；bindings.json 为已确认的扁平参数对象。"
         schema = ["ds", "method", "schema", row["id"], "--scene", source, "--json"]
+        if missing_subject:
+            hint = subject_hint + (" 将命令中的 SUBJECT_ID 替换为所选 ID。" + ("" if subject_only else " " + hint))
+            schema += ["--subject", "SUBJECT_ID"]
     # Preserve the advisor's existing, typed, scene-grounded selectors in the
     # actionable summary.  In particular, do not replace declared anchor
     # references with scene-word hints: only these selectors carry the actual
@@ -523,6 +542,8 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
     # expansion commands without inventing availability or adding another
     # search/paging engine. A prefix search must preserve its original scheme.
     source = "scene.json" if source_path=="-" else source_path
+    if plan:=sealed.get("current_plan"):
+        plan["next_command"][2]=source
     for row in sealed.get("unexamined_candidates", []):
         command=["ds","recommend",source,"--query",row["id"]]
         if sealed.get("subject") is not None:
@@ -556,6 +577,17 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
         row["flow_replay"] = replay
     return sealed
 
+
+
+
+def recommendation_response(scene, report, *, source_path="scene.json", output_path=None, bundle=False):
+    """Use one replay envelope for stdout and saved CLI recommendations."""
+    sealed = seal_recommendations(scene, report, source_path=source_path, bundle=bundle)
+    if output_path is not None:
+        from .intent_planner import write_new_json
+        write_new_json(output_path, sealed)
+        return recommendation_report_summary(sealed,output_path,source_path)
+    return sealed
 
 
 def choose_recommendation(report, scene, *, identity=None, number=None, source_path="scene.json"):
@@ -662,4 +694,6 @@ def recommendation_report_summary(report, saved_path, source_path):
         for r in summary["results"] if r["replay_ready"]]
     summary["next_commands"] += [" ".join(quote(arg) for arg in r["next_command"])
                                  for r in summary["results"] if r.get("next_command")]
+    if plan:=summary.get("current_plan"):
+        summary["next_commands"].insert(0," ".join(quote(arg) for arg in plan["next_command"]))
     return summary

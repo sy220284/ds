@@ -44,12 +44,46 @@ def location_atom(text):
     return None
 
 
+# Explicit garment position is distinct from an arbitrary list of nouns.
+# The complete positional phrase and garment type must agree.
+_LAYER_PREFIX = re.compile(r"(?P<outer>外面(?:套着|套|穿着|穿)|外层(?:套着|套|穿着|穿)?)|(?P<lower>下身(?:穿着|穿)?)|(?P<foot>脚(?:穿着|穿|蹬着|蹬|踩着|踩))")
+_LAYER_HEADS = {
+    "outer": r"(?:夹克|外套|大衣|风衣|开衫|马甲|西装|羽绒服)",
+    "lower": r"(?:长裙|短裙|半身裙|裙子|裙|长裤|短裤|裤子|裤)",
+    "foot": r"(?:靴子|短靴|长靴|靴|运动鞋|皮鞋|鞋子|鞋)",
+}
+def garment_layer(text):
+    """Return a proved slot and the original noun interval, never a guess."""
+    from .intent_planner import _LITERAL_CONTEXT, _NEGATION_REMAINDER, _NON_NEGATIVE_TERMS
+    if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
+        return None
+    if prefix:=_LAYER_PREFIX.match(text):
+        noun=text[prefix.end():]
+        if (re.fullmatch(r"[㐀-鿿A-Za-z0-9· -]{1,30}",noun)
+                and not re.search(r"看向|看着|望向|注视|站在|坐在|走向|走过|拿着|手持|或者|还是",noun)
+                and re.search(_LAYER_HEADS[prefix.lastgroup]+r"\Z",noun)):
+            return prefix.lastgroup,prefix.end(),len(text)
+    return None
+
+
+def main_garment(text):
+    """An explicitly named subject garment, not a noun on a depicted object."""
+    if isinstance(text,str) and (match:=re.fullmatch(r"(?P<garment>.+?)(?:是|为)主体服装",text)):
+        if typed:=named_garment(match["garment"]):
+            if typed.kind and typed.color:
+                return match
+    return None
+
+
 def garment_atoms(text):
     from .intent_planner import _WEAR,_GARMENT_END,_LITERAL_CONTEXT,_NEGATION_REMAINDER,_NON_NEGATIVE_TERMS
     if not isinstance(text,str) or _LITERAL_CONTEXT.search(text) or _NEGATION_REMAINDER.search(_NON_NEGATIVE_TERMS.sub("",text)):
         return []
+    if match:=main_garment(text):
+        return [(match["garment"],*match.span("garment"))]
     prefix=re.match(_WEAR,text)
-    start=prefix.end() if prefix else 0
+    layer=garment_layer(text)
+    start=layer[1] if layer else prefix.end() if prefix else 0
     rows=[]
     # Each coordinated member must independently end in clothing, else
     # this is a potentially different clause, not a garment list.
@@ -81,7 +115,7 @@ _GARMENT_KINDS = {
     "衬衫":"shirt", "衬衣":"shirt", "T恤":"shirt", "上衣":"top", "毛衣":"sweater",
     "卫衣":"sweatshirt", "西装":"suit", "长裤":"trousers", "短裤":"shorts",
 }
-_GARMENT_NOUN = re.compile("|".join(sorted(_GARMENT_KINDS,key=len,reverse=True)) + r"$")
+_GARMENT_NOUN = re.compile(r"(?:" + "|".join(sorted(_GARMENT_KINDS,key=len,reverse=True)) + r")\Z")
 
 
 def named_garment(text: str) -> NamedGarment | None:
@@ -98,11 +132,25 @@ def named_garment(text: str) -> NamedGarment | None:
             return NamedGarment(None,None,color,generic.span("color"))
         return None
     prefix = text[:noun.start()]
-    color = canonical_wardrobe_color(prefix) if prefix else None
-    if prefix and color is None:
+    # Length describes the garment, not part of its color. Only a
+    # complete known length modifier immediately before the garment head.
+    color_prefix = re.sub(r"(?:长款|短款|中长款)$", "", prefix)
+    color = canonical_wardrobe_color(color_prefix) if color_prefix else None
+    if color_prefix and color is None:
         return None
     return NamedGarment(_GARMENT_KINDS[noun.group()],noun.span(),color,
-                        (0,noun.start()) if color else None)
+                        (0,len(color_prefix)) if color else None)
+
+
+def wardrobe_color_claim(text):
+    """A complete actor wardrobe-color statement, independent of garment type."""
+    from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    if not isinstance(text,str):
+        return None
+    match=re.fullmatch(r"(?:服装|衣服|衣物)(?:颜色|主色)(?:确定)?(?:是|为)(?P<color>[^，,；;。]+)",text)
+    if match and (color:=canonical_wardrobe_color(match["color"])):
+        return color, *match.span("color")
+    return None
 
 
 def wardrobe_value_atoms(text):
@@ -112,6 +160,8 @@ def wardrobe_value_atoms(text):
     wardrobe-field ownership (e.g. a color-only author edit).
     """
     from .wardrobe_precision_vocabulary import canonical_wardrobe_color
+    if claim:=wardrobe_color_claim(text):
+        return [("wardrobe.color",*claim)]
     tokens=garment_atoms(text)
     if not tokens:
         color=canonical_wardrobe_color(text)
@@ -134,7 +184,13 @@ def wardrobe_color_exclusion(text: str) -> str | None:
 
 _ENV_OBJECT_KINDS = {"树":"tree","树木":"tree","花":"flower","石墙":"stone_wall",
                      "墙面":"wall","建筑":"building","路灯":"streetlight","栏杆":"railing"}
-_ENV_OBJECT_NOUN = re.compile("|".join(sorted(_ENV_OBJECT_KINDS,key=len,reverse=True)) + r"$")
+_ENV_OBJECT_NOUN = re.compile(r"(?:" + "|".join(sorted(_ENV_OBJECT_KINDS,key=len,reverse=True)) + r")\Z")
+
+
+def background_population(text):
+    """Explicit anonymous background people are not a new cast or count."""
+    return isinstance(text,str) and bool(re.fullmatch(
+        r"(?:远处|远景|背景)(?:中|里)?(?:有|可见|经过)(?:少量|零散的|几位|几名|一些)?(?:行人|路人|游客|人群)",text))
 
 
 def background_anchor(text: str) -> str | None:
@@ -180,12 +236,39 @@ def physical_object(text):
     return None
 
 
+# The bare "翻起的一角" lacks a named object. Bind it only to an
+# already established current book-turn action, not arbitrary paper/props.
+_PAGE_CORNER = re.compile(r"(?P<hand>左手|右手)(?P<only>只|仅)?(?P<verb>捏住|捏着|捏|夹住|夹着|夹)(?P<target>翻起的(?:书页)?一角|书页一角)")
+def page_corner_claim(text):
+    return _PAGE_CORNER.fullmatch(text) if isinstance(text,str) else None
+
+def page_corner_value(text):
+    if match:=page_corner_claim(text):
+        return text if "书页" in match["target"] else text.replace("翻起的一角","翻起的书页一角")
+    return None
+
+def current_book_turn(value):
+    from .author_facts import BOOK_PAGE_TURN
+    return any(BOOK_PAGE_TURN.fullmatch(part) for part,_,_ in pieces(value)) if isinstance(value,str) else False
+
+def book_turn_before(sources,current,owners):
+    from .author_facts import BOOK_PAGE_TURN, chair_book_activity
+    from .intent_planner import _unique_actor_scope
+    for part in sources:
+        if part.offsets[0]>=current.offsets[0]:
+            break
+        if (BOOK_PAGE_TURN.fullmatch(part.text) or chair_book_activity(part.text)) and _unique_actor_scope(sources,part,owners):
+            return True
+    return False
+
 def hand_atom(text):
     from .intent_planner import _HAND_START,_hand_parts
     if not isinstance(text,str):
         return None
     if contact := hand_knee_atom(text):
         return contact
+    if (corner:=page_corner_claim(text)) and "书页" in corner["target"]:
+        return {"hand":_HANDS[corner["hand"]],"object":"page_corner","contact":"pinch"}
     # This parser already admits bounded hand/verb/opaque object phrases.
     # Decompose only a single proven hand predicate with an unambiguous noun.
     if _hand_parts(text) != [text] or not (match:=_HAND_START.match(text)):
@@ -199,7 +282,7 @@ def hand_atom(text):
     fact={"hand":hand,"object":target}
     # Explicit physical contact classes; bare holding/possession predicates
     # are kept at the minimal hand/object relation rather than inventing force.
-    if verb.startswith(("扶","撑","托住","托着")):
+    if verb.startswith(("扶","撑","托住","托着")) or (verb=="托" and target=="书底"):
         fact["contact"]="support"
     elif verb.startswith(("捏","夹")):
         fact["contact"]="pinch"
@@ -245,17 +328,20 @@ def hand_endpoint_atoms(text):
 
 def pose_atom(text):
     from .intent_planner import _actor_location
-    from .author_facts import STATIC_SEATED
+    from .author_facts import STATIC_SEATED, CHAIR_BACK_LEAN
     if not isinstance(text,str):
         return None
     core=manner_core(text)
+    from .body_vocabulary import static_pose_literal
+    if literal:=static_pose_literal(core):
+        return literal.semantic_state
     if STATIC_SEATED.fullmatch(core):
         return "seated"
-    if core in ("站着","站立"):
-        return "standing"
+    if CHAIR_BACK_LEAN.fullmatch(core):
+        return "leaning"
     relation=_actor_location(core,0)
     if relation and relation.axis=="pose" and relation.predicate==(0,len(core)):
-        return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying"}.get(relation.role)
+        return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying","靠在":"leaning","倚靠在":"leaning","斜靠在":"leaning"}.get(relation.role)
     return None
 
 

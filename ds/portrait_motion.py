@@ -6,8 +6,8 @@ stature. Never infer identity, motion or body dimensions from percentage alone.
 import re
 
 from .goal_claims import goal_pieces
-from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, WALK_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
-                           excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST)
+from .author_facts import (LOCAL_SMALL_OBJECT, HELD_SMALL_RELATION, STATIC_SEATED, STATIC_STANDING, WALK_ACTIVITY, WAIT_ACTIVITY, BOOK_READING, PHONE_USE, local_object_key,
+                           excluded_local_objects, held_object_conflicts, visible_text, manner_core, HAIR_ADJUST, CHAIR_BACK_LEAN)
 
 BACKSTEP = r"(?:倒退(?:着)?走|倒着走|向后(?:倒)?退(?:一步)?|后退(?:一步)?|倒退一步)"
 STRIDE = r"(?:奔跑|跑步|跑动|迈步|跨步|上楼梯|下楼梯|踢球|" + WALK_ACTIVITY + ")"
@@ -32,13 +32,19 @@ HEADS = re.compile(r"(?:([四五六七八九十]|[4-9](?:\.\d+)?|10)头身|头�
 def kind(text):
     if not isinstance(text, str) or re.search(r'[？?“”「」"否]|不要|未必|或者|还是|图案|画作|海报', text):
         return None
-    return next((key for key, pattern in KINDS if re.fullmatch(pattern, manner_core(text))), None)
+    core=manner_core(text)
+    from .body_vocabulary import static_pose_literal
+    if literal:=static_pose_literal(core):
+        return literal.silhouette
+    return next((key for key, pattern in KINDS if re.fullmatch(pattern, core)), None)
 
 
 def actor_facts(fields):
     """Only inspect the unique actor's current fields, not the surrounding scene."""
     from .body_vocabulary import body_silhouette_facts
     facts = set()
+    chair_back=False
+    expressly_standing=False
     for path, row in fields.items():
         if not path.startswith(("subjects.", "character.")) or not path.endswith(
                 (".pose", ".action", ".hand_gesture", ".footwork", ".expression")):
@@ -49,8 +55,14 @@ def actor_facts(fields):
         facts.update(body_silhouette_facts(path.rsplit(".",1)[-1],value))
         if isinstance(value, str):
             for part in re.split("[，,；;。]", value):
-                if k := kind(part.strip()):
+                part=part.strip()
+                if path.endswith(".pose"):
+                    chair_back |= bool(CHAIR_BACK_LEAN.fullmatch(part))
+                    expressly_standing |= bool(STATIC_STANDING.fullmatch(manner_core(part))) or part.startswith("站在")
+                if k := kind(part):
                     facts.add(k)
+    if chair_back and not expressly_standing:
+        facts.add("seated")
     return facts
 
 
@@ -71,6 +83,7 @@ def crop_compatible(value, scale, *, local_object=False):
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     from .semantic_domains import hand_atom
     return bool(parts) and all(kind(part) in allowed or
+                               re.fullmatch(WAIT_ACTIVITY, manner_core(part)) or
                                (scale in ("半身", "七分身") and re.fullmatch(WALK_ACTIVITY, part)) or
                                (local_object and scale in ("半身", "七分身") and (LOCAL_SMALL_OBJECT.fullmatch(part) or hand_atom(part)))
                                for part in parts)
@@ -312,7 +325,7 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
     Neither an asset name nor a guessed action template establishes contact.
     Goal words already exclude questions, quotes and unresolved modal scope.
     """
-    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, balance_direction_atom
+    from .author_facts import field_text, SEATED_SUPPORT_PREFIX, GROUND_FOOT_CONTACT, LOCAL_FOOT_LOAD, LOCAL_LEG_LOAD, balance_direction_atom
     from .intent_planner import _label
 
     axes = ("action", "pose", "footwork", "body_balance")
@@ -332,14 +345,14 @@ def support_phase_conflicts(fields, goal_words, prefix, add):
                 state = "airborne"
             elif _GROUNDED_PHASE.fullmatch(value):
                 state = "grounded"
-            elif value == "坐着" or SEATED_SUPPORT_PREFIX.fullmatch(value):
+            elif value == "坐着" or SEATED_SUPPORT_PREFIX.fullmatch(value) or CHAIR_BACK_LEAN.fullmatch(value):
                 states.setdefault("seat_support", (path, phrase))
         if axis in (None, "body_balance") and value == "坐骨落在支撑面":
             states.setdefault("seat_support", (path, phrase))
         if axis in (None, *axes):
             if _FEET_AIRBORNE.fullmatch(value):
                 state = "airborne"
-            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value):
+            elif GROUND_FOOT_CONTACT.fullmatch(value) or LOCAL_FOOT_LOAD.fullmatch(value) or LOCAL_LEG_LOAD.fullmatch(value):
                 state = "grounded"
         if state:
             states.setdefault(state, (path, phrase))

@@ -7,12 +7,13 @@ GROUND = ("保留脚下地面", "鞋底下留出地面", "脚下留出地面")
 
 # Only an explicit crosswind and a joint, passive response (p. 334).
 WIND = re.compile(r"风从([左右])侧?(?:吹)?向([左右])侧?")
-_DRIFT_HAIR = r"头发|发丝|长发|发梢"
+_DRIFT_HAIR = r"头发|发丝|长发|短发|发梢"
 _DRIFT_GARMENT = r"裙摆|衣摆|衣角|衣料"
 _DRIFT_TARGET = rf"(?:{_DRIFT_HAIR}|{_DRIFT_GARMENT})"
 _DRIFT_MANNER = r"(?:仍然|仍|还|轻轻|轻微|微微|自然|明显)?"
 DRIFT = re.compile(rf"(?P<targets>{_DRIFT_TARGET}(?:(?:和|与){_DRIFT_TARGET})?)"
-                   rf"{_DRIFT_MANNER}(?:向|往)(?:身(?=[前后]))?(?P<direction>[左右前后])(?:侧|边|方)?{_DRIFT_MANNER}(?:飘动|飘起|飘|扬起|摆动)")
+                   rf"(?:(?P<passive>被风{_DRIFT_MANNER}吹)|{_DRIFT_MANNER})(?:向|往)(?:身(?=[前后]))?(?P<direction>[左右前后])(?:侧|边|方)?"
+                   rf"(?(passive)|{_DRIFT_MANNER}(?:飘动|飘起|飘|扬起|摆动))")
 
 
 def drift_targets(match):
@@ -270,10 +271,27 @@ def tinted_receiver_relation(text):
     return None
 
 
+# A named emitter is not a receiver. A colored visible reflection is not
+# a new emitter or proof it came from a nearby light of the same hue.
+_EMITTER_FIXTURES=("灯牌","灯箱","霓虹灯","路灯","台灯","壁灯")
+_LIGHT_HUES={"蓝":"blue","红":"red","绿":"green","紫":"purple","黄":"yellow","白":"white","暖":"warm","冷":"cool"}
+_EMITTER_COLOR=re.compile(r"(?:(?:画面)?(?P<direction>[左右前后上下])(?:侧|方|边)(?:的)?)?"
+    r"(?P<source>"+"|".join(_EMITTER_FIXTURES)+r")(?:发出|发着|发射)(?P<color>"+"|".join(_LIGHT_HUES)+r")(?:色)?光")
+_REFLECTED_SURFACES=("湿地","湿润地面","潮湿地面","湿漉漉的地面","积水","水面","湿石板","玻璃面")
+_REFLECTED_APPEARANCE=re.compile(r"(?P<color>"+"|".join(_LIGHT_HUES)+r")(?:色)?倒影(?:落在|映在|出现在)"
+    r"(?:(?P<actor>她|他|人物)(?:的)?身后(?:的)?)?(?P<receiver>"+"|".join(_REFLECTED_SURFACES)+r")")
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
         return None
+    if emitter:=_EMITTER_COLOR.fullmatch(text):
+        return {"kind":"emitter_color","source":emitter["source"],"color":_LIGHT_HUES[emitter["color"]],
+                **({"direction":emitter["direction"]} if emitter["direction"] else {})}
+    if reflection:=_REFLECTED_APPEARANCE.fullmatch(text):
+        return {"kind":"reflected_appearance","receiver":reflection["receiver"],"color":_LIGHT_HUES[reflection["color"]],
+                **({"actor":reflection["actor"],"relation":"behind_actor"} if reflection["actor"] else {})}
     if relation:=source_first_relation(text):
         return relation
     if relation:=transmitted_light_relation(text):
@@ -321,6 +339,12 @@ def light_relation_atom(text):
     if kind=="direction":
         return "light.direction",{"kind":_LIGHT_ROLES[relation["role"]],
                     "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
+    if kind=="emitter_color":
+        return "light.source",{"source":relation["source"],"color":relation["color"],
+                    **({"direction":_LIGHT_DIRECTIONS[relation["direction"]]} if "direction" in relation else {})}
+    if kind=="reflected_appearance":
+        return "light.receiver",{"receiver":relation["receiver"],"color":relation["color"],
+                    **({"relation":"behind_actor"} if relation.get("actor") else {})}
     receiver=re.sub(r"^(?:人物|主体|她|他)(?:的)?","",relation["receiver"])
     receiver=_RECEIVER_KEYS.get(receiver.removesuffix("上").removesuffix("处"))
     if receiver is None:
@@ -371,6 +395,14 @@ def valid_light_relation_atom(axis, value):
     if axis=="light.direction":
         dirs=set(_LIGHT_DIRECTIONS.values()) | {a+"_"+b for a in ("left","right") for b in ("front","rear","up","down")}
         return keys=={"kind","direction"} and value["kind"] in _LIGHT_ROLES.values() and value["direction"] in dirs
+    if axis=="light.source" and value.get("source") in _EMITTER_FIXTURES:
+        return ({"source","color"} <= keys <= {"source","color","direction"}
+                and value["color"] in _LIGHT_HUES.values()
+                and ("direction" not in value or value["direction"] in _LIGHT_DIRECTIONS.values()))
+    if axis=="light.receiver" and receiver in _REFLECTED_SURFACES:
+        return ({"receiver","color"} <= keys <= {"receiver","color","relation"}
+                and value["color"] in _LIGHT_HUES.values()
+                and ("relation" not in value or value["relation"]=="behind_actor"))
     if receiver not in _RECEIVER_KEYS.values():
         return False
     if axis=="shadow":
@@ -488,6 +520,11 @@ def _face_key_exclusions(words):
             yield match["key"].replace("伦勃朗式光", "伦勃朗光"), original
 
 
+# Source-bound local focus hierarchy; unlike lighting, clarity has no
+# implied brightness, source position, or mandatory focal length.
+FACE_SHARP_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:是最(?:清楚|清晰)的(?:地方|区域)|最(?:清楚|清晰))")
+FACE_SOFT_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)")
+
 def face_receiver_state(scene, actor, *, visible_face=None):
     """Observe actual scope/pose; body-back does not prove head-back."""
     from .fact_closure import _clauses, _BACK, _HEAD_BACK, _FACE_ABSENT, _OWNER, _LABEL
@@ -541,7 +578,48 @@ def hair_receiver_conflict(scene, prefix):
     return (bald, motion) if bald and motion else None
 
 
-def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
+# Registered complete primary recipes express the same mechanism even when
+# their rendered instruction deliberately omits the photography technique name.
+# Generic subject lighting is not automatically facial lighting in a back view.
+_REGISTERED_FACE_LIGHTS={
+    "atl-05-c808a8a8d8cf":"伦勃朗光",
+    "atl-05-1d520a8d7878":"蝴蝶光",
+    "atl-05-e7e9ee49d08d":"剪影",
+}
+_REGISTERED_GENERIC_KEYS={
+    "atl-05-64180b8145da":"正面柔光",
+    "atl-05-6abebc6447ca":"侧光分割",
+}
+
+
+def is_registered_portrait_light_method(identity):
+    return identity in _REGISTERED_FACE_LIGHTS or identity in _REGISTERED_GENERIC_KEYS
+
+
+def registered_portrait_light_claims(scene,actor):
+    """Admit exact registry recipes as current mechanism evidence, not authored text."""
+    entry=scene.get("fields",{}).get("light",{})
+    if entry.get("status") not in {"specified","inherited","variable"}:
+        return []
+    raw=entry.get("value")
+    text=raw.get("description","") if isinstance(raw,dict) else raw
+    tokens=str(entry.get("source") or "").split(" + ")
+    registry={mid:name for mid,name in _REGISTERED_FACE_LIGHTS.items() if tokens.count("method:"+mid)==1}
+    generic={mid:name for mid,name in _REGISTERED_GENERIC_KEYS.items() if tokens.count("method:"+mid)==1}
+    if generic and face_receiver_state(scene,actor)=="visible":
+        registry.update(generic)
+    if not registry:
+        return []
+    from .linked_method_contract import _matches
+    claimed=[]
+    for mid,name in registry.items():
+        matches,complete=_matches(mid,text,parameters=True)
+        if complete and len(matches)==1:
+            claimed.append(name)
+    return claimed
+
+
+def portrait_light_conflicts(lights,add,*,scene=None,actor=None):
     evidence = {}
     direction_axes = {}
     tint_receivers={}
@@ -620,6 +698,17 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
             if (local and local["kind"] in ("shadow_placement","transmission")
                     and receiver_key(local["receiver"]) in face_parts):
                 face_claims.append(word)
+        dark=next((raw for mode,raw in evidence.items() if re.fullmatch(_SILHOUETTE,mode)),None)
+        if dark:
+            from .fact_closure import _clauses
+            # Silhouette can preserve a sharp contour or a small rim, but
+            # not an explicitly readable first-focus facial surface.
+            direct_face=next((r["raw"] for r in relations if not r["negative"]
+                              and r["mode"]=="direct" and r["receiver_key"] in face_parts),None)
+            focus=next((raw for raw in _clauses(scene.get("goal"))+
+                        _clauses(field_text(scene.get("fields",{}),"focus")) if FACE_SHARP_CLAIM.fullmatch(raw)),None)
+            if direct_face or focus:
+                add("light",direct_face or focus,dark,"完整剪影会压暗主体正面细节，与明确的面部受光或面部清晰首焦冲突；请选择保留面部细节或改为轮廓阅读。")
         if actor and face_claims and face_receiver_state(scene,actor)!="visible":
             add("light",face_claims[0],"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
@@ -638,6 +727,9 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
             add("light", main[0], "面部不可见", "当前面部不可见，不能指定可观察的面部主光塑形；请选择轮廓受光或调整可见范围。")
         elif face_state == "unresolved":
             add("light", main[0], "背对镜头", "人物背对镜头，当前未确认可见面部，请明确头部转向/脸部可见范围，或改用可见轮廓受光。")
+
+def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
+    portrait_light_conflicts(lights,add,scene=scene,actor=actor)
     drifts = {m[0]: m for w in motions if (m := DRIFT.fullmatch(w))}
     skirt = next((raw for raw, claim in drifts.items() if "裙摆" in claim["targets"]), None)
     if skirt:

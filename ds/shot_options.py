@@ -117,7 +117,7 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else .01
         chosen=choose_height(range_domain,h,upper,minimum)
         if chosen is None:
-            raise WorkflowError("shot_height_domain","作者人物画高范围与当前画幅、位置、姿态或安全留边没有共同可行解。","layout",
+            raise WorkflowError("shot_height_domain",("近似人物画高的名义值与当前画幅、姿态或安全留边没有共同可行解；请调整目标，不自行假定容差。" if policy.get("nominal_height") is not None else "作者人物画高范围与当前画幅、位置、姿态或安全留边没有共同可行解。"),"layout",
                                 details={"maximum_height":upper,"minimum_height":minimum,"height_domain":range_domain})
         placement=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.01,.99)),safe,chosen,(chosen,chosen))
         if placement is None:
@@ -141,14 +141,25 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
     author_composition = fields.get("composition", {}).get("value")
     stride_full = pose in ("stride", "backstep") and family in ("portrait", "envfull")
     real_partial = bool(expand and scale in ("半身","七分身") and not nonphotographic_medium(fields))
-    if (expand and defer_focal and not real_partial and not landmark and policy["exact_scale"] is None
+    # A single independent landmark shares the same silhouette clearance
+    # budget when the photographer is free to place a person-led column.
+    # Do not alter an authored column, far/environment-first view, or the
+    # minimum readable region of the actual landmark.
+    float_landmark = bool(landmark and len(landmarks)==1 and scale=="全身"
+                          and family in ("portrait","envfull") and author_composition is None
+                          and policy["role"]!="environment_establishing" and not policy["facts"]["back"]
+                          and not fields.get("visual_priority"))
+    if float_landmark:
+        from .default_visual_vetoes import frame_clearance_vetoes
+        float_landmark = not ({"frame_left_space","frame_right_space"} & frame_clearance_vetoes(prepared).keys())
+    if (expand and defer_focal and not real_partial and (not landmark or float_landmark) and policy["exact_scale"] is None
             and not nonphotographic_medium(fields) and (pose not in motion.LABELS or stride_full)
             and family in ("portrait", "envfull", "waist", "threequarter", "headshoulders")
             and (body_axis or author_composition not in (*METHODS, "左侧留白", "右侧留白", "左侧大面积留白", "右侧大面积留白"))):
         side_min = .06
         authored = authored_side(author_composition)
         stride_side = stride_full and abs(x-.5) >= 1e-8
-        if abs(x-.5) < 1e-8 or authored or stride_side:
+        if not landmark and (abs(x-.5) < 1e-8 or authored or stride_side):
             # A very narrow canvas can require a modestly more distant
             # viewpoint for a complete walking silhouette. Preserve the
             # pose and crop, not merely a nominal thirds centre.
@@ -514,9 +525,12 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             from .goal_claims import figure_height_claims
             from .joint_geometry import height_in_domain
             receipt["height_constraint_solution"]={
-                "source":"shot:joint_height_constraint_design" if policy["exact_scale"] is None else "author:exact_scale_and_range",
+                "source":("shot:nominal_approximation_design" if policy.get("nominal_height") is not None
+                          else "shot:joint_height_constraint_design" if policy["exact_scale"] is None else "author:exact_scale_and_range"),
                 "planned_height":anchor["box"][3],
-                "author_domain":deepcopy(policy["height_domain"]),
+                **({"nominal_target":policy["nominal_height"],"design_domain":deepcopy(policy["height_domain"]),
+                    **({"author_domain":deepcopy(policy["actual_author_domain"])} if policy.get("actual_author_domain") is not None else {})}
+                    if policy.get("nominal_height") is not None else {"author_domain":deepcopy(policy["height_domain"])}),
                 "author_text":[c.text for c in figure_height_claims(scene)],
                 "satisfied":height_in_domain(anchor["box"][3],policy["height_domain"]),
                 "scope":"full_figure_normalized_planned_box_not_image_measurement",
@@ -766,7 +780,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
             maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else .98
             h=choose_height(domain,preferred,maximum)
             if h is None:
-                raise WorkflowError("shot_height_domain","作者的尺度范围与景别或留白要求不相容。","layout")
+                raise WorkflowError("shot_height_domain",("近似画高名义值与景别或留白要求不相容，请明确调整，不自行假定容差。" if policy.get("nominal_height") is not None else "作者的尺度范围与景别或留白要求不相容。"),"layout")
             for side,x in (("left",1/3),("center",.5),("right",2/3)):
                 frame=pinned.get("framing","远景" if h<.4 and motion.pose_kind(fields) not in motion.LABELS else "全身")
                 shots["scale-"+side]=(x,min(.95-h/2,2/3) if h<.5 else .5,h,frame,"平视",35 if frame=="远景" else 50)

@@ -148,6 +148,9 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
                 (qualifier in ("轻微","斜") and actual_degrees is None and qualifier != actual_qualifier
                  and (orientation_pitch is None or actual_qualifier is not None)))
     actual = _framing_value(entry) if path == "framing" else control_value(path, entry)
+    if path.endswith(".body_orientation"):
+        # An absent field is not proof of this explicit actor control.
+        return actual != wanted
     if actual is None:
         return False
     if path == "aspect_ratio":
@@ -248,6 +251,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     from .shot_language import (authored_side, authored_pillar_between, allows_position,
                                 authored_face_clearance, authored_gaze_room, FACE_SIDE_MARGIN, GAZE_ROOM_MARGIN)
     from .joint_geometry import spatial_problem
+    from .portrait_cues import FACE_SHARP_CLAIM, face_receiver_state
     owners=_owners(scene)
     visible=[a for a in layout_for_global_prompt(scene).get("anchors",[]) if a.get("keep",True)]
     witness=None
@@ -289,8 +293,11 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
             if witness is None or (witness["box"][0] if room=="左" else 1-witness["box"][0]-witness["box"][2]) < GAZE_ROOM_MARGIN-1e-8:
                 add("GOAL_LITERAL_CONFLICT","layout",text,start,start+len(text),
                     "作者要求保留视线方向的画面空间；实际人物框需留出对应一侧余量。")
+        if FACE_SHARP_CLAIM.fullmatch(text) and witness is not None:
+            if face_receiver_state(scene,owner)!="visible":
+                add("GOAL_LITERAL_CONFLICT","focus",text,start,start+len(text),
+                    "指定面部为最清晰区域时，实际人物范围必须包含可见面部。")
         if authored_face_clearance(text):
-            from .portrait_cues import face_receiver_state
             faces=[a for a in visible if a.get("subject")==owner and a.get("role")=="面部"]
             box=faces[0]["box"] if len(faces)==1 else witness["box"] if witness is not None else None
             # A protected actor envelope within both margins is sufficient
@@ -374,16 +381,16 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
     # Compare standalone, unquoted instructions to the final geometry.
     # A multi-person frame does not establish which figure a bare claim names.
 
-    from .joint_geometry import ranged_height, height_domains, height_in_domain
+    from .joint_geometry import design_height_claim, height_domains, height_in_domain
     all_heights=figure_height_claims(scene,pieces=pieces)
     heights=all_heights if len(_owners(scene))==1 else []
     if len(_owners(scene))!=1:
         for evidence in all_heights:
-            if ranged_height(evidence.constraint):
+            if design_height_claim(evidence.constraint):
                 add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                     "完整人物画高范围必须绑定唯一可见人物；多人或无人画面不能自动推定该范围的主体。")
     for evidence in heights:
-        if evidence.height is None and evidence.excluded_height is None and not ranged_height(evidence.constraint):
+        if evidence.height is None and evidence.excluded_height is None and not design_height_claim(evidence.constraint):
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
         elif evidence.height is not None and not .01 <= evidence.height <= .98:
@@ -399,12 +406,12 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     if a.get("subject") == actor and a.get("keep", True) and full_figure(a)
                      and a.get("role") not in ("面部","人物头肩","头肩","人物上半身","人物大腿以上")]
                    if active else [])
-        range_claim=next((c for c in heights if ranged_height(c.constraint)),None)
+        range_claim=next((c for c in heights if design_height_claim(c.constraint)),None)
         if range_claim is not None:
             # One complete intersection, including any exact or excluded
             # point, prevents separate historical point tolerances from
             # falsely admitting a mathematically contradictory joint brief.
-            bands=height_domains([c.constraint for c in heights])
+            bands=height_domains([c.constraint for c in heights],allow_nominal=True)
             if bands is not None and (len(anchors)!=1 or not bands or not height_in_domain(anchors[0]["box"][3],bands)):
                 add("GOAL_LITERAL_CONFLICT","layout",range_claim.text,range_claim.start,range_claim.end,
                     "当前唯一必保全身人物框必须共同满足全部作者画高约束；局部裁切、缺失框、空交集或边界冲突都不能证明该要求。")
@@ -464,6 +471,41 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     add("GOAL_LITERAL_CONFLICT", "layout", text, start, start+len(text),
                         f"目标「{text}」与全身框冲突，当前中心距左边{center:.1%}，人物占画高{height:.1%}。")
 
+    # A visible horizontal frame is a roll requirement, independently of
+    # physical height or optical pitch. Quoted/conditional text is no claim.
+    from .shot_semantics import FRAME_LEVEL_ROLL
+    from .author_facts import scoped_clauses, field_text
+    from .semantic_domains import background_population
+    for start,word,uncertain in scoped_clauses(scene.get("goal","")):
+        if not uncertain and word==scene["goal"][start:start+len(word)] and background_population(word):
+            from .semantic_domains import pieces as field_pieces
+            actual={v for path in ("scene","depth") for v,_,_ in field_pieces(field_text(fields,path))}
+            if word not in actual:
+                add("GOAL_LITERAL_CONFLICT","depth",word,start,start+len(word),
+                    "明确指定远处背景行人；当前场景和空间字段没有该要求，请同步保留原文关系。")
+    for start,word,uncertain in scoped_clauses(scene.get("goal","")):
+        if not uncertain and word==scene["goal"][start:start+len(word)]:
+            from .camera_intent import camera_control, camera_control_matches
+            raw=word.strip()
+            if control:=camera_control(raw):
+                offset=start+len(word)-len(word.lstrip())
+                row=fields.get(control.path,{})
+                value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None
+                bound=True
+                if control.reference:
+                    from .intent_planner import _clause_sources, _unique_actor_scope, _BOUND_PRONOUN
+                    sources=_clause_sources(scene["goal"])
+                    current=next((part for part in sources if part.text==raw and part.offsets[0]==offset),None)
+                    bound=bool(current and _unique_actor_scope(sources,current,_owners(scene),_BOUND_PRONOUN.fullmatch(control.reference)))
+                if not bound or not camera_control_matches(control,value):
+                    add("GOAL_LITERAL_CONFLICT",control.path,raw,offset,offset+len(raw),
+                        "明确的相机距离、焦平面或旋转轴与现字段或实际参照不一致；请同时核实原文与字段。")
+        if not uncertain and word==scene["goal"][start:start+len(word)] and FRAME_LEVEL_ROLL.fullmatch(word):
+            row=fields.get("camera.orientation",{})
+            value=row.get("value") if row.get("status") in ("specified","inherited","variable") else None
+            if not isinstance(value,dict) or type(value.get("roll_deg")) not in (int,float) or value["roll_deg"]!=0:
+                add("GOAL_LITERAL_CONFLICT","camera.orientation",word,start,start+len(word),
+                    "明确要求画框水平，当前横滚角没有零度证明；请同步修订原文或机位横滚。")
     orientation = fields.get("camera.orientation", {})
     from .core.numeric import finite_number
     orientation_pitch = (orientation["value"].get("pitch_deg") if
@@ -558,7 +600,7 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         from .portrait_motion import face_claims
         for evidence in heights:
             if ((evidence.height is not None and 0 < evidence.height <= 1
-                    or ranged_height(evidence.constraint))
+                    or design_height_claim(evidence.constraint))
                     and literal_proportion_scope_hidden(scene,actor,"whole")):
                 scope_issue(evidence.text,evidence.start,evidence.end)
         for start, text, lo, hi in face_claims(scene):

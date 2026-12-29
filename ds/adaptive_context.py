@@ -107,6 +107,9 @@ def parameter_hints(scene,method,subject,selected=None):
     if method['id']=='atl-04-05aa77ec19ba':
         from .adaptive_bindings import leading_line_hints
         hints.update(leading_line_hints(scene,selected or {}))
+    from .adaptive_bindings import COUNTERWEIGHT, counterweight_hints
+    if method['id']==COUNTERWEIGHT:
+        hints.update(counterweight_hints(scene,selected or {}))
     if method['id']=='atl-01-3ebfb6c88887':
         from .adaptive_bindings import binding_options
         backgrounds=[r for r in binding_options(scene,method,'background_clue') if r.get('layer')=='background' and not r.get('subject') and 'subject:' not in (r.get('binding') or '')]
@@ -184,7 +187,9 @@ def context_conflicts(scene,method,selected,subject):
     if proven := camera_look_context_conflicts(scene,method,selected):
         return proven
     grading_merge = primary == 'grading' and ('camera_look' in method or independent_grain_method(identity))
-    if primary not in {'focus','motion','framing','continuity','interaction'} and actor_path_parts(primary) is None and not grading_merge:
+    from .local_light_refinement import LOCAL_LIGHT_RECIPES
+    light_detail_merge = primary == 'light' and identity in LOCAL_LIGHT_RECIPES
+    if primary not in {'focus','motion','framing','continuity','interaction'} and actor_path_parts(primary) is None and not grading_merge and not light_detail_merge:
         if lost:=lost_typed_keys(primary,_value(fields,primary),''):
             code={'light':'method_structured_light','palette':'method_structured_palette'}.get(primary,'method_structured_controls')
             return [_issue(code,primary,'文字配方不能替换已声明的结构化控制。',protected_keys=lost)]

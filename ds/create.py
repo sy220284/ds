@@ -182,11 +182,13 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
         selected = attach_intent_review(selected, plan["questions"])
         from .semantic_facts import project_layout_facts
         layout_facts = project_layout_facts(plan.get("semantic_facts",{}),plan["fact_receipt"],selected) if not plan["questions"] else []
+        from .unified_mode import compact_candidate_dimension_coverage
         options.append({"id": row["id"], "scene": selected, "prompt": rendered["prompt"],
                         "prompt_scope": "draft_preview" if plan["questions"] else "specification_ready", "policy":row["policy"], "ranking":explanation,
                         "fact_projection":_prompt_fact_projection(plan["fact_receipt"],rendered),
                         **({"layout_facts":layout_facts} if layout_facts else {}),
-                        "dimension_coverage":rendered["prompt_projection"]["dimension_coverage"]})
+                        "dimension_coverage":compact_candidate_dimension_coverage(
+                            rendered["prompt_projection"]["dimension_coverage"],selected)})
     return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
             "status": "complete" if len(options) == count else "partial", "delivery_status": "needs_confirmation" if plan["questions"] else "ready", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}

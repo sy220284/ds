@@ -159,6 +159,28 @@ def delivery_admission(scene):
             'issues':issues,'actual_image':'not_inspected'}
 
 
+def current_plan_admission(scene, dimension):
+    """Validate the unchanged source once when no refinement is selectable.
+
+    Keeping a scene is not a new registered method, replay witness, or claim
+    about pixels. The report can guide continuation without inventing a winner.
+    """
+    validation=delivery_admission(scene)
+    ready=validation['strict_delivery'] and validation['coordination']
+    result={
+        'status':'deliverable' if ready else 'needs_review',
+        'validation':validation,
+        'next_command':['ds','compile' if ready else 'validate','scene.json','--delivery','--require-coordination'],
+        'scope':'unchanged_source_scene',
+        'note':('原规格已通过交付与协调检查；无需应用新手法，可直接编译。'
+                if ready else '原规格尚未通过完整交付与协调检查；先检查原因，不把未选手法或原场景误当可投送结果。'),
+    }
+    active=scene['fields'].get(dimension)
+    if isinstance(active,dict) and active.get('status') in _ACTIVE:
+        result['active_field']={'path':dimension,**deepcopy(active)}
+    return result
+
+
 def _mirror_owners(scene,inventory,owners,params):
     """Use explicit same-subject reflection and mirror boxes, not optical inference.
 
@@ -277,8 +299,18 @@ def _method_evidence(scene,selection,policy,*,preset=False):
                       for layer in plan.get('layers',[]) if isinstance(layer,dict))
             if mid in _PLAN_REQUIRED and not known:
                 reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.layout.value','该手法须有现有已绑定的轴/成对结构、空域或重复组；请用构图几何计划确认，不按示例默认制造形状或场景。',method_id=mid))
-            if mid==_DIAGONAL and params.get('figure_relation')!='停在斜线的远端' and not known:
+            if mid==_DIAGONAL and params.get('figure_relation') in ('沿斜向前进','身体朝同一斜向伸展') and not known:
                 reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
+            if mid==_DIAGONAL and params.get('figure_relation')=='面部避开斜线边缘':
+                from .shot_language import shadow_diagonal_carrier
+                from .portrait_cues import face_receiver_state
+                carrier = shadow_diagonal_carrier(scene['fields'],goal=scene.get('goal'))
+                if not carrier or carrier != params.get('diagonal_element'):
+                    reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.light',
+                                        '先明确实际受光面与阴影斜边，不把示例当成场景载体。',method_id=mid))
+                if len(actors)!=1 or not all(face_receiver_state(scene,a)=='visible' for a in actors):
+                    reviews.append(_why('ATLAS_VISIBLE_BINDING_REQUIRED','fields.framing.value',
+                                        '阴影边缘与面部关系需绑定唯一可见脸部。',method_id=mid))
             slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
             blockers.extend(slot_blockers)
             for reason in actual_slot_blockers(scene, mid, params):
@@ -314,6 +346,27 @@ def _author_guard(before,after,selection,*,preset=False):
             continue
         if path in append_paths and _preserves_value(path,old.get('value'),(new or {}).get('value'),append_paths):
             continue
+        if path=='light' and isinstance(new,dict):
+            from .local_light_refinement import LOCAL_LIGHT_RECIPES, refine_local_light
+            from .methods import render_method
+            steps=[step for step in selection['selections'] if step['id'] in LOCAL_LIGHT_RECIPES]
+            if len(steps)==1:
+                step=steps[0]
+                exact=refine_local_light(old,render_method(step['id'],step.get('params'),bundle=bool(step.get('bundle'))))
+                if exact==(new.get('value'),new.get('source')):
+                    continue
+        if old.get('source')=='intent:literal' and isinstance(new,dict):
+            # An exact registered pose refinement preserves the original
+            # authored fact byte-for-byte; it is not a replacement of it.
+            from .method_observable_parts import POSE_RECIPES, refine_literal_pose
+            from .methods import render_method
+            steps=[step for step in selection['selections'] if step['id'] in POSE_RECIPES
+                   and resolve_method_path(before['fields'],_get(step['id'])['target'],step.get('subject'))==path]
+            if len(steps)==1:
+                step=steps[0]
+                exact=refine_literal_pose(old,render_method(step['id'],step.get('params'),bundle=bool(step.get('bundle'))))
+                if exact==(new.get('value'),new.get('source')):
+                    continue
         if (old.get('source')==SOURCE and owned_default_value(path,old.get('value'))
                 and not old.get('locked') and field_lock_owner(before,path) is None):
             owned.append({'path':path,'source':SOURCE,'reason':'exact_unlocked_atlas_default_re_evaluated'})
@@ -330,7 +383,8 @@ def _author_guard(before,after,selection,*,preset=False):
 def method_selection(identity,report,*,bundle=False):
     witness=report.get('recommended')
     if witness is None:return None
-    record={'id':identity,'params':deepcopy(witness['parameters'])}
+    from .semantic_parameters import recommendation_replay_parameters
+    record={'id':identity,'params':recommendation_replay_parameters(identity,witness,bundle=bundle)}
     if report.get('subject') is not None:record['subject']=report['subject']
     if report.get('append'):record['append']=True
     if bundle:record['bundle']=True
@@ -365,7 +419,7 @@ def _annotate_parameter_evidence(scene,report):
                     row['scene_carrier_candidates']=hints
 
 
-def admit_report(scene,report,policy,selection,*,preset=False):
+def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
     """Enrich a report in place only within the opt-in call's private result."""
     canonical=report['status']
     info={'canonical_status':canonical,'status':canonical,'actual_image':'not_inspected',
@@ -411,6 +465,11 @@ def admit_report(scene,report,policy,selection,*,preset=False):
         report['reasons']=[*_reasons(report),_why('ATLAS_NO_COMPLETE_WITNESS','selections','当前没有可完整重放的共同见证。')]
     else:
         blockers,reviews=_method_evidence(scene,selection,policy,preset=preset)
+        if broad:
+            from .visual_method_witness import broad_light_role_review
+            for step in selection["selections"]:
+                if role_review:=broad_light_role_review(scene,step["id"],policy):
+                    reviews.append(_why("ATLAS_LIGHT_ROLE_REVIEW","fields.light",method_id=step["id"],**role_review))
         try:
             after=compose_methods(scene,selection,render_method)
         except (MethodError,OperationError) as exc:

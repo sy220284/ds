@@ -101,12 +101,12 @@ def _shot_facts(entry: dict) -> tuple[dict[str, set[str]], set[str], bool]:
     return paths, affirmative, registered
 
 
-def _visual_recipe_conflicts(scene, visible):
+def _visual_recipe_conflicts(scene, visible, *, strict=False):
     """Only intact source-qualified registered prose can imply a recipe.
     The same known geometry/role predicates used for Atlas also reject old
     persisted hard contradictions; unknown legacy prose remains editable.
     """
-    from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE
+    from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE, COUNTERWEIGHT, RATIO_METHODS
     from .linked_method_contract import _matches
     from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
     from .adaptive_bindings import project_registered_binding_text, validate_filtered_patch_value
@@ -123,13 +123,76 @@ def _visual_recipe_conflicts(scene, visible):
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"], path,error["message"],("fields.layout.value","framing")))
+    from .actor_applicability import actor_path_parts
+    from .method_observable_parts import POSE_RECIPES, check_observable_method_parts
+    for path,row in scene["fields"].items():
+        owner=actor_path_parts(path)
+        if not owner or owner[1]!="pose" or not _active(row) or not isinstance(row.get("value"),str):
+            continue
+        for identity in sorted(POSE_RECIPES & {tok.removeprefix("method:") for tok in _sources(row) if tok.startswith("method:")}):
+            matches,complete=_matches(identity,row["value"],parameters=True)
+            if not complete or not matches:
+                if strict:
+                    issues.append(_issue("method_pose_recipe_review_required",path,
+                        "登记姿势来源已不能精确重放；请明确重新选择姿势或修订为作者文字。",("fields.framing.value","fields.scene")))
+                continue
+            for _,_,params in matches:
+                try:
+                    check_observable_method_parts(scene,{"id":identity,"parameters":params},[owner[0]],owner[0])
+                except OperationError as exc:
+                    error=exc.data["error"]
+                    issues.append(_issue(error["code"],path,error["message"],("fields.framing.value","fields.scene","fields."+path.rsplit(".",1)[0]+".action")))
+    from .local_light_refinement import LOCAL_LIGHT_RECIPES, split_light, local_light_check
+    light = _current(scene["fields"],"light")
+    if any("method:"+identity in _sources(light) for identity in LOCAL_LIGHT_RECIPES):
+        try:
+            _,_,details=split_light(light)
+            for identity,params,_ in details:
+                local_light_check(scene,identity,params)
+        except OperationError as exc:
+            error=exc.data["error"]
+            issues.append(_issue(error["code"],"light",error["message"],("fields.framing.value","fields.scene")))
+    from .catchlight_contract import FRONT_SOFT, front_reflection_issue
+    from .local_light_refinement import description
+    if "method:"+FRONT_SOFT in _sources(light):
+        matches,complete=_matches(FRONT_SOFT,description(light.get("value")),parameters=True)
+        if complete and len(matches)==1:
+            if issue:=front_reflection_issue(scene,matches[0][2]):
+                issues.append(_issue(issue["code"],"light",issue["message"],("fields.scene","goal")))
+        elif strict:
+            issues.append(_issue("method_light_recipe_review_required","light",
+                "登记的正面柔光无法唯一重放；请用当前方法重新选择，或明确修订为作者文字。",("goal",)))
+    # A registered full primary recipe must satisfy the same facial-light
+    # relationships as an explicit prose technique, including in draft edits.
+    if len(visible)==1 and len(scene_actor_ids(scene))==1:
+        from .portrait_cues import registered_portrait_light_claims, portrait_light_conflicts
+        actor=next(iter(visible))
+        if names:=registered_portrait_light_claims(scene,actor):
+            from .fact_closure import _clauses as literal_clauses
+            from .author_facts import field_text,scoped_matches
+            for name in names:
+                pattern=re.escape(name)
+                # A named method cannot circumvent an author exclusion just
+                # because its model-facing literal omits the technique name.
+                if (any(h.state=="negated" for h in scoped_matches(scene.get("goal",""),pattern,physical_owner=True))
+                        or any(h.state in ("affirmed","negated") for h in scoped_matches(
+                            field_text(scene["fields"],"negative"),pattern,physical_owner=True))):
+                    issues.append({**_issue("REGISTERED_LIGHT_ROLE_CONFLICT","light",
+                        "当前明确排除了此光影手法；请保留排除项或显式修订原意。",("goal","negative")),"values":[name,"排除"]})
+            def conflict(axis,first,second,message):
+                if axis=="light" and (first in names or second in names):
+                    issues.append({**_issue("REGISTERED_LIGHT_ROLE_CONFLICT","light",message,("goal","focus","framing")),
+                                   "values":[first,second]})
+            portrait_light_conflicts([*literal_clauses(scene.get("goal")),
+                                      *literal_clauses(field_text(scene["fields"],"light")),*names],
+                                     conflict,scene=scene,actor=actor)
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):
         return issues
     sources = _sources(composition)
-    for identity in (TRIANGLE, "atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
-                     "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY):
+    for identity in (TRIANGLE, COUNTERWEIGHT, "atl-04-05aa77ec19ba", "atl-04-7d2bebc94d76",
+                     "atl-04-f67358ac8452", EYE_THIRDS, _EMPTY, *RATIO_METHODS):
         if "method:"+identity not in sources:
             continue
         matches, complete = _matches(identity, text, parameters=True)
@@ -165,7 +228,7 @@ def validate_catalog_semantics(scene: dict, *, strict: bool = False) -> list[dic
     scopes = _scopes(scene)
     owners = scene_actor_ids(scene)
     visible = {actor for actor in owners if _object(scopes.get(actor)).get("mode") != "offscreen"}
-    issues = _visual_recipe_conflicts(scene, visible)
+    issues = _visual_recipe_conflicts(scene, visible, strict=strict)
     from .bound_surface_identity import primary_surface_conflicts
     for owner, path, witness in primary_surface_conflicts(scene):
         issues.append(_issue("BOUND_SURFACE_AUTHOR_MATERIAL_CONFLICT", "material",

@@ -5,6 +5,8 @@ measurement guarantees or claims about delivered image pixels.
 """
 from __future__ import annotations
 
+from .layout_ratio_geometry import GRID_FOCUS_TOLERANCE
+
 from collections import Counter
 from copy import deepcopy
 from decimal import Decimal
@@ -355,13 +357,13 @@ def project_geometry(scene: dict, *, visible_scene: dict | None = None,
                 plan=next(g for g in built if g["id"]==guide["id"])
                 for line in plan["paths"]:
                     (x1,y1),(x2,y2)=line
-                    if (abs(x1-x2)<1e-9 and abs(cx-x1)<=.025 and min(y1,y2)<=cy<=max(y1,y2)):
+                    if (abs(x1-x2)<1e-9 and abs(cx-x1)<=GRID_FOCUS_TOLERANCE and min(y1,y2)<=cy<=max(y1,y2)):
                         side="左" if x1<.5 else "右"
                         aligned=f"{names[primary]}轮廓中心靠声明的{side}侧黄金分割线"
                         result["details"].append(aligned)
                         cue += "；"+aligned
                         break
-                    if (abs(y1-y2)<1e-9 and abs(cy-y1)<=.025 and min(x1,x2)<=cx<=max(x1,x2)):
+                    if (abs(y1-y2)<1e-9 and abs(cy-y1)<=GRID_FOCUS_TOLERANCE and min(x1,x2)<=cx<=max(x1,x2)):
                         aligned=f"{names[primary]}轮廓中心靠声明的横向黄金分割线"
                         result["details"].append(aligned)
                         cue += "；"+aligned
@@ -524,12 +526,18 @@ def project_optics(scene: dict, *, visible_scene: dict | None = None,
                     words.append("约四十度明显俯角，人物头顶与肩部上方轮廓可见")
                 else:
                     words.append("镜头仰拍" if pitch>0 else "镜头俯拍" if pitch<0 else "镜头保持水平")
-            if "yaw_deg" in axis:
+            # A source-owned numeric direction is already legible in
+            # the exact optical row. Keep soft cues for automatic designs
+            # or nonliteral settings, not a second copy of an author axis.
+            exact_orientation = source=="intent:literal" and _hard(scene,path,original) and not exact_camera_control
+            if "yaw_deg" in axis and not exact_orientation:
                 yaw=axis["yaw_deg"]
                 words.append("镜头朝右转" if yaw>0 else "镜头朝左转" if yaw<0 else "镜头朝正前方")
             if "roll_deg" in axis:
                 roll=axis["roll_deg"]
-                words.append("画框顺时针倾斜" if roll>0 else "画框逆时针倾斜" if roll<0 else "画框无横滚")
+                if ((roll!=0 and not exact_orientation)
+                        or (roll==0 and (source!="intent:literal" or not _hard(scene,path,original)))):
+                    words.append("画框顺时针倾斜" if roll>0 else "画框逆时针倾斜" if roll<0 else "画框无横滚")
             cue="，".join(words)
             literal=format_camera_field(path,exact)
         elif path=="camera.focus_distance_m" and _number(exact) and exact>0:

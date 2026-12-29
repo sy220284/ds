@@ -403,7 +403,19 @@ def _context_exclusion_targets(kind, cue):
     return _EXCLUDED_CONTEXTS.get(kind,set())
 
 
+def _physical_evidence_key(scene):
+    from .author_facts import field_text
+    fields=scene.get("fields",{})
+    return (scene.get("goal"),*(field_text(fields,path) for path in
+            ("scene","negative","time_of_day","weather","atmosphere")))
+
 def scene_visual_evidence(scene):
+    """Pure physical source analysis, shared for unchanged request inputs."""
+    from .author_facts import memoized_source_analysis
+    return memoized_source_analysis(("physical-scene",*_physical_evidence_key(scene)),
+                                    lambda: _derive_scene_visual_evidence(scene))
+
+def _derive_scene_visual_evidence(scene):
     """Derive bounded scene/crop evidence; never persist invented geometry.
 
     The active scene supplies actual location/structure nouns. Goal and
@@ -456,9 +468,22 @@ def scene_visual_evidence(scene):
 
 
 def context_for(scene, *, _evidence=None):
-    """Choose a compatible primary context while retaining other evidence."""
+    """Choose a compatible primary context for the current evidence and roles."""
+    from .author_facts import memoized_source_analysis
+    import json
+    evidence=_evidence if _evidence is not None else scene_visual_evidence(scene)
+    key=_scene_context_key(scene)
+    # The private supplied-evidence entry can be used independently, including
+    # deliberately edited evidence. Bind its exact contents, not its identity.
+    try:
+        fingerprint=json.dumps(evidence,ensure_ascii=False,sort_keys=True,separators=(",",":"))
+    except (TypeError,ValueError):
+        return _derive_context(scene,evidence,key[-1])
+    return memoized_source_analysis(("physical-context",*key,fingerprint),
+                                    lambda: _derive_context(scene,evidence,key[-1]))
+
+def _derive_context(scene,evidence,flowers_excluded):
     from .author_facts import scoped_matches, excluded_carriers
-    evidence = _evidence if _evidence is not None else scene_visual_evidence(scene)
     text = evidence["scene_text"]
     night = evidence["night"]
     night_cue = next((row["cue"] for row in evidence["night_evidence"] if row["state"]==night), "夜间")
@@ -484,8 +509,7 @@ def context_for(scene, *, _evidence=None):
         return {"kind":"night_unspecified","cue":night_cue,"position":.5,"environment_preferred":False}
     # Shop evidence by itself does not establish an illuminated night store.
     available = [part for part in components if part["kind"] != "night_shop"]
-    from .author_facts import visual_exclusion
-    if visual_exclusion(scene,"flowers"):
+    if flowers_excluded:
         available = [{**part,"kind":"garden"} if part["kind"]=="flower_garden" else part for part in available]
     rain = any(hit.state=="affirmed" for hit in scoped_matches(text,r"雨后",physical_owner=True))
     if rain and "street" in by_kind and not excluded_carriers(scene.get("fields",{}),scene.get("goal")) & _EXCLUDED_CONTEXTS["rainstreet"]:
@@ -510,14 +534,13 @@ def context_for(scene, *, _evidence=None):
 def _scene_context_key(scene):
     """Only inputs actually read by scene_visual_evidence / context_for.
 
-    The explicit flower veto is the sole frame-dependent input here.
-    Layout, pose, light and resolved primary readers are *not* cached by
-    this key: their candidate-specific checks must still run.
+    The explicit flower veto is frame-dependent; depth and focus can
+    downgrade an otherwise independent landmark to distant context.
+    Layout, pose, light and actual frame validation still run independently.
     """
     from .author_facts import field_text, visual_exclusion
     fields = scene.get("fields", {})
-    return (scene.get("goal"), *(field_text(fields,p) for p in
-            ("scene","negative","time_of_day","weather","atmosphere")),
+    return (*_physical_evidence_key(scene),field_text(fields,"depth"),field_text(fields,"focus"),
             visual_exclusion(scene,"flowers"))
 
 

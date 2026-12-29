@@ -448,9 +448,9 @@
       "reason": "同基础人物路线+暖白/轻色偏和窗光确认，已有主题绑定。"
     },
     "style_preset:sculptural-editorial": {
-      "digest": "a14d8ab8ca96036ada2f0d0201e3ee38e2db44d9a0dbf19853ae6517adc95f3f",
+      "digest": "e892514d39249495f5c1f99464766f577919d63c6c1c9dd454ff5390acafb20f",
       "disposition": "preserve_distinct_contract",
-      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫。"
+      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫；新增静态阴影边缘关系仅在真实受光面和可见面部成立时可回放，不改变原有斜向选项。"
     },
     "style_preset:high-key-copyspace": {
       "digest": "b01a576d28c5f2df38eeb37ff4749f9a67f20fb6bc6898b00e51afa56323ec2b",
@@ -458,7 +458,7 @@
       "reason": "产品留白与高调，留白构图区域槽和回归视线参数。"
     },
     "style_preset:reflective-packshot": {
-      "digest": "e0becf9656b639cd81891a88a5983fdbc70df14bf2ea16a36f78a770864616dd",
+      "digest": "f63fd16017c9d742bec977cf2ec0b991e313161e0a1e996cbffa9544de0ba72b",
       "disposition": "preserve_distinct_contract",
       "reason": "商品接触路线+光圈8–11及已确认反光表面边条，非黑白排布。"
     },
@@ -488,7 +488,7 @@
       "reason": "无人路径路线+真实实景暖灯、对应倒影锚点和夜暮条件。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
     },
     "style_preset:monochrome-graphic": {
-      "digest": "79867015380fcf08f1cf0c38f1540033ce78068c0415c664d996d73d72878ad6",
+      "digest": "28e6d541938fbf46ecdafaa2f4abe6ef6648855b12378cd3872d303f409e0e41",
       "disposition": "preserve_distinct_contract",
       "reason": "商品配重路线+黑白色模式、明暗面积和值域。"
     },
@@ -628,7 +628,7 @@
       "reason": "暗树间局部光束与地面亮斑有同向依据，非暖光岛或蒸汽。"
     },
     "route:single-product-readable-contact": {
-      "digest": "681f0458604d2f63b5776ffe5507f5c306c374777e57cf362959318b84ea3c6e",
+      "digest": "05582314ddf8b7ab1f46331885af67d4461d8a431c8f71bca8c70ab74173a86e",
       "disposition": "preserve_distinct_contract",
       "reason": "同一商品的接触/焦面与配重/主次两分支，明确场景证据；风格预设引用而不再复制。"
     },

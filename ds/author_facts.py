@@ -5,7 +5,7 @@ local to the matched phrase; an unrelated later negative cannot erase it.
 """
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import Thread, current_thread
@@ -14,10 +14,19 @@ import re
 from .core.literal_text import _unquoted_characters
 
 _ACTIVE = {"specified", "inherited", "variable"}
-_NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|别|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
+# 别 is a prohibition only as a free operator, not in productive
+# coordinating adverbs (分别), intensifiers (特别), or nominal compounds.
+# The same lexical boundary applies to residual scanning and scoped atoms.
+BIE_OPERATOR = r"(?<![分特区辨识鉴性类级个告离送道诀永话])别(?!人|的|处|名|称|样|具|致)"
+_NEGATION = re.compile(r"(?:不需要|不想|不考虑|不再|不|"+BIE_OPERATOR+r"|勿|不要|禁止|避免|未|没有|不是|并非|不必|无需|无|排除|不得|不许)(?:再|要|出现|使用|添加|表现|呈现|选择|佩戴|保持|拍摄|令|让)?\s*$")
 _BOUNDARY = re.compile(r"[^，,。；;！？!?\n]+")
 _NEGATIVE_FIELD_LABEL = re.compile(r"^\s*(?:排除项|排除|负面提示)[：:]\s*")
-_EMBEDDED = re.compile(r"屏幕|海报|画像|照片|倒影|画作|肖像画|壁画|墙画|插画|镜像|雕像|文字|印花|图案")
+REPRESENTED_CARRIER_TERMS=("屏幕","广告牌","宣传牌","海报","画像","照片","倒影","画作","肖像画","壁画","墙画","插画","镜像","雕像")
+_EMBEDDED = re.compile("|".join((*REPRESENTED_CARRIER_TERMS,"文字","印花","图案")))
+# A negative wearing action is not a demand to remove an illustrated hat.
+_HEADWEAR_NOUN=r"(?:帽子|棒球帽|贝雷帽|草帽|渔夫帽|礼帽)"
+HEADWEAR_EXCLUSION=re.compile(r"(?:不要|不许|禁止|不|未|没有|别)(?:佩戴|戴)(?P<hat>"+_HEADWEAR_NOUN+r")")
+HEADWEAR_POSITIVE=re.compile(r"(?:戴着|戴|佩戴)?(?P<hat>"+_HEADWEAR_NOUN+r")")
 
 # Bounded visible held-object vocabulary shared by the free-text parser and
 # framing planner. Large props (e.g. umbrellas) are parseable but do not prove
@@ -30,12 +39,19 @@ BOTH_HANDS_VISIBLE = re.compile(r"(?:两手|双手)(?:均|都|完整|全部)?(?:
 SHORT_HANDHELD = re.compile(_HAND_POSITION_VERB+r"(?:"+_SMALL_HELD_OBJECT+r"|雨伞)")
 _HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
 HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)
+# A completed stop and stable stance imply standing when affirmed, but
+# negating completion or stability does not negate the standing posture.
+STANDING_BASE = ("站着","站立")
+STANDING_SETTLED = ("站定","站住")
+STANDING_STABLE = ("站稳",)
+STATIC_STANDING = re.compile(r"(?:"+"|".join((*STANDING_BASE,*STANDING_SETTLED,*STANDING_STABLE))+r")")
 STATIC_SEATED = re.compile(r"坐着|坐姿|坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子|台阶|床沿)(?:上)?")
 # Explicit reading of a physical book is a local object-use activity,
 # without proof of hand attachment. A generic "看书" is not enough to
 # establish the object's physical endpoints.
-BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍))"
+BOOK_PAGE_TURN = re.compile(r"翻书|翻动书页|翻开书页")
+BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍)|"+BOOK_PAGE_TURN.pattern+r")"
 PHONE_USE = r"(?:玩|看)手机"
 # Current local activity, not a new prop or a guessed attachment to either hand.
 PLANT_CARE_ACTIVITY = re.compile(r"(?:正在|正)?(?:修剪|整理)(?:花朵|花枝|花束|鲜花|叶片|盆栽)")
@@ -64,14 +80,27 @@ def manner_core(text: str) -> str:
 # and never turn represented/uncertain text or an actor predicate into a
 # physical setting. The caller retains unknown text after the exact span.
 _LOCATION_PREFIX = re.compile(r"在|位于|于")
-_LOCATION_END = re.compile(
-    r"(?:现场|市集|集市|附近|门口|入口|出口|尽头|外面|里面|旁边|间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|平台|大厅|码头|甲板|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪|岭|峰|径|坡|中央|中间|院|洞|端|里|内|外|旁|前|后|边|上|下|中)"
-    r"(?:附近|门口|入口|出口|尽头|旁边|上|里|内|外|旁|边|前|后|中|下)?$"
+# A relative position is not a physical noun. Keep productive venue,
+# structure, terrain and support head morphemes separate from relative
+# suffixes; otherwise any abstract noun followed by 里/中 became a scene.
+_LOCATION_HEAD = (
+    r"(?:现场|市集|集市|门口|入口|出口|街口|路口|巷口|拐角|"
+    r"间|场|馆|厅|店|市|园|台|站|桥|路|道|街|巷|门|廊|梯|阶|岸|湾|港|村|镇|楼|厂|坊|铺|舍|房|屋|坞|亭|处|中心|"
+    r"室|棚|仓|库|局|哨|窑|堡|殿|庙|宫|塔|阁|庭|宅|苑|寺|"
+    r"平台|大厅|码头|甲板|栏杆|扶手|墙面|门框|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪流|溪|岭|峰|径|坡|院|洞|端|"
+    r"岛|池|海|湖|河|江|山|谷|林|堤|坝|家|车厢|草坪|草地|空地|地面)"
 )
+_LOCATION_RELATIVE = r"(?:附近|门口|入口|出口|尽头|旁边|外面|里面|中央|中间|一边|一侧|另一边|另一侧|脚下|上|里|内|外|旁|边|前|后|中|下)"
+# Local supports can license a location relation only with a relative
+# endpoint; a bare object head inside 桌布/窗帘 must never extend a venue.
+_LOCATION_SUPPORT_HEAD=r"(?:树|船|墙|窗|桌|椅|凳|床|柜|盆|帘)"
+_LOCATION_END = re.compile(r"(?:"+_LOCATION_HEAD+"(?:"+_LOCATION_RELATIVE+")?|"+_LOCATION_SUPPORT_HEAD+_LOCATION_RELATIVE+r")$")
+_PROGRESSIVE_LOCATION = re.compile(r"等待|等候|考虑|思考|想念|准备|正在|进行|讨论")
+
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
 _OPEN_LOCATION = re.compile(r"(?:在|位于|于)[㐀-鿿A-Za-z0-9·・]{2,48}")
 _LOCATION_NONPLACE = re.compile(
-    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|随便|什么|"
+    r"画作|图案|照片|海报|屏幕|文字|倒影|画像|画面|画内|画外|构图|镜头|相机|不知道|不明|未知|某种|某处|某地|某个地方|随便|什么|"
     r"看向|望向|看着|注视|看书|看手机|微笑|浅笑|大笑|回头|回眸|回望|转头|"
     r"迈步|漫步|行走|步行|站着|坐着|坐在|站在|蹲在|躺在|停在|走进|走出|步入|穿着|身穿|拿着|手持|"
     r"照亮|照射|投射|拍摄|拍照|对焦|安静|静静|从容|缓缓|慢慢|轻轻|"
@@ -153,6 +182,25 @@ def location_span_allowed(text: str, start: int, stop: int) -> bool:
     if _local_body_region(text[start:]):
         return False
     value = text[start:stop]
+    # A place noun head can also be a morpheme of a physical predicate.
+    # Inspect its complete original token before accepting a clipped place.
+    # Do not cut a genuine station name or a following nominal compound.
+    from .body_vocabulary import STATIC_POSE_TOKEN
+    for action in STATIC_POSE_TOKEN.finditer(text,start):
+        if action.start()>=stop:
+            break
+        tail=text[action.end():]
+        if re.match(r"(?:$|[，,。；;！？!?\s]|之后|以后|后|随后|然后|再|同时|并|且)",tail):
+            return False
+    # A productive head can also be the first morpheme of a represented
+    # carrier (for example 海 in 海报). The original token, not a clipped
+    # prefix, determines whether this is a physical location.
+    if any(hit.start() < stop < hit.end() for hit in _EMBEDDED.finditer(text,start)):
+        return False
+    # A theme attached directly to a represented carrier names the depicted
+    # site, not the live setting, even if the prefix is a real venue noun.
+    if re.match(r"(?:主题|题材|风格)(?:"+_EMBEDDED.pattern+r")",text[stop:]):
+        return False
     # A directional operator without a following physical noun inside the
     # proposed span cannot belong to the setting. The verb/unknown tail is
     # left to actor parsing or confirmation, including unregistered verbs.
@@ -176,9 +224,14 @@ def open_location_body(text: str, start: int, end: int | None = None) -> re.Matc
     """
     limit = len(text) if end is None else min(end, len(text))
     remaining = text[start:limit]
-    # 在 may denote progressive aspect; exclude such a verb-led remainder.
-    if re.match(r"等待|考虑|思考|想念|准备|正在|进行", remaining):
-        return None
+    # 在 may denote progressive aspect. A verb stem plus a room head
+    # is a genuine locative only at a complete noun/actor boundary (准备室
+    # or 讨论室), not a clipped progressive phrase such as 讨论室内构图.
+    if _PROGRESSIVE_LOCATION.match(remaining):
+        room=re.match(r"(?:准备|讨论)室(?:"+_LOCATION_RELATIVE+r")?",remaining)
+        if (not room or (room.end()!=len(remaining)
+                         and not actor_predicate(text,start+room.end(),"locative-boundary"))):
+            return None
     if _local_body_region(remaining):
         return None
     longest = None
@@ -211,13 +264,16 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
-WALK_ACTIVITY = r"(?:漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
+WAIT_ACTIVITY = r"(?:正在|正)?(?:(?:等候|等待)(?:列车|火车|动车|高铁|地铁|公交车|公共汽车|巴士|班车|电车)(?:进站|到站|到来)?|候车|等车)"
+WALK_ACTIVITY = r"(?:沿(?:着)?(?:墙面|墙|栏杆|河岸|海岸|小路|道路)(?:行走|漫步|步行)|漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
 
 def walking_atom(text):
     core = manner_core(text) if isinstance(text,str) else ""
     if not re.fullmatch(WALK_ACTIVITY,core):
         return None
+    if re.fullmatch(r"沿(?:着)?(?:墙面|墙)(?:行走|漫步|步行)",core):
+        return "walk_along_wall"
     if core.startswith(("快走","快步")):
         return "fast_walk"
     if core=="前行" or core.endswith(("向前迈步","向前")):
@@ -317,10 +373,36 @@ LOCAL_WEIGHT_DIRECTION = re.compile(_SUPPORT_ACTOR +
     r"(?:方|侧)?(?:移动|转移|偏移)?")
 # Bearing weight is a body-balance relationship; it does not assert a named
 # surface or turn the other foot's contact point into a load-bearing foot.
+# Local grounded leaning does not imply a hand contact or an invented
+# setting. A compound physical venue is handled by the actor/location parser.
+STRUCTURAL_SUPPORTS = r"(?:栏杆|扶手|墙面|墙|门框|立柱|柱子)"
+LEAN_SUPPORT = re.compile(r"(?:靠在|倚靠在|斜靠在)"+STRUCTURAL_SUPPORTS+r"(?:上|旁|处)")
+CHAIR_BACK_LEAN = re.compile(r"(?:靠在|倚靠在|斜靠在)(?:椅背|椅子靠背)上")
+
+def chair_book_activity(text):
+    """A physical back support and an independent fine-motor predicate."""
+    if isinstance(text,str) and (lean:=CHAIR_BACK_LEAN.match(text)) and BOOK_PAGE_TURN.fullmatch(text,lean.end()):
+        return lean.span(),(lean.end(),len(text))
+    return None
+HAND_SUPPORT_EXCLUSION = re.compile(
+    r"(?P<hand>双手|两手|左手|右手)(?:未|没有|不|不要|别|禁止)(?:扶着|扶|撑着|撑|支撑)"
+    r"(?P<target>栏杆|扶手|墙面|墙)")
+LOCAL_LEG_LOAD = re.compile(_SUPPORT_ACTOR +
+    r"(?:(?P<load>(?:重量|体重|身体重量)(?:主要)?由)|(?:身体)?重心(?:落在?|在|压在?))"
+    r"(?P<side>左|右)腿(?(load)(?:承担|承托|支撑)|(?:上)?)")
+LOCAL_LEG_FLEX = re.compile(_SUPPORT_ACTOR +
+    r"(?P<side>左|右)腿(?P<relaxed>放松(?:地)?)?(?:轻微|微微|微|稍微|稍)?(?:屈曲|屈|弯曲|弯着)")
+
+def leg_flex_atom(text):
+    if isinstance(text,str) and (match:=LOCAL_LEG_FLEX.fullmatch(text)):
+        return ("left" if match["side"]=="左" else "right")+"_leg_"+("relaxed_bent" if match["relaxed"] else "bent")
+    return None
+
 LOCAL_FOOT_LOAD = re.compile(_SUPPORT_ACTOR + r"(?:左|右|双|两|前|后)(?:脚|足)" + _FOOT_MANNER + r"(?:主要)?承重")
 _LOCAL_BODY_STATES = (("pose", LOCAL_ARM_REST), ("footwork", LOCAL_KNEE_FLEX),
                       ("body_balance", LOCAL_SHOULDER_LINE), ("body_balance", LOCAL_WEIGHT_DIRECTION),
-                      ("body_balance", LOCAL_FOOT_LOAD))
+                      ("body_balance", LOCAL_FOOT_LOAD), ("body_balance", LOCAL_LEG_LOAD),
+                      ("footwork", LOCAL_LEG_FLEX))
 
 
 def local_body_state_axis(text):
@@ -333,6 +415,8 @@ def balance_direction_atom(text):
         # which shoulder is lower at the end of that movement.
         if match["state"] != "降低":
             return "shoulder_line", _SIDE_KEY[match["side"]]
+    if match:=LOCAL_LEG_LOAD.fullmatch(text):
+        return "support_leg",("left_leg" if match["side"]=="左" else "right_leg")
     if match := LOCAL_WEIGHT_DIRECTION.fullmatch(text):
         direction = match["direction"]
         return ("weight_depth" if direction in "前后" else "weight_lateral",
@@ -356,48 +440,12 @@ HEAD_ORIENTATION_CUE = (
     + _HEAD_ROTATION_NOUN + _HEAD_ROTATION_MODIFIER + r"(?:" + _HEAD_ROTATION_VERB + r"|转向|转|扭))"
 )
 
-# The same finite target vocabulary serves parsing, exact projection and
-# goal/field conflict checks. A landing predicate needs an explicit gaze
-# noun: "落在窗外" alone could describe light, fabric or an object.
-GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
-                         "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
-                         "海面","海水","天空")
-_GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
-GAZE_LANDING_CLAUSE = r"(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:" + _GAZE_LOCATION_TARGET + r")"
-_GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
-_OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
-                      "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
-                      "上方":"offscreen:up","下方":"offscreen:down"}
-
-def gaze_landing_target(value):
-    if isinstance(value,str) and (match := _GAZE_LANDING.fullmatch(value)):
-        target = match["target"]
-        if target in ("镜头","相机"):
-            return None if match["outside"] else "camera:lens"
-        return _OFFSCREEN_TARGETS.get(target,target) if match["outside"] else target
-    return None
-
-
-def gaze_landing_terms():
-    """Exact synonyms, preserving ordinary direction vs explicit offscreen."""
-    groups={}
-    def add(key, phrase):groups.setdefault(key,set()).add(phrase)
-    sides={"左侧":"left","左边":"left","左方":"left","右侧":"right","右边":"right","右方":"right"}
-    for target in GAZE_LOCATION_TARGETS:
-        key="camera" if target in ("镜头","相机") else sides.get(target,target)
-        for prefix in ("看向","望向","看着","注视","看"):
-            add(key,prefix+target)
-        for noun in ("视线","目光"):
-            for verb in ("落在","落向","停在"):
-                add(key,noun+verb+target)
-                if target in _OFFSCREEN_TARGETS:
-                    offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
-                    add(offscreen,noun+verb+"画外"+target)
-        if target in _OFFSCREEN_TARGETS:
-            offscreen=_OFFSCREEN_TARGETS[target].replace(":","_")
-            for prefix in ("看向","望向","看着","注视"):
-                add(offscreen,prefix+"画外"+target)
-    return {key:tuple(sorted(phrases)) for key,phrases in groups.items()}
+# A current movement phase can introduce a gaze change, not a new actor
+# or an independent scene. Retain the full phase and concrete gaze target.
+PATH_GAZE_PHASE = re.compile(
+    r"(?P<phase>(?:走到|行至|来到)(?:转角|拐角|路口|门口|楼梯平台)(?:的时候|时)(?:抬眼|抬起目光))"
+    r"(?P<gaze>(?:望向|看向|注视)(?:另一侧的|左侧的|右侧的|前方的)?(?:廊柱|立柱|柱子|拱门|门廊|楼梯|窗户|窗外|远处|海面|天空))")
+from .gaze_semantics import GAZE_LANDING_CLAUSE
 
 
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
@@ -406,6 +454,8 @@ from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
     *_LOCAL_BODY_STATES,
+    ("pose",LEAN_SUPPORT),
+    ("pose",CHAIR_BACK_LEAN),
     ("hand_gesture", HAND_KNEE_CONTACT),
     ("hand_gesture", HAIR_ADJUST),
     ("action", PLANT_CARE_ACTIVITY),
@@ -414,7 +464,14 @@ _PREDICATES = (
     ("hand_gesture", SHORT_HANDHELD),
     ("hand_gesture", HELD_SMALL_RELATION),
     ("action", re.compile(PHONE_USE+r"|"+BOOK_READING)),
+    # An exact reading predicate without an object does not prove a book,
+    # phone, or page contact. Preserve the behaviour only.
+    ("action", re.compile(r"阅读")),
     ("action", re.compile(WALK_ACTIVITY)),
+    # A waiting predicate establishes the current activity, not that a
+    # vehicle is already visible, that the person is moving or touching it.
+    # Keep an opaque/abstract waiting target out of this finite contract.
+    ("action", re.compile(WAIT_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
     ("mouth_expression", MOUTH_LITERAL_PATTERN),
     ("gaze", re.compile(GAZE_LANDING_CLAUSE)),
@@ -441,10 +498,15 @@ def actor_predicate(clause: str, start: int, owner: str) -> ActorPredicate | Non
     """
     tail = clause[start:]
     core = manner_core(tail)
+    from .body_vocabulary import static_pose_literal
+    if static_pose_literal(core):
+        for span in scoped_matches(clause,re.compile(re.escape(tail)),physical_owner=True):
+            if span.start==start and span.end==len(clause) and span.state=="affirmed":
+                return ActorPredicate(owner,"pose",tail,start,len(clause),"affirmed")
     # Known manner + a physically meaningful base (including an ordinary
     # standing/reading predicate, without guessing hand contact).
-    if core != tail or core in ("站着", "站立"):
-        simple = (("pose", STATIC_SEATED), ("pose", re.compile(r"站着|站立")),
+    if core != tail:
+        simple = (("pose", STATIC_SEATED),
                   ("action", re.compile(r"迈步|跨步|看书|" + WALK_ACTIVITY)),
                   ("head_pose", re.compile(r"回头|回眸|回望|转头")),
                   ("expression", re.compile(r"微笑|浅笑|大笑")))
@@ -505,6 +567,69 @@ class AuthorSpan:
     state: str
 
 
+@dataclass(frozen=True, slots=True)
+class SourceSlice:
+    """Internal lexical slice; each current character retains its original offset."""
+
+    text: str
+    offsets: tuple[int, ...]
+
+    @classmethod
+    def from_text(cls, text: str, start: int = 0) -> SourceSlice:
+        return cls(text, tuple(range(start, start + len(text))))
+
+    def cut(self, start: int = 0, end: int | None = None) -> SourceSlice:
+        return SourceSlice(self.text[start:end], self.offsets[start:end])
+
+    def strip(self, chars: str | None = None) -> SourceSlice:
+        start = len(self.text) - len(self.text.lstrip(chars))
+        return self.cut(start, len(self.text.rstrip(chars)))
+
+    def without(self, excluded: list[tuple[int, int]]) -> SourceSlice:
+        parts = []
+        start = 0
+        for a, b in excluded:
+            parts.append(self.cut(start, a))
+            start = b
+        parts.append(self.cut(start))
+        return SourceSlice("".join(p.text for p in parts),
+                            tuple(i for p in parts for i in p.offsets))
+
+    def locate(self, phrase: str, *, bounds: tuple[int, int] | None = None) -> tuple[int, int] | None:
+        # A parser rule must establish one occurrence within its own clause.
+        # No "first match" or global phrase lookup for indistinguishable hits.
+        if bounds is not None:
+            a, b = bounds
+            return bounds if 0 <= a < b <= len(self.text) and self.text[a:b] == phrase else None
+        if not phrase:
+            return None
+        start = self.text.find(phrase)
+        return (start, start + len(phrase)) if start >= 0 and self.text.find(phrase,start + 1) < 0 else None
+
+    def witness(self, bounds: tuple[int, int], state: str = "affirmed") -> AuthorSpan | None:
+        a, b = bounds
+        if not 0 <= a < b <= len(self.text):
+            return None
+        start, end = self.offsets[a], self.offsets[b - 1] + 1
+        # A deleted negation/normalization must not be presented as a
+        # contiguous source phrase. Its independently bound parts can still
+        # have exact witnesses.
+        if end - start != b - a:
+            return None
+        return AuthorSpan(self.text[a:b], start, end, state)
+
+    def runs(self, bounds: tuple[int, int], state: str = "affirmed") -> list[AuthorSpan]:
+        a,b = bounds
+        rows = []
+        start = a
+        for end in range(a + 1, b + 1):
+            if end == b or self.offsets[end] != self.offsets[end - 1] + 1:
+                if witness := self.witness((start,end),state):
+                    rows.append(witness)
+                start = end
+        return rows
+
+
 @dataclass(frozen=True)
 class AuthorAtom:
     """Typed evidence emitted at the owning parser decision, not a default."""
@@ -532,8 +657,9 @@ class AuthorAtom:
 
 
 # Exact input slices repeatedly pass through several independent validators.
-# Cache only immutable lexical results within one operation, not parsed facts,
-# actor/scene state or validation outcomes. Bound both entries and input size.
+# Cache exact lexical scans and pure physical scene evidence within one
+# operation. No mutable scene, actor interpretation or validation outcome.
+# Bound both entries and input size; derived results are privately copied.
 _LEXICAL_LIMIT = 512
 _LEXICAL_TEXT_LIMIT = 4096
 
@@ -544,6 +670,8 @@ class _LexicalWork:
     active: bool = True
     visible: dict[str, str] = field(default_factory=dict)
     clauses: dict[str, tuple[tuple[int, str, bool], ...]] = field(default_factory=dict)
+    source_analysis: dict[tuple, object] = field(default_factory=dict)
+    intent_clauses: dict[tuple[str, frozenset[int]], tuple[SourceSlice, ...]] = field(default_factory=dict)
 
 
 _lexical_work: ContextVar[_LexicalWork | None] = ContextVar("lexical_work", default=None)
@@ -569,6 +697,8 @@ def lexical_work_scope() -> Iterator[None]:
         work.active = False
         work.visible.clear()
         work.clauses.clear()
+        work.source_analysis.clear()
+        work.intent_clauses.clear()
         _lexical_work.reset(token)
 
 
@@ -579,6 +709,52 @@ def _current_work(text: str) -> _LexicalWork | None:
             or type(text) is not str or len(text) > _LEXICAL_TEXT_LIMIT):
         return None
     return scope
+
+
+def memoized_source_analysis(key: tuple, derive):
+    """Reuse only a pure bounded source analysis within its owning request.
+
+    Callers own the complete dependency key. Neither a scene object nor a
+    validation result is a suitable key/value. Context copies cannot retain
+    request data after return, and returned dictionaries are never shared.
+    """
+    scope=_current_work("")
+    if (scope is None or any(type(item) not in (str,bool,type(None)) for item in key)
+            or sum(len(item) for item in key if isinstance(item,str))>_LEXICAL_TEXT_LIMIT*2):
+        return derive()
+    from copy import deepcopy
+    cache=scope.source_analysis
+    if key in cache:
+        return deepcopy(cache[key])
+    result=derive()
+    if len(cache)<64:
+        cache[key]=deepcopy(result)
+    return result
+
+
+
+def memoized_intent_clauses(
+        text: str, routed_starts: frozenset[int],
+        derive: Callable[[], list[SourceSlice]]) -> list[SourceSlice]:
+    """Reuse pure exact source partitions, including the routing dependency.
+
+    Slices and their offsets are immutable. Consumers receive a fresh list;
+    no actor attribution, extracted fact, field, or validation is cached.
+    Nonstandard, oversized, or excessive keys retain uncached behavior.
+    """
+    scope = _current_work(text)
+    if (scope is None or type(routed_starts) is not frozenset
+            or len(routed_starts) > 128
+            or any(type(i) is not int or not 0 <= i < len(text) for i in routed_starts)):
+        return derive()
+    key = (text, routed_starts)
+    cache = scope.intent_clauses
+    if key in cache:
+        return list(cache[key])
+    result = derive()
+    if len(cache) < min(64, _LEXICAL_LIMIT):
+        cache[key] = tuple(result)
+    return result
 
 
 def visible_text(text: object) -> str:
@@ -856,7 +1032,7 @@ def field_text(fields, path: str) -> str:
 
 # First-read phrases are frame-level requests, not physical scene evidence.
 # Longest verb comes first so 看到 is not parsed as 看 + 到...
-PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物)\s*$"
+PERSON_FIRST = r"^\s*(?:构图[：:]\s*)?(?:人物为主|人物优先|以人物为主|突出人物|人物(?:为|是)首读目标|以人物为首读目标|人物(?:为|是)第一阅读点)\s*$"
 FIRST_READ = re.compile(r"^(?:先看|第一眼(?:看到|看|落在)|第一视觉(?:焦点|重心)[：:]?)\s*(.+)$")
 
 

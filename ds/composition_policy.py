@@ -192,23 +192,38 @@ def _unquoted(text):
 
 
 def _cue_rows(text, path, keys=None):
+    """Reuse the exact scoped cue scan, never the candidate classification."""
+    from .author_facts import memoized_source_analysis
+    key=("composition-cues",text,path,keys is None,*sorted(keys or ()))
+    return memoized_source_analysis(key,lambda:_derive_cue_rows(text,path,keys))
+
+def _derive_cue_rows(text, path, keys=None):
     """Record bounded words using the same local author-fact scope."""
     from .author_facts import scoped_clauses, scoped_matches
     clauses = scoped_clauses(text)
+    # A ratio printed on an explicitly declared carrier remains text;
+    # never infer actual canvas dimensions from its visual payload.
+    from .intent_planner import _visible_text_clause
+    optical_clauses=([row for row in clauses if not _visible_text_clause(text[row[0]:row[0]+len(row[1])].strip())]
+                     if keys is None or keys & {"ratio","size"} else clauses)
+    # Depicted shot descriptions cannot constrain the actual body extent.
+    from .shot_semantics import represented_frame_clause
+    frame_clauses = [row for row in clauses if not represented_frame_clause(row[1].strip())]
+    rows=[]
     for key, pattern in _CUES.items():
         if keys is not None and key not in keys:continue
-        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=clauses):
+        cue_clauses = (optical_clauses if key in ("ratio","size") else frame_clauses
+                       if key in ("full","face_crop","detail","environment","environment_first") else clauses)
+        for span in scoped_matches(text, re.compile(pattern,re.I),clauses=cue_clauses):
             if key == "full" and text[span.end:].startswith("裙"):
                 continue
-            yield {"fact":key,"path":path,"state":span.state,"token":span.text}
+            rows.append({"fact":key,"path":path,"state":span.state,"token":span.text})
+    return rows
 
 
 # Hard author-goal admission is narrower than proposal vetoes: only whole,
 # unquoted affirmative clauses owned by the single declared subject qualify.
 _OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
-from .author_facts import GAZE_LOCATION_TARGETS
-_GAZE_TARGET = (r"(?:(?:视线|目光|眼神)?[:：]?\s*(?:直视|看向|看着|望向|注视|对视|看)|(?:视线|目光)(?:落在|落向|停在))"
-                r"(?P<outside>画外)?(?P<target>"+"|".join(GAZE_LOCATION_TARGETS)+r")")
 _HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
 _NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
 _EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
@@ -218,23 +233,22 @@ def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:
     """Finite hard-control evidence from intact goal clauses, never guesses."""
     fields=_map(scene.get("fields"));prefixes=_prefixes(fields);goal=scene.get("goal")
     if len(prefixes)!=1 or not isinstance(goal,str):return []
-    pattern={"eyes":r"(?:"+_EYE_CLOSED+r")", "gaze":_GAZE_TARGET,"hands":_HELD}.get(kind)
-    if pattern is None:return []
+    pattern={"eyes":r"(?:"+_EYE_CLOSED+r")", "hands":_HELD}.get(kind)
+    if pattern is None and kind!="gaze":return []
     results=[]
     for start,text in goal_pieces(scene):
         if local_question(goal,start,text):continue
-        match=re.fullmatch(_OWNER_PREFIX+pattern,text)
-        if not match:continue
         row={"start":start,"end":start+len(text),"text":text}
         if kind=="gaze":
-            target=match["target"]
-            if target in ("镜头","相机"):
-                target="camera:lens"
-            elif match["outside"]:
-                target={"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
-                        "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
-                        "上方":"offscreen:up","下方":"offscreen:down"}.get(target,target)
-            row["target"]=target
+            from .gaze_semantics import literal_gaze_target
+            token=re.sub("^"+_OWNER_PREFIX,"",text,count=1)
+            target=literal_gaze_target(token)
+            if target is not None:
+                row["target"]=target
+                results.append(row)
+            continue
+        match=re.fullmatch(_OWNER_PREFIX+pattern,text)
+        if not match:continue
         if kind=="hands":
             if _NON_LITERAL_OBJECT.search(match["object"]):continue
             row["hand"]={"左手":"left_hand","右手":"right_hand","双手":"hands","两手":"hands"}[match["hand"]]
@@ -252,7 +266,7 @@ def _author_cue_evidence(scene, fields, prefix, keys=None):
     # A quoted goal clause is not author shot evidence. Still retain a writing
     # verb outside quotes as a conservative no-text veto.
     for start, piece in goal_pieces(scene):
-        rows=list(_cue_rows(piece,"goal",keys))
+        rows=_cue_rows(piece,"goal",keys)
         if local_question(scene["goal"], start, piece):
             for row in rows:row["state"]="uncertain"
         evidence.extend(rows)
@@ -361,11 +375,14 @@ def classify_scene(scene: dict) -> dict:
     claims=goal_claims(scene)
     exact_scale=None
     heights=figure_height_claims(scene)
-    from .joint_geometry import ranged_height, height_domains
-    has_ranges=any(ranged_height(row.constraint) for row in heights)
-    domain=height_domains([row.constraint for row in heights]) if has_ranges else None
+    from .joint_geometry import design_height_claim, approximate_height, height_domains
+    has_ranges=any(design_height_claim(row.constraint) for row in heights)
+    nominal=[float(row.constraint.lower) for row in heights if approximate_height(row.constraint)]
+    domain=height_domains([row.constraint for row in heights],allow_nominal=True) if has_ranges else None
+    authored_bounds=[row.constraint for row in heights if not approximate_height(row.constraint)]
+    hard_domain=height_domains(authored_bounds) if authored_bounds and nominal else None
     scale_uncertain=any(row.height is None and row.excluded_height is None
-                        and not ranged_height(row.constraint) for row in heights)
+                        and not design_height_claim(row.constraint) for row in heights)
     if not scale_uncertain:
         for height in heights:
             if height.height is not None and .01<=height.height<=.98:
@@ -414,6 +431,7 @@ def classify_scene(scene: dict) -> dict:
     return {"version":VERSION,"role":role,"owner":owner,"prefix":prefix,"facts":facts,"evidence":evidence,
             "blocked":blocked,"exact_scale":exact_scale,"recommended_height":heights.get(role),
             **({"height_domain":domain} if has_ranges and domain is not None else {}),
+            **({"nominal_height":nominal[0],"actual_author_domain":hard_domain,"height_domain_scope":"nominal_design_point_not_author_interval"} if len(set(nominal))==1 else {}),
             "claims":[{"path":r.path,"value":r.value} for r in claims],"actual_image":"not_inspected"}
 
 
@@ -915,6 +933,16 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # A soft family prior cannot ask for a partial view excluded by the
     # complete-figure default. Preserve context-driven legal full options.
     families = {row["id"].split("/")[-1].split("-")[0] for row in pool}
+    # A proved face-sharp hierarchy prefers a readable *full* portrait
+    # over an otherwise environment-preferred default. It is not a crop
+    # request and does not override explicit scene-first framing or scale.
+    from .portrait_cues import FACE_SHARP_CLAIM
+    focus_value=_value(fields,"focus")
+    if (not authored_frame and not author_primary and not policy["facts"]["environment_first"]
+            and role in ("ordinary_portrait","environment_full_figure","full_figure")
+            and "portrait" in families and isinstance(focus_value,str)
+            and any(FACE_SHARP_CLAIM.fullmatch(part.strip()) for part in focus_value.split("；"))):
+        preferred="portrait"
     if preferred in ("waist", "face", "threequarter", "headshoulders") and preferred not in families:
         preferred = "portrait" if "portrait" in families else "envfull" if "envfull" in families else None
     def features(row):

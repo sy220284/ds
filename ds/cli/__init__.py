@@ -300,12 +300,12 @@ def _make_parser() -> argparse.ArgumentParser:
                            help="declared or observed renderer sizes, without calling it")
     layout_control(preflight)
 
-    compile_ = sub("compile", "导出提示词；--out 严格保存投送回执，不带交付检查仅为规格预览。")
+    compile_ = sub("compile", "导出统一提示词；--out 严格保存投送回执，不带交付检查仅为规格预览。")
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
     compile_.add_argument("--require-coordination", action="store_true", help="withhold prompt while frame coordination needs review")
     compile_.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
-                          help="unified prompt; full/compact/legacy are compatibility aliases")
+                          help=argparse.SUPPRESS)
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
     layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
@@ -371,14 +371,14 @@ def _make_parser() -> argparse.ArgumentParser:
     audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
     scene_input(audit_series_, "series")
     audit_series_.add_argument("--baseline", metavar="SCENE", help="also audit locks and style against the specified scene")
-    series_plan = sub("series-plan", "Build independent scenes from a base and authored shot beats.")
+    series_plan = sub("series-plan", "从基准场景与镜头节拍规划独立画面，逐镜导出统一提示词。")
     scene_input(series_plan)
     series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array; after reviewing a pending beat draft, copy its exact purpose into that beat's accept_prose")
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
     series_plan.add_argument("--require-coordination", action="store_true",
                              help="withhold the entire series if any shot needs coordination review")
     series_plan.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
-                             help="unified prompt for every shot; full/compact/legacy are compatibility aliases")
+                             help=argparse.SUPPRESS)
     series_plan.add_argument("--backend", metavar="JSON",
                              help="refuse all prompts if any shot fails renderer preflight")
     series_plan.add_argument("--asset-catalog", metavar="JSON",
@@ -658,7 +658,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     # An explicitly requested JSON export must not silently fall back to a
     # different stdout response. Reject invalid destinations before reading
     # inputs or doing work; omission remains the intentional stdout route.
-    if command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}:
+    if (command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}
+            or command == "style-preset" and ns.style_preset_action == "recommend"):
         destination = getattr(ns, "out", None)
         if destination is not None and (not destination.strip() or destination == "-" or "\0" in destination):
             raise _CommandError("compile_output_path" if command == "compile" else "output_path",
@@ -839,6 +840,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     if command == "method":
         return _method_command(ns)
     if command == "recommend":
+        from ..flow_contract import recommendation_response
         if getattr(ns,"preset",None):
             if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
                 raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
@@ -848,14 +850,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
                 result=atlas_scheme(scene,result,preset=True)
-            if ns.out or ns.summary or ns.atlas:
-                from ..flow_contract import seal_recommendations, recommendation_report_summary
-                result=seal_recommendations(scene,result,source_path=ns.scene)
-                if ns.out:
-                    from ..intent_planner import write_new_json
-                    write_new_json(ns.out,result)
-                    return recommendation_report_summary(result,ns.out,ns.scene)
-            return result
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
         if getattr(ns,"preset_bindings",None):
             if ns.method:
                 command = ["ds", "recommend", ns.scene, "--method", ns.method, "--params", ns.preset_bindings]
@@ -874,13 +869,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_method
                 result = atlas_method(scene,ns.method,result,bundle=ns.bundle)
-            from ..flow_contract import seal_recommendations, recommendation_report_summary
-            sealed = seal_recommendations(scene,result,source_path=ns.scene,bundle=ns.bundle)
-            if ns.out:
-                from ..intent_planner import write_new_json
-                write_new_json(ns.out,sealed)
-                return recommendation_report_summary(sealed,ns.out,ns.scene)
-            return sealed
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out,bundle=ns.bundle)
         if ns.params is not None or ns.bundle:
             raise _CommandError("invalid_recommend_options","--params/--bundle 需要明确 --method。")
         from ..adaptive_recommendations import recommend_methods, recommend_scheme
@@ -892,25 +881,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             if ns.atlas:
                 from ..atlas_recommendation import atlas_scheme
                 result=atlas_scheme(scene,result)
-            # Preserve the legacy full API object for an unsealed plain
-            # advisor read. Explicit --out/--summary or --atlas opts into
-            # the same selectable report contract as a preset.
-            if ns.out or ns.summary or ns.atlas:
-                from ..flow_contract import seal_recommendations, recommendation_report_summary
-                result=seal_recommendations(scene,result,source_path=ns.scene)
-                if ns.out:
-                    from ..intent_planner import write_new_json
-                    write_new_json(ns.out,result)
-                    return recommendation_report_summary(result,ns.out,ns.scene)
-            return result
+            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
         result = recommend_methods(scene,query=ns.query,dimension=ns.dimension,subject=ns.subject,limit=6 if ns.limit is None else ns.limit,selections=selections,atlas=ns.atlas)
-        from ..flow_contract import seal_recommendations, recommendation_report_summary
-        sealed = seal_recommendations(scene,result,source_path=ns.scene)
-        if ns.out:
-            from ..intent_planner import write_new_json
-            write_new_json(ns.out,sealed)
-            return recommendation_report_summary(sealed,ns.out,ns.scene)
-        return sealed
+        return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
     if command in {"search", "show"}:
         catalog_path = ns.catalog if ns.catalog is not None else os.environ.get("DS_CATALOG")
         runnable = (["ds", "method", "list", f"--query={ns.query}", "--json"] if command == "search"

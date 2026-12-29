@@ -233,19 +233,31 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # A draft may be incomplete, but existing hard conflicts must not be concealed.
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
-    from .adaptive_bindings import project_bound_method, actual_slot_blockers, TRIANGLE, FILTERED_PATCHES
+    from .adaptive_bindings import (project_bound_method, actual_slot_blockers, TRIANGLE, FILTERED_PATCHES,
+                                    COUNTERWEIGHT, canonical_counterweight_parameters, RATIO_METHODS,
+                                    canonical_ratio_method_parameters)
     selected_result = result
     if blockers := actual_slot_blockers(original, result["id"], result["parameters"]):
         reason = blockers[0]
         raise OperationError(reason["code"], reason["message"],
                              **{k: v for k, v in reason.items() if k not in {"code", "message"}})
+    if result["id"]==COUNTERWEIGHT:
+        params=canonical_counterweight_parameters(original,result["parameters"])
+        if params!=result["parameters"]:
+            from .methods import render_method
+            selected_result=result=render_method(COUNTERWEIGHT,params)
+    if result["id"] in RATIO_METHODS:
+        params=canonical_ratio_method_parameters(original,result["id"],result["parameters"])
+        if params!=result["parameters"]:
+            from .methods import render_method
+            selected_result=result=render_method(result["id"],params)
     result = project_bound_method(original, result)
     # These source-qualified composition recipes have an existing canonical
     # projection boundary. Retain the exact source ID in the stored recipe;
     # otherwise replacing an anchor with another of the same display label
     # would silently rebind the previous selection. Emit readable labels only
     # when compiling the current scene, never as the source identity.
-    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba", FILTERED_PATCHES):
+    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba", FILTERED_PATCHES, COUNTERWEIGHT, *RATIO_METHODS):
         result = selected_result
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]
@@ -272,8 +284,15 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     from .typed_field_policy import lost_typed_keys
     from .camera_look import is_camera_look_id, independent_grain_method, marker, merge_camera_look, merge_independent_grain
     actors = check_method_actors(original, result, subject=subject)
-    from .method_observable_parts import check_observable_method_parts
+    from .method_observable_parts import POSE_RECIPES, check_observable_method_parts, refine_literal_pose
+    if result["id"] in POSE_RECIPES and fields.get(primary, {}).get("locked"):
+        raise OperationError("locked_field", f"rule cannot change locked field {primary}", path=primary)
     check_observable_method_parts(original, result, actors, subject)
+    from .local_light_refinement import LOCAL_LIGHT_RECIPES, local_light_check, refine_local_light
+    if result["id"] in LOCAL_LIGHT_RECIPES:
+        if fields.get(primary, {}).get("locked"):
+            raise OperationError("locked_field", f"rule cannot change locked field {primary}", path=primary)
+        local_light_check(original,result["id"],result["parameters"])
     candidate = deepcopy(scene)
     primary_written = False
     for path, value in writes.items():
@@ -358,6 +377,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
             if current == typed and existing.get("source") == source:
                 continue
             value = typed
+        elif path == primary and result["id"] in LOCAL_LIGHT_RECIPES:
+            value,source = refine_local_light(existing,result)
         elif lost := lost_typed_keys(path, current, value):
             code = {"light": "method_structured_light", "palette": "method_structured_palette"}.get(
                 path, "method_structured_controls")
@@ -391,6 +412,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                 source = existing["source"] + " + " + source
             value = (with_framing_text(current, value) if path == "framing" and not append
                      else {**current, "description": value})
+        elif not append and path == primary and (refinement := refine_literal_pose(existing,result)) is not None:
+            value, source = refinement
         elif append and path == primary and current is not None:
             if not isinstance(current, str):
                 raise OperationError("method_append_nontext", f"append requires an existing text field: {path}", path=path)
@@ -420,6 +443,6 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         reconcile_default_lifecycle(original, candidate, explicit_paths=writes)
     if primary_written:
         from .method_parameter_receipts import record_method_parameter_receipt
-        record_method_parameter_receipt(candidate, primary, selected_result)
+        record_method_parameter_receipt(candidate, primary, selected_result, before=scene)
     return checked_scene(candidate, "method apply", defer_angle_intent=defer_angle_intent,
                          defer_linked_context=True)

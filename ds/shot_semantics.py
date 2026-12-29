@@ -30,8 +30,8 @@ READABLE_TORSO_CROP_HEIGHT = .65
 
 
 TYPED_SHOTS = {
-    "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full", "全身照":"full",
-    "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "上半身": "half",
+    "full_body": "full", "full-body": "full", "全身": "full", "全身人像": "full", "全身照":"full", "全身肖像":"full",
+    "half_body": "half", "half-body": "half", "waist_up": "half", "半身": "half", "半身人像": "half", "半身照":"half", "半身肖像":"half", "上半身": "half",
     "three_quarter": "three_quarter", "three-quarter": "three_quarter", "七分身": "three_quarter", "膝上景": "three_quarter", "膝上": "three_quarter", "膝盖以上":"three_quarter",
     "headshot": "head", "face_close_up": "head", "头肩近景": "head_shoulders", "头肩特写": "head_shoulders", "面部特写": "head", "脸部特写": "head", "特写":"head",
 }
@@ -47,8 +47,9 @@ BODY_SHOT_LABELS = {"full": "全身", "half": "半身", "three_quarter": "七分
 FULL_WITH_DISTANCE = r"(?:全身(?:远景|环境全景|全景)|(?:远景|环境全景|全景)全身)"
 HALF_WITH_DISTANCE = r"(?:半身(?:近景|中景)|(?:近景|中景)半身)"
 SHOT_PREFIX = r"(?:单人|双人|人物|拍摄|取)?"
-FULL_VISIBLE_CLAUSE = r"(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)"
-SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
+FULL_VISIBLE_CLAUSE = r"(?:(?:人物|主体)(?:本人)?全身拍摄|(?:人物|主体)?(?:从头到脚|头脚|全身)(?:完整|全部)?(?:拍入(?:画面)?|入画|可见|出现)|(?:人物|主体)?保留(?:完整)?(?:头脚|头和脚|头顶和脚底))"
+SHOT_CLAUSE = r"(?:" + FULL_VISIBLE_CLAUSE + r"|" + SHOT_PREFIX + r"(?:" + FULL_WITH_DISTANCE + r"|" + HALF_WITH_DISTANCE + r"|头肩近景|头肩特写|环境全景|全身人像|全身肖像|全身照|全身|七分身|膝盖以上|膝上景|膝上|半身人像|半身肖像|半身照|上半身|半身|中景|近景|远景|脸部特写|面部特写|特写|大特写|全景))"
+FRONT_SHOT_CLAUSE = r"(正面)(" + SHOT_CLAUSE + r")"
 _DISTANCE_ALIASES = {"远景":"远景", "大远景":"远景", "环境大远景":"远景", "全景":"全景", "环境全景":"全景", "中景":"中景", "近景":"近景",
                      "long":"远景", "long_shot":"远景", "wide":"全景", "wide_shot":"全景"}
 _FULL_VISIBLE = re.compile(FULL_VISIBLE_CLAUSE)
@@ -69,10 +70,42 @@ def directional_frame(text: object):
     return None
 
 
+def front_framing(value):
+    """A front view and a body extent are separate authored axes."""
+    if not isinstance(value, str):
+        return None
+    match = re.fullmatch(FRONT_SHOT_CLAUSE, value)
+    # Reuse the exact shot grammar and its semantic extent. A distance-only
+    # shot does not identify an actor's orientation, nor does a group shot.
+    if not match or match[2].startswith("双人"):
+        return None
+    axes = exact_frame_axes(match[2])
+    return match if axes and axes.body else None
+
+
+
+def represented_frame_clause(value: object) -> bool:
+    """An exact shot description on a depicted carrier, not the live camera.
+
+    Only a bound carrier/preposition or a complete modifying shot phrase
+    qualifies. A person standing near a poster is still a physical actor.
+    """
+    if not isinstance(value, str):
+        return False
+    from .author_facts import REPRESENTED_CARRIER_TERMS
+    carrier = "(?:" + "|".join(map(re.escape, REPRESENTED_CARRIER_TERMS)) + ")"
+    match = re.fullmatch(carrier + r"(?:上|中|里|内)(?:的|有|的是|是)?(?P<shot>.+)", value)
+    if match is None:
+        match = re.fullmatch(r"(?P<shot>.+?)(?:的)?" + carrier, value)
+    return bool(match and (front_framing(match["shot"]) or exact_frame_axes(match["shot"])))
+
+
 def exact_frame_axes(value: object) -> FrameAxes | None:
     """Exact public control token, including the finite actor/shot prefix."""
     if not isinstance(value, str):
         return None
+    if view := front_framing(value.strip()):
+        value = view[2]
     if _FULL_VISIBLE.fullmatch(value.strip()):
         return FrameAxes(body="full")
     text = re.sub(r"^"+SHOT_PREFIX, "", value.strip(), count=1)
@@ -168,7 +201,7 @@ def canonical_frame(value: str) -> str:
         return "全身"
     if value.startswith("取") and exact_frame_axes(value):
         value = value[1:]
-    value = {"全身人像":"全身", "全身照":"全身", "膝盖以上":"七分身"}.get(value,value)
+    value = {"全身人像":"全身", "全身照":"全身", "全身肖像":"全身", "半身人像":"半身", "半身照":"半身", "半身肖像":"半身", "上半身":"半身", "膝盖以上":"七分身"}.get(value,value)
     axes = exact_frame_axes(value)
     if axes and axes.body == "full" and axes.distance in ("远景", "全景"):
         return "全身环境全景" if is_environment_full(value) else "全身" + axes.distance
@@ -247,7 +280,10 @@ def placed_camera_reference(value: object) -> str | None:
     if not isinstance(value,str):
         return None
     match = re.match(r"(?:机位)?(?:相机|镜头)(?:放在|置于)(她|他|人物)的?腰部?",value)
-    return match[1] if match else None
+    if match:
+        return match[1]
+    directed=re.search(r"从(?:上方俯拍|下方仰拍)(她|他|人物)$",value)
+    return directed[1] if directed else None
 _RELATIVE_EYE = r"(?:机位比眼睛略高|机位略高于人物眼睛)"
 _METRIC_CAMERA_HEAD = r"(?:相机|机位)(?:架在|架设在|放在|置于|位于)?"
 _METRIC_APPROX = r"(?:约|大约|大概)?"
@@ -278,14 +314,27 @@ def _metric_height_value(match):
     return (height, bool(match["approx"])) if height > 0 and isfinite(height) else None
 
 
-HEIGHT = rf"(?:{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
-LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|保持(?:镜头)?水平|镜头水平|水平|平视)"
+_QUAL_HEIGHT = r"(?:相机|机位)(?:架得|放得|摆得|设得)?(?:很|较|非常|特别)?[高低](?!机位)"
+HEIGHT = rf"(?:{_QUAL_HEIGHT}|{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|镜头平视|保持(?:镜头)?水平|镜头水平(?:不向(?:上|下)歪)?|水平|平视)"
 _PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
 _PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
 _DEGREES = rf"(?:\s*{NUMBER_TOKEN}\s*(?:度|°))?"
-_PITCH_EXPRESSION = rf"(?:{LEVEL}|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
+_PITCH_EXPRESSION = rf"(?:{LEVEL}|从(?:上方俯拍|下方仰拍)(?:她|他|人物)?|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
 LEVEL_VIEW = rf"(?:{HEIGHT}[，, ]*)?{LEVEL}"
-CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:[，, ]*{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
+_CAMERA_JOIN = r"(?:[，, ]*(?:但(?:是)?|而|同时)?[，, ]*)"
+CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:{_CAMERA_JOIN}{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
+# Frame rotation is an independent optical axis, never a synonym for level pitch.
+FRAME_LEVEL_ROLL = re.compile(r"(?:保持画面水平(?:不倾斜)?|画面保持水平(?:不倾斜)?|(?:画框|地平线)(?:保持水平|不要倾斜|不倾斜)|保持地平线水平)")
+
+def camera_angle_offset(text):
+    """Skip a redundant field prefix, not part of a physical height term."""
+    return 2 if text.startswith("机位") and not re.match(HEIGHT,text) else 0
+
+
+def camera_pitch_offset(text,start):
+    return re.match(_CAMERA_JOIN,text[start:]).end()+start
+
 _HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位", "略低于腰":"机位略低于人物腰部", "略高于眼":"机位略高于人物眼睛"}
 
 
@@ -308,8 +357,7 @@ def camera_axes(value: object) -> CameraAxes | None:
     text = value.strip()
     if not re.fullmatch(CAMERA_ANGLE_CLAUSE, text):
         return None
-    if text.startswith("机位") and not text.startswith(("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛","机位离地","机位架","机位放在","机位置于","机位位于")):
-        text = text[2:]
+    text = text[camera_angle_offset(text):]
     height = None
     metric_height = None
     if match := re.match(HEIGHT, text):
@@ -325,14 +373,20 @@ def camera_axes(value: object) -> CameraAxes | None:
             height = "略高于眼"
         elif re.fullmatch(_WAIST_HEIGHT, literal):
             height = "腰"
+        elif re.fullmatch(_QUAL_HEIGHT,literal):
+            height=literal[-1]
         else:
             height = (literal[3] if literal.startswith("机位与") else "低" if literal.endswith("放低")
                       else "高" if literal.endswith("抬高") else literal[0])
-        text = text[match.end():].lstrip("，, ")
+        text = text[camera_pitch_offset(text,match.end()):]
     if not text:
         return CameraAxes(height=height, metric_height=metric_height)
     if re.fullmatch(LEVEL, text):
         return CameraAxes(height, "level", 0., metric_height=metric_height)
+    if re.fullmatch(r"从上方俯拍(?:她|他|人物)?",text):
+        text="俯拍"
+    elif re.fullmatch(r"从下方仰拍(?:她|他|人物)?",text):
+        text="仰拍"
     if text == "顶视":
         return CameraAxes(height, "down", 90., "垂直", metric_height=metric_height)
     text = re.sub(r"^(?:镜头向上(?:倾斜)?|镜头朝上(?:拍)?|视轴向上)", "仰拍", text)

@@ -113,6 +113,23 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
         if type(value) is str:
             for clause, _ in _goal_clauses(value):
                 literals.setdefault(clause, []).append(path)
+    def evidence_rendered(item: dict[str, str]) -> bool:
+        if item["phrase"] in rendered:
+            return True
+        # An exact wearing verb is syntax for the clothing field. The
+        # actual emitted garment noun is sufficient only for a single
+        # independently repeated garment, not layer/position relations.
+        path=item["path"]
+        if path.endswith(".clothing") and path in represented:
+            from .intent_planner import _WEAR
+            from .semantic_domains import garment_atoms
+            phrase=item["phrase"]
+            if re.match(_WEAR,phrase):
+                atoms=garment_atoms(phrase)
+                if len(atoms)==1 and path in literals.get(atoms[0][0],[]) and atoms[0][0] in model[path]:
+                    return True
+        return False
+
     retained: list[str] = []
     omissions: list[GoalOmission] = []
     # The selected predicate must be the exact value actually emitted.
@@ -172,10 +189,80 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             retained.append(source)
             continue
         paths = list(literals.get(clause, []))
+        # An exact positioned inscription already emitted on its actual
+        # carrier is duplicated prose, not a second camera/shot control.
+        from .intent_planner import _visible_text_clause, qualified_exterior
+        if (clause.startswith(("画面","画内")) and _visible_text_clause(clause)=="scene"
+                and "scene" in paths and clause in model.get("scene","")):
+            omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                              "value":clause,"represented_by":["scene"]})
+            continue
+        if len(owners)==1 and not aliases and (qualified:=qualified_exterior(clause)):
+            identity,relation,_=qualified
+            owner=next(iter(owners))
+            pose=f"subjects.{owner}.pose"
+            appearance=f"subjects.{owner}.appearance"
+            actual={"scene":(relation["venue"],relation["outer"]),
+                    "negative":(relation["excluded"],),
+                    pose:(relation["verb"][0]+"着",),appearance:(identity.group(),)}
+            if all(path in represented and all(token in model.get(path,"") for token in tokens)
+                   for path,tokens in actual.items()):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                                  "value":clause,"represented_by":list(actual)})
+                continue
+        if len(owners)==1 and not aliases:
+            from .author_facts import chair_book_activity
+            from .semantic_domains import page_corner_claim, page_corner_value, current_book_turn
+            owner=next(iter(owners)); pose=f"subjects.{owner}.pose"; action=f"subjects.{owner}.action"; hand=f"subjects.{owner}.hand_gesture"
+            if ((activity:=chair_book_activity(clause)) and
+                    all(path in represented and clause[slice(*span)] in model.get(path,"")
+                        for path,span in ((pose,activity[0]),(action,activity[1])))):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":clause,
+                                  "represented_by":[pose,action]})
+                continue
+            if ((corner:=page_corner_claim(clause)) and hand in represented
+                    and page_corner_value(clause) in model.get(hand,"")
+                    and ("书页" in corner["target"] or (action in represented and current_book_turn(represented[action])))):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered","value":clause,
+                                  "represented_by":[hand] if "书页" in corner["target"] else [hand,action]})
+                continue
         # Quoted text and design notes are not redundant control settings.
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)
             continue
+        if not paths:
+            from .camera_intent import camera_control, emitted_camera_literal
+            if control:=camera_control(clause):
+                row=fields.get(control.path,{})
+                literal=emitted_camera_literal(control,row.get("value"))
+                # A typed source is removable from the model goal only
+                # when its exact numeric witness is actually emitted in
+                # the camera hard row, not quoted on a represented sign.
+                if literal and row.get("source")=="intent:literal":
+                    if control.path=="camera.distance":
+                        if control.path in represented and literal in model.get(control.path,""):
+                            paths=[control.path]
+                    elif any(literal in line for line in rendered.splitlines()
+                             if line.startswith("必须遵守的精确约束：")):
+                        paths=[control.path]
+                    elif control.path in represented:
+                        # The full trace/model view prints typed camera
+                        # fields via their canonical formatter instead of
+                        # the unified hard row. Match the emitted field, not
+                        # a number that happens to occur elsewhere.
+                        from .optics import format_camera_field
+                        formatted=format_camera_field(control.path,row["value"])
+                        if formatted in model.get(control.path,""):
+                            paths=[control.path]
+        if not paths and isinstance(represented.get("camera.orientation"),dict):
+            from .shot_semantics import FRAME_LEVEL_ROLL
+            orientation=represented["camera.orientation"]
+            # Frame-rotation wording is a synonym only when actually
+            # rendered as zero roll. A horizontal horizon is a distinct
+            # visual request and its authored phrase must remain.
+            if (FRAME_LEVEL_ROLL.fullmatch(clause) and "地平线" not in clause
+                    and orientation.get("roll_deg")==0 and "不旋转画框" in rendered):
+                paths=["camera.orientation"]
         if not paths and isinstance(represented.get("palette"),(str,dict)):
             from .palette_intent import regional_palette_represented
             if regional_palette_represented(clause,represented["palette"],model.get("palette")):
@@ -271,7 +358,7 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
                             or (isinstance(row['value'], str)
                                 and path in literals.get(row['value'], []))
                             for path, row in matched.items())
-                    and all(item['phrase'] in rendered for item in parsed['evidence'])):
+                    and all(evidence_rendered(item) for item in parsed['evidence'])):
                 paths = list(matched)
         # This is the planner's bounded no-person prefix, not arbitrary synonyms.
         if not paths and not owners and not aliases and represented.get("negative") == "不出现人物":

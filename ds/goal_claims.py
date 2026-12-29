@@ -35,23 +35,8 @@ def _actor_axis(path: str) -> str:
 
 
 def _gaze_literal(value: Any) -> str | None:
-    from .intent_planner import _GAZE_CLAUSE
-    if not isinstance(value, str):
-        return None
-    from .author_facts import gaze_landing_target
-    if (landing := gaze_landing_target(value)) is not None:
-        return landing
-    if re.fullmatch(_GAZE_CLAUSE, value):
-        target = re.sub(r"^(?:看向|望向|看着|注视|对视|看)", "", value)
-        return "camera:lens" if target in ("镜头", "相机") else target
-    # Exact independent polarity literals also provide source evidence for
-    # the four explicit directions, including on pre-dense-parser drafts.
-    from .literal_polarity import literal_polarities
-
-    facts = literal_polarities(value)
-    if len(facts) == 1 and facts[0][0] == "gaze" and facts[0][2] and facts[0][3] == value:
-        return facts[0][1]
-    return None
+    from .gaze_semantics import literal_gaze_target
+    return literal_gaze_target(value)
 
 
 def control_value(path: str, entry: Any) -> str | float | None:
@@ -76,13 +61,24 @@ def control_value(path: str, entry: Any) -> str | float | None:
     if axis == "camera.angle":
         from .intent_planner import _ANGLE_CLAUSE
         return re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", value) if isinstance(value, str) and re.fullmatch(_ANGLE_CLAUSE, value) else None
+    if axis == "body_orientation":
+        from .author_facts import scoped_clauses
+        # This axis is owned by the actual subject; it is not face or gaze.
+        # Recognize the exact stored front fact, even alongside other
+        # independent body details, without trusting represented content.
+        clauses = scoped_clauses(value)
+        affirmative = {text.strip() for _,text,uncertain in clauses if not uncertain}
+        if "正面" in affirmative and not any(re.fullmatch(r"背对镜头|背向镜头|侧面|背面|(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", word) for word in affirmative):
+            return "正面"
+        return None
     if axis == "hair":
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
     if axis == "gaze":
         if isinstance(value, dict) and isinstance(value.get("target"), str):
             target = value["target"]
-            return "camera:lens" if target in ("镜头", "相机", "camera:lens") else target
+            from .gaze_semantics import canonical_gaze_target
+            return canonical_gaze_target(target)
         return "camera:lens" if value == "camera:lens" else _gaze_literal(value)
     return None
 
@@ -127,8 +123,9 @@ class HeightConstraint:
 
     The height/excluded_height adapters stay empty for ranges, bounds,
     approximations and alternatives. Executable ranges have a separate
-    joint-geometry design witness, never an authored point. Approximate and
-    unresolved alternatives fail closed until semantics are supplied.
+    joint-geometry design witness, never an authored point. An affirmative
+    approximation may use its nominal value as a design choice, without
+    designating an author tolerance. Unresolved alternatives fail closed.
     """
     operator: str
     lower: Fraction | None
@@ -299,7 +296,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         _label, _owners, _ratio_value, _subject_path, _equivalent_lens_match,
     )
     from .scene_contract import _ALIAS_RE, _SUBJECT_RE
-    from .shot_semantics import directional_frame
+    from .shot_semantics import directional_frame, front_framing
     fields = scene.get("fields")
     if not isinstance(fields, dict) or any(not isinstance(path, str) for path in fields):
         return []
@@ -335,6 +332,13 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
             token = text[start:end]
             claims.append(GoalClaim(path, value, origin + offset + start, origin + offset + end,
                                     token if phrase is None else phrase, token))
+
+        if unique and axis in (None, "framing") and (front := front_framing(text)):
+            # Independent goal witnesses: replacing the shot must not erase
+            # the adjacent body-orientation requirement.
+            add("framing", front[2], *front.span(2))
+            add(_subject_path(owners[0], "body_orientation"), front[1], *front.span(1))
+            continue
 
         if axis in (None, "framing", "aspect_ratio"):
             pair = next((match for pattern in _FRAME_PAIRS if (match := pattern.fullmatch(text))), None)
@@ -420,12 +424,23 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
 
 
 def equivalent(path: str, a: Any, b: Any) -> bool:
-    """Aspect ratios represent proportions, not the author's unreduced spelling."""
+    """Compare exact registered controls without erasing distinct shot axes."""
     if path == "aspect_ratio" and isinstance(a, str) and isinstance(b, str):
         left = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", a)
         right = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", b)
         if left and right:
             return int(left[1]) * int(right[2]) == int(left[2]) * int(right[1])
+    if path == "framing" and isinstance(a, str) and isinstance(b, str):
+        from .shot_semantics import SHOT_CLAUSE, exact_frame_axes, is_environment_full
+        # A full-body photograph and a full-body shot are the same explicit
+        # scope. Keep distance, actor-count qualifiers and environment intent
+        # independent; never match an arbitrary description or garment word.
+        if re.fullmatch(SHOT_CLAUSE, a) and re.fullmatch(SHOT_CLAUSE, b):
+            left, right = exact_frame_axes(a), exact_frame_axes(b)
+            count = lambda v: next((p for p in ("单人", "双人") if v.startswith(p)), None)
+            if (left is not None and left == right and count(a) == count(b)
+                    and is_environment_full(a) == is_environment_full(b)):
+                return True
     return a == b
 
 

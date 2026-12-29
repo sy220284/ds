@@ -21,7 +21,7 @@ def body_contact_schema():
             'target':'object:<已声明ID> 或 body:<已声明人物ID>:<part>；自我接触可用后者，不可同部位接触自身。',
             'example':[{'part':'left_hand','target':'object:cup','mode':'grip','grip':'palm_cradle','role':'stabilize'},
                        {'part':'right_hand','target':'object:cup','mode':'touch','grip':'fingertip_press','role':'operate'}],
-            'scope':'单帧、明确声明、可不填；仅检查引用与声明冲突，不证明力学可行或成图接触正确。',
+            'scope':'单帧、明确声明、可不填；当可见保留锚点明确声明主体部位角色和物件绑定时，可排除布局框分离的接触关系。仅核验声明冲突，不证明人体可达、力学可行或成图接触正确。',
             'grip_scope':'前臂仅用 forearm_embrace；其他握法需要手。interlaced 已占用双手手指，另一只手不能同时明确握持或拉住不同目标。'}
 
 
@@ -62,6 +62,76 @@ def hand_contact_path(actor, side, path):
         if isinstance(row, dict) and row.get('part') == side + '_hand':
             return f'{path}.contacts.{index}.target'
     return f'{path}.hands.{side}'
+
+
+
+def contact_layout_issues(scene, actors, declared_objects, anchors, bindings, excluded, detached):
+    """Disprove only incompatible, retained, explicitly bound endpoint boxes.
+
+    A whole-person box, ambiguous prose label, reflected entity, missing
+    endpoint, or off-frame part is not a hand/joint measurement. Even
+    overlapping boxes do not prove contact pixels or physical reachability.
+    """
+    from .frame_visibility import subject_part_visible
+    from .joint_geometry import outline_gap
+
+    if not actors or not anchors:
+        return []
+    by_role = {**{label: part for part, label in PARTS.items()},
+               **{part: part for part in PARTS}}
+    body, objects = {}, {}
+    retained = {key: row for key, row in anchors.items()
+                if key not in excluded and row.get("keep", True)}
+    for key, row in retained.items():
+        target = bindings.get(key, "")
+        if target.startswith("subject:") and (part := by_role.get(row["role"])):
+            actor = target[8:]
+            if subject_part_visible(scene, actor, part):
+                body.setdefault((actor, part), []).append(key)
+        elif target.startswith("object:"):
+            objects.setdefault(target, []).append(key)
+
+    issues = []
+    for actor, record in actors.items():
+        path = f"production.blocking.actors.{actor}"
+        rows = record.get("contacts", [])
+        claims = [(r["part"], r["target"], f"{path}.contacts.{i}.target")
+                  for i, r in enumerate(rows)]
+        detailed = {r["part"] for r in rows}
+        # The detailed contact and legacy hand path already share ownership.
+        # Do not diagnose the same relation twice, or guess a whole-person
+        # legacy target's particular contact region.
+        claims.extend((side+"_hand", target, f"{path}.hands.{side}")
+                      for side, target in record.get("hands", {}).items()
+                      if side+"_hand" not in detailed)
+        for part, target, loc in claims:
+            source = body.get((actor, part), [])
+            if endpoint := _BODY.fullmatch(target):
+                receivers = body.get((endpoint[1], endpoint[2]), [])
+            else:
+                receivers = list(objects.get(target, []))
+                # A direct bound target supplies its own frame evidence.
+                # Attached declared parts can also be the site of a contact
+                # on that target; a detached part cannot. If the target's own
+                # frame is missing, a part alone cannot rule out contact
+                # elsewhere on the larger object.
+                if receivers:
+                    receivers.extend(key for ref, ids in objects.items()
+                                     if ref != target and object_contact_matches(
+                                         ref, target, declared_objects, detached=detached)
+                                     for key in ids)
+            if not source or not receivers:
+                continue
+            # Each explicit endpoint can have more than one retained region.
+            # Reject only when EVERY possible available endpoint pair is
+            # disjoint, not when a particular candidate pair misses.
+            if min(outline_gap(retained[a]["box"], retained[b]["box"])
+                   for a in source for b in receivers) > 1e-9:
+                issues.append({"severity":"error","code":"HARMONY_CONTACT_GEOMETRY_CONFLICT",
+                               "path":loc,"related_path":"fields.layout.value.anchors",
+                               "message":"已声明接触的可见部位与目标布局框完全分离；请明确修订布局或接触关系。重叠或相切仅表示规格不矛盾，不证明真实接触或人体力学。",
+                               "source_anchors":sorted(source),"target_anchors":sorted(receivers)})
+    return issues
 
 
 def object_contact_matches(contact, target, objects, *, detached=()):
@@ -178,7 +248,7 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
     """
     from .author_facts import scoped_clauses, field_text, HAIR_ADJUST
     from .intent_planner import _hand_parts
-    from .semantic_domains import hand_gesture_atom
+    from .semantic_domains import hand_gesture_atom, page_corner_claim, page_corner_value
     aliases={"伞":"雨伞","墙":"墙面"}
     result=[]
     for prefix in prefixes:
@@ -196,9 +266,14 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
             for origin,clause,uncertain in scoped_clauses(source):
                 if uncertain or clause!=source[origin:origin+len(clause)]:
                     continue
-                phrases = _hand_parts(clause.strip()) or ([clause.strip()] if HAIR_ADJUST.fullmatch(clause.strip()) else [])
+                raw=clause.strip()
+                corner=page_corner_claim(raw)
+                phrases = _hand_parts(raw) or ([raw] if HAIR_ADJUST.fullmatch(raw) or corner else [])
                 for phrase in phrases:
-                    atom=hand_gesture_atom(phrase)
+                    actual=phrase
+                    if corner and ("书页" in corner["target"] or page_corner_value(phrase) in re.split(r"[，,；;。]",field_text(fields,path))):
+                        actual=page_corner_value(phrase)
+                    atom=hand_gesture_atom(actual)
                     if not atom or atom.get("contact")=="touch":
                         continue
                     # A missing contact mode in hand_atom means a bounded

@@ -5,19 +5,20 @@ readable while preserving the established argparse namespace and JSON contracts.
 """
 from __future__ import annotations
 
+import argparse
 from typing import Any
 
 
 def register_plan_parsers(sub, scene_input, json_flag) -> None:
     """Register the intent planning commands on the shared parser."""
-    plan = sub("plan", "离线需求计划：只预览候选与缺口，不自动应用素材或模板。")
+    plan = sub("plan", "离线需求计划：统一全维度评估，仅预览候选与缺口，不自动应用素材或模板。")
     plan.add_argument("request", nargs="?", help="精确简报或 {text:需求} JSON 文件；- 读取 stdin")
     plan.add_argument("--text", help="直接传入短句，支持标签式场景/服装/光线等；不是通用语义模型")
     plan.add_argument("--mature", action="store_true", help="成熟艺术提示词：保留原句、归类已明确控制、给出精确目录匹配；不自动应用手法参数")
     plan.add_argument("--scene", help="为已有场景补空值，已有值、锁定和不适用均保留")
     plan.add_argument("--goal-mode", choices=("preserve","replace"), help="已有场景的新目标必须明确保留或替换；不会自动覆盖")
     plan.add_argument("--out", help="另存完整计划 JSON 并显示简要预览；文件已存在则不覆盖")
-    plan.add_argument("--detail-level", choices=("unified", "core", "professional"), help="兼容旧参数；新简报统一全维度评估，已有场景保留历史验收约束")
+    plan.add_argument("--detail-level", choices=("unified", "core", "professional"), help=argparse.SUPPRESS)
     plan.add_argument("--verbose", action="store_true", help="有 --out 时仍显示完整计划；不指定 --out 时总是输出可应用的完整 JSON")
     apply_plan = sub("apply-plan", "显式选择已预览候选，检查原场景未变，再输出新场景。")
     apply_plan.add_argument("plan", help="ds plan 输出的计划 JSON")

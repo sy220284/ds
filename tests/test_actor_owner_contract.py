@@ -23,6 +23,7 @@ GAZE_CAMERA = 'atl-22-0f5621eff52b'
 # Independent expectation, not derived from the code under test.
 ACTOR_OPTIONS = (
     ('atl-04-7d2bebc94d76','figure_relation','身体朝同一斜向伸展'),
+    ('atl-04-7d2bebc94d76','figure_relation','面部避开斜线边缘'),
     ('atl-13-bd4091831155','reveal','周边人物'),
     ('atl-19-48605ced8bd8','reset','用一个全景重新交代人物位置'),
     ('ds-singleframe-circular-horizon','relation','圆形居中但人物错位'),
@@ -50,7 +51,7 @@ def alias(scene):
 
 class RealOwnerTests(unittest.TestCase):
     def test_alias_method_apply_compose_advisor_and_actual_cli(self):
-        base=alias(fixture()); original=deepcopy(base)
+        base=alias(fixture()); base['fields']['character.action']=field('回身末段'); original=deepcopy(base)
         self.assertTrue(compile_scene(base,delivery=True)['ok'])
         rule=render_method(POSE); params=rule['parameters']
         report=recommend_parameters(POSE,params,scene=base,subject='main')
@@ -156,7 +157,7 @@ class RealOwnerTests(unittest.TestCase):
     def test_alias_atlas_append_and_series_overlap_use_actual_owner(self):
         from ds.atlas_recommendation import _author_guard
         from ds.series_planning import plan_series
-        s=alias(fixture()); rule=render_method(POSE)
+        s=alias(fixture()); s['fields']['character.action']=field('回身末段'); rule=render_method(POSE)
         after=apply_method(s,rule,subject='main',append=True)
         reasons,preview=_author_guard(s,after,{'selections':[{'id':POSE,'subject':'main','append':True}]})
         self.assertFalse(reasons,reasons)

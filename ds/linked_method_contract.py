@@ -75,8 +75,17 @@ def _matches(identity, text, *, parameters=False):
     """
     method = _method_index().get(identity) if parameters else _linked_record(identity)
     parts = _tokens(identity, all_methods=parameters)
-    if (not isinstance(text,str) or len(text)>_MAX_TEXT or not parts or parts[0][0]!="literal"
-            or parts[-1][0]!="literal" or any(parts[i-1][0]==part[0]=="param" for i,part in enumerate(parts) if i)):
+    if (not isinstance(text,str) or len(text)>_MAX_TEXT or not parts or (parts[0][0]!="literal" and not parameters)
+            or parts[-1][0]!="literal"):
+        return [],False
+    def finite(key):
+        spec=method["params"][key]
+        return spec["choices"] if spec["type"]=="enum" else ("是","否") if spec["type"]=="boolean" else ()
+    # Adjacent arguments are only recoverable when at least one side has a
+    # finite rendered boundary. Arbitrary free-text/free-text splits remain
+    # unknowable, and all valid splits still need a unique exact roundtrip.
+    if any(parts[i-1][0]==part[0]=="param" and (not parameters or not (finite(parts[i-1][1]) or finite(part[1])))
+           for i,part in enumerate(parts) if i):
         return [],False
     from .core.literal_text import _unquoted_characters
     outside = {offset for offset, _ in _unquoted_characters(text)}
@@ -105,9 +114,21 @@ def _matches(identity, text, *, parameters=False):
             if text.startswith(token,pos):
                 visit(index+1,pos+len(token),values,start)
             return
-        next_literal=parts[index+1][1]
-        end=text.find(next_literal,pos+1)
-        while end>=0 and complete:
+        next_kind,next_token=parts[index+1]
+        choices=finite(token)
+        if next_kind=="param" and choices:
+            ends=(pos+len(choice) for choice in choices if text.startswith(choice,pos))
+        else:
+            delimiters=(next_token,) if next_kind=="literal" else finite(next_token)
+            def boundaries():
+                for delimiter in delimiters:
+                    end=text.find(delimiter,pos+1)
+                    while end>=0:
+                        yield end
+                        end=text.find(delimiter,end+1)
+            ends=boundaries()
+        for end in ends:
+            if not complete:return
             states+=1
             if states>_MAX_STATES:
                 complete=False
@@ -116,14 +137,21 @@ def _matches(identity, text, *, parameters=False):
             value=_decode(identity,token,raw,method["params"][token])
             if value is not None and (token not in values or type(values[token]) is type(value) and values[token]==value):
                 visit(index+1,end,{**values,token:value},start)
-            end=text.find(next_literal,end+1)
 
-    first=parts[0][1]
-    start=text.find(first)
-    while start>=0 and complete:
-        if start in outside and (start==0 or (text[start-1]=="；" and start-1 in outside)):
-            visit(0,start,{},start)
-        start=text.find(first,start+1)
+    if parts[0][0]=="param":
+        # Recipes starting with a finite or typed argument still have exact
+        # canonical append boundaries. Decode only from those boundaries;
+        # the existing bounded search and render roundtrip prove identity.
+        for start in (0,*(i+1 for i,c in enumerate(text) if c=="；" and i in outside)):
+            if not complete:break
+            if start in outside:visit(0,start,{},start)
+    else:
+        first=parts[0][1]
+        start=text.find(first)
+        while start>=0 and complete:
+            if start in outside and (start==0 or (text[start-1]=="；" and start-1 in outside)):
+                visit(0,start,{},start)
+            start=text.find(first,start+1)
     return matches,complete
 
 

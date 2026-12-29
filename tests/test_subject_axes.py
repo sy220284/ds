@@ -103,7 +103,7 @@ class SubjectAxesTests(unittest.TestCase):
     def test_existing_default_pose_and_expression_methods_preserve_new_dimensions(self):
         scene = portrait("a")
         scene["fields"].update({
-            "subjects.a.action": field("拇指压在纸杯边缘"),
+            "subjects.a.action": field("回身末段，拇指压在纸杯边缘"),
             "subjects.a.mouth_expression": field("嘴角保持平直"),
         })
         methods = list(load_methods().values())

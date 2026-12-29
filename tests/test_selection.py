@@ -36,6 +36,15 @@ class SelectionTests(unittest.TestCase):
         for axis in targets:
             self.assertGreaterEqual(covered[axis]['primary_rules'], 4, axis)
         scene = portrait()
+        # Establish the actual motion phase on an independent body axis;
+        # selecting an action must not erase the pose recipe's evidence.
+        scene["goal"]="两位虚构成年人在阅览室翻看笔记本，刚听见有人呼唤。"
+        scene["fields"]["scene"]["value"]="阅览室桌上有一本平摊的笔记本，门旁有同伴"
+        scene["fields"]["subjects.a.pose"]["value"]="回身末段，双手靠近笔记本"
+        scene["fields"]["subjects.a.interaction"]["value"]="双手与笔记本接触"
+        scene["fields"]["subjects.b.pose"]["value"]="面对同伴，手部自然垂下"
+        scene["fields"]["subjects.b.interaction"]["value"]="看向同伴"
+        scene["fields"]["subjects.a.body_orientation"]={"status":"specified","value":"躯干回身末段"}
         code, changed = self.compose(scene,[{"id":first_rule(k), "subject":"a"} for k in targets])
         self.assertEqual(code, 0, changed)
         paths = {k for k in changed["fields"] if changed["fields"][k] != scene["fields"].get(k)}

@@ -388,6 +388,65 @@ def _plain_display(path: str, fields: dict, model: dict) -> str | None:
     return _deduplicate_adjacent(text) if path in {"scene", "composition", "framing"} else text
 
 
+def _fold_generated_full_composition(scene, layout, spatial, raw, value, model, omissions):
+    """Fold only an exact system position already witnessed by the actual box.
+
+    The visible semantic layout is the authoritative position/extent sentence.
+    Retain any authored, locked, named-method, crop or unproved effect prose.
+    """
+    from ..shot_language import shot_position
+    from ..scene_visual_effects import effect_value
+    fields=scene["fields"]
+    source=fields.get("composition",{}).get("source","")
+    if (not isinstance(raw,str) or value!=raw or not isinstance(source,str)
+            or not source.startswith("shot:") or fields.get("layout",{}).get("source")!=source+":auto"):
+        return value
+    if not isinstance(layout,dict):
+        return value
+    figure=next((a for a in layout.get("anchors",[]) if a.get("id")=="figure" and a.get("keep",True) and full_figure(a)),None)
+    if not figure:
+        return value
+    x,y,w,h=figure["box"]
+    position=shot_position(source.removeprefix("shot:"),x+w/2)
+    expected={"画面偏左的位置":"画面偏左","画面偏右的位置":"画面偏右",
+              "画面中轴":"轮廓中心靠画面中轴","左侧三分线":"轮廓中心靠左侧三分线",
+              "右侧三分线":"轮廓中心靠右侧三分线"}.get(position)
+    prefix="人物位于"+position
+    separation="轮廓与背景分离"
+    edge="画面边缘避开关节"
+    if (not expected or raw not in (prefix,prefix+"，"+separation,prefix+"。"+edge,prefix+"，"+separation+"。"+edge)
+            or not any(line.startswith(figure["label"]) and expected in line for line in spatial)):
+        return value
+    def trace(piece, reason, path):
+        omissions.append({"path":"fields.composition.value","reason":reason,
+                          "value":piece,"represented_by":[path]})
+    trace(prefix,"generated_position_already_rendered","layout")
+    remaining=[]
+    if separation in raw:
+        # A complete, registered system-generated concrete relation must be
+        # emitted on its own actual scene-effect axis, not just mentioned in
+        # an arbitrary authored field. Never deduplicate against a negation.
+        witnesses={"light":("人物轮廓与相邻背景分开","人物轮廓与相邻背景保持明暗差"),
+                   "depth":("背景结构线与人物轮廓错开","人物与植被边界错开",
+                            "人物轮廓落在植被较疏的区域","人物轮廓避开海天交界的切线",
+                            "背景陈列关系与人物轮廓清楚分离")}
+        covered=next((path for path,words in witnesses.items()
+                      if fields.get(path,{}).get("source")=="default:atlas-quality-v1"
+                      and effect_value(path,fields[path].get("value"))
+                      and isinstance(model.get(path),str)
+                      and any(word in model[path] for word in words)),None)
+        if covered:
+            trace(separation,"generated_figure_ground_already_rendered",covered)
+        else:
+            remaining.append(separation)
+    if edge in raw:
+        if min(x,y,1-x-w,1-y-h)>0 and any(line.startswith(figure["label"]) and "从头到脚入画" in line for line in spatial):
+            trace(edge,"generated_full_capture_already_rendered","layout")
+        else:
+            remaining.append(edge)
+    return "。".join(remaining)
+
+
 def _trace(path: str, reason: str, value: Any) -> dict:
     return {"path": path, "reason": reason, "value": deepcopy(value)}
 
@@ -465,46 +524,53 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
     semantic = semantic_trace is not None
     projected_methods: set[str] = set()
     if semantic_trace is not None:
-        from ..method_parameter_receipts import trusted_method_render
+        from ..method_parameter_receipts import trusted_method_renders
         from ..semantic_parameters import project_registered_field, project_registered_method
+        from ..local_light_refinement import LOCAL_LIGHT_RECIPES
+        from ..visual_locks import field_lock_owner
         for path, entry in source_fields.items():
-            if not str(entry.get("source", "")).startswith("method:") or not model.get(path):
+            source=str(entry.get("source",""))
+            light_layers=path=="light" and any(t.startswith("method:") and t.removeprefix("method:") in LOCAL_LIGHT_RECIPES
+                                                for t in source.split(" + "))
+            if (not source.startswith(("method:","intent:literal + method:")) and not light_layers) or not model.get(path):
                 continue
-            original = authored_fields.get(path, {})
+            original=authored_fields.get(path,{})
             # A visible field must exactly match its source entry before any
             # numeric semantics are authorized; partial visibility is not proof.
-            if original != entry:
+            if original!=entry:
                 continue
-            selection = trusted_method_render(compiled["scene"], path)
-            if path in compiled["scene"].get("coherence", {}).get("fixed", {}):
-                selection = None
-            target = "subjects.main." + path.removeprefix("character.") if path.startswith("character.") else path
-            raw = entry.get("value")
-            literal = raw if isinstance(raw, str) else raw.get("description") if isinstance(raw, dict) else None
-            if selection is not None and isinstance(literal, str):
-                replay, origins = selection
-                method = project_registered_method(replay, source_instruction=literal, parameter_sources=origins)
-            else:
-                method = project_registered_field(entry, expected_target=target)
-            text = model[path]
-            # Replace only the exact canonical instruction embedded once in
-            # the active field; supplemental pose/light/control clauses survive.
-            if (method["status"] == "qualified" and isinstance(literal, str)
-                    and isinstance(text, str) and text.count(literal) == 1):
-                model[path] = text.replace(literal, method["instruction"], 1)
-                projected_methods.add(path)
-            from ..visual_locks import field_lock_owner
-            locked = bool(field_lock_owner(compiled["scene"], path))
-            for item in method["trace"]:
-                origin = (selection[1].get(item["parameter"], "unknown") if selection else
-                          "locked" if locked else "unknown")
-                fallback = ({"action": "retain_exact", "reason": method.get("reason", "visible_instruction_not_exact")}
-                            if path not in projected_methods else {})
-                semantic_trace.append({"path": f"fields.{path}.value",
-                                       "parameter_source": origin, **item, **fallback})
-            if not method["trace"] and method["status"] == "literal_fallback":
-                semantic_trace.append({"path": f"fields.{path}.value", "value": literal,
-                                       "action": "retain_exact", "reason": method["reason"]})
+            selections=trusted_method_renders(compiled["scene"],path)
+            if path in compiled["scene"].get("coherence",{}).get("fixed",{}):
+                selections=[]
+            target="subjects.main."+path.removeprefix("character.") if path.startswith("character.") else path
+            raw=entry.get("value")
+            literal=raw if isinstance(raw,str) else raw.get("description") if isinstance(raw,dict) else None
+            locked=bool(field_lock_owner(compiled["scene"],path))
+            for selection in selections or [None]:
+                exact=literal
+                if selection is not None and isinstance(literal,str):
+                    replay,origins=selection
+                    if source.startswith("intent:literal + method:") or light_layers:
+                        # Each exact registered suffix has an independent origin
+                        # and must still verify the full current field.
+                        exact=replay["instruction"]
+                    method=project_registered_method(replay,source_instruction=exact,parameter_sources=origins)
+                else:
+                    method=project_registered_field(entry,expected_target=target)
+                text=model[path]
+                applied=(method["status"]=="qualified" and isinstance(exact,str)
+                         and isinstance(text,str) and text.count(exact)==1)
+                if applied:
+                    model[path]=text.replace(exact,method["instruction"],1)
+                    projected_methods.add(path)
+                for item in method["trace"]:
+                    origin=(selection[1].get(item["parameter"],"unknown") if selection else "locked" if locked else "unknown")
+                    fallback=({"action":"retain_exact","reason":method.get("reason","visible_instruction_not_exact")}
+                              if not applied else {})
+                    semantic_trace.append({"path":f"fields.{path}.value","parameter_source":origin,**item,**fallback})
+                if not method["trace"] and method["status"]=="literal_fallback":
+                    semantic_trace.append({"path":f"fields.{path}.value","value":exact,
+                                           "action":"retain_exact","reason":method["reason"]})
     labels = {section["path"]: section["label"] for section in sections}
     production = describe_production(scene)
     layout = fields["layout"]["value"] if "layout" in model else None
@@ -517,10 +583,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                          and str(layout_source.get("source", "")).endswith(":auto"))
     auto_layout = (compact and quick_shot_source
                    and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
-    from ..joint_geometry import ranged_height
+    from ..joint_geometry import design_height_claim
     figure_claims=figure_height_claims(compiled["scene"]) if auto_layout else []
     explicit_figure = any(c.height is not None for c in figure_claims)
-    explicit_figure_range = any(ranged_height(c.constraint) for c in figure_claims)
+    explicit_figure_range = any(design_height_claim(c.constraint) for c in figure_claims)
     face_limits = list(face_claims(compiled["scene"])) if auto_layout else []
     from ..planned_visual_geometry import is_auto_photo, photo_measurements
     from ..held_geometry import planning_group
@@ -738,11 +804,14 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                 from ..method_prompt_projection import compact_method_composition
                 # Prove the source recipe against its unchanged field text;
                 # presentation cleanup may otherwise alter an author's slot.
-                projected, metadata = compact_method_composition(raw, fields[path].get("source"))
+                method_text, metadata = compact_method_composition(raw, fields[path].get("source"))
                 if metadata:
-                    value = projected if fields[path].get("locked") else _deduplicate_adjacent(projected)
+                    value = method_text if fields[path].get("locked") else _deduplicate_adjacent(method_text)
                     omissions.extend(_trace("fields.composition.value", "registered_scaffold_metadata", row)
                                      for row in metadata)
+            if (semantic and professional and auto_layout and single_subject and path=="composition"
+                    and path not in locks and "layout" not in locks and projected is not None):
+                value=_fold_generated_full_composition(scene, projected, spatial, raw, value, model, omissions)
             if auto_layout and path == "depth" and single_subject and path not in locks and value:
                 from ..scene_visual_effects import effect_value
                 depth = fields.get("depth",{})

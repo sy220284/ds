@@ -10,7 +10,7 @@ from fractions import Fraction
 from math import isfinite
 import re
 
-from .author_facts import AuthorAtom, AuthorSpan, clause_modality, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
+from .author_facts import AuthorAtom, AuthorSpan, clause_modality, leg_flex_atom, foot_support_atom, valid_foot_support_atom, BODY_KNEE_TARGETS
 from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
@@ -20,7 +20,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
+        "camera.equivalent_focal_mm","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -54,8 +54,8 @@ def _camera_atoms(text, value):
     rows=[]
     # Strip a redundant field prefix only for locating a proven height
     # token. Keep the prefix as part of a standalone pitch source phrase.
-    shift=2 if text.startswith("机位") and not text.startswith(
-        ("机位与","机位放低","机位抬高","机位略低于","机位略高于","机位比眼睛","机位离地","机位架","机位放在","机位置于","机位位于")) else 0
+    from .shot_semantics import camera_angle_offset, camera_pitch_offset
+    shift=camera_angle_offset(text)
     from .shot_semantics import metric_camera_height_match, metric_height_fact
     height=re.match(HEIGHT,text[shift:]) if a.height or a.metric_height else None
     if a.metric_height and (metric := metric_camera_height_match(text)) and a.metric_height == b.metric_height:
@@ -63,8 +63,7 @@ def _camera_atoms(text, value):
     elif height and a.height==b.height and a.height in _HEIGHT:
         rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
     start=shift+height.end() if height else 0
-    while start<len(text) and text[start] in " ，,":
-        start+=1
+    start=camera_pitch_offset(text,start) if height else start
     if a.direction and _pitch(a)==_pitch(b):
         # The exact direction/angle operand starts after a proven optical
         # owner in this numeric syntax; preserve that source subspan.
@@ -74,8 +73,26 @@ def _camera_atoms(text, value):
     return rows
 
 
+def _motion_atoms(text):
+    from .portrait_cues import DRIFT, drift_targets
+    if drift := DRIFT.fullmatch(text):
+        direction={"左":"left","右":"right","前":"forward","后":"backward"}[drift["direction"]]
+        # The passive predicate starts after its explicit receiver. A bare
+        # predicate is not itself a motion fact; its receiver must be in the
+        # same complete source/field clause.
+        start=drift.start("passive") if drift["passive"] else 0
+        return [(target+"_motion",direction,start,len(text)) for target in sorted(drift_targets(drift))]
+    return []
+
+
 def _exact_atoms(path, text, value):
     """Interpret only a complete witness. Return axis/value/local bounds/polarity."""
+    from .camera_intent import camera_control, camera_control_matches
+    if path in ("camera.distance","camera.focus_distance_m","camera.orientation"):
+        control=camera_control(text)
+        if control and control.path==path and camera_control_matches(control,value):
+            return [(control.axis,control.canonical,0,len(text),"affirmed")]
+        return []
     from .intent_planner import _label, _FRAME_PAIRS, _LENS_CLAUSE, _equivalent_lens_match
     label=_label(text)
     offset=0
@@ -100,6 +117,9 @@ def _exact_atoms(path, text, value):
                 from .delivery_contract import delivery_pixel_claim, delivery_pixel_dimensions
                 if (claim := delivery_pixel_claim(token, allow_bare=True)) and (size := delivery_pixel_dimensions(claim)):
                     ratio = _ratio(f'{size["width_px"]}:{size["height_px"]}')
+            from .typed_values import output_ratio_literal_match
+            if output:=output_ratio_literal_match(token):
+                bounds=(bounds[0]+output.start("ratio"),bounds[0]+output.end("ratio"))
             return atom(path,ratio,*bounds) if ratio and ratio==_ratio(value) else []
         shot=directional_frame(token)
         a,b=exact_frame_axes(shot[2] if shot else token),frame_axes(value)
@@ -142,15 +162,16 @@ def _exact_atoms(path, text, value):
             return atom(*relation)
         return []
     if path == "motion":
-        from .portrait_cues import DRIFT, drift_targets
-        if text in {part for part,_,_ in pieces(value)} and (drift:=DRIFT.fullmatch(text)):
-            direction={"左":"left","右":"right","前":"forward","后":"backward"}[drift["direction"]]
-            return [row for target in sorted(drift_targets(drift)) for row in atom(target+"_motion",direction)]
+        if text in {part for part,_,_ in pieces(value)}:
+            return [row for a,v,s,e in _motion_atoms(text) for row in atom(a,v,s,e)]
         return []
     actor_axis=path.rsplit(".",1)[-1]
     if actor_axis == "footwork":
-        if text in {part for part,_,_ in pieces(value)} and (contact := foot_support_atom(text)):
-            return atom("body_support",contact)
+        if text in {part for part,_,_ in pieces(value)}:
+            if contact:=foot_support_atom(text):
+                return atom("body_support",contact)
+            if flex:=leg_flex_atom(text):
+                return atom("body_support",flex)
         return []
     if actor_axis in ("scene","clothing","hand_gesture"):
         return [(actor_axis,v,offset+lo,offset+hi,"affirmed") for v,lo,hi in field_atoms(actor_axis,text,value)]
@@ -177,12 +198,14 @@ def _exact_atoms(path, text, value):
     if actor_axis=="pose" and (pose:=pose_atom(text)):
         return atom("pose",pose)
     if actor_axis=="action":
-        from .author_facts import walking_atom
+        from .author_facts import walking_atom, BOOK_PAGE_TURN
+        if BOOK_PAGE_TURN.fullmatch(text):
+            return atom("action","turn_page")
         if gait:=walking_atom(text):
             return atom("action",gait)
     if actor_axis=="body_balance":
         from .author_facts import balance_direction_atom
-        if (balance:=balance_direction_atom(text)) and balance[0] in ("weight_depth","weight_lateral"):
+        if (balance:=balance_direction_atom(text)) and balance[0] in ("weight_depth","weight_lateral","support_leg"):
             return atom("body_balance",balance[1])
     return []
 
@@ -211,6 +234,13 @@ def _source_atom_row(atom, text, outside, unique, owners, roster_bindings, pair_
             or text[lo:hi] != witness.text or not all(i in outside for i in range(lo,hi))
             or clause_modality(witness.text)):
         return None
+    if atom.axis=="identity.gender" and witness.text in ("她","他"):
+        from .intent_planner import initial_locative_actor, _clause_sources
+        parts=_clause_sources(text)
+        initial=initial_locative_actor([part.text for part in parts])
+        if (not initial or not parts or lo!=parts[0].offsets[0] or hi!=lo+1
+                or initial[0]!=witness.text or atom.canonical!=("female" if witness.text=="她" else "male")):
+            return None
     entity = atom.entity
     source_relation=None
     if entity is not None:
@@ -409,7 +439,7 @@ def project(text,parsed,candidate,receipt,owners):
             if not unique or (path not in ("negative","motion") and not path.startswith(f"subjects.{unique}.")):
                 continue
             owner=unique
-        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","scene","light"):
+        elif path in ("aspect_ratio","framing","camera.angle","camera.lens_mm","camera.equivalent_focal_mm","camera.distance","camera.orientation","camera.focus_distance_m","scene","light"):
             owner="frame"
         else:
             continue
@@ -506,19 +536,20 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         return canonical in ("depicted_man","depicted_woman","camera:lens") or bool(
             re.fullmatch(r"subject:[a-z][a-z0-9_-]*",canonical) and canonical!=f"subject:{owner}")
     if axis in ("action","hair_motion","garment_motion","body_balance"):
-        known = ("walk","walk_forward","fast_walk") if axis=="action" else ("left","right","forward","backward")
+        known = ("walk","walk_forward","fast_walk","walk_along_wall","turn_page") if axis=="action" else ("left","right","forward","backward","left_leg","right_leg") if axis=="body_balance" else ("left","right","forward","backward")
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
     if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
         if axis=="body_support":
-            return polarity=="affirmed" and valid_foot_support_atom(canonical)
+            return polarity=="affirmed" and (valid_foot_support_atom(canonical) or canonical in ("left_leg_bent","right_leg_bent","left_leg_relaxed_bent","right_leg_relaxed_bent"))
         if axis=="expression":
             return canonical=="smile" or canonical=="smile_releasing" and polarity=="affirmed"
         if axis=="gaze":
             return isinstance(canonical,str) and canonical in (
-                "camera","left","right","up","down","窗外","远方","远处","前方")
+                "camera","left","right","up","down","窗外","远方","远处","前方",
+                "offscreen:left","offscreen:right","offscreen:up","offscreen:down")
         if axis=="clothing":
             return polarity=="affirmed" and isinstance(canonical,str) and bool(garment_atoms(canonical))
         if axis=="hand_gesture":
@@ -527,8 +558,8 @@ def supports_fact(owner,axis,canonical,polarity,modality):
                     and canonical.get("hand") in ("left","right","both")
                     and ((canonical.get("contact") == "adjust" and canonical.get("object") in ("发丝", "头发"))
                          or (canonical.get("contact") in (None,"hold","support","pinch","touch")
-                             and (canonical.get("object") in BODY_KNEE_TARGETS or physical_object(canonical.get("object")) is not None))))
-        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying")
+                             and (canonical.get("object") in BODY_KNEE_TARGETS or canonical.get("object")=="page_corner" or physical_object(canonical.get("object")) is not None))))
+        return polarity=="affirmed" and canonical in ("seated","standing","crouching","kneeling","lying","leaning")
     if owner!="frame" or polarity!="affirmed":
         return False
     if axis in ("light.direction","light.source","light.receiver","shadow"):
@@ -550,7 +581,8 @@ def supports_fact(owner,axis,canonical,polarity,modality):
             and canonical["direction"] in ("up","down") and type(canonical["degrees"]) in (int,float))
     if axis in ("camera.lens_mm","camera.equivalent_focal_mm"):
         return type(canonical) in (int,float)
-    return False
+    from .camera_intent import camera_control_supported
+    return camera_control_supported(axis,canonical)
 
 
 def candidate_value_matches(fact,field):
@@ -613,7 +645,9 @@ def candidate_value_matches(fact,field):
     if axis == "identity.gender":
         from .intent_planner import _gender_evidence
         gender = _gender_evidence(value) if isinstance(value,str) else None
-        return bool(gender and gender[1] == canonical and fact["raw"] in value)
+        raw=fact["raw"]
+        return bool(gender and gender[1]==canonical and
+                    (raw in value or (raw,canonical) in (("她","female"),("他","male"))))
     if axis == "gaze.target":
         relation=fact.get("relation")
         if isinstance(relation,dict) and relation.get("object_role") in ("live_subject","camera"):
@@ -657,6 +691,10 @@ def candidate_value_matches(fact,field):
         return (relation.get("object_raw") == raw[start:end]
                 and relation.get("object_span") == [fact["span"][0]+start,fact["span"][0]+end]
                 and _depicted_target_value(raw[start:end]) == canonical)
+    if axis in ("hair_motion","garment_motion"):
+        return fact["polarity"]=="affirmed" and any(
+            a==axis and v==canonical and part[s:e]==fact["raw"]
+            for part,_,_ in pieces(value) for a,v,s,e in _motion_atoms(part))
     if axis=="aspect_ratio":
         return _ratio(value)==canonical
     if axis=="framing":

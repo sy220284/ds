@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from .body_contacts import contact_hand_targets
+from .body_contacts import contact_hand_targets, contact_layout_issues
 from .frame_visibility import excluded_anchor_ids, subject_part_visible, _lists, _scopes
 from .global_layout_controls import _bindings, _structure, _existing_gaze, _known_target, _OFFSCREEN, _CAMERA
 from .global_scene_controls import _field_value
@@ -132,6 +132,8 @@ def validate_frame_coordination(scene):
     objects = blocking.get("objects", {})
     actors = blocking.get("actors", {})
     bindings = _bindings(anchors, layout_controls)
+    detached = detached_stage_parts(scene)
+    issues.extend(contact_layout_issues(scene, actors, objects, anchors, bindings, excluded, detached))
     framing_excluded = set(_lists(_obj(_value(fields,"framing")), "excluded"))
     duties = {row["anchor"]: row for row in controls.get("element_duties", []) if "anchor" in row}
     object_duties = {row["object"]: row for row in controls.get("element_duties", []) if "object" in row}
@@ -242,7 +244,6 @@ def validate_frame_coordination(scene):
 
     causal_issues, covered_contacts = validate_causal_actions(scene, controls)
     issues.extend(causal_issues)
-    detached = detached_stage_parts(scene)
 
     # Two different held props can be perfectly reasonable. Do not remove or
     # reject them; request an authored relationship for visible multiple props,

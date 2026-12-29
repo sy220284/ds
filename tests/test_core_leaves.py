@@ -14,6 +14,9 @@ change. Schema, scene facts, trace constraints, and blocked output are unchanged
 S6: verified all previous hashes and compared the corresponding JSON outputs.
 Only projection version 8 -> 9 changes for these public examples; new create
 regressions separately cover shadowing parser metadata and grouped prose.
+Body-contact layout: compared the exact pre/post schema bytes; only the
+body-contact scope description changes to explain explicitly bound disjoint
+visible boxes. No other schema field or command behavior is regenerated.
 """
 
 import ast

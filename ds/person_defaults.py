@@ -13,7 +13,11 @@ HAIR = "披肩散发"
 SOURCE = "default:person"
 _HAIR = re.compile(r"披肩散发|披肩长发|短发|寸头|光头|秃头|高马尾|低马尾|马尾|发髻|丸子头|盘发|辫子|卷发|长发")
 _AGE = re.compile(r"(?:[0-9]{1,3}|[一二三四五六七八九十百零两]+)岁|老年|中年|老人|少年|儿童|幼儿|婴儿|小孩")
-_GENDER = re.compile(r"男性|男生|男子|男孩|男人|男士|男青年|男孩儿|女性|女生|女子|女孩|女人|女士|女青年|非二元")
+# A gender-marked occupational/social role is an explicit identity noun,
+# not a gender inference from a profession alone.
+ROLE_NOUN = r"(?:游客|摄影师|设计师|画家|舞者|学生|模特|医生|厨师)"
+GENDERED_ROLE = r"(?:女|男)" + ROLE_NOUN
+_GENDER = re.compile(GENDERED_ROLE + r"|男性|男生|男子|男孩|男人|男士|男青年|男孩儿|女性|女生|女子|女孩|女人|女士|女青年|非二元")
 
 
 # A named past age followed directly by a temporal noun is an event-time

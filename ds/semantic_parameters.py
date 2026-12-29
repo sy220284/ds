@@ -121,7 +121,7 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
         "逆光轮廓：背灯位于主体后方偏{back_side}，{back_angle_deg}。沿发丝、斜肩或物件边沿形成{edge_width}，正面补光比缘光{front_fill_ev}偏弱；亮边不连成大块溢白。",
         {"back_angle_deg": lambda v: _band(v, 130, 160, ("侧后方", "斜后方", "接近正后方")), "front_fill_ev": _ev}),
     "atl-05-64180b8145da": (
-        "正面柔光：主光从相机一侧正面照向主体，{off_axis_deg}镜头轴，{height_deg}主体关注区；主体处可见{source_span_deg}的扩散面。可见反光呈{catchlight}，朝光面与转折处保留浅而宽的明暗过渡。",
+        "正面柔光：主光从相机一侧正面照向主体，{off_axis_deg}镜头轴，{height_deg}主体关注区；主体处可见{source_span_deg}的扩散面。主体表面的反光表现：{catchlight}；朝光面与转折处保留浅而宽的明暗过渡。",
         {"off_axis_deg": lambda v: _band(v, 8, 20, ("几乎贴合", "小幅偏离", "明显偏离")), "height_deg": _high, "source_span_deg": lambda v: _band(v, 25, 50, ("较窄", "较宽", "宽大"))}),
     "atl-05-1d520a8d7878": (
         "蝴蝶光：{light_shape}置于脸正中线上方，{elevation_deg}。鼻尖正下方留下{nose_shadow_pct}对称鼻影；下方反射补光比主光{fill_drop_ev}偏弱，仅提下巴阴影，两边颧骨仍对称显形。",
@@ -138,6 +138,18 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-05-e7e9ee49d08d": (
         "剪影：曝光优先顾及背景，背景比主体正面{background_delta_ev}偏亮，正面细节{shadow_detail}。把能读懂主体的{key_outline}置于明亮背景，轮廓内部不出现与背光不符的亮面。",
         {"background_delta_ev": _ev}),
+    "atl-24-45661931616b": (
+        "主补光关系：以{region}作亮度对照，主光侧比暗侧{separation}更亮；从{fill_from}给暗侧回填，保留{shadow_detail}，不额外画出一条补光硬影。",
+        {"separation": _ev}),
+    "atl-24-834333d32ac5": (
+        "反射补光：{surface}仅明显影响{hit_zone}，暗部{lift}提亮，亮度和色偏向远端逐渐消失；{protect}保留原本色相。",
+        {"lift": _ev}),
+    "atl-24-cd2c94e41883": (
+        "{caster}；{spread_direction}，投影物离受影面越来越远，影边由{contact_softness}过渡逐渐扩大为{distant_softness}过渡。影子沿同一光向变化，不整条等宽模糊。",
+        {"contact_softness": _edge, "distant_softness": _edge}),
+    "atl-23-805cfd83f42f": (
+        "保留{subject}的正面光形与正常曝光；针对{hotspot}，{approach}，{reduce_ev}压低该背景亮点；不把主体的正面光一并压暗。",
+        {"reduce_ev": _ev}),
     "atl-06-d3ccce0b5d3d": (
         "低饱和配色：主要环境色{scene_sat_limit_pct}，{exception_hue}作为例外，仅限{accent_area_pct}。主体与背景{separation}，不要统一压成无方向的灰雾。",
         {"scene_sat_limit_pct": lambda v: _band(v, 18, 40, ("极低饱和", "低饱和", "受控饱和")), "accent_area_pct": _pct}),
@@ -201,6 +213,39 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-10-fea310b59005": (
         "横向追拍：用{speed}快门随{subject}沿{direction}转动取景，{anchor}保持相对清楚，背景被拉成与运动一致的横向条带。",
         {"speed": lambda v: _band(v, 40, 100, ("偏慢", "适度偏慢", "较快"))}),
+    "atl-15-51dd05a9d11a": (
+        "随动与滞后：躯干处于{motion}，{element}相对附着点的运动方向{angle}滞后，形成自然弧线；附着处贴合身体，末端受重力回落。",
+        {"angle": lambda v: _band(v, 12, 30, ("轻微", "可辨地", "明显"))}),
+    "atl-15-8f455264550e": (
+        "预备动作：定格在{intent}的一瞬，重心相对自然站姿{lower}下沉；支撑脚已发力而主动作未完成，视线先确认{gaze}，另一侧手臂保留平衡空间。",
+        {"lower": lambda v: _band(v, 6, 13, ("稍", "适度", "明显"))}),
+    "atl-15-cb4cb8001760": (
+        "对立式站姿：{support}{load}承重，另一脚轻触地面并松开膝盖；肩线与骨盆{twist}反向错转，头颈自然回正。",
+        {"load": lambda v: _band(v, 65, 82, ("略多", "主要", "几乎独自")), "twist": lambda v: _band(v, 9, 23, ("轻微", "可辨地", "明显"))}),
+    "atl-21-03525b87cb96": (
+        "屈膝半蹲：两脚掌接地，{squat_depth}，躯干{torso_pitch_deg}以平衡重心；{knees}。{rest_hand}，双肩不随膝盖抬起。",
+        {"torso_pitch_deg": lambda v: _band(v, 12, 26, ("稍向前倾", "自然前倾", "明显前倾"))}),
+    "atl-21-160fed5e154c": (
+        "单侧倚墙分脚：{wall_contact}作为侧面接触，{front_foot}{offset_cm}向前错开、膝盖放松；主要重量仍由另一脚与贴墙接触共同承担。手部只取轻微落点，{hand_rest}；保留腋下小空隙，双肩不全摊在墙上。",
+        {"offset_cm": lambda v: _band(v, 12, 30, ("稍", "自然地", "明显"))}),
+    "atl-21-65080a47f582": (
+        "椅背承托的深坐：臀部{seat_offset_cm}坐面后缘，{back_contact}得到靠背承托；{feet}。{forearm}，颈部不前顶，肩线放松但身体不塌进靠背。",
+        {"seat_offset_cm": lambda v: _band(v, 4, 11, ("紧邻", "略离", "明显离开"))}),
+    "atl-21-7c38139f1f50": (
+        "高低台阶停站：静立在存在{rise_cm}高差的两级台阶，{upper_foot}完整落在上一级，另一脚留在下一级；{load_mode}。{torso}，高低脚分别压在真实踏面上。",
+        {"rise_cm": lambda v: _band(v, 12, 23, ("较低的", "清楚的", "较大的"))}),
+    "atl-21-7d6f14ef8165": (
+        "地面折腿侧坐：{fold_side}，支撑掌心{palm_offset_cm}臀部；主要重量仍压在臀侧和折起的腿上。{upper_body}，{free_hand}；受压衣料表现与地面的接触。",
+        {"palm_offset_cm": lambda v: _band(v, 16, 32, ("近贴", "适度离开", "较远地撑离"))}),
+    "atl-21-ad5e11d6c7f6": (
+        "台阶错层坐姿：坐骨落在台阶外侧平面，抬高{raised_knee}并让该脚踩在较高踏面，与另一脚形成{foot_height_cm}高差；低处腿{lower_leg}。{hand_rest}，高低两侧衣摆沿大腿形成不同折线。",
+        {"foot_height_cm": lambda v: _band(v, 13, 25, ("较小的", "可辨的", "较大的"))}),
+    "atl-21-ed273f18e9e6": (
+        "手入衣袋的放松站姿：两脚内缘{foot_span_cm}分开，{hip_shift}；{pocket_mode}。手在袋口使衣料随指尖轻凹，前臂斜线不平贴躯干，双肩不因插袋而齐耸。",
+        {"foot_span_cm": lambda v: _band(v, 12, 24, ("稍", "自然地", "明显"))}),
+    "atl-21-efafee3c58cf": (
+        "椅缘斜坐：坐骨压在椅面前段，骨盆从椅正前方{angle_deg}转向侧面；{forward_foot}略向前，另一鞋底留在膝下踩稳。{rest}，{upper_body}；两膝走势跟随骨盆，不让衣摆浮离椅面。",
+        {"angle_deg": lambda v: _band(v, 20, 36, ("小幅", "明显地", "较大幅度"))}),
     "atl-17-314529bdb61a": (
         "表情错拍：{trigger}之后两个不同反应阶段同框：当前主体{own_stage}；同伴{partner_actor}（{partner}）{partner_stage}。两人{stage_shift}错开，眉峰、眼睑、嘴角依各自阶段呈现，注意力仍由同一件事触发。",
         {"stage_shift": lambda v: _band(v, .2, .6, ("瞬息", "短暂", "清楚地"))}),
@@ -210,6 +255,10 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
     "atl-17-e21e03f2006b": (
         "笑意消退：嘴角只保留{residue}的原笑意，{release_side}；{eye_change}。面颊逐渐松开，下颌不绷紧。",
         {"residue": lambda v: _band(v, 20, 50, ("极淡", "少量", "明显残余"))}),
+    "atl-24-41addcea8244": (
+        "眼神光：两眼各由同一{shape}在{position}形成主光斑，{footprint}；顺着眼球弧度和眼睑自然遮挡。{secondary}，不画成等亮星点。",
+        {"footprint":lambda v: _band(v,12,25,("细小点状","小而清晰，保留虹膜纹理","较宽但仍保留虹膜纹理")),
+         "secondary":lambda v: "不添加次光斑" if v==0 else "仅保留"+_count(v)+"个明显更弱的次光斑"}),
     "atl-20-06bff2374ae9": (
         "双重曝光：{base}作为第一眼可认的主图，叠入{overlay}为第二层；第二层视觉权重{strength}，{mask}，并且{blend}。第二层不在关键外缘制造重复主体轮廓。",
         {"strength": lambda v: _band(v, 20, 45, ("极轻", "次要但可辨", "较明显"))}),
@@ -250,6 +299,27 @@ _RECIPES: dict[str, tuple[str, dict[str, Any]]] = {
         "复古成像边缘衰减：{falloff}，由画边向内的{band_pct}渐变带，{color_shift}。边界平滑而非硬圆框；必保主体及关键物证即使在画边也不压黑，局部色偏不改肤色和物体本色。颗粒、晕光、漏光独立，不自动叠加。",
         {"band_pct": _edge}),
 }
+
+
+def recommendation_replay_parameters(identity: str, witness: dict, *, bundle: bool = False) -> dict:
+    """Complete witness remains displayed; replay preserves numeric default provenance."""
+    values=deepcopy(witness["parameters"])
+    recipe=_RECIPES.get(identity)
+    if not recipe:
+        return values
+    method=_methods().get(identity)
+    if not method:
+        return values
+    origins=witness.get("sources",{})
+    explicit={key:value for key,value in values.items()
+              if not (key in recipe[1] and origins.get(key)=="catalog_default"
+                      and classify_numeric_parameter(identity,key)["treatment"] in {"qualified_term","verbal_exact_count"}
+                      and value==method["params"][key]["default"])}
+    try:
+        replay=render_method(identity,explicit,bundle=bundle)
+    except MethodError:
+        return values
+    return explicit if replay["parameters"]==values else values
 
 
 def _fallback(instruction: str, parameters: dict, reason: str, trace: list | None = None) -> dict:
@@ -317,9 +387,13 @@ def project_registered_method(rendered: dict, *, source_instruction: str,
                 "trace": [{**row, "action": "verbal_exact", "term": "不施加",
                            "parameter_source": (parameter_sources or {}).get(row["parameter"], "source_exact_zero")}
                           for row in trace]}
-    if any(row["status"] != "registered" or row["parameter"] not in functions
-           or (row["treatment"] != "verbal_exact_count" and row["parameter"] not in soft)
-           for row in trace):
+    if any(row["status"] != "registered" or row["parameter"] not in functions for row in trace):
+        return _fallback(source_instruction, values, "hard_or_unqualified_parameter", trace)
+    hard={row["parameter"] for row in trace if row["treatment"]!="verbal_exact_count" and row["parameter"] not in soft}
+    # A mixed exact/qualitative catchlight has a dedicated exact width role;
+    # never force an explicit percentage into an editorial intensity band.
+    # Other recipes keep their conservative full-literal fallback.
+    if hard and not (identity=="atl-24-41addcea8244" and hard=={"footprint"}):
         return _fallback(source_instruction, values, "hard_or_unqualified_parameter", trace)
     if identity == "atl-06-d3ccce0b5d3d" and values.get("accent_area_pct") == 0:
         return _fallback(source_instruction, values, "zero_accent_preserved", trace)
@@ -331,10 +405,15 @@ def project_registered_method(rendered: dict, *, source_instruction: str,
         keys = ("dark_pct", "mid_pct", "light_pct") if identity.startswith("atl-06-13") else ("black_pct", "subject_pct", "white_pct")
         if len({_levels(values[k]) for k in keys}) != 3:
             return _fallback(source_instruction, values, "indistinct_tonal_bands", trace)
+    if identity=="atl-24-cd2c94e41883" and (values["contact_softness"]>=values["distant_softness"]
+            or _edge(values["contact_softness"])==_edge(values["distant_softness"])):
+        return _fallback(source_instruction,values,"indistinct_shadow_edge_progression",trace)
     converted = {key: functions[key](value) if key in functions else value for key, value in values.items()}
+    if identity=="atl-24-41addcea8244" and "footprint" in hard:
+        converted["footprint"]=f"宽约虹膜直径的{values['footprint']}%"
     description = fmt.format(**converted)
     return {"status": "qualified", "instruction": description, "parameters": deepcopy(values),
-            "trace": [{**row, "action": "verbal_exact" if row["treatment"] == "verbal_exact_count" else "qualified",
+            "trace": [{**row, "action": "retain_exact" if row["parameter"] in hard else "verbal_exact" if row["treatment"] == "verbal_exact_count" else "qualified",
                        "term": converted[row["parameter"]],
                        "parameter_source": (parameter_sources or {}).get(row["parameter"], "caller_authorized" if row["parameter"] in soft else "exact_cardinality")} for row in trace]}
 

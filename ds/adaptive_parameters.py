@@ -162,6 +162,21 @@ def _propagate(domains, constraints):
     return None,[_reason('SEARCH_LIMIT','约束传播已达安全上限；需明确更多参数。','params')]
 
 
+def recommendation_subject(scene, method, subject):
+    """Only a unique declared actor can fill an omitted advisor subject.
+
+    This is a read-only recommendation binding, not inferred identity or
+    permission to bypass the canonical apply command's explicit subject.
+    Multiple actors, missing rosters and explicit invalid IDs stay unresolved.
+    """
+    if (subject is None and isinstance(scene, dict) and isinstance(scene.get('fields'), dict)
+            and any('{subject}' in p for p in (method['target'], *method.get('writes', {})))):
+        roster = scene_actor_ids(scene)
+        if len(roster) == 1:
+            return next(iter(roster))
+    return subject
+
+
 def recipe_write_blockers(scene,method,subject,*,sparse=False,selected=None):
     """The invariant write guard shared by parameter search and candidate budgeting.
 
@@ -209,7 +224,7 @@ def _context(scene,method,selected,subject,sparse,*,defer_linked_context=False):
     if not actor_count_matches(roster,{'min_actors':base_min,'max_actors':base.get('max_actors',64)}):
         return roster,[_reason('method_actor_count','当前声明主体数量不满足该手法。','fields',actual_actors=len(roster),min_actors=base_min)],True
     if needs_subject and subject is None:
-        reasons.append(_reason('method_subject_required','请明确选择已声明主体，不自动推断。','subject'))
+        reasons.append(_reason('method_subject_required','请明确选择已声明主体，不自动推断多人归属。','subject', subjects=sorted(roster)))
     elif subject is not None and (not needs_subject or subject not in roster):
         return roster,[_reason('method_subject_not_found' if needs_subject else 'method_subject_unused','此主体绑定与当前场景或方法不符。','subject')],True
     if any(key not in selected for key in actor_params):
@@ -250,8 +265,11 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
         conditional=code in {'method_subject_required','method_gaze_target_unresolved',
                              'camera_look_grading_review_required','camera_look_binding_required',
                              'atlas_reframe_required','ATLAS_VISIBLE_BINDING_REQUIRED','ATLAS_BINDING_LABEL_REQUIRED',
-                             'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED'}
-        return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}))],None
+                             'ATLAS_VISIBLE_ACTOR_REQUIRED','ATLAS_VISIBLE_FACE_REQUIRED',
+                             'method_pose_support_required','method_pose_phase_required','method_pose_geometry_required',
+                             'method_catchlight_source_required','method_catchlight_receiver_review','method_catchlight_owner_required',
+                             'method_catchlight_secondary_required','method_light_binding_required'}
+        return ('conditional' if conditional else 'disabled'),[_reason(code,error['message'],error.get('path','method'), **({'related_path':error['related_path']} if 'related_path' in error else {}), **({'scene_invariant':True} if error.get('scene_invariant') is True else {}))],None
     from .adaptive_context import preview_changes
     preview=preview_changes(scene,candidate)
     if preview['omitted_changed_fields']:
@@ -282,6 +300,13 @@ def _domains(method,selected,roster,subject,sparse,scene=None):
         result[k].fixed(v)
     if issues:
         return result,issues
+    from .adaptive_bindings import COUNTERWEIGHT, counterweight_hints
+    if roster is not None and method['id']==COUNTERWEIGHT and 'size' not in selected:
+        width=counterweight_hints(scene,selected).get("size")
+        if width is not None and result['size'].contains(width):
+            result['size'].fixed(width)
+            result['size'].reasons.append(_reason('COUNTERWEIGHT_LAYOUT_WIDTH',
+                '已选或唯一可用配重锚点的布局宽度固定该数值。','params.size',derived_width_pct=width))
     req=method_requirements(method)
     roles=[selected[k] for k in req.get('actor_parameters',[]) if k in selected]
     if subject is not None:roles.append(subject)
@@ -316,6 +341,14 @@ def _extras(method,key,domains):
     return []
 
 
+def _fixed_light_role_conflict(method,reasons):
+    """Only complete primary light methods cannot change the conflicting actor/intent."""
+    if not any(r["code"]=="REGISTERED_LIGHT_ROLE_CONFLICT" for r in reasons):
+        return False
+    from .portrait_cues import is_registered_portrait_light_method
+    return is_registered_portrait_light_method(method["id"])
+
+
 def _search(method, domains, selected, *, scene, subject, bundle, sparse, pending, append=False, max_nodes=MAX_NODES, max_attempts=MAX_WITNESSES, goal_context_origin=None, domain_policy=None):
     constraints=method.get('constraints',[])
     from .adaptive_context import equivalent_hint, parameter_hints
@@ -331,7 +364,8 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
         if key in selected:return "selected"
         if key in hints and value==hints[key]:
             if key in derived_equivalent:return "scene_derived_equivalent"
-            if method["id"]=="atl-04-05aa77ec19ba" and key=="edge_start":
+            if ((method["id"]=="atl-04-05aa77ec19ba" and key=="edge_start")
+                    or (method["id"]=="atl-23-725c9f8d4f6d" and key=="size")):
                 return "scene_derived_geometry"
             return "scene_authored"
         rule=policy.get(key,{})
@@ -344,9 +378,9 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
     role_keys=req.get('actor_parameters',[])
     constraints=[*constraints,*[{'left':a,'right':b,'op':'ne','message':'各角色须为不同主体。'} for i,a in enumerate(role_keys) for b in role_keys[i+1:] if not any(r['op']=='ne' and {r['left'],r['right']}=={a,b} for r in constraints)]]
     active=list(selected) if sparse else list(method['params'])
-    nodes=0;attempts=0;last=[];conditional=None
+    nodes=0;attempts=0;last=[];conditional=None;scene_invariant_block=False
     def visit(ds):
-        nonlocal nodes,attempts,last,conditional
+        nonlocal nodes,attempts,last,conditional,scene_invariant_block
         nodes+=1
         if nodes>max_nodes or attempts>=max_attempts:return None
         valid,why=_propagate(ds,constraints)
@@ -380,12 +414,19 @@ def _search(method, domains, selected, *, scene, subject, bundle, sparse, pendin
             if status=='ready':return candidate
             if status=='conditional' and conditional is None:conditional=candidate
             last=why
+            # These scene-side pose failures are independent of every
+            # catalog knob. Do not exhaust parameter samples to rediscover
+            # the same original silhouette or occupied-hand conflict.
+            if _fixed_light_role_conflict(method,why) or any(r.get('scene_invariant') is True or r['code'] in {'method_pose_geometry_required','method_pose_hand_conflict'}
+                   or r['code']=='method_light_binding_required' and r['path'].startswith('params.') and r['path'][7:] in selected
+                   for r in why):
+                scene_invariant_block=True
             return None
         # Solve the most restricted numeric/finite domain first, with a stable
         # order tie-break. Unselected free strings never invent subject prose.
         key=min(remaining,key=lambda k:(len(ds[k].samples(extras(k,ds))),active.index(k)))
         for value in ds[key].samples(extras(key,ds)):
-            if nodes>=max_nodes or attempts>=max_attempts:break
+            if scene_invariant_block or nodes>=max_nodes or attempts>=max_attempts:break
             ds_next=deepcopy(ds);ds_next[key].fixed(value)
             if found:=visit(ds_next):return found
             if conditional is not None and pending:return conditional
@@ -417,6 +458,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         raise MethodError('INVALID_BUNDLE','仅独立外貌方法支持显式 bundle。',method_id=method_id)
     if subject is not None and type(subject) is not str:
         raise MethodError('INVALID_SUBJECT','subject 须为主体 ID。',method_id=method_id)
+    subject = recommendation_subject(scene, method, subject)
     if type(append) is not bool:
         raise MethodError('INVALID_APPEND','append 须为布尔值。',method_id=method_id)
     from .adaptive_policy import validate_domain_policy, intersect_policy, policy_accepts
@@ -440,7 +482,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             # With every active parameter explicitly supplied, canonical
             # failure is definitive. Otherwise a bounded search proves no such
             # thing even when all sampled candidates failed.
-            if sparse or set(selected)==set(params):blocked=bool(last)
+            if _fixed_light_role_conflict(method,last) or sparse or set(selected)==set(params):blocked=bool(last)
             if not blocked:reasons.append(_reason('NO_WITNESS','有界检索未找到完整可行方案；请补充或调整未选择参数。','params'))
     from .adaptive_bindings import binding_options, string_slots, slot_spec
     rows={}; total_nodes=nodes;total_attempts=attempts
@@ -455,6 +497,8 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
             row['range']=dom.bounds()
             row['range_scope']=('registered_bounds_style_policy_and_pairwise_constraints; full candidate requires render witness'
                                 if name in policy else 'registered_bounds_and_pairwise_constraints; full candidate requires render witness')
+            if any(r.get('code')=='COUNTERWEIGHT_LAYOUT_WIDTH' for r in dom.reasons):
+                row['range_scope']='current_layout_anchor_width; full candidate requires render witness'
             row['range_status']='disabled' if blocked else 'conditional'  # Bounds are an envelope, not a proof for every real number.
         elif spec['type'] in ('enum','boolean') or ('actor_parameters' in method_requirements(method) and name in method_requirements(method)['actor_parameters'] and roster is not None):
             values=spec.get('choices',[False,True] if spec['type']=='boolean' else sorted(roster or ()))

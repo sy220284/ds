@@ -9,8 +9,8 @@ from functools import lru_cache
 import json
 import hashlib
 import re
-from .author_facts import scoped_clauses, field_text, gaze_landing_terms
-from .literal_polarity import CAMERA_AVOIDANCE
+from .author_facts import scoped_clauses, field_text
+from .gaze_semantics import gaze_landing_terms
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 from .body_vocabulary import (BODY_FIELDS,BODY_TERMS,BODY_PARENTS,BODY_ASSET_FACTS,
@@ -484,10 +484,10 @@ def _literal(word, axis=None, negative=False):
         text=body.strip()
     if axis is None:text=_OWNER.sub('',text)
     explicit_axis=axis is not None
-    # The same exact camera-avoidance proposition drives natural parsing and
-    # strict scene edits; do not require two independent synonym lists.
-    if axis in (None, 'gaze') and text in CAMERA_AVOIDANCE:
-        return ('gaze', 'camera', False)
+    if axis in (None,"gaze"):
+        from .gaze_semantics import literal_gaze_fact, vocabulary_gaze_key
+        if gaze := literal_gaze_fact(text):
+            return ("gaze", vocabulary_gaze_key(gaze[0]), gaze[1] and not negative)
     if text != "不露齿闭唇笑":
         for prefix in _NEG:
             if text.startswith(prefix):negative=True;text=text[len(prefix):];break
@@ -659,6 +659,24 @@ def _closure(axis,key):
 def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     """Return proved opposite facts, preserving explicit owner and witnesses."""
     facts=list(extra);unique=len(prefixes)==1
+    if unique and isinstance(goal,str) and "也" in goal:
+        # The same source partition that admits an exact negative group
+        # is used on replay even if a later edit removed its negative field.
+        from .intent_planner import _clause_sources, _unique_actor_scope
+        from .goal_claims import local_question
+        from .author_facts import clause_modality
+        from .gaze_semantics import negative_gaze_operands, vocabulary_gaze_key
+        sources=_clause_sources(goal)
+        owner=prefixes[0]
+        owners=[owner.split(".")[1] if owner.startswith("subjects.") else owner]
+        for part in sources:
+            operands=negative_gaze_operands(part.text)
+            if (not operands or local_question(goal,part.offsets[0],part.text)
+                    or clause_modality(part.text)
+                    or not _unique_actor_scope(sources,part,owners)):
+                continue
+            facts.extend(Proposition("gaze",vocabulary_gaze_key(target),owner,False,"goal",raw)
+                         for raw,_,_,target in operands)
     for path,text,is_negative in (('goal',goal,False),('negative',field_text(fields,'negative'),True)):
         for word in _words(text):
             for key in r15_scene_exclusions(word,typed=is_negative):

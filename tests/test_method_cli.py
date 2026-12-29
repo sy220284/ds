@@ -166,6 +166,11 @@ class ExecutableRulesTests(unittest.TestCase):
         code, err = run("method", "apply", "-", method["id"], "--json", data=raw)
         self.assertEqual(code, 2)
         self.assertEqual(err["error"]["code"], "method_subject_required")
+        # The first subject recipe is inertia: establish its actual movement
+        # phase instead of relying on an unrelated default template.
+        before = json.loads(raw)
+        before["fields"]["subjects.a.action"] = {"status":"specified","value":"回身末段伸出右手接伞"}
+        raw = json.dumps(before)
         code, out = run("method", "apply", "-", method["id"], "--subject", "a", "--json", data=raw)
         self.assertEqual(code, 0, out)
         path = method["target"].replace("{subject}", "a")
