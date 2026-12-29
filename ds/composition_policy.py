@@ -899,11 +899,18 @@ def rank_candidates(pool, count, scene, *, contextual=False, direction_id=None, 
     # For a readable stair portrait, select the admitted nearby high view
     # rather than the architectural overview. Respect an explicit camera
     # direction, framing, face-first request, and named first reader.
+    from .optics import is_oblique_downward
     camera = _value(fields,"camera.angle")
-    near_stair = bool(contextual and not prior and not author_primary and not face_read and not person_first
-        and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))
-        and any(row["id"].endswith("/high-right") and .50 <= row["box"][3] <= .65
-                and row["box"][1]+row["box"][3] >= .88 for row in pool))
+    stair_candidates = [row for row in pool if row["id"].endswith("/high-right")
+                        and .50 <= row["box"][3] <= .65 and row["box"][1]+row["box"][3] >= .88]
+    # First reader and coverage are separate. A readable, explicitly bound
+    # subject can lead a near stair view without filling a close portrait's
+    # box; a different author target or unresolved reader cannot be replaced.
+    stair_subject = any((p := (row.get("policy") or {}).get("author_primary", {})).get("status") == "resolved"
+                        and p.get("kind") == "subject" for row in stair_candidates)
+    near_stair = bool(contextual and not prior and not face_read
+        and (not author_primary and not person_first or stair_subject)
+        and (camera is None or is_oblique_downward(fields)) and stair_candidates)
     if near_stair:
         preferred = "high"
         if direction is None:

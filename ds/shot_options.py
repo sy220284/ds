@@ -745,11 +745,12 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
     # A neighbouring higher stair tread provides a feasible oblique high
     # viewpoint without needing an architecture-scale distance. The authored
     # camera remains authoritative. The fit and actual crop still get checked.
+    from .optics import is_oblique_downward
     camera = fields.get("camera.angle", {}).get("value")
     distant_directions = ("epic-widescreen", "eastern-ink-space", "isometric-diorama",
                           "pixel-narrative", "low-poly-cinematic", "vaporwave-dream", "dream-mist-layers")
     if (stair_near and not landmark and not any(d in distant_directions for d in directions)
-            and (camera is None or isinstance(camera,str) and re.search(r"俯拍|俯视|高机位",camera))):
+            and (camera is None or is_oblique_downward(fields))):
         from .scene_visual_effects import paired_rail_evidence
         x=2/3
         if paired_rail_evidence(base) and pinned.get("composition") not in ("三分构图","三分法",*CENTER,"中心对称","对称构图"):

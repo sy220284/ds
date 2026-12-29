@@ -282,6 +282,16 @@ def declared_pitch(entry: Any) -> tuple[str, float | None, str | None] | None:
     return None
 
 
+def is_oblique_downward(fields: dict) -> bool:
+    """Shared explicit downward-view evidence, independent of camera height and translation.
+
+    A level, upward or vertical-top optical axis cannot establish the nearby
+    oblique site geometry. An unknown pitch is not an authored downward view.
+    """
+    pitch = declared_pitch(fields.get("camera.angle"))
+    return bool(pitch and pitch[0] == "down" and (pitch[1] is None or 0 < pitch[1] < 90))
+
+
 def is_overhead(fields: dict) -> bool:
     """Only a declared vertical view, never a high camera position alone."""
     pitch = declared_pitch(fields.get("camera.angle"))
