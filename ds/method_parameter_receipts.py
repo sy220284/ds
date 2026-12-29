@@ -95,13 +95,11 @@ def _matches(scene: dict, path: str, receipt: dict) -> bool:
             return False
         value = entry.get("value")
         if light_detail:
-            from .catchlight_contract import _base, refine_catchlight
+            from .local_light_refinement import split_light
             from .core.domain_errors import OperationError
             try:
-                base,tags,params=_base(entry)
-                prior={**entry,"value":base,"source":" + ".join(tags) if tags else None}
-                exact=refine_catchlight(prior,replay)
-                return params==parameters and exact==(value,entry.get("source"))
+                _,_,details=split_light(entry)
+                return bool(details and details[-1]==(method_id,parameters,replay["instruction"]))
             except OperationError:
                 return False
         if path.endswith(".mouth_expression"):

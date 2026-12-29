@@ -187,8 +187,8 @@ def context_conflicts(scene,method,selected,subject):
     if proven := camera_look_context_conflicts(scene,method,selected):
         return proven
     grading_merge = primary == 'grading' and ('camera_look' in method or independent_grain_method(identity))
-    from .catchlight_contract import CATCHLIGHT
-    light_detail_merge = primary == 'light' and identity == CATCHLIGHT
+    from .local_light_refinement import LOCAL_LIGHT_RECIPES
+    light_detail_merge = primary == 'light' and identity in LOCAL_LIGHT_RECIPES
     if primary not in {'focus','motion','framing','continuity','interaction'} and actor_path_parts(primary) is None and not grading_merge and not light_detail_merge:
         if lost:=lost_typed_keys(primary,_value(fields,primary),''):
             code={'light':'method_structured_light','palette':'method_structured_palette'}.get(primary,'method_structured_controls')
