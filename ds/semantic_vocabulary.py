@@ -511,6 +511,89 @@ def _literal(word, axis=None, negative=False):
     return None
 
 
+# Descriptions nested in a typed subject field already have a candidate
+# owner. Reuse the exact domain vocabulary, but do not let an unknown
+# clause, represented actor, quotation or modal scope transfer that owner
+# to another predicate. A recognized neutral ocular quality is independent
+# of target/direction; it must not erase the adjacent target fact.
+_DESCRIPTION_AXES = ("gaze", "gaze_expression", "eyelids", "mouth_expression",
+                     "brow_expression", "cheek_expression", "jaw_expression", "physiology")
+
+
+def bound_description_facts(text):
+    """Exact local propositions with original witnesses, or no owner proof."""
+    if not isinstance(text, str) or not text or len(text) > 12000:
+        return ()
+    from .gaze_semantics import vocabulary_gaze_key
+    from .literal_polarity import literal_polarities
+
+    def polarity_atoms(value):
+        # Keep the exact polarity grammar authoritative for e.g. 绝不微笑
+        # and complete negative gaze conjunctions. Map its smile fact to
+        # the existing mouth proposition rather than a second alias table.
+        result = []
+        for axis,key,affirmed,witness in literal_polarities(value):
+            if axis == "gaze":
+                result.append((axis,vocabulary_gaze_key(key),affirmed,witness))
+            elif axis == "expression" and (fact := _literal(key,"mouth_expression")):
+                result.append((fact[0],fact[1],affirmed,witness))
+            else:
+                return ()
+        return tuple(result)
+
+    if exact := polarity_atoms(text):
+        return exact
+    result = []
+    for start, raw, uncertain in scoped_clauses(text):
+        if uncertain or raw != text[start:start+len(raw)]:
+            return ()
+        word = raw.strip()
+        if not word:
+            continue
+        if exact := polarity_atoms(word):
+            result.extend(exact)
+            continue
+        fact = next((f for axis in _DESCRIPTION_AXES if (f := _literal(word, axis))), None)
+        if fact is None:
+            # The three ocular nominal heads refer to the same local quality
+            # when a complete existing quality adjective follows. "自然" is
+            # a neutral local manner, not a target or canonical state.
+            nominal = re.fullmatch(r"(?:目光|视线|眼神)(.+)", word)
+            if nominal:
+                fact = _literal("眼神"+nominal[1], "gaze_expression")
+                if fact is None and nominal[1] == "自然":
+                    continue
+        if fact is None:
+            return ()
+        result.append((*fact, word))
+    return tuple(result)
+
+
+def gaze_description_conflict(target, description):
+    """Identify a proved contradictory endpoint, not a guessed target alias."""
+    from .gaze_semantics import canonical_gaze_target, vocabulary_gaze_key
+    if not isinstance(target, str):
+        return None
+    key = vocabulary_gaze_key(canonical_gaze_target(target))
+    if key not in _TERMS["gaze"]:
+        return None
+    # A directional qualifier can coexist with a concrete endpoint; only
+    # opposite signed directions, explicit offscreen vs camera, and direct
+    # camera vs a different specific visual surface establish incompatibility.
+    left, right = {"left", "offscreen_left"}, {"right", "offscreen_right"}
+    up, down = {"上方", "offscreen_up"}, {"下方", "offscreen_down"}
+    non_camera = left | right | up | down | {"窗外", "海面", "海水", "天空"}
+    for axis, described, affirmative, witness in bound_description_facts(description):
+        if axis != "gaze":
+            continue
+        if not affirmative and key == described:
+            return witness
+        if affirmative and any((key in a and described in b) or (key in b and described in a)
+                               for a,b in ((left,right),(up,down),({"camera"},non_camera))):
+            return witness
+    return None
+
+
 # Decompose an affirmative, bounded wearing predicate, not an arbitrary text
 # fragment. Never widen the scope of a qualified negative (e.g. no black
 # shirt does NOT mean no shirts, and no knitted top does NOT mean no knit).
@@ -589,6 +672,21 @@ def _reviewed_values():
     return index
 
 
+def _typed_face_facts(attr, value):
+    """Canonical physical states, shared by field and local-prose checks."""
+    from .local_facial_controls import local_state_facts
+    for axis,key in local_state_facts(attr,value):
+        yield axis,key,True
+    if attr == "gaze_expression" and value.get("attention") in ("soft","focused","relaxed","sharp"):
+        yield attr,value["attention"],True
+    if attr in ("mouth_expression","expression"):
+        for key,affirmed in typed_mouth_facts(value,expression=attr=="expression"):
+            yield "mouth_expression",key,affirmed
+    state = value.get("state") if attr == "eyelids" else value.get("lids") if attr == "expression" else None
+    if isinstance(state,str) and state in ("closed","open","half_open","blinking"):
+        yield "eyelids",state,True
+
+
 def _field_facts(path,row,owner):
     attr=_field_attr(path);axis=_FIELD_AXIS.get(attr)
     if row.get('status') not in ('specified','inherited','variable'):return
@@ -617,23 +715,14 @@ def _field_facts(path,row,owner):
         for a,k in sorted(_reviewed_values().get((attr,_key(v)),())):
             yield Proposition(a,k,owner,True,path,v)
     if isinstance(v,dict):
-        from .local_facial_controls import local_state_facts
-        for a,k in local_state_facts(attr,v):
-            yield Proposition(a,k,owner,True,path,str(v))
-        if axis=='gaze_expression' and v.get('attention') in ('soft','focused','relaxed','sharp'):
-            yield Proposition(axis,v['attention'],owner,True,path,str(v))
+        for a,k,affirmed in _typed_face_facts(attr,v):
+            yield Proposition(a,k,owner,affirmed,path,str(v.get("description",k)) if a in ("mouth_expression","eyelids") else str(v))
         if axis=='garment_color':
             for a,k in palette_color_facts(v):
                 yield Proposition(a,k,owner,True,path,str(v))
         from .method_appearance_vocabulary import typed_method_appearance_facts
         for a,k in typed_method_appearance_facts(attr,v):
             yield Proposition(a,k,owner,True,path,str(v))
-        if axis in ('mouth_expression','expression'):
-            for key,affirmed in typed_mouth_facts(v,expression=axis=='expression'):
-                yield Proposition('mouth_expression',key,owner,affirmed,path,str(v.get('description',key)))
-        state=v.get('state') if axis=='eyelids' else v.get('lids') if axis=='expression' else None
-        if isinstance(state,str) and state in ('closed','open','half_open','blinking'):
-            yield Proposition('eyelids',state,owner,True,path,str(v.get('description',state)))
         target=v.get('target') if axis=='gaze' else None
         if isinstance(target,str):
             mapped={'camera:lens':'camera','offscreen:left':'offscreen_left','offscreen:right':'offscreen_right',
@@ -660,8 +749,54 @@ def _closure(axis,key):
     return result
 
 
+def _opposite_fact_keys(axis, key):
+    """Only physical opposites, not competing style adjectives or phases."""
+    values = _closure(axis,key)
+    if axis == "mouth_expression" and "closed" in values:
+        return {"teeth","open_any"}
+    if axis == "eyelids":
+        if key == "closed":
+            return {"open","half_open"}
+        if key in ("open","half_open"):
+            return {"closed"}
+    return set()
+
+
+def _typed_description_conflicts(fields, prefixes):
+    result = []
+    for path,row in fields.items():
+        if (not isinstance(row,dict) or row.get("status") not in ("specified","inherited","variable")
+                or not any(path.startswith(prefix) for prefix in prefixes)):
+            continue
+        attr = _field_attr(path)
+        if attr not in (*_DESCRIPTION_AXES, "expression") or attr == "gaze":
+            continue
+        value = row.get("value")
+        if not isinstance(value,dict) or "description" not in value:
+            continue
+        actual = tuple(_typed_face_facts(attr,value))
+        if not actual:
+            continue
+        for axis,key,affirmed,witness in bound_description_facts(value["description"]):
+            for a,k,positive in actual:
+                if a != axis:
+                    continue
+                first,second = _closure(a,k),_closure(axis,key)
+                conflict = ((positive and not affirmed and key in first)
+                            or (affirmed and not positive and k in second)
+                            or (positive and affirmed and bool(
+                                _opposite_fact_keys(a,k) & second or _opposite_fact_keys(axis,key) & first)))
+                if conflict:
+                    result.append({"code":"request_conflict","path":path,
+                                   "values":[str({k:v for k,v in value.items() if k!="description"}),witness],
+                                   "message":"同一主体的结构化状态与描述中明确的可见状态冲突；请统一当前瞬间。"})
+                    break
+    return result
+
+
 def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     """Return proved opposite facts, preserving explicit owner and witnesses."""
+    description_conflicts = _typed_description_conflicts(fields,prefixes)
     facts=list(extra);unique=len(prefixes)==1
     if unique and isinstance(goal,str) and "也" in goal:
         # The same source partition that admits an exact negative group
@@ -704,7 +839,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
                     possible=True;break
             if axis and isinstance(value,str) and any((f:=_literal(w,None if axis=="expression" else axis)) and not f[2] for w in _words(value)):
                 possible=True;break
-        if not possible:return []
+        if not possible:return description_conflicts
     for path,row in fields.items():
         if not isinstance(row,dict):continue
         owner='' if path in _GLOBAL else next((p for p in prefixes if path.startswith(p)),None)
@@ -714,7 +849,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     # is not present. Derive only from an explicit whole mouth declaration.
     facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
                  for f in list(facts) if f.positive and f.axis=='mouth_expression'
-                 and 'closed' in _closure(f.axis,f.key) for key in ('teeth','open_any'))
+                 for key in sorted(_opposite_fact_keys(f.axis,f.key), reverse=True))
     facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
                  for f in list(facts) if f.positive and f.axis=="body"
                  for key in body_opposites(f.key))
@@ -731,7 +866,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     for f in facts:
         if f.positive:
             for key in _closure(f.axis,f.key):positives.setdefault((f.owner,f.axis,key),f)
-    result=[];seen=set()
+    result=list(description_conflicts);seen=set()
     for f in facts:
         if f.positive:continue
         pos=positives.get((f.owner,f.axis,f.key))

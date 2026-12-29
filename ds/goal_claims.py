@@ -88,11 +88,19 @@ def control_value(path: str, entry: Any) -> str | float | None:
             # A proved, independently named source target cannot be
             # certified by a record with incompatible exact gaze prose.
             # Other object/actor/distance descriptions stay unmeasured.
-            from .gaze_semantics import GAZE_LOCATION_TARGETS
+            from .gaze_semantics import GAZE_LOCATION_TARGETS, vocabulary_gaze_key
+            from .semantic_vocabulary import bound_description_facts
             known={canonical_gaze_target(t) for t in GAZE_LOCATION_TARGETS}
-            if fact and target in known | {"offscreen:left","offscreen:right","offscreen:up","offscreen:down"}:
-                described, affirmative = fact
-                if (affirmative and target != described) or (not affirmative and target == described):
+            if target in known | {"offscreen:left","offscreen:right","offscreen:up","offscreen:down"}:
+                target_key = vocabulary_gaze_key(target)
+                facts = [(key,affirmed) for kind,key,affirmed,_ in bound_description_facts(description)
+                         if kind=="gaze"]
+                if fact:
+                    facts.append((vocabulary_gaze_key(fact[0]),fact[1]))
+                # A compatible direction qualifier need not establish the
+                # exact authored endpoint. Keep source certification strict.
+                if any((affirmed and target_key != key) or (not affirmed and target_key == key)
+                       for key,affirmed in facts):
                     return None
             return target
         if (atom := pronoun_gaze_fact(value)) and atom[2]:
