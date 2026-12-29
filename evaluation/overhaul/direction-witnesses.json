@@ -298,9 +298,13 @@
       "code_contract": "受支持的姿态选择真实姿态框，不能复用正立全身包围框",
       "witness_tests": [
         "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_static_body_shape_cannot_reuse_neutral_full_figure_envelope",
-        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_full_figure_does_not_invent_wall_chair_or_stair"
+        "test_overhaul_pose_recipe_coordination.PoseRecipeCoordination.test_full_figure_does_not_invent_wall_chair_or_stair",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_existing_low_seated_and_lying_terms_use_the_real_silhouette",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_wrong_stale_standing_envelope_is_rejected_not_silently_reframed",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_exact_authored_height_and_canvas_survive_low_pose",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_low_silhouette_does_not_erase_specific_knee_support"
       ],
-      "remaining": "复杂动作的可见姿态包围框仍需更多实际几何证据",
+      "remaining": "已有静态站/坐/跪/蹲/卧词汇统一姿态语义、可见包围框和交付重验；明确比例/画幅不被改写。同低姿不能互换具体单膝/双膝支撑；复杂或过渡动作的实际关节及姿态包围框仍需证据。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -982,9 +986,12 @@
         "test_overhaul_intent_source_reuse.IntentSourceReuseTests.test_route_mask_is_part_of_partition_key_and_list_is_private",
         "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_unknown_temporal_tail_is_not_truncated_into_a_venue",
         "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_bound_bie_morpheme_is_not_a_prohibition",
-        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_genuine_station_names_and_quoted_or_negated_actions_not_overclassified"
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_genuine_station_names_and_quoted_or_negated_actions_not_overclassified",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_exact_predicate_after_an_actual_place_keeps_both_sources",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_quoted_or_negated_pose_is_not_asserted",
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_seated_phase_is_not_the_negation_of_sitting"
       ],
-      "remaining": "站立完成/稳定状态、场所词头与动词交界、别的非否定语素已有共享词法及重验；大型intent_planner的领域解析与职责分离仍需继续。",
+      "remaining": "静态姿态已共用现有身体词汇和场所边界；完成/稳定的站坐不反向等价基态否定。大型intent_planner的领域解析与职责分离仍待继续。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

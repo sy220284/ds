@@ -328,16 +328,17 @@ def hand_endpoint_atoms(text):
 
 def pose_atom(text):
     from .intent_planner import _actor_location
-    from .author_facts import STATIC_SEATED, STATIC_STANDING, CHAIR_BACK_LEAN
+    from .author_facts import STATIC_SEATED, CHAIR_BACK_LEAN
     if not isinstance(text,str):
         return None
     core=manner_core(text)
+    from .body_vocabulary import static_pose_literal
+    if literal:=static_pose_literal(core):
+        return literal.semantic_state
     if STATIC_SEATED.fullmatch(core):
         return "seated"
     if CHAIR_BACK_LEAN.fullmatch(core):
         return "leaning"
-    if core=="站姿" or STATIC_STANDING.fullmatch(core):
-        return "standing"
     relation=_actor_location(core,0)
     if relation and relation.axis=="pose" and relation.predicate==(0,len(core)):
         return {"站在":"standing","坐在":"seated","蹲在":"crouching","躺在":"lying","靠在":"leaning","倚靠在":"leaning","斜靠在":"leaning"}.get(relation.role)

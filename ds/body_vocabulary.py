@@ -4,6 +4,7 @@ Facts refer to the actual complete reviewed value, not an asset's name or ID
 alone. The registry does not treat a phase change, contact topology, bound
 object or person side as an interchangeable synonym.
 """
+from dataclasses import dataclass
 from functools import lru_cache
 from hashlib import sha256
 from string import Formatter
@@ -17,7 +18,9 @@ BODY_TERMS = {"body": {
     "standing": (*STANDING_BASE,"站姿"),
     "standing_settled": STANDING_SETTLED,
     "standing_stable": STANDING_STABLE,
-    "seated": ("坐着","坐姿","坐定","坐稳"),
+    "seated": ("坐着","坐姿"),
+    "seated_settled": ("坐定",),
+    "seated_stable": ("坐稳",),
     "cross_legged": ("盘腿坐","盘腿坐姿"),
     "side_seated": ("侧坐","侧坐姿势"),
     "squat": ("蹲姿","蹲着","下蹲","深蹲"),
@@ -48,12 +51,61 @@ BODY_TERMS = {"body": {
 }}
 BODY_PARENTS = {("body", k): (v,) for k,v in (
     ("standing_settled","standing"),("standing_stable","standing"),
+    ("seated_settled","seated"),("seated_stable","seated"),
     ("cross_legged","seated"),("side_seated","seated"),
     ("single_knee","kneel"),("both_knees","kneel"),("heel_seat","both_knees"),
     ("airborne","jump"),("hair_tuck","hair_adjust"),
     ("supine","lying"),("side_lying","lying"),("prone","lying"),
     ("head_left","head_turn"),("head_right","head_turn"),
 )}
+
+
+@dataclass(frozen=True)
+class StaticPoseLiteral:
+    """One exact reviewed body state, with a coarser planning envelope."""
+    body_key: str
+    semantic_state: str
+    silhouette: str | None
+
+
+# These are already reviewed body terms, not another synonym registry.
+# A knee-supported pose is distinct from a crouch even though both share a
+# low silhouette class. Standing uses the ordinary full-figure envelope.
+_STATIC_POSE_STATES = {
+    "standing": ("standing",None),
+    "standing_settled": ("standing",None),
+    "standing_stable": ("standing",None),
+    "seated": ("seated","seated"),
+    "seated_settled": ("seated","seated"),
+    "seated_stable": ("seated","seated"),
+    "cross_legged": ("seated","seated"),
+    "side_seated": ("seated","seated"),
+    "squat": ("crouching","low"),
+    "kneel": ("kneeling","low"),
+    "single_knee": ("kneeling","low"),
+    "both_knees": ("kneeling","low"),
+    "heel_seat": ("kneeling","low"),
+    "lying": ("lying","lying"),
+    "supine": ("lying","lying"),
+    "side_lying": ("lying","lying"),
+    "prone": ("lying","lying"),
+}
+_STATIC_POSE_LITERALS = {term: StaticPoseLiteral(key, state, shape)
+                         for key,(state,shape) in _STATIC_POSE_STATES.items()
+                         for term in BODY_TERMS["body"][key]}
+STATIC_POSE_TOKEN = re.compile(r"(?:"+"|".join(re.escape(term) for term in sorted(
+    _STATIC_POSE_LITERALS,key=len,reverse=True))+r")")
+
+
+def static_pose_literal(text):
+    """Exact complete affirmative phrase; ownership and polarity belong to caller."""
+    return _STATIC_POSE_LITERALS.get(text) if isinstance(text,str) else None
+
+
+def static_pose_entails(actual, required):
+    """A specialized actual state entails its parent, not the reverse."""
+    return required in _ancestors(actual)
+
 
 # Rows are individually reviewed: actual distinguishing mechanism rather than
 # a title paraphrase. Empty facts mean no broad standalone author proposition

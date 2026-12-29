@@ -182,10 +182,11 @@ def location_span_allowed(text: str, start: int, stop: int) -> bool:
     if _local_body_region(text[start:]):
         return False
     value = text[start:stop]
-    # The noun head 站 is also the first character of a physical predicate.
+    # A place noun head can also be a morpheme of a physical predicate.
     # Inspect its complete original token before accepting a clipped place.
     # Do not cut a genuine station name or a following nominal compound.
-    for action in STATIC_STANDING.finditer(text,start):
+    from .body_vocabulary import STATIC_POSE_TOKEN
+    for action in STATIC_POSE_TOKEN.finditer(text,start):
         if action.start()>=stop:
             break
         tail=text[action.end():]
@@ -538,10 +539,15 @@ def actor_predicate(clause: str, start: int, owner: str) -> ActorPredicate | Non
     """
     tail = clause[start:]
     core = manner_core(tail)
+    from .body_vocabulary import static_pose_literal
+    if static_pose_literal(core):
+        for span in scoped_matches(clause,re.compile(re.escape(tail)),physical_owner=True):
+            if span.start==start and span.end==len(clause) and span.state=="affirmed":
+                return ActorPredicate(owner,"pose",tail,start,len(clause),"affirmed")
     # Known manner + a physically meaningful base (including an ordinary
     # standing/reading predicate, without guessing hand contact).
-    if core != tail or STATIC_STANDING.fullmatch(core):
-        simple = (("pose", STATIC_SEATED), ("pose", STATIC_STANDING),
+    if core != tail:
+        simple = (("pose", STATIC_SEATED),
                   ("action", re.compile(r"迈步|跨步|看书|" + WALK_ACTIVITY)),
                   ("head_pose", re.compile(r"回头|回眸|回望|转头")),
                   ("expression", re.compile(r"微笑|浅笑|大笑")))
