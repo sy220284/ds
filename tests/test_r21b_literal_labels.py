@@ -77,8 +77,8 @@ class LiteralLabels(unittest.TestCase):
         self.assertTrue(plan["conflicts"], plan["questions"])
 
     def test_view_scope_retains_ambiguous_prose(self):
-        for text in ('女生站在展馆（玻璃墙外，不是展馆里面），全身。',
-                     '提示文字：女生在窗边，画面右侧牌子内容为『景别：特写』；人物本人全身拍摄。'):
+        for text in ('女生站在展馆（玻璃墙外或者里面），全身。',
+                     '提示文字：『女生在窗边』，画面右侧牌子内容为『景别：特写』；人物本人全身拍摄。'):
             plan,_,fields = scene_of(text)
             self.assertTrue(plan["questions"])
             self.assertNotIn("特写",fields.get("framing") or "")

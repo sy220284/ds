@@ -189,6 +189,27 @@ def _literal_goal_projection(goal: str, fields: dict, model: dict, rendered: str
             retained.append(source)
             continue
         paths = list(literals.get(clause, []))
+        # An exact positioned inscription already emitted on its actual
+        # carrier is duplicated prose, not a second camera/shot control.
+        from .intent_planner import _visible_text_clause, qualified_exterior
+        if (clause.startswith(("画面","画内")) and _visible_text_clause(clause)=="scene"
+                and "scene" in paths and clause in model.get("scene","")):
+            omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                              "value":clause,"represented_by":["scene"]})
+            continue
+        if len(owners)==1 and not aliases and (qualified:=qualified_exterior(clause)):
+            identity,relation,_=qualified
+            owner=next(iter(owners))
+            pose=f"subjects.{owner}.pose"
+            appearance=f"subjects.{owner}.appearance"
+            actual={"scene":(relation["venue"],relation["outer"]),
+                    "negative":(relation["excluded"],),
+                    pose:(relation["verb"][0]+"着",),appearance:(identity.group(),)}
+            if all(path in represented and all(token in model.get(path,"") for token in tokens)
+                   for path,tokens in actual.items()):
+                omissions.append({"path":"goal","reason":"exact_literal_already_rendered",
+                                  "value":clause,"represented_by":list(actual)})
+                continue
         # Quoted text and design notes are not redundant control settings.
         if source.rstrip().endswith(("?", "？", "!", "！")) or any(ch in clause for ch in "“”‘’「」『』《》`\"'（）()【】〔〕[]{}"):
             retained.append(source)

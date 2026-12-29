@@ -183,12 +183,33 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # planner must survive later field changes. Never infer a route from a
     # noun in the background, or bind an unconfirmed multi-actor clause.
     from .author_facts import PATH_GAZE_PHASE, actor_predicate, walking_atom
-    from .intent_planner import _IDENTITY, _predicate_place
+    from .intent_planner import _IDENTITY, _predicate_place, _clause_sources, qualified_exterior, _visible_text_clause
     from .portrait_cues import DRIFT, local_light_relation
     def require_literal(path, raw):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    # A source-proved qualifying parenthesis is not a generic negation
+    # scan across quotes. Reprove the same complete actor/venue relation.
+    if isinstance(goal,str) and ("（" in goal or "(" in goal or re.search(r"画(?:面|内)[左右上下](?:侧|边)",goal)):
+        for part in _clause_sources(goal):
+            if (part.text.startswith(("画面","画内")) and _visible_text_clause(part.text)=="scene"):
+                from .semantic_domains import pieces
+                current_scene=field_text(fields,"scene")
+                if current_scene and not any(actual==part.text for actual,_,_ in pieces(current_scene)):
+                    add("scene",part.text,current_scene,"明确的画内文字载体未保留在当前场景字段。")
+            if qualified:=qualified_exterior(part.text):
+                _,relation,_=qualified
+                require_literal("scene",relation["venue"])
+                require_literal("scene",relation["outer"])
+                require_literal("negative",relation["excluded"])
+                require_literal(prefix+"pose",relation["verb"][0]+"着")
+                # A retained correct exterior cannot coexist with an
+                # independently asserted same-venue interior location.
+                interior=r"(?:在|位于)?"+re.escape(relation["venue"])+r"(?:的)?(?:里面|内部|内)"
+                for current in _clauses(field_text(fields,"scene")):
+                    if re.fullmatch(interior,current):
+                        add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
     from .semantic_domains import garment_layer, main_garment, wardrobe_color_claim
     from .intent_planner import _WEAR
     wardrobe_context=False
