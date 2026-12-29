@@ -35,23 +35,8 @@ def _actor_axis(path: str) -> str:
 
 
 def _gaze_literal(value: Any) -> str | None:
-    from .intent_planner import _GAZE_CLAUSE
-    if not isinstance(value, str):
-        return None
-    from .author_facts import gaze_landing_target
-    if (landing := gaze_landing_target(value)) is not None:
-        return landing
-    if re.fullmatch(_GAZE_CLAUSE, value):
-        target = re.sub(r"^(?:看向|望向|看着|注视|对视|看)", "", value)
-        return "camera:lens" if target in ("镜头", "相机") else target
-    # Exact independent polarity literals also provide source evidence for
-    # the four explicit directions, including on pre-dense-parser drafts.
-    from .literal_polarity import literal_polarities
-
-    facts = literal_polarities(value)
-    if len(facts) == 1 and facts[0][0] == "gaze" and facts[0][2] and facts[0][3] == value:
-        return facts[0][1]
-    return None
+    from .gaze_semantics import literal_gaze_target
+    return literal_gaze_target(value)
 
 
 def control_value(path: str, entry: Any) -> str | float | None:
@@ -92,7 +77,8 @@ def control_value(path: str, entry: Any) -> str | float | None:
     if axis == "gaze":
         if isinstance(value, dict) and isinstance(value.get("target"), str):
             target = value["target"]
-            return "camera:lens" if target in ("镜头", "相机", "camera:lens") else target
+            from .gaze_semantics import canonical_gaze_target
+            return canonical_gaze_target(target)
         return "camera:lens" if value == "camera:lens" else _gaze_literal(value)
     return None
 

@@ -10,20 +10,11 @@ import re
 
 from .literal_text import _unquoted_characters
 
-_CAMERA = ("看镜头", "看向镜头", "对视镜头", "看相机", "直视镜头", "注视镜头", "看向相机")
-_POSITIVE = {phrase: ("gaze", "camera:lens") for phrase in _CAMERA}
-_POSITIVE["微笑"] = ("expression", "微笑")
-# Distinct explicitly known targets, not arbitrary nouns or actor names.
-for _target in ("窗外", "远方", "远处", "前方", "左侧", "右侧", "上方", "下方"):
-    for _verb in ("看向", "注视", "看着", "看"):
-        _POSITIVE[_verb + _target] = ("gaze", _target)
-
-_NEGATIVE = {prefix + phrase: atom for phrase, atom in _POSITIVE.items()
+from .gaze_semantics import literal_gaze_fact
+# Expression and gaze are separate axes even when a source joins them.
+_POSITIVE = {"微笑": ("expression", "微笑")}
+_NEGATIVE = {prefix + "微笑": ("expression", "微笑")
              for prefix in ("不", "不要", "绝不", "勿", "别", "禁止")}
-# A complete actor-owned camera-avoidance clause expresses negative gaze,
-# without selecting any positive direction or target.
-CAMERA_AVOIDANCE = ("避开镜头", "避开相机")
-_NEGATIVE.update({phrase: ("gaze", "camera:lens") for phrase in CAMERA_AVOIDANCE})
 
 
 def literal_polarities(text: object) -> list[tuple[str, str, bool, str]]:
@@ -42,7 +33,10 @@ def literal_polarities(text: object) -> list[tuple[str, str, bool, str]]:
         elif phrase in _NEGATIVE:
             facts.append((*_NEGATIVE[phrase], False, phrase))
         else:
-            return []
+            if gaze := literal_gaze_fact(phrase):
+                facts.append(("gaze", gaze[0], gaze[1], phrase))
+            else:
+                return []
     return facts
 
 
