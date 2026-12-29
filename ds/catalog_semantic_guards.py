@@ -108,7 +108,7 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
     """
     from .adaptive_bindings import slot_evidence, actual_slot_blockers, TRIANGLE, COUNTERWEIGHT, RATIO_METHODS
     from .linked_method_contract import _matches
-    from .visual_method_witness import EYE_THIRDS, eye_line_conflict, _anchors
+    from .visual_method_witness import EYE_THIRDS, eye_line_conflict, opposite_eye_lines, _anchors
     from .adaptive_bindings import project_registered_binding_text, validate_filtered_patch_value
     from .core.domain_errors import OperationError
     issues = []
@@ -198,6 +198,17 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
         matches, complete = _matches(identity, text, parameters=True)
         if not complete:
             continue
+        if identity == EYE_THIRDS:
+            # A free description may also swallow another complete clause.
+            # Like append, reject incompatible distinct source-backed clauses
+            # even when this introduces another ambiguous parse. Do not count
+            # an overlapping alternative or a quoted example as a second layer.
+            count = composition["source"].split(" + ").count("method:"+identity)
+            if count >= 2 and any((a[1] <= b[0] or b[1] <= a[0])
+                                  and opposite_eye_lines(a[2].get("subject_line"), b[2].get("subject_line"))
+                                  for i, a in enumerate(matches) for b in matches[i+1:]):
+                issues.append(_issue("ATLAS_EYE_LINE_CONFLICT", "composition",
+                    "同一主体不能同时落在左右两条纵向三分线；请明确替换原手法。", ("fields.layout.value", "framing")))
         for _, _, params in matches:
             related = ("fields.layout.value", "framing")
             if identity == EYE_THIRDS and eye_line_conflict(scene, params.get("subject_line")):

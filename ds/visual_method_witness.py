@@ -40,6 +40,44 @@ def _anchors(scene):
     return [a for a in layout.get("anchors", []) if a["id"] not in excluded]
 
 
+EYE_LINES = ("左侧纵向三分线", "右侧纵向三分线")
+
+
+def opposite_eye_lines(first, second):
+    """One registered principal eye position cannot be on both lines."""
+    return first in EYE_LINES and second in EYE_LINES and first != second
+
+
+def eye_room_conflict(scene, line):
+    """The same author gaze direction used to place shot candidates.
+
+    Only a unique visible owner and a supported explicit horizontal direction
+    establish which wider half the recipe must open towards. No object,
+    camera heading, negation or unknown target is turned into a direction.
+    """
+    if line not in EYE_LINES:
+        return None
+    actors = visible_actors(scene)
+    if len(actors) != 1:
+        return None
+    actor = next(iter(actors))
+    path = f"subjects.{actor}.gaze"
+    fields = scene["fields"]
+    row = fields.get(path, {})
+    value = row.get("value") if row.get("status") in ("specified", "inherited", "variable") else None
+    from .relations import explicit_gaze_target
+    from .shot_language import gaze_column
+    target = explicit_gaze_target(fields, path)
+    column = gaze_column(target if target is not None else value)
+    if column == .5:
+        return None
+    required = EYE_LINES[0 if column < .5 else 1]
+    if opposite_eye_lines(line, required):
+        return {"subject": actor, "requested": line, "required_line": required,
+                "related_path": "fields." + path}
+    return None
+
+
 def eye_line_conflict(scene, line):
     """A line outside a declared face/eye box cannot contain that eye.
 
@@ -47,7 +85,7 @@ def eye_line_conflict(scene, line):
     anchor is invented. A 1% frame tolerance represents the recipe's word
     '附近', not a measured pixel guarantee.
     """
-    if line not in ("左侧纵向三分线", "右侧纵向三分线"):
+    if line not in EYE_LINES:
         return None
     actors = visible_actors(scene)
     if len(actors) != 1:

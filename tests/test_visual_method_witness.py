@@ -106,6 +106,72 @@ class VisualMethodWitness(unittest.TestCase):
         good = self.rec(s, EYE_THIRDS, {"subject_line": "右侧纵向三分线", "minor_clue": "窗框"})
         self.assertEqual(good["status"], "ready", good)
 
+    def test_eye_thirds_gaze_room_is_shared_by_recommendation_application_and_delivery(self):
+        from ds.methods import render_method
+        from test_atlas_recommendation import argument
+        for gaze, correct, incorrect in (
+            ("视线向左", "右侧纵向三分线", "左侧纵向三分线"),
+            ("望向右方", "左侧纵向三分线", "右侧纵向三分线"),
+            ({"target": "offscreen:left", "description": "看向画外左侧"},
+             "右侧纵向三分线", "左侧纵向三分线"),
+        ):
+            with self.subTest(gaze=gaze):
+                s = scene()
+                s["fields"]["framing"] = field("面部特写")
+                s["fields"]["layout"] = field({"anchors": [
+                    {"id": "figure", "label": "面部", "role": "面部", "subject": "a",
+                     "box": [.21, .12, .57, .62], "keep": True}]})
+                s["fields"]["subjects.a.gaze"] = field(gaze, source="intent:literal")
+                # Both grid lines are geometrically possible for this face box;
+                # only one preserves the actual gaze direction and wider space.
+                params = {"minor_clue": "窗框"}
+                for atlas in (False, True):
+                    rc, picked = with_method(s, EYE_THIRDS, params, atlas=atlas)
+                    self.assertEqual(rc, 0, picked)
+                    self.assertEqual(picked["status"], "ready", picked)
+                    self.assertEqual(picked["recommended"]["parameters"]["subject_line"], correct)
+                    if atlas:
+                        rc, chosen = self.choose(s, picked, EYE_THIRDS)
+                        self.assertEqual(rc, 0, chosen)
+                        self.assertEqual(chosen["fields"]["subjects.a.gaze"], s["fields"]["subjects.a.gaze"])
+                        self.assertEqual(cli("compile", "-", "--delivery", "--require-coordination", data=chosen)[0], 0)
+                    rc, refused = with_method(s, EYE_THIRDS, {**params, "subject_line": incorrect}, atlas=atlas)
+                    self.assertEqual(rc, 0, refused)
+                    self.assertNotEqual(refused["status"], "ready", refused)
+                    self.assertIn("ATLAS_GAZE_ROOM_CONFLICT", codes(refused))
+                right = {**params, "subject_line": correct}
+                wrong = {**params, "subject_line": incorrect}
+                rc, applied = argument(("method", "apply", "-", EYE_THIRDS), s, "--params", right)
+                self.assertEqual(rc, 0, applied)
+                self.assertEqual(applied["fields"]["subjects.a.gaze"], s["fields"]["subjects.a.gaze"])
+                self.assertEqual(cli("compile", "-", "--delivery", "--require-coordination", data=applied)[0], 0)
+                rc, blocked = argument(("method", "apply", "-", EYE_THIRDS), s, "--params", wrong)
+                self.assertNotEqual(rc, 0, blocked)
+                old = deepcopy(s)
+                old["fields"]["composition"] = field(render_method(EYE_THIRDS, wrong)["instruction"], source="method:" + EYE_THIRDS)
+                rc, delivery = cli("compile", "-", "--delivery", "--require-coordination", data=old)
+                self.assertNotEqual(rc, 0, delivery)
+                self.assertIn("ATLAS_GAZE_ROOM_CONFLICT", {i["code"] for i in delivery["issues"]})
+
+    def test_persisted_exclusive_eye_lines_are_not_deliverable(self):
+        from ds.methods import render_method
+        s = scene()
+        s["fields"]["framing"] = field("面部特写")
+        s["fields"]["layout"] = field({"anchors": [
+            {"id": "figure", "label": "面部", "role": "面部", "subject": "a",
+             "box": [.21, .12, .57, .62], "keep": True}]})
+        lines = [render_method(EYE_THIRDS, {"subject_line": line, "minor_clue": "窗框"})["instruction"]
+                 for line in ("左侧纵向三分线", "右侧纵向三分线")]
+        # The transaction already rejects these simultaneous placements;
+        # persisted composition must not evade the same exclusive-axis rule.
+        s["fields"]["composition"] = field("；".join(lines), source="method:" + EYE_THIRDS + " + method:" + EYE_THIRDS)
+        rc, delivery = cli("compile", "-", "--delivery", "--require-coordination", data=s)
+        self.assertNotEqual(rc, 0, delivery)
+        self.assertIn("ATLAS_EYE_LINE_CONFLICT", {i["code"] for i in delivery["issues"]})
+        # A quoted example is not a second active recipe.
+        s["fields"]["composition"] = field("引用“" + lines[0] + "”；" + lines[1], source="author + method:" + EYE_THIRDS)
+        self.assertEqual(cli("compile", "-", "--delivery", "--require-coordination", data=s)[0], 0)
+
     def test_atlas_prefilters_all_finite_matches_before_bounded_dry_run(self):
         s=scene()
         s["fields"]["framing"]=field("远景")

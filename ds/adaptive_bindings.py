@@ -472,6 +472,15 @@ def _filtered_patch_negative_conflicts(scene, params, inventory):
     return issues
 
 
+def eye_room_blocker(scene, line):
+    from .visual_method_witness import eye_room_conflict
+    if conflict := eye_room_conflict(scene, line):
+        return _reason("ATLAS_GAZE_ROOM_CONFLICT", "subject_line",
+                       "主体眼位须落在视线反侧三分线，才能让明确视线向较宽的一侧延续；保留原视线或联合修订布局。",
+                       **conflict)
+    return None
+
+
 def actual_slot_blockers(scene, method_id, params, inventory=None):
     """Exact shared admission facts; never infer people/objects from free prose.
 
@@ -479,6 +488,10 @@ def actual_slot_blockers(scene, method_id, params, inventory=None):
     exemplars, in contrast, assert a known visible actor requirement. A
     resolved identity cannot be hidden, ambiguous or used in conflicting roles.
     """
+    from .visual_method_witness import EYE_THIRDS
+    if method_id == EYE_THIRDS:
+        issue = eye_room_blocker(scene, params.get("subject_line"))
+        return [issue] if issue else []
     from .catchlight_contract import FRONT_SOFT, front_reflection_issue
     if method_id==FRONT_SOFT:
         issue=front_reflection_issue(scene,params)
@@ -920,7 +933,12 @@ def hidden_binding_conflicts(scene,method,selected):
 
 def visible_choice_restrictions(scene,method):
     """Only registered visual requirements, never all interaction roles."""
-    if scene is None or method['id']!='atl-02-1da560802298':return {}
+    if scene is None:return {}
+    from .visual_method_witness import EYE_THIRDS, EYE_LINES
+    if method['id']==EYE_THIRDS:
+        return {"subject_line": {line: issue for line in EYE_LINES
+                                 if (issue := eye_room_blocker(scene, line))}}
+    if method['id']!='atl-02-1da560802298':return {}
     from .frame_visibility import _scopes, subject_part_visible
     scopes=_scopes(scene)
     visible={a for a in scene_actor_ids(scene) if scopes.get(a,{}).get('mode')!='offscreen'}
