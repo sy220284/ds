@@ -85,7 +85,7 @@ _LOCATION_RELATIVE = r"(?:附近|门口|入口|出口|尽头|旁边|外面|里�
 # endpoint; a bare object head inside 桌布/窗帘 must never extend a venue.
 _LOCATION_SUPPORT_HEAD=r"(?:树|船|墙|窗|桌|椅|凳|床|柜|盆|帘)"
 _LOCATION_END = re.compile(r"(?:"+_LOCATION_HEAD+"(?:"+_LOCATION_RELATIVE+")?|"+_LOCATION_SUPPORT_HEAD+_LOCATION_RELATIVE+r")$")
-_PROGRESSIVE_LOCATION = re.compile(r"等待|考虑|思考|想念|准备|正在|进行|讨论")
+_PROGRESSIVE_LOCATION = re.compile(r"等待|等候|考虑|思考|想念|准备|正在|进行|讨论")
 
 _LOCATION_TEXT = re.compile(r"[㐀-鿿A-Za-z0-9·・]{2,48}")
 _OPEN_LOCATION = re.compile(r"(?:在|位于|于)[㐀-鿿A-Za-z0-9·・]{2,48}")
@@ -244,6 +244,7 @@ def open_locative(text: str, start: int = 0) -> re.Match | None:
 
 # A shared bounded general-walking predicate: it establishes locomotion,
 # not a named footfall, contact side or phase.
+WAIT_ACTIVITY = r"(?:正在|正)?(?:(?:等候|等待)(?:列车|火车|动车|高铁|地铁|公交车|公共汽车|巴士|班车|电车)(?:进站|到站|到来)?|候车|等车)"
 WALK_ACTIVITY = r"(?:沿(?:着)?(?:墙面|墙|栏杆|河岸|海岸|小路|道路)(?:行走|漫步|步行)|漫步|步行|走路|行走|散步|前行|快走|(?:缓步|快步)(?:走着|行走|前行|向前)?|(?:还在|正在|正)?向前迈步|(?:走过|走在|经过)(?:平台|楼梯平台|长廊|走廊|通道|街道|小路|石桥))"
 
 
@@ -488,6 +489,10 @@ _PREDICATES = (
     # phone, or page contact. Preserve the behaviour only.
     ("action", re.compile(r"阅读")),
     ("action", re.compile(WALK_ACTIVITY)),
+    # A waiting predicate establishes the current activity, not that a
+    # vehicle is already visible, that the person is moving or touching it.
+    # Keep an opaque/abstract waiting target out of this finite contract.
+    ("action", re.compile(WAIT_ACTIVITY)),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
     ("mouth_expression", MOUTH_LITERAL_PATTERN),
     ("gaze", re.compile(GAZE_LANDING_CLAUSE)),

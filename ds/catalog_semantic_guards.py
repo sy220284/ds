@@ -152,6 +152,16 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"],"light",error["message"],("fields.framing.value","fields.scene")))
+    from .catchlight_contract import FRONT_SOFT, front_reflection_issue
+    from .local_light_refinement import description
+    if "method:"+FRONT_SOFT in _sources(light):
+        matches,complete=_matches(FRONT_SOFT,description(light.get("value")),parameters=True)
+        if complete and len(matches)==1:
+            if issue:=front_reflection_issue(scene,matches[0][2]):
+                issues.append(_issue(issue["code"],"light",issue["message"],("fields.scene","goal")))
+        elif strict:
+            issues.append(_issue("method_light_recipe_review_required","light",
+                "登记的正面柔光无法唯一重放；请用当前方法重新选择，或明确修订为作者文字。",("goal",)))
     # A registered full primary recipe must satisfy the same facial-light
     # relationships as an explicit prose technique, including in draft edits.
     if len(visible)==1 and len(scene_actor_ids(scene))==1:
