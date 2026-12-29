@@ -21,6 +21,23 @@ _ROTATION = re.compile(
     r"(?:(?:相机|机位|镜头)(?:的)?)?(?P<axis>偏航(?:角)?|横滚(?:角)?)"
     + _LINK + rf"(?P<direction>向右(?:转)?|右转|向左(?:转)?|左转|顺时针(?:转)?|逆时针(?:转)?)?"
     rf"\s*(?P<sign>[+\-−])?(?P<number>{NUMBER_TOKEN})\s*(?:度|°)")
+# Qualitative horizontal placement is a translation relative to an actual
+# subject. It is NOT the camera's yaw, world azimuth, distance or focal plane.
+_PLACEMENT_TERMS = {
+    "左前方":"front_left", "右前方":"front_right", "正前方":"front", "前方":"front",
+    "左侧":"left", "右侧":"right", "左后方":"rear_left", "右后方":"rear_right",
+    "正后方":"rear", "后方":"rear",
+}
+_PLACEMENT_NAMES = {"front_left":"左前方","front_right":"右前方","front":"前方",
+                    "left":"左侧","right":"右侧","rear_left":"左后方","rear_right":"右后方","rear":"后方"}
+_PLACEMENT_ACTOR = r"(?:人物|主体|她|他)"
+_PLACEMENT_DIRECTION = "(?:" + "|".join(_PLACEMENT_TERMS) + ")"
+_PLACEMENT_LABEL = r"(?:(?:机位|相机位置|水平方位)[:：]\s*)?"
+_PLACEMENT = re.compile(_PLACEMENT_LABEL + r"(?:相机|机位)(?:在|位于|置于|设在)"
+    r"(?P<ref>" + _PLACEMENT_ACTOR + r")的?(?P<side>" + _PLACEMENT_DIRECTION + r")(?:位置)?")
+_PLACEMENT_VIEW = re.compile(_PLACEMENT_LABEL + r"从(?P<ref>" + _PLACEMENT_ACTOR
+    + r")的?(?P<side>" + _PLACEMENT_DIRECTION + r")拍摄")
+
 _ORIENTATION_KEYS = {"camera.yaw": "yaw_deg", "camera.roll": "roll_deg"}
 
 
@@ -32,21 +49,26 @@ class CameraControl:
     field_text: str | None = None
     reference: str | None = None
     approximate: bool = False
+    placement: str | None = None
 
     @property
     def valid(self):
-        return self.number is not None
+        return self.placement is not None if self.axis=="camera.placement" else self.number is not None
 
     @property
     def value(self):
         if not self.valid:
             return None
+        if self.axis=="camera.placement":
+            return {"horizontal":self.field_text}
         if self.path == "camera.orientation":
             return {_ORIENTATION_KEYS[self.axis]: self.number}
         return self.field_text if self.path == "camera.distance" else self.number
 
     @property
     def canonical(self):
+        if self.axis=="camera.placement":
+            return {"reference":"subject","side":self.placement}
         if self.path == "camera.distance":
             return {"distance_m":self.number,"reference":"subject" if self.reference else "unspecified",
                     **({"approximate":True} if self.approximate else {})}
@@ -67,6 +89,10 @@ def camera_control(text):
     """Recognize a complete, explicitly owned control (including invalid units/range)."""
     if not isinstance(text,str):
         return None
+    if m := _PLACEMENT.fullmatch(text) or _PLACEMENT_VIEW.fullmatch(text):
+        side=_PLACEMENT_TERMS[m["side"]]
+        return CameraControl("camera.angle","camera.placement",None,
+            "相机位于人物"+_PLACEMENT_NAMES[side],m["ref"],placement=side)
     if m := _DISTANCE.fullmatch(text):
         prefix = "相机距人物" if m["ref"] else "拍摄距离"
         rendered = prefix + ("约" if m["approx"] else "") + m["number"] + m["unit"]
@@ -99,6 +125,11 @@ def camera_control_matches(control, value):
     """Re-read the current field, never accept the original prose alone."""
     if not control.valid:
         return False
+    if control.axis=="camera.placement":
+        current=camera_control(value.get("horizontal")) if isinstance(value,dict) else None
+        return bool(current and current.axis==control.axis and current.valid
+                    and current.canonical==control.canonical
+                    and current.reference in ("人物","主体",control.reference))
     if control.path == "camera.distance":
         current = camera_control(value)
         return bool(current and current.path == control.path and current.valid
@@ -118,6 +149,8 @@ def emitted_camera_literal(control, value):
     """Exact model-facing witness for an already matched author field."""
     if not camera_control_matches(control,value):
         return None
+    if control.axis=="camera.placement":
+        return value["horizontal"]
     if control.path=="camera.distance":
         return value
     if control.path=="camera.focus_distance_m":
@@ -128,6 +161,10 @@ def emitted_camera_literal(control, value):
 
 
 def camera_control_supported(axis, canonical):
+    if axis=="camera.placement":
+        return (isinstance(canonical,dict) and set(canonical)=={"reference","side"}
+                and canonical["reference"]=="subject" and isinstance(canonical["side"],str)
+                and canonical["side"] in _PLACEMENT_NAMES)
     if axis == "camera.distance":
         return (isinstance(canonical,dict)
                 and set(canonical) in ({"distance_m","reference"},{"distance_m","reference","approximate"})

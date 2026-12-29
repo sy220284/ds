@@ -273,18 +273,38 @@ def frame_direction(value):
 _RELATIVE_WAIST = r"(?:相机比(?:她|他|人物)的?腰部?略低|机位略低于人物腰部)"
 _PLACED_AT_WAIST = r"(?:相机|镜头)(?:放在|置于)(?:她|他|人物)的?腰部?"
 _WAIST_HEIGHT = rf"(?:相机(?:降低|放低|抬高)到腰部?|相机与人物腰部齐高|{_PLACED_AT_WAIST})"
+_RELATIVE_EYE = r"(?:机位比眼睛略高|机位略高于人物眼睛)"
+# A body-relative camera height is a physical reference, not an actor
+# identity or an optical rotation. Require an explicit height/level marker.
+_BODY_CAMERA = r"(?:相机|机位|镜头)"
+_BODY_REFERENCE = r"(?:她|他|人物)"
+_BODY_LEVEL = r"(?:腰部?|胸口|胸部?|眼睛|眼部)"
+_BODY_HEIGHT_REF = rf"(?:{_BODY_CAMERA}(?:在|位于|放在|置于|设在){_BODY_REFERENCE}的?{_BODY_LEVEL}高度|{_BODY_CAMERA}与{_BODY_REFERENCE}的?{_BODY_LEVEL}(?:齐高|等高))"
+_BODY_HEIGHT_REF_MATCH = re.compile(_BODY_HEIGHT_REF)
+_BODY_HEIGHT_PART = re.compile(rf"(?P<actor>{_BODY_REFERENCE})的?(?P<part>{_BODY_LEVEL})")
+_BODY_HEIGHT_NAMES = {"腰":"腰","腰部":"腰","胸":"胸","胸部":"胸","胸口":"胸","眼睛":"眼","眼部":"眼"}
+
+
+def _body_height_reference(value: str):
+    if match:=_BODY_HEIGHT_REF_MATCH.match(value):
+        return _BODY_HEIGHT_PART.search(match.group())
+    return None
 
 
 def placed_camera_reference(value: object) -> str | None:
     """An explicit body-relative placement needs a real actor referent."""
     if not isinstance(value,str):
         return None
+    if body:=_body_height_reference(value):
+        return body["actor"]
+    if relative:=re.match(rf"(?:{_RELATIVE_WAIST}|{_RELATIVE_EYE})",value):
+        if reference:=re.search(_BODY_REFERENCE,relative.group()):
+            return reference.group()
     match = re.match(r"(?:机位)?(?:相机|镜头)(?:放在|置于)(她|他|人物)的?腰部?",value)
     if match:
         return match[1]
     directed=re.search(r"从(?:上方俯拍|下方仰拍)(她|他|人物)$",value)
     return directed[1] if directed else None
-_RELATIVE_EYE = r"(?:机位比眼睛略高|机位略高于人物眼睛)"
 _METRIC_CAMERA_HEAD = r"(?:相机|机位)(?:架在|架设在|放在|置于|位于)?"
 _METRIC_APPROX = r"(?:约|大约|大概)?"
 _METRIC_UNIT = r"(?:厘米|cm|米|m)"
@@ -314,13 +334,18 @@ def _metric_height_value(match):
     return (height, bool(match["approx"])) if height > 0 and isfinite(height) else None
 
 
-_QUAL_HEIGHT = r"(?:相机|机位)(?:架得|放得|摆得|设得)?(?:很|较|非常|特别)?[高低](?!机位)"
-HEIGHT = rf"(?:{_QUAL_HEIGHT}|{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+_QUAL_HEIGHT = r"(?:相机|机位)(?:架得|放得|摆得|设得)?(?:很|较|非常|特别)?[高低](?!机位)(?:一些|一点儿?|些)?"
+HEIGHT = rf"(?:{_QUAL_HEIGHT}|{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_BODY_HEIGHT_REF}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
 LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|镜头平视|保持(?:镜头)?水平|镜头水平(?:不向(?:上|下)歪)?|水平|平视)"
 _PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
 _PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
 _DEGREES = rf"(?:\s*{NUMBER_TOKEN}\s*(?:度|°))?"
-_PITCH_EXPRESSION = rf"(?:{LEVEL}|从(?:上方俯拍|下方仰拍)(?:她|他|人物)?|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
+# The explicit optical direction and pitch verb can reinforce each
+# other. Preserve both source words and reject disagreement rather than
+# accepting a duplicate operator or falling back to a guessed pitch.
+_OWNED_PITCH = rf"镜头(?:向|朝)(?:上|下)(?:倾斜)?(?:{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}"
+_OWNED_PITCH_MATCH = re.compile(rf"镜头(?:向|朝)(?P<side>上|下)(?:倾斜)?(?P<pitch>(?:{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES})")
+_PITCH_EXPRESSION = rf"(?:{LEVEL}|{_OWNED_PITCH}|从(?:上方俯拍|下方仰拍)(?:她|他|人物)?|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
 LEVEL_VIEW = rf"(?:{HEIGHT}[，, ]*)?{LEVEL}"
 _CAMERA_JOIN = r"(?:[，, ]*(?:但(?:是)?|而|同时)?[，, ]*)"
 CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:{_CAMERA_JOIN}{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
@@ -371,10 +396,12 @@ def camera_axes(value: object) -> CameraAxes | None:
             height = "略低于腰"
         elif re.fullmatch(_RELATIVE_EYE, literal):
             height = "略高于眼"
+        elif body:=_body_height_reference(literal):
+            height = _BODY_HEIGHT_NAMES[body["part"]]
         elif re.fullmatch(_WAIST_HEIGHT, literal):
             height = "腰"
         elif re.fullmatch(_QUAL_HEIGHT,literal):
-            height=literal[-1]
+            height=re.search(r"(高|低)(?:一些|一点儿?|些)?$",literal)[1]
         else:
             height = (literal[3] if literal.startswith("机位与") else "低" if literal.endswith("放低")
                       else "高" if literal.endswith("抬高") else literal[0])
@@ -389,6 +416,12 @@ def camera_axes(value: object) -> CameraAxes | None:
         text="仰拍"
     if text == "顶视":
         return CameraAxes(height, "down", 90., "垂直", metric_height=metric_height)
+    if owned:=_OWNED_PITCH_MATCH.fullmatch(text):
+        pitch=owned["pitch"]
+        verb=re.search(_PITCH_DIRECTION,pitch).group()
+        if (owned["side"]=="上") != verb.startswith("仰"):
+            return CameraAxes(height=height, conflict=True, metric_height=metric_height)
+        text=pitch
     text = re.sub(r"^(?:镜头向上(?:倾斜)?|镜头朝上(?:拍)?|视轴向上)", "仰拍", text)
     text = re.sub(r"^(?:镜头向下(?:倾斜)?|镜头朝下(?:拍)?|视轴向下)", "俯拍", text)
     match = re.fullmatch(rf"(?P<qualifier>垂直|{_PITCH_QUANTIFIER})?(?P<direction>俯拍|仰拍|俯视|仰视|顶拍){_DEGREES}", text)
@@ -456,6 +489,45 @@ def camera_pitch(value):
 
 def join_camera_angles(left, right):
     """Combine independent witnessed axes, rejecting contradictory values."""
+    if isinstance(left,dict) or isinstance(right,dict):
+        # Preserve independently authored horizontal placement and vertical
+        # angle. No positional direction establishes yaw, and an opaque
+        # existing structured component must not be silently overwritten.
+        def components(value):
+            if isinstance(value,str):
+                return {"vertical":value}
+            if (isinstance(value,dict) and value and set(value)<={"vertical","horizontal"}
+                    and all(isinstance(v,str) and v for v in value.values())):
+                return value
+            return None
+        one,two=components(left),components(right)
+        if one is None or two is None:
+            return None
+        result={}
+        for key in ("vertical","horizontal"):
+            a,b=one.get(key),two.get(key)
+            if a and b:
+                if key=="vertical":
+                    value=join_camera_angles(a,b)
+                    if value is None:
+                        return None
+                    result[key]=value
+                elif a!=b:
+                    from .camera_intent import camera_control, camera_control_matches
+                    control=camera_control(a)
+                    if not control or control.axis!="camera.placement" or not camera_control_matches(control,{"horizontal":b}):
+                        return None
+                    result[key]=a
+                else:
+                    result[key]=a
+            elif a or b:
+                value=a or b
+                if key=="vertical":
+                    axes=camera_axes(value)
+                    if axes is None or axes.conflict:
+                        return None
+                result[key]=value
+        return result or None
     a, b = camera_axes(left), camera_axes(right)
     if not a or not b or a.conflict or b.conflict:
         return None
