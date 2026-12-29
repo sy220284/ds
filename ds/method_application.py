@@ -278,7 +278,9 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     from .typed_field_policy import lost_typed_keys
     from .camera_look import is_camera_look_id, independent_grain_method, marker, merge_camera_look, merge_independent_grain
     actors = check_method_actors(original, result, subject=subject)
-    from .method_observable_parts import check_observable_method_parts
+    from .method_observable_parts import POSE_RECIPES, check_observable_method_parts, refine_literal_pose
+    if result["id"] in POSE_RECIPES and fields.get(primary, {}).get("locked"):
+        raise OperationError("locked_field", f"rule cannot change locked field {primary}", path=primary)
     check_observable_method_parts(original, result, actors, subject)
     candidate = deepcopy(scene)
     primary_written = False
@@ -397,6 +399,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
                 source = existing["source"] + " + " + source
             value = (with_framing_text(current, value) if path == "framing" and not append
                      else {**current, "description": value})
+        elif not append and path == primary and (refinement := refine_literal_pose(existing,result)) is not None:
+            value, source = refinement
         elif append and path == primary and current is not None:
             if not isinstance(current, str):
                 raise OperationError("method_append_nontext", f"append requires an existing text field: {path}", path=path)

@@ -431,12 +431,28 @@ def explicit_body_part_exclusions(scene, actor):
     return _expand(hidden)
 
 
+def recipe_part_visible(scene, actor, part, *, explicit_excluded=None):
+    """A registered visual recipe must show its stated observable endpoints.
+
+    Unlike an authored physical stance, which can continue outside the frame,
+    a recipe explaining the visible placement of a foot cannot be fulfilled
+    in a half-body shot.
+    """
+    from .shot_semantics import frame_axes
+    axes = frame_axes(_value(scene.get("fields", {}), "framing"))
+    lower={"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}
+    if axes and not axes.body_conflict:
+        if axes.body in {"half","head","head_shoulders"} and part in lower:
+            return False
+        if axes.body=="three_quarter" and part in {"feet","left_foot","right_foot"}:
+            return False
+        if axes.body=="head" and part in {"torso","back"}:
+            return False
+    return motion_part_visible(scene, actor, part, explicit_excluded=explicit_excluded)
+
+
 def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     """Shared typed/explicit scope for a required observable motion endpoint."""
-    # An actual head-and-shoulders crop excludes the lower body. It can
-    # still contain an explicitly positioned hand at the face. Keep the
-    # general visibility API author-owned; only motion endpoints consume
-    # the certified crop here.
     from .shot_semantics import frame_axes
     axes = frame_axes(_value(scene.get("fields", {}), "framing"))
     if (axes and axes.body == "head_shoulders" and not axes.body_conflict

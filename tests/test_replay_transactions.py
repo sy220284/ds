@@ -211,6 +211,10 @@ class CrossBoundaryReplayTests(unittest.TestCase):
     def test_distinct_subjects_and_compatible_layers_can_append(self):
         source = json.loads((ROOT/'examples/01-portrait.json').read_text())
         pose = 'atl-15-51dd05a9d11a'
+        # Each actor independently owns a real phase; appending a recipe to
+        # one cannot provide missing phase evidence for the other.
+        source['fields']['subjects.a.pose']['value']='回身末段伸手接伞'
+        source['fields']['subjects.b.pose']['value']='回身末段伸手递伞'
         a = apply(source,pose,append=True,subject='a')
         both = apply(a,pose,append=True,subject='b')
         self.assertEqual(a['fields']['subjects.a.pose'],both['fields']['subjects.a.pose'])
