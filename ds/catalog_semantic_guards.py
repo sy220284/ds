@@ -152,6 +152,30 @@ def _visual_recipe_conflicts(scene, visible, *, strict=False):
         except OperationError as exc:
             error=exc.data["error"]
             issues.append(_issue(error["code"],"light",error["message"],("fields.framing.value","fields.scene")))
+    # A registered full primary recipe must satisfy the same facial-light
+    # relationships as an explicit prose technique, including in draft edits.
+    if len(visible)==1 and len(scene_actor_ids(scene))==1:
+        from .portrait_cues import registered_portrait_light_claims, portrait_light_conflicts
+        actor=next(iter(visible))
+        if names:=registered_portrait_light_claims(scene,actor):
+            from .fact_closure import _clauses as literal_clauses
+            from .author_facts import field_text,scoped_matches
+            for name in names:
+                pattern=re.escape(name)
+                # A named method cannot circumvent an author exclusion just
+                # because its model-facing literal omits the technique name.
+                if (any(h.state=="negated" for h in scoped_matches(scene.get("goal",""),pattern,physical_owner=True))
+                        or any(h.state in ("affirmed","negated") for h in scoped_matches(
+                            field_text(scene["fields"],"negative"),pattern,physical_owner=True))):
+                    issues.append({**_issue("REGISTERED_LIGHT_ROLE_CONFLICT","light",
+                        "当前明确排除了此光影手法；请保留排除项或显式修订原意。",("goal","negative")),"values":[name,"排除"]})
+            def conflict(axis,first,second,message):
+                if axis=="light" and (first in names or second in names):
+                    issues.append({**_issue("REGISTERED_LIGHT_ROLE_CONFLICT","light",message,("goal","focus","framing")),
+                                   "values":[first,second]})
+            portrait_light_conflicts([*literal_clauses(scene.get("goal")),
+                                      *literal_clauses(field_text(scene["fields"],"light")),*names],
+                                     conflict,scene=scene,actor=actor)
     composition = _current(scene["fields"], "composition")
     text = composition.get("value")
     if not isinstance(text, str):

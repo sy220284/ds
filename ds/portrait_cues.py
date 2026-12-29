@@ -578,7 +578,48 @@ def hair_receiver_conflict(scene, prefix):
     return (bald, motion) if bald and motion else None
 
 
-def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
+# Registered complete primary recipes express the same mechanism even when
+# their rendered instruction deliberately omits the photography technique name.
+# Generic subject lighting is not automatically facial lighting in a back view.
+_REGISTERED_FACE_LIGHTS={
+    "atl-05-c808a8a8d8cf":"伦勃朗光",
+    "atl-05-1d520a8d7878":"蝴蝶光",
+    "atl-05-e7e9ee49d08d":"剪影",
+}
+_REGISTERED_GENERIC_KEYS={
+    "atl-05-64180b8145da":"正面柔光",
+    "atl-05-6abebc6447ca":"侧光分割",
+}
+
+
+def is_registered_portrait_light_method(identity):
+    return identity in _REGISTERED_FACE_LIGHTS or identity in _REGISTERED_GENERIC_KEYS
+
+
+def registered_portrait_light_claims(scene,actor):
+    """Admit exact registry recipes as current mechanism evidence, not authored text."""
+    entry=scene.get("fields",{}).get("light",{})
+    if entry.get("status") not in {"specified","inherited","variable"}:
+        return []
+    raw=entry.get("value")
+    text=raw.get("description","") if isinstance(raw,dict) else raw
+    tokens=str(entry.get("source") or "").split(" + ")
+    registry={mid:name for mid,name in _REGISTERED_FACE_LIGHTS.items() if tokens.count("method:"+mid)==1}
+    generic={mid:name for mid,name in _REGISTERED_GENERIC_KEYS.items() if tokens.count("method:"+mid)==1}
+    if generic and face_receiver_state(scene,actor)=="visible":
+        registry.update(generic)
+    if not registry:
+        return []
+    from .linked_method_contract import _matches
+    claimed=[]
+    for mid,name in registry.items():
+        matches,complete=_matches(mid,text,parameters=True)
+        if complete and len(matches)==1:
+            claimed.append(name)
+    return claimed
+
+
+def portrait_light_conflicts(lights,add,*,scene=None,actor=None):
     evidence = {}
     direction_axes = {}
     tint_receivers={}
@@ -657,6 +698,17 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
             if (local and local["kind"] in ("shadow_placement","transmission")
                     and receiver_key(local["receiver"]) in face_parts):
                 face_claims.append(word)
+        dark=next((raw for mode,raw in evidence.items() if re.fullmatch(_SILHOUETTE,mode)),None)
+        if dark:
+            from .fact_closure import _clauses
+            # Silhouette can preserve a sharp contour or a small rim, but
+            # not an explicitly readable first-focus facial surface.
+            direct_face=next((r["raw"] for r in relations if not r["negative"]
+                              and r["mode"]=="direct" and r["receiver_key"] in face_parts),None)
+            focus=next((raw for raw in _clauses(scene.get("goal"))+
+                        _clauses(field_text(scene.get("fields",{}),"focus")) if FACE_SHARP_CLAIM.fullmatch(raw)),None)
+            if direct_face or focus:
+                add("light",direct_face or focus,dark,"完整剪影会压暗主体正面细节，与明确的面部受光或面部清晰首焦冲突；请选择保留面部细节或改为轮廓阅读。")
         if actor and face_claims and face_receiver_state(scene,actor)!="visible":
             add("light",face_claims[0],"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
@@ -675,6 +727,9 @@ def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scen
             add("light", main[0], "面部不可见", "当前面部不可见，不能指定可观察的面部主光塑形；请选择轮廓受光或调整可见范围。")
         elif face_state == "unresolved":
             add("light", main[0], "背对镜头", "人物背对镜头，当前未确认可见面部，请明确头部转向/脸部可见范围，或改用可见轮廓受光。")
+
+def portrait_conflicts(lights, weather, motions, add, *, movement, framing, scene=None, actor=None):
+    portrait_light_conflicts(lights,add,scene=scene,actor=actor)
     drifts = {m[0]: m for w in motions if (m := DRIFT.fullmatch(w))}
     skirt = next((raw for raw, claim in drifts.items() if "裙摆" in claim["targets"]), None)
     if skirt:
