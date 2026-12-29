@@ -2563,6 +2563,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 # Retain the exact goal constraint; geometry must later prove
                 # it against actual candidate boxes, not a guessed face crop.
                 continue
+        if len(owners)==1 and not embedded:
+            from .author_facts import directional_gaze_fact
+            if (direction := directional_gaze_fact(clause)) and not direction[1]:
+                remember_negative(clause,(0,len(clause)))
+                continue
         if _COMPLEX_NEGATION.search(clause):
             add_unresolved({'text':clause,'reason':'否定范围、意愿或时态尚未明确；原句保留，不生成相反的动作或排除项。'})
             continue

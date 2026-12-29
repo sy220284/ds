@@ -42,7 +42,11 @@ def literal_polarities(text: object) -> list[tuple[str, str, bool, str]]:
         elif phrase in _NEGATIVE:
             facts.append((*_NEGATIVE[phrase], False, phrase))
         else:
-            return []
+            from .author_facts import directional_gaze_fact
+            if direction := directional_gaze_fact(phrase):
+                facts.append(("gaze", direction[0], direction[1], phrase))
+            else:
+                return []
     return facts
 
 

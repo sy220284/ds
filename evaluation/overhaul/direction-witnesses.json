@@ -21,7 +21,9 @@
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_strict_replay_preserves_both_authored_axes",
         "test_overhaul_recommendation_subject_and_shot.RecommendationSubjectShotTests.test_exact_shot_equivalence_not_distance_or_body_collapse",
         "test_overhaul_typed_entities.TypedEntityTests.test_replay_rejects_tampered_relation",
-        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_complete_standing_controls_share_location_and_pose_evidence"
+        "test_overhaul_static_standing_boundary.StaticStandingBoundary.test_complete_standing_controls_share_location_and_pose_evidence",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank",
+        "test_overhaul_gaze_direction.GazeDirection.test_author_direction_is_not_replaced_by_opposite_or_closed_eye"
       ],
       "remaining": "尚无覆盖所有领域的唯一完整决策IR",
       "image_paused": false,
@@ -32,7 +34,9 @@
       "code_contract": "否定、条件和画内文字不提升为实际肯定，局部排除不误伤其他实体",
       "witness_tests": [
         "test_overhaul_negative_scope.NegativeScopeTests.test_local_exclusion_and_independent_background_object",
-        "test_overhaul_negative_scope.NegativeScopeTests.test_quoted_and_conditional_exclusions_are_not_asserted"
+        "test_overhaul_negative_scope.NegativeScopeTests.test_quoted_and_conditional_exclusions_are_not_asserted",
+        "test_overhaul_gaze_direction.GazeDirection.test_atomic_eye_direction_negation_remains_negative_and_conflicts",
+        "test_overhaul_gaze_direction.GazeDirection.test_uncertain_represented_and_non_gaze_owners_not_admitted"
       ],
       "remaining": null,
       "image_paused": false,
@@ -588,7 +592,8 @@
         "test_overhaul_ratio_grid_witness.RatioFocus.test_independent_axes_priority_and_missing_source",
         "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region",
         "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_every_family_requires_declared_distinct_visible_anchors",
-        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout"
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
       ],
       "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。",
       "image_paused": false,
@@ -1000,9 +1005,10 @@
       "code_contract": "排序优先实际可行读者与明确意图，完全相同交付提示词不靠多样性重复",
       "witness_tests": [
         "test_r23_rank_quality.RankQualityTests.test_diversity_cannot_spend_a_full_mechanism_penalty",
-        "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names"
+        "test_r23_rank_quality.RankQualityTests.test_identical_delivery_prompts_are_not_filled_under_new_family_names",
+        "test_overhaul_gaze_direction.GazeDirection.test_exact_eye_direction_has_owned_source_and_affects_rank"
       ],
-      "remaining": "通用候选决策与排序的独立接口仍需评估和验证",
+      "remaining": "明确眼球方向与落点共用解析、原文重验和实际候选左右配重，不把普通方向猜为画外目标；通用候选决策与排序的独立接口仍需评估和验证。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

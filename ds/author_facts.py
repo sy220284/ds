@@ -452,13 +452,41 @@ _GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
 PATH_GAZE_PHASE = re.compile(
     r"(?P<phase>(?:走到|行至|来到)(?:转角|拐角|路口|门口|楼梯平台)(?:的时候|时)(?:抬眼|抬起目光))"
     r"(?P<gaze>(?:望向|看向|注视)(?:另一侧的|左侧的|右侧的|前方的)?(?:廊柱|立柱|柱子|拱门|门廊|楼梯|窗户|窗外|远处|海面|天空))")
-GAZE_LANDING_CLAUSE = r"(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:" + _GAZE_LOCATION_TARGET + r")"
+# An explicit ocular direction is distinct from camera/body rotation and
+# from a concrete off-screen target. The same grammar is used by admission,
+# source replay and geometric ranking. Never infer an off-screen location.
+_DIRECTIONAL_GAZE_NOUNS = ("视线", "目光", "眼睛", "眼神")
+_DIRECTIONAL_GAZE_VERBS = ("向", "朝", "朝向")
+_DIRECTIONAL_GAZE_SIDES = {"左": "左侧", "右": "右侧", "左侧": "左侧", "右侧": "右侧",
+                           "左方": "左侧", "右方": "右侧", "左边": "左侧", "右边": "右侧"}
+_DIRECTIONAL_GAZE_NOUN = r"(?:" + "|".join(_DIRECTIONAL_GAZE_NOUNS) + r")"
+_DIRECTIONAL_GAZE_PREDICATE = (r"(?:" + "|".join(_DIRECTIONAL_GAZE_VERBS) + r")"
+                               r"(?P<side>" + "|".join(_DIRECTIONAL_GAZE_SIDES) + r")(?:看)?")
+_DIRECTIONAL_GAZE = re.compile(_DIRECTIONAL_GAZE_NOUN + _DIRECTIONAL_GAZE_PREDICATE)
+_DIRECTIONAL_GAZE_NEG = r"(?:不要|禁止|绝不|不|勿|别)"
+_DIRECTIONAL_GAZE_POLARITY = re.compile(
+    r"(?P<pre>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_NOUN
+    + r"(?P<inner>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_PREDICATE
+)
+GAZE_LANDING_CLAUSE = (r"(?:(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:"
+                       + _GAZE_LOCATION_TARGET + r")|" + _DIRECTIONAL_GAZE.pattern.replace("(?P<side>", "(?:") + r")")
 _GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
 _OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
                       "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
                       "上方":"offscreen:up","下方":"offscreen:down"}
 
+def directional_gaze_fact(value):
+    """Exact ocular direction and polarity, without an inferred gaze target."""
+    if isinstance(value,str) and (m := _DIRECTIONAL_GAZE_POLARITY.fullmatch(value)):
+        if m["pre"] and m["inner"]:
+            return None
+        return _DIRECTIONAL_GAZE_SIDES[m["side"]], not (m["pre"] or m["inner"])
+    return None
+
+
 def gaze_landing_target(value):
+    if isinstance(value,str) and (direction := _DIRECTIONAL_GAZE.fullmatch(value)):
+        return _DIRECTIONAL_GAZE_SIDES[direction["side"]]
     if isinstance(value,str) and (match := _GAZE_LANDING.fullmatch(value)):
         target = match["target"]
         if target in ("镜头","相机"):

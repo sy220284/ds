@@ -488,6 +488,11 @@ def _literal(word, axis=None, negative=False):
     # strict scene edits; do not require two independent synonym lists.
     if axis in (None, 'gaze') and text in CAMERA_AVOIDANCE:
         return ('gaze', 'camera', False)
+    if axis in (None,"gaze"):
+        from .author_facts import directional_gaze_fact
+        if direction := directional_gaze_fact(text):
+            key = "left" if direction[0] == "左侧" else "right"
+            return ("gaze", key, direction[1] and not negative)
     if text != "不露齿闭唇笑":
         for prefix in _NEG:
             if text.startswith(prefix):negative=True;text=text[len(prefix):];break
