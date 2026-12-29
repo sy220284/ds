@@ -1062,6 +1062,8 @@ def goal_primary_targets(goal: object) -> list[str]:
 # location name, wish about brightness, or a negative verb about an actor into
 # an exclusion of unrelated objects. Alias groups describe the same visual
 # carrier needed by the existing planner, not new geometry.
+from .stair_carrier import STAIR_PATTERN
+
 _CARRIERS = {
     "灯塔": r"灯塔", "教堂": r"教堂", "钟楼": r"钟楼", "塔楼": r"塔楼", "城堡": r"城堡",
     "雪山": r"雪山", "山峰": r"山峰",
@@ -1069,7 +1071,7 @@ _CARRIERS = {
     "鸟居": r"鸟居", "地面反光": r"地面反光|地面反射|地面倒影",
     "树木": r"树木|树林|树叶|枝叶|树枝",
     "桥": r"石桥|古桥|拱桥|木桥|廊桥|桥身",
-    "栏杆": r"栏杆", "扶手": r"扶手", "天空": r"天空", "楼梯": r"楼梯|旋梯|台阶",
+    "栏杆": r"栏杆", "扶手": r"扶手", "天空": r"天空", "楼梯": STAIR_PATTERN,
     "拱门": r"拱门|门洞|拱廊", "柱廊": r"柱廊|长廊|建筑走廊",
     "书架": r"书架", "桌面": r"桌面", "陈列": r"陈列(?:区|区域|物|范围)?", "植被": r"植被", "湖面": r"湖面|湖水", "海面": r"海面|海水", "水面": r"水面", "草地": r"草地", "竹竿": r"竹竿|竹子", "玻璃面": r"玻璃面|玻璃", "墙面": r"墙面|墙壁",
 }
