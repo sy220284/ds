@@ -168,3 +168,73 @@ def dispatch_workflow(command: str, ns: Any, *, read_json, read_object, read_pai
         from ..composition_plan import summarize_composition_preview
         return summarize_composition_preview(result)
     return result
+
+
+# Reviews have two deliberate modes: checklist preview and receipt-based
+# verification. The same evidence contract drives dispatch and exit status.
+_REVIEW_EVIDENCE = {
+    "frame-review": ("observed", "ok"),
+    "series-review": ("receipt", "ready"),
+}
+
+
+def review_exit_failed(command: str, ns: Any, result: dict) -> bool:
+    evidence, ordinary_status = _REVIEW_EVIDENCE[command]
+    if getattr(ns, evidence) is None:
+        return bool(ns.strict_production)
+    return not result.get("production_ready" if ns.strict_production else ordinary_status)
+
+
+def dispatch_review(command: str, ns: Any, *, read_object, read_pair, command_error) -> Any:
+    evidence, _ = _REVIEW_EVIDENCE[command]
+    if ns.strict_production and getattr(ns, evidence) is None:
+        raise command_error("production_review_evidence_required",
+                            f"--strict-production 须提供 --{evidence}；不带此选项可先生成验收单，不能视为成图交付通过。")
+    if command == "series-review":
+        from ..series_receipt import review_series, series_review_plan
+
+        if ns.receipt is None:
+            if ns.artifact_root is not None:
+                raise command_error("missing_series_receipt", "指定 --artifact-root 时亦须提供 --receipt。")
+            return series_review_plan(read_object(ns.series))
+        series, receipt = read_pair(ns.series, ns.receipt)
+        return review_series(series, receipt, artifact_root=ns.artifact_root)
+    if command == "frame-review":
+        from ..frame_review import frame_review_plan, review_frame
+
+        if ns.previous is not None and ns.observed is None:
+            raise command_error("review_previous", "--previous 需配合 --observed；量化对照另外指定 --measure-figures 或 --measure。")
+        artifact_mode = ns.artifact_image is not None or ns.artifact_aspect is not None
+        if (ns.previous_artifact_image is not None and (ns.previous is None or ns.artifact_image is None)
+                or artifact_mode and ns.previous is not None and (ns.artifact_image is None or ns.previous_artifact_image is None)):
+            raise command_error("review_previous_artifact", "图像绑定的前后轮对照须同时提供 --artifact-image 和 --previous-artifact-image。")
+        if ns.backend is not None and ns.handoff is None:
+            raise command_error("review_backend_requires_handoff", "--backend 需配合 --handoff，使用 compile 时保存的回执与原档案。")
+        if sum(path == "-" for path in (ns.scene, ns.observed, ns.measure, ns.previous, ns.handoff, ns.backend)) > 1:
+            raise command_error("stdin_conflict", "场景、交付回执、观察记录、量化配置、生成端档案至多一项从 stdin 读取。")
+        measurements = "figures" if ns.measure_figures else (read_object(ns.measure) if ns.measure else None)
+        handoff = read_object(ns.handoff) if ns.handoff is not None else None
+        backend_profile = read_object(ns.backend) if ns.backend is not None else None
+        if ns.observed is None:
+            return frame_review_plan(read_object(ns.scene), measurements=measurements, handoff=handoff,
+                                     backend_profile=backend_profile, artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
+        scene, observations = read_pair(ns.scene, ns.observed)
+        if ns.previous is not None:
+            from ..frame_review import compare_observations, review_frame_pair
+            result, previous = review_frame_pair(scene, observations, read_object(ns.previous),
+                                                measurements=measurements, handoff=handoff,
+                                                backend_profile=backend_profile, artifact_image=ns.artifact_image, previous_artifact_image=ns.previous_artifact_image,
+                                                artifact_aspect=ns.artifact_aspect)
+            if artifact_mode and any(row.get("observation_binding") != "local_digest_match" or row.get("artifact_issues")
+                                     for row in (previous, result)):
+                raise command_error("review_previous_artifact_unverified", "前后轮必须各自核对文件摘要及容器元数据后才比较。")
+            result["qualitative_comparison"] = compare_observations(previous, result)
+            if measurements:
+                from ..frame_measurements import compare_figures
+                result["comparison"] = compare_figures(previous, result)
+                if result["comparison"]["pause_correction"]:
+                    result.pop("correction_prompt", None)
+        else:
+            result = review_frame(scene, observations, measurements=measurements, handoff=handoff,
+                                  backend_profile=backend_profile, artifact_image=ns.artifact_image, artifact_aspect=ns.artifact_aspect)
+        return result
