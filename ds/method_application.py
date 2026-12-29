@@ -234,8 +234,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     original = checked_scene(scene, "method apply input", defer_angle_intent=defer_angle_intent,
                              defer_linked_context=True)
     from .adaptive_bindings import (project_bound_method, actual_slot_blockers, TRIANGLE, FILTERED_PATCHES,
-                                    COUNTERWEIGHT, canonical_counterweight_parameters, RATIO_GRIDS,
-                                    canonical_ratio_grid_parameters)
+                                    COUNTERWEIGHT, canonical_counterweight_parameters, RATIO_METHODS,
+                                    canonical_ratio_method_parameters)
     selected_result = result
     if blockers := actual_slot_blockers(original, result["id"], result["parameters"]):
         reason = blockers[0]
@@ -246,8 +246,8 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
         if params!=result["parameters"]:
             from .methods import render_method
             selected_result=result=render_method(COUNTERWEIGHT,params)
-    if result["id"] in RATIO_GRIDS:
-        params=canonical_ratio_grid_parameters(original,result["id"],result["parameters"])
+    if result["id"] in RATIO_METHODS:
+        params=canonical_ratio_method_parameters(original,result["id"],result["parameters"])
         if params!=result["parameters"]:
             from .methods import render_method
             selected_result=result=render_method(result["id"],params)
@@ -257,7 +257,7 @@ def _apply_method_step(scene: dict[str, Any], result: dict[str, Any], *,
     # otherwise replacing an anchor with another of the same display label
     # would silently rebind the previous selection. Emit readable labels only
     # when compiling the current scene, never as the source identity.
-    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba", FILTERED_PATCHES, COUNTERWEIGHT, *RATIO_GRIDS):
+    if selected_result["id"] in (TRIANGLE, "atl-04-05aa77ec19ba", FILTERED_PATCHES, COUNTERWEIGHT, *RATIO_METHODS):
         result = selected_result
     fields = original["fields"]
     paths = [result["target"], *result.get("writes", {})]

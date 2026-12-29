@@ -575,9 +575,11 @@
         "test_overhaul_plan_slot_closure.PlanSlotClosure.test_existing_author_read_order_not_silently_replaced",
         "test_overhaul_counterweight_geometry.CounterweightGeometryTests.test_no_guess_between_two_viable_existing_secondary_anchors",
         "test_overhaul_ratio_grid_witness.RatioFocus.test_independent_axes_priority_and_missing_source",
-        "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region"
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_architectural_primary_is_a_valid_focal_region",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_every_family_requires_declared_distinct_visible_anchors",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_bound_family_projects_labels_without_inventing_layout"
       ],
-      "remaining": "黄金分割/五分法也已共享主焦、可见绑定与比例锚线；其他比例构造及通用多手法联合优先级待核实",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -775,9 +777,12 @@
         "test_overhaul_ratio_grid_witness.RatioFocus.test_width_focus_preserved_and_projected_then_revalidated",
         "test_overhaul_ratio_grid_witness.RatioFocus.test_no_automatic_focus_binding",
         "test_overhaul_ratio_grid_witness.RatioFocus.test_local_design_region_does_not_invent_outside_witness",
-        "test_overhaul_ratio_grid_witness.RatioFocus.test_layered_plan_uses_same_ratio_focus_and_binding_contract"
+        "test_overhaul_ratio_grid_witness.RatioFocus.test_layered_plan_uses_same_ratio_focus_and_binding_contract",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_dynamic_respects_physical_aspect_selected_diagonal_and_final_plan",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_rabatment_rejects_square_and_wrong_internal_fold",
+        "test_overhaul_ratio_family_witness.RatioFamilyWitness.test_local_dynamic_uses_region_aspect_not_global_frame"
       ],
-      "remaining": "黄金分割/五分法与直接应用/严格编译共享现有几何；其他构造及通用多手法联合求解尚未完成",
+      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

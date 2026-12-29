@@ -96,25 +96,29 @@ class RatioCLIJourneyTests(unittest.TestCase):
         for kind in KINDS:
             with self.subTest(kind=kind):
                 root={'root_three':'3','root_four':'4','root_five':'5'}.get(kind)
-                if root:
-                    import tempfile
-                    with tempfile.TemporaryDirectory() as folder:
-                        params=Path(folder)/'params.json';params.write_text(json.dumps({'root_order':root}))
-                        applied=self.cli('method','apply','-','ratio-root-rectangle','--params',str(params),data=source)
-                elif kind in ('golden_grid','fifths'):
-                    import tempfile
-                    selected=copy.deepcopy(source)
-                    center=(math.sqrt(5)-1)/2 if kind=='golden_grid' else .6
-                    slot='靠近末尾侧的分割线' if kind=='golden_grid' else '第三条分割线'
-                    selected['fields']['layout']={'status':'specified','value':{'anchors':[
-                        {'id':'window','label':'玻璃窗','role':'主体','box':[center-.1,.3,.2,.3],'keep':True},
-                        {'id':'leaf','label':'左前景叶片','role':'前景','box':[.04,.3,.12,.4],'keep':True}],
-                        'attention':['window','leaf']}}
-                    with tempfile.TemporaryDirectory() as folder:
-                        params=Path(folder)/'params.json'
-                        params.write_text(json.dumps({'primary':'anchor:window','secondary':'anchor:leaf','slot':slot}))
-                        applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),'--params',str(params),data=selected)
-                else:applied=self.cli('method','apply','-','ratio-'+kind.replace('_','-'),data=source)
+                import tempfile
+                selected=copy.deepcopy(source)
+                extra={"root_order":root} if root else {}
+                center,y=.6,.5
+                if kind=='golden_grid':
+                    center=(math.sqrt(5)-1)/2
+                    extra["slot"]="靠近末尾侧的分割线"
+                elif kind=='fifths':
+                    extra["slot"]="第三条分割线"
+                elif kind=='dynamic_symmetry':
+                    # Two reciprocal feet on the actual 16:9 main diagonal.
+                    center=y=16**2/(16**2+9**2)
+                elif kind=='rabatment':
+                    center=9/16
+                selected['fields']['layout']={'status':'specified','value':{'anchors':[
+                    {'id':'window','label':'玻璃窗','role':'主体','box':[center-.1,y-.1,.2,.2],'keep':True},
+                    {'id':'leaf','label':'左前景叶片','role':'前景','box':[.04,.3,.12,.4],'keep':True}],
+                    'attention':['window','leaf']}}
+                with tempfile.TemporaryDirectory() as folder:
+                    params=Path(folder)/'params.json'
+                    params.write_text(json.dumps({'primary':'anchor:window','secondary':'anchor:leaf',**extra}))
+                    mid='ratio-root-rectangle' if root else 'ratio-'+kind.replace('_','-')
+                    applied=self.cli('method','apply','-',mid,'--params',str(params),data=selected)
                 compiled=self.cli('compile','-',data=applied)
                 self.assertIn('prompt',compiled)
                 self.assertTrue(compiled['prompt'])
