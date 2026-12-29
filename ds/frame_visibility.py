@@ -364,7 +364,7 @@ _BODY_CROP_LABELS = {
     "左手": {"left_hand"}, "右手": {"right_hand"}, "双手": {"hands"},
     "手": {"hands"}, "手部": {"hands"}, "双臂": {"arms"}, "手臂": {"arms"},
     "左臂": {"left_arm"}, "右臂": {"right_arm"},
-    "脚": {"feet"}, "脚部": {"feet"}, "足部": {"feet"}, "双脚": {"feet"},
+    "脚": {"feet"}, "脚部": {"feet"}, "足部": {"feet"}, "双脚": {"feet"}, "两脚": {"feet"},
     "左脚": {"left_foot"}, "右脚": {"right_foot"}, "左足": {"left_foot"}, "右足": {"right_foot"},
     "左膝": {"left_knee"}, "右膝": {"right_knee"}, "双膝": {"left_knee","right_knee"},
     "膝盖": {"left_knee","right_knee"}, "膝部": {"left_knee","right_knee"},
@@ -383,7 +383,7 @@ _BODY_CROP_LIST = r"(?:" + _BODY_CROP_NAMES + r")(?:(?:、|和|与|及|以及)(?
 _BODY_CROP_EXCLUSION = re.compile(
     r"(?:(?:不要|禁止|避免|排除|不许|不得|别|勿|无)(?:再|出现|拍到|拍摄|拍|显示|让)?\s*"
     r"(?P<a>"+_BODY_CROP_LIST+r")(?:入画|进入画面|出现(?:在画面(?:中|里))?|在画面(?:中|里)出现|可见)?|"
-    r"(?P<b>"+_BODY_CROP_LIST+r")(?:(?:不要|禁止|不得|不许|不)(?:入画|出现|显示|可见|拍到)|出画|在画外)|"
+    r"(?P<b>"+_BODY_CROP_LIST+r")(?:完全|都|均)?(?:(?:不要|禁止|不得|不许|不)(?:入画|出现|显示|可见|拍到)|出画|在画外)|"
     r"(?:不拍到|不拍|不显示|不出现)(?P<c>"+_BODY_CROP_LIST+r"))"
 )
 

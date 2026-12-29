@@ -226,7 +226,8 @@ def _derive_cue_rows(text, path, keys=None):
 _OWNER_PREFIX = r"(?:(?:一位|这位|同一位)?(?:女性|女生|女子|男性|男生|男子|人物|主体|她|他))?"
 _HELD = r"(?P<hand>左手|右手|双手|两手)(?:正)?(?:提着|提起|握住|拿着|拿起|捧着|抱着|托着|托住|举着|接过|撑着|持有|持|拉着|扯着)(?P<object>[^，,。；;！？?]{1,20})"
 _NON_LITERAL_OBJECT = re.compile(r"(?:图案|照片|画像|画作|文字|印字|标记|示意图)$")
-_EMPTY_ALL = re.compile(r"^(?:双手|两手|入画的手)(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)(?=$|[，,、；;。])")
+from .author_facts import ALL_HANDS_EMPTY_CLAUSE
+_EMPTY_ALL = re.compile(r"^"+ALL_HANDS_EMPTY_CLAUSE+r"(?=$|[，,、；;。])")
 
 
 def affirmative_actor_goal(scene:dict, kind:str)->list[dict]:

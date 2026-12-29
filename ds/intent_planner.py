@@ -688,7 +688,8 @@ def _split_inline_sources(source: _SourceSlice) -> list[_SourceSlice]:
 # literal parser and receipt. Full matches avoid splitting in-frame text
 # ("回头微笑的雕像") and keep the author's comma-list scene description.
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
-_EMPTY_HANDS_CONTROL = re.compile(r"(?:双手|两手|入画的手)(?:自然放松|自然|放松)?(?:空着|空手|空置)")
+from .author_facts import ALL_HANDS_EMPTY_CLAUSE
+_EMPTY_HANDS_CONTROL = re.compile(ALL_HANDS_EMPTY_CLAUSE)
 _SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|皮肤细腻|自然肤质|皮肤质感自然)")
 # Finite standalone phrases; do not consume depicted garments or props as actor facts.
 _SHORT_GARMENT = re.compile(r"(?:漂亮的|简洁的|素雅的)?" + _COLOR + r"(?:上衣|毛衣|衬衫|连衣裙|长裙|短裙|外套|卫衣|夹克|长裤|短裤|T恤)")
