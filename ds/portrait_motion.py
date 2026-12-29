@@ -32,7 +32,11 @@ HEADS = re.compile(r"(?:([四五六七八九十]|[4-9](?:\.\d+)?|10)头身|头�
 def kind(text):
     if not isinstance(text, str) or re.search(r'[？?“”「」"否]|不要|未必|或者|还是|图案|画作|海报', text):
         return None
-    return next((key for key, pattern in KINDS if re.fullmatch(pattern, manner_core(text))), None)
+    core=manner_core(text)
+    from .body_vocabulary import static_pose_literal
+    if literal:=static_pose_literal(core):
+        return literal.silhouette
+    return next((key for key, pattern in KINDS if re.fullmatch(pattern, core)), None)
 
 
 def actor_facts(fields):

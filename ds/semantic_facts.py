@@ -558,7 +558,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
                     and ((canonical.get("contact") == "adjust" and canonical.get("object") in ("发丝", "头发"))
                          or (canonical.get("contact") in (None,"hold","support","pinch","touch")
                              and (canonical.get("object") in BODY_KNEE_TARGETS or canonical.get("object")=="page_corner" or physical_object(canonical.get("object")) is not None))))
-        return polarity=="affirmed" and canonical in ("seated","standing","crouching","lying","leaning")
+        return polarity=="affirmed" and canonical in ("seated","standing","crouching","kneeling","lying","leaning")
     if owner!="frame" or polarity!="affirmed":
         return False
     if axis in ("light.direction","light.source","light.receiver","shadow"):
