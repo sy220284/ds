@@ -1057,11 +1057,13 @@
       "code_contract": "模型输出只有同一自然提示词语义，旧样式名不形成不同创作模式",
       "witness_tests": [
         "test_s6_projection_cleanup.ProjectionCleanup.test_canonical_create_compile_handoff_exact",
-        "test_handoff_receipt.HandoffReceiptTests.test_full_and_legacy_receipts_preserve_exact_style_prompt"
+        "test_handoff_receipt.HandoffReceiptTests.test_full_and_legacy_receipts_preserve_exact_style_prompt",
+        "test_unified_mode.UnifiedModeTests.test_new_cli_help_exposes_only_one_creation_mode",
+        "test_unified_mode.UnifiedModeTests.test_new_plan_aliases_identical_and_all_axes_accounted"
       ],
-      "remaining": "旧CLI名字兼容入口仍可用；不等于多套编译",
+      "remaining": null,
       "image_paused": false,
-      "remaining_kind": "code_gap"
+      "remaining_kind": null
     },
     {
       "id": "090",

@@ -197,13 +197,14 @@ def verify_comparison(bundle: Any) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    create = sub.add_parser("create", help="导出不调用模型的单变量 A/B 提示词包")
+    create = sub.add_parser("create", help="导出不调用模型的单变量 A/B 统一提示词包",
+                            description="用同一统一提示词规范离线比较单变量变化。")
     create.add_argument("scene")
     create.add_argument("--field", required=True)
     create.add_argument("--pointer", default="")
     create.add_argument("--value", required=True, help="JSON 编码的单个值，例如 '\"轻微俯拍\"'")
     create.add_argument("--prompt-style", choices=PROMPT_STYLES, default="unified",
-                        help="统一提示词；full/compact/legacy 仅为兼容别名，不改变输出")
+                        help=argparse.SUPPRESS)
     create.add_argument("--require-coordination", action="store_true",
                         help="与 compile 同样要求协调复核通过")
     create.add_argument("--json", action="store_true", help="结果总是 JSON；保留此选项便于统一调用")

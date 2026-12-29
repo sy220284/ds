@@ -300,12 +300,12 @@ def _make_parser() -> argparse.ArgumentParser:
                            help="declared or observed renderer sizes, without calling it")
     layout_control(preflight)
 
-    compile_ = sub("compile", "导出提示词；--out 严格保存投送回执，不带交付检查仅为规格预览。")
+    compile_ = sub("compile", "导出统一提示词；--out 严格保存投送回执，不带交付检查仅为规格预览。")
     scene_input(compile_)
     compile_.add_argument("--delivery", action="store_true", help="enable delivery checks before rendering a prompt")
     compile_.add_argument("--require-coordination", action="store_true", help="withhold prompt while frame coordination needs review")
     compile_.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
-                          help="unified prompt; full/compact/legacy are compatibility aliases")
+                          help=argparse.SUPPRESS)
     compile_.add_argument("--backend", metavar="JSON", help="refuse prompt output unless this plan passes renderer preflight")
     layout_control(compile_)
     compile_.add_argument("--max-chars", type=_positive_int, metavar="N",
@@ -371,14 +371,14 @@ def _make_parser() -> argparse.ArgumentParser:
     audit_series_ = sub("audit-series", "Compare composition choices across a planned series.")
     scene_input(audit_series_, "series")
     audit_series_.add_argument("--baseline", metavar="SCENE", help="also audit locks and style against the specified scene")
-    series_plan = sub("series-plan", "Build independent scenes from a base and authored shot beats.")
+    series_plan = sub("series-plan", "从基准场景与镜头节拍规划独立画面，逐镜导出统一提示词。")
     scene_input(series_plan)
     series_plan.add_argument("--beats", required=True, metavar="JSON", help="object with a beats array; after reviewing a pending beat draft, copy its exact purpose into that beat's accept_prose")
     series_plan.add_argument("--delivery", action="store_true", help="require delivery checks for every shot")
     series_plan.add_argument("--require-coordination", action="store_true",
                              help="withhold the entire series if any shot needs coordination review")
     series_plan.add_argument("--prompt-style", choices=("unified", "full", "compact", "legacy"), default="unified",
-                             help="unified prompt for every shot; full/compact/legacy are compatibility aliases")
+                             help=argparse.SUPPRESS)
     series_plan.add_argument("--backend", metavar="JSON",
                              help="refuse all prompts if any shot fails renderer preflight")
     series_plan.add_argument("--asset-catalog", metavar="JSON",
