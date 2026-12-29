@@ -22,9 +22,9 @@ _ENTAILS = {
     ("time_of_day", "深夜"): ("夜晚", "夜间"), ("time_of_day", "午夜"): ("夜晚", "夜间"),
 }
 _TIME = r"(?:清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|正午|黎明|凌晨|午夜)"
-_SIDE = r"左手|右手|双手"
+_SIDE = r"左手|右手|双手|两手"
 _HOLD = re.compile(r"(?P<side>"+_SIDE+r")(?:轻轻|自然|稳稳)?(?:拿着|拿|握着|握住|握|端着|端|捧着|捧|持着|持|手持)(?:一杯|一只|一部|一本|一朵)?(?:咖啡杯|咖啡|水杯|手机|书本|书籍|书|花束|花|雨伞)")
-_EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:空着|空手|不持物|不拿东西|不拿道具|不持道具)")
+_EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:全都|都|均)?(?:自然放松|放松|自然)?(?:空着|空置|空手|不持物|不拿东西|不拿道具|不持道具)")
 _CLOSED = r"(?:闭眼|闭目|合眼|双眼紧闭|双眼闭合|眼睛闭合|眼睛紧闭|闭上双眼)"
 _CAMERA = r"(?:看向镜头|看镜头|看相机|看向相机|注视镜头|直视镜头|对视镜头)"
 _CLOSED_GAZE = re.compile(_CLOSED+_CAMERA)
@@ -494,7 +494,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     for word in words:
         for pattern,table in ((_HOLD,held),(_EMPTY,empty)):
             if m:=pattern.fullmatch(_OWNER.sub("",word)):
-                for side in ("左手","右手") if m["side"]=="双手" else (m["side"],):
+                for side in ("左手","右手") if m["side"] in ("双手","两手") else (m["side"],):
                     table.setdefault(side,word)
     for side in sorted(held.keys() & empty.keys()):
         add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物和空手；请明确接触关系。")

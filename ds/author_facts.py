@@ -835,6 +835,12 @@ _CHOICE_PAIR = re.compile(
     r"\s*(?P<suffix>"+_CHOICE_SUFFIX+r")?\s*$")
 
 
+# Explicit hand-emptiness assertions, distinct from hands being off-frame.
+BOTH_HANDS_EMPTY_OWNER = r"(?:双手|两手)(?:全都|都|均)?"
+ALL_HANDS_EMPTY_CLAUSE = (r"(?:"+BOTH_HANDS_EMPTY_OWNER+r"|入画的手(?:全都|都|均)?)"
+                          r"(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)")
+
+
 def alternative_arms(text: str):
     """Return exact local spans for an unquoted two-arm visual choice.
 

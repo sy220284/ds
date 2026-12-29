@@ -488,6 +488,10 @@ def _literal(word, axis=None, negative=False):
         from .gaze_semantics import literal_gaze_fact, vocabulary_gaze_key
         if gaze := literal_gaze_fact(text):
             return ("gaze", vocabulary_gaze_key(gaze[0]), gaze[1] and not negative)
+    if not negative and axis in (None,"expression","mouth_expression"):
+        from .mouth_vocabulary import MOUTH_OPEN_ACTIVITY
+        if re.fullmatch(MOUTH_OPEN_ACTIVITY,text):
+            return ("mouth_expression","open_any",True)
     if text != "不露齿闭唇笑":
         for prefix in _NEG:
             if text.startswith(prefix):negative=True;text=text[len(prefix):];break

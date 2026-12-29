@@ -46,7 +46,9 @@
         "test_overhaul_gaze_conjunction.GazeConjunction.test_group_not_attributed_to_other_person_or_represented_source",
         "test_overhaul_prohibition_scope.ProhibitionScope.test_prohibition_is_not_an_unresolved_alternative",
         "test_overhaul_prohibition_scope.ProhibitionScope.test_epistemic_or_conditional_scope_does_not_become_prohibition",
-        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_quoted_or_unbound_actor_placement_is_not_projected"
+        "test_overhaul_relative_camera_placement.RelativeCameraPlacement.test_quoted_or_unbound_actor_placement_is_not_projected",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_modal_and_represented_contradiction_is_not_current_state",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_compatible_current_states_are_not_overgeneralized"
       ],
       "remaining": null,
       "image_paused": false,
@@ -193,9 +195,11 @@
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_review_and_method_recommendation_reject_same_invalid_geometry",
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_absent_or_unbound_endpoint_evidence_never_becomes_geometry",
         "test_overhaul_body_contact_geometry.BodyContactGeometry.test_distinct_alternative_part_boxes_do_not_fabricate_disjointness",
-        "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity"
+        "test_core_leaves.CoreLeafGoldenTests.test_public_cli_goldens_and_api_parity",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal"
       ],
-      "remaining": "已用真实可见保留且明确归属的接触部位/目标框排除全分离情况，旧手部/新typed及部件脱离共用校验；无真实关节位置、深度、轮廓或可达性证据时仍不能声称关节角度及一般力学求解。",
+      "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -308,7 +312,9 @@
         "test_r23_side_partial_fit.SidePartialFitTests.test_default_full_body_is_not_reinterpreted_as_partial_crop",
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_declared_body_and_distance_both_survive",
         "test_overhaul_front_framing_aliases.FrontFramingAliases.test_non_body_or_depicted_controls_do_not_become_live_orientation",
-        "test_overhaul_prohibition_scope.ProhibitionScope.test_prohibition_is_not_an_unresolved_alternative"
+        "test_overhaul_prohibition_scope.ProhibitionScope.test_prohibition_is_not_an_unresolved_alternative",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal"
       ],
       "remaining": null,
       "image_paused": false,
@@ -323,9 +329,11 @@
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_existing_low_seated_and_lying_terms_use_the_real_silhouette",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_wrong_stale_standing_envelope_is_rejected_not_silently_reframed",
         "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_exact_authored_height_and_canvas_survive_low_pose",
-        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_low_silhouette_does_not_erase_specific_knee_support"
+        "test_overhaul_static_pose_geometry.StaticPoseGeometry.test_same_low_silhouette_does_not_erase_specific_knee_support",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
+        "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal"
       ],
-      "remaining": "已有静态站/坐/跪/蹲/卧词汇统一姿态语义、可见包围框和交付重验；明确比例/画幅不被改写。同低姿不能互换具体单膝/双膝支撑；复杂或过渡动作的实际关节及姿态包围框仍需证据。",
+      "remaining": "静态站/坐/跪/蹲/卧词汇与真实可见包围框重验；明确走路与双足同时悬空、已落地与双足悬空、单膝跪与双膝接地的同一静帧矛盾不能被accept-prose绕过，保留合理坐姿悬足与足接地走路。过渡动作的实际关节与姿态包围框仍须真实证据。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
