@@ -127,8 +127,9 @@ class HeightConstraint:
 
     The height/excluded_height adapters stay empty for ranges, bounds,
     approximations and alternatives. Executable ranges have a separate
-    joint-geometry design witness, never an authored point. Approximate and
-    unresolved alternatives fail closed until semantics are supplied.
+    joint-geometry design witness, never an authored point. An affirmative
+    approximation may use its nominal value as a design choice, without
+    designating an author tolerance. Unresolved alternatives fail closed.
     """
     operator: str
     lower: Fraction | None

@@ -366,11 +366,14 @@ def classify_scene(scene: dict) -> dict:
     claims=goal_claims(scene)
     exact_scale=None
     heights=figure_height_claims(scene)
-    from .joint_geometry import ranged_height, height_domains
-    has_ranges=any(ranged_height(row.constraint) for row in heights)
-    domain=height_domains([row.constraint for row in heights]) if has_ranges else None
+    from .joint_geometry import design_height_claim, approximate_height, height_domains
+    has_ranges=any(design_height_claim(row.constraint) for row in heights)
+    nominal=[float(row.constraint.lower) for row in heights if approximate_height(row.constraint)]
+    domain=height_domains([row.constraint for row in heights],allow_nominal=True) if has_ranges else None
+    authored_bounds=[row.constraint for row in heights if not approximate_height(row.constraint)]
+    hard_domain=height_domains(authored_bounds) if authored_bounds and nominal else None
     scale_uncertain=any(row.height is None and row.excluded_height is None
-                        and not ranged_height(row.constraint) for row in heights)
+                        and not design_height_claim(row.constraint) for row in heights)
     if not scale_uncertain:
         for height in heights:
             if height.height is not None and .01<=height.height<=.98:
@@ -419,6 +422,7 @@ def classify_scene(scene: dict) -> dict:
     return {"version":VERSION,"role":role,"owner":owner,"prefix":prefix,"facts":facts,"evidence":evidence,
             "blocked":blocked,"exact_scale":exact_scale,"recommended_height":heights.get(role),
             **({"height_domain":domain} if has_ranges and domain is not None else {}),
+            **({"nominal_height":nominal[0],"actual_author_domain":hard_domain,"height_domain_scope":"nominal_design_point_not_author_interval"} if len(set(nominal))==1 else {}),
             "claims":[{"path":r.path,"value":r.value} for r in claims],"actual_image":"not_inspected"}
 
 

@@ -517,10 +517,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
                          and str(layout_source.get("source", "")).endswith(":auto"))
     auto_layout = (compact and quick_shot_source
                    and not layout_source.get("locked") and "layout" not in scene.get("coherence", {}).get("fixed", {}))
-    from ..joint_geometry import ranged_height
+    from ..joint_geometry import design_height_claim
     figure_claims=figure_height_claims(compiled["scene"]) if auto_layout else []
     explicit_figure = any(c.height is not None for c in figure_claims)
-    explicit_figure_range = any(ranged_height(c.constraint) for c in figure_claims)
+    explicit_figure_range = any(design_height_claim(c.constraint) for c in figure_claims)
     face_limits = list(face_claims(compiled["scene"])) if auto_layout else []
     from ..planned_visual_geometry import is_auto_photo, photo_measurements
     from ..held_geometry import planning_group

@@ -106,11 +106,16 @@ class TypedValueTests(unittest.TestCase):
                     self.assertTrue(hi is None or h<=float(hi)+1e-9)
                     self.assertTrue(compile_scene(scene,delivery=True)["ok"])
                 else:
-                    with self.assertRaises(WorkflowError) as caught:
-                        create_portraits(text)
-                    self.assertIn("scale_choice_required", {
-                        x["reason"] for x in caught.exception.details["policy"]["blocked"]
-                    })
+                    report=create_portraits(text,count=1)
+                    self.assertEqual(report["delivery_status"],"ready")
+                    self.assertIsNone(report["policy"]["exact_scale"])
+                    self.assertEqual(report["policy"]["height_domain_scope"],"nominal_design_point_not_author_interval")
+                    scene=report["options"][0]["scene"]
+                    anchor=scene["fields"]["layout"]["value"]["anchors"][0]
+                    self.assertAlmostEqual(anchor["box"][3],float(lo))
+                    from ds.planned_visual_geometry import author_height_bounds
+                    self.assertIsNone(author_height_bounds(scene,anchor))
+                    self.assertTrue(compile_scene(scene,delivery=True)["ok"])
 
     def test_fractional_height_projects_without_rounding_to_another_value(self):
         text = "女生在公园，全身，人物占画高三分之二"
@@ -131,7 +136,7 @@ class TypedValueTests(unittest.TestCase):
         self.assertFalse(goal_claims(scene, pieces=[(scene["goal"].index(ratio_phrase), ratio_phrase)]))
         self.assertFalse(goal_claims(scene, pieces=[(0, ratio_phrase)]))
 
-    def test_non_point_height_is_still_blocked_at_strict_replay(self):
+    def test_nominal_height_replay_requires_actual_nominal_and_rejects_unresolved(self):
         scene = create_portraits("女生在公园，全身，人物占画高85%")["options"][0]["scene"]
         for phrase in ("人物约占画高85%", "人物占画高90%-80%"):
             with self.subTest(phrase=phrase):
@@ -140,9 +145,15 @@ class TypedValueTests(unittest.TestCase):
                 claim = figure_height_claims(revised)[0]
                 self.assertIsNone(claim.height)
                 self.assertIsNone(claim.excluded_height)
-                self.assertFalse(compile_scene(revised, delivery=True)["ok"])
-                self.assertIn("GOAL_LITERAL_SCALE_CHOICE_REQUIRED",
-                              {i["code"] for i in goal_literal_issues(revised)})
+                if claim.constraint.operator=="approx":
+                    self.assertTrue(compile_scene(revised,delivery=True)["ok"])
+                    revised["fields"]["layout"]["value"]["anchors"][0]["box"][3]=.76
+                    self.assertFalse(compile_scene(revised,delivery=True)["ok"])
+                    self.assertIn("GOAL_LITERAL_CONFLICT",{i["code"] for i in goal_literal_issues(revised)})
+                else:
+                    self.assertFalse(compile_scene(revised, delivery=True)["ok"])
+                    self.assertIn("GOAL_LITERAL_SCALE_CHOICE_REQUIRED",
+                                  {i["code"] for i in goal_literal_issues(revised)})
         excluded=deepcopy(scene)
         excluded["goal"]="女生在公园，全身，不要人物占画高80%-85%"
         self.assertFalse(compile_scene(excluded,delivery=True)["ok"])
