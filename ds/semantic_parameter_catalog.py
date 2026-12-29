@@ -378,14 +378,14 @@ NUMERIC_POLICY = {
         'margin': ('637c3cd4730ae066a3ae100d9318e2c3631c4ce8a802bda3093108e552950261', 'crop_and_scale', 'internal_exact'),
     },
     'atl-15-51dd05a9d11a': {
-        'angle': ('9ed759544bee901ccca0375c49cd450de0ef458437256cbf637a1eb2fc0705b4', 'pose_action', 'minimal_numeric_fallback'),
+        'angle': ('9ed759544bee901ccca0375c49cd450de0ef458437256cbf637a1eb2fc0705b4', 'pose_action', 'qualified_term'),
     },
     'atl-15-8f455264550e': {
-        'lower': ('9dace5739c33be2167b2161af18693ecf698a3d18f1e84a383e22276191737e8', 'pose_action', 'minimal_numeric_fallback'),
+        'lower': ('9dace5739c33be2167b2161af18693ecf698a3d18f1e84a383e22276191737e8', 'pose_action', 'qualified_term'),
     },
     'atl-15-cb4cb8001760': {
-        'load': ('a2848740e219f7c7090db88e7a75383f68481d46f6f29db89c3b56f1c5c9eb61', 'pose_action', 'minimal_numeric_fallback'),
-        'twist': ('c020203243df51822cd279ebcfe4cdf32b8c66adc3a3bddc61a85100f523e75d', 'pose_action', 'minimal_numeric_fallback'),
+        'load': ('a2848740e219f7c7090db88e7a75383f68481d46f6f29db89c3b56f1c5c9eb61', 'pose_action', 'qualified_term'),
+        'twist': ('c020203243df51822cd279ebcfe4cdf32b8c66adc3a3bddc61a85100f523e75d', 'pose_action', 'qualified_term'),
     },
     'atl-16-732fbe8d8483': {
         'lean': ('5b1f4f58e0a2d6302649c2043e913d36780b1fe213d84d496c1d8b64444f72d9', 'contact_and_interaction', 'minimal_numeric_fallback'),
@@ -436,25 +436,25 @@ NUMERIC_POLICY = {
         'feather': ('37f23d600f60eeec94479b96410279ae23227d8374a9ffa248407593ec0689ea', 'post_processing', 'qualified_term'),
     },
     'atl-21-03525b87cb96': {
-        'torso_pitch_deg': ('7ffe6c373270d71c4682e6cffe5b86b1fe4c4dee5e4a0d504bbce68206028ce1', 'pose_action', 'minimal_numeric_fallback'),
+        'torso_pitch_deg': ('7ffe6c373270d71c4682e6cffe5b86b1fe4c4dee5e4a0d504bbce68206028ce1', 'pose_action', 'qualified_term'),
     },
     'atl-21-160fed5e154c': {
-        'offset_cm': ('0522b3e3dfee0c802c20ec443a2f640ec2af86b2649ba80f74ad13cd52f89118', 'pose_action', 'minimal_numeric_fallback'),
+        'offset_cm': ('0522b3e3dfee0c802c20ec443a2f640ec2af86b2649ba80f74ad13cd52f89118', 'pose_action', 'qualified_term'),
     },
     'atl-21-58979dc4894d': {
         'spacing_cm': ('61e6723e2af8e2554aa099a597b0f1489c741a228fb3d44ee58b6c9c0942a6ed', 'contact_and_interaction', 'minimal_numeric_fallback'),
     },
     'atl-21-65080a47f582': {
-        'seat_offset_cm': ('595de66d94042922bb4ee53eb14d9159fc4ee917c4bba2ec15d953d86268bcde', 'pose_action', 'minimal_numeric_fallback'),
+        'seat_offset_cm': ('595de66d94042922bb4ee53eb14d9159fc4ee917c4bba2ec15d953d86268bcde', 'pose_action', 'qualified_term'),
     },
     'atl-21-73345405b770': {
         'tilt_deg': ('998ed23d8775baa388a85a1bfd4be8ee5c98603463f0a16c1002faa030eee859', 'pose_action', 'minimal_numeric_fallback'),
     },
     'atl-21-7c38139f1f50': {
-        'rise_cm': ('3834ff4cd53fbd63bbb0db17a0f372aab9820b793487509b0e5d3cfb62e0e459', 'pose_action', 'minimal_numeric_fallback'),
+        'rise_cm': ('3834ff4cd53fbd63bbb0db17a0f372aab9820b793487509b0e5d3cfb62e0e459', 'pose_action', 'qualified_term'),
     },
     'atl-21-7d6f14ef8165': {
-        'palm_offset_cm': ('d8f702105737947e49d2c5a8800f33757d73a40493b9ae21747e5dd8db5ce55d', 'pose_action', 'minimal_numeric_fallback'),
+        'palm_offset_cm': ('d8f702105737947e49d2c5a8800f33757d73a40493b9ae21747e5dd8db5ce55d', 'pose_action', 'qualified_term'),
     },
     'atl-21-8de79184800f': {
         'spacing_cm': ('5746396fce501a3c9d8be89e3ee97b0b6f358543d12cc969bd8089b034006b05', 'contact_and_interaction', 'minimal_numeric_fallback'),
@@ -463,7 +463,7 @@ NUMERIC_POLICY = {
         'gap_cm': ('e4ad1547be27aa549a1d9edb85f067587d8d264adb1519f9f4e7878b0f6d588b', 'pose_action', 'minimal_numeric_fallback'),
     },
     'atl-21-ad5e11d6c7f6': {
-        'foot_height_cm': ('b92b63ccd527f2dadeb3f93df9a9cd92de2d8b9c46e9cac83c6ed15e29c8b9f4', 'pose_action', 'minimal_numeric_fallback'),
+        'foot_height_cm': ('b92b63ccd527f2dadeb3f93df9a9cd92de2d8b9c46e9cac83c6ed15e29c8b9f4', 'pose_action', 'qualified_term'),
     },
     'atl-21-b7afd2c1027a': {
         'gap_cm': ('86ca0954dd8e2d1cf271811eed4e48c292bb862841af52dc39ac0e6c165c7c7e', 'contact_and_interaction', 'minimal_numeric_fallback'),
@@ -475,10 +475,10 @@ NUMERIC_POLICY = {
         'angle_deg': ('0f4a8108fa91908c29f966e37d19306ba39a3995d88642ac1b8a6636450c48ce', 'contact_and_interaction', 'minimal_numeric_fallback'),
     },
     'atl-21-ed273f18e9e6': {
-        'foot_span_cm': ('643b24a412528b1aac49c1609df1a293ad08d4ea619b6bad8a506791f293cf81', 'pose_action', 'minimal_numeric_fallback'),
+        'foot_span_cm': ('643b24a412528b1aac49c1609df1a293ad08d4ea619b6bad8a506791f293cf81', 'pose_action', 'qualified_term'),
     },
     'atl-21-efafee3c58cf': {
-        'angle_deg': ('1463fb57f74e4af706e75f240c6a6d24a317e2239c44368f634e4f9e2560bbbe', 'pose_action', 'minimal_numeric_fallback'),
+        'angle_deg': ('1463fb57f74e4af706e75f240c6a6d24a317e2239c44368f634e4f9e2560bbbe', 'pose_action', 'qualified_term'),
     },
     'atl-21-fdc84044a883': {
         'spacing_cm': ('9de5790f3f4ba7e2fe4c19fe4c5c52c393f988a4a60200c8a7d7fc5276bbd7e6', 'contact_and_interaction', 'minimal_numeric_fallback'),
@@ -1058,6 +1058,17 @@ NUMERIC_POLICY = {
 
 # Bind semantic prose to the reviewed complete method definition as well.
 RECIPE_FINGERPRINTS = {
+    'atl-21-efafee3c58cf': '7511d5bdf54715de27eaf6136d40ab9adab1db32ce8f82cccac6ae9a7e045568',
+    'atl-21-ed273f18e9e6': '56c9d619459499d2f9f4eaebf57123c271a0674ec5f119cdd944e79158521f45',
+    'atl-21-ad5e11d6c7f6': 'ddbc800b9f9db728c6f41b24c9954280b547c00dbeb1d5b38588eb311c8e1f37',
+    'atl-21-7d6f14ef8165': '0a2c129f0f3c337c191a1721f06eba0535911d6625020a4405bf3c86d082a7a8',
+    'atl-21-7c38139f1f50': '3770997de92030d12681a8534ea502dae8056159501679308ff0e687b9719dca',
+    'atl-21-65080a47f582': '54b2d1ba11496fc5a5a38f306f5e5e33abe8ea097cc42b8ac933a4ecf4bad5a7',
+    'atl-21-160fed5e154c': 'fd4d298a10a995d0fe9da607d80ef2d5e1d071a48c974d8978d5b5aec752bff3',
+    'atl-21-03525b87cb96': '0ba46799256ecec1037b64aafa6bf0c84e226dbc7fdd4a9ed385e1f79b0982ff',
+    'atl-15-cb4cb8001760': 'b82b3c69f174127bcbb6ad3e023c84493a6379403b8755fdad73ac27d70e5030',
+    'atl-15-8f455264550e': 'b1da9c440f098db2f50fa48817e73b362a460e09079b80075c83dce2011f895b',
+    'atl-15-51dd05a9d11a': '62903ffd5ee68a0be9e0340c07ed383c9b1a7b8eb64b138894c32394cac696ff',
     'atl-05-1d520a8d7878': '5bef7b88afb32dc54655dd0644d93e011fbade44525bd596e412d66aa56f598e',
     'atl-05-4d25c7c404fb': '9d9787d96699c16275028ef07199c91a71725b1c130b0087137c593accc25ade',
     'atl-05-64180b8145da': '5292e8842d2d1c14f14088b5a81dd7ba057d6301d9a8c23aa8d701f4d16b4d1b',
