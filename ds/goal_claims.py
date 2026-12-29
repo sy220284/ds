@@ -26,6 +26,7 @@ class GoalClaim:
     end: int
     phrase: str
     token: str
+    exact_source_binding: bool = False
 
 
 def _actor_axis(path: str) -> str:
@@ -78,10 +79,24 @@ def control_value(path: str, entry: Any) -> str | float | None:
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
     if axis == "gaze":
+        from .gaze_semantics import canonical_gaze_target, literal_gaze_fact, pronoun_gaze_fact
         if isinstance(value, dict) and isinstance(value.get("target"), str):
-            target = value["target"]
-            from .gaze_semantics import canonical_gaze_target
-            return canonical_gaze_target(target)
+            target = canonical_gaze_target(value["target"])
+            description = value.get("description")
+            bound = pronoun_gaze_fact(description)
+            fact = bound[1:] if bound else literal_gaze_fact(description)
+            # A proved, independently named source target cannot be
+            # certified by a record with incompatible exact gaze prose.
+            # Other object/actor/distance descriptions stay unmeasured.
+            from .gaze_semantics import GAZE_LOCATION_TARGETS
+            known={canonical_gaze_target(t) for t in GAZE_LOCATION_TARGETS}
+            if fact and target in known | {"offscreen:left","offscreen:right","offscreen:up","offscreen:down"}:
+                described, affirmative = fact
+                if (affirmative and target != described) or (not affirmative and target == described):
+                    return None
+            return target
+        if (atom := pronoun_gaze_fact(value)) and atom[2]:
+            return atom[1]
         return "camera:lens" if value == "camera:lens" else _gaze_literal(value)
     return None
 
@@ -317,6 +332,7 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         pieces = [(origin, piece) for origin, piece in pieces
                   if origin >= 0 and goal[origin:origin+len(piece)] == piece
                   and all(index in eligible for index in range(origin,origin+len(piece)))]
+    source_parts = None
     for origin, piece in pieces:
         if local_question(scene["goal"], origin, piece):
             continue
@@ -331,10 +347,10 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
             axis, text, offset = None, piece, 0
 
         def add(path: str, value: str | float, start: int, end: int,
-                phrase: str | None = None) -> None:
+                phrase: str | None = None, exact_source_binding: bool = False) -> None:
             token = text[start:end]
             claims.append(GoalClaim(path, value, origin + offset + start, origin + offset + end,
-                                    token if phrase is None else phrase, token))
+                                    token if phrase is None else phrase, token, exact_source_binding))
 
         if unique and axis in (None, "framing") and (front := front_framing(text)):
             # Independent goal witnesses: replacing the shot must not erase
@@ -413,6 +429,19 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
         if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
             add(_subject_path(owners[0], "gaze"), target, 0, len(text))
             continue
+        if unique and axis is None:
+            from .gaze_semantics import pronoun_gaze_fact
+            if pronoun_gaze_fact(text):
+                from .intent_planner import _clause_sources, source_pronoun_gaze
+                if source_parts is None:
+                    source_parts = _clause_sources(scene["goal"])
+                current = next((p for p in source_parts if p.offsets[0] == origin and p.text == text), None)
+                bound = source_pronoun_gaze(scene["goal"], source_parts, current, owners) if current else None
+                if bound and bound[2]:
+                    start, target, _ = bound
+                    add(_subject_path(owners[0], "gaze"), target, start, len(text),
+                        phrase=text, exact_source_binding=True)
+                    continue
         # Explicit hairstyle declaration/change only, never a hair word in
         # unbounded narrative, represented people, or a different actor.
         if unique and axis == "hair" and re.fullmatch(_HAIR_PHRASE, text):

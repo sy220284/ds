@@ -32,9 +32,14 @@
         "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
         "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun",
         "test_overhaul_bound_actor_replay.BoundActorReplay.test_applied_pair_gaze_survives_strict_compile_and_rejects_tamper",
-        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry"
+        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_existing_pronoun_gaze_admission_cannot_be_mutated_at_delivery",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_source_projection_has_exact_full_owner_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_unproved_referent_never_becomes_strict_source_claim",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_target_cannot_hide_a_contradictory_description_or_missing_field"
       ],
-      "remaining": "尚无覆盖所有领域的唯一完整决策IR 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。",
+      "remaining": "尚无覆盖所有领域的唯一完整决策IR 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -206,9 +211,10 @@
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_impossible_current_relations_do_not_become_ready_after_confirmation",
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_strict_replay_rejects_a_manually_retained_conflicting_goal",
         "test_overhaul_physical_confirmation.PhysicalConfirmation.test_same_hand_obligations_cannot_be_submitted_as_residual_prose",
-        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_excluded_stair_cannot_deliver_a_full_body_standing_on_it"
+        "test_overhaul_curved_stair_carrier.CurvedStairCarrier.test_excluded_stair_cannot_deliver_a_full_body_standing_on_it",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness"
       ],
-      "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。 同一只手的完整并列义务、显式同帧前缀与继承手部归属亦不得在确认后绕过。",
+      "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。 同一只手的完整并列义务、显式同帧前缀与继承手部归属亦不得在确认后绕过。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1026,9 +1032,14 @@
         "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
         "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun",
         "test_overhaul_bound_actor_replay.BoundActorReplay.test_applied_pair_gaze_survives_strict_compile_and_rejects_tamper",
-        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry"
+        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_existing_pronoun_gaze_admission_cannot_be_mutated_at_delivery",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_source_projection_has_exact_full_owner_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_unproved_referent_never_becomes_strict_source_claim",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_target_cannot_hide_a_contradictory_description_or_missing_field"
       ],
-      "remaining": "所有模块共享唯一完整决策结果仍缺 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。",
+      "remaining": "所有模块共享唯一完整决策结果仍缺 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1057,9 +1068,14 @@
         "test_overhaul_side_actor_roster.SideActorRoster.test_no_roster_from_ambiguous_depiction_or_same_side",
         "test_overhaul_side_actor_roster.SideActorRoster.test_reciprocal_gaze_requires_affirmed_pair_scope_and_matching_pronoun",
         "test_overhaul_bound_actor_replay.BoundActorReplay.test_applied_pair_gaze_survives_strict_compile_and_rejects_tamper",
-        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry"
+        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_existing_pronoun_gaze_admission_cannot_be_mutated_at_delivery",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_source_projection_has_exact_full_owner_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_unproved_referent_never_becomes_strict_source_claim",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_target_cannot_hide_a_contradictory_description_or_missing_field"
       ],
-      "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。",
+      "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1099,9 +1115,14 @@
         "test_overhaul_review_admission.ReviewAdmissionTests.test_strict_frame_review_requires_observations_not_preview",
         "test_overhaul_review_admission.ReviewAdmissionTests.test_strict_series_review_requires_receipt_not_preview",
         "test_overhaul_bound_actor_replay.BoundActorReplay.test_applied_pair_gaze_survives_strict_compile_and_rejects_tamper",
-        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry"
+        "test_overhaul_bound_actor_replay.BoundActorReplay.test_side_roster_accepts_explicit_verified_layout_not_guessed_geometry",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_existing_pronoun_gaze_admission_cannot_be_mutated_at_delivery",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_source_projection_has_exact_full_owner_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_unproved_referent_never_becomes_strict_source_claim",
+        "test_overhaul_pronoun_replay.PronounReplayTests.test_bound_target_cannot_hide_a_contradictory_description_or_missing_field"
       ],
-      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本 单帧与系列验收共用证据前置和退出状态，明确strict-production缺真实回执不会以计划预览退出0；其他CLI事务与类型仍未全域证明。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。",
+      "remaining": "重复作者来源分区已消除；最终事务约束校验仍独立，尚无证据进一步合并校验可改善结果或成本 单帧与系列验收共用证据前置和退出状态，明确strict-production缺真实回执不会以计划预览退出0；其他CLI事务与类型仍未全域证明。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

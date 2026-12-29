@@ -155,6 +155,21 @@ def negative_gaze_operands(value):
     return tuple(result)
 
 
+# Phrase shape alone does not bind a pronoun to a person. The parser and
+# delivery replay apply the same source-owner proof before trusting it.
+BOUND_ACTOR_PRONOUN = re.compile(r"^(?P<gender>她|他)(?P<self>本人|自己)?(?:实际|确实)?(?!的)")
+
+
+def pronoun_gaze_fact(value):
+    """Exact predicate offset and target, independent of actor ownership."""
+    if not isinstance(value, str) or not (prefix := BOUND_ACTOR_PRONOUN.match(value)):
+        return None
+    fact = literal_gaze_fact(value[prefix.end():])
+    if fact:
+        return prefix.end(), *fact
+    return None
+
+
 def literal_gaze_target(value):
     fact = literal_gaze_fact(value)
     return fact[0] if fact and fact[1] else None
