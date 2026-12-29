@@ -852,7 +852,8 @@
       "status": "in_progress",
       "initial_evidence": "design_review",
       "evidence": [
-        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact"
+        "test_s6_projection_cleanup: report-only semantics hidden, combined umbrella geometry and light relation, professional cues, strict replay; 168/168 exact",
+        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays."
       ],
       "commit": null,
       "verified_main": null,
@@ -1135,14 +1136,15 @@
       "id": "080",
       "direction": "报告体积",
       "stage": "S7",
-      "status": "in_progress",
+      "status": "implemented_unverified",
       "initial_evidence": "reproduced_or_related_residual",
       "evidence": [
-        "Installed 6-shot series and audit/review; start and executable corrective commands; summary vs full 5603/324735 bytes"
+        "Installed 6-shot series and audit/review; start and executable corrective commands; summary vs full 5603/324735 bytes",
+        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays."
       ],
       "commit": null,
       "verified_main": null,
-      "remaining": "Broader novice task study, series invariant checks and full-report duplication remain."
+      "remaining": "The fixed ordinary candidate-report byte target is met on staged source; integrated main verification and broader non-create/series report economy remain."
     },
     {
       "id": "081",
@@ -1218,11 +1220,12 @@
       "evidence": [
         "test_overhaul_lexical_work_reuse: source lexing 7763→32 (actual profiling), bounded request cache, escaping ContextVar cleared; byte parity",
         "Six fixed ordinary briefs, three options each: actual pure physical evidence derivations 105 -> 6, primary context derivations 105 -> 11, same serialized byte sizes and prompt lengths. Exact actual depth/focus changes invalidate prepared landmark context. Request-local immutable source keys, private copies, bounded and cleared cache, thread ownership; no caching final frame/validation.",
-        "The same pure source memo also reuses bounded composition cue scans (not classification/feasibility). Actual per-request function calls on six fixed briefs: 1245 total reads -> 101 real lexical derivations, including path, source text and exact axis-subset in the key. Returned rows remain private; candidate classification and strict validation still run."
+        "The same pure source memo also reuses bounded composition cue scans (not classification/feasibility). Actual per-request function calls on six fixed briefs: 1245 total reads -> 101 real lexical derivations, including path, source text and exact axis-subset in the key. Returned rows remain private; candidate classification and strict validation still run.",
+        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays."
       ],
       "commit": "76706fa954d0407c14fc82abd3d97d191c89ad89",
       "verified_main": null,
-      "remaining": "Classify/validate calls, output duplication and broader throughput still need measured improvement; exact staged source CI/main release pending."
+      "remaining": "Physical and scoped lexical calculations reused and create report duplication reduced on staged source; classification, validation and broader throughput remain separate, exact main release pending."
     },
     {
       "id": "087",
@@ -1391,11 +1394,12 @@
       "evidence": [
         "tools/quality_request_performance.py: six actual CLI scenarios ×5 interleaved runs, exact bytes/exit parity, sum medians 4.923→4.265s (-13.35%, shared machine descriptive); independent compile not accelerated",
         "Verified main a3442a6b183c548a98e1959a8077307c56422124 actual 6-brief production benchmark: classify_scene 122 -> 129, context_for 85 -> 105, scene_visual_evidence 85 -> 105, candidate 37 -> 37, _assess 152 -> 159; report bytes 645884 -> 653111 and prompt chars 11370 -> 12509 versus frozen S0. Regressions not disguised as an optimization. Subsequent staged source memo reduces the expensive physical derivations 105 -> 6 and context derivations 105 -> 11; wrapper counts, bytes and overall performance target remain separate.",
-        "Staged pure physical-context memo: six actual CLI scenarios x5 interleaved fresh-process runs exact stdout/stderr SHA and exit parity; sum medians 4.489->4.358s (-2.93% descriptive, mixed per-case results under concurrent workload). Overall 30% target not achieved."
+        "Staged pure physical-context memo: six actual CLI scenarios x5 interleaved fresh-process runs exact stdout/stderr SHA and exit parity; sum medians 4.489->4.358s (-2.93% descriptive, mixed per-case results under concurrent workload). Overall 30% target not achieved.",
+        "Staged candidate ledger grouped-dimension-states-v1: all 91 axes, exact nondefault records, source/coverage digests; nine actual old/new CLI reports expand to exact full JSON equality (including prompts, scenes, receipts and pending status); six frozen ordinary 3-option reports 653111 -> 295736 bytes (-54.72%), versus frozen S0 645884 -> 295736 (-54.21%). No visible dimension or prompt loss. Draft/compile/full handoff ledger remains intact; candidate chosen strictly replays."
       ],
       "commit": "480bdc5677d6d2008a3c20e930ea05456c6f8142",
       "verified_main": null,
-      "remaining": "Actual integrated main benchmark completed but 30% overall repeated decision/byte target not met. Reuse and prompt/report economy staged or unresolved; no generalized speed claim."
+      "remaining": "The fixed ordinary create-report byte target is met on staged source, real redundant physical/cue derivations reduced; actual main integration and broader timing/throughput still need verification. No universal speed claim."
     },
     {
       "id": "099",
