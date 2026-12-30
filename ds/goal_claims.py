@@ -559,6 +559,11 @@ def replacement(claim: GoalClaim, entry: Any) -> str | None:
     if _actor_axis(path) == "hair":
         return new
     if _actor_axis(path) == "gaze":
+        from .gaze_semantics import object_gaze_target
+        # An object-directed lexical relation does not authorize creating or
+        # changing the referenced physical prop in a field-only edit.
+        if object_gaze_target(new) or object_gaze_target(claim.value):
+            return None
         prefix = re.match(r"(?:视线|目光)(?:落在|落向|停在)|看向|看着|望向|注视|对视|看", old)
         if prefix is None:
             return None

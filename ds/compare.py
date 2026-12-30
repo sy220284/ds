@@ -67,6 +67,17 @@ def _replace(value: Any, pointer: str, after: Any) -> Any:
     return result
 
 
+
+def _check_common_goal(scene: dict, candidate: dict) -> None:
+    from .scene_context import goal_literal_review
+    if review := goal_literal_review(scene, candidate):
+        details = "；".join(f'{row["path"]}: {"、".join(row["previous_fragments"])}'
+                           for row in review["conflicts"])
+        raise ValueError(f"COMPARISON_GOAL_CONFLICT：比较会移除共同 goal 明确保留的旧描述（{details}）。"
+                         "请先由作者用 ds revise 明确修订并保存共同的中性 goal（不指定被比较变量的取值），"
+                         "核对新场景后重新 create；不会自动改写 A/B 任一侧的 goal。")
+
+
 def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
                      prompt_style: str = "unified", require_coordination: bool = False,
                      _historical_version: int | None = None) -> dict:
@@ -110,8 +121,13 @@ def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
         receipt = handoff_receipt(prepared, spec, prompt_style=prompt_style,
                                   delivery=True, require_coordination=require_coordination, historical=historical)
         if not receipt["ok"]:
-            details = "；".join(f'{row["code"]}: {row["message"]}' for row in receipt["issues"]
-                               if row["severity"] == "error")
+            errors=[row for row in receipt["issues"] if row["severity"] == "error"]
+            # A stricter unified goal gate can now reject B before the old
+            # post-admission review. Preserve its more specific repair path
+            # only when no unrelated admission or shape error is present.
+            if name=="b" and errors and all(row["code"] in ("GOAL_LITERAL_CONFLICT","GOAL_STALE_VALUE") for row in errors):
+                _check_common_goal(scene,candidate)
+            details = "；".join(f'{row["code"]}: {row["message"]}' for row in errors)
             raise ValueError(f"{name.upper()} 规格未通过 CLI 交付校验：{details}。"
                              "请先修正对应场景或比较值，重新 create；可用 ds compile SCENE --delivery --handoff --json 检查。")
         variants[name] = {"scene": deepcopy(spec), **{key: receipt[key] for key in (
@@ -120,13 +136,7 @@ def build_comparison(scene: dict, path: str, value: Any, *, pointer: str = "",
     # explicitly assert the old value. Use the shared exact, unquoted goal
     # mutation guard only after both source shapes were admitted. Never rewrite
     # the brief or return either compiled prompt from a conflicting experiment.
-    from .scene_context import goal_literal_review
-    if review := goal_literal_review(scene, candidate):
-        details = "；".join(f'{row["path"]}: {"、".join(row["previous_fragments"])}'
-                           for row in review["conflicts"])
-        raise ValueError(f"COMPARISON_GOAL_CONFLICT：比较会移除共同 goal 明确保留的旧描述（{details}）。"
-                         "请先由作者用 ds revise 明确修订并保存共同的中性 goal（不指定被比较变量的取值），"
-                         "核对新场景后重新 create；不会自动改写 A/B 任一侧的 goal。")
+    _check_common_goal(scene,candidate)
     return {
         "schema_version": 2 if historical else 4, "kind": "ds-offline-one-factor",
         "policy": {"delivery": True, "prompt_style": prompt_style,

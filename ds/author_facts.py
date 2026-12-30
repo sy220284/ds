@@ -50,7 +50,14 @@ SEATED_SUPPORT_PREFIX = re.compile(r"坐在(?:木椅|椅子|长椅|座椅|凳子
 # Explicit reading of a physical book is a local object-use activity,
 # without proof of hand attachment. A generic "看书" is not enough to
 # establish the object's physical endpoints.
-BOOK_PAGE_TURN = re.compile(r"翻书|翻动书页|翻开书页")
+BOOK_PAGE_TURN = re.compile(r"(?:(?:左手|右手|双手)(?:轻轻|自然|缓缓)?)?(?:翻书|翻动书页|翻开书页)")
+
+def book_turn_hands(text):
+    """An authored operating hand, not evidence that it grips the entire book."""
+    if isinstance(text,str) and BOOK_PAGE_TURN.fullmatch(text):
+        return {"左手":("left",),"右手":("right",),"双手":("left","right")}.get(text[:2],())
+    return ()
+
 BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|书籍)|"+BOOK_PAGE_TURN.pattern+r")"
 PHONE_USE = r"(?:玩|看)手机"
 # Current local activity, not a new prop or a guessed attachment to either hand.
@@ -90,7 +97,7 @@ _LOCATION_HEAD = (
     r"平台|大厅|码头|甲板|栏杆|扶手|墙面|门框|通道|街区|山顶|山脊|河谷|山谷|河滩|江滩|海滩|滩|溪流|溪|岭|峰|径|坡|院|洞|端|"
     r"岛|池|海|湖|河|江|山|谷|林|堤|坝|家|车厢|草坪|草地|空地|地面)"
 )
-_LOCATION_RELATIVE = r"(?:附近|门口|入口|出口|尽头|旁边|外面|里面|中央|中间|一边|一侧|另一边|另一侧|脚下|上|里|内|外|旁|边|前|后|中|下)"
+_LOCATION_RELATIVE = r"(?:附近|门口|入口|出口|尽头|旁边|外面|里面|中央|中间|一边|一侧|另一边|另一侧|靠窗|临窗|脚下|上|里|内|外|旁|边|前|后|中|下)"
 # Local supports can license a location relation only with a relative
 # endpoint; a bare object head inside 桌布/窗帘 must never extend a venue.
 _LOCATION_SUPPORT_HEAD=r"(?:树|船|墙|窗|桌|椅|凳|床|柜|盆|帘)"

@@ -39,12 +39,14 @@ def anonymous_gaze_target(text):
 
 
 def concrete_gaze_target(target):
-    return isinstance(target,str) and (target in _CONCRETE_SURFACES or bool(re.fullmatch(_GROUP_TARGET,target)))
+    return isinstance(target,str) and (target in _CONCRETE_SURFACES or bool(re.fullmatch(_GROUP_TARGET,target))
+                                       or object_gaze_target(target) is not None)
 
 
 def known_gaze_target(target):
     return isinstance(target,str) and (target in {canonical_gaze_target(t) for t in GAZE_LOCATION_TARGETS}
-                                      or target in _OFFSCREEN_TARGETS.values() or bool(re.fullmatch(_GROUP_TARGET,target)))
+                                      or target in _OFFSCREEN_TARGETS.values() or bool(re.fullmatch(_GROUP_TARGET,target))
+                                      or object_gaze_target(target) is not None)
 
 
 GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
@@ -95,6 +97,39 @@ _DIRECT_NEG = re.compile(
     r"(?P<inner>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECT_VERB
     + r"(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")"
 )
+
+# A concrete bounded noun is an ocular operand, not a new cast member.
+# Separate a local negative *attribute* attached by 的 from the polarity
+# of the overt gaze verb. Unknown relative clauses remain unmeasured.
+_OBJECT_GAZE = re.compile(
+    r"(?P<pre>"+_DIRECTIONAL_GAZE_NEG+r")?"
+    r"(?:(?:视线|目光|眼神|眼睛)[:：]?\s*)?"
+    r"(?P<inner>"+_DIRECTIONAL_GAZE_NEG+r")?(?:直视|看向|看着|望向|注视)"
+    r"(?P<target>[㐀-鿿A-Za-z0-9·]{1,26})")
+_OBJECT_MODIFIER = re.compile(r"(?:(?:尚)?未完成的)(?P<noun>.+)")
+_OBJECT_UNPROVED = re.compile(r"未知|不明|某|想象|假设|画中|画里|图中|镜中|镜里|屏幕|照片|海报|画外|朋友|同伴|或者|还是|可能|之后|然后|什么|为何")
+
+
+def object_gaze_target(text):
+    """Recognize only an actual, bounded object operand with exact description."""
+    if not isinstance(text,str) or _OBJECT_UNPROVED.search(text):
+        return None
+    modifier=_OBJECT_MODIFIER.fullmatch(text)
+    noun=modifier["noun"] if modifier else text
+    from .semantic_domains import physical_object
+    # A book page is a named part of a book, not a second physical prop.
+    return text if noun=="书页" or physical_object(noun) else None
+
+
+def object_gaze_fact(text):
+    if not isinstance(text,str) or not (match:=_OBJECT_GAZE.fullmatch(text)):
+        return None
+    if match["pre"] and match["inner"]:
+        return None
+    target=object_gaze_target(match["target"])
+    return (target,not (match["pre"] or match["inner"])) if target else None
+
+
 # Keep lexer phrases separate from uncertain or invalid target combinations.
 # Both landing and explicit off-screen directional declarations have one
 # source vocabulary, rather than a parser-only and a ranking-only copy.
@@ -141,7 +176,7 @@ def literal_gaze_fact(value):
     """Complete target/direction plus polarity; no quote or owner inference."""
     if not isinstance(value,str):
         return None
-    if fact := anonymous_gaze_fact(value):
+    if fact := anonymous_gaze_fact(value) or object_gaze_fact(value):
         return fact
     if relation := _PAST_LENS_GAZE.fullmatch(value):
         return relation["target"], True

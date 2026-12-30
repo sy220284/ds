@@ -51,7 +51,7 @@ _RELATION_DIRECTION = re.compile(
     r"(?P<direction>[左右](?:[前后上下])?|[前后上下])(?:方|侧)(?:来|照来|射来|照入|射入)?")
 _RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?)?"
                       r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
-                      r"左颊|右颊|脸颊|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
+                      r"左颊|右颊|脸颊|侧脸|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
                       r"服装|背景|墙面|墙壁|墙|地面|地板|窗帘|道具)(?:上|处)?")
 _SOURCE_LOCATIONS = ("环境","门内","门外","窗内","窗外","天窗","天空","白墙","灰墙","墙面",
                      "地面","雪面","水面","玻璃面","窗洞","墙壁")
@@ -89,6 +89,7 @@ _SOURCE_AFTER = r"(?:(?:从|来自)(?:画面)?(?:(?P<after>"+_SOURCE_DIRECTION+r
 _SOURCE_QUALITY = r"(?:柔和地?|强烈地?|轻轻|微微)?"
 _LIGHT_TO = r"(?:照射在|照亮|照在|照到|照射|照|落在|落到|打在|补亮|提亮|托起)"
 _SOURCE_HEAD = _SOURCE_POSITION+r"(?P<quality_before>"+_SOURCE_QUALITY+r")(?P<source>"+_SOURCE_NAME+r")"+_SOURCE_AFTER
+_DIRECT_ORIGIN=re.compile(_SOURCE_HEAD+r"(?:来|照来|射来|照入|射入)?")
 _DIRECT_RECEIVER=re.compile(_SOURCE_HEAD+
     r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")(?:斜|直接)?"+
     _LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
@@ -282,6 +283,19 @@ _REFLECTED_APPEARANCE=re.compile(r"(?P<color>"+"|".join(_LIGHT_HUES)+r")(?:色)?
     r"(?:(?P<actor>她|他|人物)(?:的)?身后(?:的)?)?(?P<receiver>"+"|".join(_REFLECTED_SURFACES)+r")")
 
 
+def source_origin_relation(text):
+    """Named physical emitter and direction, without an invented receiver or key role."""
+    if not isinstance(text,str) or not (match:=_DIRECT_ORIGIN.fullmatch(text)):
+        return None
+    if match["source"] not in _DIRECT_SOURCES:
+        return None
+    after=match["after"] or ("后" if match["rear"] else None)
+    before=match["before"]
+    if before and after and before!=after or not (direction:=before or after):
+        return None
+    return {"kind":"source_direction","source_id":_DIRECT_SOURCES[match["source"]],"direction":direction}
+
+
 def local_light_relation(text):
     """One exact authored relation, without inferring a second source or EV."""
     if not isinstance(text,str):
@@ -292,7 +306,7 @@ def local_light_relation(text):
     if reflection:=_REFLECTED_APPEARANCE.fullmatch(text):
         return {"kind":"reflected_appearance","receiver":reflection["receiver"],"color":_LIGHT_HUES[reflection["color"]],
                 **({"actor":reflection["actor"],"relation":"behind_actor"} if reflection["actor"] else {})}
-    if relation:=source_first_relation(text):
+    if relation:=source_first_relation(text) or source_origin_relation(text):
         return relation
     if relation:=transmitted_light_relation(text):
         return relation
@@ -322,7 +336,7 @@ _RECEIVER_KEYS = {
     "面部暗侧":"shadow_face","脸部暗侧":"shadow_face","暗侧脸颊":"shadow_face",
     "左侧脸颊":"left_cheek","左脸颊":"left_cheek","左颊":"left_cheek",
     "右侧脸颊":"right_cheek","右脸颊":"right_cheek","右颊":"right_cheek",
-    "面部":"face","脸部":"face","脸":"face","脸颊":"cheeks",
+    "面部":"face","脸部":"face","脸":"face","侧脸":"face","脸颊":"cheeks",
     "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
     "头发":"hair","发丝":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
     "背景":"background","墙面":"wall","墙壁":"wall","墙":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
@@ -338,6 +352,9 @@ def light_relation_atom(text):
     kind=relation["kind"]
     if kind=="direction":
         return "light.direction",{"kind":_LIGHT_ROLES[relation["role"]],
+                    "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
+    if kind=="source_direction":
+        return "light.direction",{"kind":relation["source_id"],
                     "direction":"_".join(_LIGHT_DIRECTIONS[c] for c in relation["direction"])}
     if kind=="emitter_color":
         return "light.source",{"source":relation["source"],"color":relation["color"],
@@ -394,7 +411,7 @@ def valid_light_relation_atom(axis, value):
     receiver=value.get("receiver")
     if axis=="light.direction":
         dirs=set(_LIGHT_DIRECTIONS.values()) | {a+"_"+b for a in ("left","right") for b in ("front","rear","up","down")}
-        return keys=={"kind","direction"} and value["kind"] in _LIGHT_ROLES.values() and value["direction"] in dirs
+        return keys=={"kind","direction"} and value["kind"] in (*_LIGHT_ROLES.values(),*_DIRECT_SOURCES.values()) and value["direction"] in dirs
     if axis=="light.source" and value.get("source") in _EMITTER_FIXTURES:
         return ({"source","color"} <= keys <= {"source","color","direction"}
                 and value["color"] in _LIGHT_HUES.values()
@@ -439,6 +456,30 @@ def _key_direction_axes(direction):
     return {axis: next(c for c in direction if c in pair)
             for axis,pair in (("lateral","左右"),("depth","前后"),("vertical","上下"))
             if any(c in pair for c in direction)}
+
+
+
+def source_direction_evidence(words):
+    """Exact, already-scoped direct origin and receiver direction evidence."""
+    for word in words:
+        raw=re.sub(r"^(?:光线|布光)[:：]\s*","",word)
+        relation=source_origin_relation(raw) or source_first_relation(raw)
+        if relation and (relation["kind"]=="source_direction" or relation.get("mode")=="direct") and relation.get("direction"):
+            yield relation["source_id"],_key_direction_axes(relation["direction"]),word
+
+
+def source_direction_conflicts(words):
+    occupied={}
+    conflicts=[]
+    for identity,axes,word in source_direction_evidence(words):
+        for axis,component in axes.items():
+            prior=occupied.setdefault((identity,axis),{})
+            if prior and component not in prior:
+                pair=(next(iter(prior.values())),word)
+                if pair not in conflicts:
+                    conflicts.append(pair)
+            prior.setdefault(component,word)
+    return conflicts
 
 
 def _relation_key_axes(relation):
@@ -753,18 +794,10 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
                 "面部明确受光与完整剪影冲突；请明确受光范围。")
         relations=scoped_source_receivers(scene.get("goal"))+scoped_source_receivers(field_text(scene.get("fields",{}),"light"),joined_field=True)
         direct={}
-        source_directions={}
         for relation in relations:
             if relation["mode"]!="direct":
                 continue
             key=relation["source_id"]
-            if direction:=relation.get("direction"):
-                for axis,component in _key_direction_axes(direction).items():
-                    prior=source_directions.setdefault((key,axis),{})
-                    if prior and component not in prior:
-                        add("light",next(iter(prior.values())),relation["raw"],
-                            "同一明确光源在同一方向轴相互冲突，请明确不同光源或确定方向。")
-                    prior.setdefault(component,relation["raw"])
             existing=direct.setdefault(key,{})
             sig=(relation["receiver_key"],relation["negative"],relation["only"])
             if sig in existing:

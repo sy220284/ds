@@ -495,6 +495,9 @@ def _ratio_value(text: str, *, explicit: bool = False) -> str:
 def _palette_clause(text: str) -> bool:
     # A clear color-only relationship or explicit global scope is a palette.
     # Object/garment colors joined by 和 are not evidence of a global scheme.
+    from .palette_intent import global_tone_clause
+    if global_tone_clause(text):
+        return True
     explicit = re.match(r'^(?:整体|全局|全画面|画面)?(?:配色|色调|色彩)|^(?:整体|全局|全画面|画面)(?:以|用|使用)', text)
     return bool((explicit and re.search(_COLOR, text) and re.search(_PALETTE_RELATION, text))
                 or re.fullmatch(rf'{_COLOR}(?:和|与|搭配){_COLOR}(?:为主|为辅)?|{_COLOR}(?:为主|为辅)', text))
@@ -2217,7 +2220,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put('camera.angle', clause, clause)
             positive.append(clause)
             continue
-        from .gaze_semantics import literal_gaze_fact, negative_gaze_operands
+        from .gaze_semantics import literal_gaze_fact, negative_gaze_operands, object_gaze_fact
         if modality is None and len(owners)==1 and _recognition_view(clause)==clause:
             group=negative_gaze_operands(clause)
             atom=literal_gaze_fact(clause)
@@ -2228,6 +2231,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                         remember_negative(raw,(lo,hi))
                 else:
                     remember_negative(clause,(0,len(clause)))
+                continue
+            if (object_fact:=object_gaze_fact(clause)) and object_fact[1] and "gaze" not in labelled and _unique_actor_scope(clause_sources,source,owners):
+                person("gaze",clause,clause,bounds=(0,len(clause)))
+                positive.append(clause)
                 continue
         if modality == "optional" and _complete_actor_operand(clause):
             # The author permits, but does not require, the predicate.
