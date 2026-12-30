@@ -28,6 +28,18 @@ def _canonical_color(word):
     return base if re.fullmatch(_SWATCH,base) else base+"色"
 
 
+
+_GLOBAL_TONE = re.compile(
+    r"(?:(?:整体|全局|全画面|画面)(?:以|用|为|呈|使用)?)?"
+    r"(?P<color>"+_COLOR+r")(?:(?:为|作为)?色调)")
+def global_tone_clause(text):
+    """Explicit global color-tone syntax; a bare hue has no proved owner."""
+    if isinstance(text,str) and (label:=re.fullmatch(r"(?:配色|色调|色彩|palette)[:：]\s*(.+)",text)):
+        text=label[1]
+    match=_GLOBAL_TONE.fullmatch(text) if isinstance(text,str) else None
+    return _canonical_color(match["color"]) if match else None
+
+
 def _canonical_role(word):
     return {"点色":"强调色","次色":"辅色","为主":"主色","为辅":"辅色"}.get(word,word)
 

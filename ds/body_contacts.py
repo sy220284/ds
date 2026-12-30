@@ -246,10 +246,10 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
     conditional, sequential and unbound clauses are not pooled. A two-hand
     primary contact consumes one slot on each side.
     """
-    from .author_facts import scoped_clauses, field_text, HAIR_ADJUST
+    from .author_facts import scoped_clauses, field_text, HAIR_ADJUST, book_turn_hands
     from .intent_planner import _hand_parts
     from .semantic_domains import hand_gesture_atom, page_corner_claim, page_corner_value
-    aliases={"伞":"雨伞","墙":"墙面"}
+    aliases={"伞":"雨伞","墙":"墙面","书本":"书","书籍":"书","书底":"书","page_corner":"书"}
     result=[]
     for prefix in prefixes:
         path=prefix+"hand_gesture"
@@ -268,12 +268,14 @@ def literal_primary_hand_conflicts(fields, goal, prefixes):
                     continue
                 raw=clause.strip()
                 corner=page_corner_claim(raw)
-                phrases = _hand_parts(raw) or ([raw] if HAIR_ADJUST.fullmatch(raw) or corner else [])
+                phrases = _hand_parts(raw) or ([raw] if HAIR_ADJUST.fullmatch(raw) or corner or book_turn_hands(raw) else [])
                 for phrase in phrases:
                     actual=phrase
                     if corner and ("书页" in corner["target"] or page_corner_value(phrase) in re.split(r"[，,；;。]",field_text(fields,path))):
                         actual=page_corner_value(phrase)
-                    atom=hand_gesture_atom(actual)
+                    hands=book_turn_hands(actual)
+                    atom=({"hand":"both" if len(hands)==2 else hands[0],"object":"书","contact":"operate"}
+                          if hands else hand_gesture_atom(actual))
                     if not atom or atom.get("contact")=="touch":
                         continue
                     # A missing contact mode in hand_atom means a bounded

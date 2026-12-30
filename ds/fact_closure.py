@@ -60,6 +60,9 @@ def _clauses(text):
 def _hand_state(text, inherited_side=None):
     """Complete actor-local state; only an explicit conjunction supplies an omitted side."""
     core = re.sub(r"^同时", "", _OWNER.sub("", _LABEL.sub("",text)))
+    from .author_facts import book_turn_hands
+    if hands:=book_turn_hands(core):
+        return ("双手" if len(hands)==2 else {"left":"左手","right":"右手"}[hands[0]]), "engaged"
     for state, pattern in (("held",_HOLD),("empty",_EMPTY)):
         if match := pattern.fullmatch(core):
             return match["side"], state
@@ -192,7 +195,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 add("aspect_ratio",a[0],word,"明确像素宽高与画幅不一致；请统一交付尺寸和画幅。")
     from .body_contacts import literal_primary_hand_conflicts
     for contact_path,first,second in literal_primary_hand_conflicts(fields,goal,prefixes):
-        add(contact_path,first,second,"同一只手同时占用两个不同的主要握持/承托目标；请明确当前动作阶段或分别分配双手。")
+        add(contact_path,first,second,"同一只手同时占用两个不同的主要操作、握持或承托目标；请明确当前动作阶段或分别分配双手。")
     # The same literal route cannot both transmit through and explicitly
     # be completely blocked by its own medium. This endpoint requires no
     # assumptions about the scene's other emitters, layers or actors.
@@ -203,6 +206,30 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         relation=transmitted_light_relation(raw)
         if relation and relation.get("opacity")=="opaque":
             add("light",word,word,"同一明确光路不能穿透其已声明完全不透光的介质；请改为透光材质或明确另一条绕行光路。")
+    # Global source and tone constraints are not conditional on a portrait
+    # owner. Match the typed origin or equivalent direct receiver relation,
+    # never infer a facial key or a color on an unnamed object.
+    from .portrait_cues import source_origin_relation, source_direction_evidence, source_direction_conflicts
+    from .palette_intent import global_tone_clause
+    current_lights=_clauses(field_text(fields,"light"))
+    entry=fields.get("light",{})
+    value=entry.get("value") if entry.get("status") in _ACTIVE else None
+    # The existing simple structured light field owns this exact direction
+    # leaf. Do not infer a physical source from an arbitrary title or metadata.
+    if isinstance(value,dict) and isinstance(direction:=value.get("direction"),str):
+        current_lights.extend(_clauses(direction))
+    current_directions=list(source_direction_evidence(current_lights))
+    for word in goal_words:
+        if source_origin_relation(word):
+            for identity,axes,_ in source_direction_evidence([word]):
+                if not any(k==identity and all(actual.get(a)==v for a,v in axes.items())
+                           for k,actual,_ in current_directions):
+                    add("light",word,field_text(fields,"light"),"作者明确的光源方向未保留；请同步修订原文与光位。")
+        if tone:=global_tone_clause(word):
+            if tone not in {global_tone_clause(w) for w in _clauses(field_text(fields,"palette"))}:
+                add("palette",word,field_text(fields,"palette"),"作者明确的整体色调未保留；请同步修订原文与配色。")
+    for first,second in source_direction_conflicts(goal_words+current_lights):
+        add("light",first,second,"同一明确光源在同一方向轴相互冲突，请明确不同光源或确定方向。")
     if not unique:
         return result
     # The same source-owned, complete route and phase accepted by the
@@ -319,19 +346,22 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 for current in _clauses(field_text(fields,"scene")):
                     if re.fullmatch(interior,current):
                         add("scene",relation["outer"],current,"同一人物不能同时位于同一场地墙外和内部。")
-    from .author_facts import chair_book_activity, excluded_local_objects
+    from .author_facts import BOOK_PAGE_TURN, chair_book_activity, excluded_local_objects
     from .semantic_domains import page_corner_claim, page_corner_value, current_book_turn, book_turn_before
     from .intent_planner import _unique_actor_scope, _owners
-    if any(chair_book_activity(word) or page_corner_claim(word) for word in goal_words):
+    if any(BOOK_PAGE_TURN.fullmatch(word) or chair_book_activity(word) or page_corner_claim(word) for word in goal_words):
         sources=_clause_sources(goal)
         owners=_owners({"fields":fields})
         for part in sources:
             word=part.text
             activity=chair_book_activity(word)
             corner=page_corner_claim(word)
-            if not (activity or corner) or not _unique_actor_scope(sources,part,owners):
+            turn=BOOK_PAGE_TURN.fullmatch(word)
+            if not (turn or activity or corner) or not _unique_actor_scope(sources,part,owners):
                 continue
             bound_corner=bool(corner and ("书页" in corner["target"] or book_turn_before(sources,part,owners)))
+            if turn:
+                require_literal(prefix+"action",word)
             if activity:
                 require_literal(prefix+"pose",word[slice(*activity[0])])
                 require_literal(prefix+"action",word[slice(*activity[1])])
@@ -339,7 +369,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 require_literal(prefix+"hand_gesture",page_corner_value(word))
                 if "书页" not in corner["target"] and not current_book_turn(field_text(fields,prefix+"action")):
                     add(prefix+"action",word,field_text(fields,prefix+"action"),"书页一角的关联依赖当前翻书动作，不能移除其实际对象。")
-            if (activity or bound_corner) and "book" in excluded_local_objects(fields,goal):
+            if (turn or activity or bound_corner) and "book" in excluded_local_objects(fields,goal):
                 add(prefix+"action",word,"书本排除","书页接触和翻书动作不能与同一实际书本排除同时成立。")
     from .shot_language import shadow_diagonal_claim, shadow_diagonal_carrier, shadow_diagonal_rendering, shadow_face_position
     from .intent_planner import _unique_actor_scope, _owners
@@ -535,11 +565,11 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     held,empty={},{}
     for word in words:
         for owner,state in _hand_states(word):
-            table = held if state=="held" else empty
+            table = held if state in ("held","engaged") else empty
             for side in ("左手","右手") if owner in ("双手","两手") else (owner,):
                 table.setdefault(side,word)
     for side in sorted(held.keys() & empty.keys()):
-        add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物和空手；请明确接触关系。")
+        add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物或操作物件和空手；请明确接触关系。")
     # Exact known target-directed gaze can be present solely in a retained
     # literal goal. Accepting prose cannot make it coexist with closed eyes.
     from .goal_claims import _gaze_literal, control_value

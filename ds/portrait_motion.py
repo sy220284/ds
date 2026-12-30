@@ -72,6 +72,22 @@ def pose_kind(fields):
     return next((name for name, _ in KINDS if name in facts), None)
 
 
+def _local_action_parts(value):
+    """A generic reading predicate may share one proved book-use action.
+
+    Keep both authored clauses, but never convert bare reading to a prop or
+    admit arbitrary compound activities just because one part uses a book.
+    """
+    if not isinstance(value,str):
+        return []
+    if LOCAL_SMALL_OBJECT.fullmatch(value):
+        return [value]
+    parts=[p.strip() for p in re.split(r"[，,；;。]",value) if p.strip()]
+    if len(parts)==2 and "阅读" in parts and any(re.fullmatch(BOOK_READING,p) for p in parts):
+        return parts
+    return []
+
+
 def crop_compatible(value, scale, *, local_object=False):
     """Exempt only wholly understood local actions from the full-body guard."""
     if not isinstance(value, str):
@@ -83,6 +99,8 @@ def crop_compatible(value, scale, *, local_object=False):
         allowed.add("upper")
     parts = [part.strip() for part in re.split("[，,；;。]", value) if part.strip()]
     from .semantic_domains import hand_atom
+    if local_object and scale in ("半身", "七分身") and _local_action_parts(value):
+        return True
     return bool(parts) and all(kind(part) in allowed or
                                re.fullmatch(WAIT_ACTIVITY, manner_core(part)) or
                                (scale in ("半身", "七分身") and re.fullmatch(WALK_ACTIVITY, part)) or
@@ -195,9 +213,9 @@ def local_object_capture(scene, owner):
         if axis=="hand_gesture" and (pair:=_explicit_contact_pair(scene,prefix,value)):
             actions.extend(pair)
             continue
-        if not isinstance(value,str) or not LOCAL_SMALL_OBJECT.fullmatch(value):
+        if not (local:=_local_action_parts(value)):
             return None
-        actions.append(value)
+        actions.extend(local)
     if not actions or _contact_hidden_parts(scene,owner) & {"left_hand","right_hand"}:
         return None
     if ({local_object_key(action) for action in actions} & excluded_local_objects(fields,scene.get("goal"))

@@ -1106,6 +1106,44 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         if cue := face_cue or body_cue:
             name, instruction, observation = cue
             add("light." + name, "environment", [named, field("framing"), clothing if body_cue else None], instruction, observation)
+    # A named physical source alone leaves the receiver open. Use only
+    # currently visible and explicitly bound surfaces for the proposed
+    # picture. This is an observable design cue, not a fabricated source,
+    # measured shadow map, or assignment to the main-light role.
+    from .portrait_cues import source_origin_relation
+    if (actor_primary and not overhead and named and (named_frame or body_frame)
+            and not nonphotographic_medium(scene["fields"]) and not has_explicit_light_receiver(scene)
+            and (origin:=source_origin_relation(named["value"]))):
+        from .portrait_motion import local_object_capture, local_capture_protections
+        witnesses=[named,field("framing")]
+        clothes=body_frame and part("clothing") and not _forbidden(scene,"cloth")
+        if "后" in origin["direction"]:
+            surface="朝光的头肩轮廓" if body_frame else "朝光的头部轮廓"
+            if clothes:
+                surface+="与衣缘"
+            instruction=f"让{surface}形成可辨的亮边，非受光面保留自然暗部层次。"
+        elif face_readable and named_frame:
+            surface="可见面颊与肩部" if body_frame else "可见面部"
+            instruction=f"受光侧的{surface}沿同一光向呈现明暗过渡，背光侧保留自然层次。"
+        elif body_frame:
+            surface="肩臂轮廓与衣面" if clothes else "肩臂与躯干轮廓"
+            instruction=f"受光侧的{surface}沿同一光向展开亮暗转折，背光轮廓清楚。"
+        else:
+            instruction=None
+        if instruction:
+            capture=local_object_capture(scene,actor) if body_frame else None
+            if ("书本与阅读关系完整入画" in local_capture_protections(capture)
+                    and (action:=subj("action"))):
+                from .author_facts import book_turn_hands
+                from .semantic_domains import pieces
+                if any(book_turn_hands(token) for token,_,_ in pieces(action["value"])):
+                    instruction+="书页与正在操作书页的手保持同向受光层次，避免亮面淹没手部动作。"
+                else:
+                    instruction+="书本受光与人物保持同一方向，书页明暗不掩盖阅读关系。"
+                witnesses.append(action)
+            add("light.source-origin","environment",witnesses,instruction,
+                "核对已声明的光向是否与可见人物及实际阅读物的亮暗一致，暗侧是否仍可辨。"
+                if len(witnesses)>2 else "核对已声明的光向与主体可见亮暗形状是否一致。")
     if actor_primary and head and not overhead and face_readable:
         # Resolve physical site once for the acting and wardrobe decisions.
         from .scene_visual_effects import context_for
