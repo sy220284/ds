@@ -14,16 +14,17 @@ from .author_facts import AuthorAtom, AuthorSpan, clause_modality, leg_flex_atom
 from .semantic_domains import field_atoms, pose_atom, location_atom, garment_atoms, physical_object, pieces
 from .core.literal_text import _unquoted_characters
 from .literal_polarity import literal_polarities
-from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame
+from .shot_semantics import camera_axes, exact_frame_axes, frame_axes, HEIGHT, directional_frame, camera_height_entails
 from .typed_values import canonical_ratio, focal_number, NUMBER_TOKEN
-from .portrait_cues import light_relation_atom, valid_light_relation_atom
+from .portrait_cues import light_relation_atoms, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
         "camera.equivalent_focal_mm","camera.placement","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","head_pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
-           "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
+           "略高于眼":{"relative_to":"eyes","relation":"slightly_above"},
+           "高于头顶":{"relative_to":"head_top","relation":"above"}}
 _ATOMS = {"微笑":"smile","camera:lens":"camera","左侧":"left","右侧":"right",
           "上方":"up","下方":"down"}
 
@@ -60,7 +61,7 @@ def _camera_atoms(text, value):
     height=re.match(HEIGHT,text[shift:]) if a.height or a.metric_height else None
     if a.metric_height and (metric := metric_camera_height_match(text)) and a.metric_height == b.metric_height:
         rows.append(("camera.height", metric_height_fact(a), *metric.span("measure"), "affirmed"))
-    elif height and a.height==b.height and a.height in _HEIGHT:
+    elif height and camera_height_entails(b.height,a.height) and a.height in _HEIGHT:
         rows.append(("camera.height",_HEIGHT[a.height],0,shift+height.end(),"affirmed"))
     start=shift+height.end() if height else 0
     start=camera_pitch_offset(text,start) if height else start
@@ -142,7 +143,7 @@ def _exact_atoms(path, text, value):
                             from .shot_semantics import metric_height_fact
                             if a.metric_height and a.metric_height == b.metric_height:
                                 return atom("camera.height",metric_height_fact(a))
-                            if a.height==b.height and a.height in _HEIGHT:
+                            if camera_height_entails(b.height,a.height) and a.height in _HEIGHT:
                                 return atom("camera.height",_HEIGHT[a.height])
                         if key in CAMERA_PITCH_LABELS and _pitch(a)==_pitch(b):
                             return atom("camera.pitch",_pitch(a))
@@ -159,8 +160,8 @@ def _exact_atoms(path, text, value):
             return atom(path,number,0,lens.start(2) if lens[2] else len(text))
         return []
     if path == "light":
-        if text in {part for part,_,_ in pieces(value)} and (relation := light_relation_atom(text)):
-            return atom(*relation)
+        if text in {part for part,_,_ in pieces(value)}:
+            return [row for relation in light_relation_atoms(text) for row in atom(*relation)]
         return []
     if path == "motion":
         if text in {part for part,_,_ in pieces(value)}:
@@ -482,6 +483,9 @@ def project(text,parsed,candidate,receipt,owners):
                     continue
                 lo,hi=witness.start+s,witness.start+e
                 key=(owner,axis,lo,hi,polarity)
+                if (axis=="light.source" and isinstance(canonical,dict)
+                        and canonical.get("kind")=="key"):
+                    key += (canonical.get("receiver"),)
                 if key in seen:
                     continue
                 seen.add(key)
@@ -507,6 +511,11 @@ def project(text,parsed,candidate,receipt,owners):
         if row is None:
             continue
         key=(row["owner"],row["axis"],*row["span"],row["polarity"])
+        if (row["axis"]=="light.source" and isinstance(row["canonical"],dict)
+                and row["canonical"].get("kind")=="key"):
+            key += (row["canonical"].get("receiver"),)
+        if row["axis"] in ("direct.receiver","indirect.receiver") and row.get("relation"):
+            key += tuple(row["relation"]["object_span"])
         if key in seen:
             continue
         seen.add(key)
@@ -742,8 +751,9 @@ def candidate_value_matches(fact,field):
     if axis in ("camera.height","camera.pitch"):
         a=camera_axes(value)
         from .shot_semantics import metric_height_fact
-        return bool(a and not a.conflict and canonical==((metric_height_fact(a) or _HEIGHT.get(a.height))
-                                                        if axis=="camera.height" else _pitch(a)))
+        return bool(a and not a.conflict and (canonical==((metric_height_fact(a) or _HEIGHT.get(a.height))
+                                                        if axis=="camera.height" else _pitch(a))
+                 or axis=="camera.height" and canonical=="high" and a.height=="高于头顶"))
     if axis in ("camera.lens_mm","camera.equivalent_focal_mm"):
         return type(value) in (int,float) and value==canonical
     return any(a==axis and v==canonical and p==fact["polarity"]

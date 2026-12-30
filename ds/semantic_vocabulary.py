@@ -10,7 +10,7 @@ import json
 import hashlib
 import re
 from .author_facts import scoped_clauses, field_text
-from .gaze_semantics import gaze_landing_terms
+from .gaze_semantics import gaze_landing_terms, CLOSED_EYELID_TERMS
 from .wardrobe_vocabulary import ATTIRE_TERMS, MATERIAL_TERMS, ATTIRE_PARENTS, MATERIAL_ASSET_FACTS, look_witnesses
 from .appearance_vocabulary import APPEARANCE_TERMS, APPEARANCE_PARENTS, APPEARANCE_ASSET_FACTS, APPEARANCE_REVIEW_AXES
 from .body_vocabulary import (BODY_FIELDS,BODY_TERMS,BODY_PARENTS,BODY_ASSET_FACTS,
@@ -33,7 +33,7 @@ _TERMS = {
  'time_of_day': {'morning':('早晨',),'morning_period':('上午',),'early_morning':('清晨',),'dawn':('黎明',),'midday':('中午',),'solar_noon':('正午',),'afternoon':('午后','下午'),'dusk':('黄昏','傍晚'),'night':('夜晚','夜间'),'late_night':('深夜','午夜')},
  'weather': {'overcast':('阴天','阴云天气'),'rain':('下雨','降雨','正在下雨'),'rainy_weather':('雨天',),'snow':('下雪','降雪','正在下雪'),'after_rain':('雨后','刚停雨','刚下过雨'),'clear':('晴天','晴朗天气')},
  'atmosphere': {'fog':('雾','雾气','有雾'),'thin_mist':('薄雾','轻雾','低位薄雾'),'dry_haze':('干霭','轻干霭')},
- 'eyelids': {'closed':('闭眼','闭目','合眼','双眼紧闭','双眼闭合','眼睛闭合','轻闭眼睑','闭上双眼'),'open':('睁眼','双眼睁开','自然睁眼'),'half_open':('半睁','半睁眼','微眯','松弛半睁'),'blinking':('眨眼','眨眼瞬间')},
+ 'eyelids': {'closed':CLOSED_EYELID_TERMS,'open':('睁眼','双眼睁开','自然睁眼'),'half_open':('半睁','半睁眼','微眯','松弛半睁'),'blinking':('眨眼','眨眼瞬间')},
  'gaze_expression': {'soft':('柔和眼神','眼神柔和','柔和停留'),'focused':('专注眼神','眼神专注','目光集中','稳定专注'),'relaxed':('放松眼神','目光放松','轻微出神'),'sharp':('锐利眼神','眼神锐利','眼神锐利有神','双眼锐利有神','锐利有神的眼神','目光凌厉')},
  'gaze': {'camera':('看镜头','看向镜头','看相机','看向相机','注视镜头','直视镜头','对视镜头','注视成像镜头','看向成像镜头'),'offscreen_left':('看向画外左侧','望向画外左侧'),'offscreen_right':('看向画外右侧','望向画外右侧')},
 }
