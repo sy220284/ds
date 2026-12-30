@@ -8,7 +8,7 @@ version = "0.12.0"
 description = "Offline scene specification and visual prompt compilation"
 readme = "README.md"
 requires-python = "==3.14.*"
-license = {text = "MIT"}
+license = {file = "LICENSE"}
 authors = [{name = "sy220284"}]
 dependencies = []
 

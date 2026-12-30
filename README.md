@@ -242,3 +242,7 @@ python -m unittest discover -s tests
 计划保留方法参数、作用域和锚点绑定，不把多个配方压成互相覆盖的一段文字。
 `preview` 只预览，`apply` 只输出新场景；移动已有框需逐项 `--move`，不会解除锁定。
 [逻辑先行、元素职责及协调性交付门禁](docs/coherent-frame.md)；[完整可复制旋梯例子与边界](docs/composition-plan.md)；[整体协调原则与提醒](docs/构图整体协调.md)。六题真实成图匿名对照见[第一轮结果](evaluation/blind-review/README.md)：协调版 4 胜 2 负、总分 138∶137，下一步据此优先做去重和任务适配，不宣称稳定提升。
+
+## 许可协议
+
+自有代码采用 [MIT-NC（MIT No Claude）](LICENSE)：在 MIT 基础条款之外禁止 Claude 及 Anthropic 运营的模型、代理、集成与服务使用。此前已授予的权利及第三方独立许可不变。
