@@ -6,7 +6,7 @@ an arbitrary goal or synthesize a new intent from catalog similarity.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from fractions import Fraction
 import math
 import re
@@ -75,6 +75,9 @@ def control_value(path: str, entry: Any) -> str | float | None:
         if "正面" in affirmative and not any(re.fullmatch(r"背对镜头|背向镜头|侧面|背面|(?:躯干|身体)(?:朝向?|转向)(?:左|右)(?:边|侧)?", word) for word in affirmative):
             return "正面"
         return None
+    if axis == "head_pose":
+        from .author_facts import head_facing_literal
+        return head_facing_literal(value)
     if axis == "hair":
         from .intent_planner import _HAIR_PHRASE
         return value if isinstance(value, str) and re.fullmatch(_HAIR_PHRASE, value) else None
@@ -88,10 +91,9 @@ def control_value(path: str, entry: Any) -> str | float | None:
             # A proved, independently named source target cannot be
             # certified by a record with incompatible exact gaze prose.
             # Other object/actor/distance descriptions stay unmeasured.
-            from .gaze_semantics import GAZE_LOCATION_TARGETS, vocabulary_gaze_key
+            from .gaze_semantics import known_gaze_target, vocabulary_gaze_key
             from .semantic_vocabulary import bound_description_facts
-            known={canonical_gaze_target(t) for t in GAZE_LOCATION_TARGETS}
-            if target in known | {"offscreen:left","offscreen:right","offscreen:up","offscreen:down"}:
+            if known_gaze_target(target):
                 target_key = vocabulary_gaze_key(target)
                 facts = [(key,affirmed) for kind,key,affirmed,_ in bound_description_facts(description)
                          if kind=="gaze"]
@@ -434,8 +436,31 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                     add("camera.angle", re.sub(r"^机位(?!与|放低|抬高|略低于|略高于|比眼睛)", "", normalized), 0, len(text))
                     continue
 
+        # An independently witnessed head facing direction is not an eye
+        # destination. Replay the same lexical owner scope used by admission.
+        if unique and axis in (None, "head_pose"):
+            from .author_facts import head_facing_literal
+            if direction := head_facing_literal(text):
+                from .intent_planner import _clause_sources, _unique_actor_scope
+                if source_parts is None:
+                    source_parts = _clause_sources(scene["goal"])
+                current = next((p for p in source_parts if p.offsets[0] == origin and p.text == piece), None)
+                if current and _unique_actor_scope(source_parts, current, owners):
+                    add(_subject_path(owners[0], "head_pose"), direction, 0, len(text), exact_source_binding=True)
+                    continue
         if unique and axis in (None, "gaze") and (target := _gaze_literal(text)) is not None:
-            add(_subject_path(owners[0], "gaze"), target, 0, len(text))
+            # A definite concrete endpoint is not interchangeable with a
+            # generic direction or a different object. Bind it only when the
+            # same source partition establishes the actual singleton owner.
+            from .gaze_semantics import concrete_gaze_target
+            exact_binding = False
+            if concrete_gaze_target(target):
+                from .intent_planner import _clause_sources, _unique_actor_scope
+                if source_parts is None:
+                    source_parts = _clause_sources(scene["goal"])
+                current = next((p for p in source_parts if p.offsets[0] == origin and p.text == piece), None)
+                exact_binding = bool(current and _unique_actor_scope(source_parts,current,owners))
+            add(_subject_path(owners[0], "gaze"), target, 0, len(text), exact_source_binding=exact_binding)
             continue
         if unique and axis is None:
             from .gaze_semantics import pronoun_gaze_fact
@@ -460,6 +485,22 @@ def goal_claims(scene: dict, *, pieces: list[tuple[int, str]] | None = None) -> 
                 r"(?:改成|换成|保持|仍为|仍然为|仍然是|是)?\s*(" + _HAIR_PHRASE + r")", text)
             if hair:
                 add(_subject_path(owners[0], "hair"), hair[1], *hair.span(1))
+    # Front-facing head and explicit eye direction are separate authored
+    # controls in the same frame. The presence of a lens-facing head is
+    # not evidence of lens gaze; require the actually bound eye direction
+    # instead of certifying a later direct-lens gaze as merely compatible.
+    if unique and any(c.path == _subject_path(owners[0], "head_pose")
+                      and c.value == "front_to_camera" for c in claims):
+        from .intent_planner import _clause_sources, _unique_actor_scope
+        if source_parts is None:
+            source_parts = _clause_sources(scene["goal"])
+        for index, claim in enumerate(claims):
+            if claim.path != _subject_path(owners[0], "gaze") or claim.exact_source_binding:
+                continue
+            current = next((p for p in source_parts if p.offsets[0] == claim.start
+                            and p.text == claim.token), None)
+            if current and _unique_actor_scope(source_parts,current,owners):
+                claims[index] = replace(claim, exact_source_binding=True)
     return claims
 
 

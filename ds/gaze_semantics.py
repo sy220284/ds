@@ -11,9 +11,45 @@ import re
 # The same finite target vocabulary serves parsing, exact projection and
 # goal/field conflict checks. A landing predicate needs an explicit gaze
 # noun: "落在窗外" alone could describe light, fabric or an object.
+WATER_SURFACE_TARGETS = ("海面","湖面","河面","江面","水面")
+_CONCRETE_SURFACES = (*WATER_SURFACE_TARGETS,"窗外","海水","天空")
+# The lens is an intermediate reference, not the endpoint. Retain the
+# full relation as the witness and canonicalize only its explicit surface.
+_PAST_LENS_GAZE = re.compile(r"(?:视线|目光|眼神)越过(?:镜头|相机)(?:看向|望向|注视)(?:远处(?:的)?)?"
+                            r"(?P<target>"+"|".join(_CONCRETE_SURFACES)+r")")
+ANONYMOUS_POPULATION = r"(?:行人|路人|游客|人群)"
+_GROUP_TARGET = r"(?:左前方|右前方|前方|远处|左侧|右侧)的" + ANONYMOUS_POPULATION
+_DIRECTIONAL_GAZE_NEG = r"(?:不要|禁止|绝不|不|勿|别)"
+_GROUP_GAZE_VERB = r"(?:望向|看向|注视|看着|望|看)"
+_GROUP_GAZE_CLAUSE = r"(?:只|仅)?" + _GROUP_GAZE_VERB + _GROUP_TARGET
+_GROUP_GAZE = re.compile(r"(?:(?P<negative>"+_DIRECTIONAL_GAZE_NEG+r")|只|仅)?"
+                         + _GROUP_GAZE_VERB + r"(?P<target>" + _GROUP_TARGET + r")")
+
+
+def anonymous_gaze_fact(text):
+    """Complete ocular relation to an anonymous population, with polarity."""
+    match = _GROUP_GAZE.fullmatch(text) if isinstance(text,str) else None
+    return (match["target"],not match["negative"]) if match else None
+
+
+def anonymous_gaze_target(text):
+    """This mention is an operand, not another cast identity."""
+    fact = anonymous_gaze_fact(text)
+    return fact[0] if fact else None
+
+
+def concrete_gaze_target(target):
+    return isinstance(target,str) and (target in _CONCRETE_SURFACES or bool(re.fullmatch(_GROUP_TARGET,target)))
+
+
+def known_gaze_target(target):
+    return isinstance(target,str) and (target in {canonical_gaze_target(t) for t in GAZE_LOCATION_TARGETS}
+                                      or target in _OFFSCREEN_TARGETS.values() or bool(re.fullmatch(_GROUP_TARGET,target)))
+
+
 GAZE_LOCATION_TARGETS = ("左上方","右上方","左下方","右下方","镜头","相机","窗外","远方","远处",
                          "前方","左侧","右侧","左边","右边","左方","右方","上方","下方",
-                         "海面","海水","天空")
+                         *WATER_SURFACE_TARGETS,"海水","天空")
 _GAZE_LOCATION_TARGET = "|".join(GAZE_LOCATION_TARGETS)
 # An explicit ocular direction is distinct from camera/body rotation and
 # from a concrete off-screen target. The same grammar is used by admission,
@@ -26,13 +62,12 @@ _DIRECTIONAL_GAZE_NOUN = r"(?:" + "|".join(_DIRECTIONAL_GAZE_NOUNS) + r")"
 _DIRECTIONAL_GAZE_PREDICATE = (r"(?:" + "|".join(_DIRECTIONAL_GAZE_VERBS) + r")"
                                r"(?P<side>" + "|".join(_DIRECTIONAL_GAZE_SIDES) + r")(?:看)?")
 _DIRECTIONAL_GAZE = re.compile(_DIRECTIONAL_GAZE_NOUN + _DIRECTIONAL_GAZE_PREDICATE)
-_DIRECTIONAL_GAZE_NEG = r"(?:不要|禁止|绝不|不|勿|别)"
 _DIRECTIONAL_GAZE_POLARITY = re.compile(
     r"(?P<pre>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_NOUN
     + r"(?P<inner>" + _DIRECTIONAL_GAZE_NEG + r")?" + _DIRECTIONAL_GAZE_PREDICATE
 )
 GAZE_LANDING_CLAUSE = (r"(?:(?:视线|目光)(?:落在|落向|停在)(?:画外)?(?:"
-                       + _GAZE_LOCATION_TARGET + r")|" + _DIRECTIONAL_GAZE.pattern.replace("(?P<side>", "(?:") + r")")
+                       + _GAZE_LOCATION_TARGET + r")|" + _DIRECTIONAL_GAZE.pattern.replace("(?P<side>", "(?:") + r"|" + _GROUP_GAZE_CLAUSE + r")")
 _GAZE_LANDING = re.compile(r"(?P<prefix>视线|目光)(?:落在|落向|停在)(?P<outside>画外)?(?P<target>" + _GAZE_LOCATION_TARGET + r")")
 _OFFSCREEN_TARGETS = {"左侧":"offscreen:left","左方":"offscreen:left","左边":"offscreen:left",
                       "右侧":"offscreen:right","右方":"offscreen:right","右边":"offscreen:right",
@@ -106,6 +141,10 @@ def literal_gaze_fact(value):
     """Complete target/direction plus polarity; no quote or owner inference."""
     if not isinstance(value,str):
         return None
+    if fact := anonymous_gaze_fact(value):
+        return fact
+    if relation := _PAST_LENS_GAZE.fullmatch(value):
+        return relation["target"], True
     if direction := directional_gaze_fact(value):
         return direction
     if value in CAMERA_AVOIDANCE:

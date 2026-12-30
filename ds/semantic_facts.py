@@ -20,7 +20,7 @@ from .portrait_cues import light_relation_atom, valid_light_relation_atom
 
 VERSION = "ds-semantic-facts-v1"
 AXES = ("aspect_ratio","framing","camera.height","camera.pitch","camera.lens_mm",
-        "camera.equivalent_focal_mm","camera.placement","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
+        "camera.equivalent_focal_mm","camera.placement","camera.distance","camera.focus_distance_m","camera.yaw","camera.roll","pose","head_pose","expression","gaze","scene","clothing","hand_gesture","body_support","light.direction","light.source","light.receiver","shadow","identity.gender","gaze.target","wardrobe.color","wardrobe.garment","object","figure.frame_height","contact.support","hold","contact.pinch","contact.touch","direct.receiver","indirect.receiver","action","hair_motion","garment_motion","body_balance")
 _HEIGHT = {"低":"low","高":"high","腰":"waist","胸":"chest","眼":"eye",
            "略低于腰":{"relative_to":"waist","relation":"slightly_below"},
            "略高于眼":{"relative_to":"eyes","relation":"slightly_above"}}
@@ -198,6 +198,10 @@ def _exact_atoms(path, text, value):
             a,canonical,affirmed,raw=facts[0]
             if raw==text and ((actor_axis==a and affirmed) or (actor_axis=="negative" and not affirmed)):
                 return atom(a,_ATOMS.get(canonical,canonical),polarity="affirmed" if affirmed else "negative")
+    if actor_axis=="head_pose":
+        from .author_facts import head_facing_literal
+        if direction:=head_facing_literal(text):
+            return atom("head_pose",direction)
     if actor_axis=="pose" and (pose:=pose_atom(text)):
         return atom("pose",pose)
     if actor_axis=="action":
@@ -568,7 +572,7 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         known = ("walk","walk_forward","fast_walk","walk_along_wall","turn_page") if axis=="action" else ("left","right","forward","backward","left_leg","right_leg") if axis=="body_balance" else ("left","right","forward","backward")
         return (isinstance(owner,str) and bool(re.fullmatch(r"[a-z][a-z0-9_-]*",owner))
                 and owner!="frame" and polarity=="affirmed" and isinstance(canonical,str) and canonical in known)
-    if axis in ("expression","gaze","pose","clothing","hand_gesture","body_support"):
+    if axis in ("expression","gaze","pose","head_pose","clothing","hand_gesture","body_support"):
         if not isinstance(owner,str) or not re.fullmatch(r"[a-z][a-z0-9_-]*",owner) or owner=="frame":
             return False
         if axis=="body_support":
@@ -576,9 +580,12 @@ def supports_fact(owner,axis,canonical,polarity,modality):
         if axis=="expression":
             return canonical=="smile" or canonical=="smile_releasing" and polarity=="affirmed"
         if axis=="gaze":
-            return isinstance(canonical,str) and canonical in (
-                "camera","left","right","up","down","窗外","远方","远处","前方",
-                "offscreen:left","offscreen:right","offscreen:up","offscreen:down")
+            from .gaze_semantics import GAZE_LOCATION_TARGETS, canonical_gaze_target, known_gaze_target
+            known = {_ATOMS.get(target,target) for word in GAZE_LOCATION_TARGETS
+                     for target in (canonical_gaze_target(word),)}
+            return isinstance(canonical,str) and (canonical in known or known_gaze_target(canonical))
+        if axis=="head_pose":
+            return polarity=="affirmed" and canonical=="front_to_camera"
         if axis=="clothing":
             return polarity=="affirmed" and isinstance(canonical,str) and bool(garment_atoms(canonical))
         if axis=="hand_gesture":
