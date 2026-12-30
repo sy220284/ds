@@ -692,7 +692,7 @@ def _split_inline_sources(source: _SourceSlice) -> list[_SourceSlice]:
 # literal parser and receipt. Full matches avoid splitting in-frame text
 # ("回头微笑的雕像") and keep the author's comma-list scene description.
 _HEAD_TURN = r"(?:回头|回眸|回望|转头)"
-from .author_facts import ALL_HANDS_EMPTY_CLAUSE
+from .author_facts import ALL_HANDS_EMPTY_CLAUSE, EMPTY_HAND_CLAUSE
 _EMPTY_HANDS_CONTROL = re.compile(ALL_HANDS_EMPTY_CLAUSE)
 _SKIN_FINISH_CONTROL = re.compile(r"(?:肤色均匀|肤质自然|皮肤自然|皮肤细腻|自然肤质|皮肤质感自然)")
 # Finite standalone phrases; do not consume depicted garments or props as actor facts.
@@ -703,7 +703,7 @@ _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身
 # Existing closed-eye policy recognises these exact surface forms. Structure
 # them rather than marking a fact the geometry/compiler already understands
 # as uncertain when entering the final-delivery gate.
-_CLOSED_EYELIDS = re.compile(r"(?:闭目|合眼|双目紧闭|双眼紧闭|双眼闭合|眼睛紧闭|眼睛闭合|眼睑闭合|双目闭合|闭上双眼|闭上眼睛|闭上眼|合上双眼|合上眼睛|双眼合上|双眼闭着|眼睛闭着)")
+from .gaze_semantics import CLOSED_EYELIDS as _CLOSED_EYELIDS, retracted_closed_eyelid_spans
 _SHORT_STYLE = re.compile(r"(?:摄影风格(?:要|为|是)|画风(?:要|为|是))?(?:复古|胶片感)(?:摄影)?")
 _FILM_STYLE = re.compile(r"(?:偏冷|偏暖|冷调|暖调|低饱和)?胶片(?:风格|风|质感)")
 def _short_garment(text):
@@ -730,7 +730,7 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"head_pose", "expression"}
     if re.fullmatch(_HEAD_TURN, text):
         return {"head_pose"}
-    if _EMPTY_HANDS_CONTROL.fullmatch(text):
+    if _EMPTY_HANDS_CONTROL.fullmatch(text) or EMPTY_HAND_CLAUSE.fullmatch(text):
         return {"hand_gesture"}
     if _SKIN_FINISH_CONTROL.fullmatch(text):
         return {"skin_finish"}
@@ -1784,22 +1784,25 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         if path=="light":
             from .portrait_cues import local_light_relation,receiver_scope
             relation=local_light_relation(value)
-            if relation and relation["kind"] in ("source_receiver","shadow_placement","transmission"):
+            if relation and (relation["kind"] in ("source_receiver","shadow_placement","transmission")
+                             or relation["kind"]=="named_receiver" and relation.get("receivers")):
                 unique=owners[0] if len(owners)==1 else None
-                reference=re.match(r"(她|他)(?:的)?",relation["receiver"])
-                if (receiver_scope(relation["receiver"],unique) is None or
-                        reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
-                    add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
-                    return
+                for receiver in relation.get("receivers",(relation["receiver"],)):
+                    reference=re.match(r"(她|他)(?:的)?",receiver)
+                    if (receiver_scope(receiver,unique) is None or
+                            reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference[1]))):
+                        add_unresolved({"text":phrase,"reason":"受光部位尚未绑定唯一明确的真人；请明确受光主体。"})
+                        return
             if relation and relation["kind"]=="reflected_appearance" and relation.get("actor"):
                 reference=_BOUND_PRONOUN.fullmatch(relation["actor"])
                 if not _unique_actor_scope(clause_sources,source,owners,reference):
                     add_unresolved({"text":phrase,"reason":"人物身后的倒影位置尚未绑定唯一真人；保留原文，请明确主体。"})
                     return
         if path == 'camera.angle':
-            from .shot_semantics import placed_camera_reference
+            from .shot_semantics import placed_camera_reference, implicit_body_height_reference
             reference = placed_camera_reference(value)
-            if reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference)):
+            if (reference and not _unique_actor_scope(clause_sources,source,owners,_BOUND_PRONOUN.fullmatch(reference))
+                    or implicit_body_height_reference(value) and len(owners)!=1):
                 add_unresolved({'text':phrase,'reason':'相机相对人体的高度尚未绑定唯一明确的真人；请明确参照人物。'})
                 return
         if path == 'camera.angle' and (axes := camera_axes(value)) is not None and axes.conflict:
@@ -1953,6 +1956,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
         return known
 
     pending_locative = False
+    rejected_eye_states=set(retracted_closed_eyelid_spans(text))
     for source in clause_sources:
         original = source.text
         clause = original
@@ -2888,7 +2892,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put("framing", only[1], clause)
             continue
         if len(owners) == 1 and _CLOSED_EYELIDS.fullmatch(clause):
-            person("eyelids", {"state":"closed","description":clause}, clause)
+            if (source.offsets[0],source.offsets[-1]+1) in rejected_eye_states:
+                add_unresolved({"text":original,"reason":"作者已撤销前一眼睑状态，待明确更正后的当前状态；保留原文。"})
+            else:
+                person("eyelids", {"state":"closed","description":clause}, clause)
             continue
         if _FILM_STYLE.fullmatch(clause) and "style" not in labelled:
             put("style",clause,clause)
@@ -2911,6 +2918,9 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 continue
             if _EMPTY_HANDS_CONTROL.fullmatch(clause) and "hand_gesture" not in labelled:
                 person("hand_gesture", clause, clause)
+                continue
+            if EMPTY_HAND_CLAUSE.fullmatch(clause) and "hand_gesture" not in labelled:
+                person("hand_gesture",clause,clause,append=True)
                 continue
             if _SKIN_FINISH_CONTROL.fullmatch(clause):
                 person("skin_finish", clause, clause)

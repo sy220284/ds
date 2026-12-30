@@ -280,8 +280,10 @@ _BODY_CAMERA = r"(?:相机|机位|镜头)"
 _BODY_REFERENCE = r"(?:她|他|人物)"
 _BODY_LEVEL = r"(?:腰部?|胸口|胸部?|眼睛|眼部)"
 _BODY_HEIGHT_REF = rf"(?:{_BODY_CAMERA}(?:在|位于|放在|置于|设在){_BODY_REFERENCE}的?{_BODY_LEVEL}高度|{_BODY_CAMERA}与{_BODY_REFERENCE}的?{_BODY_LEVEL}(?:齐高|等高))"
-_BODY_HEIGHT_REF_MATCH = re.compile(_BODY_HEIGHT_REF)
-_BODY_HEIGHT_PART = re.compile(rf"(?P<actor>{_BODY_REFERENCE})的?(?P<part>{_BODY_LEVEL})")
+_IMPLICIT_HEIGHT_REF = rf"(?:{_BODY_CAMERA}(?:与|和)(?:{_BODY_REFERENCE}的?)?{_BODY_LEVEL}(?:齐高|等高|同高)|{_BODY_CAMERA}(?:架在|架设在)(?:{_BODY_REFERENCE}的?)?{_BODY_LEVEL}高度)"
+_ABOVE_HEAD = rf"{_BODY_CAMERA}(?:明显)?高于(?:{_BODY_REFERENCE}的?)?头顶"
+_BODY_HEIGHT_REF_MATCH = re.compile(rf"(?:{_BODY_HEIGHT_REF}|{_IMPLICIT_HEIGHT_REF})")
+_BODY_HEIGHT_PART = re.compile(rf"(?:(?P<actor>{_BODY_REFERENCE})的?)?(?P<part>{_BODY_LEVEL})")
 _BODY_HEIGHT_NAMES = {"腰":"腰","腰部":"腰","胸":"胸","胸部":"胸","胸口":"胸","眼睛":"眼","眼部":"眼"}
 
 
@@ -297,6 +299,9 @@ def placed_camera_reference(value: object) -> str | None:
         return None
     if body:=_body_height_reference(value):
         return body["actor"]
+    if re.match(_ABOVE_HEAD,value):
+        actor=re.search(_BODY_REFERENCE,re.match(_ABOVE_HEAD,value).group())
+        return actor.group() if actor else None
     if relative:=re.match(rf"(?:{_RELATIVE_WAIST}|{_RELATIVE_EYE})",value):
         if reference:=re.search(_BODY_REFERENCE,relative.group()):
             return reference.group()
@@ -305,6 +310,17 @@ def placed_camera_reference(value: object) -> str | None:
         return match[1]
     directed=re.search(r"从(?:上方俯拍|下方仰拍)(她|他|人物)$",value)
     return directed[1] if directed else None
+def implicit_body_height_reference(value: object) -> bool:
+    """An unnamed body reference may bind the sole selected portrait actor."""
+    if not isinstance(value,str):
+        return False
+    if body:=_body_height_reference(value):
+        return body["actor"] is None
+    if match:=re.match(_ABOVE_HEAD,value):
+        return re.search(_BODY_REFERENCE,match.group()) is None
+    return False
+
+
 _METRIC_CAMERA_HEAD = r"(?:相机|机位)(?:架在|架设在|放在|置于|位于)?"
 _METRIC_APPROX = r"(?:约|大约|大概)?"
 _METRIC_UNIT = r"(?:厘米|cm|米|m)"
@@ -335,7 +351,7 @@ def _metric_height_value(match):
 
 
 _QUAL_HEIGHT = r"(?:相机|机位)(?:架得|放得|摆得|设得)?(?:很|较|非常|特别)?[高低](?!机位)(?:一些|一点儿?|些)?"
-HEIGHT = rf"(?:{_QUAL_HEIGHT}|{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_BODY_HEIGHT_REF}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
+HEIGHT = rf"(?:{_ABOVE_HEAD}|{_QUAL_HEIGHT}|{_METRIC_HEIGHT}|{_RELATIVE_WAIST}|{_RELATIVE_EYE}|{_BODY_HEIGHT_REF}|{_IMPLICIT_HEIGHT_REF}|{_WAIST_HEIGHT}|低角度|低机位|高机位|腰高机位|胸高机位|眼高机位|机位与(?:腰部?|胸部?|眼睛)等高|(?:把)?(?:相机|镜头|机位)(?:放低|抬高))"
 LEVEL = r"(?:镜头与地面平行|镜头不仰也不俯|镜头不俯也不仰|镜头保持水平|镜头平视|保持(?:镜头)?水平|镜头水平(?:不向(?:上|下)歪)?|水平|平视)"
 _PITCH_QUANTIFIER = r"(?:轻微|略微|略|明显|陡|斜)"
 _PITCH_DIRECTION = r"(?:俯拍|仰拍|俯视|仰视)"
@@ -345,7 +361,8 @@ _DEGREES = rf"(?:\s*{NUMBER_TOKEN}\s*(?:度|°))?"
 # accepting a duplicate operator or falling back to a guessed pitch.
 _OWNED_PITCH = rf"镜头(?:向|朝)(?:上|下)(?:倾斜)?(?:{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}"
 _OWNED_PITCH_MATCH = re.compile(rf"镜头(?:向|朝)(?P<side>上|下)(?:倾斜)?(?P<pitch>(?:{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES})")
-_PITCH_EXPRESSION = rf"(?:{LEVEL}|{_OWNED_PITCH}|从(?:上方俯拍|下方仰拍)(?:她|他|人物)?|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
+_TILT_PITCH = re.compile(rf"镜头(?P<qualifier>{_PITCH_QUANTIFIER})?(?:向|朝)(?P<side>上|下)(?:倾斜|倾)")
+_PITCH_EXPRESSION = rf"(?:{LEVEL}|镜头(?:{_PITCH_QUANTIFIER})?(?:向|朝)(?:上|下)(?:倾斜|倾)|(?:镜头)?(?:{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|{_OWNED_PITCH}|从(?:上方俯拍|下方仰拍)(?:她|他|人物)?|顶视|(?:垂直|{_PITCH_QUANTIFIER})?{_PITCH_DIRECTION}{_DEGREES}|垂直顶拍{_DEGREES}|镜头向(?:上|下)(?:倾斜)?\s*{NUMBER_TOKEN}\s*(?:度|°)|镜头朝(?:上|下)(?:拍)?|视轴向(?:上|下))"
 LEVEL_VIEW = rf"(?:{HEIGHT}[，, ]*)?{LEVEL}"
 _CAMERA_JOIN = r"(?:[，, ]*(?:但(?:是)?|而|同时)?[，, ]*)"
 CAMERA_ANGLE_CLAUSE = rf"(?:机位)?(?:{HEIGHT}(?:{_CAMERA_JOIN}{_PITCH_EXPRESSION})?|{_PITCH_EXPRESSION})"
@@ -360,7 +377,7 @@ def camera_angle_offset(text):
 def camera_pitch_offset(text,start):
     return re.match(_CAMERA_JOIN,text[start:]).end()+start
 
-_HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位", "略低于腰":"机位略低于人物腰部", "略高于眼":"机位略高于人物眼睛"}
+_HEIGHT_NAMES = {"低":"低机位", "高":"高机位", "腰":"腰高机位", "胸":"胸高机位", "眼":"眼高机位", "略低于腰":"机位略低于人物腰部", "略高于眼":"机位略高于人物眼睛","高于头顶":"机位高于人物头顶"}
 
 
 @dataclass(frozen=True)
@@ -396,6 +413,8 @@ def camera_axes(value: object) -> CameraAxes | None:
             height = "略低于腰"
         elif re.fullmatch(_RELATIVE_EYE, literal):
             height = "略高于眼"
+        elif re.fullmatch(_ABOVE_HEAD,literal):
+            height="高于头顶"
         elif body:=_body_height_reference(literal):
             height = _BODY_HEIGHT_NAMES[body["part"]]
         elif re.fullmatch(_WAIST_HEIGHT, literal):
@@ -416,12 +435,21 @@ def camera_axes(value: object) -> CameraAxes | None:
         text="仰拍"
     if text == "顶视":
         return CameraAxes(height, "down", 90., "垂直", metric_height=metric_height)
+    if tilt:=_TILT_PITCH.fullmatch(text):
+        qualifier=tilt["qualifier"]
+        if qualifier in ("轻微","略微","略"):
+            qualifier="轻微"
+        elif qualifier in ("明显","斜","陡"):
+            qualifier="斜"
+        return CameraAxes(height,"up" if tilt["side"]=="上" else "down",
+                          qualifier=qualifier,metric_height=metric_height)
     if owned:=_OWNED_PITCH_MATCH.fullmatch(text):
         pitch=owned["pitch"]
         verb=re.search(_PITCH_DIRECTION,pitch).group()
         if (owned["side"]=="上") != verb.startswith("仰"):
             return CameraAxes(height=height, conflict=True, metric_height=metric_height)
         text=pitch
+    text = re.sub(r"^镜头(?=(?:轻微|略微|略|明显|陡|斜)?(?:俯拍|仰拍|俯视|仰视))","",text)
     text = re.sub(r"^(?:镜头向上(?:倾斜)?|镜头朝上(?:拍)?|视轴向上)", "仰拍", text)
     text = re.sub(r"^(?:镜头向下(?:倾斜)?|镜头朝下(?:拍)?|视轴向下)", "俯拍", text)
     match = re.fullmatch(rf"(?P<qualifier>垂直|{_PITCH_QUANTIFIER})?(?P<direction>俯拍|仰拍|俯视|仰视|顶拍){_DEGREES}", text)
@@ -487,6 +515,11 @@ def camera_pitch(value):
     return (axes.direction, axes.degrees, axes.qualifier) if axes and axes.direction and not axes.conflict else None
 
 
+def camera_height_entails(actual, wanted):
+    """The above-head reference proves high placement, never its converse."""
+    return actual == wanted or (actual == "高于头顶" and wanted == "高")
+
+
 def join_camera_angles(left, right):
     """Combine independent witnessed axes, rejecting contradictory values."""
     if isinstance(left,dict) or isinstance(right,dict):
@@ -532,9 +565,13 @@ def join_camera_angles(left, right):
     if not a or not b or a.conflict or b.conflict:
         return None
     if any(x is not None and y is not None and x != y for x,y in
-           ((a.height,b.height),(a.metric_height,b.metric_height),(a.direction,b.direction),(a.degrees,b.degrees),(a.qualifier,b.qualifier))):
+           ((a.metric_height,b.metric_height),(a.direction,b.direction),(a.degrees,b.degrees),(a.qualifier,b.qualifier))):
         return None
-    height = a.height or b.height
+    if a.height and b.height and not (
+            camera_height_entails(a.height,b.height) or camera_height_entails(b.height,a.height)):
+        return None
+    height = (a.height if a.height and camera_height_entails(a.height,b.height)
+              else b.height or a.height)
     metric_height = a.metric_height or b.metric_height
     # Absolute and person-relative heights are not interchangeable; without
     # the person's actual geometry the relation cannot be proved.

@@ -7,7 +7,8 @@ waive a contradiction proved by these complete clauses.
 from dataclasses import dataclass
 import re
 
-from .author_facts import field_text, scoped_clauses
+from .author_facts import field_text, scoped_clauses, EMPTY_HAND_CLAUSE, HAND_REQUIREMENT
+from .gaze_semantics import CLOSED_EYELIDS, retracted_closed_eyelid_spans
 
 _ACTIVE = {"specified", "inherited", "variable"}
 _NEG = r"(?:不要|禁止|不得|不许|避免|别|勿|不)"
@@ -25,12 +26,6 @@ _TIME = r"(?:清晨|早晨|午后|傍晚|黄昏|夜晚|夜间|深夜|正午|黎�
 _SIDE = r"左手|右手|双手|两手"
 # An obligation asserts the requested current-frame state, not a new action
 # phase or an optional alternative. Preserve the complete raw witness.
-_HAND_REQUIREMENT = r"(?:同时)?(?:必须|务必|一定要)?"
-_HOLD = re.compile(r"(?P<side>"+_SIDE+r")"+_HAND_REQUIREMENT+r"(?:轻轻|自然|稳稳)?(?:拿着|拿|握着|握住|握|端着|端|捧着|捧|持着|持|手持)(?:一杯|一只|一部|一本|一朵)?(?:咖啡杯|咖啡|水杯|手机|书本|书籍|书|花束|花|雨伞)")
-_EMPTY = re.compile(r"(?P<side>"+_SIDE+r")(?:全都|都|均)?"+_HAND_REQUIREMENT+r"(?:自然放松|放松|自然)?(?:空着|空置|空手|不持物|不拿东西|不拿道具|不持道具)")
-_CLOSED = r"(?:闭眼|闭目|合眼|双眼紧闭|双眼闭合|眼睛闭合|眼睛紧闭|闭上双眼)"
-_CAMERA = r"(?:看向镜头|看镜头|看相机|看向相机|注视镜头|直视镜头|对视镜头)"
-_CLOSED_GAZE = re.compile(_CLOSED+_CAMERA)
 # Compose equivalent receiver/orientation forms at the shared fact owner.
 _CAMERA_VIEW = r"(?:镜头|相机)"
 _FACE_ABSENT = re.compile(r"(?:脸|脸部|面部|正脸)(?:完全)?(?:不可见|不入画|在画外)")
@@ -63,11 +58,20 @@ def _hand_state(text, inherited_side=None):
     from .author_facts import book_turn_hands
     if hands:=book_turn_hands(core):
         return ("双手" if len(hands)==2 else {"left":"左手","right":"右手"}[hands[0]]), "engaged"
-    for state, pattern in (("held",_HOLD),("empty",_EMPTY)):
-        if match := pattern.fullmatch(core):
-            return match["side"], state
-        if inherited_side and (match := pattern.fullmatch(inherited_side+core)):
-            return match["side"], state
+    from .semantic_domains import hand_gesture_atom
+    # A real primary held object is proved by the shared object grammar.
+    # Touch or bracing support does not establish a carried object.
+    candidates = (core, inherited_side+core) if inherited_side else (core,)
+    for word in candidates:
+        if match := EMPTY_HAND_CLAUSE.fullmatch(word):
+            return match["side"], "empty"
+        # Obligation syntax and the two equivalent bilateral owner labels
+        # do not change the action or its proved physical object.
+        normalized=re.sub(r"^("+_SIDE+r")"+HAND_REQUIREMENT,
+                          lambda m: "双手" if m[1]=="两手" else m[1],word)
+        normalized=re.sub(r"^(左手|右手|双手)(?:手持)",r"\1持",normalized)
+        if (atom:=hand_gesture_atom(normalized)) and atom.get("contact") in (None,"hold","pinch"):
+            return {"left":"左手","right":"右手","both":"双手"}[atom["hand"]], "held"
     return None
 
 
@@ -154,6 +158,11 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             else:
                 for start,end in group.parts:
                     current_goal[start:end]=" "*(end-start)
+        goal="".join(current_goal)
+    if unique and (retired:=retracted_closed_eyelid_spans(goal)):
+        current_goal=list(goal)
+        for start,end in retired:
+            current_goal[start:end]=" "*(end-start)
         goal="".join(current_goal)
     result=correction_conflicts+vocabulary_conflicts(fields,goal,prefixes)+visual_fact_conflicts(fields,goal,prefixes)
     seen={(r["path"],*r["values"]) for r in result}
@@ -577,7 +586,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         return _OWNER.sub("",_LABEL.sub("",word))
     for word in goal_words:
         phrase=literal(word)
-        if (closure:=re.match(_CLOSED,phrase)) and _gaze_literal(phrase[closure.end():]) is not None:
+        if (closure:=CLOSED_EYELIDS.match(phrase)) and _gaze_literal(phrase[closure.end():]) is not None:
             add(prefix+"gaze",word,word,"明确闭眼与注视外部目标互斥；朝向目标但闭眼可以保留。")
     gaze=fields.get(prefix+"gaze",{})
     actual=control_value(prefix+"gaze",gaze)
@@ -587,7 +596,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             actual=None
     gaze_goal=next((w for w in goal_words if _gaze_literal(literal(w)) is not None),None)
     closed=next((w for w in goal_words+_clauses(field_text(fields,prefix+"eyelids"))
-                 +_clauses(field_text(fields,prefix+"expression")) if re.fullmatch(_CLOSED,literal(w))),None)
+                 +_clauses(field_text(fields,prefix+"expression")) if CLOSED_EYELIDS.fullmatch(literal(w))),None)
     if not closed:
         for axis,key in (("eyelids","state"),("expression","lids")):
             row=fields.get(prefix+axis,{})

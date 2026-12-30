@@ -855,8 +855,15 @@ _CHOICE_PAIR = re.compile(
 
 # Explicit hand-emptiness assertions, distinct from hands being off-frame.
 BOTH_HANDS_EMPTY_OWNER = r"(?:双手|两手)(?:全都|都|均)?"
-ALL_HANDS_EMPTY_CLAUSE = (r"(?:"+BOTH_HANDS_EMPTY_OWNER+r"|入画的手(?:全都|都|均)?)"
-                          r"(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手)")
+HAND_REQUIREMENT = r"(?:同时)?(?:必须|务必|一定要)?"
+_EMPTY_HAND_STATE = (HAND_REQUIREMENT+r"(?:自然放松|放松|自然)?[，,、 ]*"
+                     r"(?:空着|空置|空手|空空|不持物|不拿东西|不拿道具|不持道具|"
+                     r"没有拿(?:任何)?(?:东西|物品|道具)|什么也没拿)")
+# A default about visible hands is not a whole-subject negative
+# possession assertion (a hand outside the frame may still hold something).
+ALL_HANDS_EMPTY_CLAUSE = (r"(?:"+BOTH_HANDS_EMPTY_OWNER+_EMPTY_HAND_STATE+
+    r"|入画的手(?:全都|都|均)?(?:自然放松|放松|自然)?[，,、 ]*(?:空着|空置|空手))")
+EMPTY_HAND_CLAUSE = re.compile(r"(?P<side>左手|右手|双手|两手)(?:全都|都|均)?"+_EMPTY_HAND_STATE)
 
 
 def alternative_arms(text: str):
