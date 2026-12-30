@@ -35,3 +35,22 @@ class ExternalBriefReplayTests(unittest.TestCase):
                 briefs.write_text(json.dumps(rows))
                 proc=subprocess.run([sys.executable,str(TOOL),"--briefs",str(briefs)],cwd=ROOT,capture_output=True,text=True)
                 self.assertEqual(proc.returncode,2)
+
+    def test_ambiguous_external_brief_or_prior_report_cannot_be_replayed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            briefs=Path(folder)/"briefs.json"
+            previous=Path(folder)/"previous.json"
+            valid={"height_85":{"brief":"女生在车站，全身，人物画高八成五","count":1}}
+            briefs.write_text(json.dumps(valid,ensure_ascii=False),encoding="utf-8")
+            initial=subprocess.run([sys.executable,str(TOOL),"--briefs",str(briefs)],cwd=ROOT,capture_output=True,text=True)
+            self.assertEqual(initial.returncode,0,initial.stderr)
+            # Two contradictory briefs under the same known key cannot select the last silently.
+            briefs.write_text('{"height_85":{"brief":"女生在车站，全身","count":1},'+json.dumps(valid,ensure_ascii=False)[1:],encoding="utf-8")
+            rejected=subprocess.run([sys.executable,str(TOOL),"--briefs",str(briefs)],cwd=ROOT,capture_output=True,text=True)
+            self.assertEqual(rejected.returncode,2,rejected.stderr)
+            self.assertIn("duplicate key",rejected.stderr)
+            briefs.write_text(json.dumps(valid,ensure_ascii=False),encoding="utf-8")
+            previous.write_text('{"records":{},'+initial.stdout.lstrip()[1:],encoding="utf-8")
+            rejected=subprocess.run([sys.executable,str(TOOL),"--briefs",str(briefs),"--previous",str(previous)],cwd=ROOT,capture_output=True,text=True)
+            self.assertEqual(rejected.returncode,2,rejected.stderr)
+            self.assertIn("duplicate key",rejected.stderr)

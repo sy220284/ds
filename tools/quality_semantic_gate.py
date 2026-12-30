@@ -648,12 +648,13 @@ def main() -> int:
     parser.add_argument("--observations", required=True, type=Path,
                         help="Strict typed observation record; partial legacy reports are not admitted.")
     args = parser.parse_args()
+    from ds.core.json_input import strict_json_loads
     try:
         raw = MANIFEST.read_bytes()
         digest = sha256(raw).hexdigest()
         if digest != FROZEN_SHA256:
             raise ValueError("frozen development oracle changed")
-        supplied = json.loads(args.observations.read_text(encoding="utf-8"))
+        supplied = strict_json_loads(args.observations.read_text(encoding="utf-8"))
         if not isinstance(supplied, dict) or supplied.get("manifest_sha256") != digest:
             raise ValueError("observations do not identify the frozen oracle")
         report = evaluate_manifest(json.loads(raw), supplied.get("observations"))
