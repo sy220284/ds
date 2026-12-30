@@ -176,16 +176,19 @@ _FRACTION = rf"(?:{NUMBER_TOKEN}分之{NUMBER_TOKEN}|一半)"
 _PERCENT = rf"(?:百分之{NUMBER_TOKEN}|{NUMBER_TOKEN}\s*[%％])"
 _HEIGHT_MAGNITUDE = rf"(?:{_PERCENT}|{_CHENG}|{_FRACTION})"
 _HEIGHT_NUMBER = rf"(?:{_HEIGHT_MAGNITUDE}|{NUMBER_TOKEN})"
+_HEIGHT_BOUND = r"至少|不低于|不小于|大于等于|至多|最多|不超过|不高于|小于等于|超过|低于|小于|大于"
+_HEIGHT_OWNER = r"人物(?:全身|从头到脚|身形)?|身形|身高所"
 _HEIGHT_PREFIX = (
-    r"(?P<negative1>不要|禁止|避免|不得|不许)?(?P<figure_owner>人物(?:全身|从头到脚)?|身高所)?"
-    r"(?P<negative2>不要|禁止|避免|不得|不许|不)?(?:只|仅)?(?P<approx1>约|大约|大概)?"
+    rf"(?P<negative1>不要|禁止|避免|不得|不许)?(?P<figure_owner>{_HEIGHT_OWNER})?"
+    r"(?P<negative2>不要|禁止|避免|不得|不许|不(?!低于|小于|超过|高于))?(?:只|仅)?(?P<approx1>约|大约|大概)?"
+    rf"(?P<pre_operator>{_HEIGHT_BOUND})?"
     r"(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?"
 )
 _FIGURE_HEIGHT_PREFIX = re.compile(_HEIGHT_PREFIX)
 _FIGURE_HEIGHT = re.compile(
     _HEIGHT_PREFIX +
     r"(?P<negative3>不要|禁止|避免|不得|不许)?"
-    r"(?P<operator>至少|不低于|不小于|大于等于|至多|最多|不超过|不高于|小于等于|超过|低于|小于|大于|约|大约|大概)?"
+    rf"(?P<operator>{_HEIGHT_BOUND}|约|大约|大概)?"
     rf"(?P<low>{_HEIGHT_NUMBER})(?:\s*(?P<range>[-–—至到~～])\s*(?P<high>{_HEIGHT_NUMBER}))?"
     r"(?P<approx2>左右|上下|附近)?")
 _FIGURE_ALTERNATIVE = re.compile(rf"[\s，,、]*(?:或(?:者)?|还是)\s*(?:人物(?:全身|从头到脚)?(?:只|仅|约)?(?:占(?:画面高度|画面高|画高|高度|高)|画高)\s*(?:的\s*)?)?{_HEIGHT_MAGNITUDE}(?:\s*(?:吗)?[？?])?(?=$|[\s，,。；;？！?])")
@@ -234,7 +237,12 @@ def _height_constraint(match: re.Match[str]) -> HeightConstraint | None:
     if low is None:
         return None
     negative = any(match[f"negative{i}"] for i in (1,2,3))
-    operator = match["operator"]
+    # A quantifier attaches to the same occupancy relation on either side
+    # of the predicate. Two qualifiers are not silently collapsed to one.
+    pre, post = match["pre_operator"], match["operator"]
+    if pre and post:
+        return HeightConstraint("unresolved_bound", low, None)
+    operator = pre or post
     approximate = bool(match["approx1"] or match["approx2"] or operator in ("约","大约","大概"))
     if high_text:
         high = _parse_height(high_text, inherited_unit=_height_unit(low_text))
@@ -255,6 +263,31 @@ def _height_constraint(match: re.Match[str]) -> HeightConstraint | None:
     if approximate:
         return HeightConstraint("unresolved_approx" if negative else "approx", low, low)
     return HeightConstraint("exclude" if negative else "exact", low, low)
+
+
+# Pixel height is a frame-relative quantity only when the author also
+# supplies one unambiguous output canvas. A default size or an object's
+# dimensions are not a scale denominator.
+_FIGURE_PIXEL_HEIGHT = re.compile(
+    rf"(?:人物(?:全身|身形)?|身形)(?P<approx>约|大约|大概)?(?:高|高度(?:为|是)?)\s*"
+    rf"(?P<pixels>{ARABIC_DECIMAL})\s*(?:像素|px)(?P<around>左右|上下|附近)?", re.I)
+
+
+def _explicit_canvas_height(goal, pieces):
+    from .delivery_contract import delivery_pixel_claim, delivery_pixel_dimensions
+    from .author_facts import clause_modality
+    sizes = set()
+    for start, piece in pieces:
+        match = delivery_pixel_claim(piece)
+        if not match or not match["label"] or match["label"] == "尺寸":
+            continue
+        if clause_modality(piece) or local_question(goal,start,piece):
+            return None
+        size = delivery_pixel_dimensions(match)
+        if size is None:
+            return None
+        sizes.add((size["width_px"],size["height_px"]))
+    return next(iter(sizes))[1] if len(sizes)==1 else None
 
 
 _FIGURE_QUESTION = re.compile(r"\s*(?:吗(?:[？?]|$)|[？?])")
@@ -285,7 +318,26 @@ def figure_height_claims(scene: dict, *, pieces: list[tuple[int,str]] | None = N
     complete=goal_pieces(scene) if pieces is None else None
     for start,piece in (complete if complete is not None else pieces or []):
         match=_FIGURE_HEIGHT.match(piece)
-        if not match:continue
+        if not match:
+            pixel = _FIGURE_PIXEL_HEIGHT.fullmatch(piece)
+            if pixel is None:
+                continue
+            end = start + len(piece)
+            if (goal[start:end] != piece or not all(i in eligible for i in range(start,end))
+                    or local_question(goal,start,piece)):
+                continue
+            if complete is None:
+                complete=goal_pieces(scene)
+            canvas_height=_explicit_canvas_height(goal,complete)
+            value=exact_number(pixel["pixels"])
+            if canvas_height is None or value is None or value <= 0:
+                continue
+            fraction=value/canvas_height
+            approx=bool(pixel["approx"] or pixel["around"])
+            result.append(FigureHeightEvidence(
+                None if approx else float(fraction),start,end,piece,
+                constraint=HeightConstraint("approx" if approx else "exact",fraction,fraction)))
+            continue
         if not match["figure_owner"]:
             from .intent_planner import _has_person_cue
             if complete is None:

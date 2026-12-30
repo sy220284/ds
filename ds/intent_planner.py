@@ -1683,6 +1683,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
     source = _SourceSlice.from_text("")
     clause, covered, actor_only = '', set(), set()
     shot_directions = set()
+    standalone_directions = []
     visible_literals = []
     deferred_landmark_context=[]
     delivery_dimensions = None
@@ -1987,6 +1988,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             continue
         if modality!="alternative" and local_question(text, source.offsets[0], original):
             add_unresolved({"text":original, "reason":"问句不作为已确定的人像动作、比例或机位。"})
+            continue
+        if modality is None and re.fullmatch(RATIO_DIRECTION,clause):
+            # Direction is an independent constraint, not a numeric ratio.
+            # Resolve it only once explicit aspect or canvas values are known.
+            standalone_directions.append(source)
             continue
         # A true capture-intention introducer is syntax, not an unrecognized
         # field label. Keep its exact source in the receipt and only enter
@@ -3340,6 +3346,18 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                                   'message':'同一主体同一画面给出明确正反指令，请选定一个。原文未修改。',
                                   'values':list(pair)})
     ratio = fields.get('aspect_ratio', {}).get('value')
+    if standalone_directions:
+        if ratio is None and delivery_dimensions:
+            ratio = f'{delivery_dimensions["width_px"]}:{delivery_dimensions["height_px"]}'
+        for source in standalone_directions:
+            clause=source.text
+            covered,actor_only=set(),set()
+            if ratio is None:
+                add_unresolved({"text":clause,"reason":"画幅方向已明确，但尚无明确宽高比或交付尺寸；请选定比例。"})
+                continue
+            shot_directions.update(ratio_directions(clause))
+            if witness:=source.witness((0,len(clause))):
+                evidence.append({"path":"aspect_ratio","phrase":clause,"kind":"literal","owner":"frame","_source_spans":[witness]})
     match = re.fullmatch(r'([1-9]\d{0,5}):([1-9]\d{0,5})', str(ratio))
     if len(shot_directions) > 1 or (match and (
             ('横幅' in shot_directions and int(match[1]) <= int(match[2])) or
