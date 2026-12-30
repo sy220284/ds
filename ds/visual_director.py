@@ -1090,12 +1090,19 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
                       and part("shoulders") and part("torso"))
     if actor_primary and not overhead and named and (named_frame or body_frame) and field("framing") and not nonphotographic_medium(scene["fields"]) and not has_explicit_light_receiver(scene):
         clothing = subj("clothing") if body_frame and not _forbidden(scene, "cloth") else None
-        face_cue = light_cue(named["value"]) if named_frame else None
+        profile_pose = subj("head_pose", r"正侧面|侧脸|侧面")
+        profile_visible = bool(named_frame and profile_pose and face_readable and not field(
+            "focus", r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)"))
+        profile_cue = (light_cue(named["value"], receiver="profile", include_body=body_frame,
+                                 clothed=bool(clothing)) if profile_visible else None)
+        face_cue = profile_cue or (light_cue(named["value"]) if named_frame else None)
         if face_cue:
             name = face_cue[0]
             if name == "rim":
                 applicable = bool(axes is not None and axes.body != "head" and part("hair") and part("torso")
                                   and not _forbidden(scene, "hair") and not subj("hair", r"光头|秃头|无头发|没有头发"))
+            elif name == "profile-side":
+                applicable = profile_visible
             else:
                 applicable = (face_readable and part("left_eye") and part("right_eye") and part("nose") and part("mouth")
                               and not subj("head_pose", r"正侧面|侧脸|侧面")
@@ -1105,7 +1112,9 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         body_cue = light_cue(named["value"], receiver="body", clothed=bool(clothing)) if body_frame and not face_cue and not silhouette else None
         if cue := face_cue or body_cue:
             name, instruction, observation = cue
-            add("light." + name, "environment", [named, field("framing"), clothing if body_cue else None], instruction, observation)
+            add("light." + name, "environment", [named, field("framing"),
+                profile_pose if name == "profile-side" else None,
+                clothing if body_cue or name == "profile-side" and body_frame else None], instruction, observation)
     # A named physical source alone leaves the receiver open. Use only
     # currently visible and explicitly bound surfaces for the proposed
     # picture. This is an observable design cue, not a fabricated source,

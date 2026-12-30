@@ -698,9 +698,14 @@
         "test_visual_method_witness.VisualMethodWitness.test_persisted_exclusive_eye_lines_are_not_deliverable",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_named_source_origin_without_invented_receiver_and_conflict_rechecked",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_turns_source_origin_into_visible_light_relation_without_override",
-        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_does_not_invent_book_contact_or_new_light_source"
+        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_does_not_invent_book_contact_or_new_light_source",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_closeup_needs_face_shape_not_two_cheek_recipe",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_and_torso_share_one_light_direction_when_both_visible",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_side_light_combination_reaches_visible_body_without_face",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_local_receiver_or_incompatible_recipe_does_not_borrow_profile",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_keeps_independent_visible_rim_recipe"
       ],
-      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证原有主光向与可见人物、阅读物亮暗关系共享受光设计，不凭源方向猜光源角色与手部接触；多手法联合仍待证。",
+      "remaining": "六种比例骨架共享主焦、可见锚点和首读职责；可唯一判定的网格、动态交会与折入边界也共享几何。通用多手法的联合优先级仍待核实。 近处旋梯的构图、空间层次与光影共享俯仰证据，水平相对位置不覆盖视觉职责。 近梯联合受光不仅投影，广泛精修亦使用同一实际证据，显式选择仍合法。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证原有主光向与可见人物、阅读物亮暗关系共享受光设计，不凭源方向猜光源角色与手部接触；多手法联合仍待证。 已证明确侧光方向与硬光质地共用命名配方，按实际可见侧脸/躯干生成同向明暗关系；不借背面、明确局部受光或双颊图式，保留独立轮廓光，仍不代表实际成图。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -914,9 +919,14 @@
         "test_overhaul_light_role_closure.LightRoleClosure.test_unbound_primary_side_recommendation_uses_author_axis_before_search",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_full_reading_scene_joint_admission_keeps_hard_endpoints",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_turns_source_origin_into_visible_light_relation_without_override",
-        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_does_not_invent_book_contact_or_new_light_source"
+        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_does_not_invent_book_contact_or_new_light_source",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_closeup_needs_face_shape_not_two_cheek_recipe",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_and_torso_share_one_light_direction_when_both_visible",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_side_light_combination_reaches_visible_body_without_face",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_local_receiver_or_incompatible_recipe_does_not_borrow_profile",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_keeps_independent_visible_rim_recipe"
       ],
-      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证唯一人像受光主体的完整主光配方与作者方向共享轴约束，两个不同主灯位置不得叠加；推荐先收缩明确方向域、应用及交付复验，补光独立。非通用全灯组求解。 已证明确半身阅读动作、实物关系与可见受光部位共享场景导演保护，非通用多手法联合。",
+      "remaining": "六种比例骨架的推荐、应用、计划和编译共享可见锚点，四种明确类落实几何；不为根号矩形/和谐三角虚构唯一落点。通用多手法联合求解尚未完成。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证三分眼位与独立视线的空间方向联动：参数域过滤、自动选择、直接应用和交付重验共享当前明确视线；来源限定的相反眼位不能绕过追加事务直接交付。仍非通用多手法联合决策。 已证唯一人像受光主体的完整主光配方与作者方向共享轴约束，两个不同主灯位置不得叠加；推荐先收缩明确方向域、应用及交付复验，补光独立。非通用全灯组求解。 已证明确半身阅读动作、实物关系与可见受光部位共享场景导演保护，非通用多手法联合。 已证明确侧光方向与硬光质地共用命名配方，按实际可见侧脸/躯干生成同向明暗关系；不借背面、明确局部受光或双颊图式，保留独立轮廓光，仍不代表实际成图。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },
@@ -1219,9 +1229,14 @@
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_turns_source_origin_into_visible_light_relation_without_override",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_director_does_not_invent_book_contact_or_new_light_source",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_named_source_origin_without_invented_receiver_and_conflict_rechecked",
-        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_full_reading_scene_joint_admission_keeps_hard_endpoints"
+        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_full_reading_scene_joint_admission_keeps_hard_endpoints",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_closeup_needs_face_shape_not_two_cheek_recipe",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_and_torso_share_one_light_direction_when_both_visible",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_side_light_combination_reaches_visible_body_without_face",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_local_receiver_or_incompatible_recipe_does_not_borrow_profile",
+        "test_overhaul_visible_light_receivers.VisibleLightReceiversTests.test_profile_keeps_independent_visible_rim_recipe"
       ],
-      "remaining": "导演与其他模块共同的完整决策结果仍缺 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证已声明光源方向加现有可见性与局部阅读关系生成可观察光影线索，显式受光面仍优先，未证明成片审美。",
+      "remaining": "导演与其他模块共同的完整决策结果仍缺 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。 已证已声明光源方向加现有可见性与局部阅读关系生成可观察光影线索，显式受光面仍优先，未证明成片审美。 已证明确侧光方向与硬光质地共用命名配方，按实际可见侧脸/躯干生成同向明暗关系；不借背面、明确局部受光或双颊图式，保留独立轮廓光，仍不代表实际成图。",
       "image_paused": false,
       "remaining_kind": "code_gap"
     },

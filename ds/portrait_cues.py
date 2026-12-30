@@ -936,21 +936,15 @@ def has_explicit_light_receiver(scene):
     return False
 
 
-def light_cue(value, *, receiver="face", clothed=False):
+def light_cue(value, *, receiver="face", clothed=False, include_body=False):
     """Resolve one named illumination on the actually visible receiver."""
-    if receiver == "body":
-        surface = "衣料" if clothed else "身体轮廓"
-        if value in ("侧光", "左侧光", "右侧光", "硬侧光", "斜侧光"):
-            return ("body-side", f"受光侧肩线与躯干亮面沿同一光向展开，{surface}转折由亮到暗；" +
-                    ("阴影边界清晰，背光轮廓仍可辨。" if value == "硬侧光" else "背光侧保留自然明暗层次，与邻接背景分开。"),
-                    f"核对肩线与{surface}的明暗是否沿同一方向，背光轮廓是否仍可辨。")
-        if value == "斑驳光":
-            return ("body-patches", f"疏密有别的光斑落在肩部和{surface}上，亮斑随身体曲面转折；邻近环境的光斑与人物受光方向一致，避免满画面均匀碎亮。",
-                    f"核对人物上是否实际出现间断光斑，{surface}明暗与邻近环境是否协调。")
-        return None
+    surface = "衣料" if clothed else "身体轮廓"
+    if receiver == "body" and value == "斑驳光":
+        return ("body-patches", f"疏密有别的光斑落在肩部和{surface}上，亮斑随身体曲面转折；邻近环境的光斑与人物受光方向一致，避免满画面均匀碎亮。",
+                f"核对人物上是否实际出现间断光斑，{surface}明暗与邻近环境是否协调。")
     tokens = named_light_tokens(value)
     if not tokens:
-        return _single_light_cue(value)
+        return _single_light_cue(value) if receiver == "face" else None
     main = [token for token in tokens if token in _MAIN_LIGHT]
     if _named_key_conflict({token: token for token in tokens}):
         return None
@@ -960,6 +954,24 @@ def light_cue(value, *, receiver="face", clothed=False):
     for word in _clauses(value):
         if not named_light_tokens(word):
             return None
+    # A specific lateral direction and a hard quality refine the same
+    # side-light mechanism, independent of how much of the actor is visible.
+    # Do not borrow frontal patterns, rim effects, or unknown local targets.
+    if receiver in ("body", "profile"):
+        if not set(tokens) <= set(_SIDE_MODES):
+            return None
+        hard = "硬侧光" in tokens
+        body = f"受光侧肩线与躯干亮面沿同一光向展开，{surface}转折由亮到暗"
+        edge = "阴影边界清晰，背光轮廓仍可辨。" if hard else "背光侧保留自然明暗层次，与邻接背景分开。"
+        if receiver == "body":
+            return ("body-side", body + "；" + edge,
+                    f"核对肩线与{surface}的明暗是否沿同一方向，背光轮廓是否仍可辨。")
+        profile = "可见侧脸的亮面随面部起伏转折，背光面保留轮廓"
+        if include_body:
+            profile += "；" + body
+        return ("profile-side", profile + "；" + edge,
+                "核对可见侧脸的明暗边界及背光轮廓是否协调" +
+                (f"，肩线与{surface}是否保持同一光向。" if include_body else "。"))
     specific_side = next((token for token in tokens if token in _SIDE_QUALIFIERS), None)
     side = specific_side[0] if specific_side else None
     refined = bool(main and main[0] in _LATERAL_MAIN and side)
