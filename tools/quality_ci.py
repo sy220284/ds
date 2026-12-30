@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 import unittest
+import warnings
 
 # Support both direct scripts and module imports from the test suite.
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,6 +161,45 @@ def coverage_digest(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
+def combine_coverage() -> int:
+    """Reject incomplete coverage unions, even if coverage reports exit zero.
+
+    Keep the raw evidence on failure. A previous or partially written combined
+    file must never be mistaken for the output of this invocation.
+    """
+    from coverage import Coverage
+    from coverage.exceptions import CoverageException, CoverageWarning
+
+    cov = Coverage(messages=True)
+    target = Path(cov.get_option("run:data_file")).resolve()
+    if target.exists():
+        print(f"Coverage combine refused existing output: {target}", file=sys.stderr)
+        return 1
+    try:
+        # Capture the same parallel-file population explicitly. Coverage 7.18+
+        # may combine remaining inputs implicitly during reporting, so consume
+        # them only after the complete strict union succeeds.
+        inputs = sorted(path for path in target.parent.iterdir()
+                        if path.name.startswith(target.name + ".")
+                        and not path.name.endswith("-journal")) if target.parent.is_dir() else []
+        for path in inputs:
+            if not path.is_file() or path.stat().st_size <= 0:
+                raise ValueError(f"not a regular coverage file or empty: {path}")
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", CoverageWarning)
+            cov.combine(data_paths=[str(path) for path in inputs], strict=True, keep=True)
+            if not cov.get_data().has_arcs():
+                raise ValueError("combined data does not contain branch coverage")
+            cov.save()
+        for path in inputs:
+            path.unlink()
+    except (CoverageException, CoverageWarning, ValueError, OSError) as exc:
+        target.unlink(missing_ok=True)
+        print(f"Coverage combine failed: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 class EvidenceResult(unittest.TextTestResult):
     """Record actual started tests (including skipped tests) and wall durations."""
     def __init__(self, *args, **kwargs):
@@ -219,7 +259,8 @@ def run_job(plan_path: Path, index: int, out: Path, use_coverage: bool) -> int:
     receipt = {"identity":identity(),"index":index,"workers":results}
     validate_receipt(plan,receipt,index)
     if use_coverage:
-        subprocess.run([sys.executable,"-m","coverage","combine"],cwd=ROOT,check=True)
+        subprocess.run([sys.executable, str(Path(__file__).resolve()), "combine"],
+                       cwd=ROOT, check=True)
         source = Path(os.environ.get("COVERAGE_FILE",str(ROOT/".coverage")))
         data = out/"coverage.data"
         shutil.copyfile(source,data)
@@ -281,6 +322,7 @@ def main() -> int:
     p.add_argument("index",type=int)
     p.add_argument("output",type=Path)
     p.add_argument("--coverage",action="store_true")
+    sub.add_parser("combine", help="combine coverage, failing on corrupt or missing data")
     p = sub.add_parser("smoke-receipt")
     p.add_argument("output",type=Path)
     p = sub.add_parser("verify")
@@ -299,6 +341,8 @@ def main() -> int:
         return worker(args.plan,args.index,args.worker,args.output)
     if args.command == "run":
         return run_job(args.plan,args.index,args.output,args.coverage)
+    if args.command == "combine":
+        return combine_coverage()
     if args.command == "smoke-receipt":
         write(args.output/"receipt.json",{"identity":identity(),
               "coverage_sha256":coverage_digest(args.output/"coverage.data")})

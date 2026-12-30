@@ -74,7 +74,7 @@ jobs:
         run: |
           python -m coverage run tools/quality_cli_smoke.py
           # The smoke parent never imports ds; the proof comes from installed CLI children.
-          python -m coverage combine
+          python tools/quality_ci.py combine
           python -m coverage json -o coverage-artifacts/installed-cli.json
           python tools/quality_coverage.py coverage-artifacts/installed-cli.json --cli-proof
           cp "$COVERAGE_FILE" coverage-artifacts/coverage.data
@@ -168,7 +168,7 @@ jobs:
         run: python tools/quality_ci.py verify plan.json incoming "$RUNNER_TEMP/ds-coverage" coverage-artifacts
       - name: Combine and report coverage
         run: |
-          python -m coverage combine
+          python tools/quality_ci.py combine
           python -m coverage json -o coverage-artifacts/coverage.json
           python -m coverage report > coverage-artifacts/coverage.txt
           cat coverage-artifacts/coverage.txt

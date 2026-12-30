@@ -119,3 +119,90 @@ class DistributedQualityTests(unittest.TestCase):
                 write(checks/"installed-cli.json",{**report,"files":{}})
                 with self.assertRaisesRegex(ValueError,"installed CLI route"):
                     verify_artifacts(root/"plan.json",root,root/"combined",root/"out")
+
+
+class StrictCoverageCombineTests(unittest.TestCase):
+    """Real SQLite files exercise the same combine command used in all CI jobs."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.base = Path(self.temp.name) / ".coverage"
+
+    def raw(self, suffix, arcs):
+        from coverage import CoverageData
+        data = CoverageData(basename=str(self.base) + "." + suffix)
+        data.add_arcs(arcs)
+        data.write()
+        return Path(data.data_filename())
+
+    def combine(self):
+        import os
+        import subprocess
+        import sys
+        root = Path(__file__).resolve().parents[1]
+        return subprocess.run([sys.executable, str(root/"tools/quality_ci.py"), "combine"],
+                              cwd=root, capture_output=True, text=True,
+                              env={**os.environ,"COVERAGE_FILE":str(self.base),
+                                   "COVERAGE_RCFILE":str(root/"pyproject.toml")})
+
+    def test_corrupt_input_is_fatal_even_with_valid_data(self):
+        good = self.raw("a-valid", {"ds/example.py": [(1, 2)]})
+        broken = Path(str(self.base) + ".z-corrupt")
+        broken.write_bytes(b"corrupt sqlite file")
+        result = self.combine()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("file is not a database", result.stderr)
+        self.assertFalse(self.base.exists(), "failed combine must not publish partial coverage")
+        self.assertTrue(good.exists())
+        self.assertTrue(broken.exists())
+
+    def test_valid_branch_inputs_preserve_union_and_duplicates(self):
+        import shutil
+        from coverage import CoverageData
+        good = self.raw("a-valid", {"ds/example.py": [(1, 2)]})
+        shutil.copyfile(good, Path(str(self.base)+".b-duplicate"))
+        self.raw("c-valid", {"ds/example.py": [(2, -1)]})
+        self.raw("d-empty", {})
+        result = self.combine()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        combined = CoverageData(basename=str(self.base))
+        combined.read()
+        self.assertTrue(combined.has_arcs())
+        self.assertEqual(set(combined.arcs("ds/example.py")), {(1, 2), (2, -1)})
+        self.assertEqual(list(self.base.parent.glob(".coverage.*")), [],
+                         "reporting must not implicitly combine raw files again")
+
+    def test_no_inputs_is_fatal(self):
+        result = self.combine()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No data to combine", result.stderr)
+        self.assertFalse(self.base.exists())
+
+    def test_line_only_inputs_are_not_branch_coverage_proof(self):
+        from coverage import CoverageData
+        data = CoverageData(basename=str(self.base)+".lines")
+        data.add_lines({"ds/example.py":[1]})
+        data.write()
+        result = self.combine()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("branch coverage", result.stderr)
+        self.assertFalse(self.base.exists())
+
+    def test_unexpected_directory_is_not_ignored(self):
+        good = self.raw("valid", {"ds/example.py": [(1, 2)]})
+        folder = Path(str(self.base)+".directory")
+        folder.mkdir()
+        result = self.combine()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("not a regular coverage file", result.stderr)
+        self.assertTrue(good.exists())
+        self.assertFalse(self.base.exists())
+
+    def test_preexisting_output_is_not_reused(self):
+        self.base.write_bytes(b"old result")
+        self.raw("valid", {"ds/example.py": [(1, 2)]})
+        result = self.combine()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("existing output", result.stderr)
+        self.assertEqual(self.base.read_bytes(), b"old result")
