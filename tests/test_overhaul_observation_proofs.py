@@ -147,3 +147,22 @@ class ActualObservationProofsTests(unittest.TestCase):
             self.assertEqual(report['denominator'],88)
             self.assertEqual(report['counts']['pass'],6)
             self.assertEqual(report['exit_code'],1)
+
+    def test_standalone_gate_rejects_ambiguous_observation_json(self):
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        from tools.quality_semantic_gate import FROZEN_SHA256
+        root=Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            source=Path(directory)/'observations.json'
+            payload=json.dumps({'manifest_sha256':FROZEN_SHA256,'observations':[self.gallery]},ensure_ascii=False)
+            # Last-key-wins would silently discard the first observation array.
+            source.write_text('{"observations":[],'+payload[1:],encoding='utf-8')
+            environment=dict(os.environ)
+            environment.pop('PYTHONPATH',None)
+            run=subprocess.run([sys.executable,str(root/'tools/quality_semantic_gate.py'),'--observations',str(source)],
+                               cwd=directory,env=environment,text=True,capture_output=True)
+            self.assertEqual(run.returncode,2,run.stdout[:500]+run.stderr)
+            self.assertIn("duplicate key",run.stderr)

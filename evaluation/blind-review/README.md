@@ -96,6 +96,7 @@ python -m tools.quality_image_regression historical > /private/history.json
 1. 每个版本保留独立 SceneSpec、完整 `compile --handoff` 回执、精确 40 位 Git commit、
    **实际送入后端的文本原始文件**（如有人工改写则记录改后的文本）、后端型号和实际参数
    （seed、分辨率、采样等仅在已知时记录；不可用则省略）。
+   若编译使用 `--backend`，同时保存原始生成端档案 JSON，不以模型名称或推测参数替代。
 2. 在生成之前导出同一验收计划（如果容器规格需要取整，先选定
    `--artifact-aspect nearest-pixel`）；返回图片后用相同场景、回执与量化配置绑定图像：
 
@@ -103,6 +104,7 @@ python -m tools.quality_image_regression historical > /private/history.json
    ds frame-review scene.json --handoff handoff.json --artifact-image result.png --json > plan.json
    ```
 
+   若回执绑定生成端档案，两步复核均传原始 `--backend profile.json`。
    从 plan.json 复制 `observation_template` 为 observations.json，填写实际可见依据和量化观察；
    默认为 unknown，不能以场景规范、编译成功或回执证明实际图像通过。
    分开查看 assessment.hard_goals 与 assessment.artistic_goals，不能相互抵消。
@@ -118,11 +120,15 @@ python -m tools.quality_image_regression historical > /private/history.json
      --actual-prompt submitted.txt --observations observations.json > /private/record-P1-1.json
    ```
 
+   编译使用生成端档案时加 `--backend-profile profile.json`（不同于生成器名称
+   `--backend` 和实际生成参数 `--parameters`）。档案仅用于重放预检；
+   匹配后记录摘要，缺档案仍保留未验证结果，错档案拒绝。
    未知后端参数省略 `--parameters`；如计划有 `--measure-figures`、
    `--measure file.json` 或非默认 `--artifact-aspect`，本命令也传同样的参数。
    记录命令成功仅说明资料可保存；须看 review.production_ready、assessment、
    coverage、artifact_issues 等。失败和不完整观察照常保存，不当成通过。
-   该命令不是后端 attestation，也不自动审图；没有返回图像的生成尝试另记失败日志，
+   如 `actual_prompt_matches_handoff` 为 false，验收仍评估实际图像相对原规格的表现，
+   但不得归因给未经改写的 CLI 原提示词。该命令不是后端 attestation，也不自动审图；没有返回图像的生成尝试另记失败日志，
    不计作成图评分。不同编译版本使用各自回执与验收计划，只有事先定义的共同硬目标和
    同一盲评维度可作跨版本对比；不可直接合并不同检查项的 pass 数量。
 

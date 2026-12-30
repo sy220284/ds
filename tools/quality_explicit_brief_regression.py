@@ -13,6 +13,9 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Direct script execution must resolve the checkout's shared JSON ingress.
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 CASES = {
     "waist_up": ("一位女生，海边，全身，腰高机位仰拍", 1, "腰高 placement + upward pitch"),
     "low_down": ("一位女生，海边，全身，低机位俯拍", 1, "low placement + downward pitch"),
@@ -125,7 +128,8 @@ def check(key, record, records):
 
 def load_briefs(path):
     """Replay independent input, preserving the registered hard checks."""
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    from ds.core.json_input import strict_json_loads
+    raw = strict_json_loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(raw, dict) or not raw or set(raw)-set(CASES):
         raise ValueError("briefs must be a nonempty object keyed by known regression case IDs")
     if bool("station" in raw) != bool("garden" in raw):
@@ -162,9 +166,10 @@ def main(argv=None):
     parser.add_argument("--briefs", type=Path, help="JSON object of known case IDs with brief/count")
     parser.add_argument("--previous", type=Path, help="prior report for same-input result comparison")
     args=parser.parse_args(argv)
+    from ds.core.json_input import strict_json_loads
     try:
         cases=load_briefs(args.briefs) if args.briefs else CASES
-        previous=json.loads(args.previous.read_text(encoding="utf-8")) if args.previous else None
+        previous=strict_json_loads(args.previous.read_text(encoding="utf-8")) if args.previous else None
         if args.previous and (not isinstance(previous,dict) or not isinstance(previous.get("records"),dict)):
             raise ValueError("previous must be a regression report")
     except (OSError,ValueError) as error:
