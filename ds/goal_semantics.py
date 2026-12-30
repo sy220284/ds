@@ -322,6 +322,17 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
                     and (axis := exact_frame_axes(claim.value)) is not None]
     ratio = fields.get("aspect_ratio", {}).get("value")
     matched_ratio = re.fullmatch(r"([1-9]\d{0,5}):([1-9]\d{0,5})", str(ratio))
+    from .typed_values import RATIO_DIRECTION, ratio_directions
+    from .author_facts import clause_modality
+    from .goal_claims import local_question
+    for start, text in pieces:
+        if (re.fullmatch(RATIO_DIRECTION,text) and not clause_modality(text)
+                and not local_question(scene.get("goal",""),start,text)):
+            direction = ratio_directions(text)
+            if (not matched_ratio or ("横幅" in direction and int(matched_ratio[1]) <= int(matched_ratio[2]))
+                    or ("竖幅" in direction and int(matched_ratio[1]) >= int(matched_ratio[2]))):
+                add("GOAL_LITERAL_CONFLICT","aspect_ratio",text,start,start+len(text),
+                    "作者明确画幅方向，与当前宽高比不一致；请统一取景与交付尺寸。")
     directed_claims = [(claim, directional_frame(claim.token)) for claim, _ in frame_claims]
     directions = {match[1] for _, match in directed_claims if match}
     for claim, matching in directed_claims:
