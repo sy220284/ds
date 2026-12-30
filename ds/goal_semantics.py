@@ -118,11 +118,11 @@ def _conflicts(claim, entry: dict, orientation_pitch: float | int | None = None)
     path, wanted = claim.path, claim.value
     if path == "camera.angle":
         from .optics import declared_pitch
-        from .shot_semantics import camera_axes, camera_height
+        from .shot_semantics import camera_axes, camera_height, camera_height_entails
         if (axes := camera_axes(wanted)) is not None and axes.conflict:
             return True
         wanted_height, height = camera_height(wanted), camera_height(entry.get("value"))
-        if wanted_height and wanted_height != height:
+        if wanted_height and not camera_height_entails(height, wanted_height):
             return True
         expected = declared_pitch({"status": "specified", "value": wanted})
         actual_pitch = declared_pitch(entry)

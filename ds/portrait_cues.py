@@ -51,8 +51,10 @@ _RELATION_DIRECTION = re.compile(
     r"(?P<direction>[左右](?:[前后上下])?|[前后上下])(?:方|侧)(?:来|照来|射来|照入|射入)?")
 _RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?)?"
                       r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
-                      r"左颊|右颊|脸颊|侧脸|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
+                      r"左颊|右颊|脸颊|侧脸|双眼|眼睛|眼部|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
                       r"服装|背景|墙面|墙壁|墙|地面|地板|窗帘|道具)(?:上|处)?")
+# A complete coordinated receiving-surface list shares one asserted source.
+_RELATION_RECEIVERS = _RELATION_RECEIVER + r"(?:(?:与|和|及)" + _RELATION_RECEIVER + r")*"
 _SOURCE_LOCATIONS = ("环境","门内","门外","窗内","窗外","天窗","天空","白墙","灰墙","墙面",
                      "地面","雪面","水面","玻璃面","窗洞","墙壁")
 _RELATION_SOURCE = (r"(?P<location>"+"|".join(_SOURCE_LOCATIONS)+r")(?:的)?"
@@ -70,7 +72,7 @@ _SHADOW_RECEIVER = re.compile(r"(?P<shape>(?:小片|大片|一小片|一大片|�
                               r"(?:树影|枝叶投影|窗框投影|建筑投影|阴影|光斑|光带))"
                               r"(?:落在|投在|投到|照在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
 _NAMED_RECEIVER = re.compile(r"(?P<mode>伦勃朗(?:式)?(?:主)?光|蝴蝶(?:主)?光|正面柔光|侧光分割)"
-                             r"(?:照亮|照在|落在|打在)(?P<receiver>"+_RELATION_RECEIVER+r")")
+                             r"(?:照亮|照在|落在|打在)(?P<receiver>"+_RELATION_RECEIVERS+r")")
 _NEGATIVE_FILL_RECEIVER = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:保持|使用|采用)负补光")
 
 
@@ -92,7 +94,7 @@ _SOURCE_HEAD = _SOURCE_POSITION+r"(?P<quality_before>"+_SOURCE_QUALITY+r")(?P<so
 _DIRECT_ORIGIN=re.compile(_SOURCE_HEAD+r"(?:来|照来|射来|照入|射入)?")
 _DIRECT_RECEIVER=re.compile(_SOURCE_HEAD+
     r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")(?:斜|直接)?"+
-    _LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
+    _LIGHT_TO+r"(?P<receiver>"+_RELATION_RECEIVERS+r")")
 _DIRECT_RECEIVER_REVERSED=re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠)"
     +_SOURCE_HEAD+r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")"+_LIGHT_TO)
 # A reflector's position is compositional, independently of the receiving
@@ -100,7 +102,7 @@ _DIRECT_RECEIVER_REVERSED=re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:�
 # interpret the reflector as an additional direct emitter.
 _REFLECTION_HEAD = _SOURCE_POSITION+r"(?:的)?(?P<surface>"+"|".join(_REFLECTION_SOURCES)+r")(?:的)?(?:反射光|反光)"
 _REFLECTION_TO = _SOURCE_QUALITY+r"(?:补亮|照亮|提亮|填亮|托起)"
-_INDIRECT_RECEIVER = re.compile(_REFLECTION_HEAD+_REFLECTION_TO+r"(?P<receiver>"+_RELATION_RECEIVER+r")")
+_INDIRECT_RECEIVER = re.compile(_REFLECTION_HEAD+_REFLECTION_TO+r"(?P<receiver>"+_RELATION_RECEIVERS+r")")
 _INDIRECT_RECEIVER_REVERSED = re.compile(r"(?P<receiver>"+_RELATION_RECEIVER+r")(?:由|靠|依靠|受到)"
     +_REFLECTION_HEAD+_REFLECTION_TO)
 _CONTEXT_DIRECT_EXCLUSION=re.compile(r"不直接(?:照亮|照射在|照在|照到|照射|照)(?P<receiver>"+_RELATION_RECEIVER+r")")
@@ -176,6 +178,18 @@ def receiver_key(value):
     return _RECEIVER_KEYS.get(re.sub(r"^(?:人物|主体|她|他)(?:的)?","",value).removesuffix("上").removesuffix("处"))
 
 
+
+def receiver_operands(value, start=0):
+    """Exact ordered receiver operands, retaining each local source span."""
+    if not isinstance(value,str) or not re.fullmatch(_RELATION_RECEIVERS,value):
+        return ()
+    parts=tuple((m.group(),(start+m.start(),start+m.end()))
+                for m in re.finditer(_RELATION_RECEIVER, value))
+    # A mixed explicitly named actor list needs separate owner binding.
+    references={m[1] for part,_ in parts if (m:=re.match(r"^(她|他)(?:的)?",part))}
+    return parts if len(references)<=1 else ()
+
+
 def source_first_relation(text):
     """One exact source->receiver statement, preserving light path and polarity."""
     if not isinstance(text,str):
@@ -188,9 +202,15 @@ def source_first_relation(text):
         if m["before"] and after and m["before"]!=after:
             return None
         source_id=_source_identity(source)
+        parts=receiver_operands(m["receiver"],m.start("receiver"))
+        if not parts or len(parts)>1 and m["negative"]:
+            # Do not distribute ambiguous negation over a conjunction.
+            return None
         relation={"kind":"source_receiver","mode":"direct","source_id":source_id,
                 "receiver":m["receiver"],"target_span":m.span("receiver"),
                 "negative":bool(m["negative"]),"only":bool(m["only"])}
+        if len(parts)>1:
+            relation["receivers"]=tuple(part for part,_ in parts)
         if direction:=m["before"] or after:
             relation["direction"]=direction
         if any(m[key].startswith("柔和") for key in ("quality_before","quality_after")):
@@ -204,8 +224,13 @@ def source_first_relation(text):
         if reversed_match and reversed_match["before"]:
             m = reversed_match
     if m:
+        parts=receiver_operands(m["receiver"],m.start("receiver"))
+        if not parts:
+            return None
         relation = {"kind":"source_receiver","mode":"indirect","source_id":_REFLECTION_SOURCES[m["surface"]],
                     "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":False,"only":False}
+        if len(parts)>1:
+            relation["receivers"]=tuple(part for part,_ in parts)
         if m["before"]:
             relation["direction"] = m["before"]
         return relation
@@ -217,7 +242,7 @@ def receiver_scope(receiver, actor):
     key=receiver_key(receiver)
     if key is None:
         return None
-    if key in ("face","cheeks","left_cheek","right_cheek","shadow_face","shoulder","hair","hair_tips","garment"):
+    if key in ("face","cheeks","left_cheek","right_cheek","shadow_face","eyes","shoulder","hair","hair_tips","garment"):
         if not actor:
             return None
         canonical=f"{actor}.{key}"
@@ -256,9 +281,14 @@ def scoped_source_receivers(text, *, joined_field=False):
                 relation={"kind":"source_receiver","mode":"direct","source_id":previous["source_id"],
                           "receiver":m["receiver"],"target_span":m.span("receiver"),"negative":True,"only":False,
                           "context_span":previous["span"]}
-        if relation and receiver_key(relation["receiver"]):
-            relation={**relation,"raw":raw,"span":(lo,lo+len(raw)),"receiver_key":receiver_key(relation["receiver"])}
-            rows.append(relation)
+        if relation:
+            parts=receiver_operands(relation["receiver"],relation["target_span"][0])
+            regions=tuple(dict.fromkeys(receiver_key(part) for part,_ in parts))
+            if parts and all(regions):
+                relation={**relation,"raw":raw,"span":(lo,lo+len(raw))}
+                for part,bounds in parts:
+                    rows.append({**relation,"receiver":part,"target_span":bounds,
+                                 "receiver_key":receiver_key(part),"receiver_group":regions})
         previous=relation
         end=lo+len(raw)
     return rows
@@ -316,6 +346,10 @@ def local_light_relation(text):
         return tint
     if m := _RELATION_DIRECTION.fullmatch(text):
         return {"kind":"direction","role":m["role"],"direction":m["direction"]}
+    if (m:=_DIRECT_ORIGIN.fullmatch(text)) and m["source"] in _LIGHT_ROLES:
+        before,after=m["before"],m["after"] or ("后" if m["rear"] else None)
+        if (before or after) and (not before or not after or before==after):
+            return {"kind":"direction","role":m["source"],"direction":before or after}
     if m := _RECEIVER_FROM.fullmatch(text):
         return {"kind":"illumination","receiver":m["receiver"],"source":m["source"],
                 "location":m["location"],"quality":m["quality"],"intensity":m["intensity"]}
@@ -323,7 +357,11 @@ def local_light_relation(text):
         return {"kind":"placement","receiver":m["receiver"],"shape":m["shape"]}
     if m := _NAMED_RECEIVER.fullmatch(text):
         mode=m["mode"].replace("式","").replace("主","")
-        return {"kind":"named_receiver","receiver":m["receiver"],"mode":mode}
+        receivers=tuple(part for part,_ in receiver_operands(m["receiver"]))
+        if not receivers:
+            return None
+        return {"kind":"named_receiver","receiver":m["receiver"],"mode":mode,
+                **({"receivers":receivers} if len(receivers)>1 else {})}
     if m := _NEGATIVE_FILL_RECEIVER.fullmatch(text):
         return {"kind":"named_receiver","receiver":m["receiver"],"mode":"负补光"}
     return None
@@ -337,6 +375,7 @@ _RECEIVER_KEYS = {
     "左侧脸颊":"left_cheek","左脸颊":"left_cheek","左颊":"left_cheek",
     "右侧脸颊":"right_cheek","右脸颊":"right_cheek","右颊":"right_cheek",
     "面部":"face","脸部":"face","脸":"face","侧脸":"face","脸颊":"cheeks",
+    "双眼":"eyes","眼睛":"eyes","眼部":"eyes",
     "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
     "头发":"hair","发丝":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
     "背景":"background","墙面":"wall","墙壁":"wall","墙":"wall","地面":"ground","地板":"floor","窗帘":"curtain","道具":"prop"}
@@ -402,6 +441,19 @@ def light_relation_atom(text):
         if caster:=next((value for suffix,value in _SHADOW_CASTERS.items() if shape.endswith(suffix)),None):
             return "shadow",{"occluder":caster,"receiver":receiver}
     return None
+
+
+
+def light_relation_atoms(text):
+    relation=local_light_relation(text)
+    if relation and relation["kind"]=="named_receiver" and relation.get("receivers"):
+        receivers=[receiver_key(part) for part in relation["receivers"]]
+        if all(receivers):
+            return [("light.source",{"kind":"key","pattern":_LIGHT_PATTERNS[relation["mode"]],
+                                     "receiver":region}) for region in dict.fromkeys(receivers)]
+        return []
+    atom=light_relation_atom(text)
+    return [atom] if atom else []
 
 
 def valid_light_relation_atom(axis, value):
@@ -503,7 +555,11 @@ def named_light_claims(value):
         word = re.sub(r"^(?:光线|布光|主光)[:：]\s*", "", word)
         relation=local_light_relation(word)
         if relation and relation["kind"]=="named_receiver":
-            claims.append((relation["mode"],word))
+            # An explicit background/other-surface receiver does not assert
+            # the model-facing portrait recipe on the subject's face.
+            regions={receiver_key(part) for part in relation.get("receivers",(relation["receiver"],))}
+            if relation["mode"]=="负补光" or regions & {"face","cheeks","left_cheek","right_cheek","shadow_face","eyes"}:
+                claims.append((relation["mode"],word))
             continue
         if not _NAMED_LIST.fullmatch(word):
             continue
@@ -799,16 +855,24 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
                 continue
             key=relation["source_id"]
             existing=direct.setdefault(key,{})
-            sig=(relation["receiver_key"],relation["negative"],relation["only"])
+            receivers=frozenset(relation["receiver_group"])
+            neg=relation["negative"]
+            exclusive=relation["only"]
+            sig=(receivers,neg,exclusive)
             if sig in existing:
                 continue
-            for (target,negated,only),raw in existing.items():
-                receiver=relation["receiver_key"]
-                if ((target==receiver and negated!=relation["negative"])
-                        or (target!=receiver and not negated and not relation["negative"] and (only or relation["only"]))):
+            for (targets,was_neg,was_only),raw in existing.items():
+                # A negative and an affirmative conflict only at their
+                # shared exact region. An exclusive positive set permits
+                # another positive statement about a subset of that set.
+                conflict=(neg!=was_neg and bool(receivers & targets)
+                          or not neg and not was_neg and bool(
+                              (receivers-targets if was_only else set()) |
+                              (targets-receivers if exclusive else set())))
+                if conflict:
                     add("light",raw,relation["raw"],"同一明确光源的直接受光目标相互矛盾；仅照某一区域与直接照其他区域不能同时成立。独立反射补光不属于该直接光。")
             existing[sig]=relation["raw"]
-        face_parts=("face","cheeks","left_cheek","right_cheek","shadow_face")
+        face_parts=("face","cheeks","left_cheek","right_cheek","shadow_face","eyes")
         face_claims=[r["raw"] for r in relations if not r["negative"] and r["receiver_key"] in face_parts]
         for word in lights:
             raw=re.sub(r"^(?:光线|布光)[:：]\s*","",word)

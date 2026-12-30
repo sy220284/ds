@@ -57,7 +57,8 @@
         "test_goal_bound_controls.GoalBoundControlTests.test_square_or_unrecognized_gaze_edit_requires_explicit_review_not_guess",
         "test_overhaul_height_operator_scope.HeightOperatorScopeTests.test_bound_before_occupancy_is_same_typed_constraint",
         "test_overhaul_height_operator_scope.FigurePixelScaleTests.test_approximate_pixel_height_uses_explicit_canvas_only",
-        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_canvas_and_standalone_direction_cannot_disagree"
+        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_canvas_and_standalone_direction_cannot_disagree",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_plan_and_confirm_cannot_admit_incompatible_physical_claims"
       ],
       "remaining": "尚无覆盖所有领域的唯一完整决策IR 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证结构化视线及局部眼睑、唇部状态与同一主体完整描述共用既有词汇和作用域校验；保留引语、他人及条件描述的未证边界，非全域自由文本理解。 已证明确头部朝镜头与眼球独立方向共享原文与交付重验；显式方位匿名人群为注视对象而非新增主体，多目标否定保持每个原文区间，未知关系仍保守，非通用共指。 已证局部操作手、物件定语/注视、显式独立光源方向、明确整体色调共用源字段与复验，不把不确定裸色、未知物或真正否定转成事实。 已证结构化光向叶与自然语言共用重验且单变量对照保留明确修正入口；物件目标解析不能自动授权字段事务改写物件目标，须明确修改原文。 已证人物画高量词前后位共用约束、明确像素画布提供唯一换算分母、独立画幅方向和尺寸在入口与严格交付共同重验；未证任意数量句、人体关节或实际像素。",
       "image_paused": false,
@@ -240,7 +241,9 @@
         "test_overhaul_pronoun_replay.PronounReplayTests.test_same_source_owner_proof_keeps_hand_object_and_exact_witness",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_side_owned_page_turn_is_local_and_cannot_change_hand_at_delivery",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_full_reading_scene_joint_admission_keeps_hard_endpoints",
-        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_turning_hand_cannot_simultaneously_be_empty_or_grip_another_object"
+        "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_turning_hand_cannot_simultaneously_be_empty_or_grip_another_object",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_empty_hand_assertion_uses_the_same_physical_object_predicate",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_visible_hand_default_is_not_an_explicit_all_hands_exclusion"
       ],
       "remaining": "共享明确可见保留的部位/目标框分离检查；同一手的空手与持物、单膝与双膝支撑、明确接地与悬空通过原文和字段同证据拒绝矛盾。不声称无关节/深度/轮廓的通用可达性或力学解算。 同一只手的完整并列义务、显式同帧前缀与继承手部归属亦不得在确认后绕过。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证左/右手具体翻书与阅读关系同时成立，手空置或占用另一物件、排除书本/隐藏必需手不得投送；非通用物理可达性。",
       "image_paused": false,
@@ -325,7 +328,8 @@
         "test_overhaul_camera_view_fusion.CameraViewFusion.test_same_oblique_rotation_preserves_near_stair_geometry_and_light",
         "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_overhead_and_height_only_remain_distinct",
         "test_overhaul_camera_view_fusion.CameraViewFusion.test_explicit_low_or_torso_height_is_not_the_above_head_stair_design",
-        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words"
+        "test_overhaul_camera_view_fusion.CameraViewFusion.test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_independent_camera_axes_and_more_precise_high_reference_admit"
       ],
       "remaining": "实际明确人物相对水平方位、腰胸眼高度与镜头俯仰、绝对拍摄/对焦距离、偏航、横滚分轴共用完整源证据与严格重验；参照真人错配拒绝。不将位置推为yaw或焦距；自然全域距离、透视联合决策未完整。 结构化水平位置不再改变明确斜俯视几何；高位水平光轴不作斜俯视证据。 已证文字与结构化数值俯仰同用可核视角决策，数值单独输入保留作者旋转且不猜高度；较高阶段的特定构图与光影不适用于明确较低/躯干/眼高机位，共用生成、排序、投影与复验；未声称真实三维关节、相机距离或透视测量已完成。",
       "image_paused": false,
@@ -462,7 +466,9 @@
       "witness_tests": [
         "test_overhaul_direct_light.DirectLightTests.test_source_specific_receiver_facts_match_exact_author_and_current_light",
         "test_static_light_paths.StaticLightPathsTests.test_scattering_route_binds_source_medium_and_receiver",
-        "test_overhaul_local_light_paths.LocalLightPaths.test_transmitting_property_and_receiver_are_explicit_not_invented"
+        "test_overhaul_local_light_paths.LocalLightPaths.test_transmitting_property_and_receiver_are_explicit_not_invented",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_multiple_receivers_preserve_each_canonical_region",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_direct_source_receiver_groups_preserve_each_operand"
       ],
       "remaining": null,
       "image_paused": false,
@@ -474,7 +480,9 @@
       "witness_tests": [
         "test_overhaul_direct_light.DirectLightTests.test_distinct_named_source_and_reflection_are_not_collapsed",
         "test_overhaul_reflected_light_direction.ReflectedLightDirectionTests.test_positioned_reflector_is_bound_without_losing_the_direct_source",
-        "test_overhaul_local_light_refinement.LocalLightRefinement.test_two_compatible_light_details_share_original_source_without_self_proof"
+        "test_overhaul_local_light_refinement.LocalLightRefinement.test_two_compatible_light_details_share_original_source_without_self_proof",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_nonfacial_local_light_does_not_assert_a_facial_key",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_independent_roles_axes_and_quoted_text_are_not_conflicts"
       ],
       "remaining": null,
       "image_paused": false,
@@ -486,7 +494,8 @@
       "witness_tests": [
         "test_overhaul_direct_light.DirectLightTests.test_same_source_exclusive_wall_and_direct_face_conflict",
         "test_overhaul_direct_light.DirectLightTests.test_forged_exclusive_source_coverage_cannot_certify_absence",
-        "test_overhaul_light_role_closure.LightRoleClosure.test_primary_receiver_exclusion_survives_exact_recipe"
+        "test_overhaul_light_role_closure.LightRoleClosure.test_primary_receiver_exclusion_survives_exact_recipe",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_direct_source_receiver_groups_preserve_each_operand"
       ],
       "remaining": null,
       "image_paused": false,
@@ -1142,7 +1151,9 @@
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_global_light_and_tone_replay_applies_to_non_portrait_profiles",
         "test_overhaul_height_operator_scope.HeightOperatorScopeTests.test_owner_and_ambiguous_dual_operator_stay_conservative",
         "test_overhaul_height_operator_scope.FigurePixelScaleTests.test_pixel_target_never_borrows_default_or_object_dimensions",
-        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_no_inference_from_quoted_direction_or_unbound_orientation"
+        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_no_inference_from_quoted_direction_or_unbound_orientation",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_strict_delivery_rechecks_goal_even_after_accepted_prose",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_unresolved_author_retraction_never_projects_prior_eyelids"
       ],
       "remaining": "所有模块共享唯一完整决策结果仍缺 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证结构化视线及局部眼睑、唇部状态与同一主体完整描述共用既有词汇和作用域校验；保留引语、他人及条件描述的未证边界，非全域自由文本理解。 已证明确头部朝镜头与眼球独立方向共享原文与交付重验；显式方位匿名人群为注视对象而非新增主体，多目标否定保持每个原文区间，未知关系仍保守，非通用共指。 已证明确操作手、眼睛的物件目标和否定属性定语、光源方向与整体色调源归属及交付重验，保守未知。 已证人物画高量词前后位共用约束、明确像素画布提供唯一换算分母、独立画幅方向和尺寸在入口与严格交付共同重验；未证任意数量句、人体关节或实际像素。",
       "image_paused": false,
@@ -1195,7 +1206,9 @@
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_bare_read_or_use_is_not_reclassified_to_directed_gaze",
         "test_overhaul_joint_object_optics.JointObjectOpticsTests.test_explicit_global_tone_has_palette_owner_not_garment_or_emitter",
         "test_overhaul_height_operator_scope.HeightOperatorScopeTests.test_bound_before_occupancy_is_same_typed_constraint",
-        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_standalone_direction_with_canvas_is_a_bound_constraint"
+        "test_overhaul_height_operator_scope.DeliveryOrientationScopeTests.test_standalone_direction_with_canvas_is_a_bound_constraint",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_empty_hand_assertion_uses_the_same_physical_object_predicate",
+        "test_overhaul_asserted_physical_states.AssertedPhysicalStates.test_independent_camera_axes_and_more_precise_high_reference_admit"
       ],
       "remaining": "静态姿态及独立眼球域源证据共享；相机语法保存已知水平位置/人体相对高度与光轴方向的独立结构、可证源参照；无裁切或拉伸禁止语气不认成并列可选，其他领域完整解析与职责分离仍未完成。 实体阶道的有界形状名词在位置解析、支撑取景、光影与作者排除共享，弧形不等同螺旋，通用场景实体仍未闭。 明确双人相反画面方向的主体头、独立服装与共同互视采用源实体、精确复核和显式绑定；未声称自动实现双人场景几何或通用共指。 已证明确双人源实体映射随规格持久化且交付复验实际身份、共同姿态、服装、互视和明确侧向锚点；原文更改、映射缺失或篡改无法绕过，仍非通用实体共指全域。 已证明明确单人代词的来源、指代、视线和手部接触共用原文绑定，保留已入选事实且拒绝直接篡改；非通用共指及关节解算。 已证结构化视线及局部眼睑、唇部状态与同一主体完整描述共用既有词汇和作用域校验；保留引语、他人及条件描述的未证边界，非全域自由文本理解。 已证明确头部朝镜头与眼球独立方向共享原文与交付重验；显式方位匿名人群为注视对象而非新增主体，多目标否定保持每个原文区间，未知关系仍保守，非通用共指。 共享既有物件词法、限定语、阶段和光源语法；读书/看手机不会被泛化成注视；模态、未知词仍需确认。 已证人物画高量词前后位共用约束、明确像素画布提供唯一换算分母、独立画幅方向和尺寸在入口与严格交付共同重验；未证任意数量句、人体关节或实际像素。",
       "image_paused": false,

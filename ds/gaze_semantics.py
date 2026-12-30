@@ -8,6 +8,34 @@ from __future__ import annotations
 
 import re
 
+# All complete, affirmative closed-eyelid forms share one canonical state.
+# Used by the parser, vocabulary and exact physical admission.
+CLOSED_EYELID_TERMS = (
+    "闭眼", "闭目", "合眼", "双目紧闭", "双眼紧闭", "双眼闭合",
+    "眼睛紧闭", "眼睛闭合", "眼睑闭合", "双目闭合", "闭上双眼",
+    "闭上眼睛", "闭上眼", "合上双眼", "合上眼睛", "双眼合上",
+    "双眼闭着", "眼睛闭着", "轻闭眼睑", "闭着眼", "闭着双眼", "闭着眼睛",
+)
+CLOSED_EYELIDS = re.compile("(?:" + "|".join(
+    sorted(CLOSED_EYELID_TERMS, key=len, reverse=True)) + ")")
+
+
+# Explicit author retraction is not a current physical eye state. Do not
+# resolve a still-unstructured replacement by keeping its rejected predecessor.
+_EYELID_RETRACTION = re.compile(
+    r"(?:^|[，,；;。])\s*(?P<old>"+CLOSED_EYELIDS.pattern+r")\s*[，,；;]\s*"
+    r"(?:不|不对|不是)\s*[，,]\s*(?:还是|改为|改成)"
+    r"(?:睁眼|睁开眼睛|睁开双眼|双眼睁开|自然睁眼)\s*(?=$|[，,；;。！？!?])")
+
+
+def retracted_closed_eyelid_spans(text):
+    if not isinstance(text,str) or not re.search(r"还是|改成|改为",text):
+        return ()
+    from .core.literal_text import _unquoted_characters
+    eligible={index for index,_ in _unquoted_characters(text)}
+    return tuple(m.span("old") for m in _EYELID_RETRACTION.finditer(text)
+                 if all(index in eligible for index in range(*m.span())))
+
 # The same finite target vocabulary serves parsing, exact projection and
 # goal/field conflict checks. A landing predicate needs an explicit gaze
 # noun: "落在窗外" alone could describe light, fabric or an object.
