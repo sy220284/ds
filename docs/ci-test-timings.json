@@ -1,0 +1,2050 @@
+{
+  "identity": {
+    "attempt": "1",
+    "run_id": "52763790813",
+    "sha": "7fff8a6a0d17c1ca1303b58b4fd9df39f91b81d5"
+  },
+  "measurement": "GitHub Actions hosted ubuntu-latest; branch+line coverage; four jobs, two workers/job; module sums of test wall time; timing only, not a gate",
+  "modules": {
+    "test_action_recovery": {
+      "count": 17,
+      "seconds": 71.191
+    },
+    "test_action_stages": {
+      "count": 9,
+      "seconds": 21.938
+    },
+    "test_actionable_replay": {
+      "count": 2,
+      "seconds": 2.111
+    },
+    "test_actor_owner_contract": {
+      "count": 16,
+      "seconds": 6.801
+    },
+    "test_adaptive_binding_visibility": {
+      "count": 5,
+      "seconds": 2.02
+    },
+    "test_adaptive_context": {
+      "count": 5,
+      "seconds": 1.552
+    },
+    "test_adaptive_goal_atomic": {
+      "count": 5,
+      "seconds": 20.594
+    },
+    "test_adaptive_parameters": {
+      "count": 12,
+      "seconds": 5.083
+    },
+    "test_adaptive_recommendations": {
+      "count": 7,
+      "seconds": 7.71
+    },
+    "test_aesthetic_workflow": {
+      "count": 9,
+      "seconds": 0.793
+    },
+    "test_appearance_controls": {
+      "count": 6,
+      "seconds": 1.055
+    },
+    "test_appearance_series_locks": {
+      "count": 9,
+      "seconds": 20.499
+    },
+    "test_art_plan": {
+      "count": 6,
+      "seconds": 0.27
+    },
+    "test_art_routes": {
+      "count": 13,
+      "seconds": 37.042
+    },
+    "test_asset_visibility_language": {
+      "count": 2,
+      "seconds": 0.038
+    },
+    "test_assets_cli": {
+      "count": 7,
+      "seconds": 0.344
+    },
+    "test_assets_engine": {
+      "count": 13,
+      "seconds": 0.261
+    },
+    "test_atlas_author_goal_conflicts": {
+      "count": 3,
+      "seconds": 28.471
+    },
+    "test_atlas_coverage": {
+      "count": 3,
+      "seconds": 0.144
+    },
+    "test_atlas_create": {
+      "count": 10,
+      "seconds": 70.761
+    },
+    "test_atlas_default_lifecycle": {
+      "count": 14,
+      "seconds": 50.608
+    },
+    "test_atlas_geometry_guard": {
+      "count": 16,
+      "seconds": 82.308
+    },
+    "test_atlas_height_claims": {
+      "count": 2,
+      "seconds": 7.555
+    },
+    "test_atlas_import": {
+      "count": 15,
+      "seconds": 0.079
+    },
+    "test_atlas_policy": {
+      "count": 5,
+      "seconds": 0.275
+    },
+    "test_atlas_portrait_cues": {
+      "count": 10,
+      "seconds": 1.967
+    },
+    "test_atlas_recommendation": {
+      "count": 17,
+      "seconds": 72.567
+    },
+    "test_atlas_scene_planning": {
+      "count": 19,
+      "seconds": 4.805
+    },
+    "test_atlas_visual_refinement": {
+      "count": 9,
+      "seconds": 10.162
+    },
+    "test_atlas_workflow_journey": {
+      "count": 3,
+      "seconds": 17.177
+    },
+    "test_audit_fact_contract": {
+      "count": 22,
+      "seconds": 6.134
+    },
+    "test_audit_frame_evidence": {
+      "count": 20,
+      "seconds": 7.988
+    },
+    "test_audit_measurement_contract": {
+      "count": 15,
+      "seconds": 6.031
+    },
+    "test_audit_mutation_contract": {
+      "count": 22,
+      "seconds": 2.066
+    },
+    "test_audit_physical_contract": {
+      "count": 18,
+      "seconds": 9.606
+    },
+    "test_audit_visibility_motion": {
+      "count": 13,
+      "seconds": 51.401
+    },
+    "test_authored_face_measure_bounds": {
+      "count": 3,
+      "seconds": 0.411
+    },
+    "test_blind_review_artifacts": {
+      "count": 3,
+      "seconds": 0.0
+    },
+    "test_blocking_contract": {
+      "count": 7,
+      "seconds": 0.003
+    },
+    "test_body_mechanics_round5": {
+      "count": 4,
+      "seconds": 49.925
+    },
+    "test_body_motion_interaction": {
+      "count": 5,
+      "seconds": 3.736
+    },
+    "test_body_motion_solo": {
+      "count": 3,
+      "seconds": 46.957
+    },
+    "test_bound_content_assets": {
+      "count": 9,
+      "seconds": 9.667
+    },
+    "test_bounded_diagnostics": {
+      "count": 8,
+      "seconds": 150.318
+    },
+    "test_camera_context_filter": {
+      "count": 4,
+      "seconds": 13.652
+    },
+    "test_camera_intent": {
+      "count": 5,
+      "seconds": 0.103
+    },
+    "test_camera_look": {
+      "count": 11,
+      "seconds": 39.442
+    },
+    "test_camera_look_projection_conflicts": {
+      "count": 4,
+      "seconds": 18.95
+    },
+    "test_candidate_ranking_convergence": {
+      "count": 9,
+      "seconds": 4.205
+    },
+    "test_canonical_field_labels": {
+      "count": 4,
+      "seconds": 1.203
+    },
+    "test_canonical_mouth": {
+      "count": 5,
+      "seconds": 1.769
+    },
+    "test_capability_readiness": {
+      "count": 9,
+      "seconds": 1.274
+    },
+    "test_cast_edit_scope": {
+      "count": 8,
+      "seconds": 0.541
+    },
+    "test_catalog": {
+      "count": 12,
+      "seconds": 0.029
+    },
+    "test_catalog_contract": {
+      "count": 9,
+      "seconds": 0.956
+    },
+    "test_causal_coordination": {
+      "count": 19,
+      "seconds": 57.603
+    },
+    "test_ci_camera_crop_contract": {
+      "count": 3,
+      "seconds": 0.001
+    },
+    "test_clean_skin_defaults": {
+      "count": 6,
+      "seconds": 10.966
+    },
+    "test_cli": {
+      "count": 15,
+      "seconds": 4.648
+    },
+    "test_cli_convergence": {
+      "count": 13,
+      "seconds": 24.116
+    },
+    "test_cli_independent_frames": {
+      "count": 3,
+      "seconds": 2.927
+    },
+    "test_closed_loop_audit": {
+      "count": 26,
+      "seconds": 12.15
+    },
+    "test_coherence": {
+      "count": 12,
+      "seconds": 0.006
+    },
+    "test_coherent_frame": {
+      "count": 26,
+      "seconds": 4.259
+    },
+    "test_compact_literal_goal": {
+      "count": 8,
+      "seconds": 5.961
+    },
+    "test_compact_prompt": {
+      "count": 6,
+      "seconds": 0.03
+    },
+    "test_compact_trace_source_paths": {
+      "count": 3,
+      "seconds": 6.084
+    },
+    "test_compact_v3": {
+      "count": 8,
+      "seconds": 12.322
+    },
+    "test_compare": {
+      "count": 7,
+      "seconds": 2.352
+    },
+    "test_compare_admission": {
+      "count": 8,
+      "seconds": 31.939
+    },
+    "test_compare_goal_scope": {
+      "count": 8,
+      "seconds": 14.055
+    },
+    "test_compiler": {
+      "count": 21,
+      "seconds": 0.166
+    },
+    "test_compiler_boundaries": {
+      "count": 6,
+      "seconds": 4.285
+    },
+    "test_complete_portrait_default": {
+      "count": 8,
+      "seconds": 8.792
+    },
+    "test_composition_consistency": {
+      "count": 8,
+      "seconds": 0.206
+    },
+    "test_composition_contract_regressions": {
+      "count": 15,
+      "seconds": 39.233
+    },
+    "test_composition_e2e": {
+      "count": 8,
+      "seconds": 16.208
+    },
+    "test_composition_guards": {
+      "count": 10,
+      "seconds": 2.189
+    },
+    "test_composition_plan": {
+      "count": 31,
+      "seconds": 50.324
+    },
+    "test_composition_usability": {
+      "count": 16,
+      "seconds": 8.319
+    },
+    "test_compound_goal_projection": {
+      "count": 4,
+      "seconds": 10.295
+    },
+    "test_compound_intent_controls": {
+      "count": 22,
+      "seconds": 83.747
+    },
+    "test_compound_landmark_place": {
+      "count": 5,
+      "seconds": 11.463
+    },
+    "test_connected_goal_projection": {
+      "count": 7,
+      "seconds": 38.583
+    },
+    "test_contact_interoperability": {
+      "count": 10,
+      "seconds": 0.166
+    },
+    "test_context_color_and_prompt_economy": {
+      "count": 7,
+      "seconds": 1.095
+    },
+    "test_contextual_attention": {
+      "count": 7,
+      "seconds": 24.463
+    },
+    "test_contextual_readiness": {
+      "count": 20,
+      "seconds": 4.663
+    },
+    "test_convergence_context_defaults": {
+      "count": 2,
+      "seconds": 6.863
+    },
+    "test_convergence_director": {
+      "count": 10,
+      "seconds": 9.613
+    },
+    "test_convergence_portrait_relations": {
+      "count": 15,
+      "seconds": 33.459
+    },
+    "test_core_leaves": {
+      "count": 9,
+      "seconds": 35.347
+    },
+    "test_coverage_inventory": {
+      "count": 11,
+      "seconds": 0.079
+    },
+    "test_create_portraits": {
+      "count": 9,
+      "seconds": 17.6
+    },
+    "test_create_shared_candidates": {
+      "count": 2,
+      "seconds": 0.159
+    },
+    "test_default_portrait_spacing": {
+      "count": 2,
+      "seconds": 2.25
+    },
+    "test_delivery_contract": {
+      "count": 10,
+      "seconds": 0.001
+    },
+    "test_dense_hand_intent": {
+      "count": 10,
+      "seconds": 42.911
+    },
+    "test_detached_part_reference_edit": {
+      "count": 4,
+      "seconds": 19.06
+    },
+    "test_detached_stage_contact_ownership": {
+      "count": 4,
+      "seconds": 13.066
+    },
+    "test_direction_action_content": {
+      "count": 7,
+      "seconds": 11.147
+    },
+    "test_direction_lifecycle": {
+      "count": 8,
+      "seconds": 4.439
+    },
+    "test_direction_presets": {
+      "count": 2,
+      "seconds": 1.079
+    },
+    "test_discover_query_direction": {
+      "count": 14,
+      "seconds": 3.103
+    },
+    "test_discovery_profile_feasibility": {
+      "count": 5,
+      "seconds": 6.722
+    },
+    "test_discovery_usability": {
+      "count": 16,
+      "seconds": 2.379
+    },
+    "test_discovery_write_dimensions": {
+      "count": 6,
+      "seconds": 11.424
+    },
+    "test_draft": {
+      "count": 9,
+      "seconds": 0.116
+    },
+    "test_eastern_composition": {
+      "count": 8,
+      "seconds": 58.272
+    },
+    "test_emotion_beats_round6": {
+      "count": 5,
+      "seconds": 17.842
+    },
+    "test_empty_asset_notice": {
+      "count": 6,
+      "seconds": 9.246
+    },
+    "test_entry_contracts": {
+      "count": 20,
+      "seconds": 15.921
+    },
+    "test_equivalent_focal_contract": {
+      "count": 6,
+      "seconds": 1.105
+    },
+    "test_example_manifest": {
+      "count": 9,
+      "seconds": 56.033
+    },
+    "test_explicit_visibility": {
+      "count": 6,
+      "seconds": 0.079
+    },
+    "test_face_controls_integration": {
+      "count": 6,
+      "seconds": 0.112
+    },
+    "test_face_expression_assets": {
+      "count": 7,
+      "seconds": 8.152
+    },
+    "test_face_guards": {
+      "count": 16,
+      "seconds": 2.762
+    },
+    "test_facial_performance_audit": {
+      "count": 13,
+      "seconds": 0.332
+    },
+    "test_facial_structure": {
+      "count": 6,
+      "seconds": 27.24
+    },
+    "test_first_read_exclusions": {
+      "count": 9,
+      "seconds": 41.676
+    },
+    "test_fixed_person_recipes": {
+      "count": 5,
+      "seconds": 4.247
+    },
+    "test_flow_contract": {
+      "count": 5,
+      "seconds": 0.775
+    },
+    "test_flow_delivery": {
+      "count": 5,
+      "seconds": 2.329
+    },
+    "test_flow_review": {
+      "count": 5,
+      "seconds": 1.939
+    },
+    "test_flow_selection": {
+      "count": 4,
+      "seconds": 10.799
+    },
+    "test_frame_admission_policy": {
+      "count": 9,
+      "seconds": 18.469
+    },
+    "test_frame_numeric_review": {
+      "count": 10,
+      "seconds": 2.169
+    },
+    "test_frame_recipes": {
+      "count": 9,
+      "seconds": 42.37
+    },
+    "test_frame_review": {
+      "count": 9,
+      "seconds": 0.192
+    },
+    "test_frame_review_cli": {
+      "count": 2,
+      "seconds": 4.14
+    },
+    "test_frame_review_convergence": {
+      "count": 6,
+      "seconds": 0.443
+    },
+    "test_frame_review_typed_layout": {
+      "count": 3,
+      "seconds": 0.059
+    },
+    "test_frame_visibility": {
+      "count": 18,
+      "seconds": 4.731
+    },
+    "test_frame_visibility_hierarchy": {
+      "count": 7,
+      "seconds": 38.898
+    },
+    "test_framing_body_part_labels": {
+      "count": 2,
+      "seconds": 19.405
+    },
+    "test_gaze_methods": {
+      "count": 12,
+      "seconds": 22.577
+    },
+    "test_geometry_prompt_contract": {
+      "count": 10,
+      "seconds": 2.455
+    },
+    "test_global_layout_controls": {
+      "count": 16,
+      "seconds": 6.439
+    },
+    "test_global_look_controls": {
+      "count": 7,
+      "seconds": 3.963
+    },
+    "test_global_precision_integration": {
+      "count": 5,
+      "seconds": 8.274
+    },
+    "test_global_scene_controls": {
+      "count": 12,
+      "seconds": 2.485
+    },
+    "test_goal_bound_controls": {
+      "count": 7,
+      "seconds": 22.257
+    },
+    "test_goal_context_catalog": {
+      "count": 9,
+      "seconds": 25.687
+    },
+    "test_goal_literal_admission": {
+      "count": 8,
+      "seconds": 24.92
+    },
+    "test_handoff_receipt": {
+      "count": 8,
+      "seconds": 21.899
+    },
+    "test_held_contact_witness": {
+      "count": 4,
+      "seconds": 3.479
+    },
+    "test_held_joint_geometry": {
+      "count": 12,
+      "seconds": 5.324
+    },
+    "test_identity_contract": {
+      "count": 9,
+      "seconds": 0.005
+    },
+    "test_intent_count_scope_followup": {
+      "count": 6,
+      "seconds": 30.468
+    },
+    "test_intent_decision": {
+      "count": 30,
+      "seconds": 8.085
+    },
+    "test_intent_planner": {
+      "count": 30,
+      "seconds": 13.663
+    },
+    "test_intent_residual_projection": {
+      "count": 13,
+      "seconds": 4.525
+    },
+    "test_intent_search": {
+      "count": 20,
+      "seconds": 11.211
+    },
+    "test_joint_geometry": {
+      "count": 9,
+      "seconds": 2.783
+    },
+    "test_joint_visible_light_motion": {
+      "count": 8,
+      "seconds": 2.339
+    },
+    "test_landmark_roles": {
+      "count": 6,
+      "seconds": 3.851
+    },
+    "test_layout": {
+      "count": 13,
+      "seconds": 0.004
+    },
+    "test_layout_geometry": {
+      "count": 14,
+      "seconds": 0.01
+    },
+    "test_layout_geometry_reframe_alias": {
+      "count": 3,
+      "seconds": 0.005
+    },
+    "test_layout_grouping": {
+      "count": 11,
+      "seconds": 5.171
+    },
+    "test_layout_review": {
+      "count": 9,
+      "seconds": 0.003
+    },
+    "test_light_prompt_ownership": {
+      "count": 6,
+      "seconds": 17.948
+    },
+    "test_light_relation_intent": {
+      "count": 5,
+      "seconds": 0.331
+    },
+    "test_light_semantic_projection": {
+      "count": 4,
+      "seconds": 0.177
+    },
+    "test_light_study": {
+      "count": 9,
+      "seconds": 9.251
+    },
+    "test_lighting": {
+      "count": 15,
+      "seconds": 11.262
+    },
+    "test_linked_method_context": {
+      "count": 8,
+      "seconds": 26.324
+    },
+    "test_literal_polarity": {
+      "count": 4,
+      "seconds": 24.711
+    },
+    "test_local_body_state": {
+      "count": 4,
+      "seconds": 0.244
+    },
+    "test_local_support_intent": {
+      "count": 4,
+      "seconds": 1.945
+    },
+    "test_look_contract": {
+      "count": 7,
+      "seconds": 0.002
+    },
+    "test_lookup_discovery": {
+      "count": 5,
+      "seconds": 17.778
+    },
+    "test_lower_frame_guards": {
+      "count": 12,
+      "seconds": 1.431
+    },
+    "test_mature_catalog_mapping": {
+      "count": 7,
+      "seconds": 10.149
+    },
+    "test_mature_portrait_assets": {
+      "count": 8,
+      "seconds": 37.541
+    },
+    "test_mature_prompt": {
+      "count": 14,
+      "seconds": 10.896
+    },
+    "test_mature_visual_methods": {
+      "count": 11,
+      "seconds": 43.861
+    },
+    "test_merge_goal_notice": {
+      "count": 4,
+      "seconds": 6.041
+    },
+    "test_merge_safe_goal": {
+      "count": 7,
+      "seconds": 21.016
+    },
+    "test_method_applicability": {
+      "count": 8,
+      "seconds": 17.548
+    },
+    "test_method_application_boundary": {
+      "count": 7,
+      "seconds": 4.883
+    },
+    "test_method_cli": {
+      "count": 5,
+      "seconds": 3.212
+    },
+    "test_method_discovery": {
+      "count": 6,
+      "seconds": 3.9
+    },
+    "test_method_parameter_families": {
+      "count": 2,
+      "seconds": 0.01
+    },
+    "test_method_parameter_receipts": {
+      "count": 6,
+      "seconds": 17.248
+    },
+    "test_methods": {
+      "count": 13,
+      "seconds": 0.134
+    },
+    "test_model_visual_language": {
+      "count": 8,
+      "seconds": 13.318
+    },
+    "test_multi_landmark_geometry": {
+      "count": 4,
+      "seconds": 0.518
+    },
+    "test_object_part_ownership": {
+      "count": 5,
+      "seconds": 0.002
+    },
+    "test_onboarding": {
+      "count": 6,
+      "seconds": 10.9
+    },
+    "test_open_actor_locations": {
+      "count": 6,
+      "seconds": 0.717
+    },
+    "test_open_control_intent": {
+      "count": 4,
+      "seconds": 1.049
+    },
+    "test_optics": {
+      "count": 12,
+      "seconds": 0.003
+    },
+    "test_orientation_audit": {
+      "count": 3,
+      "seconds": 0.001
+    },
+    "test_overhaul_alternative_graph": {
+      "count": 7,
+      "seconds": 40.145
+    },
+    "test_overhaul_authored_optical_axes": {
+      "count": 6,
+      "seconds": 1.269
+    },
+    "test_overhaul_auto_wardrobe": {
+      "count": 2,
+      "seconds": 57.809
+    },
+    "test_overhaul_baseline": {
+      "count": 8,
+      "seconds": 2.276
+    },
+    "test_overhaul_billboard_identity": {
+      "count": 3,
+      "seconds": 0.448
+    },
+    "test_overhaul_body_contact_geometry": {
+      "count": 6,
+      "seconds": 1.298
+    },
+    "test_overhaul_bound_actor_replay": {
+      "count": 2,
+      "seconds": 0.891
+    },
+    "test_overhaul_bound_descriptions": {
+      "count": 4,
+      "seconds": 55.75
+    },
+    "test_overhaul_camera_axis_language": {
+      "count": 4,
+      "seconds": 0.371
+    },
+    "test_overhaul_camera_phrase_scope": {
+      "count": 5,
+      "seconds": 1.098
+    },
+    "test_overhaul_camera_scale": {
+      "count": 5,
+      "seconds": 1.47
+    },
+    "test_overhaul_camera_stair_coordination": {
+      "count": 4,
+      "seconds": 3.893
+    },
+    "test_overhaul_camera_view_fusion": {
+      "count": 5,
+      "seconds": 8.679
+    },
+    "test_overhaul_candidate_ledger_economy": {
+      "count": 3,
+      "seconds": 0.411
+    },
+    "test_overhaul_capture_phase": {
+      "count": 12,
+      "seconds": 7.355
+    },
+    "test_overhaul_catchlight_source_contract": {
+      "count": 12,
+      "seconds": 93.817
+    },
+    "test_overhaul_color_roles": {
+      "count": 7,
+      "seconds": 5.18
+    },
+    "test_overhaul_color_scope": {
+      "count": 4,
+      "seconds": 0.679
+    },
+    "test_overhaul_conditional_graph": {
+      "count": 4,
+      "seconds": 1.104
+    },
+    "test_overhaul_coordinated_admission": {
+      "count": 5,
+      "seconds": 43.448
+    },
+    "test_overhaul_corrections": {
+      "count": 7,
+      "seconds": 2.952
+    },
+    "test_overhaul_counterweight_geometry": {
+      "count": 7,
+      "seconds": 22.352
+    },
+    "test_overhaul_current_plan_admission": {
+      "count": 4,
+      "seconds": 24.398
+    },
+    "test_overhaul_curved_stair_carrier": {
+      "count": 3,
+      "seconds": 2.749
+    },
+    "test_overhaul_delivery_pixel_claims": {
+      "count": 6,
+      "seconds": 0.74
+    },
+    "test_overhaul_direct_light": {
+      "count": 7,
+      "seconds": 3.447
+    },
+    "test_overhaul_directional_motion": {
+      "count": 7,
+      "seconds": 1.215
+    },
+    "test_overhaul_emitter_reflection": {
+      "count": 3,
+      "seconds": 0.185
+    },
+    "test_overhaul_entity_scope": {
+      "count": 11,
+      "seconds": 0.322
+    },
+    "test_overhaul_focus_context": {
+      "count": 5,
+      "seconds": 0.409
+    },
+    "test_overhaul_front_framing_aliases": {
+      "count": 5,
+      "seconds": 30.354
+    },
+    "test_overhaul_gaze_conjunction": {
+      "count": 5,
+      "seconds": 1.495
+    },
+    "test_overhaul_gaze_direction": {
+      "count": 6,
+      "seconds": 4.578
+    },
+    "test_overhaul_gaze_space": {
+      "count": 5,
+      "seconds": 0.679
+    },
+    "test_overhaul_generic_reflection_source": {
+      "count": 3,
+      "seconds": 20.163
+    },
+    "test_overhaul_goal_edit_coherence": {
+      "count": 7,
+      "seconds": 75.973
+    },
+    "test_overhaul_hand_coordination": {
+      "count": 8,
+      "seconds": 1.041
+    },
+    "test_overhaul_hand_endpoints": {
+      "count": 5,
+      "seconds": 0.865
+    },
+    "test_overhaul_height_operator_scope": {
+      "count": 10,
+      "seconds": 0.843
+    },
+    "test_overhaul_initial_actor": {
+      "count": 4,
+      "seconds": 1.901
+    },
+    "test_overhaul_intent_source_reuse": {
+      "count": 4,
+      "seconds": 0.177
+    },
+    "test_overhaul_joint_object_optics": {
+      "count": 11,
+      "seconds": 1.926
+    },
+    "test_overhaul_landmark_context_intent": {
+      "count": 3,
+      "seconds": 0.203
+    },
+    "test_overhaul_landmark_portrait_clearance": {
+      "count": 2,
+      "seconds": 0.945
+    },
+    "test_overhaul_layered_light_receipts": {
+      "count": 8,
+      "seconds": 71.74
+    },
+    "test_overhaul_layered_wardrobe": {
+      "count": 5,
+      "seconds": 0.733
+    },
+    "test_overhaul_leaning_support": {
+      "count": 4,
+      "seconds": 0.336
+    },
+    "test_overhaul_lexical_work_reuse": {
+      "count": 8,
+      "seconds": 0.32
+    },
+    "test_overhaul_light_role_closure": {
+      "count": 14,
+      "seconds": 122.865
+    },
+    "test_overhaul_local_actor_actions": {
+      "count": 5,
+      "seconds": 0.7
+    },
+    "test_overhaul_local_light_paths": {
+      "count": 7,
+      "seconds": 20.018
+    },
+    "test_overhaul_local_light_refinement": {
+      "count": 7,
+      "seconds": 52.137
+    },
+    "test_overhaul_location_boundary": {
+      "count": 7,
+      "seconds": 0.603
+    },
+    "test_overhaul_location_first": {
+      "count": 5,
+      "seconds": 23.269
+    },
+    "test_overhaul_metric_camera_height": {
+      "count": 3,
+      "seconds": 1.744
+    },
+    "test_overhaul_monochrome_scale": {
+      "count": 3,
+      "seconds": 0.436
+    },
+    "test_overhaul_multiple_lights": {
+      "count": 4,
+      "seconds": 0.86
+    },
+    "test_overhaul_negative_scope": {
+      "count": 4,
+      "seconds": 0.439
+    },
+    "test_overhaul_nominal_figure_scale": {
+      "count": 3,
+      "seconds": 0.35
+    },
+    "test_overhaul_observation_proofs": {
+      "count": 9,
+      "seconds": 5.881
+    },
+    "test_overhaul_ocular_axis_scope": {
+      "count": 6,
+      "seconds": 2.758
+    },
+    "test_overhaul_output_contract": {
+      "count": 2,
+      "seconds": 2.89
+    },
+    "test_overhaul_passive_material": {
+      "count": 5,
+      "seconds": 0.363
+    },
+    "test_overhaul_photo_request_preamble": {
+      "count": 3,
+      "seconds": 0.445
+    },
+    "test_overhaul_physical_confirmation": {
+      "count": 5,
+      "seconds": 1.528
+    },
+    "test_overhaul_physical_context_reuse": {
+      "count": 5,
+      "seconds": 1.842
+    },
+    "test_overhaul_physical_place_heads": {
+      "count": 3,
+      "seconds": 52.566
+    },
+    "test_overhaul_plan_slot_closure": {
+      "count": 5,
+      "seconds": 18.848
+    },
+    "test_overhaul_pose_recipe_coordination": {
+      "count": 8,
+      "seconds": 76.968
+    },
+    "test_overhaul_printed_ratio_scope": {
+      "count": 4,
+      "seconds": 0.528
+    },
+    "test_overhaul_prohibition_scope": {
+      "count": 2,
+      "seconds": 1.001
+    },
+    "test_overhaul_prompt_role_projection": {
+      "count": 3,
+      "seconds": 0.834
+    },
+    "test_overhaul_pronoun_replay": {
+      "count": 5,
+      "seconds": 20.71
+    },
+    "test_overhaul_public_alternative_admission": {
+      "count": 4,
+      "seconds": 34.481
+    },
+    "test_overhaul_qualified_exterior": {
+      "count": 2,
+      "seconds": 0.211
+    },
+    "test_overhaul_ratio_family_witness": {
+      "count": 5,
+      "seconds": 55.897
+    },
+    "test_overhaul_ratio_grid_witness": {
+      "count": 7,
+      "seconds": 42.201
+    },
+    "test_overhaul_recommendation_closure": {
+      "count": 8,
+      "seconds": 32.233
+    },
+    "test_overhaul_recommendation_output_parity": {
+      "count": 3,
+      "seconds": 11.414
+    },
+    "test_overhaul_recommendation_subject_and_shot": {
+      "count": 6,
+      "seconds": 47.485
+    },
+    "test_overhaul_recommended_parameter_provenance": {
+      "count": 5,
+      "seconds": 34.117
+    },
+    "test_overhaul_reflected_light_direction": {
+      "count": 2,
+      "seconds": 0.857
+    },
+    "test_overhaul_relative_camera_placement": {
+      "count": 3,
+      "seconds": 1.242
+    },
+    "test_overhaul_review_admission": {
+      "count": 2,
+      "seconds": 1.856
+    },
+    "test_overhaul_revision_followup": {
+      "count": 5,
+      "seconds": 32.421
+    },
+    "test_overhaul_role_path": {
+      "count": 4,
+      "seconds": 0.388
+    },
+    "test_overhaul_roster_binding": {
+      "count": 7,
+      "seconds": 1.678
+    },
+    "test_overhaul_scene_director": {
+      "count": 2,
+      "seconds": 21.597
+    },
+    "test_overhaul_scene_effect_relocation": {
+      "count": 5,
+      "seconds": 16.711
+    },
+    "test_overhaul_semantic_gate": {
+      "count": 15,
+      "seconds": 0.003
+    },
+    "test_overhaul_shadow_geometry": {
+      "count": 5,
+      "seconds": 1.094
+    },
+    "test_overhaul_side_actor_roster": {
+      "count": 5,
+      "seconds": 0.159
+    },
+    "test_overhaul_sided_foot_support": {
+      "count": 2,
+      "seconds": 0.379
+    },
+    "test_overhaul_sign_intent": {
+      "count": 3,
+      "seconds": 0.388
+    },
+    "test_overhaul_single_backend_replay": {
+      "count": 3,
+      "seconds": 17.549
+    },
+    "test_overhaul_source_graph": {
+      "count": 4,
+      "seconds": 0.071
+    },
+    "test_overhaul_static_pose_geometry": {
+      "count": 8,
+      "seconds": 2.339
+    },
+    "test_overhaul_static_standing_boundary": {
+      "count": 5,
+      "seconds": 1.847
+    },
+    "test_overhaul_two_actor_gaze": {
+      "count": 7,
+      "seconds": 2.929
+    },
+    "test_overhaul_typed_entities": {
+      "count": 8,
+      "seconds": 0.398
+    },
+    "test_overhaul_visible_light_receivers": {
+      "count": 5,
+      "seconds": 0.625
+    },
+    "test_overhaul_waiting_activity": {
+      "count": 2,
+      "seconds": 15.313
+    },
+    "test_packaging_boundaries": {
+      "count": 6,
+      "seconds": 5.763
+    },
+    "test_people_audit_regressions": {
+      "count": 17,
+      "seconds": 38.989
+    },
+    "test_people_single_frame_journey": {
+      "count": 2,
+      "seconds": 20.394
+    },
+    "test_person_presets": {
+      "count": 7,
+      "seconds": 0.431
+    },
+    "test_physiology_contract": {
+      "count": 6,
+      "seconds": 0.037
+    },
+    "test_physiology_integration": {
+      "count": 6,
+      "seconds": 0.223
+    },
+    "test_physiology_presets": {
+      "count": 4,
+      "seconds": 2.306
+    },
+    "test_physiology_round": {
+      "count": 8,
+      "seconds": 7.067
+    },
+    "test_physiology_states": {
+      "count": 3,
+      "seconds": 115.586
+    },
+    "test_plan_optical_consistency": {
+      "count": 5,
+      "seconds": 0.179
+    },
+    "test_planner_usability": {
+      "count": 13,
+      "seconds": 15.809
+    },
+    "test_portrait_edge_clearance": {
+      "count": 8,
+      "seconds": 14.211
+    },
+    "test_portrait_fact_motion_review": {
+      "count": 6,
+      "seconds": 2.424
+    },
+    "test_portrait_motion": {
+      "count": 9,
+      "seconds": 7.169
+    },
+    "test_portrait_motion_witness": {
+      "count": 7,
+      "seconds": 3.704
+    },
+    "test_portrait_presets": {
+      "count": 7,
+      "seconds": 10.711
+    },
+    "test_portrait_review_contract": {
+      "count": 6,
+      "seconds": 0.846
+    },
+    "test_portrait_teeth_visibility": {
+      "count": 7,
+      "seconds": 7.543
+    },
+    "test_portrait_visible_defaults": {
+      "count": 5,
+      "seconds": 0.895
+    },
+    "test_precision_composition": {
+      "count": 5,
+      "seconds": 4.792
+    },
+    "test_precision_inventory": {
+      "count": 7,
+      "seconds": 0.582
+    },
+    "test_precision_look": {
+      "count": 6,
+      "seconds": 3.87
+    },
+    "test_precision_optics": {
+      "count": 6,
+      "seconds": 26.902
+    },
+    "test_precision_wardrobe": {
+      "count": 6,
+      "seconds": 150.064
+    },
+    "test_product_asset_applicability": {
+      "count": 4,
+      "seconds": 0.291
+    },
+    "test_product_onboarding": {
+      "count": 3,
+      "seconds": 6.902
+    },
+    "test_production_integration": {
+      "count": 10,
+      "seconds": 12.368
+    },
+    "test_professional_geometry": {
+      "count": 3,
+      "seconds": 5.184
+    },
+    "test_projection_readability": {
+      "count": 8,
+      "seconds": 3.988
+    },
+    "test_projection_view_contract": {
+      "count": 8,
+      "seconds": 14.917
+    },
+    "test_prompt_assembly_language": {
+      "count": 8,
+      "seconds": 22.577
+    },
+    "test_prompt_catalog_language": {
+      "count": 13,
+      "seconds": 3.836
+    },
+    "test_prompt_ingress_audit": {
+      "count": 14,
+      "seconds": 6.271
+    },
+    "test_prompt_layout": {
+      "count": 13,
+      "seconds": 0.041
+    },
+    "test_prompt_optional_visual_values": {
+      "count": 3,
+      "seconds": 7.557
+    },
+    "test_prompt_round": {
+      "count": 5,
+      "seconds": 6.262
+    },
+    "test_prompt_semantic_guards": {
+      "count": 9,
+      "seconds": 32.062
+    },
+    "test_quality_ci": {
+      "count": 7,
+      "seconds": 0.009
+    },
+    "test_quality_coverage": {
+      "count": 6,
+      "seconds": 0.0
+    },
+    "test_quality_direction_witnesses": {
+      "count": 3,
+      "seconds": 0.006
+    },
+    "test_quality_image_regression": {
+      "count": 5,
+      "seconds": 24.8
+    },
+    "test_quality_imports": {
+      "count": 7,
+      "seconds": 0.004
+    },
+    "test_quality_package_inventory": {
+      "count": 5,
+      "seconds": 0.011
+    },
+    "test_quality_semantic_facts": {
+      "count": 17,
+      "seconds": 0.011
+    },
+    "test_quality_test_shards": {
+      "count": 2,
+      "seconds": 0.0
+    },
+    "test_r10_appearance_vocabulary": {
+      "count": 4,
+      "seconds": 2.692
+    },
+    "test_r10_assembly_vocabulary": {
+      "count": 8,
+      "seconds": 1.264
+    },
+    "test_r10_body_review": {
+      "count": 9,
+      "seconds": 2.535
+    },
+    "test_r10_camera_look_equivalence": {
+      "count": 6,
+      "seconds": 0.566
+    },
+    "test_r10_cross_stage_literal_controls": {
+      "count": 4,
+      "seconds": 2.008
+    },
+    "test_r10_early_method_contract": {
+      "count": 5,
+      "seconds": 0.054
+    },
+    "test_r10_early_method_review": {
+      "count": 2,
+      "seconds": 0.061
+    },
+    "test_r10_eyelid_canonical": {
+      "count": 3,
+      "seconds": 0.113
+    },
+    "test_r10_fact_closure": {
+      "count": 15,
+      "seconds": 2.138
+    },
+    "test_r10_gaze_canonical": {
+      "count": 4,
+      "seconds": 0.565
+    },
+    "test_r10_global_vocabulary": {
+      "count": 10,
+      "seconds": 0.684
+    },
+    "test_r10_independent_audit": {
+      "count": 7,
+      "seconds": 1.289
+    },
+    "test_r10_local_expression_consolidation": {
+      "count": 8,
+      "seconds": 5.105
+    },
+    "test_r10_methods_late": {
+      "count": 10,
+      "seconds": 2.377
+    },
+    "test_r10_mouth_vocabulary": {
+      "count": 6,
+      "seconds": 0.957
+    },
+    "test_r10_palette_relations": {
+      "count": 7,
+      "seconds": 1.056
+    },
+    "test_r10_performance_vocabulary": {
+      "count": 3,
+      "seconds": 7.48
+    },
+    "test_r10_physiology_families": {
+      "count": 12,
+      "seconds": 2.244
+    },
+    "test_r10_physiology_scope": {
+      "count": 5,
+      "seconds": 0.81
+    },
+    "test_r10_precision_wardrobe_vocabulary": {
+      "count": 11,
+      "seconds": 8.797
+    },
+    "test_r10_vocab_registry": {
+      "count": 7,
+      "seconds": 7.206
+    },
+    "test_r10_wardrobe_vocabulary": {
+      "count": 5,
+      "seconds": 4.97
+    },
+    "test_r11_contact_contracts": {
+      "count": 10,
+      "seconds": 15.78
+    },
+    "test_r11_geometry_contract": {
+      "count": 21,
+      "seconds": 0.227
+    },
+    "test_r11_intent_transactions": {
+      "count": 16,
+      "seconds": 31.881
+    },
+    "test_r11_visible_selection": {
+      "count": 12,
+      "seconds": 48.78
+    },
+    "test_r12_handoff_evidence": {
+      "count": 6,
+      "seconds": 65.907
+    },
+    "test_r12_ingress": {
+      "count": 10,
+      "seconds": 84.835
+    },
+    "test_r12_numeric_geometry": {
+      "count": 9,
+      "seconds": 17.288
+    },
+    "test_r13_directions": {
+      "count": 7,
+      "seconds": 7.659
+    },
+    "test_r13_visual_fact_scope": {
+      "count": 17,
+      "seconds": 23.32
+    },
+    "test_r14_actual_admission": {
+      "count": 7,
+      "seconds": 20.44
+    },
+    "test_r14_gaze_binding": {
+      "count": 7,
+      "seconds": 16.433
+    },
+    "test_r14_region_contract": {
+      "count": 11,
+      "seconds": 24.423
+    },
+    "test_r15_bound_surfaces": {
+      "count": 6,
+      "seconds": 52.765
+    },
+    "test_r15_light_carriers": {
+      "count": 6,
+      "seconds": 52.241
+    },
+    "test_r15_scene_assets": {
+      "count": 7,
+      "seconds": 169.604
+    },
+    "test_r16_exact_framing": {
+      "count": 13,
+      "seconds": 2.069
+    },
+    "test_r16_framing_guard": {
+      "count": 4,
+      "seconds": 6.075
+    },
+    "test_r16_visual_language": {
+      "count": 9,
+      "seconds": 10.149
+    },
+    "test_r17_default_visual_vetoes": {
+      "count": 5,
+      "seconds": 25.458
+    },
+    "test_r17_mature_acceptance": {
+      "count": 6,
+      "seconds": 0.774
+    },
+    "test_r17_rounded_feedback": {
+      "count": 5,
+      "seconds": 1.925
+    },
+    "test_r18_environment_portrait": {
+      "count": 22,
+      "seconds": 5.848
+    },
+    "test_r21_open_intent": {
+      "count": 12,
+      "seconds": 1.658
+    },
+    "test_r21b_bound_actor_clauses": {
+      "count": 9,
+      "seconds": 0.594
+    },
+    "test_r21b_camera_controls": {
+      "count": 5,
+      "seconds": 1.627
+    },
+    "test_r21b_clause_scope": {
+      "count": 12,
+      "seconds": 0.737
+    },
+    "test_r21b_domain_ownership": {
+      "count": 8,
+      "seconds": 0.173
+    },
+    "test_r21b_literal_labels": {
+      "count": 9,
+      "seconds": 0.67
+    },
+    "test_r21b_modal_refinement": {
+      "count": 6,
+      "seconds": 0.967
+    },
+    "test_r21b_numeric_p2": {
+      "count": 5,
+      "seconds": 4.046
+    },
+    "test_r21b_semantic_domains": {
+      "count": 8,
+      "seconds": 0.322
+    },
+    "test_r21b_semantic_projection": {
+      "count": 9,
+      "seconds": 0.693
+    },
+    "test_r21b_source_spans": {
+      "count": 15,
+      "seconds": 0.496
+    },
+    "test_r21b_subject_ownership": {
+      "count": 11,
+      "seconds": 0.748
+    },
+    "test_r21b_typed_values": {
+      "count": 10,
+      "seconds": 2.775
+    },
+    "test_r22_diagonal_body": {
+      "count": 7,
+      "seconds": 1.357
+    },
+    "test_r22_preflight": {
+      "count": 4,
+      "seconds": 0.829
+    },
+    "test_r23_height_ranges": {
+      "count": 9,
+      "seconds": 3.011
+    },
+    "test_r23_rank_quality": {
+      "count": 7,
+      "seconds": 2.872
+    },
+    "test_r23_side_partial_fit": {
+      "count": 6,
+      "seconds": 3.798
+    },
+    "test_r24_light_coordination": {
+      "count": 11,
+      "seconds": 1.025
+    },
+    "test_r24_modal_lexical_boundary": {
+      "count": 6,
+      "seconds": 0.785
+    },
+    "test_r24_motion_coordination": {
+      "count": 7,
+      "seconds": 1.1
+    },
+    "test_r25_prompt_projection": {
+      "count": 7,
+      "seconds": 1.823
+    },
+    "test_r25_site_director": {
+      "count": 9,
+      "seconds": 1.888
+    },
+    "test_ratio_geometry": {
+      "count": 12,
+      "seconds": 12.856
+    },
+    "test_readiness": {
+      "count": 9,
+      "seconds": 0.01
+    },
+    "test_recommendation_catalog_budget": {
+      "count": 5,
+      "seconds": 6.417
+    },
+    "test_recommendation_flow_closure": {
+      "count": 12,
+      "seconds": 65.18
+    },
+    "test_recovered_effective_layers": {
+      "count": 1,
+      "seconds": 0.007
+    },
+    "test_recovered_external_briefs": {
+      "count": 3,
+      "seconds": 4.607
+    },
+    "test_recovered_workflow": {
+      "count": 9,
+      "seconds": 8.609
+    },
+    "test_recovery_camera_axes": {
+      "count": 4,
+      "seconds": 1.481
+    },
+    "test_recovery_head_shoulders": {
+      "count": 2,
+      "seconds": 0.326
+    },
+    "test_recovery_height_evidence": {
+      "count": 4,
+      "seconds": 0.361
+    },
+    "test_red_relationship_cli": {
+      "count": 5,
+      "seconds": 86.649
+    },
+    "test_red_relationship_templates": {
+      "count": 17,
+      "seconds": 0.02
+    },
+    "test_reference_edit": {
+      "count": 9,
+      "seconds": 0.002
+    },
+    "test_reference_edit_visibility": {
+      "count": 16,
+      "seconds": 16.549
+    },
+    "test_reframe_typed_visibility": {
+      "count": 5,
+      "seconds": 0.595
+    },
+    "test_relations": {
+      "count": 11,
+      "seconds": 0.005
+    },
+    "test_relocate": {
+      "count": 13,
+      "seconds": 0.437
+    },
+    "test_render_handoff_cli": {
+      "count": 4,
+      "seconds": 7.918
+    },
+    "test_render_layout_preflight": {
+      "count": 16,
+      "seconds": 8.059
+    },
+    "test_render_preflight": {
+      "count": 7,
+      "seconds": 0.003
+    },
+    "test_render_service_boundary": {
+      "count": 5,
+      "seconds": 8.766
+    },
+    "test_replay_transactions": {
+      "count": 33,
+      "seconds": 14.183
+    },
+    "test_resolution_cli": {
+      "count": 3,
+      "seconds": 5.835
+    },
+    "test_resolution_presets": {
+      "count": 6,
+      "seconds": 0.001
+    },
+    "test_resolved_wardrobe_axis_locks": {
+      "count": 7,
+      "seconds": 7.446
+    },
+    "test_retrieval_negation": {
+      "count": 5,
+      "seconds": 6.52
+    },
+    "test_retrieval_summary": {
+      "count": 10,
+      "seconds": 23.068
+    },
+    "test_round_hair_cast": {
+      "count": 3,
+      "seconds": 3.406
+    },
+    "test_s6_detail_priority": {
+      "count": 6,
+      "seconds": 30.228
+    },
+    "test_s6_projection_cleanup": {
+      "count": 7,
+      "seconds": 9.806
+    },
+    "test_scene_templates": {
+      "count": 16,
+      "seconds": 39.558
+    },
+    "test_scene_templates_spatial": {
+      "count": 14,
+      "seconds": 68.315
+    },
+    "test_scene_visual_effects": {
+      "count": 7,
+      "seconds": 17.109
+    },
+    "test_search_phrase_precision": {
+      "count": 15,
+      "seconds": 5.289
+    },
+    "test_selection": {
+      "count": 6,
+      "seconds": 8.145
+    },
+    "test_semantic_geometry": {
+      "count": 27,
+      "seconds": 4.154
+    },
+    "test_semantic_parameters": {
+      "count": 11,
+      "seconds": 0.101
+    },
+    "test_series": {
+      "count": 14,
+      "seconds": 0.021
+    },
+    "test_series_admission": {
+      "count": 9,
+      "seconds": 18.078
+    },
+    "test_series_beats": {
+      "count": 8,
+      "seconds": 15.814
+    },
+    "test_series_delivery_closure": {
+      "count": 13,
+      "seconds": 3.521
+    },
+    "test_series_evidence": {
+      "count": 10,
+      "seconds": 0.025
+    },
+    "test_series_pipeline": {
+      "count": 2,
+      "seconds": 1.603
+    },
+    "test_series_planning_boundary": {
+      "count": 6,
+      "seconds": 11.264
+    },
+    "test_series_receipt": {
+      "count": 18,
+      "seconds": 0.937
+    },
+    "test_series_variation": {
+      "count": 12,
+      "seconds": 21.488
+    },
+    "test_shape_rhythm_patterns": {
+      "count": 14,
+      "seconds": 3.514
+    },
+    "test_shared_actor_contract": {
+      "count": 1,
+      "seconds": 0.0
+    },
+    "test_shared_frame_request": {
+      "count": 4,
+      "seconds": 0.958
+    },
+    "test_shared_holds": {
+      "count": 9,
+      "seconds": 22.059
+    },
+    "test_shot_language": {
+      "count": 5,
+      "seconds": 2.698
+    },
+    "test_shot_options": {
+      "count": 6,
+      "seconds": 2.066
+    },
+    "test_single_portrait_default": {
+      "count": 5,
+      "seconds": 8.266
+    },
+    "test_singleframe_recipes": {
+      "count": 5,
+      "seconds": 42.595
+    },
+    "test_solo_atlas_creation": {
+      "count": 6,
+      "seconds": 2.903
+    },
+    "test_sparse_appearance_methods": {
+      "count": 14,
+      "seconds": 1.536
+    },
+    "test_spatial": {
+      "count": 8,
+      "seconds": 0.002
+    },
+    "test_spatial_perception": {
+      "count": 13,
+      "seconds": 4.51
+    },
+    "test_static_appearance_details": {
+      "count": 8,
+      "seconds": 43.441
+    },
+    "test_static_light_paths": {
+      "count": 10,
+      "seconds": 4.183
+    },
+    "test_static_story_relations": {
+      "count": 9,
+      "seconds": 2.299
+    },
+    "test_structure_audit": {
+      "count": 4,
+      "seconds": 2.398
+    },
+    "test_style_author_guards": {
+      "count": 4,
+      "seconds": 14.288
+    },
+    "test_style_preset_expansions": {
+      "count": 6,
+      "seconds": 18.146
+    },
+    "test_style_presets": {
+      "count": 8,
+      "seconds": 29.083
+    },
+    "test_subject_axes": {
+      "count": 5,
+      "seconds": 0.045
+    },
+    "test_support_semantic_projection": {
+      "count": 4,
+      "seconds": 0.341
+    },
+    "test_template_walkthrough": {
+      "count": 2,
+      "seconds": 0.087
+    },
+    "test_timeline_contract": {
+      "count": 11,
+      "seconds": 0.004
+    },
+    "test_type_boundaries": {
+      "count": 6,
+      "seconds": 0.021
+    },
+    "test_typed_goal_admission": {
+      "count": 4,
+      "seconds": 22.442
+    },
+    "test_typed_optics_routes": {
+      "count": 11,
+      "seconds": 5.863
+    },
+    "test_unified_mode": {
+      "count": 13,
+      "seconds": 22.813
+    },
+    "test_unified_prompt_projection": {
+      "count": 7,
+      "seconds": 2.308
+    },
+    "test_unified_replay": {
+      "count": 8,
+      "seconds": 18.315
+    },
+    "test_user_workflow": {
+      "count": 13,
+      "seconds": 33.485
+    },
+    "test_v07_contract_cli": {
+      "count": 4,
+      "seconds": 11.002
+    },
+    "test_variants_review": {
+      "count": 7,
+      "seconds": 6.032
+    },
+    "test_visible_light_goal_evidence": {
+      "count": 6,
+      "seconds": 2.682
+    },
+    "test_visual_artifact_review": {
+      "count": 9,
+      "seconds": 66.965
+    },
+    "test_visual_audit_regressions": {
+      "count": 9,
+      "seconds": 14.602
+    },
+    "test_visual_cards": {
+      "count": 7,
+      "seconds": 0.149
+    },
+    "test_visual_cross_stage_r1": {
+      "count": 3,
+      "seconds": 1.06
+    },
+    "test_visual_cross_stage_r4": {
+      "count": 4,
+      "seconds": 29.129
+    },
+    "test_visual_director": {
+      "count": 13,
+      "seconds": 0.141
+    },
+    "test_visual_director_context": {
+      "count": 22,
+      "seconds": 33.556
+    },
+    "test_visual_director_flow": {
+      "count": 6,
+      "seconds": 46.554
+    },
+    "test_visual_director_relations": {
+      "count": 11,
+      "seconds": 62.668
+    },
+    "test_visual_diversity": {
+      "count": 11,
+      "seconds": 35.669
+    },
+    "test_visual_held_object_followup": {
+      "count": 7,
+      "seconds": 5.592
+    },
+    "test_visual_intent_scope": {
+      "count": 26,
+      "seconds": 18.528
+    },
+    "test_visual_lock_resolution": {
+      "count": 9,
+      "seconds": 16.905
+    },
+    "test_visual_look_review_evidence": {
+      "count": 10,
+      "seconds": 2.151
+    },
+    "test_visual_method_witness": {
+      "count": 14,
+      "seconds": 85.444
+    },
+    "test_visual_motion_endpoint_contract": {
+      "count": 19,
+      "seconds": 8.269
+    },
+    "test_visual_recommendation_transaction": {
+      "count": 7,
+      "seconds": 12.139
+    },
+    "test_wardrobe_context_polarity": {
+      "count": 6,
+      "seconds": 22.033
+    },
+    "test_wardrobe_items": {
+      "count": 15,
+      "seconds": 167.051
+    },
+    "test_wardrobe_recommend": {
+      "count": 9,
+      "seconds": 51.617
+    },
+    "test_wardrobe_usability": {
+      "count": 15,
+      "seconds": 3.908
+    },
+    "test_workflow": {
+      "count": 17,
+      "seconds": 0.022
+    }
+  }
+}
