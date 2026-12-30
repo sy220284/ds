@@ -1427,7 +1427,8 @@ def _unique_actor_scope(sources, current, owners, pronoun=None, *, depicted_targ
             # established actor, not evidence of a second participant.
             identity_ranges=[m.span() for m in _IDENTITY.finditer(physical)]
             from .semantic_domains import background_population
-            other |= (not background_population(physical) and any(
+            from .gaze_semantics import anonymous_gaze_target
+            other |= (not background_population(physical) and not anonymous_gaze_target(physical) and any(
                 not any(a<=m.start() and m.end()<=b for a,b in identity_ranges)
                 for m in _OTHER_REFERENT.finditer(physical)))
         if clause_modality(part.text) or _NEGATED.match(physical):

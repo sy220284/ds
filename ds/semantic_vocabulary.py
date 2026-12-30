@@ -571,25 +571,27 @@ def bound_description_facts(text):
 
 def gaze_description_conflict(target, description):
     """Identify a proved contradictory endpoint, not a guessed target alias."""
-    from .gaze_semantics import canonical_gaze_target, vocabulary_gaze_key
+    from .gaze_semantics import canonical_gaze_target, vocabulary_gaze_key, known_gaze_target, concrete_gaze_target
     if not isinstance(target, str):
         return None
     key = vocabulary_gaze_key(canonical_gaze_target(target))
-    if key not in _TERMS["gaze"]:
+    if key not in _TERMS["gaze"] and not known_gaze_target(canonical_gaze_target(target)):
         return None
     # A directional qualifier can coexist with a concrete endpoint; only
     # opposite signed directions, explicit offscreen vs camera, and direct
     # camera vs a different specific visual surface establish incompatibility.
     left, right = {"left", "offscreen_left"}, {"right", "offscreen_right"}
     up, down = {"上方", "offscreen_up"}, {"下方", "offscreen_down"}
-    non_camera = left | right | up | down | {"窗外", "海面", "海水", "天空"}
+    non_camera = left | right | up | down
     for axis, described, affirmative, witness in bound_description_facts(description):
         if axis != "gaze":
             continue
         if not affirmative and key == described:
             return witness
-        if affirmative and any((key in a and described in b) or (key in b and described in a)
-                               for a,b in ((left,right),(up,down),({"camera"},non_camera))):
+        if affirmative and (any((key in a and described in b) or (key in b and described in a)
+                               for a,b in ((left,right),(up,down),({"camera"},non_camera)))
+                            or key=="camera" and concrete_gaze_target(described)
+                            or described=="camera" and concrete_gaze_target(key)):
             return witness
     return None
 

@@ -189,8 +189,9 @@ _ENV_OBJECT_NOUN = re.compile(r"(?:" + "|".join(sorted(_ENV_OBJECT_KINDS,key=len
 
 def background_population(text):
     """Explicit anonymous background people are not a new cast or count."""
+    from .gaze_semantics import ANONYMOUS_POPULATION
     return isinstance(text,str) and bool(re.fullmatch(
-        r"(?:远处|远景|背景)(?:中|里)?(?:有|可见|经过)(?:少量|零散的|几位|几名|一些)?(?:行人|路人|游客|人群)",text))
+        r"(?:远处|远景|背景)(?:中|里)?(?:有|可见|经过)(?:少量|零散的|几位|几名|一些)?"+ANONYMOUS_POPULATION,text))
 
 
 def background_anchor(text: str) -> str | None:

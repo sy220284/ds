@@ -450,6 +450,16 @@ from .gaze_semantics import GAZE_LANDING_CLAUSE
 
 from .mouth_vocabulary import MOUTH_LITERAL_PATTERN
 
+# Camera-facing head direction does not say where the eyes are looking.
+# Bind the complete head/face predicate, never the word 镜头 alone.
+HEAD_FRONT_TO_CAMERA = re.compile(r"面对镜头|(?:头部?|脸部?|面部)(?:朝向?|面向|对着)(?:镜头|相机)")
+
+
+def head_facing_literal(text):
+    """Reviewed camera-relative head orientation, independent of gaze."""
+    return "front_to_camera" if isinstance(text,str) and HEAD_FRONT_TO_CAMERA.fullmatch(text) else None
+
+
 # A deliberately bounded proposition lexicon, distinct from broad cue search.
 # Each successful match owns a whole predicate, not all words around it.
 _PREDICATES = (
@@ -472,6 +482,7 @@ _PREDICATES = (
     # vehicle is already visible, that the person is moving or touching it.
     # Keep an opaque/abstract waiting target out of this finite contract.
     ("action", re.compile(WAIT_ACTIVITY)),
+    ("head_pose", HEAD_FRONT_TO_CAMERA),
     ("head_pose", re.compile(r"侧脸|侧过脸|(?:头部?|脸部?)(?:朝向?|转向)(?:左|右)(?:边|侧)?")),
     ("mouth_expression", MOUTH_LITERAL_PATTERN),
     ("gaze", re.compile(GAZE_LANDING_CLAUSE)),
