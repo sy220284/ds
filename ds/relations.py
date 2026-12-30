@@ -256,15 +256,12 @@ def check_gaze_relations(fields: dict, subject_ids: set[str],
         elif target is not None:
             check_display(target, path)
             local[actor] = (path, target)
-            if target == ("camera", CAMERA_GAZE_TARGET) and value is not None:
-                from .literal_polarity import literal_polarities
-
-                for axis, key, affirmative, phrase in literal_polarities(value.get("description")):
-                    if axis == "gaze" and key == CAMERA_GAZE_TARGET and not affirmative:
-                        add("GAZE_DESCRIPTION_CONFLICT", path,
-                            f"结构化视线目标为镜头，但同一主体 description 明确要求「{phrase}」；请明确一项。")
-                        issues[-1]["source_text"] = phrase
-                        break
+            if value is not None and target[0] in ("camera","literal"):
+                from .semantic_vocabulary import gaze_description_conflict
+                if phrase := gaze_description_conflict(target[1],value.get("description")):
+                    add("GAZE_DESCRIPTION_CONFLICT", path,
+                        f"结构化视线目标与同一主体 description 中的明确要求「{phrase}」冲突；请统一当前视线。")
+                    issues[-1]["source_text"] = phrase
 
     common = _as_active_object(fields.get(_INTERACTION))
     if common is not None and _MAP in common:
