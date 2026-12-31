@@ -36,6 +36,16 @@ def dispatch_style_preset(ns,read_object,read_pair):
         from .workflow import WorkflowError
         if bool(ns.scene) == bool(ns.brief):
             raise WorkflowError("style_preset_input","请选择 SCENE 或 --brief，不能同时使用。","scene")
+        if ns.brief and not ns.bindings:
+            from .directions import DIRECTION_ALIASES,list_directions
+            from .create import create_portraits
+            direction=DIRECTION_ALIASES.get(ns.preset,ns.preset)
+            if any(row["id"]==direction for row in list_directions()):
+                report=create_portraits(ns.brief,count=1,direction=direction)
+                option=report["options"][0]
+                return {"status":"applied_spec" if report["delivery_status"]=="ready" else "needs_confirmation",
+                        "preset":ns.preset,"direction":direction,"scene":option["scene"],
+                        "prompt":option["prompt"],"actual_image":"not_inspected"}
         if ns.brief:
             request=read_object(ns.bindings) if ns.bindings else {}
             from .intent_planner import plan_intent,apply_plan

@@ -168,6 +168,45 @@ _DIRECTIONS["cinematic-realistic-cg"] = {
 }
 
 
+# Visual-only presets deliberately own no venue, pose, prop or decoration.
+_DIRECTIONS.update({
+    "soft-side-light": {
+        "label":"柔和侧光肖像",
+        "fields":{
+            "style":"自然摄影，柔和侧向光塑造清晰轮廓和细腻表面质感",
+            "aesthetics":"保留自然神情及真实结构，侧光渐变引导视觉焦点",
+            "light":"方向明确的大面积柔光从侧面照亮可见受光面，另一侧保持柔和阴影；使用现场可解释的反射补光",
+            "palette":"自然物色和柔和冷暖过渡，避免统一色偏",
+        },
+    },
+    "direct-flash":{
+        "label":"近轴直闪摄影",
+        "fields":{
+            "style":"直闪数码摄影，清晰的边缘、短促的高光和真实材质反射",
+            "aesthetics":"画内主体成为明确视觉焦点，保留现场层次",
+            "light":"靠近镜头轴线的短促直接闪光照亮朝向镜头的可见表面，后方形成方向一致的阴影；环境光保留空间",
+            "palette":"中性闪光保持物色，环境色与主体明度分离",
+        },
+    },
+    "high-key":{
+        "label":"通透高调摄影",
+        "fields":{
+            "style":"高调摄影，柔亮但保留关键轮廓与材质，亮部过渡细腻",
+            "aesthetics":"明亮的大形建立统一秩序，控制不必要细节",
+            "light":"大面积柔光与可解释的环境反射，保留浅阴影的层次",
+            "palette":"明亮低到中等饱和色，保留原物色和局部明暗结构",
+        },
+    },
+})
+DIRECTION_ALIASES = {
+    "context-candid":"natural-snapshot","window-intimate":"soft-side-light",
+    "sculptural-editorial":"hard-light-low-key","high-key-copyspace":"high-key",
+    "reflective-packshot":"controlled-editorial","direct-flash-snapshot":"direct-flash",
+    "blue-hour-reflection":"noir-neon","monochrome-graphic":"documentary-monochrome",
+    "limited-ink-poster":"retro-screenprint-poster",
+}
+
+
 # Composition priors are soft editorial preferences, not source facts.
 # Each is grounded in the direction's existing visual-language contract.
 _SHOT_PRIORS = {
