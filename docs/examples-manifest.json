@@ -25,7 +25,7 @@
     {"path": "examples/one-factor/synthetic-studio.json", "kind": "scene-complete", "workflow": "one-factor", "expected": "strict/delivery ready; single-axis comparison and verify", "requires": []},
     {"path": "examples/portrait-presets/01-single-base.json", "kind": "scene-base", "workflow": "portrait-single", "expected": "strict rejects incomplete camera/framing until explicit preset selected", "requires": []},
     {"path": "examples/portrait-presets/02-handoff-base.json", "kind": "scene-base", "workflow": "portrait-handoff", "expected": "strict rejects incomplete framing and interaction until explicit partner/prop bound", "requires": []},
-    {"path": "examples/portrait-presets/03-handoff-bindings.json", "kind": "asset-bindings", "workflow": "portrait-handoff", "expected": "declared partner and prop binding; full delivery ready", "requires": ["examples/portrait-presets/02-handoff-base.json"]},
+    {"path": "examples/portrait-presets/03-handoff-bindings.json", "kind": "asset-selection", "workflow": "portrait-handoff", "expected": "declared partner and prop binding; full delivery ready", "requires": ["examples/portrait-presets/02-handoff-base.json"]},
     {"path": "examples/portrait-presets/04-direct-selection.json", "kind": "asset-selection", "workflow": "portrait-single", "expected": "direct-selfie selected; full delivery ready", "requires": ["examples/portrait-presets/01-single-base.json"]},
     {"path": "examples/single-frame/body-contacts.json", "kind": "scene-complete", "workflow": "scene-complete", "expected": "strict, delivery and coordination ready", "requires": []},
     {"path": "examples/single-frame/occlusion-container-params.json", "kind": "template-parameters", "workflow": "occlusion-template", "expected": "bound container viewpoint template preview/apply then full delivery", "requires": ["examples/single-frame/occlusion-container-scene.json"]},
@@ -456,7 +456,7 @@
             {"path": ["coverage", "missing"], "contains": "interaction"}
           ]
         },
-        {"command": "ds", "args": ["assets", "apply", "examples/portrait-presets/02-handoff-base.json", "portrait-two-person-handoff", "--subject", "a", "--bindings", "examples/portrait-presets/03-handoff-bindings.json"], "exit": 0, "output": "{tmp}/handoff.json",
+        {"command": "ds", "args": ["assets", "compose", "examples/portrait-presets/02-handoff-base.json", "--selections", "examples/portrait-presets/03-handoff-bindings.json"], "exit": 0, "output": "{tmp}/handoff.json",
           "assertions": [
             {"path": ["schema_version"], "equals": 1},
             {"path": ["fields", "interaction", "value", "participants"], "equals": ["a", "b"]},

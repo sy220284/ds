@@ -306,7 +306,7 @@ class Matrix:
 
     def catalogs(self):
         r=self.repo;one=r("examples/00-portrait-single.json")
-        self.step("asset preset handoff applied",["assets","apply",r("examples/portrait-presets/02-handoff-base.json"),"portrait-two-person-handoff","--subject","a","--bindings",r("examples/portrait-presets/03-handoff-bindings.json")],
+        self.step("explicit asset handoff applied",["assets","compose",r("examples/portrait-presets/02-handoff-base.json"),"--selections",r("examples/portrait-presets/03-handoff-bindings.json")],
                   lambda v:at(v,"fields","interaction","value","participants")==["a","b"])
         self.step("asset composition applied",["assets","compose",r("examples/portrait-presets/01-single-base.json"),"--selections",r("examples/portrait-presets/04-direct-selection.json")],
                   lambda v:at(v,"fields","camera.angle","source")=="asset:angle-selfie-direct-front")
