@@ -474,6 +474,21 @@ def explicit_body_part_exclusions(scene, actor):
     return _expand(hidden)
 
 
+def explicit_partial_view(scene):
+    """An authored current-frame extent, not an automatic crop permission."""
+    from .shot_semantics import frame_axes, exact_frame_axes
+    from .fact_closure import _clauses
+    for word in _clauses(scene.get("goal")):
+        axes=exact_frame_axes(word)
+        if axes and not axes.body_conflict and axes.body in ("half","three_quarter","head","head_shoulders"):
+            return True
+    row=scene.get("fields",{}).get("framing",{})
+    source=str(row.get("source",""))
+    axes=frame_axes(row.get("value"))
+    return bool(axes and not axes.body_conflict and axes.body in ("half","three_quarter","head","head_shoulders")
+                and not source.startswith(("shot:","default:","create:","direction:")))
+
+
 def recipe_part_visible(scene, actor, part, *, explicit_excluded=None):
     """A registered visual recipe must show its stated observable endpoints.
 
@@ -492,8 +507,7 @@ def motion_part_visible(scene, actor, part, *, explicit_excluded=None):
     """Shared typed/explicit scope for a required observable motion endpoint."""
     from .shot_semantics import frame_axes
     axes = frame_axes(_value(scene.get("fields", {}), "framing"))
-    if (axes and axes.body == "head_shoulders" and not axes.body_conflict
-            and part in {"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}):
+    if _extent_excludes(axes,part):
         return False
     hidden = explicit_body_part_exclusions(scene, actor) if explicit_excluded is None else explicit_excluded
     return (subject_part_visible(scene, actor, part)

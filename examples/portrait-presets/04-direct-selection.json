@@ -1,7 +1,11 @@
 {
   "selections": [
     {
-      "id": "portrait-direct-selfie",
+      "id": "angle-selfie-direct-front",
+      "subject": "a"
+    },
+    {
+      "id": "frame-selfie-direct-no-phone",
       "subject": "a"
     }
   ]

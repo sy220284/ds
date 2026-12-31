@@ -27,7 +27,7 @@ NAMED_LIGHT = r"(?:伦勃朗式?光|蝴蝶光|负补光|侧光分割|正面柔�
 # A named main-light mode is not another independently aimed lamp.
 # Negative fill reduces existing reflection; it is not a competing main mode.
 _MAIN_LIGHT = ("伦勃朗光", "蝴蝶光", "正面柔光", "侧光分割")
-_SILHOUETTE = r"(?:侧脸|人物)?剪影"
+_SILHOUETTE = r"(?:完整|纯|全身|侧脸|人物|局部)?剪影"
 _SIDE_MODES = ("侧光", "硬侧光", "斜侧光", "左侧光", "右侧光")
 _LIGHT_TOKEN = NAMED_LIGHT + r"|(?:" + "|".join(_SIDE_MODES) + r"|左侧逆光|右侧逆光)|" + _SILHOUETTE
 
@@ -601,14 +601,31 @@ _LATERAL_MAIN = ("伦勃朗光", "侧光分割")
 _FRONT_MAIN = ("蝴蝶光", "正面柔光")
 
 
-def _named_key_conflict(evidence):
+def partial_silhouette_with_face(value):
+    """A generic contour effect plus a separately declared facial receiver.
+    A complete silhouette or the explicitly dark profile is not narrowed.
+    """
+    from .fact_closure import _clauses
+    modes=set(named_light_tokens(value))
+    if not modes & {"剪影","人物剪影","局部剪影"} or modes & {"完整剪影","纯剪影","全身剪影","侧脸剪影"}:
+        return False
+    face={"face","cheeks","left_cheek","right_cheek","shadow_face","eyes"}
+    for word in _clauses(value):
+        relation=local_light_relation(re.sub(r"^(?:光线|布光)[:：]\s*","",word))
+        if relation and relation["kind"] in {"named_receiver","source_receiver","tinted_receiver"} and not relation.get("negative"):
+            if {receiver_key(part) for part in relation.get("receivers",(relation.get("receiver"),)) if part} & face:
+                return True
+    return any(not row["negative"] and row["receiver_key"] in face for row in scoped_source_receivers(value))
+
+
+def _named_key_conflict(evidence, *, partial=False):
     """Return original conflicting claims; explicit separate source roles
     are not inferred from a list of unbound portrait-light names."""
     main = [mode for mode in evidence if mode in _MAIN_LIGHT]
     dark = next((mode for mode in evidence if re.fullmatch(_SILHOUETTE, mode)), None)
     sides = [mode for mode in evidence if mode in _SIDE_QUALIFIERS]
     lateral = [mode for mode in evidence if mode in _SIDE_MODES]
-    if main and dark:
+    if main and dark and not partial:
         return evidence[main[0]], evidence[dark], "同一人物面部塑形主光与剪影互斥，请选择可见的面部明暗或完整暗轮廓。"
     if len(main) > 1:
         return evidence[main[0]], evidence[main[1]], "同一人物同一帧指定了不同主光塑形，请选定主光；负补光等辅助方式可以另行保留。"
@@ -791,6 +808,7 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
     direction_axes = {}
     tint_receivers={}
     registered_words={raw for _,raw,_ in registered}
+    partial=partial_silhouette_with_face("；".join(lights)) and not any(re.fullmatch(_SILHOUETTE,mode) for mode,_,_ in registered)
     position_add=add_position or add
 
     def report_direction(first,second,message):
@@ -853,7 +871,7 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
                         for word in tints.values()),None)
         if face_tint and actor and face_receiver_state(scene,actor)!="visible":
             add("light",face_tint,"当前脸部未明确可见","已声明面部受光颜色，但当前脸部不可见或朝向不明确。")
-        if face_tint and any(re.fullmatch(_SILHOUETTE,mode) for mode in evidence):
+        if face_tint and not partial and any(re.fullmatch(_SILHOUETTE,mode) for mode in evidence):
             add("light",face_tint,next(evidence[mode] for mode in evidence if re.fullmatch(_SILHOUETTE,mode)),
                 "面部明确受光与完整剪影冲突；请明确受光范围。")
         relations=scoped_source_receivers(scene.get("goal"))+scoped_source_receivers(field_text(scene.get("fields",{}),"light"),joined_field=True)
@@ -889,7 +907,7 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
                     and receiver_key(local["receiver"]) in face_parts):
                 face_claims.append(word)
         dark=next((raw for mode,raw in evidence.items() if re.fullmatch(_SILHOUETTE,mode)),None)
-        if dark:
+        if dark and not partial:
             from .fact_closure import _clauses
             # Silhouette can preserve a sharp contour or a small rim, but
             # not an explicitly readable first-focus facial surface.
@@ -904,7 +922,7 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
         if actor and face_claims and face_receiver_state(scene,actor)!="visible":
             add("light",face_claims[0],"当前脸部未明确可见","指定了可观察的脸部受光，但当前脸部范围未明确可见；请明确头部朝向或选择可见受光区域。")
     main = [original for mode, original in evidence.items() if mode in _MAIN_LIGHT]
-    if conflict := _named_key_conflict(evidence):
+    if conflict := _named_key_conflict(evidence,partial=partial):
         add("light", *conflict)
     for key, original in _face_key_exclusions(lights):
         # A named facial shaping mode needs some direct face illumination.

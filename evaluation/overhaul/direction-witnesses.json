@@ -360,7 +360,7 @@
       "code_contract": "画幅、范围与人物框联合求可行域，越界或数学不可行必须拒绝",
       "witness_tests": [
         "test_r23_height_ranges.JointHeightRangeTests.test_joint_open_bounds_and_exclusions_stay_inside_author_domain",
-        "test_r23_side_partial_fit.SidePartialFitTests.test_real_seaside_right_third_half_requires_explicit_tradeoff_at_9_16",
+        "test_r23_side_partial_fit.SidePartialFitTests.test_real_seaside_right_third_half_fits_authored_narrow_frame",
         "test_r23_height_ranges.JointHeightRangeTests.test_imported_scene_must_witness_joint_intersection_not_independent_tolerances"
       ],
       "remaining": null,
@@ -1042,7 +1042,7 @@
       "witness_tests": [
         "test_overhaul_recommendation_closure.RecommendationClosure.test_declared_unique_line_and_primary_auto_bind_and_replay",
         "test_overhaul_current_plan_admission.CurrentPlanAdmission.test_ready_candidate_does_not_get_replaced_by_keep_current",
-        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_both_preset_cli_forms_share_the_same_stdout_report",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_direct_method_stdout_and_saved_reports_are_equivalent_and_selectable",
         "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_atomic_restoration_can_be_recommended_and_replayed",
         "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_disjoint_intermediate_step_cannot_forget_original_goal_literal"
       ],
@@ -1057,7 +1057,7 @@
         "test_overhaul_output_contract.OutputContractTests.test_every_json_export_refuses_empty_destination_before_processing",
         "test_handoff_receipt.HandoffReceiptTests.test_source_hash_tracks_raw_input_and_not_key_order_or_inserted_defaults",
         "test_overhaul_single_backend_replay.SingleBackendReplayTests.test_equivalent_json_order_and_unbound_legacy_profile",
-        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_bad_preset_output_is_rejected_before_reading_input",
+        "test_overhaul_recommendation_output_parity.RecommendationOutputParity.test_invalid_method_output_is_rejected_before_reading_input",
         "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_final_literal_removal_standalone_and_extension_stay_blocked",
         "test_adaptive_goal_atomic.AdaptiveGoalAtomicTests.test_provisional_prefix_does_not_defer_structured_light_protection",
         "test_overhaul_coordinated_admission.CoordinatedAdmissionTests.test_reviewable_variant_source_remains_editable_not_delivery_ready"

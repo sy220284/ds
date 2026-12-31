@@ -414,13 +414,12 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(recommend)
     modes = recommend.add_mutually_exclusive_group()
     modes.add_argument("--method", metavar="ID")
-    modes.add_argument("--preset", metavar="ID", help="使用已登记风格预设的同一只读引擎")
     modes.add_argument("--query", metavar="TEXT", help="检索当前场景可行的手法")
     recommend.add_argument("--dimension", metavar="AXIS", help="限定候选手法写入维度")
     recommend.add_argument("--limit", type=int, default=None, help="候选展示数量，最多 12")
     recommend.add_argument("--selections", metavar="JSON", help="明确选择的手法组合；可与 --query/--dimension 一起预览下一个手法")
     recommend.add_argument("--params", metavar="JSON", help="单手法的明确扁平参数对象；- 读 stdin")
-    recommend.add_argument("--bindings","--request",dest="preset_bindings",metavar="JSON",help="风格预设的明确槽位/参数请求")
+    recommend.add_argument("--bindings", dest="rejected_bindings", metavar="JSON", help=argparse.SUPPRESS)
     recommend.add_argument("--subject", metavar="ID")
     recommend.add_argument("--bundle", action="store_true")
     recommend.add_argument("--atlas", action="store_true", help="按镜头职责排序并复核完整严格交付/协调见证（只读）")
@@ -658,8 +657,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
     # An explicitly requested JSON export must not silently fall back to a
     # different stdout response. Reject invalid destinations before reading
     # inputs or doing work; omission remains the intentional stdout route.
-    if (command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}
-            or command == "style-preset" and ns.style_preset_action == "recommend"):
+    if command in {"create", "choose", "confirm-intent", "recommend", "plan", "apply-plan", "compile"}:
         destination = getattr(ns, "out", None)
         if destination is not None and (not destination.strip() or destination == "-" or "\0" in destination):
             raise _CommandError("compile_output_path" if command == "compile" else "output_path",
@@ -836,25 +834,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return _method_command(ns)
     if command == "recommend":
         from ..flow_contract import recommendation_response
-        if getattr(ns,"preset",None):
-            if ns.dimension is not None or ns.selections is not None or ns.params is not None or ns.subject is not None or ns.bundle or ns.limit is not None:
-                raise _CommandError("invalid_recommend_options","--preset 不与手法、组合、主体或检索参数同用；选择 --bindings。")
-            from ..style_presets import recommend_style_preset
-            scene,request=_read_pair(ns.scene,ns.preset_bindings) if ns.preset_bindings else (_read_object(ns.scene),{})
-            result=recommend_style_preset(scene,ns.preset,request)
-            if ns.atlas:
-                from ..atlas_recommendation import atlas_scheme
-                result=atlas_scheme(scene,result,preset=True)
-            return recommendation_response(scene,result,source_path=ns.scene,output_path=ns.out)
-        if getattr(ns,"preset_bindings",None):
+        if ns.rejected_bindings is not None:
+            command=["ds","recommend",ns.scene]
             if ns.method:
-                command = ["ds", "recommend", ns.scene, "--method", ns.method, "--params", ns.preset_bindings]
-                if ns.subject: command += ["--subject", ns.subject]
+                command += ["--method",ns.method,"--params",ns.rejected_bindings]
+                if ns.subject: command += ["--subject",ns.subject]
                 if ns.bundle: command.append("--bundle")
                 if ns.atlas: command.append("--atlas")
-                if ns.out: command += ["--out", ns.out]
-                raise _CommandError("invalid_recommend_options","--bindings 用于风格预设；单手法使用 --method ID --params 扁平JSON对象。", next_command=command)
-            raise _CommandError("invalid_recommend_options","--bindings 需要 --preset；绑定单项手法时使用 --method ID --params。")
+                if ns.out: command += ["--out",ns.out]
+            raise _CommandError("invalid_recommend_options","单手法请使用 --method ID --params JSON。",next_command=command)
         from ..adaptive_parameters import recommend_parameters
         if ns.method:
             if ns.dimension is not None or ns.selections is not None or ns.limit is not None:

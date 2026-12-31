@@ -24,7 +24,7 @@ def f(value):
 class FactClosure(unittest.TestCase):
     def test_exact_opposites_are_planning_conflicts(self):
         for tail in ("穿白衬衫，不穿白衬衫","短发，不要短发","夜晚，不要夜晚",
-                     "右手拿着咖啡，右手空着","闭眼看向镜头","竖幅4:5，1920×1080"):
+                     "右手拿着咖啡，右手空着","闭眼注视镜头","竖幅4:5，1920×1080"):
             with self.subTest(tail=tail):
                 result=planned("女生在海边，"+tail)
                 self.assertTrue(result["conflicts"], result["questions"])
@@ -94,7 +94,7 @@ class FactClosure(unittest.TestCase):
 
     def test_confirm_or_tampered_accepted_receipt_cannot_waive_known_fact(self):
         s=create("女生在海边，嘴角凝住")
-        s["goal"]="女生在海边，闭眼看向镜头"
+        s["goal"]="女生在海边，闭眼注视镜头"
         s["provenance"]["intent_review"]["goal"]=s["goal"]
         with self.assertRaises(OperationError):
             confirm_intent(s)

@@ -245,8 +245,8 @@ def height_domains(constraints, *, allow_nominal=False):
     approximate target is admitted as a design point only when explicitly
     requested by the caller, never as an author measurement interval.
     """
-    low,high=Fraction(1,100),Fraction(98,100)
-    bands=[(low,high,True,True)]
+    low,high=Fraction(0),Fraction(1)
+    bands=[(low,high,False,True)]
     for c in constraints:
         if c is None:
             return None
@@ -277,7 +277,7 @@ def height_in_domain(value,bands):
                for lo,hi,closed_lo,closed_hi in bands)
 
 
-def choose_height(bands, preferred, maximum, minimum=.01):
+def choose_height(bands, preferred, maximum, minimum=0.):
     """Nearest feasible design scale; a strict edge needs an interior design.
 
     The preferred scale is a prior, not an authored point. No arbitrary

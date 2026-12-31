@@ -160,10 +160,10 @@ _review('shot-environment-long','frame_extent','全身完整远景；小比例�
 _review('shot-narrative-detail','frame_interaction','局部关键物与接触手，脸出画；不同于头部特写。',(f,'hand_detail'))
 _review('precision-frame-ground-contact','frame_extent','脚和承托面的局部特写，保留接触端点。',(f,'foot_detail'))
 _review('precision-frame-collar-construction','frame_extent','领肩结构近景，须有既有明确领肩衣装载体（含无人服装商品）；脸可作为参照但非焦点。',(f,'collar_detail'),(f,'close'))
-_review('frame-selfie-direct-no-phone','frame_selfie','直摄手机及反射均裁除，单人保留背景。',(a,'direct_selfie'))
+_review('frame-selfie-direct-no-phone','frame_selfie','直摄取景使手机及反射留在画外，保留声明人物与背景。',(a,'direct_selfie'))
 _review('frame-selfie-direct-secondary-reflection','frame_selfie','直摄主体，必须保留反射里的拍摄手机。',(a,'direct_selfie'))
 _review('frame-selfie-mirror-phone-visible','frame_selfie','镜面主取景，反射手机完整可辨。',(a,'mirror_selfie'))
-_review('frame-selfie-mirror-phone-cropped','frame_selfie','镜面主取景，手机及反射均裁除。',(a,'mirror_selfie'))
+_review('frame-selfie-mirror-phone-cropped','frame_selfie','镜面主取景，手机及反射保持画外。',(a,'mirror_selfie'))
 _review('frame-handoff-shared-light','frame_interaction','已绑定交接道具、双方真实握点和同一受光区域，不引入新光源。')
 
 # Lighting: physical carrier, light quality and direction are independent.
@@ -367,7 +367,10 @@ def global_typed_facts(path: str, value: Any):
     """Yield actual typed facts (axis,key); preserve partial and bound spans."""
     if path=='camera.orientation' and isinstance(value,dict):
         pitch=value.get('pitch_deg')
-        if type(pitch) in (int,float) and -90 <= pitch <= 90:
+        from .core.numeric import finite_number
+        from .optics import pitch_elevation
+        if finite_number(pitch):
+            pitch = pitch_elevation(pitch)
             yield 'camera.angle','vertical_up' if pitch==90 else 'vertical_down' if pitch==-90 else 'up' if pitch>0 else 'down' if pitch<0 else 'level'
     elif path=='camera.angle':
         from .optics import declared_pitch
@@ -438,10 +441,10 @@ GLOBAL_ASSET_DIGESTS = {
     'angle-low-near-ground': '305b2e29e0c3ada151404383d9501e55c76eac15b7caf3b0eb07c204cb8aea31',
     'angle-oblique-eye-level': '18558e9a5927256c50cf59532a39e2e144ae87a15fb4fd6811de5dd3d89a7363',
     'angle-over-shoulder-slight': '02fd6ba14f06ceed022057d376c391cf16f7ba045358e2cf18423adc3cf37df3',
-    'angle-selfie-direct-front': '6480260fbf6fa8b8816e7f82686153129a328d6971901a875f201774f731cd53',
-    'angle-selfie-direct-front-secondary-reflection': 'd67c15bd0d1bf41615cb7a8466a2f646fef86adf9120ac6fa555654fe2cd81a3',
-    'angle-selfie-direct-front-wide-26eq': '1e2c21f85f3b4b39866ea364b404ee02e96b44e8bf9148a46ace11e8d83e4f24',
-    'angle-selfie-intentional-mirror': 'a0810b000af150244dcabb115627061c621e657790abbc38037e7ef31f8e3474',
+    'angle-selfie-direct-front': 'a9ec4a5d047e6422f0ba413b4a79f9096994b095dbb4ee29ed51e0996dfd615e',
+    'angle-selfie-direct-front-secondary-reflection': 'ae18aa0ea107fc67d182f48ee1ffd49ed043a9be64e50e307c83c36aa42b480d',
+    'angle-selfie-direct-front-wide-26eq': 'f1ae3de84ebc920c368a52cdc13e55ab868c61ae91699fc290cb511e2a53ceb5',
+    'angle-selfie-intentional-mirror': 'c05ee57de51e8df6d7f57c545570e40a39a5ebffac3d99b53a116616b086d0ef',
     'angle-step-side-elevated': '8977ceff6383d2510c94f6e03afefda8baf33ca2bdcad4e32066596507584348',
     'density-balance-concentrated-detail': 'e4f15af0ff8e9755d9a24a2d992d21c54c06edf605de13412f75aeadeb470156',
     'density-balance-negative-contour': 'ac3ffa19d91d2aeb4a6a2db88885b94499ac5b987f20db068807f832004b3b5d',
@@ -460,9 +463,9 @@ GLOBAL_ASSET_DIGESTS = {
     'focus-near-eye-crisp': '6ba9f73e50945414adeca87aeb99a54e3bbac3dabd8905c2594d6824ca4b75c5',
     'focus-prop-contact': 'db9b357b9cc1d5e2ee60696ad3bbc13e1e2385fdd8e502a1a180b03b80337e84',
     'frame-handoff-shared-light': '206e1cebc48ec7170740788c2632c372786e8a6bad9ff6dde052d53d534f0717',
-    'frame-selfie-direct-no-phone': '9d5d618e02b4bacb0e59d7403a8dc7ec1b2e5791c5d32c4cefef00a60c1143a1',
+    'frame-selfie-direct-no-phone': 'f217b12f6a72f4b4220706267b52393762f18b5160e7d0fb8ff32e9622fcb7a3',
     'frame-selfie-direct-secondary-reflection': 'b867842c3db648444e0dd738e4b9fe36e255c7203f392dcac2a4842c05fb950b',
-    'frame-selfie-mirror-phone-cropped': '69a4f23acb5d8fe410901d9222f54c7a294fae47b16d3eafbebe267ec20e5152',
+    'frame-selfie-mirror-phone-cropped': '29812e32c779a5b032cd63c4e4aeedbc13756150af4cbf51c9d8326941ccd78c',
     'frame-selfie-mirror-phone-visible': '5ef43a93ffb99cf983fa00cb0fc0612d4e3dc2323817947fa97ea855b3d7971f',
     'framing-chest-up-headroom': 'd482dd67d073c8d4055aecd79d3db07a5e8aed901d2cb4a11934f1fa67bb96e9',
     'framing-environment-fullbody': '95dae2a98909aecf7d6612177fee79ff7506455c3a94d5de7f01e18a94d2464f',
@@ -586,10 +589,10 @@ GLOBAL_RECORD_DIGESTS = {
     'angle-low-near-ground': 'a78f877f3434c4f9c27071e191e8657c06bdded9afeb4da18d9ed1301dd4a0e0',
     'angle-oblique-eye-level': '4b0b4be1b9903edec59a458096feb32b863107284e6d95b7cdbdfe28181d422f',
     'angle-over-shoulder-slight': '5d04c2213958aafed069d3e7b578536eb01b05b806d8f9ae7e606d968cf066ea',
-    'angle-selfie-direct-front': '9eb796ecfaa9f2c3d4000739a5dc179b4040e36ab00e129fe58bb5fbccc7e44b',
-    'angle-selfie-direct-front-secondary-reflection': '6b6597e60e0a0f821e83cafddb0c7e9d16d5b7b47bc6fda806bca50aedecb15a',
-    'angle-selfie-direct-front-wide-26eq': 'cad1a3cdec617d942ba4a7dc74098990c5d2dd5eecad007ba3dfbe31aac29ac3',
-    'angle-selfie-intentional-mirror': '8a9318d80ab9d905f4f4cc8c742fbe823d47bc50ba851748b9cb283079f54d7a',
+    'angle-selfie-direct-front': 'c3d684a52e5722c4a8f9beb335c4fa9816d9fd152abada5a6a53afddaa43ed96',
+    'angle-selfie-direct-front-secondary-reflection': '80deed1e673f8e8cb546ba80b27b7c84c62e4e64de8f58328cbe1e83a5063927',
+    'angle-selfie-direct-front-wide-26eq': 'be50e86b84ec3f57c8fbe64f08df79450633353c5d6e250c6d1d21d2f4052947',
+    'angle-selfie-intentional-mirror': '91ddd3eb17f4f694ce3e92a505c58484a3b28771d5fc536ce6fc93c5e2a88581',
     'angle-step-side-elevated': '6fd8fd3b1060f6fd515255f7bdea91f468a4fb02a9fb69b300acafe7b9312cfe',
     'density-balance-concentrated-detail': '7abb3e9f470827983d12b408510e873ee9f4964814d4227dc5a4c7e340ce92a7',
     'density-balance-negative-contour': '56b40793a4079218428273dfaa139f4fe375db472d2a09e041575beaf68b94e5',
@@ -608,10 +611,10 @@ GLOBAL_RECORD_DIGESTS = {
     'focus-near-eye-crisp': 'a0730aa3e5b63d67b9e954ffdd8495876b38e282720677e2368c0ce9b6a7069c',
     'focus-prop-contact': '45c15904207bc16c4c6cf2d7368c8e3972d5dc5404c225a6e22b083c387c098f',
     'frame-handoff-shared-light': '749d9ee49da69d59709c545a0fec057c1343b7f94c89834faded3f5a1f5c881f',
-    'frame-selfie-direct-no-phone': '5e3e131c71057f8891c4726881b0a8d3fd8593ee441c684fa4689af9b1a6d34b',
-    'frame-selfie-direct-secondary-reflection': '32ed8e6b5fb4feb9aaf55d6b25591c2c4138a268295eb99190b34b0ed4f96e6c',
-    'frame-selfie-mirror-phone-cropped': 'b3d66ef31a818a63bf58f0df7a4e8f7495f7c7165dee1dc2b2bd474cf199a3a8',
-    'frame-selfie-mirror-phone-visible': '22de204df26b2aad2eeda4a1dea7c275506c963757ad4dcfb210b88675a46b82',
+    'frame-selfie-direct-no-phone': 'e9fe5c4c98b097df0262dc24d35fcd46423a2eb933b5c47dd85facb4462f3b86',
+    'frame-selfie-direct-secondary-reflection': '507b3029fe7493505a06f3603fb3200cc804d7033009084d4855ff9739bfcd53',
+    'frame-selfie-mirror-phone-cropped': '6834a24ee7752cef852c58ace0fc32f51a2b16bad06241c3a75190355de876f8',
+    'frame-selfie-mirror-phone-visible': 'f82aedc9290c6d2216f3b085edd123b105be2a130e3b9ac1236cacd75b9ca67f',
     'framing-chest-up-headroom': '2c98a7bf231009e51d9d6ec22192a1e26411cc88a444c4a2859cd7826b483fa5',
     'framing-environment-fullbody': '02d4e8db6bcd0e284bb71cc12136dc081c6e27ee15b3c5ec7127cf581b718774',
     'framing-hand-detail-join': 'ad83499e61b7bbd208689b075ef773d0ce2a3ab9755ced66e4a6e90b455fa960',

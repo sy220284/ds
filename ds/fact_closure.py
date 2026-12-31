@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import re
 
 from .author_facts import field_text, scoped_clauses, EMPTY_HAND_CLAUSE, HAND_REQUIREMENT
-from .gaze_semantics import CLOSED_EYELIDS, retracted_closed_eyelid_spans
+from .gaze_semantics import CLOSED_EYELIDS, CLOSED_FACING_CAMERA, retracted_closed_eyelid_spans
 
 _ACTIVE = {"specified", "inherited", "variable"}
 _NEG = r"(?:不要|禁止|不得|不许|避免|别|勿|不)"
@@ -672,6 +672,16 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         return _OWNER.sub("",_LABEL.sub("",word))
     for word in goal_words:
         phrase=literal(word)
+        if CLOSED_FACING_CAMERA.fullmatch(phrase):
+            # Both source-owned constraints must survive replay.
+            from .author_facts import head_facing_literal
+            lids=fields.get(prefix+"eyelids",{}).get("value")
+            head=fields.get(prefix+"head_pose",{}).get("value")
+            if not isinstance(lids,dict) or lids.get("state")!="closed":
+                add(prefix+"eyelids",word,str(lids),"原文明确闭眼，不能在回放中改为睁眼或丢失。")
+            if not head_facing_literal(head):
+                add(prefix+"head_pose",word,str(head),"原文明确朝向镜头，不能在回放中丢失此朝向。")
+            continue
         if (closure:=CLOSED_EYELIDS.match(phrase)) and _gaze_literal(phrase[closure.end():]) is not None:
             add(prefix+"gaze",word,word,"明确闭眼与注视外部目标互斥；朝向目标但闭眼可以保留。")
     gaze=fields.get(prefix+"gaze",{})
@@ -682,7 +692,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             actual=None
     gaze_goal=next((w for w in goal_words if _gaze_literal(literal(w)) is not None),None)
     closed=next((w for w in goal_words+_clauses(field_text(fields,prefix+"eyelids"))
-                 +_clauses(field_text(fields,prefix+"expression")) if CLOSED_EYELIDS.fullmatch(literal(w))),None)
+                 +_clauses(field_text(fields,prefix+"expression")) if CLOSED_EYELIDS.fullmatch(literal(w)) or CLOSED_FACING_CAMERA.fullmatch(literal(w))),None)
     if not closed:
         for axis,key in (("eyelids","state"),("expression","lids")):
             row=fields.get(prefix+axis,{})

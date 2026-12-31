@@ -2,7 +2,7 @@
 import unittest
 from copy import deepcopy
 from ds.create import create_portraits
-from ds.intent_planner import plan_intent
+from ds.intent_planner import plan_intent, PlanError
 from ds.compiler import compile_scene
 from ds.workflow import WorkflowError
 
@@ -26,9 +26,11 @@ class ExactFramingTests(unittest.TestCase):
         for text in ("半身近景，全身", "半身，近景，远景"):
             self.assertTrue(plan_intent({"text": "女生在便利店门口，"+text})["conflicts"])
     def test_unknown_reading_is_actionable(self):
-        with self.assertRaises(WorkflowError) as cm:
-            create_portraits("女生在咖啡馆窗边阅读，半身，4:5")
-        self.assertIn("阅读", str(cm.exception))
+        report=create_portraits("女生在咖啡馆窗边阅读，半身，4:5")
+        self.assertEqual(report["delivery_status"],"ready")
+        scene=report["options"][0]["scene"]
+        self.assertEqual(scene["fields"]["subjects.a.action"]["value"],"阅读")
+        self.assertTrue(compile_scene(scene,delivery=True)["ok"])
 
     def test_delivery_rejects_lost_independent_axis(self):
         scene = create_portraits("女生在便利店门口，半身近景")["options"][0]["scene"]
@@ -59,13 +61,14 @@ class ExactFramingTests(unittest.TestCase):
             self.assertNotEqual(plan["candidates"][0]["scene"]["fields"].get("framing",{}).get("value"), "半身近景")
 
     def test_leg_visibility_still_required(self):
-        with self.assertRaises(WorkflowError):
-            create_portraits("女生在便利店门口，奔跑，半身近景")
+        report=create_portraits("女生在便利店门口，奔跑，半身近景")
+        self.assertTrue(compile_scene(report["options"][0]["scene"],delivery=True)["ok"])
+        with self.assertRaises(PlanError):
+            create_portraits("女生在便利店门口，奔跑，半身近景，双脚必须入画")
         changed = deepcopy(create_portraits("女生在便利店门口，半身近景")["options"][0]["scene"])
         changed["fields"]["subjects.a.action"] = {"value":"奔跑","status":"specified","source":"user"}
         result = compile_scene(changed, delivery=True)
-        self.assertFalse(result["ok"])
-        self.assertIn("PORTRAIT_CROP", {i["code"] for i in result["issues"]})
+        self.assertTrue(result["ok"],result["issues"])
 
     def test_reading_with_book_is_not_a_hold(self):
         row = create_portraits("女生在咖啡馆，阅读书本，半身，4:5")["options"][0]
@@ -96,7 +99,12 @@ class ExactFramingTests(unittest.TestCase):
             self.assertFalse(compile_scene(changed,delivery=True)["ok"])
             changed = deepcopy(scene)
             changed["fields"]["subjects.a.action"] = {"value":"奔跑","status":"specified","source":"user"}
-            self.assertIn("PORTRAIT_CROP", {i["code"] for i in compile_scene(changed,delivery=True)["issues"]})
+            checked=compile_scene(changed,delivery=True)
+            if "半身" in text:
+                self.assertTrue(checked["ok"],checked["issues"])
+            else:
+                self.assertFalse(checked["ok"])
+                self.assertIn("PORTRAIT_CROP",{i["code"] for i in checked["issues"]})
 
     def test_head_and_shoulders_requires_compatible_geometry(self):
         plan = plan_intent("女生在公园，头肩近景")

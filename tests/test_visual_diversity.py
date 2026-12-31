@@ -81,7 +81,7 @@ class VisualDiversityTests(unittest.TestCase):
         self.assertTrue(SHOTS <= indexed.keys())
 
     def test_original_photo_directions_remain_exactly_compatible(self):
-        original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS]
+        original = [x for x in list_directions() if x["id"] not in NEW_DIRECTIONS | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS | {"soft-side-light","direct-flash","high-key"}]
         self.assertEqual(hashlib.sha256(json.dumps(original, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
                          ORIGINAL_DIRECTIONS)
 

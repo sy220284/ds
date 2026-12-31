@@ -62,7 +62,7 @@ python -m ds frame-review scene.json --handoff handoff.json --artifact-image act
 - 单人创作默认画幅 9:16；未写人物外貌、发型时才使用 20 岁女性、披肩散发的身份默认。明确人物要求优先，无人或非真人题材不应套用这些默认。
 - 服装等未指定内容不自动虚构。可在简报中描述衣装，或用 `ds wardrobe recommend scene.json --subject a --json` 查看可选组合。
 - 想调整构图时使用 `ds recommend scene.json --atlas --out recommendations.json`，按报告给出的可执行指令选择或补齐条件。
-- 风格预设：`ds style-preset list` 查看方案；已有场景用 `ds style-preset recommend SCENE --preset ID`。也可用 `ds style-preset apply --brief "简报" --preset ID` 尝试直接应用，但当前版本仍要求已解析的内容与必要绑定相容，未满足时不会强行应用；详见[风格预设](docs/style-presets.md)。
+- 视觉方向：`ds style-preset list` 查看统一目录；`ds style-preset apply --brief "简报" --preset ID` 或应用到已有规格，无需绑定场景对象。专业几何选值使用 `recommend` 和 `method`。
 - 多人、无人及精确规格使用 `ds plan --text "你的需求" --out plan.json`，仅在计划就绪后按说明应用。
 
 ## 更多信息

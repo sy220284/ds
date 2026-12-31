@@ -87,9 +87,10 @@ class PhysiologyIntegration(unittest.TestCase):
             self.assertIn("PHYSIOLOGY_INVALID_VALUE",{i["code"] for i in report["issues"]})
 
     def test_real_mixed_mood_presets_combine_facial_and_physical_details(self):
-        from ds.assets import list_assets, load_asset_catalog
+        from ds.assets import load_asset_catalog
+        from test_physiology_presets import CASES
         catalog = load_asset_catalog()
-        presets = list_assets(catalog, dimension="preset", tag="混合神态")
+        presets = [{"id":k,"selections":v} for k,v in CASES.items() if "preset-phys-mixed-" in k]
         self.assertEqual(len(presets), 4)
         scene = base()
         for item in presets:
@@ -99,10 +100,10 @@ class PhysiologyIntegration(unittest.TestCase):
                     # Explicit closed-lip smiling in this fixture cannot be
                     # overwritten by a no-smile or visibly open-mouth preset.
                     with self.assertRaises(AssetError):
-                        apply_assets(scene,[{"id":item["id"],"subject":"a"}],catalog)
+                        apply_assets(scene,item["selections"],catalog)
                     source=deepcopy(scene)
                     source["fields"]["subjects.a.expression"]={"status":"specified","value":"面部自然放松"}
-                picked = apply_assets(source, [{"id":item["id"],"subject":"a"}], catalog)
+                picked = apply_assets(source, item["selections"], catalog)
                 result = compile_scene(picked)
                 self.assertTrue(result["ok"],result["issues"])
                 self.assertEqual(picked["fields"]["subjects.a.gaze"],scene["fields"]["subjects.a.gaze"])

@@ -19,7 +19,7 @@ def portrait():
 class R10AssemblyVocabularyTests(unittest.TestCase):
     def test_all_catalog_groups_explicitly_reviewed_with_frozen_records(self):
         records=assembly_inventory_review()
-        self.assertEqual(len(records),135)
+        self.assertEqual(len(records),107)
         self.assertTrue(all(r and r["audit_state"]=="reviewed" for r in records.values()),
                         [key for key,r in records.items() if not r or r["audit_state"]!="reviewed"])
         self.assertEqual(sum(r["disposition"]=="family_role" for r in records.values()),22)

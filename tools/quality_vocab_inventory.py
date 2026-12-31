@@ -9,7 +9,6 @@ from ds.assets import load_asset_catalog,_BIND_ENUMS
 from ds.methods import load_methods
 from ds.wardrobe_options import OPTIONS
 from ds.directions import list_directions
-from ds.style_presets import list_style_presets
 from ds import dimensions,intent_planner
 from ds.field_labels import DISCOVERY_LABEL_OVERRIDES
 from ds.scene_templates import list_scene_templates,get_scene_template
@@ -44,8 +43,6 @@ for w in OPTIONS:
  emit('wardrobe',w['id'],'wardrobe',w['name'],w['values'],shape='structured',kinds=w['kinds'])
 for d in list_directions(include_writes=True):
  emit('direction',d['id'],'direction',d['label'],d['fields'],shape='structured',writes=d.get('writes'))
-for d in list_style_presets()['presets']:
- emit('style_preset',d['id'],'style',d.get('name',d.get('label',d['id'])),d,shape='structured')
 for key in sorted(dimensions.ASSET_DIMENSIONS): emit('dimension',key,key,dimensions._DIMENSION_NAMES.get(key,key),key,shape='axis')
 for axis,words in dimensions._DIMENSION_ALIASES.items():
  for word in words:emit('dimension_alias',axis+':'+word,axis,word,axis,shape='alias')

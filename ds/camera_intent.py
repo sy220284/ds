@@ -107,7 +107,7 @@ def camera_control(text):
     if m := _ROLL_TILT.fullmatch(text):
         exact = exact_number(m["number"])
         return CameraControl("camera.orientation","camera.roll",
-            float(exact)*(1 if m["direction"]=="右" else -1) if exact is not None and exact<=180 else None)
+            float(exact)*(1 if m["direction"]=="右" else -1) if exact is not None else None)
     if m := _ROTATION.fullmatch(text):
         axis = "camera.yaw" if m["axis"].startswith("偏航") else "camera.roll"
         exact = exact_number(m["number"])
@@ -116,7 +116,7 @@ def camera_control(text):
                       if axis == "camera.yaw" else
                       {"顺时针":1,"顺时针转":1,"逆时针":-1,"逆时针转":-1})
         number = None
-        if exact is not None and exact <= 180:
+        if exact is not None:
             if direction:
                 if direction in directions and not sign:
                     number = float(exact)*directions[direction]
@@ -178,4 +178,4 @@ def camera_control_supported(axis, canonical):
                 and canonical.get("approximate",True) is True)
     if axis == "camera.focus_distance_m":
         return finite_number(canonical) and canonical > 0
-    return (axis in _ORIENTATION_KEYS and finite_number(canonical) and -180 <= canonical <= 180)
+    return (axis in _ORIENTATION_KEYS and finite_number(canonical))

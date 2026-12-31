@@ -89,6 +89,11 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     from .flow_contract import attach_intent_review, preview_scene
     scene, _review = preview_scene(_select_current_plan(plan, "literal"))
     fields = scene["fields"]
+    # A known actor/action does not require a geographical venue. The
+    # neutral design field is a reversible proposal, not an authored fact.
+    if (not fields.get("scene",{}).get("value") and not plan["questions"]
+            and any(path.endswith((".action",".pose")) and row.get("value") for path,row in fields.items())):
+        fields["scene"]={"status":"specified","value":"不限定具体地点的中性取景空间","source":"create:geometry"}
     styled = bool(fields.get("style", {}).get("value"))
     policy_input=scene
     if direction is not None and not styled:

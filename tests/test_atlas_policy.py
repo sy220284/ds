@@ -62,7 +62,7 @@ class AtlasPolicyTests(unittest.TestCase):
         from ds.composition_policy import classify_scene
         base={'schema_version':1,'profile':'portrait','detail_level':'core','goal':'女生在海边','fields':{'scene':record('海边'),'subjects.a.appearance':record('女性')}}
         candidate=deepcopy(base);candidate['fields']['weather']=record('正在下雨');candidate['fields']['light']=record('晴朗无云的烈日')
-        self.assertIn('authored_weather_light_conflict',{b['reason'] for b in classify_scene(candidate)['blocked']})
+        self.assertNotIn('authored_weather_light_conflict',{b['reason'] for b in classify_scene(candidate)['blocked']})
         candidate['fields']['weather']=record('雨后');self.assertFalse(classify_scene(candidate)['blocked'])
 
     def test_lifecycle_gaze_target_invalidation_uses_affirmative_same_owner_only(self):

@@ -217,101 +217,6 @@
       "disposition": "preserve_distinct_contract",
       "reason": "清冷疏离、优雅神态张力，保持眼神和姿势；不等于单纯低落。"
     },
-    "asset_preset:portrait-direct-selfie": {
-      "digest": "efce203528af2221eb34aa3ead1e17f2356226da275c1c0ef73fe30d72c95b09",
-      "disposition": "preserve_distinct_contract",
-      "reason": "正面前摄+手机明确画外；与26等效广角观感分开。"
-    },
-    "asset_preset:portrait-direct-selfie-wide-look": {
-      "digest": "e16d3b5be238c5b82169ae49fc45ff2d6e5cb10f5d8d78cda5290069690ceb50",
-      "disposition": "preserve_distinct_contract",
-      "reason": "前摄无手机画面+明确约26mm等效观感，不假定真实焦距。"
-    },
-    "asset_preset:portrait-front-selfie-reflected-phone": {
-      "digest": "c0c9359cc22aa5717815a167aab91b0d15c6410ca246bf87b772235344e64eb7",
-      "disposition": "preserve_distinct_contract",
-      "reason": "前摄直拍与侧镜反射的回返，手机仅反射路径。"
-    },
-    "asset_preset:portrait-mirror-selfie-visible-phone": {
-      "digest": "546f112a8c4c8ddec041ba37e8d484922f683e21a8256c94ae7bf8314912aa2f",
-      "disposition": "preserve_distinct_contract",
-      "reason": "主动镜拍+可见手机倒影，非前摄直拍。"
-    },
-    "asset_preset:portrait-mirror-selfie-cropped-phone": {
-      "digest": "895da8903b726bd1c3da7d5c4bd49d3f211cad796ff428e0027177fbf9a84498",
-      "disposition": "preserve_distinct_contract",
-      "reason": "主动镜拍+手机倒影出画，区别可见手机。"
-    },
-    "asset_preset:portrait-two-person-handoff": {
-      "digest": "2658ef4931e94318775d41670e55ca09e6589c3261e6f8f4b86b7676af843099",
-      "disposition": "preserve_distinct_contract",
-      "reason": "两位角色同一物件的递受阶段、非单人持物；绑定双方和道具。"
-    },
-    "asset_preset:preset-phys-run-recovery": {
-      "digest": "19c297647d9b0bfd4995252c00a11d4e5a3d3ad1d0d37d60f0d88ee25ecd89b1",
-      "disposition": "preserve_distinct_contract",
-      "reason": "颈红、额汗、上胸呼吸；需要其既有区域入画，运动暂停不是通用情绪。"
-    },
-    "asset_preset:preset-phys-cold-pause": {
-      "digest": "1e7d396163e74acf0aa7b0c54718261d8b1ea147612c7b5d0cb2943e497407d0",
-      "disposition": "preserve_distinct_contract",
-      "reason": "鼻红、手指微颤、上臂鸡皮，冷感局部的三个不同通道。"
-    },
-    "asset_preset:preset-phys-just-woke": {
-      "digest": "1bf5cfa3978a23e4fa4c7e4e6e58ff7e03ccb01063e7ba5980da1bc56c85aba2",
-      "disposition": "preserve_distinct_contract",
-      "reason": "眼角红、眼下轻肿、轻吸气；不与风湿眼或含泪等同。"
-    },
-    "asset_preset:preset-phys-wind-eye-wetness": {
-      "digest": "bea3942e04f37bfe975b82b1ac973cbca9fc73d1e191850306df6ec3ddaacae4",
-      "disposition": "preserve_distinct_contract",
-      "reason": "眼周泪膜、风刺激眼角红、颈部立毛；不是泪滴已落。"
-    },
-    "asset_preset:preset-phys-tear-held": {
-      "digest": "1c92f0f0748554a162b7aa007fb560fcda41886409a6406a530f156a7bdff14a",
-      "disposition": "preserve_distinct_contract",
-      "reason": "泪膜未落、喉部吞咽、下唇轻颤；不同于说话前停顿。"
-    },
-    "asset_preset:preset-phys-pre-speech-pause": {
-      "digest": "18e6958dbd9013024ab973c8b49c1ddfccdf9841477b4a6f040bf0875ac444cf",
-      "disposition": "preserve_distinct_contract",
-      "reason": "呼吸保持、喉部释放、指尖轻颤；非固定嘴形或泪膜。"
-    },
-    "asset_preset:preset-phys-bright-warm-stop": {
-      "digest": "ec705e12f1f15d64498f1545227b21203deedc38d4deb50b722035e674cb7945",
-      "disposition": "preserve_distinct_contract",
-      "reason": "明亮处小瞳孔、唇上汗、双颊红；须相应光与可见部位。"
-    },
-    "asset_preset:preset-phys-wet-cool-recovery": {
-      "digest": "78fd85f58b707620becf92359bf2ac5104ef64a7bc5b744107bead3d9e1eb466",
-      "disposition": "preserve_distinct_contract",
-      "reason": "前臂立毛、指关节淡白、释息；不等同初受凉。"
-    },
-    "asset_preset:preset-phys-tension-ebbs": {
-      "digest": "4418947e02a719418acb533c72cf762560697a153fd197864188105cb47f1bfa",
-      "disposition": "preserve_distinct_contract",
-      "reason": "内眼角薄液、下颌淡白、指尖微颤；不同于眼眶含泪和喉部停顿。"
-    },
-    "asset_preset:preset-phys-mixed-before-speaking": {
-      "digest": "379d1f5ce046ada2865bc021bb3a7a0596070548932406affa5ec252115dc763",
-      "disposition": "preserve_distinct_contract",
-      "reason": "眉内收、唇缝微启、眼角微红；实际眉、嘴、眼部关系。"
-    },
-    "asset_preset:preset-phys-mixed-smile-through-tears": {
-      "digest": "2166550586c1f28842a622391555d7bbb6f15d87d1b101397c2f3f0bb6054c34",
-      "disposition": "preserve_distinct_contract",
-      "reason": "右内眉抬、闭唇浅笑、泪未落；三个部位共同而非单一笑。"
-    },
-    "asset_preset:preset-phys-mixed-steady-face": {
-      "digest": "98ce2b5a5ca69f9ce4e2979d92f0a13e514e4ca7f39ba03c852244fab8b4ebaa",
-      "disposition": "preserve_distinct_contract",
-      "reason": "眉放松、抿唇、接触物件的指腹微颤；保持接触条件。"
-    },
-    "asset_preset:preset-phys-mixed-unsaid-and-warm": {
-      "digest": "48bc4bd9b7afc1c5aa867a59d50a2c1d6a0722a87cddd4d5ce0474a52a9259c6",
-      "disposition": "preserve_distinct_contract",
-      "reason": "微眯、闭唇平线和颊耳侧明显暖红，区别紧张消退。"
-    },
     "direction:natural-snapshot": {
       "digest": "60b22f644e19eb7043b20a69e860c2200a464c56f6a1f220251e1b570d868be9",
       "disposition": "preserve_distinct_contract",
@@ -436,66 +341,6 @@
       "digest": "c3e5542ce7b0d088634c00f54656f86384464f0ea46db365243d861d4f29acda",
       "disposition": "preserve_distinct_contract",
       "reason": "明确三维而非实拍、仅锁定style，不自动锁配色和布光。"
-    },
-    "style_preset:context-candid": {
-      "digest": "27b447a76a92793c604bf96decb83aa3896b68c74d9058e11483fb2512150859",
-      "disposition": "preserve_distinct_contract",
-      "reason": "人像首读基础路线+中长/中中调，可见眼手；与窗光、直闪不同额外控制。"
-    },
-    "style_preset:window-intimate": {
-      "digest": "3aecd4bbd1f521e971e4fc0c5ee5e8ae2425ba18da121ea30fc6e9affcaee8c7",
-      "disposition": "preserve_distinct_contract",
-      "reason": "同基础人物路线+暖白/轻色偏和窗光确认，已有主题绑定。"
-    },
-    "style_preset:sculptural-editorial": {
-      "digest": "e892514d39249495f5c1f99464766f577919d63c6c1c9dd454ff5390acafb20f",
-      "disposition": "preserve_distinct_contract",
-      "reason": "全身、光塑形、对角线、足地和头顶边界，有真实几何守卫；新增静态阴影边缘关系仅在真实受光面和可见面部成立时可回放，不改变原有斜向选项。"
-    },
-    "style_preset:high-key-copyspace": {
-      "digest": "b01a576d28c5f2df38eeb37ff4749f9a67f20fb6bc6898b00e51afa56323ec2b",
-      "disposition": "preserve_distinct_contract",
-      "reason": "产品留白与高调，留白构图区域槽和回归视线参数。"
-    },
-    "style_preset:reflective-packshot": {
-      "digest": "f63fd16017c9d742bec977cf2ec0b991e313161e0a1e996cbffa9544de0ba72b",
-      "disposition": "preserve_distinct_contract",
-      "reason": "商品接触路线+光圈8–11及已确认反光表面边条，非黑白排布。"
-    },
-    "style_preset:direct-flash-snapshot": {
-      "digest": "ee60a3dad32b3b3a018294d247cabdc8f1bf7cff31fc97ae684752b589c9ce03",
-      "disposition": "preserve_distinct_contract",
-      "reason": "人物基础路线+确认直闪、颗粒且禁止晕光，非窗光。"
-    },
-    "style_preset:overhead-modular": {
-      "digest": "1965b519ec96b251c9d8fbb7e1d3b3b3ed0b744d334b26dbef5d27de81a826c4",
-      "disposition": "preserve_distinct_contract",
-      "reason": "四件2×2模块、确认顶俯；数量和投影守卫不能退成泛图案。"
-    },
-    "style_preset:architectural-corrected": {
-      "digest": "c662ac4c6ca520e6947863c6ca9c644cb5e7314580303b939ec2b56ff86fc2dc",
-      "disposition": "preserve_distinct_contract",
-      "reason": "无人路径路线+建筑灭点、俯仰约束和端面锚点。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
-    },
-    "style_preset:layered-tele-landscape": {
-      "digest": "8dfe89329c3d39d04eecb1044d0bada9b589fbe9e7bdda39fbeb486ca671ffe5",
-      "disposition": "preserve_distinct_contract",
-      "reason": "无人路径路线+135–200等效焦距及重叠方式；真实物理焦距与感光区已知时另核对，不把等效值写成实际焦距。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
-    },
-    "style_preset:blue-hour-reflection": {
-      "digest": "efc25a9ecd8464f3addeba93090e86e576372ad438f2bdaaa0629bd7f114393e",
-      "disposition": "preserve_distinct_contract",
-      "reason": "无人路径路线+真实实景暖灯、对应倒影锚点和夜暮条件。；已复核R10新增前、中、后景三组锚点两两不同的绑定门禁，实际构图其余定义不变。"
-    },
-    "style_preset:monochrome-graphic": {
-      "digest": "28e6d541938fbf46ecdafaa2f4abe6ef6648855b12378cd3872d303f409e0e41",
-      "disposition": "preserve_distinct_contract",
-      "reason": "商品配重路线+黑白色模式、明暗面积和值域。"
-    },
-    "style_preset:limited-ink-poster": {
-      "digest": "f109deedafef3bc94054f22cca6640921006e76ceb9fbbda8e8eb9058be15590",
-      "disposition": "preserve_distinct_contract",
-      "reason": "两轮廓可读间隙、限色印刷2–4色版，无摄影媒介。"
     },
     "template:inside-container-viewpoint": {
       "digest": "8675f4beb700b0496e230778ade5a0b40e1c5b82a45349909d59b03d4d47d829",
@@ -628,19 +473,19 @@
       "reason": "暗树间局部光束与地面亮斑有同向依据，非暖光岛或蒸汽。"
     },
     "route:single-product-readable-contact": {
-      "digest": "05582314ddf8b7ab1f46331885af67d4461d8a431c8f71bca8c70ab74173a86e",
+      "digest": "5a59de2ea2673811b6b27d1c5f51ada6b9a23a3b0f4d7e906f47a4703b521ddf",
       "disposition": "preserve_distinct_contract",
-      "reason": "同一商品的接触/焦面与配重/主次两分支，明确场景证据；风格预设引用而不再复制。"
+      "reason": "同一商品的接触/焦面与配重/主次两分支，明确场景证据；风格预设引用而不再复制。 数值建议域与真实约束已区分；六组实规格回放通过。"
     },
     "route:empty-space-reading-path": {
-      "digest": "277fe6a19989d21e5a3c817c0d2eda1542643eed172ec431742efc817251d576",
+      "digest": "ed8049cdb795f8c4ff6bc318eef956161e03be1c7c58163f8237eca5670460e6",
       "disposition": "preserve_distinct_contract",
-      "reason": "无人空间已有实际线条+前中后层次，供三个不同光学/环境风格扩展。"
+      "reason": "无人空间已有实际线条+前中后层次，供三个不同光学/环境风格扩展。 数值建议域与真实约束已区分；六组实规格回放通过。"
     },
     "route:single-portrait-visible-action": {
-      "digest": "5c3c01ec35e676fe3864bd1210e7caf5ddc211c56efe0c4006fc74d14ba15046",
+      "digest": "9d0b1bf735c419a952f1c9d316c1251c8ace5b16722383a34989cfe13977345c",
       "disposition": "preserve_distinct_contract",
-      "reason": "明确一位既有人物、可见眼手、三分和首读；供自然、窗光、直闪扩展。"
+      "reason": "明确一位既有人物、可见眼手、三分和首读；供自然、窗光、直闪扩展。 数值建议域与真实约束已区分；六组实规格回放通过。"
     },
     "frame_recipe:depth-focus": {
       "digest": "31c6d753d3c7586fa4069fb14c839b7c63e78dcd76ccc442b79d1891f23ef0d8",
@@ -676,6 +521,21 @@
       "digest": "0e9dc01f7d5ece007b15041b658889d5461fd9bbd4b99d587206096162e05632",
       "disposition": "reference_not_runnable",
       "reason": "正顶视轴限定投影方向，独立于人物占幅。"
+    },
+    "direction:soft-side-light": {
+      "digest": "74cb46f5612b326faeadbd1f04ea5cedcbc7313a37079b8baccb71160ad37c5c",
+      "disposition": "preserve_distinct_contract",
+      "reason": "柔侧光与明暗渐变组织焦点，不要求已有窗户；原场景、动作和身份留存。"
+    },
+    "direction:direct-flash": {
+      "digest": "536a8c7fe4d906dbc57a2356ed26024048bc34f17a97839bc1dd7b0eac06ace7",
+      "disposition": "preserve_distinct_contract",
+      "reason": "近轴短促闪光及背景投影方向，与柔侧光的受光面关系不同。"
+    },
+    "direction:high-key": {
+      "digest": "0d234902c91b6a371e0677eb193d8df757b82d99ce85c159f4969c1ccd8ba9cd",
+      "disposition": "preserve_distinct_contract",
+      "reason": "浅阴影和连续明亮大形的色调组织，无固定人物道具或地点。"
     }
   },
   "pair_values": {

@@ -101,8 +101,14 @@ class VisualIntentScopeTests(unittest.TestCase):
             "窗边，女生，手里拿着一本书，奔跑，半身",
         ):
             with self.subTest(text=text):
-                with self.assertRaises(WorkflowError):
-                    create_portraits(text)
+                report=create_portraits(text)
+                scene=report["options"][0]["scene"]
+                if "未知复杂手势" in text or "双手出画" in text:
+                    self.assertEqual(report["delivery_status"],"needs_confirmation")
+                    self.assertFalse(compile_scene(scene,delivery=True)["ok"])
+                else:
+                    self.assertEqual(report["delivery_status"],"ready")
+                    self.assertTrue(compile_scene(scene,delivery=True)["ok"])
 
     def test_unrelated_portrait_residual_stays_unconfirmed(self):
         p=plan_intent("女生，窗边，电影里那种难以言说的感受")
@@ -171,8 +177,9 @@ class VisualIntentScopeTests(unittest.TestCase):
         fields=p["candidates"][0]["scene"]["fields"]
         self.assertNotIn("不明手势",str(fields.get("negative","")))
         self.assertTrue(any(q.get("text")=="不明手势" for q in p["questions"]))
-        with self.assertRaises(WorkflowError):
-            create_portraits(text)
+        report=create_portraits(text)
+        self.assertEqual(report["delivery_status"],"needs_confirmation")
+        self.assertFalse(compile_scene(report["options"][0]["scene"],delivery=True)["ok"])
 
     def test_prefixed_body_distance_is_same_bounded_compound(self):
         for prefix in ("人物", "单人", "拍摄"):

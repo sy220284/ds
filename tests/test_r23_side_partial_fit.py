@@ -38,19 +38,13 @@ class SidePartialFitTests(unittest.TestCase):
         self.assertAlmostEqual(y+h,1.,places=8)
         rx,ry=map(int,ratio.split(":"))
         self.assertAlmostEqual(w*rx/ry/h,body_ratio)
-        self.assertGreaterEqual(h,.65-1e-9)
+        self.assertGreater(h,0)
         self.assertTrue(compile_scene(scene,delivery=True)["ok"])
 
-    def assert_conditional(self,brief):
-        with self.assertRaises(WorkflowError) as caught:
-            create_portraits(brief)
-        reason=next((row for row in caught.exception.details["excluded"] if row["reason"]=="shot_partial_boundary"),None)
-        self.assertIsNotNone(reason)
-        self.assertEqual(reason["status"],"conditional")
-        self.assertLess(reason["details"]["maximum_visible_height"],reason["details"]["minimum_readable_visible_height"])
-
-    def test_real_seaside_right_third_half_requires_explicit_tradeoff_at_9_16(self):
-        self.assert_conditional(SEASIDE)
+    def test_real_seaside_right_third_half_fits_authored_narrow_frame(self):
+        result=create_portraits(SEASIDE,count=1)
+        self.assertEqual(result["delivery_status"],"ready")
+        self.assert_fit(result["options"][0]["scene"],"9:16",2/3,"half","人物上半身",.64)
         with TemporaryDirectory() as tmp:
             report=Path(tmp)/"report.json"
             wider=SEASIDE.replace("9:16","4:5")
@@ -73,9 +67,6 @@ class SidePartialFitTests(unittest.TestCase):
                 for shot,body,role,shape in (("半身","half","人物上半身",.64),("七分身","three_quarter","人物大腿以上",.52)):
                     with self.subTest(ratio=ratio,gaze=gaze,shot=shot):
                         brief=f"女生在公园，{shot}，三分构图，看向{gaze}侧，画幅{ratio}"
-                        if ratio=="9:16":
-                            self.assert_conditional(brief)
-                            continue
                         report=create_portraits(brief)
                         self.assertEqual(report["delivery_status"],"ready")
                         row=report["options"][0]

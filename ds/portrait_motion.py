@@ -587,7 +587,10 @@ def motion_witness(path, value, scene):
     elif first == "系鞋带":
         phase = "tie_shoelace"
         add("body_orientation","上身俯向鞋面")
-        add("hand_gesture","手指捏住鞋带两端，鞋面与双手同时入画")
+        if visible("feet") and visible("left_hand") and visible("right_hand"):
+            add("hand_gesture","手指捏住鞋带两端，鞋面与双手同时入画")
+        else:
+            add("body_orientation","上身俯向画外的鞋面，保留系鞋带的动作语境")
     elif first == "抬手遮阳":
         phase = "shade_eyes"
         add("hand_gesture","手掌位于眉弓上方，手腕和肘部自然弯曲，阴影落在眼周",
@@ -711,7 +714,7 @@ def check_motion_endpoints(scene, add):
     a generated layout or named shot; not every motion is a full-body phase.
     """
     from .frame_visibility import (_subject, _scopes, field_frame_visible,
-                                   explicit_body_part_exclusions, motion_part_visible)
+                                   explicit_body_part_exclusions, motion_part_visible, explicit_partial_view,_extent_excludes)
     lower = {"backstep", "jump", "jump_prepare", "landing"}
     feet = ("left_foot", "right_foot")
     scopes = _scopes(scene)
@@ -771,6 +774,11 @@ def check_motion_endpoints(scene, add):
                 alternatives.add(feet)
         if not req and not alternatives:
             continue
+        if explicit_partial_view(scene):
+            from .shot_semantics import frame_axes
+            axes=frame_axes(scene.get("fields",{}).get("framing",{}).get("value"))
+            req={p for p in req if not _extent_excludes(axes,p)}
+            alternatives={choice for choice in alternatives if not all(_extent_excludes(axes,p) for p in choice)}
         excluded = explicit_body_part_exclusions(scene, actor)
         def visible(p):
             return motion_part_visible(scene, actor, p, explicit_excluded=excluded)
@@ -843,12 +851,8 @@ def check_geometry(scene, framing, anchors, pieces, add):
             if len(target)!=1 or abs(target[0]["box"][1]+target[0]["box"][3]-1.)>1e-8:
                 add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
                     "自动半身/七分身可见身体须连续至画幅下边，不可让人物悬空或假设未声明的下身遮挡；请重新规划取景或提供真实遮挡布局。")
-            elif target:
-                from .shot_semantics import READABLE_TORSO_CROP_HEIGHT
-                if target[0]["box"][3] < READABLE_TORSO_CROP_HEIGHT-1e-9:
-                    add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
-                        "当前自动半身/七分身取景虽落底，但人物低于近身构图的可读性设计下限；明确调整构图或画幅，不用过小人物冒充近景。")
-    if framing in ("七分身","半身","面部特写","头肩近景"):
+    from .frame_visibility import explicit_partial_view
+    if framing in ("七分身","半身","面部特写","头肩近景") and not explicit_partial_view(scene):
         lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}
         facts = actor_facts(fields)
         # General locomotion can be visible in an upper-body crop without

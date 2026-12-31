@@ -10,7 +10,7 @@ from test_adaptive_parameters import cli
 
 class AssertedPhysicalStates(unittest.TestCase):
     CASES = (
-        ("剪影，正面柔光照亮双眼与脸颊", "light"),
+        ("完整剪影，正面柔光照亮双眼与脸颊", "light"),
         ("左侧主光，右侧主光", "light"),
         ("闭着眼，眼神注视镜头", "subjects.a.gaze"),
         ("右手拿杯子，右手空着", "subjects.a.hand_gesture"),
@@ -104,7 +104,7 @@ class AssertedPhysicalStates(unittest.TestCase):
         rows=[row for row in plan["semantic_facts"]["facts"] if row["axis"]=="direct.receiver"]
         self.assertEqual({row["canonical"] for row in rows},{"a.eyes","a.cheeks"})
         self.assertEqual({row["relation"]["object_raw"] for row in rows},{"双眼","脸颊"})
-        for clause in ("剪影，主光照亮双眼与脸颊",
+        for clause in ("完整剪影，主光照亮双眼与脸颊",
                        "主光只照亮双眼与脸颊，主光直接照亮肩部",
                        "主光照亮双眼与脸颊，主光不直接照亮脸颊"):
             with self.subTest(clause=clause):

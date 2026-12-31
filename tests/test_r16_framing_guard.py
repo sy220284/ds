@@ -33,8 +33,11 @@ class FramingGuardTests(unittest.TestCase):
             self.assertTrue(compile_scene(s,delivery=True)["ok"])
             s["fields"]["subjects.a.action"]={"status":"specified","value":"奔跑","source":"user"}
             result=compile_scene(s, delivery=True)
-            self.assertFalse(result["ok"])
-            self.assertIn("PORTRAIT_CROP", {r["code"] for r in result["issues"]})
+            if shot=="半身近景":
+                self.assertTrue(result["ok"],result["issues"])
+            else:
+                self.assertFalse(result["ok"])
+                self.assertIn("PORTRAIT_CROP",{r["code"] for r in result["issues"]})
         s=deepcopy(self.scenes["半身近景"])
         s["fields"]["framing"]["value"]={"description":"半身近景，人物全身完整可见"}
         self.assertFalse(compile_scene(s,delivery=True)["ok"])

@@ -5,12 +5,12 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ds.assets import AssetError, apply_asset, apply_assets, expand_preset, load_asset_catalog
+from ds.assets import AssetError, apply_asset, apply_assets, load_asset_catalog
 from ds.compiler import compile_scene
 from test_method_cli import run
 
 ROOT=Path(__file__).resolve().parents[1]
-_SOURCE='curated-physiology-presets-v1'
+CASES=json.loads((ROOT/'tests/content_selection_cases.json').read_text())
 
 
 def scene():
@@ -21,7 +21,7 @@ def scene():
 
 def builtins():
     data=load_asset_catalog()
-    return data,[row for row in data['presets'] if row.get('provenance',{}).get('source_id')==_SOURCE]
+    return data,[{'id':key,'selections':rows} for key,rows in CASES.items() if key.startswith('preset-phys-') and 'mixed' not in key]
 
 
 class PhysiologyPresets(unittest.TestCase):
@@ -33,7 +33,7 @@ class PhysiologyPresets(unittest.TestCase):
         signatures=set()
         for preset in presets:
             with self.subTest(preset=preset['id']):
-                expanded=expand_preset(catalog,preset['id'],subject='a')
+                expanded=preset['selections']
                 self.assertEqual(len(expanded),3)
                 self.assertTrue(all(choice['subject']=='a' for choice in expanded))
                 channels=set()
@@ -44,7 +44,7 @@ class PhysiologyPresets(unittest.TestCase):
                     channels.update(asset['value']['channels'])
                 self.assertEqual(len(channels),3)
                 signatures.add(frozenset(channels))
-                applied=apply_asset(base,preset['id'],subject='a',catalog=catalog)
+                applied=apply_assets(base,expanded,catalog=catalog)
                 self.assertEqual(base,original)
                 self.assertEqual(applied['fields'].keys()-base['fields'].keys(),{'subjects.a.physiology'})
                 self.assertEqual({k:v for k,v in applied['fields'].items() if k!='subjects.a.physiology'},base['fields'])
@@ -71,7 +71,7 @@ class PhysiologyPresets(unittest.TestCase):
         self.assertNotIn('即时生理状态',baseline['prompt'])
         with_pupil=apply_asset(base,'phys-pupil-mid-balanced',subject='a',catalog=catalog)
         row=with_pupil['fields']['subjects.a.physiology']
-        applied=apply_asset(with_pupil,'preset-phys-run-recovery',subject='a',catalog=catalog)
+        applied=apply_assets(with_pupil,CASES['preset-phys-run-recovery'],catalog=catalog)
         self.assertEqual(set(applied['fields']['subjects.a.physiology']['value']['channels']),
                          {'pupil','flushing','sweat','breathing'})
         self.assertEqual(applied['fields']['subjects.a.physiology']['value']['channels']['pupil'],
@@ -81,7 +81,7 @@ class PhysiologyPresets(unittest.TestCase):
         catalog,_=builtins()
         base=scene(); original=deepcopy(base)
         with self.assertRaises(AssetError) as failure:
-            apply_assets(base,[{'id':'preset-phys-run-recovery','subject':'a'},
+            apply_assets(base,[*CASES['preset-phys-run-recovery'],
                                {'id':'phys-flush-heat-cheeks','subject':'a'}],catalog=catalog)
         self.assertEqual(failure.exception.code,'asset_conflict')
         self.assertEqual(failure.exception.details['channels'],['flushing'])
@@ -89,21 +89,20 @@ class PhysiologyPresets(unittest.TestCase):
         locked=apply_asset(base,'phys-pupil-mid-balanced',subject='a',catalog=catalog)
         locked['fields']['subjects.a.physiology']['locked']=True
         with self.assertRaises(AssetError) as failure:
-            apply_asset(locked,'preset-phys-run-recovery',subject='a',catalog=catalog)
+            apply_assets(locked,CASES['preset-phys-run-recovery'],catalog=catalog)
         self.assertEqual(failure.exception.code,'asset_locked_field')
         self.assertEqual(set(locked['fields']['subjects.a.physiology']['value']['channels']),{'pupil'})
 
     def test_cli_discovers_applies_and_compiles_three_signals_without_retelling(self):
         code,listed=run('assets','list','--dimension','preset','--tag','情境组合','--json')
         self.assertEqual(code,0,listed)
-        self.assertEqual(len([r for r in listed if r['id'].startswith('preset-phys-')]),9)
+        self.assertEqual(len([r for r in listed if r['id'].startswith('preset-phys-')]),0)
         code,shown=run('assets','show','preset-phys-tear-held','--json')
-        self.assertEqual(code,0,shown)
-        self.assertEqual(len(shown['selections']),3)
+        self.assertEqual(code,2,shown)
         source=scene()
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'selection.json'
-            path.write_text(json.dumps({'selections':[{'id':'preset-phys-tear-held','subject':'a'}]}),encoding='utf-8')
+            path.write_text(json.dumps({'selections':CASES['preset-phys-tear-held']}),encoding='utf-8')
             code,applied=run('assets','compose','-','--selections',str(path),'--json',data=json.dumps(source,ensure_ascii=False))
         self.assertEqual(code,0,applied)
         code,output=run('compile','-','--prompt-style','compact','--json',data=json.dumps(applied,ensure_ascii=False))

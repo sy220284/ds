@@ -91,22 +91,10 @@ class DiscoveryWriteDimensionsTests(unittest.TestCase):
             self.assertEqual(replay.returncode,0,replay.stdout+replay.stderr)
             self.assertEqual(json.loads(replay.stdout)["results"][0]["id"],hint["example_id"])
 
-    def test_actual_asset_preset_linked_discovery_not_primary_list_browsing(self):
-        identity="portrait-direct-selfie"
-        for axis in ("camera.angle","framing"):
-            r=cli("discover",identity,"--kind","asset","--dimension",axis)
-            self.assertEqual(r["total"],1)
-            self.assertEqual(r["results"][0]["dimension"],"preset")
-            self.assertEqual(r["results"][0]["matched_by"],"write")
-            self.assertEqual(r["results"][0]["matched_write_paths"],[axis])
-            self.assertEqual(list_assets(load_asset_catalog(),dimension=axis,query=identity),[])
-        wrong=cli("discover",identity,"--kind","asset","--dimension","gaze")
-        self.assertEqual((wrong["status"],wrong["total"]),("no_match",0))
-        self.assertEqual({h["dimension"] for h in wrong["related_searches"]},{"camera.angle","framing"})
-        self.assertTrue(all(h["write_paths"]==[h["dimension"]] for h in wrong["related_searches"]))
-        management=cli("discover",identity,"--kind","asset","--dimension","preset")
-        self.assertEqual(management["total"],1)
-        self.assertEqual(management["results"][0]["dimension"],"preset")
+    def test_retired_content_preset_is_not_discoverable(self):
+        for axis in ("camera.angle","framing","gaze","preset"):
+            r=cli("discover","portrait-direct-selfie","--kind","asset","--dimension",axis)
+            self.assertEqual(r["total"],0)
 
     def test_method_recovery_keeps_existing_primary_and_linked_axes(self):
         identity="atl-01-3ebfb6c88887"

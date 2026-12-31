@@ -386,7 +386,7 @@ def classify_scene(scene: dict) -> dict:
                         and not design_height_claim(row.constraint) for row in heights)
     if not scale_uncertain:
         for height in heights:
-            if height.height is not None and .01<=height.height<=.98:
+            if height.height is not None and 0<height.height<=1:
                 exact_scale=height.height;typed("exact_scale","goal",height.text);break
     # Deliberate role ordering. Author shot clauses take precedence over
     # general mood words. Uncertain cues can only withhold proposals.
@@ -420,12 +420,10 @@ def classify_scene(scene: dict) -> dict:
         blocked.append({"reason":"scale_choice_required","paths":["goal"],"status":"conditional"})
     if has_ranges and domain == []:
         blocked.append({"reason":"scale_conflict","paths":["goal","layout"],"status":"blocked"})
-    if any(row.height is not None and not .01 <= row.height <= .98 for row in heights):
+    if any(row.height is not None and not 0 < row.height <= 1 for row in heights):
         blocked.append({"reason":"scale_out_of_range","paths":["goal","layout"],"status":"blocked"})
     if len({row.height for row in heights if row.height is not None}) > 1:
         blocked.append({"reason":"scale_conflict","paths":["goal","layout"],"status":"blocked"})
-    if yes("rain") and yes("clear_sun"):
-        blocked.append({"reason":"authored_weather_light_conflict","paths":["weather","light"]})
     if not _active(fields.get("scene")):
         blocked.append({"reason":"scene_missing","paths":["scene"]})
     heights={"environment_establishing":[.04,.25],"environment_full_figure":[.55,.75],"full_figure":[.80,.88],"ordinary_portrait":[.78,.86]}

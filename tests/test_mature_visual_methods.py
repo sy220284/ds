@@ -33,8 +33,9 @@ class MatureVisualMethodsTests(unittest.TestCase):
                 self.assertTrue(result["checks"])
         self.assertIn("暗红", render_method(MIST, {"tint": "低饱和暗红"})["instruction"])
         self.assertIn("画面左边缘", render_method(LEAK, {"region": "画面左边缘"})["instruction"])
+        self.assertEqual(render_method(LEAK, {"width_pct": 100})["parameters"]["width_pct"],100)
         with self.assertRaises(MethodError):
-            render_method(LEAK, {"width_pct": 100})
+            render_method(LEAK, {"width_pct": 101})
         with self.assertRaises(MethodError):
             render_method(MIST, {"region": "整幅画面"})
         with self.assertRaises(MethodError):

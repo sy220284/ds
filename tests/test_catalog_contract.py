@@ -37,8 +37,7 @@ class CatalogContractTests(unittest.TestCase):
         for profile in ('product','scene'):
             for query in ('双人','portrait'):
                 self.assertEqual(discover_choices(query,profile=profile,limit=100)['total'],0,query)
-            exact=discover_choices('portrait-two-person-handoff',profile=profile)['results'][0]
-            self.assertIn('context_note',exact)
+            self.assertEqual(discover_choices('portrait-two-person-handoff',profile=profile)['total'],0)
             method=discover_choices('atl-16-06aa60028f92',profile=profile)['results'][0]
             self.assertIn('context_note',method)
             self.assertEqual(method['requirements']['min_actors'],2)

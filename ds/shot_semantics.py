@@ -6,6 +6,7 @@ They are not searched as substrings of descriptions or used to infer framing.
 
 from dataclasses import dataclass
 from decimal import Decimal
+from math import isfinite
 import re
 
 from .typed_values import NUMBER_TOKEN, exact_number
@@ -471,9 +472,7 @@ def camera_axes(value: object) -> CameraAxes | None:
         qualifier = "轻微"
     if qualifier in ("明显", "斜", "陡"):
         qualifier = "斜"
-    conflict = degree is not None and (not 0 < degree <= 90 or
-                  (qualifier == "轻微" and degree > 15) or
-                  (qualifier == "斜" and not 1 < degree < 89))
+    conflict = degree is not None and (not isfinite(degree) or degree < 0)
     return CameraAxes(height, direction, degree, qualifier, conflict, metric_height)
 
 

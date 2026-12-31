@@ -306,8 +306,10 @@ class Matrix:
 
     def catalogs(self):
         r=self.repo;one=r("examples/00-portrait-single.json")
-        self.step("asset preset handoff applied",["assets","apply",r("examples/portrait-presets/02-handoff-base.json"),"portrait-two-person-handoff","--subject","a","--bindings",r("examples/portrait-presets/03-handoff-bindings.json")],
+        self.step("explicit asset handoff applied",["assets","compose",r("examples/portrait-presets/02-handoff-base.json"),"--selections",r("examples/portrait-presets/03-handoff-bindings.json")],
                   lambda v:at(v,"fields","interaction","value","participants")==["a","b"])
+        self.step("independent camera asset applied",["assets","apply",r("examples/portrait-presets/01-single-base.json"),"angle-selfie-direct-front","--subject","a"],
+                  lambda v:at(v,"fields","camera.angle","source")=="asset:angle-selfie-direct-front")
         self.step("asset composition applied",["assets","compose",r("examples/portrait-presets/01-single-base.json"),"--selections",r("examples/portrait-presets/04-direct-selection.json")],
                   lambda v:at(v,"fields","camera.angle","source")=="asset:angle-selfie-direct-front")
         self.step("method apply exact recipe",["method","apply",one,THIRDS,"--append"],lambda v:"method:"+THIRDS in v["fields"]["composition"]["source"],save="method-applied.json")
@@ -339,18 +341,14 @@ class Matrix:
         route_report=self.step("route ready witness",["route","recommend",one,"--route",route,"--bindings",self.put("route.json",{"bindings":bindings})],
                                lambda v:v["status"]=="ready" and not v["applied"] and bool(v["recommended"]["selection"]))
         if route_report:self.step("replay route witness",["method","compose",one,"--selections",self.put("route-witness.json",route_report["recommended"]["selection"])],scene_ok)
-        preset="window-intimate"
-        self.step("style catalog",["style-preset","list","--profile","portrait"],lambda v:preset in str(v))
-        self.step("style details",["style-preset","show",preset],lambda v:v["id"]==preset and bool(v["methods"]))
-        bindings.update(window=txt("原有窗面"),window_context_confirmed=True,protect=txt("肤色和浅木桌固有色"))
-        bind=self.put("style.json",{"bindings":bindings})
-        self.step("style ready witness",["style-preset","recommend",one,"--preset",preset,"--bindings",bind],
-                  lambda v:v["status"]=="ready" and bool(v["recommended"]["selection"]))
-        self.step("style actual apply",["style-preset","apply",one,"--preset",preset,"--bindings",bind],
+        preset="soft-side-light"
+        self.step("style catalog",["style-preset","list"],lambda v:preset in str(v))
+        self.step("style details",["style-preset","show",preset],lambda v:v["id"]==preset and bool(v["fields"]))
+        self.step("style natural brief apply",["style-preset","apply","--brief","女生在车站蹲身系鞋带","--preset",preset],
                   lambda v:v["status"]=="applied_spec" and scene_ok(v["scene"]) and bool(v["prompt"]) and v["actual_image"]=="not_inspected",save="style-result.json")
         if (self.tmp/"style-result.json").exists():
             old=self.read(self.tmp/"style-result.json")
-            self.step("style retry exact witness",["style-preset","apply",self.put("style-scene.json",old["scene"]),"--preset",preset,"--bindings",bind],
+            self.step("style retry",["style-preset","apply",self.put("style-scene.json",old["scene"]),"--preset",preset],
                       lambda v:v["scene"]==old["scene"] and v["prompt"]==old["prompt"])
         self.step("wardrobe catalog",["wardrobe","list","--query","灯芯绒"],lambda v:contains_id(v,"fabric-corduroy"))
         self.step("wardrobe schema",["wardrobe","schema"],lambda v:"both_ears" in v["locations"])

@@ -74,8 +74,17 @@ class SingleFrameRecipeTests(unittest.TestCase):
                     with self.assertRaises(MethodError):
                         render_method(identity, {key: []})
                     if spec["type"] in ("integer", "number"):
-                        with self.assertRaises(MethodError):
-                            render_method(identity, {key: spec["max"] + 1})
+                        from ds.methods import numeric_parameter_domain
+                        low, high, _, closed = numeric_parameter_domain(key,spec,identity)
+                        outside=spec["max"]+1
+                        if high is not None and (outside>high or (outside==high and not closed)):
+                            with self.assertRaises(MethodError):
+                                render_method(identity,{key:outside})
+                        else:
+                            self.assertNotEqual(render_method(identity,{key:outside})["instruction"],baseline["instruction"])
+                        if high is not None:
+                            with self.assertRaises(MethodError):
+                                render_method(identity,{key:high+1})
                     elif spec["type"] == "enum":
                         with self.assertRaises(MethodError):
                             render_method(identity, {key: "unsupported"})

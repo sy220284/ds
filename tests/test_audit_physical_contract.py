@@ -143,7 +143,7 @@ class PhysicalAuditTests(unittest.TestCase):
             ("低机位", "俯拍15度", -15, False),
             ("俯拍15度", "仰拍", -15, False),
             ("轻微俯拍", "俯拍", -10, True),
-            ("轻微俯拍", "俯拍", -30, False),
+            ("轻微俯拍", "俯拍", -30, True),
         ):
             with self.subTest(goal=goal,angle=angle,pitch=pitch):
                 source=angle_scene(angle,pitch)

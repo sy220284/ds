@@ -7,7 +7,6 @@ ds recommend scene.json --atlas --json
 ds recommend scene.json --dimension composition --limit 6 --atlas --json
 ds recommend scene.json --method atl-04-05aa77ec19ba --params selected.json --atlas --json
 ds recommend scene.json --selections selections.json --atlas --json
-ds recommend scene.json --preset limited-ink-poster --bindings request.json --atlas --json
 ```
 
 现有无旗标的单手法/组合推荐保留原有适用性及参数域语义；它们的 `ready` 表示局部可应用，不代表完整交付。风格/工作路线原本承诺严格交付和协调，因此现在对未解决协调复核返回 `conditional`。新旗标不修改已存场景、人物、物件、字段、锁或外观引用，不调用生成器。

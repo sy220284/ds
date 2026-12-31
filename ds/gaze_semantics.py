@@ -20,6 +20,11 @@ CLOSED_EYELIDS = re.compile("(?:" + "|".join(
     sorted(CLOSED_EYELID_TERMS, key=len, reverse=True)) + ")")
 
 
+# Colloquial “闭眼看向镜头” describes the head's orientation, not a
+# visually fixated target. Explicit “注视” is still an ocular assertion.
+CLOSED_FACING_CAMERA = re.compile(r"(?P<closed>"+CLOSED_EYELIDS.pattern+r")(?P<facing>(?:看向|面向|朝向|面对)(?:镜头|相机))")
+
+
 # Explicit author retraction is not a current physical eye state. Do not
 # resolve a still-unstructured replacement by keeping its rejected predecessor.
 _EYELID_RETRACTION = re.compile(

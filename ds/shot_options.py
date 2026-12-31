@@ -112,10 +112,22 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # naturally compressed pose may supersede the portrait readability
         # floor. A low lower bound or forbidden point alone never makes a
         # tiny upright subject desirable.
-        small_author=choose_height(range_domain,.84,.98,READABLE_FULL_FIGURE_HEIGHT) is None
+        small_author=choose_height(range_domain,.84,1.,READABLE_FULL_FIGURE_HEIGHT) is None
         ordinary=policy["role"]!="environment_establishing" and not small_author and pose not in motion.LABELS
-        minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else .01
+        minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else 0.
         chosen=choose_height(range_domain,h,upper,minimum)
+        if chosen is None:
+            # Preserve explicitly requested margins but relax suggestions to
+            # real frame bounds if the author requires another feasible scale.
+            safe={side:0. for side in safe}
+            if space in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
+                safe["left" if space.startswith("左") else "right"]=1/3 if "大面积" in space else .25
+            fit=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.0,1.)),safe,1.,(0.,1.))
+            if fit is not None:
+                upper=fit["max_scale"]
+                if landmark and not policy["facts"]["back"] and not fields.get("visual_priority"):
+                    upper=min(upper,landmark_figure_width_budget(x,landmarks,ratio)/unit_width)
+                chosen=choose_height(range_domain,h,upper,0.)
         if chosen is None:
             raise WorkflowError("shot_height_domain",("近似人物画高的名义值与当前画幅、姿态或安全留边没有共同可行解；请调整目标，不自行假定容差。" if policy.get("nominal_height") is not None else "作者人物画高范围与当前画幅、位置、姿态或安全留边没有共同可行解。"),"layout",
                                 details={"maximum_height":upper,"minimum_height":minimum,"height_domain":range_domain})
@@ -206,15 +218,16 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("PORTRAIT_PROPORTION",
                 "指定的脸或头部画高超出所选半身/七分身可见框；请调整比例或景别，不能靠自动放大人物框满足该值。",
                 "layout",details={"parent_visible_height":preferred,"child_minimum_height":face_floor})
-        minimum=max(READABLE_TORSO_CROP_HEIGHT,face_floor)
+        minimum=face_floor
         if fit is None or fit["scale"] < minimum-1e-9:
             maximum=fit["max_scale"] if fit else 0.
             raise WorkflowError("shot_partial_boundary",
-                "当前画幅、构图列与可见景别只能得到过小的落底人物框；若保留近景需明确选择更宽画幅或放宽固定三分位置。不能假设下身被遮挡或压窄人物。",
+                "当前画幅与构图列无法容纳明确指定的人脸尺度及落底人物框；请调整画幅、构图或已指定比例。",
                 "layout",details={"condition":"author_choice_required",
                                   "visible_crop":scale,"maximum_visible_height":maximum,
-                                  "minimum_readable_visible_height":minimum,
-                                  "minimum_scope":"design_readability_prior_not_physical_body_law",
+                                  "minimum_visible_height":minimum,
+                                  "recommended_readable_visible_height":READABLE_TORSO_CROP_HEIGHT,
+                                  "minimum_scope":"explicit_face_height_constraint",
                                   "required_lower_boundary":1.,
                                   "center_band":list(center_band),
                                   "alternatives":["保留三分构图，改用更宽画幅（例如4:5）",
@@ -229,7 +242,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                      "fitted_visible_box":[width,h],"fit_scale":h/preferred,
                      "lower_body_boundary":1.,
                      "maximum_visible_height":fit["max_scale"],
-                     "minimum_readable_visible_height":minimum,
+                     "minimum_visible_height":minimum,
+                                  "recommended_readable_visible_height":READABLE_TORSO_CROP_HEIGHT,
                      "scope":"joint_visible_crop_not_full_body_height_or_measured_pixels"}
     elif (expand and scale=="头肩近景"
             and not nonphotographic_medium(fields)
@@ -335,7 +349,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             # Reading/use does not assert attachment to a hand. A separate
             # explicit hold may prove that additional visible requirement.
             writes["composition"] += "，"+"；".join(protection)+"，裁边留出余量"
-        if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
+        from .frame_visibility import explicit_partial_view
+        if not explicit_partial_view(brief) and any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale, local_object=bool(capture)))
                for p, r in fields.items()):
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
@@ -783,7 +798,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         elif domain:=policy.get("height_domain"):
             from .joint_geometry import choose_height
             preferred=.20 if policy["role"]=="environment_establishing" else .64 if landmark or policy["role"]=="environment_full_figure" else .84
-            maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else .98
+            maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else 1.
             h=choose_height(domain,preferred,maximum)
             if h is None:
                 raise WorkflowError("shot_height_domain",("近似画高名义值与景别或留白要求不相容，请明确调整，不自行假定容差。" if policy.get("nominal_height") is not None else "作者的尺度范围与景别或留白要求不相容。"),"layout")
@@ -816,7 +831,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
-                if expand and params[3] in ("七分身","半身","面部特写") and (
+                if expand and not (pinned.get("framing") in ("半身","七分身","面部特写","头肩近景")) and params[3] in ("七分身","半身","面部特写") and (
                         leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and
                         ("upper" in facts or (not atlas_capture_blocked and motion.local_object_capture(base,next(iter(owners))))))):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")

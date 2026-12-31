@@ -34,7 +34,7 @@ class AdaptiveParameterTests(unittest.TestCase):
         code,out=cli('method','schema',ZOOM,'--params','-',data={'short':70})
         self.assertEqual(code,0,out)
         report=out['adaptive']
-        self.assertEqual(report['parameters']['long']['range'],{'min':71,'max':200,'min_inclusive':True,'max_inclusive':True,'excluded':[]})
+        self.assertEqual(report['parameters']['long']['range'],{'min':71,'max':None,'min_inclusive':True,'max_inclusive':True,'excluded':[]})
         chosen=report['recommended']['parameters']
         self.assertEqual(chosen['short'],70)
         self.assertGreaterEqual(chosen['long'],71)
@@ -49,8 +49,8 @@ class AdaptiveParameterTests(unittest.TestCase):
         self.assertEqual(bad['status'],'disabled')
         self.assertIsNone(bad['recommended'])
         self.assertTrue(any(r['code']=='CONSTRAINT_FAILED' for r in bad['reasons']))
-        invalid=self.advisor(ZOOM,{'short':200})
-        self.assertEqual(invalid['selected']['short'],200)
+        invalid=self.advisor(ZOOM,{'short':0})
+        self.assertEqual(invalid['selected']['short'],0)
         self.assertEqual(invalid['status'],'disabled')
         self.assertEqual(invalid['reasons'][0]['code'],'PARAMETER_OUT_OF_RANGE')
 

@@ -213,34 +213,16 @@ class CameraLookTests(unittest.TestCase):
         self.assertNotEqual(report['status'],'ready',report)
         self.assertIsNone(report['recommended'])
 
-    def test_shared_style_engine_preserves_camera_marker_and_blocks_second_grade(self):
-        from test_style_presets import flash_case, window_case, request_cli
-        source, request = flash_case()
-        source = apply(source, BASE)
-        before = deepcopy(source)
-        rc, report = request_cli(source, 'direct-flash-snapshot', request)
-        self.assertEqual(rc, 0, report)
-        self.assertEqual(report['status'], 'ready', report)
-        witness = report['recommended']['selection']
-        rc, result = with_file(('method', 'compose', '-'), source, '--selections', witness)
-        self.assertEqual(rc, 0, result)
-        self.assertEqual(result['fields']['grading']['value']['camera_look'],
-                         source['fields']['grading']['value']['camera_look'])
-        self.assertIn('grain', result['fields']['grading']['value'])
-        self.assertEqual(source, before)
-        rc, compiled = cli('compile','-','--delivery','--require-coordination',data=result)
-        self.assertEqual(rc, 0, compiled)
-        self.assertTrue(compiled['ok'])
-
-        source, request = window_case()
-        source = apply(source, BASE)
-        before = deepcopy(source)
-        rc, report = request_cli(source, 'window-intimate', request)
-        self.assertEqual(rc,0,report)
-        self.assertNotEqual(report['status'],'ready',report)
-        self.assertIsNone(report['recommended'])
-        self.assertIn('method_structured_controls',{r['code'] for r in report['reasons']})
+    def test_visual_direction_preserves_existing_camera_marker(self):
+        from ds.create import create_portraits
+        from ds.directions import switch_direction
+        scene=create_portraits("女生在车站蹲身系鞋带",count=1,direction="natural-snapshot")["options"][0]["scene"]
+        source=apply(scene,BASE)
+        before=deepcopy(source)
+        result=switch_direction(source,"soft-side-light")["scene"]
+        self.assertEqual(result["fields"]["grading"],source["fields"]["grading"])
         self.assertEqual(source,before)
+        self.assertTrue(compile_scene(result,delivery=True)["ok"])
 
     def test_marker_is_validated_without_source_metadata(self):
         source=example()

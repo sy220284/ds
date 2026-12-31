@@ -59,7 +59,17 @@ class EasternCompositionTests(unittest.TestCase):
             base=render_method(identity)['instruction']
             for key,p in method['params'].items():
                 if p['type'] in ('integer','number'):
-                    with self.assertRaises(MethodError):render_method(identity,{key:p['max']+1})
+                    from ds.methods import numeric_parameter_domain
+                    _, high, _, closed=numeric_parameter_domain(key,p,identity)
+                    outside=p['max']+1
+                    if high is not None and (outside>high or (outside==high and not closed)):
+                        with self.assertRaises(MethodError):render_method(identity,{key:outside})
+                    else:
+                        from ds.methods import _validate_value
+                        _validate_value(key,outside,p,identity)
+                        # Other relational constraints are independently exercised below.
+                    if high is not None:
+                        with self.assertRaises(MethodError):render_method(identity,{key:high+1})
                     with self.assertRaises(MethodError):render_method(identity,{key:True})
                 options=p['choices'] if p['type']=='enum' else (['已声明的测试对象'] if p['type']=='string' else [p.get('min'),p.get('max'),p['default']+1])
                 for v in options:

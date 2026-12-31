@@ -119,8 +119,8 @@ class MethodEngineTests(unittest.TestCase):
         invalid = [
             ("focal_mm", True, "INVALID_PARAMETER_TYPE"),
             ("focal_mm", 24.0, "INVALID_PARAMETER_TYPE"),
-            ("focal_mm", 13, "PARAMETER_OUT_OF_RANGE"),
-            ("focal_mm", 36, "PARAMETER_OUT_OF_RANGE"),
+            ("focal_mm", 0, "PARAMETER_OUT_OF_RANGE"),
+            ("focal_mm", -1, "PARAMETER_OUT_OF_RANGE"),
             ("subject_m", False, "INVALID_PARAMETER_TYPE"),
             ("subject_m", math.inf, "INVALID_PARAMETER_TYPE"),
             ("subject_m", math.nan, "INVALID_PARAMETER_TYPE"),
