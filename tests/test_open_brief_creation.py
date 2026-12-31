@@ -138,3 +138,19 @@ class OpenBriefCreation(unittest.TestCase):
             result=create_from_spec(spec)
         self.assertEqual(result["delivery_status"],"ready")
         self.assertEqual(result["options"][0]["scene"]["fields"]["aspect_ratio"]["value"],"4:5")
+
+    def test_compiler_does_not_propose_wardrobe_or_context_acting_even_without_new_metadata(self):
+        from ds.create import create_portraits
+        from ds.compiler import compile_scene
+        scene=create_portraits("女生在车站",count=1)["options"][0]["scene"]
+        result=compile_scene(scene,delivery=True)
+        self.assertTrue(result["ok"],result["issues"])
+        ids={r["id"] for r in result["director_plan"]["relations"]}
+        self.assertNotIn("portrait.context-attention",ids)
+        self.assertNotIn("portrait.context-wardrobe",ids)
+
+    def test_diagonal_composition_does_not_invent_walk(self):
+        from ds.visual_director import diagonal_body_plan
+        from ds.intent_planner import plan_intent
+        scene=plan_intent("女生在公园，全身，对角线构图",_include_choices=False)["candidates"][0]["scene"]
+        self.assertIsNone(diagonal_body_plan(scene,propose=True))
