@@ -146,22 +146,6 @@
       }
     },
     {
-      "id": "action-handoff-receive-before-release",
-      "name": "接取者先接触再等对方松手",
-      "target": "subjects.{subject}.action",
-      "value": "接取者在对方仍支撑时，先让一只手接触{prop_label}前侧可握的一处，不替另一只手添加动作；两人的手不在同一落点堆叠，也不更换道具。",
-      "tags": [
-        "handoff",
-        "receiver"
-      ],
-      "bindings": {
-        "prop": "prop"
-      },
-      "requirements": {
-        "min_actors": 2
-      }
-    },
-    {
       "id": "frame-handoff-shared-light",
       "name": "同一主光下读清两人交接",
       "target": "framing",

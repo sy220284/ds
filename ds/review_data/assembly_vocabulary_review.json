@@ -536,6 +536,36 @@
       "digest": "0d234902c91b6a371e0677eb193d8df757b82d99ce85c159f4969c1ccd8ba9cd",
       "disposition": "preserve_distinct_contract",
       "reason": "浅阴影和连续明亮大形的色调组织，无固定人物道具或地点。"
+    },
+    "asset:surface-diffuse-response": {
+      "digest": "4f93649b26752325a35b99e5a6546fdbdf539de29c9ceb954e53b550b3099641",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
+    },
+    "asset:surface-specular-shape": {
+      "digest": "0a4211587bcd7e7dc5b652fad0589c1861b02578616350444a285567cc0e7b19",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
+    },
+    "asset:surface-layered-transmission": {
+      "digest": "c95d33047b2b92db9b0989ab784e26e9ddbe6c9c13b8eab05f28116019852135",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
+    },
+    "asset:surface-material-contrast": {
+      "digest": "d8faf37848614d114fa9ef9ea772884bc8a7474c3180247fda16ef1602f69da7",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
+    },
+    "asset:texture-selective-grain": {
+      "digest": "d021d58bda259e4ffe0fda12bb4aba7ebb44bea72f3457e5e89511e43ec3f4fd",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
+    },
+    "asset:texture-relief-shadow": {
+      "digest": "0e0564235dc0189e5479bfc37910d0dbf080279f91e2b942ad51e2bb41b8543b",
+      "disposition": "preserve_distinct_contract",
+      "reason": "仅控制作者已有表面的可见光学或纹理关系，不替换材质、物件、服装或色彩。"
     }
   },
   "pair_values": {

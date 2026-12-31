@@ -184,7 +184,8 @@ def assembly_inventory_records():
     from .frame_recipes import list_frame_recipes, get_frame_recipe
     catalog = load_asset_catalog()
     for row in catalog["assets"]:
-        if row["target"] in {"mood", "aesthetics", "style"}:
+        if (row["target"] in {"mood", "aesthetics", "style"} or
+                row.get("provenance",{}).get("source_id") == "visual-surface-relations-v1"):
             yield "asset", row["id"], row
     for row in catalog["presets"]:
         yield "asset_preset", row["id"], row

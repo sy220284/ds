@@ -35,9 +35,9 @@ def example(name: str) -> dict:
         return {"actor": "a", "stair": "stair", "actor_side": "right", "actor_height": 0.55}
     if name == "selections":
         return {"selections": [
-            {"id": "emotion-beat-anticipation-first", "subject": "a"},
-            {"id": "gaze-camera", "subject": "a"},
-            {"id": "phys-breath-held-throat", "subject": "a"},
+            {"id": "precision-palette-unequal-area"},
+            {"id": "texture-selective-grain"},
+            {"id": "surface-diffuse-response"},
         ]}
     if name != "brief":
         raise ValueError("请选择 brief、params、selections 或 blocking。")
@@ -71,7 +71,7 @@ def guide() -> dict:
         "steps": [
             {"title": "1 描述并预览（自然语言或结构化简报）", "commands": [
                 "ds create '雨后的街角，一个女生回头微笑' --count 3 --out candidates.json"],
-             "next": "将例子改为实际需求；完整候选及见证保存在文件。多人物、无人场景或精确简报使用下方专业入口，不自动套单人创作。"},
+             "next": "将例子改为实际需求；完整候选及见证保存在文件。也可使用 ds create --brief BRIEF.json 直接提供开放作者字段，不自动套单人创作。"},
             {"title": "2 明确选择，按需精修", "commands": [
                 "ds choose candidates.json --number 1 --out scene.json"],
              "next": "按实际候选序号选择；有待确认原文先核对并修订；仅在确实接受原文后执行 ds confirm-intent scene.json --accept-prose --out confirmed.json，后续使用 confirmed.json。可用 ds recommend scene.json --atlas --out recommendations.json 查看精修；仅对 replay_ready 项按给出的 choose 指令执行。"},

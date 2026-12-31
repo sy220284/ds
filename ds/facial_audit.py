@@ -3,9 +3,6 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from functools import lru_cache
-from importlib import resources
-import json
 import re
 import unicodedata
 from typing import Any
@@ -68,17 +65,6 @@ def _active(entry: Any) -> Any:
     return entry.get("value") if type(status) is str and status in _ACTIVE else None
 
 
-@lru_cache(maxsize=1)
-def _emotion_ids() -> frozenset[str]:
-    """Source only opts in bundled composite assets; it is not facial evidence."""
-    try:
-        asset_file = resources.files("ds").joinpath("asset_data", "facial_expressions.json")
-        value = json.loads(asset_file.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return frozenset()
-    return frozenset(item["id"] for item in value["assets"]
-                     if item["id"].startswith("emotion-") and item["target"].endswith(".expression"))
-
 
 def _face_facts(axis: str, raw: Any) -> dict:
     value = _mapping(raw)
@@ -116,9 +102,8 @@ def _feature(axis: str, entry: dict) -> dict | None:
     raw = _active(entry)
     facts = _face_facts(axis, raw)
     if axis == _EXPRESSION and not facts:
-        source = _text(entry.get("source"))
-        if not source.startswith("asset:emotion-") or source.removeprefix("asset:") not in _emotion_ids():
-            return None
+        # Free-form author expression is retained, not treated as a typed physical fact.
+        return None
     raw_text = _text(raw) or _text(_mapping(raw).get("description"))
     if not raw_text and not facts:
         return None

@@ -21,9 +21,18 @@ from .relations import explicit_gaze_target, gaze_target_key
 __all__ = ["AssetError", "asset_schema", "load_asset_catalog", "normalize_asset_catalog",
            "list_assets", "show_asset", "expand_preset", "apply_asset", "apply_assets"]
 
-_FILES = ("static_appearance_details.json", "portraits.json", "portrait_presets.json", "facial_structure.json", "facial_expressions.json", "body_motion_interaction.json", "body_motion_solo.json", "precision_composition.json",
-          "precision_optics.json", "precision_look.json", "precision_garment_palettes.json", "precision_wardrobe.json", "physiology_states.json", "natural_performance.json", "dynamic_pose_bundles.json", "retrieval_states.json",
-          "aesthetic_moods.json", "bound_surfaces_grading.json", "mature_portrait_details.json")
+_FILES = (
+    "portraits.json",
+    "portrait_presets.json",
+    "precision_composition.json",
+    "precision_optics.json",
+    "precision_look.json",
+    "precision_garment_palettes.json",
+    "aesthetic_moods.json",
+    "bound_surfaces_grading.json",
+    "visual_surface_relations.json",
+    "mature_portrait_details.json",
+)
 _ID = re.compile(r"[a-z0-9][a-z0-9_.-]{0,95}\Z")
 _SUBJECT_ID = re.compile(r"[a-z0-9][a-z0-9_-]{0,47}\Z")
 _SLOT = re.compile(r"[a-z][a-z0-9_]{0,31}\Z")

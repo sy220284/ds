@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "assets": [
+    {
+      "id": "surface-diffuse-response",
+      "name": "哑面漫反射",
+      "target": "material",
+      "value": "已有哑光材质受光面宽缓过渡，保留暗部底色和实际表面细节，不添加硬亮斑。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    },
+    {
+      "id": "surface-specular-shape",
+      "name": "光滑面随形高光",
+      "target": "material",
+      "value": "已有光滑材质的亮带随真实曲率收窄或展开，亮暗边界连续；未指定材质保持原样。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    },
+    {
+      "id": "surface-layered-transmission",
+      "name": "透光与叠层",
+      "target": "material",
+      "value": "仅对原文已有半透明层表现厚薄差、重叠加深及透后轮廓的衰减；不改变不透明物体。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    },
+    {
+      "id": "surface-material-contrast",
+      "name": "材质交界光哑对照",
+      "target": "material",
+      "value": "已有不同材质的相接处保持各自的反射宽度与光泽差，交界连续、依照真实结构，不新增材料或装饰。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    },
+    {
+      "id": "texture-selective-grain",
+      "name": "关键表面微纹理",
+      "target": "texture",
+      "value": "焦点区域保留已有细微纹理和方向，纹理随表面透视与景深自然衰减；不新增斑点、划痕或过度锐化。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    },
+    {
+      "id": "texture-relief-shadow",
+      "name": "微浮雕与细部阴影",
+      "target": "texture",
+      "value": "已有凸起或纹理在侧光下形成与实际高度、光向一致的微小明暗过渡；平面不额外添加浮饰。",
+      "tags": [
+        "材质质感",
+        "通用视觉关系"
+      ],
+      "provenance": {
+        "kind": "synthetic",
+        "source_id": "visual-surface-relations-v1"
+      }
+    }
+  ],
+  "presets": []
+}
