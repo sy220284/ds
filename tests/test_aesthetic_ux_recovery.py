@@ -30,3 +30,30 @@ class AestheticUxRecovery(unittest.TestCase):
                     self.assertTrue(compile_scene(scene,delivery=True)["ok"])
                     self.assertIn("系鞋带", scene["fields"]["subjects.a.action"]["value"])
                     self.assertNotIn("窗户",scene["fields"]["scene"]["value"])
+
+    def test_visual_direction_reapply_matches_initial_prompt_and_keeps_author_facts(self):
+        import subprocess, sys, json
+        def call(*args,scene=None):
+            proc=subprocess.run([sys.executable,"-m","ds",*args,"--json"],input=json.dumps(scene,ensure_ascii=False) if scene else None,capture_output=True,text=True)
+            return proc.returncode,json.loads(proc.stdout)
+        rc,first=call("style-preset","apply","--brief","女生在车站蹲身系鞋带","--preset","soft-side-light")
+        self.assertEqual(rc,0,first)
+        rc,retry=call("style-preset","apply","-","--preset","soft-side-light",scene=first["scene"])
+        self.assertEqual(rc,0,retry)
+        self.assertEqual(retry["scene"],first["scene"])
+        self.assertEqual(retry["prompt"],first["prompt"])
+        rc,switched=call("style-preset","apply","-","--preset","direct-flash",scene=first["scene"])
+        self.assertEqual(rc,0,switched)
+        for key in ("scene","subjects.a.pose","subjects.a.action","subjects.a.appearance","layout"):
+            self.assertEqual(switched["scene"]["fields"][key],first["scene"]["fields"][key])
+        self.assertNotEqual(switched["scene"]["fields"]["light"],first["scene"]["fields"]["light"])
+        locked=first["scene"]
+        locked["fields"]["style"]["locked"]=True
+        rc,failed=call("style-preset","apply","-","--preset","direct-flash",scene=locked)
+        self.assertEqual(rc,2,failed)
+
+    def test_high_key_direction_is_real_delivery_not_scene_preset(self):
+        report=create_portraits("女生在车站蹲身系鞋带",count=1,direction="high-key")
+        self.assertEqual(report["delivery_status"],"ready")
+        self.assertIn("高调摄影",report["options"][0]["prompt"])
+        self.assertTrue(compile_scene(report["options"][0]["scene"],delivery=True)["ok"])

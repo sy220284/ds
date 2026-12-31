@@ -7,7 +7,6 @@ import unittest
 
 from test_adaptive_parameters import cli, fixture
 from test_coherent_frame import rooftop, portrait
-from test_style_presets import window_case, request_cli
 from test_style_preset_expansions import ink_case
 
 NEUTRAL = "ds-camera-look-neutral-baseline"
@@ -313,25 +312,6 @@ class AtlasRecommendationTests(unittest.TestCase):
             rc,gated=cli("compile","-","--delivery","--require-coordination",data=after)
             self.assertEqual(rc,0,gated)
             self.assertEqual(gated["coordination_status"],"ready")
-
-    def test_nonphoto_style_preset_remains_ready_and_strict(self):
-        s,request=ink_case()
-        rc,old=request_cli(s,"limited-ink-poster",request,alias=True)
-        self.assertEqual((rc,old["status"]),(0,"ready"),old)
-        rc,r=argument(("recommend","-","--preset","limited-ink-poster","--atlas"),s,"--bindings",request)
-        self.assertEqual((rc,r["status"]),(0,"ready"),r)
-        self.assertEqual(r["recommended"]["selection"],old["recommended"]["selection"])
-
-    def test_legacy_preset_false_admission_is_fixed_for_all_entries(self):
-        s,request=window_case()
-        s["production"]={"blocking":{"objects":{"book":{"kind":"prop","label":"书"},"cup":{"kind":"prop","label":"杯子"}},
-                                       "actors":{"a":{"hands":{"right":"object:book","left":"object:cup"}}}}}
-        for mode in (("recommend","-","--preset","window-intimate"),
-                     ("style-preset","recommend","-","--preset","window-intimate")):
-            rc,r=argument(mode,s,"--bindings",request)
-            self.assertEqual(rc,0,r)
-            self.assert_not_admitted(r)
-            self.assertIn("HARMONY_PROP_DUTY_REVIEW",{i["code"] for i in r["reasons"]})
 
     def test_bare_atlas_supports_complex_and_actorless_roles(self):
         for s in (fixture("02-scene.json"),fixture("03-product.json"),fixture("01-portrait.json"),ink_case()[0]):

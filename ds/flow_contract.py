@@ -414,14 +414,7 @@ def _binding_guidance(report, row, source_path):
                           if isinstance(actor,str) and re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,47}",actor)})
     subject_hint = ("请从已声明主体 " + "、".join(subject_ids) + " 中明确选择一个真实归属。"
                     if subject_ids else "请先明确已声明主体 ID。")
-    if report.get("preset") is not None:
-        # Bound preset request is not a flat method parameter object.
-        command = ["ds", "recommend", source, "--preset", report["preset"], "--bindings", "bindings.json"]
-        pending = sorted({r["path"].split(".", 1)[1] for r in reasons if isinstance(r, dict)
-                          and isinstance(r.get("path"), str) and r["path"].startswith(("bindings.","params."))})
-        hint = "保留原预设分支和其他绑定，在 bindings.json 的 branch/bindings/params 中补齐所列证据。"
-        schema = ["ds", "style-preset", "show", report["preset"], "--json"]
-    elif report.get("report_kind")=="scheme" or report.get("selected_scheme") is not None:
+    if report.get("report_kind")=="scheme" or report.get("selected_scheme") is not None:
         # Preserve the whole authored transaction: a single method command
         # would discard the previous selections and mislead the user.
         command = ["ds", "recommend", source, "--selections", "selection.json"]
@@ -501,18 +494,15 @@ def _single_method_report(report):
 
 
 def _standalone_report(report):
-    """One selectable row for each single recipe, whole scheme or preset.
+    """One selectable row for each single recipe or whole scheme.
     Keep original advisor fields for existing API consumers.
     """
     if "results" in report:
         return report, "list"
     if "method_id" in report:
         return _single_method_report(report), "method"
-    if "preset" in report:
-        identity, name, kind = report["preset"], report["name"], "preset"
-    else:
-        identity = report["selected"]["selections"][-1]["id"]
-        name, kind = "完整手法组合", "scheme"
+    identity = report["selected"]["selections"][-1]["id"]
+    name, kind = "完整手法组合", "scheme"
     row = {"id": identity, "name": name,
            **{k: deepcopy(report[k]) for k in ("status","reasons","recommended") if k in report}}
     return {**report, "results": [row], "disabled": []}, kind
@@ -520,7 +510,7 @@ def _standalone_report(report):
 
 def _selection_for_row(report, row, *, bundle=False):
     from .atlas_recommendation import method_selection
-    if report.get("report_kind") in {"scheme","preset"}:
+    if report.get("report_kind") == "scheme":
         return (row.get("recommended") or {}).get("selection")
     if report.get("selected_scheme") is not None:
         return (row.get("whole_scheme") or {}).get("selection")
@@ -537,8 +527,7 @@ def _replay_digest(report, row, replay):
                         "atlas":"atlas" in report, "source":report["source_scene_sha256"],
                         "selection":replay["selection"], "result":replay["scene_sha256"],
                         "registry":replay["registry_sha256"], "recommended":row.get("recommended"),
-                        "whole_scheme":row.get("whole_scheme"), "preset_catalog":report.get("catalog_sha256"),
-                        "preset_request":report.get("selected") if report.get("report_kind")=="preset" else None})
+                        "whole_scheme":row.get("whole_scheme")})
 
 
 def seal_recommendations(scene, report, *, source_path="scene.json", bundle=False):
@@ -579,7 +568,7 @@ def seal_recommendations(scene, report, *, source_path="scene.json", bundle=Fals
         # Re-run the same canonical operation, not inferred parameters.
         try:
             candidate = compose_methods(scene, selection, render_method)
-            if ("atlas" in report or kind=="preset") and not require_coordination(validate_scene(candidate, delivery=True))["ok"]:
+            if ("atlas" in report) and not require_coordination(validate_scene(candidate, delivery=True))["ok"]:
                 row["flow_replay_unavailable"] = "完整重放未通过交付或协调检查。"
                 continue
             replay = {"selection": selection, "scene_sha256": scene_digest(candidate),
@@ -641,20 +630,9 @@ def choose_recommendation(report, scene, *, identity=None, number=None, source_p
             or not all(type(step) is dict and type(step.get("params")) is dict for step in steps)):
         raise OperationError("recommendation_report", "推荐报告未保存完整明确参数；重新运行 recommend --out。")
     kind = report.get("report_kind", "list")
-    if not isinstance(kind,str) or kind not in {"list","method","scheme","preset"}:
+    if not isinstance(kind,str) or kind not in {"list","method","scheme"}:
         raise OperationError("recommendation_report", "推荐报告类别错误。")
-    if kind == "preset":
-        if row.get("id") != report.get("preset") or not isinstance(report.get("selected"),dict):
-            raise OperationError("recommendation_report", "预设身份或绑定请求与当前选择不一致；重新推荐。")
-        from .style_presets import recommend_style_preset
-        fresh = recommend_style_preset(scene,row["id"],report["selected"])
-        if "atlas" in report:
-            from .atlas_recommendation import atlas_scheme
-            atlas_scheme(scene,fresh,preset=True)
-        if (fresh["status"] != "ready" or fresh.get("catalog_sha256") != report.get("catalog_sha256")
-                or (fresh.get("recommended") or {}).get("selection") != selection):
-            raise OperationError("recommendation_changed", "预设绑定或登记约束已变化；重新推荐。")
-    elif (steps[-1].get("id") != row.get("id") or (kind=="method" and len(steps)!=1)):
+    if (steps[-1].get("id") != row.get("id") or (kind=="method" and len(steps)!=1)):
         raise OperationError("recommendation_report", "所选推荐 ID 与末级手法见证不一致；重新推荐。")
     # All new reports include a deterministic contract digest that covers the
     # selected row, ordered witness, registry, source, result and admission
@@ -686,7 +664,7 @@ def choose_recommendation(report, scene, *, identity=None, number=None, source_p
     if "atlas" in report:
         from .atlas_recommendation import admit_report, classify_for_recommend
         checked = admit_report(scene, {"status": "ready", "reasons": []},
-                               classify_for_recommend(scene), selection,preset=kind=="preset")
+                               classify_for_recommend(scene), selection)
         if checked["status"] != "ready" or not require_coordination(validate_scene(candidate, delivery=True))["ok"]:
             raise OperationError("recommendation_invalid", "当前完整方案未通过交付与协调门禁；从原规格重新推荐。",
                                  reasons=checked["reasons"])

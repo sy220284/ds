@@ -11,7 +11,7 @@ DS 保持纯 Python 3.14 离线 CLI。一个合法规格不等于好看的成图
 - `ds create '一位女生，场景：雨后街角，七分身' --json` 真实大腿以上裁切，不作为完整人体框；若明确下肢动作需要足部入画，候选会被拒绝。
 - `ds create '一位女生，场景：古镇石桥' --direction epic-widescreen --json` 默认 16:9。指定不相容竖幅时报告冲突。柔色对称单人方向选中轴。`polaroid-memento` 是无白边即时成像质感，`polaroid-framed` 是带白边相纸版式。
 - `ds switch-direction scene.json --direction natural-raw --json` 仅切换上一方向来源一致的字段，正式作者锁、场景、画幅与布局不自动改写。不相容即拒绝；回执记录 from/to/retired。
-- `ds style-preset apply scene.json --preset window-intimate --bindings request.json --json` 直接应用当前已就绪的原子共同见证，返回 scene 和 compact prompt。也支持 `--brief TEXT` 路径；缺少绑定或真实对象拒绝应用，不猜造内容。
+- `ds style-preset apply --brief TEXT --preset soft-side-light --json` 选择视觉方向，或直接应用到已有规格；具体构图结构通过独立手法选值，不强制内容绑定。
 
 ## 投影与验收
 

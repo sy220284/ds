@@ -189,17 +189,6 @@ class IntentDecisionStyleTests(unittest.TestCase):
         self.assertIn("无手持道具", s["fields"]["negative"]["value"])
         self.assertEqual(s["fields"]["texture"]["value"], "细密胶片颗粒")
 
-    def test_style_preset_apply_reuses_exact_common_witness(self):
-        from test_style_presets import window_case
-        from ds.style_presets import apply_style_preset
-        from ds.compiler import compile_scene
-        scene, request = window_case()
-        result = apply_style_preset(scene, "window-intimate", request)
-        self.assertEqual(result["status"], "applied_spec")
-        self.assertEqual(result["scene"]["goal"], scene["goal"])
-        self.assertTrue(compile_scene(result["scene"], delivery=True)["ok"])
-        self.assertEqual(result["actual_image"], "not_inspected")
-
     def test_explicit_direction_switch_preserves_identity_and_layout(self):
         from copy import deepcopy
         from ds.directions import switch_direction
@@ -220,14 +209,9 @@ class IntentDecisionStyleTests(unittest.TestCase):
         from pathlib import Path
         import json
         from test_cli import run_cli
-        from test_style_presets import window_case
-        scene, request = window_case()
-        with TemporaryDirectory() as folder:
-            bindings = Path(folder)/"request.json"
-            bindings.write_text(json.dumps(request,ensure_ascii=False))
-            p = run_cli("style-preset","apply","-","--preset","window-intimate","--bindings",str(bindings),"--json",data=json.dumps(scene))
-            self.assertEqual(p.returncode,0,p.stdout)
-            self.assertEqual(json.loads(p.stdout)["status"],"applied_spec")
+        p = run_cli("style-preset","apply","--brief","女生在车站蹲身系鞋带","--preset","soft-side-light","--json")
+        self.assertEqual(p.returncode,0,p.stdout)
+        self.assertEqual(json.loads(p.stdout)["status"],"applied_spec")
         base = create_portraits("一位女生，场景：雨后街角",direction="film-35mm")["options"][0]["scene"]
         p = run_cli("switch-direction","-","--direction","natural-raw","--json",data=json.dumps(base))
         self.assertEqual(p.returncode,0,p.stdout)

@@ -159,7 +159,7 @@ python -m ds compile examples/16-aesthetic-epic.json
 
 用 [可复用艺术路线](art-routes.md) 显式选择产品接触、无人空间首读或单人眼手动作构图。路线只读返回共同方法见证，不自动补地点、人物或物件；现有 `art-plan` 样案与默认人物常规不变。
 
-[构图与视觉风格预设](style-presets.md) 提供 19 项真实规格组合，以 `ds style-preset list --json` / `show ID` 浏览，有场景后使用 `ds style-preset recommend SCENE --preset ID --bindings REQUEST.json --json`。复用自适应参数与原子方法共同见证，保留原目标、锁和实际对象；显式 `ds style-preset apply SCENE --preset ID --bindings REQUEST.json --json` 直接应用就绪见证并编译，成图仍需另验。
+[视觉方向](style-presets.md) 统一使用 `directions` 的目录。用 `ds style-preset list` / `show ID` 浏览，`ds style-preset apply --brief TEXT --preset ID` 应用；保留原目标、锁和实际对象。几何和场景条件用独立手法。
 
 ## 人物选值素材
 

@@ -8,7 +8,6 @@ import unittest
 from ds.compiler import compile_scene
 from ds.production import coordination_report
 from test_art_routes import fixture, archive, ref, text, space_request, perfume_request
-from test_style_presets import call, request_cli
 
 TOP="atl-03-948d90b1b3b0"
 GRID="pattern-grid"
@@ -110,98 +109,3 @@ def ink_case():
 
 CASES={'overhead-modular':overhead_case,'architectural-corrected':architecture_case,'layered-tele-landscape':tele_case,
        'blue-hour-reflection':bluehour_case,'monochrome-graphic':mono_case,'limited-ink-poster':ink_case}
-
-
-class ExpansionPresetTests(unittest.TestCase):
-    def test_no_shell_entries_each_expansion_witness_replays(self):
-        code,listing=call('style-preset','list')
-        self.assertEqual(code,0,listing)
-        self.assertTrue(CASES.keys()<={p['id'] for p in listing['presets']})
-        for identity,make in CASES.items():
-            with self.subTest(preset=identity):
-                s,req=make();before=deepcopy(s)
-                code,r=request_cli(s,identity,req)
-                self.assertEqual(code,0,r);self.assertEqual(r['status'],'ready',r)
-                self.assertFalse(r['applied']);self.assertEqual(r['actual_image'],'not_inspected')
-                witness=r['recommended']['selection']
-                with tempfile.TemporaryDirectory() as folder:
-                    p=Path(folder)/'witness.json';p.write_text(json.dumps(witness,ensure_ascii=False))
-                    code,after=call('method','compose','-','--selections',p,data=s)
-                self.assertEqual(code,0,after)
-                self.assertEqual(s,before);self.assertEqual(after['goal'],s['goal']);self.assertEqual(after.get('production'),s.get('production'))
-                self.assertEqual(after['fields'].get('aspect_ratio'),s['fields'].get('aspect_ratio'))
-                self.assertTrue(compile_scene(after,delivery=True)['ok'])
-                self.assertTrue(coordination_report(after)['ok'])
-                if identity=='overhead-modular':
-                    self.assertEqual(next(x['params']['rows'] for x in witness['selections'] if x['id']==GRID),2)
-                if identity=='layered-tele-landscape':
-                    self.assertEqual(after['fields']['camera.lens_mm']['value'],180)
-                    self.assertEqual(after['fields']['camera.equivalent_focal_mm']['value'],180)
-                if identity=='blue-hour-reflection':
-                    self.assertEqual(after['fields']['light'],s['fields']['light'])
-                if identity=='limited-ink-poster':
-                    self.assertFalse(any(k.startswith('camera.') for k in after['fields']))
-
-    def test_each_expansion_rejects_or_requests_missing_facts(self):
-        cases=[]
-        s,req=overhead_case();s['fields']['camera.orientation']['value']['pitch_deg']=-35;put(s,'camera.angle','轻俯拍')
-        cases.append(('overhead-modular',s,req,'disabled','STYLE_TOP_VIEW_CONFLICT'))
-        s,req=architecture_case();del req['params'][ARCH]['height']
-        cases.append(('architectural-corrected',s,req,'conditional','STYLE_PARAMETER_REQUIRED'))
-        s,req=tele_case();put(s,'camera.sensor',{'width_mm':23.6,'height_mm':15.6})
-        cases.append(('layered-tele-landscape',s,req,'disabled','STYLE_EQUIVALENT_RANGE_CONFLICT'))
-        s,req=bluehour_case();s['fields']['layout']['value']['controls']['bindings']['reflection']='object:lamp'
-        cases.append(('blue-hour-reflection',s,req,'disabled','STYLE_REFLECTION_BINDING_CONFLICT'))
-        s,req=mono_case();s['fields']['style']['value']['color_mode']='full_color'
-        s['goal']='既有无牌陶杯，真实彩色表现原有釉面和把手。'
-        put(s,'palette','保留青灰釉色和暖色台面')
-        cases.append(('monochrome-graphic',s,req,'disabled','STYLE_MONOCHROME_REQUIRED'))
-        s,req=ink_case();put(s,'style','自然摄影')
-        cases.append(('limited-ink-poster',s,req,'disabled','STYLE_MEDIA_CONFLICT'))
-        for identity,s,req,status,reason in cases:
-            with self.subTest(preset=identity):
-                code,r=request_cli(s,identity,req)
-                self.assertEqual(code,0,r);self.assertEqual(r['status'],status,r)
-                self.assertIn(reason,{row['code'] for row in r['reasons']})
-                self.assertIsNone(r['recommended'])
-
-    def test_top_view_vertical_spacing_uses_actual_frame_aspect(self):
-        s,req=overhead_case();put(s,'aspect_ratio','16:9')
-        s['fields']['layout']['value']['anchors'][2]['box'][1]=.39
-        s['fields']['layout']['value']['anchors'][3]['box'][1]=.39
-        code,r=request_cli(s,'overhead-modular',req)
-        self.assertEqual(code,0,r);self.assertEqual(r['status'],'disabled',r)
-        self.assertIn('STYLE_GRID_GEOMETRY_CONFLICT',{row['code'] for row in r['reasons']})
-
-    def test_optional_visible_carriers_never_assumed_absent_from_reserve_or_gap(self):
-        from test_style_presets import copyspace_case
-        s,req=copyspace_case()
-        s['fields']['layout']['value']['anchors'].append({'id':'maybe','label':'现有小边缘','role':'环境','box':[.65,.35,.1,.1],'keep':False})
-        code,r=request_cli(s,'high-key-copyspace',req)
-        self.assertEqual(code,0,r);self.assertEqual(r['status'],'conditional',r)
-        self.assertIn('STYLE_COPYSPACE_VISIBILITY_REVIEW',{row['code'] for row in r['reasons']})
-        s,req=ink_case()
-        s['fields']['layout']['value']['anchors'].append({'id':'maybe','label':'可能可见的小线条','role':'次形','box':[.46,.4,.06,.1],'keep':False})
-        code,r=request_cli(s,'limited-ink-poster',req)
-        self.assertEqual(code,0,r);self.assertEqual(r['status'],'conditional',r)
-        self.assertIn('STYLE_INK_GAP_VISIBILITY_REVIEW',{row['code'] for row in r['reasons']})
-
-    def test_invalid_numeric_author_selection_has_structured_error(self):
-        s,req=architecture_case();req['params'][ARCH]['vp_x']='不是整数'
-        code,r=request_cli(s,'architectural-corrected',req)
-        self.assertEqual(code,2,r)
-        self.assertIn('error',r)
-        self.assertIn('parameter',r['error'])
-
-    def test_existing_typed_grayscale_cannot_receive_warm_colour_preset(self):
-        from test_style_presets import window_case
-        s,req=window_case()
-        put(s,'style',{'scope':'whole_frame','render_medium':'photography','color_mode':'grayscale'})
-        code,r=request_cli(s,'window-intimate',req)
-        self.assertEqual(code,0,r);self.assertEqual(r['status'],'disabled',r)
-        self.assertIn('STYLE_COLOUR_MODE_CONFLICT',{row['code'] for row in r['reasons']})
-        s,req=bluehour_case()
-        put(s,'style',{'scope':'whole_frame','render_medium':'photography','color_mode':'black_and_white'})
-        code,r=request_cli(s,'blue-hour-reflection',req)
-        self.assertEqual(code,0,r);self.assertEqual(r['status'],'disabled',r)
-        self.assertIn('STYLE_COLOUR_MODE_CONFLICT',{row['code'] for row in r['reasons']})

@@ -133,16 +133,14 @@ class MethodReplayTests(unittest.TestCase):
         result = apply(source,THIRDS,append=True)
         self.assertEqual(result['fields']['composition']['value'],source['fields']['composition']['value']+'；'+instruction)
 
-    def test_six_core_presets_remain_identical_after_retry(self):
-        from test_style_presets import CORE_CASES
-        from ds.style_presets import apply_style_preset
-        for identity, factory in CORE_CASES.items():
-            with self.subTest(preset=identity):
-                scene, request = factory()
-                first = apply_style_preset(scene,identity,request)
-                second = apply_style_preset(first['scene'],identity,request)
-                self.assertEqual(first['scene'],second['scene'])
-                self.assertEqual(first['prompt'],second['prompt'])
+    def test_visual_direction_is_idempotent(self):
+        from ds.create import create_portraits
+        from ds.directions import switch_direction
+        source=create_portraits("女生在车站蹲身系鞋带",count=1,direction="film-35mm")["options"][0]["scene"]
+        first=switch_direction(source,"soft-side-light")["scene"]
+        second=switch_direction(first,"soft-side-light")["scene"]
+        self.assertEqual(first,second)
+
 
 
 class CrossBoundaryReplayTests(unittest.TestCase):

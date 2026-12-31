@@ -178,7 +178,6 @@ def assembly_inventory_records():
     """
     from .assets import load_asset_catalog
     from .directions import list_directions
-    from .style_presets import list_style_presets, get_style_preset
     from .scene_templates import list_scene_templates, get_scene_template
     from .visual_cards import list_visual_cards
     from .art_routes import list_routes, get_route
@@ -191,8 +190,6 @@ def assembly_inventory_records():
         yield "asset_preset", row["id"], row
     for row in list_directions(include_writes=True):
         yield "direction", row["id"], row
-    for row in list_style_presets()["presets"]:
-        yield "style_preset", row["id"], get_style_preset(row["id"])
     for row in list_scene_templates():
         yield "template", row["id"], get_scene_template(row["id"])
     for row in list_visual_cards():

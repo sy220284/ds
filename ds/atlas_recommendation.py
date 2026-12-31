@@ -242,7 +242,7 @@ def _angle_evidence(scene,actors,inventory,mid,params,policy):
     return [],[]
 
 
-def _method_evidence(scene,selection,policy,*,preset=False):
+def _method_evidence(scene,selection,policy):
     """Finite explicit method contracts, not inference of a new geometry."""
     from .adaptive_bindings import slot_evidence, actual_slot_blockers, _binding_inventory
     from .visual_method_witness import EMPTY_SHOT, visible_actors, eye_line_conflict, light_source_review
@@ -275,7 +275,7 @@ def _method_evidence(scene,selection,policy,*,preset=False):
         reviews.extend(part_reviews)
         if mid==_EYE_THIRDS and not eyes:
             blockers.append(_why('ATLAS_VISIBLE_EYES_REQUIRED','fields.framing.value','此登记手法明写主体眼位，当前没有可见眼部；不能为构图补画人物或脸。',method_id=mid))
-        elif mid==_EYE_THIRDS and len(eyes)>1 and not preset:
+        elif mid==_EYE_THIRDS and len(eyes)>1:
             reviews.append(_why('ATLAS_EYE_OWNER_REQUIRED','fields.layout.value.attention','多个可见人物，未归属的眼位不能作为唯一首读；请选择已有主体的绑定方案。',method_id=mid,subjects=sorted(eyes)))
         elif mid==_EYE_THIRDS and ((policy or {}).get('role') in {'back_view','detail_insert','environment_establishing'} or (policy or {}).get('facts',{}).get('eyes')):
             reviews.append(_why('ATLAS_VISIBLE_EYES_REQUIRED','fields.framing.value','当前镜头职责不能自动确认眼部首读；请明确可见眼位和目标后重选。',method_id=mid))
@@ -287,47 +287,39 @@ def _method_evidence(scene,selection,policy,*,preset=False):
             reviews.append(_why('ATLAS_GEOMETRY_REFRAME_REQUIRED','params.subject_line',
                                 '指定眼位线不在已声明面部框范围内；选择相容三分线，或先以 revise 明确联合调整布局。',
                                 method_id=mid, **conflict))
-        if not preset and (evidence := light_source_review(scene,mid,params,inventory)):
+        if (evidence := light_source_review(scene,mid,params,inventory)):
             reviews.append(_why('ATLAS_LIGHT_SOURCE_REVIEW','fields.light',
                                 '尚未确认与现有场景及原主光相容的实际光源；不要按示例新增灯具，先明确光源。',
                                 method_id=mid, **evidence))
-        # A preset has passed canonical route-specific slot/structure checks.
-        # Other methods need their own actual authored geometry evidence; do
-        # not guess a sky, symmetry pair, or support from a template default.
-        if not preset:
-            known=any(layer.get('method')==mid and layer.get('params')==params
-                      for layer in plan.get('layers',[]) if isinstance(layer,dict))
-            if mid in _PLAN_REQUIRED and not known:
-                reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.layout.value','该手法须有现有已绑定的轴/成对结构、空域或重复组；请用构图几何计划确认，不按示例默认制造形状或场景。',method_id=mid))
-            if mid==_DIAGONAL and params.get('figure_relation') in ('沿斜向前进','身体朝同一斜向伸展') and not known:
-                reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
-            if mid==_DIAGONAL and params.get('figure_relation')=='面部避开斜线边缘':
-                from .shot_language import shadow_diagonal_carrier
-                from .portrait_cues import face_receiver_state
-                carrier = shadow_diagonal_carrier(scene['fields'],goal=scene.get('goal'))
-                if not carrier or carrier != params.get('diagonal_element'):
-                    reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.light',
-                                        '先明确实际受光面与阴影斜边，不把示例当成场景载体。',method_id=mid))
-                if len(actors)!=1 or not all(face_receiver_state(scene,a)=='visible' for a in actors):
-                    reviews.append(_why('ATLAS_VISIBLE_BINDING_REQUIRED','fields.framing.value',
-                                        '阴影边缘与面部关系需绑定唯一可见脸部。',method_id=mid))
-            slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
-            blockers.extend(slot_blockers)
-            for reason in actual_slot_blockers(scene, mid, params):
-                target = reviews if reason['code']=='ATLAS_VISIBLE_BINDING_REQUIRED' else blockers
-                if reason not in target:
-                    target.append(reason)
-            reviews.extend(slot_reviews)
+        known=any(layer.get('method')==mid and layer.get('params')==params
+                  for layer in plan.get('layers',[]) if isinstance(layer,dict))
+        if mid in _PLAN_REQUIRED and not known:
+            reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.layout.value','该手法须有现有已绑定的轴/成对结构、空域或重复组；请用构图几何计划确认，不按示例默认制造形状或场景。',method_id=mid))
+        if mid==_DIAGONAL and params.get('figure_relation') in ('沿斜向前进','身体朝同一斜向伸展') and not known:
+            reviews.append(_why('ATLAS_ACTION_RELATION_REQUIRED','fields.composition','当前对角线模板要求主体沿斜向前进或伸展；请先明确原动作及斜边关系，不为构图制造运动。',method_id=mid))
+        if mid==_DIAGONAL and params.get('figure_relation')=='面部避开斜线边缘':
+            from .shot_language import shadow_diagonal_carrier
+            from .portrait_cues import face_receiver_state
+            carrier = shadow_diagonal_carrier(scene['fields'],goal=scene.get('goal'))
+            if not carrier or carrier != params.get('diagonal_element'):
+                reviews.append(_why('ATLAS_STRUCTURE_EVIDENCE_REQUIRED','fields.light',
+                                    '先明确实际受光面与阴影斜边，不把示例当成场景载体。',method_id=mid))
+            if len(actors)!=1 or not all(face_receiver_state(scene,a)=='visible' for a in actors):
+                reviews.append(_why('ATLAS_VISIBLE_BINDING_REQUIRED','fields.framing.value',
+                                    '阴影边缘与面部关系需绑定唯一可见脸部。',method_id=mid))
+        slot_blockers, slot_reviews = slot_evidence(scene,mid,params,inventory)
+        blockers.extend(slot_blockers)
+        for reason in actual_slot_blockers(scene, mid, params):
+            target = reviews if reason['code']=='ATLAS_VISIBLE_BINDING_REQUIRED' else blockers
+            if reason not in target:
+                target.append(reason)
+        reviews.extend(slot_reviews)
     return blockers,reviews
 
 
-def _author_guard(before,after,selection,*,preset=False):
+def _author_guard(before,after,selection):
     """Preserve source records, allowing explicit append only via the canonical boundary."""
     preview=preview_changes(before,after)
-    if preset:
-        # The canonical bound route already checks the precise selected kit's
-        # append/protected-field contract and author value preservation.
-        return [],preview
     from .art_routes import _preserves_value
     from .composition_policy import SOURCE, owned_default_value
     from .default_lifecycle import replaceable_shot_composition
@@ -419,7 +411,7 @@ def _annotate_parameter_evidence(scene,report):
                     row['scene_carrier_candidates']=hints
 
 
-def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
+def admit_report(scene,report,policy,selection,*,broad=False):
     """Enrich a report in place only within the opt-in call's private result."""
     canonical=report['status']
     info={'canonical_status':canonical,'status':canonical,'actual_image':'not_inspected',
@@ -435,12 +427,12 @@ def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
             identity=report.get('method_id') or report.get('id')
             static_selection=selection or ({'selections':[{'id':identity,'params':report.get('selected',{})}]} if identity else None)
             if static_selection:
-                blockers,_=_method_evidence(scene,static_selection,policy,preset=preset)
+                blockers,_=_method_evidence(scene,static_selection,policy)
                 # Triangle's stock strings are replaceable actor examples,
                 # not an unconditional human prerequisite for nonhuman
                 # geometry. Keep a pending *catalog default* conditional;
                 # explicitly chosen human examples remain hard blockers.
-                if not preset and identity == "atl-04-75612c4f7aa2":
+                if identity == "atl-04-75612c4f7aa2":
                     pending_paths = {r.get("path") for r in _reasons(report)
                                      if r.get("code") == "CATALOG_BINDING_REQUIRED"}
                     sources = (report.get("recommended") or {}).get("sources", {})
@@ -464,7 +456,7 @@ def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
         report['status']='conditional'
         report['reasons']=[*_reasons(report),_why('ATLAS_NO_COMPLETE_WITNESS','selections','当前没有可完整重放的共同见证。')]
     else:
-        blockers,reviews=_method_evidence(scene,selection,policy,preset=preset)
+        blockers,reviews=_method_evidence(scene,selection,policy)
         if broad:
             from .visual_method_witness import broad_light_role_review
             for step in selection["selections"]:
@@ -477,7 +469,7 @@ def admit_report(scene,report,policy,selection,*,preset=False,broad=False):
             report['status']='conditional'
             report['reasons']=[*_reasons(report),*_scheme_error(exc)]
         else:
-            authored,preview=_author_guard(scene,after,selection,preset=preset)
+            authored,preview=_author_guard(scene,after,selection)
             validation=delivery_admission(after)
             info.update(validation=validation,preview=preview)
             reasons=[*blockers,*reviews,*authored,*validation['issues']]
@@ -511,6 +503,6 @@ def atlas_method(scene,identity,report,*,bundle=False):
     return admit_report(scene,report,classify_for_recommend(scene),method_selection(identity,report,bundle=bundle))
 
 
-def atlas_scheme(scene,report,*,preset=False):
+def atlas_scheme(scene,report):
     selection=(report.get('recommended') or {}).get('selection')
-    return admit_report(scene,report,classify_for_recommend(scene),selection,preset=preset)
+    return admit_report(scene,report,classify_for_recommend(scene),selection)
