@@ -154,3 +154,21 @@ class OpenBriefCreation(unittest.TestCase):
         from ds.intent_planner import plan_intent
         scene=plan_intent("女生在公园，全身，对角线构图",_include_choices=False)["candidates"][0]["scene"]
         self.assertIsNone(diagonal_body_plan(scene,propose=True))
+
+    def test_declared_subject_does_not_get_demographics_or_hairstyle(self):
+        from ds.person_defaults import complete_identity, preset_fields
+        self.assertEqual(complete_identity("女生",goal="女生在旧街"),"女生")
+        self.assertEqual(complete_identity("人物",goal="人物在旧街"),"人物")
+        scene={"goal":"一位人物在旧街","profile":"portrait","fields":{}}
+        defaults=preset_fields({},["subjects.a."],scene)
+        self.assertNotIn("subjects.a.hair",defaults)
+        self.assertNotIn("20岁",str(defaults))
+        self.assertNotIn("女性",str(defaults))
+
+    def test_declared_portrait_visual_defaults_do_not_author_content(self):
+        from ds.create import create_portraits
+        scene=create_portraits("女生在车站，半身",count=1)["options"][0]["scene"]
+        for path,row in scene["fields"].items():
+            if path.startswith("subjects."):
+                self.assertNotIn(row.get("source"),("default:person","default:atlas-quality-v1"),
+                                 (path,row))

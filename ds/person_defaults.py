@@ -1,4 +1,4 @@
-"""Shared, editable presets for declared people. Never create a cast here."""
+"""Author-owned identity evidence; no demographic or hairstyle defaults."""
 import re
 from collections.abc import Sequence, Mapping
 from typing import TYPE_CHECKING
@@ -90,19 +90,19 @@ def identity_conflicts(goal: str, appearance: str) -> list[tuple[str, "AuthorSpa
     return conflicts
 
 
-def _axis_fallback(axis: str, goal: str, fallback: str) -> str:
+def _axis_fallback(axis: str, goal: str) -> str:
     rows = [span for key,span in _identity_evidence(goal) if key==axis]
     affirmative = {span.text for span in rows if span.state=="affirmed"}
     if len(affirmative)==1 and all(span.state=="affirmed" or span.text not in affirmative for span in rows):
         return next(iter(affirmative))
     # A known contradiction or uncertain/negative axis is not missing.
-    return "" if rows else fallback
+    return ""
 
 
 def complete_identity(text: str, *, goal: str = "") -> str:
     """Augment recognized identity only where the full author goal permits."""
-    age = "" if _AGE.search(text) else _axis_fallback("age",goal,f"{AGE}岁")
-    gender = "" if _GENDER.search(text) else _axis_fallback("gender",goal,GENDER)
+    age = "" if _AGE.search(text) else _axis_fallback("age",goal)
+    gender = "" if _GENDER.search(text) else _axis_fallback("gender",goal)
     return "，".join(filter(None, (text, age + gender)))
 
 
@@ -110,7 +110,7 @@ def identity(text: str) -> str:
     """Keep explicit age/sex cues in a single-person brief."""
     age = _AGE.search(text)
     gender = _GENDER.search(text)
-    return (age[0] if age else f"{AGE}岁") + (gender[0] if gender else GENDER)
+    return (age[0] if age else "") + (gender[0] if gender else "")
 
 
 def _positive_cues(text: str) -> str:
@@ -222,15 +222,9 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
     # an individual cue to every member of a mixed cast.
     group = re.search(r"(?:两|三|2|3)(?:位|个)(?:[0-9]{1,3}岁的?)?(?:成年)?(?:男性|女性|男子|女子|男生|女生)", cues)
     identity_cue = single or (group[0] if group and len(prefixes) > 1 else "")
-    single_goal = goal if isinstance(goal, str) and len(prefixes) == 1 else ""
-    identity_evidence = _identity_evidence(single_goal)
     from .default_visual_vetoes import exact_default_vetoes
     tied_hair_veto = exact_default_vetoes(scene, declared_prefixes=prefixes).get("hair")
     tied_hair = tied_hair_veto.literal if tied_hair_veto else None
-    age_unclear = any(axis=="age" and span.state != "affirmed" for axis,span in identity_evidence)
-    gender_unclear = any(axis=="gender" and span.state != "affirmed" for axis,span in identity_evidence)
-    hair_excludes_default = any(axis=="hair" and span.state != "affirmed" and span.text in ("披肩散发","披肩长发")
-                                for axis,span in identity_evidence)
     # Resolve the same explicitly authored owner used at delivery. The
     # binding validator still rejects incompatible roles or owners later.
     from .production import references_for_delivery
@@ -249,17 +243,17 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
         if appearance not in fields and "appearance" not in bound and not ("face" in actor or "body" in actor):
             age = _AGE.search(identity_cue)
             gender = _GENDER.search(identity_cue)
-            age_value = age[0] if age else "" if age_unclear else f"{AGE}岁"
-            gender_value = gender[0] if gender else "" if gender_unclear else GENDER
+            age_value = age[0] if age else ""
+            gender_value = gender[0] if gender else ""
             result[appearance] = {"status": "specified", "value": (age_value + gender_value) or "人物",
-                                  "source": "brief:identity" if age or gender or age_unclear or gender_unclear else SOURCE}
+                                  "source": "brief:identity" if age or gender else "declared:subject"}
         item = fields.get(appearance)
         description = item.get("value") if isinstance(item, dict) else None
         style = _HAIR.search(_positive_cues(description)) if isinstance(description, str) else None
         style = style or _HAIR.search(single)
         if (hair not in fields and "hair" not in bound and "hair" not in actor
                 and not any(prefix + key in fields for key in ("hair_style", "hair_topology"))
-                and (style is not None or tied_hair is not None or not hair_excludes_default)):
-            result[hair] = {"status": "specified", "value": style[0] if style else tied_hair or HAIR,
-                            "source": "brief:hair" if style or tied_hair else SOURCE}
+                and (style is not None or tied_hair is not None)):
+            result[hair] = {"status": "specified", "value": style[0] if style else tied_hair,
+                            "source": "brief:hair"}
     return result

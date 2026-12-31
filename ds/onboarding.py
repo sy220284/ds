@@ -24,7 +24,7 @@ def minimal_brief() -> dict:
 
 def brief_help() -> dict:
     return {"hint": "使用 profile/goal/subjects/fields；fields 使用点路径和 {status,value} 记录。"
-                    "从 ds start 开始；示例是格式说明，按自己的任务改写，未指定外貌和发型时默认 20 岁女性、披肩散发，其他待填项保持 unknown。",
+                    "从 ds start 开始；示例是格式说明，按自己的任务改写，人物、服装、动作及场景由作者提供，未指定内容不默认补齐。",
             "example": minimal_brief()}
 
 
@@ -69,7 +69,7 @@ def guide() -> dict:
         "scope": "single_frame_prompt_only",
         "note": "素材可以丰富，单次提示词不必填满全部维度。新简报统一全维度评估；已有专业场景不降级。只生成提示词，不生成图片。",
         "steps": [
-            {"title": "1 描述并预览（单人自然语言）", "commands": [
+            {"title": "1 描述并预览（自然语言或结构化简报）", "commands": [
                 "ds create '雨后的街角，一个女生回头微笑' --count 3 --out candidates.json"],
              "next": "将例子改为实际需求；完整候选及见证保存在文件。多人物、无人场景或精确简报使用下方专业入口，不自动套单人创作。"},
             {"title": "2 明确选择，按需精修", "commands": [
@@ -114,7 +114,7 @@ def guide() -> dict:
 
 def plain_guide(data: dict) -> str:
     lines = [data["title"], data["note"], ""]
-    lines.append("单人快速创作（推荐）：")
+    lines.append("快速视觉创作（推荐）：")
     for step in data["steps"]:
         lines.extend([step["title"], *("  " + cmd for cmd in step["commands"]), step["next"], ""])
     lines.extend(["需要时再打开专业能力：", *data["expert_workflow"].values(), ""])

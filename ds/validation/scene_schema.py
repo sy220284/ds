@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..person_defaults import AGE, GENDER, HAIR
 from ..delivery_contract import DEFAULT_PORTRAIT_ASPECT
 from ..core.scene_contract import (
     _ACTIVE, _ALIAS_RE, _ASPECT_RE, _BASE_REQUIRED, _BLOCK_LABELS,
@@ -65,8 +64,8 @@ def scene_schema() -> dict[str, Any]:
         # Only `draft` uses this placeholder policy when no subjects are supplied.
         # A supplied SceneSpec is never rewritten by validation or compilation.
         "draft_subject_defaults": {"portrait": ["a"], "scene": [], "product": []},
-        "person_defaults": {"age": AGE, "gender": GENDER, "hair": HAIR,
-                            "policy": "omitted fields only; preserve explicit values, unknown and not_applicable"},
+        "person_defaults": {"age": None, "gender": None, "hair": None,
+                            "policy": "author-owned identity; only explicit values, preserve unknown and not_applicable"},
         "field_entry": {
             "keys": list(_ENTRY_KEYS),
             "active_statuses": list(_ACTIVE),

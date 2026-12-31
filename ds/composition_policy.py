@@ -12,7 +12,6 @@ import re
 from .core.scene_contract import _ACTIVE, _SUBJECT_RE, _ALIAS_RE
 from .goal_claims import goal_pieces, goal_claims, figure_height_claims, local_question
 from .literal_text import _unquoted_characters
-from .appearance_controls import appearance_lock_owner
 from .shot_language import LIGHTS, gaze_column, light_choice
 from .fact_closure import _BACK, _FACE_ABSENT
 from .author_facts import PERSON_FIRST
@@ -704,17 +703,7 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         receipt["skipped"].append({"path":"portrait","reason":"no_fresh_visible_scope_or_required_fact"})
         return {},None,receipt
     family=candidate_family or _candidate_family(scene)
-    unsuitable=_incompatible(scene,policy,family)
-    fixed=_map(_map(scene.get("coherence")).get("fixed")); additions={}
-    def fill(path,value):
-        if path in fields or path in fixed or appearance_lock_owner(scene,path):
-            reason="author_field_unknown_na_or_protected"
-        elif path in unsuitable:
-            reason=unsuitable[path]
-        else:
-            additions[path]={"status":"specified","value":value,"source":SOURCE};return
-        receipt["skipped"].append({"path":path,"reason":reason})
-    def actor(axis,value):fill(prefix+axis,value)
+    additions={}
     # Planned canvas size is independent of the actor's visible local
     # anatomy. Keep old 4:5 explicit-size defaults in their prior scope.
     delivery=None
@@ -733,72 +722,6 @@ def propose_defaults(scene:dict, *, candidate_family=None, candidate_shot=None, 
         receipt["applied"]=[*additions,*(["production.delivery"] if delivery else [])]
         if receipt["applied"]:receipt["status"]="applied"
         return additions,delivery,receipt
-    if policy["role"]=="environment_establishing":
-        # At an independently readable full-figure scale, omission of
-        # additional bags is visible without specifying expression, skin
-        # microdetail, footwear, gesture or a new pose. Unknown/offscreen or
-        # tiny figures retain their original sparse defaults.
-        if not unresolved_text and _readable_environment_body(scene,policy,family):
-            if _withheld(policy,"ornament"):
-                receipt["skipped"].append({"path":prefix+"ornament","reason":"author_accessory_context"})
-            elif not _withheld(policy,"mask"):
-                # This one coarse appearance constraint is independent of
-                # the general close-portrait role guard above.
-                unsuitable.pop(prefix+"ornament",None)
-                actor("ornament",_DEFAULT_VALUES["ornament"])
-        return finish()
-    if policy["role"]=="emotion_close":
-        # Clean, neutral skin appearance is distinct from inventing facial
-        # expression or body detail. Eyes-closed close-ups may still have visible
-        # skin; author skin choices, face coverings and identity locks veto it.
-        # Unresolved text with a skin cue is conservatively excluded by
-        # _incompatible above. Do not add physical or identity details.
-        if family == "face" and not policy["facts"]["special"]:
-            actor("skin_finish", _skin_default_for_frame(scene, policy["owner"], family))
-        return finish()
-    # Independent appearance constraints survive ordinary visible body and
-    # action crops. They may not construct a new pose or perform an action.
-    near = family in _NEAR_FAMILIES
-    body = _visible_body(scene, family)
-    ordinary_near = near and policy["role"] == "ordinary_portrait"
-    if not ordinary_near and (near or body):
-        for axis in ("skin_finish","ornament","hand_gesture"):
-            if unresolved_text:
-                receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
-            elif axis == "hand_gesture" and not body:
-                receipt["skipped"].append({"path":prefix+axis,"reason":"not_known_visible_hands"})
-            else:
-                value = _skin_default_for_frame(scene, policy["owner"], family) if axis == "skin_finish" else deepcopy(_DEFAULT_VALUES[axis])
-                actor(axis,value)
-        if not unresolved_text and _passive_hold_gaze(scene,policy,family):
-            gaze=deepcopy(_DEFAULT_VALUES["gaze"])
-            if candidate_shot and candidate_shot.endswith("-left"):
-                gaze["target"]="offscreen:right"
-            actor("gaze",gaze)
-        return finish()
-    # All face- and body-local cues need the selected crop to expose that area.
-    if ordinary_near:
-        for axis in ("expression","physiology","gaze","pose","hand_gesture","ornament","hair_style","skin_finish"):
-            if axis == "physiology":
-                receipt["skipped"].append({"path": prefix+axis, "reason":"explicit_physiology_only"})
-            elif axis in ("expression", "gaze", "pose", "hair_style"):
-                # A scene label and a close crop explain which anatomy is
-                # visible, not the action, emotion, eye target or wind state.
-                # Preserve author/locked values and action-grounded branches;
-                # do not manufacture the same micro-pose in every location.
-                receipt["skipped"].append({"path": prefix+axis, "reason":"no_grounded_motion_or_attention"})
-            elif unresolved_text:
-                receipt["skipped"].append({"path":prefix+axis,"reason":"unresolved_author_text"})
-            elif family=="face" and axis in ("hand_gesture","ornament"):
-                receipt["skipped"].append({"path":prefix+axis,"reason":"face_crop_no_body_default"})
-            else:
-                value = _skin_default_for_frame(scene, policy["owner"], family) if axis == "skin_finish" else deepcopy(_DEFAULT_VALUES[axis])
-                actor(axis,value)
-        # Skin finish already has a concrete, scoped proposal above. A new
-        # generic texture instruction says nothing about a visible receiver.
-        # Retain legacy lifecycle ownership of the old value, not emission.
-    else:
-        for axis in _SOFT_ACTOR:receipt["skipped"].append({"path":prefix+axis,"reason":"candidate_crop_not_close_ordinary_portrait"})
     return finish()
 
 
