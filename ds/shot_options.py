@@ -218,15 +218,16 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             raise WorkflowError("PORTRAIT_PROPORTION",
                 "指定的脸或头部画高超出所选半身/七分身可见框；请调整比例或景别，不能靠自动放大人物框满足该值。",
                 "layout",details={"parent_visible_height":preferred,"child_minimum_height":face_floor})
-        minimum=max(READABLE_TORSO_CROP_HEIGHT,face_floor)
+        minimum=face_floor
         if fit is None or fit["scale"] < minimum-1e-9:
             maximum=fit["max_scale"] if fit else 0.
             raise WorkflowError("shot_partial_boundary",
-                "当前画幅、构图列与可见景别只能得到过小的落底人物框；若保留近景需明确选择更宽画幅或放宽固定三分位置。不能假设下身被遮挡或压窄人物。",
+                "当前画幅与构图列无法容纳明确指定的人脸尺度及落底人物框；请调整画幅、构图或已指定比例。",
                 "layout",details={"condition":"author_choice_required",
                                   "visible_crop":scale,"maximum_visible_height":maximum,
-                                  "minimum_readable_visible_height":minimum,
-                                  "minimum_scope":"design_readability_prior_not_physical_body_law",
+                                  "minimum_visible_height":minimum,
+                                  "recommended_readable_visible_height":READABLE_TORSO_CROP_HEIGHT,
+                                  "minimum_scope":"explicit_face_height_constraint",
                                   "required_lower_boundary":1.,
                                   "center_band":list(center_band),
                                   "alternatives":["保留三分构图，改用更宽画幅（例如4:5）",
@@ -241,7 +242,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
                      "fitted_visible_box":[width,h],"fit_scale":h/preferred,
                      "lower_body_boundary":1.,
                      "maximum_visible_height":fit["max_scale"],
-                     "minimum_readable_visible_height":minimum,
+                     "minimum_visible_height":minimum,
+                                  "recommended_readable_visible_height":READABLE_TORSO_CROP_HEIGHT,
                      "scope":"joint_visible_crop_not_full_body_height_or_measured_pixels"}
     elif (expand and scale=="头肩近景"
             and not nonphotographic_medium(fields)

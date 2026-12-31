@@ -851,11 +851,6 @@ def check_geometry(scene, framing, anchors, pieces, add):
             if len(target)!=1 or abs(target[0]["box"][1]+target[0]["box"][3]-1.)>1e-8:
                 add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
                     "自动半身/七分身可见身体须连续至画幅下边，不可让人物悬空或假设未声明的下身遮挡；请重新规划取景或提供真实遮挡布局。")
-            elif target:
-                from .shot_semantics import READABLE_TORSO_CROP_HEIGHT
-                if target[0]["box"][3] < READABLE_TORSO_CROP_HEIGHT-1e-9:
-                    add("PORTRAIT_CROP","layout",scene["goal"],0,len(scene["goal"]),
-                        "当前自动半身/七分身取景虽落底，但人物低于近身构图的可读性设计下限；明确调整构图或画幅，不用过小人物冒充近景。")
     from .frame_visibility import explicit_partial_view
     if framing in ("七分身","半身","面部特写","头肩近景") and not explicit_partial_view(scene):
         lower = {"backstep","jump","jump_prepare","landing","foot","low","stretch"}

@@ -137,10 +137,11 @@ class IntentDecisionGeometryTests(unittest.TestCase):
         self.assertIn("大腿", row["prompt"])
         self.assertTrue(compile_scene(row["scene"], delivery=True)["ok"])
 
-    def test_three_quarter_cannot_cut_required_footwork(self):
-        from ds.workflow import WorkflowError
-        with self.assertRaises(WorkflowError):
-            create_portraits("一位女生，场景：公园，倒退着走，七分身")
+    def test_three_quarter_can_keep_known_action_outside_frame(self):
+        from ds.compiler import compile_scene
+        partial=create_portraits("一位女生，场景：公园，倒退着走，七分身")["options"][0]
+        self.assertIn("倒退",partial["prompt"])
+        self.assertTrue(compile_scene(partial["scene"],delivery=True)["ok"])
         row = create_portraits("一位女生，场景：公园，倒退着走")["options"][0]
         self.assertNotIn("/threequarter-", row["id"])
         self.assertIn("脚跟仍抬起", row["prompt"])

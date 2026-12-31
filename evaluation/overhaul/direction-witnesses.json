@@ -360,7 +360,7 @@
       "code_contract": "画幅、范围与人物框联合求可行域，越界或数学不可行必须拒绝",
       "witness_tests": [
         "test_r23_height_ranges.JointHeightRangeTests.test_joint_open_bounds_and_exclusions_stay_inside_author_domain",
-        "test_r23_side_partial_fit.SidePartialFitTests.test_real_seaside_right_third_half_requires_explicit_tradeoff_at_9_16",
+        "test_r23_side_partial_fit.SidePartialFitTests.test_real_seaside_right_third_half_fits_authored_narrow_frame",
         "test_r23_height_ranges.JointHeightRangeTests.test_imported_scene_must_witness_joint_intersection_not_independent_tolerances"
       ],
       "remaining": null,

@@ -34,9 +34,9 @@ def bounded_integer(text: str) -> int | None:
                          r'(?P<u>[一二三四五六七八九])?', text)
     if not match or not text or (match['h'] is None and match['t'] is None):
         return None
-    # 一百二 is ambiguous shorthand; do not silently select 102 or 120.
+    # Ordinary colloquial 一百二 = 一百二十; 一百零二 retains units.
     if match['h'] and match['t'] is None and match['u'] and '零' not in text:
-        return None
+        return 100 * digits[match['h']] + 10 * digits[match['u']]
     return (100 * digits.get(match['h'], 0) +
             (10 * digits.get(match['t'], 1) if match['t'] is not None else 0) +
             digits.get(match['u'], 0))
