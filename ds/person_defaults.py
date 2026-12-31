@@ -251,9 +251,9 @@ def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: 
         description = item.get("value") if isinstance(item, dict) else None
         style = _HAIR.search(_positive_cues(description)) if isinstance(description, str) else None
         style = style or _HAIR.search(single)
+        hair_value = style[0] if style else tied_hair
         if (hair not in fields and "hair" not in bound and "hair" not in actor
                 and not any(prefix + key in fields for key in ("hair_style", "hair_topology"))
-                and (style is not None or tied_hair is not None)):
-            result[hair] = {"status": "specified", "value": style[0] if style else tied_hair,
-                            "source": "brief:hair"}
+                and hair_value is not None):
+            result[hair] = {"status": "specified", "value": hair_value, "source": "brief:hair"}
     return result

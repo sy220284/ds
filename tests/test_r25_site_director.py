@@ -33,12 +33,7 @@ class SiteDirector(unittest.TestCase):
                 self.assertIn(carrier,fields["depth"]["value"])
                 side="左侧" if x>1-x-w else "右侧"
                 self.assertIn(side+"较大的空间",fields["depth"]["value"])
-                cue=attention(row)
-                self.assertIsNotNone(cue)
-                self.assertIn(carrier,cue["cue"])
-                self.assertIn(side,cue["cue"])
-                self.assertIn("支撑",cue["cue"])
-                self.assertIn("视线",cue["cue"])
+                self.assertIsNone(attention(row))
                 for key in ("subjects.a.pose","subjects.a.action","subjects.a.gaze"):
                     self.assertNotIn(key,fields)
                 for invented in ("梯田","茶垄","采茶筐","小路","栏杆"):
@@ -55,7 +50,7 @@ class SiteDirector(unittest.TestCase):
         self.assertIn("开口边缘",fields["depth"]["value"])
         self.assertIn("海",fields["depth"]["value"])
         self.assertNotIn("室内",fields["light"]["value"])
-        self.assertIn("拱窗",attention(row)["cue"])
+        self.assertIsNone(attention(row))
         self.assertTrue(require_coordination(compile_scene(row["scene"],delivery=True))["ok"])
 
     def test_stair_retains_existing_high_view_and_grounded_attention(self):
@@ -63,11 +58,7 @@ class SiteDirector(unittest.TestCase):
         self.assertTrue(row["id"].endswith("/high-right"))
         self.assertAlmostEqual(row["policy"]["planned_geometry"]["box"][3],.55)
         self.assertIn("斜俯拍",row["scene"]["fields"]["camera.angle"]["value"])
-        cue=attention(row)
-        self.assertIsNotNone(cue)
-        self.assertIn("旋梯",cue["cue"])
-        self.assertIn("踏面",cue["cue"])
-        self.assertNotIn("扶手",cue["cue"])
+        self.assertIsNone(attention(row))
         self.assertNotIn("subjects.a.hand_gesture",row["scene"]["fields"])
 
     def test_existing_walk_keeps_real_action_and_gets_wider_side_direction(self):

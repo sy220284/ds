@@ -190,10 +190,12 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         elif (not absence and isinstance(goal,str)
                 and (re.search(_EMBEDDED_CARRIER,goal) or any(pattern.search(goal) for pattern in
                      (_PRODUCT_MODIFIER,_CARRIER_MODIFIER,_PAST_ACTOR)))
-                and any("default:person" in str(fields.get(pre+"appearance",{}).get("source","")) for pre in prefixes)
+                and any(str(fields.get(pre+"appearance",{}).get("source","")) in
+                        ("default:person","intent:literal","intent:literal + default:person","brief:identity","declared:subject")
+                        for pre in prefixes)
                 and (visible:=visible_actors({"fields":fields}))):
-            # Only inferred/default identity can be invalidated by a
-            # nominal product/depiction. An explicitly supplied cast is
+            # Only generated or previously extracted identity can be
+            # invalidated by a nominal product/depiction. An explicitly supplied cast is
             # not erased by a product noun elsewhere in its brief.
             nonlive = next((word for word in goal_words
                             if (scope:=_entity_scope(word)).nominal_nonlive or scope.represented),None)

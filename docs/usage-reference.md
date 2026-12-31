@@ -50,9 +50,7 @@ python -m ds frame-review scene.json --handoff handoff.json --artifact-image act
 
 从短简报起稿可用 `draft BRIEF --json`，明确选择统一画风可用 `directions --json`。看 [人物创作流程](人物创作流程.md) 的三镜示例；`validate --delivery`、`compile --delivery` 和 `audit-series --baseline` 负责出提示词前的交付校验。
 
-普通人像简报省略 `subjects` 时，`draft` 默认准备一位人物 `a`。每位人物默认 **20 岁、女性、披肩散发**。可用 `subjects.a.appearance` 和 `subjects.a.hair` 分别指定其他外貌和发型，或用 `prepare` 留待填写。已有外貌、发型、身份参考、显式 `unknown` 和 `not_applicable` 优先。默认项可编辑，来源为 `default:person`。
-
-场景和商品简报不默认加人。编译已有规格时，只为已声明的人物补齐缺省项，保留名单和角色别名，不回写输入文件。用 `python -m ds schema --json` 查看 `person_defaults`。
+普通人像结构化简报省略 `subjects` 时，`draft` 准备一位人物 `a`，不设定其年龄、性别、发型、服装、动作或表情。明确身份、参考与作者锁优先。`create --brief BRIEF.json` 直接接收开放字段；自然简报保留原文，不因没有词表匹配而拒绝。场景和商品简报不默认加人。
 
 1. 场景写“画面里有什么”，目标写“先看哪里、希望读到什么”，不用把同一幕重述两遍。按需查询目录，只选择能落到画面上的手法。
 2. 把要求写到对应字段，锁住身份、服装等不能动的内容；不知道的记为 `unknown`，不适用的记为 `not_applicable`。

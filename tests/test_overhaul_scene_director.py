@@ -32,11 +32,10 @@ class SceneAdaptiveDirector(unittest.TestCase):
                     receipt=call("compile",scene,"--delivery","--require-coordination","--handoff")
                     row=next((r for r in receipt["director_plan"]["relations"]
                               if r["id"]=="portrait.context-attention" and r["status"]=="ready"),None)
-                    self.assertIsNotNone(row)
+                    self.assertIsNone(row)
+                    self.assertIn(place,receipt["prompt"])
                     for mark in marks:
-                        self.assertIn(mark,row["cue"])
-                    self.assertEqual(receipt["prompt"].count(row["cue"]),1)
-                    self.assertNotRegex(row["cue"], r"火车|时刻表|手机|花朵|唱片机|唱盘|耳机|台阶|桌椅")
+                        self.assertNotIn(mark,receipt["prompt"])
                     fields=json.loads(scene.read_text())["fields"]
                     self.assertEqual(fields["aspect_ratio"]["value"],"9:16")
                     self.assertIn("全身",str(fields["framing"]["value"]))
@@ -48,7 +47,7 @@ class SceneAdaptiveDirector(unittest.TestCase):
                     self.assertAlmostEqual(figure["box"][3],.84)
                     for axis in ("pose","action","gaze","head_pose","expression"):
                         self.assertNotIn("subjects.a."+axis,fields)
-                    self.assertTrue({"fields.scene.value","fields.composition.value","fields.layout.value","fields.framing.value"} <= {w["path"] for w in row["evidence"]})
+
 
     def test_existing_guards_and_current_scene_scope(self):
         for brief in ("女生在车站，站立不动", "女生在花园，视线看向镜头",
@@ -62,7 +61,8 @@ class SceneAdaptiveDirector(unittest.TestCase):
                 self.assertFalse(any(r["id"]=="portrait.context-attention"
                                      for r in build_visual_director(spec)["relations"]))
         side_light=create_portraits("女生在玻璃温室，侧光",count=1)["options"][0]["scene"]
-        self.assertTrue(any("保留原有侧向受光" in r["cue"] for r in build_visual_director(side_light)["relations"]))
+        self.assertEqual(side_light["fields"]["light"]["value"], "侧光")
+        self.assertFalse(any(r["id"]=="portrait.context-attention" for r in build_visual_director(side_light)["relations"]))
         spec=create_portraits("女生在唱片店",count=1)["options"][0]["scene"]
         changed=deepcopy(spec)
         changed["goal"]="女生在纯色墙前"

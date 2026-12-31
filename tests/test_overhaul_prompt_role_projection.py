@@ -36,11 +36,11 @@ class PromptRoleProjectionTests(unittest.TestCase):
                             for t in out["prompt_projection"]["omitted"]))
 
     def test_director_preserves_actor_and_wardrobe_cues_in_separate_roles(self):
-        row=create_portraits("女生在车站",count=1)["options"][0]
+        row=create_portraits("女生在车站，服装：白色外套，动作：阅读",count=1)["options"][0]
         out=prepare_render_prompt(compile_scene(row["scene"],delivery=True),"compact",None)
-        cues={r["id"]:r["cue"] for r in out["director_plan"]["relations"] if r["status"]=="ready"}
-        for identity,label in (("portrait.context-attention","动作与接触："),("portrait.context-wardrobe","服装：")):
-            cue=cues[identity]
-            self.assertEqual(out["prompt"].count(cue),1)
-            self.assertTrue(any(line.startswith(label) and cue in line for line in out["prompt"].splitlines()))
-            self.assertFalse(any(line.startswith("人物：") and cue in line for line in out["prompt"].splitlines()))
+        self.assertTrue(out["ok"])
+        self.assertIn("白色外套",out["prompt"])
+        self.assertIn("阅读",out["prompt"])
+        ids={r["id"] for r in out["director_plan"]["relations"]}
+        self.assertNotIn("portrait.context-attention",ids)
+        self.assertNotIn("portrait.context-wardrobe",ids)

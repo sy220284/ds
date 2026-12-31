@@ -28,7 +28,7 @@ class CompilerBoundaries(unittest.TestCase):
 from ds.scene_schema import scene_schema
 schema = scene_schema()
 assert schema["schema_version"] == 1
-assert schema["person_defaults"]["age"] == 20
+assert schema["person_defaults"]["age"] is None
 assert "causal_actions" in schema["global_controls"]["scene"]["paths"]["scene"]
 assert "ds.compiler" not in sys.modules
 assert "ds.cli" not in sys.modules

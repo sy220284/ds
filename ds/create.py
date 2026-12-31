@@ -354,7 +354,7 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed
     # its scene/pose/medium defaults into a brief it could not interpret.
     from .portrait_motion import face_claims
     if not typed and template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
-            figure_height_claims(template) or face_claims(template)):
+            figure_height_claims(template) or any(face_claims(template))):
         geometry_plan=deepcopy(plan)
         source=geometry_plan["candidates"][0]["scene"]
         for path in ("scene","aspect_ratio"):

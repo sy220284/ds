@@ -45,30 +45,24 @@ class AutoWardrobe(unittest.TestCase):
                     call("choose",report,"--number",1,"--out",scene)
                     receipt=call("compile",scene,"--delivery","--require-coordination","--handoff")
                     row=next((r for r in receipt["director_plan"]["relations"] if r["id"]==IDENTITY),None)
-                    self.assertIsNotNone(row)
-                    self.assertEqual(row["status"],"ready")
-                    for mark in marks:self.assertIn(mark,row["cue"])
-                    self.assertEqual(receipt["prompt"].count(row["cue"]),1)
-                    self.assertNotRegex(row["cue"],r"连衣裙|短裙|西装|制服|耳环|帽子|手机|皮包|雨伞|防水等级")
+                    self.assertIsNone(row)
+                    self.assertNotIn("服装：",receipt["prompt"])
                     handoff=Path(tmp)/f"handoff{i}.json"
                     handoff.write_text(json.dumps(receipt,ensure_ascii=False))
                     review=call("frame-review",scene,"--handoff",handoff)
                     self.assertTrue(review["handoff_admission"]["prompt_replayed"])
-                    self.assertTrue(any(check["id"]=="director:"+IDENTITY and check["expected"]["cue"]==row["cue"]
-                                        for check in review["requirements"]))
+                    self.assertFalse(any(check["id"]=="director:"+IDENTITY for check in review["requirements"]))
                     fields=json.loads(scene.read_text())["fields"]
                     self.assertFalse(any("clothing" in key or "garment" in key for key in fields))
                     self.assertEqual(fields["aspect_ratio"]["value"],"9:16")
+                    if "layout" not in fields:
+                        self.assertIn(brief,receipt["prompt"])
+                        continue
                     figure=fields["layout"]["value"]["anchors"][0]
                     # Motion has its own silhouette-driven geometry. It must
                     # not be forced back to a standing figure's height.
                     self.assertAlmostEqual(figure["box"][3],.7834821428571428 if "跑步" in brief else .84)
                     self.assertTrue(figure["keep"])
-                    self.assertTrue({"fields.scene.value","fields.layout.value","fields.framing.value"} <= {w["path"] for w in row["evidence"]})
-                    if "跑步" in brief or "阅读" in brief:
-                        self.assertTrue(any(w["path"].endswith(".action.value") for w in row["evidence"]))
-                    if "雨天" in brief:
-                        self.assertTrue(any(w["path"]=="goal" and w["value"]=="雨天" for w in row["evidence"]))
 
     def test_explicit_clothing_background_style_and_scope_win(self):
         for brief in ("女生在花园，穿红色外套","女生在花园，不要绿色服装",
@@ -78,7 +72,7 @@ class AutoWardrobe(unittest.TestCase):
             with self.subTest(brief=brief):
                 self.assertIsNone(proposal(create_portraits(brief,count=1)["options"][0]["scene"]))
         spec=create_portraits("女生在花园",count=1)["options"][0]["scene"]
-        self.assertIsNotNone(proposal(spec))
+        self.assertIsNone(proposal(spec))
         for axis in ("clothing","garment_material","garment_palette","silhouette"):
             with self.subTest(axis=axis):
                 changed=deepcopy(spec)

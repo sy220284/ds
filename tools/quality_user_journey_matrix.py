@@ -225,9 +225,17 @@ class Matrix:
             self.step("no fabricated image observation",["frame-review",final,"--observed",self.put("unknown-observations.json",unknown)],
                       lambda v:v["status"]=="incomplete" and not v["ready"] and not v["production_ready"]
                       and v["assessment"]["actual_image_quality"]=="not_inspected",code=2)
-        # Independent unparsed prose journey, draft blocked then explicit acceptance.
-        self.step("unresolved prose draft",["create","女生在海边，嘴角凝住","--scene-only"],
-                          lambda v:at(v,"provenance","intent_review","state")=="pending",save="pending.json")
+        # Unfamiliar author content must not require a vocabulary match.
+        raw = self.step("open author prose",[ "create","女生在海边，嘴角凝住","--scene-only"],
+                        lambda v:scene_ok(v) and not v.get("provenance",{}).get("intent_review"),save="raw-prose.json")
+        self.step("open prose strict delivery",["compile",self.tmp/"raw-prose.json","--delivery","--handoff"],
+                  lambda v:v["ok"] and "嘴角凝住" in v["prompt"])
+        if raw:
+            # A separately requested author review is still a real transaction.
+            pending=deepcopy(raw)
+            pending.setdefault("provenance",{})["intent_review"]={
+                "goal":pending["goal"],"questions":["作者要求复核原文。"],"state":"pending"}
+            self.put("pending.json",pending)
         self.step("pending strict delivery blocked",["compile",self.tmp/"pending.json","--delivery","--handoff"],
                   lambda v:error_code(v,"INTENT_CONFIRMATION_REQUIRED") and v["prompt"] is None,code=2)
         self.step("explicit accept prose",["confirm-intent",self.tmp/"pending.json","--accept-prose"],

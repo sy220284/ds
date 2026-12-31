@@ -40,20 +40,12 @@ class ContextualAttentionTests(unittest.TestCase):
             result = call("compile", scene, "--delivery", "--require-coordination", "--handoff")
             rows = result["director_plan"]["relations"]
             gaze = next((row for row in rows if row["id"] == IDENTITY), None)
-            self.assertIsNotNone(gaze)
-            self.assertEqual(gaze["status"], "ready")
-            self.assertIn("拱廊", gaze["cue"])
-            self.assertIn("视线", gaze["cue"])
-            self.assertIn("头部", gaze["cue"])
-            self.assertIn("肩", gaze["cue"])
-            self.assertNotRegex(gaze["cue"], "微张|微笑|笑意|有人|脚步|回头")
-            self.assertEqual(result["prompt"].count(gaze["cue"]), 1)
-            line = next(line for line in result["prompt"].splitlines() if gaze["cue"] in line)
-            self.assertTrue(line.startswith(("人物：", "动作与接触：")), line)
-            self.assertIn("肩部和衣料上",result["prompt"])
+            self.assertIsNone(gaze)
+            self.assertIn("红砖拱廊",result["prompt"])
+            self.assertIn("藏青色外套",result["prompt"])
+            self.assertIn("斑驳光",result["prompt"])
             self.assertNotIn(IDENTITY,result["prompt"])
             stored=json.loads(scene.read_text())
-            self.assertTrue({"fields.scene.value","fields.composition.value","fields.layout.value","fields.framing.value"} <= {row["path"] for row in gaze["evidence"]})
             for axis in ("pose","gaze","head_pose","expression"):
                 self.assertNotIn("subjects.a."+axis,stored["fields"])
 
@@ -62,11 +54,9 @@ class ContextualAttentionTests(unittest.TestCase):
         window = candidate(WINDOW)
         original = deepcopy(window)
         a, w = relation(arcade), relation(window)
-        self.assertIsNotNone(a)
-        self.assertIsNotNone(w)
-        self.assertIn("窗",w["cue"])
-        self.assertNotIn("拱廊",w["cue"])
-        self.assertNotEqual(a["cue"],w["cue"])
+        self.assertIsNone(a)
+        self.assertIsNone(w)
+        self.assertNotEqual(arcade["fields"]["scene"]["value"],window["fields"]["scene"]["value"])
         self.assertEqual(original,window)
         self.assertIsNone(relation(candidate("女生在花园，半身，4:5")))
         # Reprojection cannot keep an earlier field-based suggestion after the
@@ -79,7 +69,7 @@ class ContextualAttentionTests(unittest.TestCase):
     def test_corresponding_light_preserves_visible_orientation_and_no_unknown_carrier(self):
         source="一位20岁女生，场景：旧书店窗边；画幅：3:4；半身；光线：侧光；风格：真实摄影"
         spec=candidate(source)
-        self.assertIn("侧向受光",relation(spec)["cue"])
+        self.assertIsNone(relation(spec))
         self.assertTrue(any(row["id"]=="light.side" for row in build_visual_director(spec)["relations"]))
         for light in ("左侧光","右侧光","硬侧光","斜侧光","正面柔光"):
             with self.subTest(light=light):
@@ -138,11 +128,11 @@ class ContextualAttentionTests(unittest.TestCase):
             with self.subTest(clause=clause):
                 changed=deepcopy(spec)
                 changed["fields"]["negative"]=entry(clause)
-                self.assertIsNotNone(relation(changed))
+                self.assertIsNone(relation(changed))
 
     def test_negative_special_and_hidden_scopes_veto(self):
         base=candidate(ARCADE)
-        self.assertIsNotNone(relation(base))
+        self.assertIsNone(relation(base))
         for path,value in (("negative","不要转头"),("negative","不要看向拱廊"),
                            ("style","证件照摄影"),("style","水彩插画"),
                            ("light","伦勃朗光"),("light","剪影"),

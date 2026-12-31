@@ -74,7 +74,12 @@ class ConsolidatedAdmissionAudit(unittest.TestCase):
                 for c in p["candidates"]:
                     self.assertFalse(any(k.startswith("subjects.") for k in c["scene"]["fields"]))
                 rc, result = cli("create", brief, "--count", 1, "--accept-prose")
-                self.assertEqual(rc, 2, result)
+                self.assertEqual(rc, 0, result)
+                self.assertEqual(result["delivery_status"], "ready")
+                row = result["options"][0]
+                self.assertFalse(any(k.startswith("subjects.") for k in row["scene"]["fields"]))
+                self.assertEqual(row["scene"]["goal"], brief)
+                self.assertIn(brief, row["prompt"])
 
     def test_explicit_absence_rejects_stored_portrait_even_without_review(self):
         original = create_portraits("女生在街角，全身", count=1)["options"][0]["scene"]

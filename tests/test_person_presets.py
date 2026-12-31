@@ -23,14 +23,15 @@ def portrait(**kwargs):
 class PersonPresets(unittest.TestCase):
     def test_contract_and_editable_per_role(self):
         preset = scene_schema()["person_defaults"]
-        self.assertEqual((preset["age"], preset["gender"], preset["hair"]), (20, "女性", "披肩散发"))
+        self.assertEqual((preset["age"], preset["gender"], preset["hair"]), (None, None, None))
         s = portrait(subjects=["a", "b"], fields={"subjects.a.appearance": given("45岁男性"),
                                                    "subjects.b.hair": given("短发")})
         f = s["fields"]
-        self.assertEqual(f["subjects.a.hair"]["value"], "披肩散发")
+        self.assertNotIn("subjects.a.hair", f)
         self.assertEqual(f["subjects.a.appearance"], given("45岁男性"))
-        self.assertEqual(f["subjects.b.appearance"]["value"], "20岁女性")
+        self.assertEqual(f["subjects.b.appearance"]["value"], "人物")
         self.assertEqual(f["subjects.b.hair"], given("短发"))
+        s["fields"]["subjects.a.hair"]={"status":"unknown","value":None}
         edited = revise_scene(s, {"subjects.a.hair": "马尾"})
         self.assertEqual(edited["fields"]["subjects.a.hair"], given("马尾"))
 
@@ -40,8 +41,8 @@ class PersonPresets(unittest.TestCase):
         before = deepcopy(s)
         result = compile_scene(s, strict=False)
         self.assertEqual(s, before)
-        self.assertIn("20岁女性", result["prompt"])
-        self.assertIn("披肩散发", result["prompt"])
+        self.assertNotIn("20岁女性", result["prompt"])
+        self.assertNotIn("披肩散发", result["prompt"])
         self.assertEqual(compile_scene(result["scene"], strict=False)["prompt"], result["prompt"])
 
     def test_explicit_pending_reference_or_na(self):
@@ -58,23 +59,24 @@ class PersonPresets(unittest.TestCase):
         prompt = compile_scene(s, strict=False)["prompt"]
         self.assertIn("齐耳短发", prompt)
         self.assertNotIn("披肩散发", prompt)
-        self.assertEqual(s["fields"]["subjects.a.hair"]["source"], "default:person")
+        self.assertNotIn("subjects.a.hair",s["fields"])
 
     def test_natural_identity_and_age(self):
         for text, cues in [("35岁短发男子", ("35岁", "男子", "短发")), ("男士，40岁", ("男士", "40岁")),
-                           ("女生回眸", ("女生", "20岁", "披肩散发")), ("人物，不要短发", ("20岁女性", "披肩散发"))]:
+                           ("女生回眸", ("女生",)), ("人物，不要短发", ("人物",))]:
             with self.subTest(text=text):
                 f = plan_intent(text)["candidates"][0]["scene"]["fields"]
-                values = f["subjects.a.appearance"]["value"] + f["subjects.a.hair"]["value"]
+                values = f["subjects.a.appearance"]["value"] + (f.get("subjects.a.hair",{}).get("value") or "")
                 for cue in cues:
                     self.assertIn(cue, values)
         f = plan_intent({"profile": "portrait", "goal": "棚拍"})["candidates"][0]["scene"]["fields"]
-        self.assertEqual(f["subjects.a.appearance"]["value"], "20岁女性")
+        self.assertEqual(f["subjects.a.appearance"]["value"], "人物")
 
     def test_group_and_nonadjacent_age(self):
         people = plan_intent("两位男性")["candidates"][0]["scene"]["fields"]
         for owner in ("a", "b"):
-            self.assertEqual(people[f"subjects.{owner}.appearance"]["value"], "20岁男性")
+            self.assertIn("男性",people[f"subjects.{owner}.appearance"]["value"])
+            self.assertNotIn("20岁",people[f"subjects.{owner}.appearance"]["value"])
         person = plan_intent("一位35岁留着短发的男子")["candidates"][0]["scene"]["fields"]
         self.assertIn("35岁", person["subjects.a.appearance"]["value"])
         self.assertNotIn("20岁", person["subjects.a.appearance"]["value"])

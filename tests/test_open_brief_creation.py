@@ -172,3 +172,18 @@ class OpenBriefCreation(unittest.TestCase):
             if path.startswith("subjects."):
                 self.assertNotIn(row.get("source"),("default:person","default:atlas-quality-v1"),
                                  (path,row))
+
+    def test_open_vocabulary_examples_are_author_content_not_preset_requests(self):
+        for action in ("编织粗麻绳","修补破损陶片","整理散落的图纸","擦拭老唱片",
+                       "抱书穿过长廊","给角落盆栽浇水","骑自行车驶过斜坡"):
+            brief="一位人物正在"+action+"，侧向光，9:16"
+            with self.subTest(action=action):
+                rc,report=cli("create",brief,"--count","1")
+                self.assertEqual(rc,0,report)
+                row=report["options"][0]
+                self.assertIn(action,row["prompt"])
+                self.assertNotIn("20岁",row["prompt"])
+                self.assertNotIn("披肩散发",row["prompt"])
+                rc,result=cli("compile","-","--delivery","--require-coordination",data=row["scene"])
+                self.assertEqual(rc,0,result)
+                self.assertEqual(result["prompt"],row["prompt"])

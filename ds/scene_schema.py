@@ -10,18 +10,12 @@ else:
 from .validation.scene_schema import (
     annotations as annotations,
     Any as Any,
-    AGE as AGE,
-    GENDER as GENDER,
-    HAIR as HAIR,
     scene_schema as scene_schema,
 )
 
 __all__ = [
     "annotations",
     "Any",
-    "AGE",
-    "GENDER",
-    "HAIR",
     "scene_schema",
 ]
 

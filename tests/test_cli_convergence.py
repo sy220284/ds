@@ -58,8 +58,12 @@ class CliConvergenceTests(unittest.TestCase):
             chose = run_cli("choose", str(report), "--number", "1", "--out", str(scene))
             self.assertEqual(chose.returncode, 0, chose.stdout)
             summary = json.loads(chose.stdout)
-            self.assertEqual(summary["intent_state"], "pending")
-            self.assertIn("confirm-intent", summary["next_commands"][0])
+            self.assertNotEqual(summary["intent_state"], "pending")
+            # Explicit confirmation is a separate author-owned transaction.
+            # Do not mutate a fingerprinted creation report.
+            from ds.flow_contract import attach_intent_review
+            pending = attach_intent_review(json.loads(scene.read_text()), [{"message":"作者要求先复核原文。"}])
+            scene.write_text(json.dumps(pending,ensure_ascii=False))
             delivery = run_cli("compile", str(scene), "--delivery", "--require-coordination", "--json")
             self.assertEqual(delivery.returncode, 2, delivery.stdout)
             handoff = root / "pending-handoff.json"
@@ -128,7 +132,7 @@ class CliConvergenceTests(unittest.TestCase):
                           ("--accept-prose", "--json"),
                           ("--out", str(root / "candidates.json"), "--json"),
                           ("--project", str(root / "history"), "--remember", "--json")):
-                with self.subTest(flags=flags), patch("ds.create.create_portraits", return_value=deepcopy(report)):
+                with self.subTest(flags=flags), patch("ds.create.create_brief", return_value=deepcopy(report)):
                     code, text = capture_main("create", "合成无解简报", *flags)
                     self.assertEqual(code, 2, text)
                     response = json.loads(text)
