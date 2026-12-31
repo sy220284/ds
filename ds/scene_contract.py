@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.core.scene_contract."""
 
-from .core import scene_contract as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .core import scene_contract as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".core.scene_contract", __package__)
 from .core.scene_contract import (
     annotations as annotations,
     re as re,

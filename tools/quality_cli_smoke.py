@@ -4,6 +4,7 @@ When run under coverage.py's subprocess patch, recorded ds code can only
 come from the real child processes (this parent never imports ds).
 """
 from pathlib import Path
+from importlib.metadata import version
 import os
 import shutil
 import subprocess
@@ -25,6 +26,8 @@ def main() -> None:
                                     check=True, capture_output=True, text=True, timeout=30)
             if not result.stdout.strip():
                 raise RuntimeError(f"installed ds returned no output for {args}")
+            if args == ["--version"] and result.stdout.strip() != "ds " + version("ds-visual-workflow"):
+                raise RuntimeError("installed CLI version differs from package metadata")
             print("installed ds", " ".join(args), "OK")
         # Exercise real parser failure in the installed entry point, not a
         # direct import or a mocked adapter.

@@ -18,7 +18,7 @@ BODY_TERMS = {"body": {
     "standing": (*STANDING_BASE,"站姿"),
     "standing_settled": STANDING_SETTLED,
     "standing_stable": STANDING_STABLE,
-    "seated": ("坐着","坐姿"),
+    "seated": ("坐着","坐姿","坐在椅子上"),
     "seated_settled": ("坐定",),
     "seated_stable": ("坐稳",),
     "cross_legged": ("盘腿坐","盘腿坐姿"),
@@ -636,7 +636,7 @@ def body_opposites(key):
     ancestors=_ancestors(key)
     pairs=(
         ("standing","seated"),("standing","kneel"),("standing","squat"),
-        ("standing","lying"),("seated","lying"),("kneel","lying"),("squat","lying"),
+        ("standing","lying"),("standing","airborne"),("seated","lying"),("kneel","lying"),("squat","lying"),
         ("head_left","head_right"),("supine","side_lying"),("supine","prone"),
         ("side_lying","prone"),("single_knee","both_knees"),
     )

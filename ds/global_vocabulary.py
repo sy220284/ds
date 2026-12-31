@@ -47,8 +47,8 @@ GLOBAL_TERMS = {
         'transmitted': ('透射光','背面透射光'),
     },
     'palette': {
-        'mono': ('黑白','灰阶','纯黑白灰阶','黑白灰阶','黑白画面','灰阶画面','全幅灰阶','黑白摄影','灰阶摄影','全幅黑白'),
-        'chroma': ('彩色','全彩','全彩画面','彩色画面'),
+        'mono': ('黑白','灰阶','纯黑白灰阶','黑白灰阶','黑白画面','灰阶画面','全幅灰阶','黑白摄影','灰阶摄影','全幅黑白','整体纯黑白','无彩色','低饱和黑白'),
+        'chroma': ('彩色','全彩','全彩画面','彩色画面','高饱和色彩','强烈高饱和色彩'),
         'warm_cool': ('冷暖对照','冷暖对比'),
     },
     'scene': {
@@ -88,7 +88,10 @@ GLOBAL_TERMS = {
         'prop_contact': ('接触点对焦','道具接触处对焦'),
         'face_and_hand': ('脸和手同时清晰','脸手同时合焦'),
     },
-    'post': {'grain': ('颗粒','亮度颗粒','细颗粒')},
+    'post': {'grain': ('颗粒','亮度颗粒','细颗粒','粗颗粒','粗重胶片颗粒'),
+             'no_grain': ('无颗粒','完全无颗粒')},
+    'style': {'photography': ('真实摄影','实拍摄影'),
+              'illustration': ('扁平矢量插画','矢量插画','平面矢量插画')},
     'material': {
         'glass': ('透明玻璃材质','玻璃材质'),
         'ceramic': ('有釉陶瓷材质','釉面陶瓷材质'),
@@ -108,6 +111,8 @@ GLOBAL_PARENTS = {
 GLOBAL_EXCLUSIVE = {
     'camera.angle': (('up','down'),('up','level'),('down','level'),('direct_selfie','mirror_selfie')),
     'palette': (('mono','chroma'),),
+    'post': (('grain','no_grain'),),
+    'style': (('photography','illustration'),),
     'framing': (('full_body','half_body'),('full_body','bust')),
 }
 

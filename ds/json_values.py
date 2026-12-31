@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.core.json_values."""
 
-from .core import json_values as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .core import json_values as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".core.json_values", __package__)
 from .core.json_values import (
     annotations as annotations,
     math as math,

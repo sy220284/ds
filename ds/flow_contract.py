@@ -92,6 +92,12 @@ def _intent_assessment(scene, goal):
         actors = sorted(scene_actor_ids(scene))
         from .mature_prompt import mature_scene
         request = {"text": goal, "profile": scene["profile"],"subjects":actors}
+        if actors:
+            from .visual_method_witness import visible_actors
+            if not visible_actors(scene):
+                # An explicitly outside-frame cast is physical visibility
+                # evidence, not a proposed replacement for author's facts.
+                request["fields"]={"framing":deepcopy(scene["fields"]["framing"])}
         if mature_scene(scene):
             request["mode"] = "mature"
             if "refs" in scene:

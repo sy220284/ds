@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.core.literal_text."""
 
-from .core import literal_text as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .core import literal_text as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".core.literal_text", __package__)
 from .core.literal_text import (
     annotations as annotations,
     Iterator as Iterator,
