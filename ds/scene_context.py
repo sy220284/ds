@@ -80,7 +80,7 @@ def provenance_issues(scene: dict) -> list[dict]:
         invalid = not valid_binding_receipt(raw['author_subject_bindings'])
     if invalid:
         return [{'severity':'error','code':'INVALID_PROVENANCE','path':'provenance',
-                 'message':'provenance 仅保存 original_goal、goal_review、intent_review、method_parameter_receipts 和 author_subject_bindings；来源记录不进入提示词。'}]
+                 'message':'provenance 仅保存 original_goal、goal_review、intent_review、method_parameter_receipts、author_subject_bindings 和 content_authority；来源记录不进入提示词。'}]
     issues = []
     goal = scene.get('goal', '')
     for row in raw.get('goal_review', []):

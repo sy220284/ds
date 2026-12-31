@@ -236,8 +236,9 @@ def _make_parser() -> argparse.ArgumentParser:
     scene_input(manifest)
     manifest.add_argument("--observed", metavar="JSON", help="author-supplied asset metadata")
 
-    create = sub("create", "从单人自然语言简报生成可复用场景及精简提示词。")
-    create.add_argument("text")
+    create = sub("create", "从自然语言或作者结构化简报生成审美方案及提示词。")
+    create.add_argument("text",nargs="?")
+    create.add_argument("--brief",metavar="JSON",help="作者提供的开放结构化简报；不解析内容词表，- 读 stdin")
     create.add_argument("--count", type=_positive_int, default=1, help="最多 8 个互异候选")
     create.add_argument("--direction", help="内置风格 ID，缺省采用生活抓拍")
     create.add_argument("--avoid", action="append", default=[], metavar="SCENE")
@@ -969,7 +970,9 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             return _saved_scene_summary(scene, ns.out or str(target))
         return scene
     if command == "create":
-        from ..create import create_brief
+        from ..create import create_brief, create_from_spec
+        if (ns.text is None)==(ns.brief is None) or (ns.brief=="-" and "-" in ns.avoid):
+            raise _CommandError("create_input","选择自然语言简报或 --brief JSON，stdin 仅使用一次。")
         if ns.out and (ns.scene_only or ns.remember):
             raise _CommandError("create_output_conflict", "--out 保存候选报告；再用 choose 选择场景，不同时保存历史或 scene-only。")
         if ns.verbose and not ns.out:
@@ -988,7 +991,8 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             recent = sorted((p for p in ns.project.glob("ds-shot-*.json")
                              if not p.is_symlink() and p.is_file()), reverse=True)[:limit]
             history.extend(_read_object(str(p)) for p in recent)
-        result = create_brief(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
+        creator,source=(create_from_spec,_read_object(ns.brief)) if ns.brief is not None else (create_brief,ns.text)
+        result = creator(source, count=ns.count, direction=ns.direction, closed=ns.closed_set,
                                   avoid=history)
         # A zero-candidate report is not a selectable or deliverable scene,
         # even if a producer reported a partial or ready status. Use the

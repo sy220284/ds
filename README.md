@@ -1,6 +1,6 @@
 # ds｜画面规格命令行
 
-把一句创作需求变成有构图、光影、动作与空间关系的画面规格和提示词。ds 离线运行，不调用生图服务，也不能替代真实成图的审美判断。
+将作者提供的内容转为有构图、光影与空间关系的画面规格和提示词。ds 离线运行，不调用生图服务，也不能替代真实成图的审美判断。
 
 ## 开始使用
 
@@ -23,7 +23,7 @@ python -m pip install --no-index --no-deps --no-build-isolation .
 **1. 描述画面。** 用自然语言写人物、行动、环境和明确要求；衣装等重要细节可以一并说明。
 
 ```sh
-python -m ds create "女生在图书馆踮脚抽书，穿奶油白衬衫和深蓝长裤" --count 3 --out candidates.json
+python -m ds create "雨后玻璃屋顶折射冷暖光，人物在近处回望" --count 3 --out candidates.json
 ```
 
 **2. 选一个候选。** 检查候选的画面设计与待确认事项，按实际序号选择。
@@ -59,11 +59,11 @@ python -m ds frame-review scene.json --handoff handoff.json --artifact-image act
 
 ## 默认值与按需精修
 
-- 单人创作默认画幅 9:16；未写人物外貌、发型时才使用 20 岁女性、披肩散发的身份默认。明确人物要求优先，无人或非真人题材不应套用这些默认。
-- 服装等未指定内容不自动虚构。可在简报中描述衣装，或用 `ds wardrobe recommend scene.json --subject a --json` 查看可选组合。
+- 默认画幅 9:16；明确画幅优先。创作入口不自动指定年龄、发型、姿态、服装或道具；未知内容原文保留，不凭有限词表阻断。
+- 人物、衣装、动作和环境由作者或智能体提供。设计建议仅补未指定的画面关系。
 - 想调整构图时使用 `ds recommend scene.json --atlas --out recommendations.json`，按报告给出的可执行指令选择或补齐条件。
 - 视觉方向：`ds style-preset list` 查看统一目录；`ds style-preset apply --brief "简报" --preset ID` 或应用到已有规格，无需绑定场景对象。专业几何选值使用 `recommend` 和 `method`。
-- 多人、无人及精确规格使用 `ds plan --text "你的需求" --out plan.json`，仅在计划就绪后按说明应用。
+- 多人、静物和场景同样使用 `ds create "原文"`。智能体可用 `ds create --brief brief.json --out candidates.json` 输入开放结构化简报（`profile`、`goal`、`fields`，明确主体时添加 `subjects`）。
 
 ## 更多信息
 

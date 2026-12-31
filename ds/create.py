@@ -257,7 +257,7 @@ def _without_content_defaults(report):
             "status":"complete" if len(accepted)==count else "partial"}
 
 
-def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
+def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed=False, reserved=()):
     from .directions import apply_direction
     from .flow_contract import scene_digest
     from .unified_mode import compact_candidate_dimension_coverage
@@ -277,13 +277,17 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
     original=plan["request"]["text"]
     if template["goal"]!=original:
         raise PlanError("plan_questions","无法完整保留作者原文。")
-    template.get("provenance",{}).pop("intent_review",None)
-    _retire_content_defaults(template)
+    if typed and template.get("provenance",{}).get("intent_review",{}).get("state")=="pending":
+        raise PlanError("plan_questions","已有规格仍有明确待确认事务，先处理原事务。")
+    if not typed:
+        template.get("provenance",{}).pop("intent_review",None)
+    if not typed:
+        _retire_content_defaults(template)
     fields=template["fields"]
     # Keep admitted fields, discard only planner-created empty placeholders.
     for path in list(fields):
         row=fields[path]
-        if row.get("status")=="unknown" and row.get("source") in (None,"plan:open"):
+        if path not in reserved and row.get("status")=="unknown" and row.get("source") in (None,"plan:open"):
             del fields[path]
     unresolved_roster=any(q["path"]=="subjects" for q in plan["questions"])
     if unresolved_roster:
@@ -294,7 +298,7 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
         template.get("provenance",{}).pop("author_subject_bindings",None)
     # Do not fill in a physical product or actor when text is the sole
     # evidence. The goal is the authoritative content source.
-    if template["profile"]=="product" and not fields.get("product",{}).get("value"):
+    if not typed and template["profile"]=="product" and not fields.get("product",{}).get("value"):
         template["profile"]="scene"
     prior_hashes=set()
     for prior in avoid:
@@ -349,7 +353,7 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
     # Reuse the existing joint solver's layout witness only, never import
     # its scene/pose/medium defaults into a brief it could not interpret.
     from .portrait_motion import face_claims
-    if template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
+    if not typed and template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
             figure_height_claims(template) or face_claims(template)):
         geometry_plan=deepcopy(plan)
         source=geometry_plan["candidates"][0]["scene"]
@@ -395,7 +399,7 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
         raise WorkflowError("create_blocked","已保留原文，但存在无法落实的确切约束；请核对交付问题。","fields",details={"excluded":excluded})
     return {"options":options,"defaults":defaults,"questions":[],"fact_receipt":receipt,
             "retained_prose":[r for r in receipt["spans"] if r["state"]!="structured"],
-            "interpretation_scope":"literal_source_with_optional_visual_evidence",
+            "interpretation_scope":"author_structured_specification" if typed else "literal_source_with_optional_visual_evidence",
             "status":"complete" if len(options)==count else "partial","delivery_status":"ready",
             "requested_count":count,"shortfall":count-len(options),"actual_image":"not_inspected","backend_called":False,
             "policy":{"role":"open_content","actual_image":"not_inspected"},"excluded":excluded}
@@ -426,3 +430,35 @@ def create_brief(text, *, count=1, direction=None, closed=False, avoid=()):
                 if exc.code not in ("create_style_required","create_scene","shot_structure_required"):
                     raise
     return _open_brief_candidates(plan,count=count,direction=direction,avoid=avoid,closed=closed)
+
+
+
+@lexical_work_scope()
+def create_from_spec(brief, *, count=1, direction=None, closed=False, avoid=()):
+    """Structured author content enters the same visual design and delivery
+    transaction without invoking the natural-language content extractor."""
+    from .draft import build_draft
+    from .actor_applicability import scene_actor_ids
+    if not 1<=count<=8:
+        raise WorkflowError("create_count","候选数为 1 至 8。","count")
+    authored=deepcopy(brief)
+    if type(authored) is not dict or not isinstance(authored.get("goal"),str) or not authored["goal"].strip():
+        raise WorkflowError("create_brief","结构化简报需有非空 goal 与开放 fields。","brief")
+    goal=authored["goal"]
+    reserved={p for p in authored.get("prepare",[]) if isinstance(p,str)} if isinstance(authored.get("prepare",[]),list) else set()
+    raw_fields=authored.get("fields",{})
+    if isinstance(raw_fields,dict):
+        reserved.update(k for k,v in raw_fields.items() if isinstance(v,dict) and v.get("status")=="unknown")
+    provenance=authored.setdefault("provenance",{"original_goal":goal})
+    if not isinstance(provenance,dict):
+        raise WorkflowError("create_brief","provenance 须为对象。","brief")
+    provenance.setdefault("original_goal",goal)
+    provenance["content_authority"]="author"
+    authored.setdefault("detail_level","unified")
+    scene=build_draft(authored)["scene"]
+    receipt={"scope":"source_preservation_not_image_verification","text":goal,"discarded":[],
+             "spans":[{"span":[0,len(goal)],"text":goal,"retained_in_goal":True,"state":"retained_prose","paths":[]}]}
+    plan={"request":{"text":goal},"candidates":[{"id":"literal","scene":scene}],
+          "fact_receipt":receipt,"constraints":{"subject_count":len(scene_actor_ids(scene)),"profile":scene["profile"]},
+          "conflicts":[],"questions":[]}
+    return _open_brief_candidates(plan,count=count,direction=direction,avoid=avoid,closed=closed,typed=True,reserved=reserved)

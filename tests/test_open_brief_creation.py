@@ -108,3 +108,33 @@ class OpenBriefCreation(unittest.TestCase):
                 self.assertNotIn("披肩散发",row["prompt"])
                 for axis in ("pose","action","expression","gaze","clothing","hand_gesture","ornament"):
                     self.assertNotIn("subjects.a."+axis,fields)
+
+    def test_agent_structured_brief_uses_open_values_without_content_parsing(self):
+        brief={"goal":"夜里，修复一个陌生的机械装置","profile":"portrait","subjects":["a"],
+               "fields":{"subjects.a.appearance":{"status":"specified","value":"成年工匠"},
+                         "subjects.a.action":{"status":"specified","value":"用光纤针重排细小的旧机械簧片"},
+                         "aspect_ratio":{"status":"specified","value":"9:16"},
+                         "composition":{"status":"specified","value":"偏右主体，阶梯状负空间"},
+                         "style":{"status":"specified","value":"清冷的电影纪实质感"}}}
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/"brief.json"
+            path.write_text(json.dumps(brief,ensure_ascii=False))
+            rc,report=cli("create","--brief",str(path))
+            self.assertEqual(rc,0,report)
+            self.assertEqual(report["delivery_status"],"ready")
+            row=report["options"][0]
+            for key,value in brief["fields"].items():
+                self.assertEqual(row["scene"]["fields"][key]["value"],value["value"])
+            self.assertIn("用光纤针重排细小的旧机械簧片",row["prompt"])
+            self.assertNotIn("20岁",row["prompt"])
+            self.assertNotIn("披肩散发",row["prompt"])
+
+    def test_structured_spec_does_not_call_the_content_extractor(self):
+        from unittest.mock import patch
+        from ds.create import create_from_spec
+        spec={"profile":"scene","goal":"静置的无名物体在暗处",
+              "fields":{"aspect_ratio":{"status":"specified","value":"4:5"}}}
+        with patch("ds.intent_planner._parse_text",side_effect=AssertionError("content extractor called")):
+            result=create_from_spec(spec)
+        self.assertEqual(result["delivery_status"],"ready")
+        self.assertEqual(result["options"][0]["scene"]["fields"]["aspect_ratio"]["value"],"4:5")
