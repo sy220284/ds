@@ -54,17 +54,19 @@ class PortraitMotion(unittest.TestCase):
             if "退" in s:
                 self.assertIn("前脚掌先触地", row["prompt"])
                 self.assertIn("重心向后", row["prompt"])
-        scene = make("半身")["scene"]
-        scene["goal"] += "，倒退着走"
-        self.assertIn("PORTRAIT_CROP", problems(scene))
+        row = make("半身，倒退着走")
+        self.assertIn("倒退",row["prompt"])
+        self.assertIn("半身",row["prompt"])
+        self.assertNotIn("PORTRAIT_CROP",problems(row["scene"]))
 
     def test_face_and_local_hands(self):
         for s in ("面部特写，动作：打哈欠", "面部特写，眨眼"):
             self.assertIn("/face-", make(s)["id"])
         for s in ("半身，双手插兜", "半身，双手抱臂"):
             self.assertIn("/waist-", make(s)["id"])
-        with self.assertRaises(WorkflowError):
-            make("半身，双手触地")
+        row=make("半身，双手触地")
+        self.assertIn("双手触地",row["prompt"])
+        self.assertIn("半身",row["prompt"])
         row = make("嘴唇张开，哈欠打到一半")
         self.assertIn("未张到最大", row["prompt"])
         self.assertNotIn("看向画外", row["prompt"])

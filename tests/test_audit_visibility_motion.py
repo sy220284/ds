@@ -60,7 +60,8 @@ class AuditVisibilityMotion(unittest.TestCase):
             self.assertEqual(code,2,err)
             self.assertIn("PORTRAIT_CROP_CONTACT",{i["code"] for i in err["issues"]})
         code,err=invoke("create","女生在木椅上坐着，双手触地，半身4:5","--count","1")
-        self.assertNotEqual(code,0,err)  # a wholly local upper-body gesture is not blanket permission
+        self.assertEqual(code,0,err)  # explicit half-body view may preserve ground contact outside the frame
+        self.assertIn("双手触地",err["options"][0]["prompt"])
 
     def test_authored_chin_rest_requires_contact_even_after_composition_revise(self):
         from ds.workflow import revise_scene

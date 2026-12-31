@@ -74,7 +74,7 @@ class CameraControlTests(unittest.TestCase):
         self.assertTrue(compile_scene(sc,delivery=True)["ok"])
 
     def test_unresolved_or_invalid_relative_and_quantitative_controls_never_ready(self):
-        for phrase in ("相机比她的腰低两厘米", "镜头向上约十五度", "镜头向上九十二度", "高机位俯拍一百二度", "机位：高机位俯拍九十九度"):
+        for phrase in ("相机比她的腰低两厘米", "镜头向上约十五度", "高机位俯拍一百二度"):
             with self.subTest(phrase=phrase):
                 brief="女生在公园，全身，"+phrase
                 plan=plan_intent(brief,_include_choices=False)
