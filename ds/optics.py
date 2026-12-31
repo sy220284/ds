@@ -36,7 +36,7 @@ _ACTIVE = ("specified", "inherited", "variable")
 _NUMERIC_FIELDS = (
     "camera.lens_mm", "camera.equivalent_focal_mm", "camera.aperture", "camera.focus_distance_m", "camera.circle_of_confusion_mm",
 )
-_AXIS_LIMITS = {"yaw_deg": 180, "pitch_deg": 90, "roll_deg": 180}
+_ORIENTATION_AXES = ("yaw_deg", "pitch_deg", "roll_deg")
 _35MM_DIAGONAL = math.hypot(36, 24)
 _COC_DIVISOR = 1500
 _ASPECT = re.compile(r"([1-9][0-9]{0,5}):([1-9][0-9]{0,5})")
@@ -94,8 +94,8 @@ def camera_schema() -> dict[str, Any]:
             },
             "camera.focus_distance_m": "positive number; thin-lens principal plane to focus plane",
             "camera.orientation": {
-                key: {"min": -limit, "max": limit, "unit": "deg", "optional": True}
-                for key, limit in _AXIS_LIMITS.items()
+                key: {"finite": True, "unit": "deg", "optional": True}
+                for key in _ORIENTATION_AXES
             },
             "camera.circle_of_confusion_mm": "optional positive override; otherwise use sensor diagonal/1500",
         },
@@ -176,13 +176,13 @@ def _orientation_issues(orientation: Any) -> list[dict[str, str]]:
         return [_issue("OPTICS_INVALID_ORIENTATION", path, "至少填写 yaw_deg、pitch_deg、roll_deg 中一个角度。")]
     issues = [
         _issue("OPTICS_UNKNOWN_ORIENTATION_AXIS", f"{path}.{key}", "未知的机位旋转轴。")
-        for key in _unknown_keys(orientation, set(_AXIS_LIMITS))
+        for key in _unknown_keys(orientation, set(_ORIENTATION_AXES))
     ]
-    for axis, limit in _AXIS_LIMITS.items():
+    for axis in _ORIENTATION_AXES:
         if axis in orientation:
             angle = orientation[axis]
-            if not _number(angle) or not -limit <= angle <= limit:
-                issues.append(_issue("OPTICS_ANGLE_RANGE", f"{path}.{axis}", f"角度须在 −{limit}° 到 +{limit}° 之间。"))
+            if not _number(angle):
+                issues.append(_issue("OPTICS_ANGLE_RANGE", f"{path}.{axis}", "角度须为有限数值。旋转可超过一周。"))
     return issues
 
 
@@ -219,6 +219,17 @@ def _explicit_vertical_pitch(fields: dict) -> int | None:
     return None
 
 
+def canonical_rotation(angle: float) -> float:
+    """Equivalent signed single-turn rotation, without changing authored values."""
+    return math.remainder(angle, 360.)
+
+
+def pitch_elevation(angle: float) -> float:
+    """Optical axis elevation; an authored pitch may pass through vertical."""
+    turn = canonical_rotation(angle)
+    return math.copysign(180 - abs(turn), turn) if abs(turn) > 90 else turn
+
+
 def _angle_intent_issues(fields: dict, orientation: dict) -> list[dict[str, str]]:
     if "pitch_deg" not in orientation:
         return []
@@ -226,7 +237,7 @@ def _angle_intent_issues(fields: dict, orientation: dict) -> list[dict[str, str]
     if expected is None:
         return []
     pitch = orientation["pitch_deg"]
-    if abs(pitch - expected) <= _VERTICAL_TOLERANCE_DEG:
+    if abs(canonical_rotation(pitch - expected)) <= _VERTICAL_TOLERANCE_DEG:
         return []
     direction = "垂直俯拍" if expected < 0 else "垂直仰拍"
     return [_issue(
@@ -307,11 +318,13 @@ def view_pitch(fields: dict) -> tuple[str, float | None, str | None] | None:
     # numeric tolerance instead of changing the creative view at the boundary.
     if declared and declared[1] in (0.,90.):
         return declared
-    return ("up" if numeric > 0 else "down" if numeric < 0 else "level", abs(numeric), None)
+    elevation = pitch_elevation(numeric)
+    return ("up" if elevation > 0 else "down" if elevation < 0 else "level", abs(elevation), None)
 
 
 def pitch_view_label(pitch: float) -> str:
     """A direction label only. No invented tripod height or shooting distance."""
+    pitch = pitch_elevation(pitch)
     if pitch == 0:
         return "镜头保持水平"
     direction = "俯拍" if pitch < 0 else "仰拍"
@@ -336,15 +349,12 @@ def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
     if evidence is None:
         return False
     direction, degrees, modifier = evidence
-    if modifier == "轻微" and abs(pitch) > 15 or modifier == "斜" and not 1 < abs(pitch) < 89:
-        return True
     up = direction == "up"
     if degrees is not None:
         expected = degrees if up else -degrees
-        return (abs(pitch-expected) > _VERTICAL_TOLERANCE_DEG
-                or (degrees > 0 and (pitch <= 0 if up else pitch >= 0)))
-    return (pitch <= 0 if up else pitch >= 0) or (
-        modifier == "轻微" and abs(pitch) >= 90 - _VERTICAL_TOLERANCE_DEG)
+        return abs(canonical_rotation(pitch-expected)) > _VERTICAL_TOLERANCE_DEG
+    elevation = pitch_elevation(pitch)
+    return elevation <= 0 if up else elevation >= 0
 
 
 def validate_camera(fields: Any) -> list[dict[str, str]]:
@@ -492,7 +502,7 @@ def camera_report(fields: Any) -> dict[str, Any]:
             coc_source = "sensor_diagonal/1500"
     authored_orientation = _value(fields, "camera.orientation")
     orientation = (
-        {key: authored_orientation[key] for key in _AXIS_LIMITS if key in authored_orientation}
+        {key: authored_orientation[key] for key in _ORIENTATION_AXES if key in authored_orientation}
         if authored_orientation is not _UNSET and not _orientation_issues(authored_orientation)
         else None
     )
@@ -598,6 +608,8 @@ def format_camera_field(path: str, value: Any) -> str:
                 if angle != 0
                 else zero
             )
+            if key == "pitch_deg" and abs(canonical_rotation(angle)) > 90:
+                description += "（越过垂直方向，光轴朝向反侧）"
             result.append(f"{label}：{description}")
         return "；".join(result)
     if path in ("camera.equivalent_focal_mm", "camera.focus_distance_m", "camera.circle_of_confusion_mm"):

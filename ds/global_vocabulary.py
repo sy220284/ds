@@ -367,7 +367,10 @@ def global_typed_facts(path: str, value: Any):
     """Yield actual typed facts (axis,key); preserve partial and bound spans."""
     if path=='camera.orientation' and isinstance(value,dict):
         pitch=value.get('pitch_deg')
-        if type(pitch) in (int,float) and -90 <= pitch <= 90:
+        from .core.numeric import finite_number
+        from .optics import pitch_elevation
+        if finite_number(pitch):
+            pitch = pitch_elevation(pitch)
             yield 'camera.angle','vertical_up' if pitch==90 else 'vertical_down' if pitch==-90 else 'up' if pitch>0 else 'down' if pitch<0 else 'level'
     elif path=='camera.angle':
         from .optics import declared_pitch

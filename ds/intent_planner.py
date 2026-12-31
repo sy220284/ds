@@ -1876,7 +1876,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             from .shot_semantics import metric_camera_height_match
             reason = ('相机离地高度无法确定或不是有效正数；请明确米或厘米值，原文保留。'
                       if metric_camera_height_match(value) and axes.metric_height is None
-                      else '镜头俯仰角度无法确定或超出物理范围；请明确方向和有效角度，原文保留。')
+                      else '镜头俯仰方向或明确角度存在矛盾或无法确定；请明确方向和角度，原文保留。')
             add_unresolved({'text':phrase,'reason':reason})
             return
         if path in ('camera.lens_mm','camera.equivalent_focal_mm') and value is None:

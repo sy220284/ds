@@ -124,8 +124,8 @@ class OpticsTest(unittest.TestCase):
             ("camera.circle_of_confusion_mm", "0.03"),
             ("camera.orientation", {}),
             ("camera.orientation", {"angle": 20}),
-            ("camera.orientation", {"pitch_deg": 90.01}),
-            ("camera.orientation", {"yaw_deg": 181.0}),
+            ("camera.orientation", {"pitch_deg": float("inf")}),
+            ("camera.orientation", {"yaw_deg": float("nan")}),
             ("camera.orientation", {"roll_deg": True}),
         ]
         for path, value in examples:
