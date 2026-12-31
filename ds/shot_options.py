@@ -347,7 +347,8 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
             # Reading/use does not assert attachment to a hand. A separate
             # explicit hold may prove that additional visible requirement.
             writes["composition"] += "，"+"；".join(protection)+"，裁边留出余量"
-        if any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
+        from .frame_visibility import explicit_partial_view
+        if not explicit_partial_view(brief) and any(p.endswith((".hand_gesture", ".action", ".pose")) and r.get("value")
                and not (expand and motion.crop_compatible(r["value"], scale, local_object=bool(capture)))
                for p, r in fields.items()):
             raise WorkflowError("shot_action", "已写动作需要完整入画，暂不自动裁切。", "framing")
@@ -828,7 +829,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
                     raise WorkflowError("shot_policy_role", "作者全身意图与裁切不相容。", "framing")
                 if expand and policy["role"]=="back_view" and params[3]=="面部特写":
                     raise WorkflowError("shot_policy_role", "背影不采用面部特写。", "framing")
-                if expand and params[3] in ("七分身","半身","面部特写") and (
+                if expand and not (pinned.get("framing") in ("半身","七分身","面部特写","头肩近景")) and params[3] in ("七分身","半身","面部特写") and (
                         leg_action or policy["facts"]["hands"] and not (params[3] in ("七分身", "半身") and
                         ("upper" in facts or (not atlas_capture_blocked and motion.local_object_capture(base,next(iter(owners))))))):
                     raise WorkflowError("shot_action", "明确手部接触或完整动作需要可见性见证，暂不自动裁切。", "framing")

@@ -424,8 +424,6 @@ def classify_scene(scene: dict) -> dict:
         blocked.append({"reason":"scale_out_of_range","paths":["goal","layout"],"status":"blocked"})
     if len({row.height for row in heights if row.height is not None}) > 1:
         blocked.append({"reason":"scale_conflict","paths":["goal","layout"],"status":"blocked"})
-    if yes("rain") and yes("clear_sun"):
-        blocked.append({"reason":"authored_weather_light_conflict","paths":["weather","light"]})
     if not _active(fields.get("scene")):
         blocked.append({"reason":"scene_missing","paths":["scene"]})
     heights={"environment_establishing":[.04,.25],"environment_full_figure":[.55,.75],"full_figure":[.80,.88],"ordinary_portrait":[.78,.86]}
