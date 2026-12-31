@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.render.handoff_receipt."""
 
-from .render import handoff_receipt as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .render import handoff_receipt as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".render.handoff_receipt", __package__)
 from .render.handoff_receipt import (
     annotations as annotations,
     Mapping as Mapping,

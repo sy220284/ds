@@ -66,7 +66,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "4c659506087cdcb8dcb55a8c18c57c506f850036f1344a6fc64498988897d985",
+      "stdout": "ab29042bec0fea38dad5e1f9812a90aa85509123874cb2a7c7b96c4369bdaccb",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "invalid_command": {
@@ -179,7 +179,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "3f233e3fa2f41f53a18ff6126a3465b8a9734c171f47343ba81e0dfdb0506b2a",
+      "stdout": "edb9e265760ce84ebfe08b00c949fdf0bbc0c482d5542357dcd0a1893147399e",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "start_guide_json_current": {
@@ -189,7 +189,7 @@
       ],
       "input": null,
       "status": 0,
-      "stdout": "3a41cc1cb61359ecfb9642e4a3febb20f870b37801336cddf4ef24c5bb47297d",
+      "stdout": "ae7cee2fbad3b89580df55428593322c74bb65868ff8239887dc704b8250810c",
       "stderr": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "choose_help_current": {

@@ -48,6 +48,30 @@ class PackagingBoundaries(unittest.TestCase):
         expected = {"ds", "ds.core"} | {f"ds.{name}" for name in CORE} | {f"ds.core.{name}" for name in CORE}
         self.assertEqual(set(ast.literal_eval(result.stdout)), expected)
 
+    def test_facades_use_current_canonical_module_after_import_cache_restoration(self):
+        # Restoring sys.modules is common in isolated CLI test/plugin loads;
+        # package attributes may still point to the prior module instance.
+        snippet="""
+import importlib, json, sys
+from unittest.mock import patch
+parent, legacy_name, canonical_name, names = sys.argv[1:]
+importlib.import_module(parent)
+with patch.dict(sys.modules, {}):
+    importlib.import_module(canonical_name)
+assert canonical_name not in sys.modules
+legacy=importlib.import_module(legacy_name)
+current=importlib.import_module(canonical_name)
+for symbol in json.loads(names):
+    assert getattr(legacy, symbol) is getattr(current, symbol), symbol
+"""
+        for package, modules in (("core", CORE), ("validation", VALIDATION), ("render", RENDER)):
+            for name in modules:
+                with self.subTest(module=name):
+                    r=subprocess.run([sys.executable,"-c",snippet, f"ds.{package}", f"ds.{name}",
+                                      f"ds.{package}.{name}", json.dumps(CONTRACT[name]["names"])],
+                                     cwd=ROOT,capture_output=True,text=True)
+                    self.assertEqual(r.returncode,0,r.stderr)
+
     def test_schema_validator_renderer_and_handoff_keep_alias_identity(self):
         self.assert_alias_cluster("validation", VALIDATION)
         self.assert_alias_cluster("render", RENDER)

@@ -21,6 +21,7 @@ _ROTATION = re.compile(
     r"(?:(?:相机|机位|镜头)(?:的)?)?(?P<axis>偏航(?:角)?|横滚(?:角)?)"
     + _LINK + rf"(?P<direction>向右(?:转)?|右转|向左(?:转)?|左转|顺时针(?:转)?|逆时针(?:转)?)?"
     rf"\s*(?P<sign>[+\-−])?(?P<number>{NUMBER_TOKEN})\s*(?:度|°)")
+_ROLL_TILT = re.compile(r"(?:相机|镜头)(?:向)?(?P<direction>左|右)倾(?:斜)?\s*(?P<number>"+NUMBER_TOKEN+r")\s*(?:度|°)")
 # Qualitative horizontal placement is a translation relative to an actual
 # subject. It is NOT the camera's yaw, world azimuth, distance or focal plane.
 _PLACEMENT_TERMS = {
@@ -103,6 +104,10 @@ def camera_control(text):
         # license to silently create a precise optical estimate.
         return CameraControl("camera.focus_distance_m","camera.focus_distance_m",
                              None if m["approx"] else _meters(m))
+    if m := _ROLL_TILT.fullmatch(text):
+        exact = exact_number(m["number"])
+        return CameraControl("camera.orientation","camera.roll",
+            float(exact)*(1 if m["direction"]=="右" else -1) if exact is not None and exact<=180 else None)
     if m := _ROTATION.fullmatch(text):
         axis = "camera.yaw" if m["axis"].startswith("偏航") else "camera.roll"
         exact = exact_number(m["number"])

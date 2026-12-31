@@ -364,7 +364,7 @@ _BODY_CROP_LABELS = {
     "左手": {"left_hand"}, "右手": {"right_hand"}, "双手": {"hands"},
     "手": {"hands"}, "手部": {"hands"}, "双臂": {"arms"}, "手臂": {"arms"},
     "左臂": {"left_arm"}, "右臂": {"right_arm"},
-    "脚": {"feet"}, "脚部": {"feet"}, "足部": {"feet"}, "双脚": {"feet"}, "两脚": {"feet"},
+    "脚": {"feet"}, "脚尖": {"feet"}, "鞋尖": {"feet"}, "脚部": {"feet"}, "足部": {"feet"}, "双脚": {"feet"}, "两脚": {"feet"},
     "左脚": {"left_foot"}, "右脚": {"right_foot"}, "左足": {"left_foot"}, "右足": {"right_foot"},
     "左膝": {"left_knee"}, "右膝": {"right_knee"}, "双膝": {"left_knee","right_knee"},
     "膝盖": {"left_knee","right_knee"}, "膝部": {"left_knee","right_knee"},
@@ -372,7 +372,7 @@ _BODY_CROP_LABELS = {
     "腿部": {"legs"}, "下肢": {"legs"},
     "躯干": {"torso"}, "背部": {"back"}, "臀部": {"hips"},
     "脸": {"face"}, "面部": {"face"}, "脸部": {"face"}, "面颊": {"face"},
-    "脸颊": {"face"}, "腮部": {"face"}, "头": {"head"}, "头部": {"head"},
+    "脸颊": {"face"}, "腮部": {"face"}, "头": {"head"}, "头顶": {"head"}, "头部": {"head"},
     "双眼": {"eyes"}, "眼睛": {"eyes"}, "左眼": {"left_eye"}, "右眼": {"right_eye"},
     "双耳": {"ears"}, "耳部": {"ears"}, "左耳": {"left_ear"}, "右耳": {"right_ear"},
     "嘴": {"mouth"}, "嘴部": {"mouth"}, "嘴唇": {"mouth"}, "唇部": {"mouth"},
@@ -398,6 +398,7 @@ def literal_body_part_exclusions(text, *, negative_field=False):
         clause = clause.strip()
         labelled = bool(re.match(r"^(?:排除项|排除|负面提示)[:：]", clause))
         clause = re.sub(r"^(?:排除项|排除|负面提示)[:：]\s*", "", clause)
+        clause = re.sub(r"^(?:人物|主体)(?:的)?", "", clause)
         exclusion = _BODY_CROP_EXCLUSION.fullmatch(clause)
         token = (exclusion["a"] or exclusion["b"] or exclusion["c"]) if exclusion else None
         if token is None and (negative_field or labelled) and re.fullmatch(_BODY_CROP_LIST, clause):
@@ -406,6 +407,48 @@ def literal_body_part_exclusions(text, *, negative_field=False):
             for label in re.split(r"以及|、|和|与|及", token):
                 hidden.update(_BODY_CROP_LABELS[label])
     return _expand(hidden)
+
+
+
+_BODY_REQUIRED = re.compile(
+    r"(?:(?:人物|主体)(?:的)?)?(?:(?:必须|务必|须|要)(?:看见|保留|拍到)(?:完整)?(?P<a>"+_BODY_CROP_LIST+r")|"
+    r"(?P<b>"+_BODY_CROP_LIST+r")(?:必须|务必|须)(?:完整)?(?:入画|可见|出现)|"
+    r"(?P<c>"+_BODY_CROP_LIST+r")(?:不能|不得|不许)(?:裁掉|裁去|裁切掉))"
+)
+
+
+def _extent_excludes(axes, part):
+    lower={"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}
+    return bool(axes and not axes.body_conflict and (
+        axes.body in {"half","head","head_shoulders"} and part in lower
+        or axes.body=="three_quarter" and part in {"feet","left_foot","right_foot"}
+        or axes.body=="head" and part in {"torso","back"}))
+
+
+def literal_extent_conflicts(fields, goal, *, words=None):
+    """Compare only explicit, current-frame body extent and part witnesses."""
+    from .fact_closure import _clauses
+    from .shot_semantics import frame_axes, exact_frame_axes
+    from .author_facts import field_text
+    words=_clauses(goal) if words is None else words
+    shots=[(w,axes) for w in words if (axes:=exact_frame_axes(w)) and axes.body]
+    current=field_text(fields,"framing")
+    if (axes:=frame_axes(_value(fields,"framing"))) and axes.body:
+        shots.append((current or str(_value(fields,"framing")),axes))
+    results=[]
+    for word in words+_clauses(field_text(fields,"negative")):
+        hidden=literal_body_part_exclusions(word)
+        match=_BODY_REQUIRED.fullmatch(word)
+        required=set()
+        if match:
+            for label in re.split(r"以及|、|和|与|及",match["a"] or match["b"] or match["c"]):
+                required.update(_BODY_CROP_LABELS[label])
+        for witness, axes in shots:
+            if axes.body=="full" and hidden & {"head","torso","feet","left_foot","right_foot","legs","left_leg","right_leg"}:
+                results.append((witness,word))
+            elif any(_extent_excludes(axes,p) for p in required):
+                results.append((witness,word))
+    return results
 
 
 def explicit_body_part_exclusions(scene, actor):
@@ -440,14 +483,8 @@ def recipe_part_visible(scene, actor, part, *, explicit_excluded=None):
     """
     from .shot_semantics import frame_axes
     axes = frame_axes(_value(scene.get("fields", {}), "framing"))
-    lower={"feet","left_foot","right_foot","legs","left_leg","right_leg","left_knee","right_knee","hips"}
-    if axes and not axes.body_conflict:
-        if axes.body in {"half","head","head_shoulders"} and part in lower:
-            return False
-        if axes.body=="three_quarter" and part in {"feet","left_foot","right_foot"}:
-            return False
-        if axes.body=="head" and part in {"torso","back"}:
-            return False
+    if _extent_excludes(axes,part):
+        return False
     return motion_part_visible(scene, actor, part, explicit_excluded=explicit_excluded)
 
 

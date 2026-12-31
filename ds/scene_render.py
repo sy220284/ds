@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.render.scene_render."""
 
-from .render import scene_render as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .render import scene_render as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".render.scene_render", __package__)
 from .render.scene_render import (
     annotations as annotations,
     json as json,

@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.validation.scene_validation."""
 
-from .validation import scene_validation as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .validation import scene_validation as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".validation.scene_validation", __package__)
 from .validation.scene_validation import (
     annotations as annotations,
     Any as Any,

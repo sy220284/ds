@@ -74,7 +74,7 @@ def guide() -> dict:
              "next": "将例子改为实际需求；完整候选及见证保存在文件。多人物、无人场景或精确简报使用下方专业入口，不自动套单人创作。"},
             {"title": "2 明确选择，按需精修", "commands": [
                 "ds choose candidates.json --number 1 --out scene.json"],
-             "next": "按实际候选序号选择；有待确认原文先核对并修订，或明确接受。可用 ds recommend scene.json --atlas --out recommendations.json 查看精修；仅对 replay_ready 项按给出的 choose 指令执行。"},
+             "next": "按实际候选序号选择；有待确认原文先核对并修订；仅在确实接受原文后执行 ds confirm-intent scene.json --accept-prose --out confirmed.json，后续使用 confirmed.json。可用 ds recommend scene.json --atlas --out recommendations.json 查看精修；仅对 replay_ready 项按给出的 choose 指令执行。"},
             {"title": "3 导出最终投送凭据", "commands": [
                 "ds compile scene.json --out handoff.json",
                 "ds compile scene.json --delivery --require-coordination --handoff --json",
@@ -83,7 +83,7 @@ def guide() -> dict:
             {"title": "4 成图后复查", "commands": [
                 "ds frame-review scene.json --handoff handoff.json --artifact-image actual.png --json > review-plan.json",
                 "ds frame-review scene.json --handoff handoff.json --artifact-image actual.png --observed observations.json --strict-production --json"],
-             "next": "外部成图后将 actual.png 改为实际本地图像文件，按计划录入真实观察至 observations.json，再运行复查。CLI 只核对文件绑定和人工证据，没有看图，规格通过不代表成图通过。"},
+             "next": "实际图像文件检查需要扩展依赖（仓库根目录运行 python -m pip install \".[review]\"）；无实际图片的规格复核无需安装。外部成图后将 actual.png 改为实际本地图像文件，按计划录入真实观察至 observations.json，再运行复查。CLI 只核对文件绑定和人工证据，没有看图，规格通过不代表成图通过。"},
         ],
         "detail_levels": {
             "unified": "单一创作模式：全维度判断适用性，尊重显式要求；未知的画面细节不虚构。",

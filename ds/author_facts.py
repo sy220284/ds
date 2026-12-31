@@ -41,7 +41,7 @@ _HELD_RELATION = r"(?:"+_HAND_POSITION_VERB+r"|"+_HELD_VERB+r")"
 HELD_SMALL_RELATION = re.compile(_HELD_RELATION+_SMALL_HELD_OBJECT)
 # A completed stop and stable stance imply standing when affirmed, but
 # negating completion or stability does not negate the standing posture.
-STANDING_BASE = ("站着","站立")
+STANDING_BASE = ("站着","站立","站直","双腿交叉站立")
 STANDING_SETTLED = ("站定","站住")
 STANDING_STABLE = ("站稳",)
 STATIC_STANDING = re.compile(r"(?:"+"|".join((*STANDING_BASE,*STANDING_SETTLED,*STANDING_STABLE))+r")")
@@ -62,6 +62,26 @@ BOOK_READING = r"(?:阅读(?:书本|书籍|一本书)|翻看(?:一本书|书本|
 PHONE_USE = r"(?:玩|看)手机"
 # Current local activity, not a new prop or a guessed attachment to either hand.
 PLANT_CARE_ACTIVITY = re.compile(r"(?:正在|正)?(?:修剪|整理)(?:花朵|花枝|花束|鲜花|叶片|盆栽)")
+# Common complete activity predicates, not a scene template or automatic
+# kitchen/tool/hand ownership claim.
+_DAILY_ACTION = r"(?:切菜|备菜|做饭|洗碗|准备(?:早餐|午餐|晚餐)|做(?:早餐|午餐|晚餐))"
+DAILY_ACTIVITY = re.compile(r"(?:正在|正)?"+_DAILY_ACTION+r"|一边"+_DAILY_ACTION+r"一边(?:回头|回眸|回望|微笑)")
+TIPTOE_REACH = re.compile(r"(?P<foot>踮脚|踮起脚尖|踮起脚)(?P<activity>(?:从(?:上层|高处|最高层)?书架(?:上)?)?(?:抽出?|取出?|拿出?|拿起)(?:一本书|书本|书籍|书|杯子|水杯))")
+
+
+def daily_activity_parts(text: str):
+    """The same current-action and support intervals for parse and replay."""
+    if reach:=TIPTOE_REACH.fullmatch(text):
+        return (("footwork",reach["foot"],reach.span("foot")),
+                ("action",reach["activity"],reach.span("activity")))
+    if DAILY_ACTIVITY.fullmatch(text):
+        if pair:=re.fullmatch(r"一边(?P<action>"+_DAILY_ACTION+r")一边(?P<response>回头|回眸|回望|微笑)",text):
+            return (("action",pair["action"],pair.span("action")),
+                    ("expression" if pair["response"]=="微笑" else "head_pose",pair["response"],pair.span("response")))
+        return (("action",text,(0,len(text))),)
+    return ()
+
+
 # Grooming uses a visible body endpoint, not a held object or a primary grip.
 HAIR_ADJUST = re.compile(r"(?P<side>左手|右手|一手)(?:轻轻|轻|自然|微微)?(?:整理|拨开|拨动|撩起)"
                          r"(?:耳边|鬓边|脸侧|额前)?(?P<target>发丝|头发)")
@@ -189,6 +209,9 @@ def location_span_allowed(text: str, start: int, stop: int) -> bool:
     if _local_body_region(text[start:]):
         return False
     value = text[start:stop]
+    # Paired simultaneous-action marker is not a locative suffix.
+    if value.endswith("一边") and "一边" in text[stop:]:
+        return False
     # A place noun head can also be a morpheme of a physical predicate.
     # Inspect its complete original token before accepting a clipped place.
     # Do not cut a genuine station name or a following nominal compound.
@@ -476,6 +499,8 @@ _PREDICATES = (
     ("hand_gesture", HAND_KNEE_CONTACT),
     ("hand_gesture", HAIR_ADJUST),
     ("action", PLANT_CARE_ACTIVITY),
+    ("action", DAILY_ACTIVITY),
+    ("action", TIPTOE_REACH),
     ("footwork", GROUND_FOOT_CONTACT),
     ("footwork", LIMB_FOOT_CONTACT),
     ("hand_gesture", SHORT_HANDHELD),

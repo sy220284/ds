@@ -51,7 +51,7 @@ _RELATION_DIRECTION = re.compile(
     r"(?P<direction>[左右](?:[前后上下])?|[前后上下])(?:方|侧)(?:来|照来|射来|照入|射入)?")
 _RELATION_RECEIVER = (r"(?:人物(?:的)?|主体(?:的)?|她(?:的)?|他(?:的)?)?"
                       r"(?:面部暗侧|脸部暗侧|暗侧脸颊|左侧脸颊|右侧脸颊|左脸颊|右脸颊|"
-                      r"左颊|右颊|脸颊|侧脸|双眼|眼睛|眼部|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
+                      r"左颊|右颊|脸颊|面颊|侧脸|双眼|眼睛|眼部|面部|脸部|脸|肩线|肩头|肩部|肩|头发|发丝|发梢|衣服|衣料|"
                       r"服装|背景|墙面|墙壁|墙|地面|地板|窗帘|道具)(?:上|处)?")
 # A complete coordinated receiving-surface list shares one asserted source.
 _RELATION_RECEIVERS = _RELATION_RECEIVER + r"(?:(?:与|和|及)" + _RELATION_RECEIVER + r")*"
@@ -90,7 +90,7 @@ _SOURCE_POSITION = r"(?:(?:画面)?(?P<before>"+_SOURCE_DIRECTION+r")(?:方|侧|
 _SOURCE_AFTER = r"(?:(?:从|来自)(?:画面)?(?:(?P<after>"+_SOURCE_DIRECTION+r")(?:方|侧|面)|(?P<rear>背后)))?"
 _SOURCE_QUALITY = r"(?:柔和地?|强烈地?|轻轻|微微)?"
 _LIGHT_TO = r"(?:照射在|照亮|照在|照到|照射|照|落在|落到|打在|补亮|提亮|托起)"
-_SOURCE_HEAD = _SOURCE_POSITION+r"(?P<quality_before>"+_SOURCE_QUALITY+r")(?P<source>"+_SOURCE_NAME+r")"+_SOURCE_AFTER
+_SOURCE_HEAD = r"(?:同一(?=主光|补光|轮廓光|背景光))?"+_SOURCE_POSITION+r"(?P<quality_before>"+_SOURCE_QUALITY+r")(?P<source>"+_SOURCE_NAME+r")"+_SOURCE_AFTER
 _DIRECT_ORIGIN=re.compile(_SOURCE_HEAD+r"(?:来|照来|射来|照入|射入)?")
 _DIRECT_RECEIVER=re.compile(_SOURCE_HEAD+
     r"(?P<only>只|仅)?(?P<negative>不直接|不)?(?P<quality_after>"+_SOURCE_QUALITY+r")(?:斜|直接)?"+
@@ -374,7 +374,7 @@ _RECEIVER_KEYS = {
     "面部暗侧":"shadow_face","脸部暗侧":"shadow_face","暗侧脸颊":"shadow_face",
     "左侧脸颊":"left_cheek","左脸颊":"left_cheek","左颊":"left_cheek",
     "右侧脸颊":"right_cheek","右脸颊":"right_cheek","右颊":"right_cheek",
-    "面部":"face","脸部":"face","脸":"face","侧脸":"face","脸颊":"cheeks",
+    "面部":"face","脸部":"face","脸":"face","侧脸":"face","脸颊":"cheeks","面颊":"cheeks",
     "双眼":"eyes","眼睛":"eyes","眼部":"eyes",
     "肩线":"shoulder","肩头":"shoulder","肩部":"shoulder","肩":"shoulder",
     "头发":"hair","发丝":"hair","发梢":"hair_tips","衣服":"garment","衣料":"garment","服装":"garment",
@@ -520,10 +520,18 @@ def source_direction_evidence(words):
             yield relation["source_id"],_key_direction_axes(relation["direction"]),word
 
 
-def source_direction_conflicts(words):
+_ROLE_COLOR = re.compile(r"(?P<color>红|橙|黄|绿|青|蓝|紫|粉|白)(?:色)?(?P<role>"+_SOURCE_ROLE+r")")
+
+
+def source_axis_conflicts(words):
+    """Contradictions on a single named emitter axis, not independent lamps."""
     occupied={}
     conflicts=[]
-    for identity,axes,word in source_direction_evidence(words):
+    evidence=list(source_direction_evidence(words))
+    for word in words:
+        if match:=_ROLE_COLOR.fullmatch(word):
+            evidence.append((_source_identity(match["role"]),{"color":match["color"]},word))
+    for identity,axes,word in evidence:
         for axis,component in axes.items():
             prior=occupied.setdefault((identity,axis),{})
             if prior and component not in prior:
@@ -632,8 +640,8 @@ def _face_key_exclusions(words):
 
 # Source-bound local focus hierarchy; unlike lighting, clarity has no
 # implied brightness, source position, or mandatory focal length.
-FACE_SHARP_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:是最(?:清楚|清晰)的(?:地方|区域)|最(?:清楚|清晰))")
-FACE_SOFT_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:虚化|失焦)")
+FACE_SHARP_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:是最(?:清楚|清晰)的(?:地方|区域)|最(?:清楚|清晰)|对焦|合焦)|对焦(?:脸|脸部|面部)")
+FACE_SOFT_CLAIM = re.compile(r"(?:脸|脸部|面部)(?:在后面|在后方|在背景)?(?:完全)?(?:虚化|失焦)")
 
 def face_receiver_state(scene, actor, *, visible_face=None):
     """Observe actual scope/pose; body-back does not prove head-back."""
@@ -889,6 +897,8 @@ def portrait_light_conflicts(lights,add,*,scene=None,actor=None,registered=(),ad
                               and r["mode"]=="direct" and r["receiver_key"] in face_parts),None)
             focus=next((raw for raw in _clauses(scene.get("goal"))+
                         _clauses(field_text(scene.get("fields",{}),"focus")) if FACE_SHARP_CLAIM.fullmatch(raw)),None)
+            direct_face = direct_face or next((word for word in _clauses(scene.get("goal"))
+                if re.fullmatch(r"(?:均匀|完全|充分)照亮(?:整张)?(?:脸|脸部|面部)",word)),None)
             if direct_face or focus:
                 add("light",direct_face or focus,dark,"完整剪影会压暗主体正面细节，与明确的面部受光或面部清晰首焦冲突；请选择保留面部细节或改为轮廓阅读。")
         if actor and face_claims and face_receiver_state(scene,actor)!="visible":

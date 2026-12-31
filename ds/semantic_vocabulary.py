@@ -33,7 +33,7 @@ _TERMS = {
  'time_of_day': {'morning':('早晨',),'morning_period':('上午',),'early_morning':('清晨',),'dawn':('黎明',),'midday':('中午',),'solar_noon':('正午',),'afternoon':('午后','下午'),'dusk':('黄昏','傍晚'),'night':('夜晚','夜间'),'late_night':('深夜','午夜')},
  'weather': {'overcast':('阴天','阴云天气'),'rain':('下雨','降雨','正在下雨'),'rainy_weather':('雨天',),'snow':('下雪','降雪','正在下雪'),'after_rain':('雨后','刚停雨','刚下过雨'),'clear':('晴天','晴朗天气')},
  'atmosphere': {'fog':('雾','雾气','有雾'),'thin_mist':('薄雾','轻雾','低位薄雾'),'dry_haze':('干霭','轻干霭')},
- 'eyelids': {'closed':CLOSED_EYELID_TERMS,'open':('睁眼','双眼睁开','自然睁眼'),'half_open':('半睁','半睁眼','微眯','松弛半睁'),'blinking':('眨眼','眨眼瞬间')},
+ 'eyelids': {'closed':CLOSED_EYELID_TERMS,'open':('睁眼','双眼睁开','自然睁眼','眼睛睁大','双眼睁大','睁开双眼','睁开眼睛'),'half_open':('半睁','半睁眼','微眯','松弛半睁'),'blinking':('眨眼','眨眼瞬间')},
  'gaze_expression': {'soft':('柔和眼神','眼神柔和','柔和停留'),'focused':('专注眼神','眼神专注','目光集中','稳定专注'),'relaxed':('放松眼神','目光放松','轻微出神'),'sharp':('锐利眼神','眼神锐利','眼神锐利有神','双眼锐利有神','锐利有神的眼神','目光凌厉')},
  'gaze': {'camera':('看镜头','看向镜头','看相机','看向相机','注视镜头','直视镜头','对视镜头','注视成像镜头','看向成像镜头'),'offscreen_left':('看向画外左侧','望向画外左侧'),'offscreen_right':('看向画外右侧','望向画外右侧')},
 }
@@ -483,6 +483,7 @@ def _literal(word, axis=None, negative=False):
         else:return None
         text=body.strip()
     if axis is None:text=_OWNER.sub('',text)
+    text=re.sub(r'^同时(?:还)?','',text)
     explicit_axis=axis is not None
     if axis in (None,"gaze"):
         from .gaze_semantics import literal_gaze_fact, vocabulary_gaze_key
@@ -502,8 +503,12 @@ def _literal(word, axis=None, negative=False):
     if text not in _ALIAS:
         text=re.sub(r'^(?:头发)?(?:扎成|梳成)','',text)
         if axis in (None,'attire'):
-            text,n=re.subn(r'^(?:身穿|穿着|穿|佩戴|戴着|戴)','',text,count=1);garment_verb=bool(n)
+            text,n=re.subn(r'^(?:(?:耳朵|耳部)(?:佩戴|戴着|戴)|身穿|穿着|穿|佩戴|戴着|戴)','',text,count=1);garment_verb=bool(n)
+            if garment_verb and (accessory:=re.fullmatch(r'(?:金色|银色|红色|黑色|白色)?(耳环|耳饰|耳夹|项链|胸针)',text)):
+                text=accessory[1]
     fact=_ALIAS.get(text)
+    if axis in (None,'palette') and re.fullmatch(r'(?:画面|整体)?保留(?:鲜艳)?(?:红|橙|黄|绿|青|蓝|紫|粉)色',text):
+        fact=('palette','chroma')
     if axis=='garment_color' and not fact and (color:=literal_palette_color(text)):fact=('garment_color',color)
     if fact and (axis is None or axis==fact[0] or (axis=='attire' and fact[0]=='garment_color')):
         if fact[0] in ('attire','garment_material') and not (negative or explicit_axis or garment_verb):return None
@@ -613,6 +618,7 @@ def _compound_facts(word,axis=None):
         axis='attire';text=text.strip()
     if axis not in (None,'attire'):return ()
     if axis is None:text=_OWNER.sub('',text)
+    text=re.sub(r'^同时(?:还)?','',text)
     if any(text.startswith(prefix) for prefix in _NEG):return ()
     text,n=re.subn(r'^(?:身穿|穿着|穿)','',text,count=1)
     if not n and axis!='attire':return ()
@@ -761,6 +767,8 @@ def _opposite_fact_keys(axis, key):
             return {"open","half_open"}
         if key in ("open","half_open"):
             return {"closed"}
+    if axis == "skin_finish":
+        return {"磨皮"} if key == "未磨皮" else {"未磨皮"} if key == "磨皮" else set()
     return set()
 
 
@@ -829,7 +837,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
                 for f in _compound_facts(word):facts.append(Proposition(f[0],f[1],prefixes[0],f[2],path,word))
     # Most create/compile calls have no exact exclusion at all. Do not load
     # the catalog on this path. Check complete typed clauses for local negatives.
-    if not any(not f.positive or f.axis in ("mouth_expression","body") or f.axis in GLOBAL_EXCLUSIVE for f in facts):
+    if not any(not f.positive or f.axis in ("mouth_expression","eyelids","body","skin_finish") or f.axis in GLOBAL_EXCLUSIVE for f in facts):
         possible=False
         for path,row in fields.items():
             if not isinstance(row,dict) or row.get('status') not in ('specified','inherited','variable'):continue
@@ -850,7 +858,7 @@ def vocabulary_conflicts(fields,goal,prefixes,extra=()):
     # Physical closure implies teeth cannot be visible and the lip opening
     # is not present. Derive only from an explicit whole mouth declaration.
     facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
-                 for f in list(facts) if f.positive and f.axis=='mouth_expression'
+                 for f in list(facts) if f.positive and f.axis in ('mouth_expression','eyelids','skin_finish')
                  for key in sorted(_opposite_fact_keys(f.axis,f.key), reverse=True))
     facts.extend(Proposition(f.axis,key,f.owner,False,f.path,f.witness)
                  for f in list(facts) if f.positive and f.axis=="body"

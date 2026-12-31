@@ -46,7 +46,7 @@ _HAIR_PHRASE = r'披肩散发|黑色短发|短发|寸头|光头|高马尾|低马
 _HAIR_DESCRIPTION = r'(?:纯黑|乌黑|黑色|深棕色|浅棕色|棕色|金色|银色)?(?:超长发|及腰长发|齐肩长发|披肩散发|长发|短发|高马尾|低马尾|马尾)(?:空气刘海|齐刘海|八字刘海|斜刘海|无刘海)?'
 _IDENTITY_DETAIL = r'(?:' + _AGE_PHRASE + r'的?)?(?:年轻|中年|年迈|年长)?(?:' + _HAIR_PHRASE + r')?'
 _IDENTITY = re.compile(r'(?:(?:一|1)(?:位|个|名))?' + _IDENTITY_DETAIL + _PERSON)
-_PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人)'
+_PERSON_DESCRIPTION = _IDENTITY_DETAIL + r'(?:' + _PERSON + r'|人|' + ROLE_NOUN + r')'
 _COUNT_NUMBER = r'(?<![0-9一二三四五六七八九十百千万零两])(?:[0-9]+|[一二三四五六七八九十百千万零两]+)'
 _CLASSIFIER = r'(?:个|位|名)'
 _EXACT_COUNT = re.compile(r'(?P<number>' + _COUNT_NUMBER + r')(?P<classifier>' + _CLASSIFIER + r')' + _PERSON_DESCRIPTION)
@@ -61,11 +61,19 @@ _VAGUE_QUANTITY = (r'(?:(?:大约|约|大概|将近|近|至少|至多|最多|超
 _VAGUE_COUNT = re.compile(_VAGUE_QUANTITY + _PERSON_DESCRIPTION)
 from .author_facts import REPRESENTED_CARRIER_TERMS, HEADWEAR_EXCLUSION
 _EMBEDDED_CARRIER = r'(?:' + '|'.join(REPRESENTED_CARRIER_TERMS) + r'|画(?=中|里|内))'
-_EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有)?(?:' + _VAGUE_QUANTITY
+_EMBEDDED = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)?(?:的|有|印着|印有|画着|画有)?(?:' + _VAGUE_QUANTITY
                        + r'|(?:另(?:外)?)?' + _COUNT_NUMBER + _CLASSIFIER + r'?)?' + _PERSON_DESCRIPTION)
 # The represented noun may also follow a human description. Require an
 # adjacent carrier, not a possessive ("女生的照片" can describe real person).
-_REPRESENTED_NOUN = re.compile(_PERSON_DESCRIPTION + r'(?:肖像画|画像|雕像|壁画|墙画|插画)')
+_REPRESENTED_NOUN = re.compile(_PERSON_DESCRIPTION + r'(?:角色)?(?:肖像画|画像|雕像|壁画|墙画|插画|人偶|假人|玩偶|手办|模型)')
+# A human word modifying a nominal carrier or product is not a live
+# participant. These nouns establish the head, not a new person or gender.
+# Keep the existing positive actor/representation grammar independent.
+_PRODUCT_HEAD = re.compile(r'(?:腕表|手表|香水|帽子|手套|手提包|高跟鞋|鞋包|服装|连衣裙|牙刷|(?:皮|腰|表)带|(?:手机|保护)壳)')
+_PRODUCT_MODIFIER = re.compile(r'(?:女士|男士|女性|男性)(?:专用|款|用)?')
+_CARRIER_MODIFIER = re.compile(_PERSON_DESCRIPTION + r'(?:的)?(?:广告牌|宣传牌|海报|肖像(?:画|照片)?|摄影作品|照片)')
+_VISIBLE_CARRIER_CONTEXT = re.compile(r'挂着|挂有|摆着|摆放|贴着|悬挂|画面(?:只|仅)?有|(?:街边|背景|桌上|墙上|橱窗)(?:的|里|中)?(?:有|放着|挂着)|印着|印有')
+_PAST_ACTOR = re.compile(_PERSON_DESCRIPTION + r'(?:曾经|以前|过去)(?:走过|到过|来过|去过|待过|居住过)')
 # In-frame represented-subject predicates must not leak to the actual actor.
 _REPRESENTED_SUBJECT = re.compile(r'^(?:' + _EMBEDDED_CARRIER + r')(?:中的人|里的人|上的人|内的人)?(?=穿|身穿|戴|回头|微笑|看向|看着|(?:也)?有)')
 # Distinct roster syntax witnesses count, but does not bind character IDs.
@@ -87,7 +95,7 @@ _EMBEDDED_LOCATIVE = re.compile(_EMBEDDED_CARRIER + r'(?:上|中|里|内)(?:的|
 _UMBRELLA_ACTION = r'(?:撑着|撑)(?:一把)?(?:半透明|透明|黑色|白色|红色|蓝色|绿色|黄色|油纸|折叠|长柄|遮阳)*(?:雨)?伞'
 # 人物词以「和/与/跟/同」连接：疑似多主体，提示显式声明（不自动增人）。
 _MULTI_PERSON = re.compile(_PERSON + r'[^，,；;。]{0,4}(?:和|与|跟|同)[^，,；;。]{0,6}' + _PERSON)
-_ENVIRONMENT = re.compile(r'玻璃温室|火车站|温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|' + STAIR_PATTERN + r'|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书房|卧室|厨房|庭院|公园|街道|森林|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
+_ENVIRONMENT = re.compile(r'玻璃温室|火车站|温室花园|列车窗边|火车窗边|玻璃大厅|砂岩峡谷|狭缝岩壁|建筑走廊|观景台|落地窗|藏书室|' + STAIR_PATTERN + r'|花园|竹林|园林|林间|湖边|湖畔|湖岸|草原|草甸|沙漠|戈壁|荒漠|花房|海滨|窗畔|窗前|街巷|巷口|小卖部|店铺|商店门口|商店|寺庙|长廊|古桥|拱桥|木桥|廊桥|桥上|坡道|灯塔海边|灯塔海岸|高大教堂|教堂|灯塔|钟楼|塔楼|城堡|雪山|山峰|雪地|花径|山野|山谷|溪流|海边|海岸|图书馆|书架前|书架旁|书房|卧室|厨房|庭院|公园|街道|森林|木椅|阳台|桌面|木桌|工作室|便利店|商店门口|车站|站台|天台|楼顶|屋顶|古镇石桥|石桥|古镇|商场|博物馆|美术馆|咖啡馆|咖啡厅|展厅|广场|街角|窗边|山顶|峡谷|沙滩|海滩|鸟居|柱廊|拱廊|步行街|地铁站|游乐园|植物园|温室|校园')
 _SIGNAL_NEGATION = re.compile(r'(?:也)?(?:不要|禁止|没有|不|没|未)(?:回头|回眸|回望|转头|屏息|屏住呼吸|行走|步行|迈步|' + _UMBRELLA_ACTION + r')')
 _COMPLEX_NEGATION = re.compile(r'不想|不愿|不打算|不需要|不用|无需|无须|不再|不要再|别再|没有不|不是不|并非不|不得不|不能不|不曾|未曾|没有再|还没|并未|尚未|未必|不一定')
 from .author_facts import BIE_OPERATOR
@@ -208,6 +216,9 @@ _LEADING_PLACE = re.compile(r"(?:在|位于|于)?" + _PLACE_BODY)
 
 
 def _predicate_place(clause: str, start: int):
+    if clause.startswith("正在",start):
+        # 正 is an aspect modifier; 在 still introduces the proven venue.
+        start+=1
     if non_location_domain(clause[start:]):
         return None
     matches = [m for pattern in (_EXACT_LOCATION, _DECORATED_LOCATION)
@@ -219,6 +230,18 @@ def _predicate_place(clause: str, start: int):
     if opened := open_locative(clause, start):
         matches.append(opened)
     return max(matches, key=lambda m: m.end(), default=None)
+
+
+def _actor_predicate_with_place(clause, start, owner, *, allow_bare=False):
+    """Single literal decision of an activity and its bounded venue."""
+    if predicate:=actor_predicate(clause,start,owner):
+        return predicate,None
+    place=_predicate_place(clause,start)
+    if not place and allow_bare:
+        place=_location_body(clause,start)
+    if place and (predicate:=actor_predicate(clause,place.end(),owner)):
+        return predicate,place
+    return None,None
 
 def _bare_relative_place(value: str):
     """A complete physical venue plus its own explicit relative locator.
@@ -1080,13 +1103,28 @@ def _label(clause: str) -> tuple[str, str] | None:
     return (_LABELS[key], match[2].strip()) if match and key in _LABELS else None
 
 
+def _product_modifier_spans(clause: str):
+    """A gendered audience modifier requires a proved nominal product head."""
+    from .semantic_domains import physical_object
+    for marker in _PRODUCT_MODIFIER.finditer(clause):
+        tail=clause[marker.end():]
+        if head:=_PRODUCT_HEAD.match(tail):
+            yield marker.start(),marker.end()+head.end()
+        elif (re.fullmatch(r"[一-龥A-Za-z0-9]{1,16}",tail)
+              and not re.search(r"穿|戴|拿|握|提|背着|坐|站|看|望|注视|走|回头|微笑|使用|正在|位于|在|买|卖",tail)
+              and (_GARMENT_END.search(tail) or physical_object(tail))):
+            # Reuse established garment/object noun domains for qualified
+            # product descriptions; an actor predicate is not a noun.
+            yield marker.start(),len(clause)
+
+
 def _product_context(text: str) -> bool:
     text = _recognition_view(text)
-    explicit = re.search(r'(?:产品|商品)[:：]|产品摄影|商品摄影|商业静物摄影', text)
+    explicit = re.search(r'(?:产品|商品)(?:[:：]|摄影|特写|图)|商业静物摄影', text)
     opening = re.match(r'\s*(?:(?:拍|拍摄))?一(?:只|个|台|部)[^，,。；;]{0,10}(?:杯|瓶|相机|手机|手表|台灯)', text)
     # An incidental cup in an otherwise landscape brief does not change the
     # subject profile. Only an explicit product label/style or opening counts.
-    return bool(explicit or opening)
+    return bool(explicit or opening or any(lo==0 for lo,_ in _product_modifier_spans(re.split(r"[，,；;。]",text,maxsplit=1)[0])))
 
 
 def _has_person_cue(view: str) -> bool:
@@ -1107,13 +1145,28 @@ class _EntityScope:
     absence: tuple[int, int] | None = None
     live_roster: tuple[tuple[int, int], ...] = ()
     roster_place: tuple[int, int] | None = None
+    nominal_nonlive: bool = False
 
 
 _SINGULAR_ACTOR = re.compile(r"(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION)
 _LOCATIVE_ROSTER = re.compile(r"有(?P<roster>" + _SINGULAR_ACTOR.pattern
                               + r"(?:(?:和|与|及|、)" + _SINGULAR_ACTOR.pattern + r")+)\Z")
 _EXCLUSIVE_LIVE = re.compile(r"(?:只有|仅有|唯一的真人是|唯一真人是)(?P<identity>(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION + r")$")
-_ABSENT_LIVE = re.compile(r"^(?:现场|实景中|实际场景中)?(?:无人(?!机|车|船|驾驶)|没有人物|不出现人物|不要人物|空镜)")
+# One absence grammar for frame scope, zero/total quantifiers and both
+# predicate orders. A background-only or other-person exclusion is not
+# an exclusion of the current primary subject.
+_LIVE_ZERO_NOUN = r"(?:真人|人物|人)(?![物品员群影])"
+_LIVE_ZERO_QUANTIFIER = r"(?:任何|一(?:个|位|名)|所有|全部)?"
+_ABSENT_LIVE = re.compile(
+    r"^(?:整个)?(?:现场|实景中|实际场景中|场景(?:中|里|内)?|画面(?:中|里|内)?|镜头(?:中|里|内)?)?(?:"
+    r"无人(?!机|车|船|驾驶)|空镜|无真人|(?:没有|不要|禁止|不允许|不出现|不得出现)"
+    +_LIVE_ZERO_QUANTIFIER+_LIVE_ZERO_NOUN+
+    r"|"+_LIVE_ZERO_QUANTIFIER+_LIVE_ZERO_NOUN+
+    r"(?:全部|全都|均|都|也)?(?:不出现|不要出现|不入画|不入镜|不出镜|出画|在画外|没有|不在画面(?:中|里|内)?)(?=$))"
+)
+# A denied gender alone does not prove zero people; it is nevertheless
+# not affirmative count evidence.
+_DENIED_IDENTITY = re.compile(r"^(?:没有|无)(?:" + _PERSON + r")$")
 _RELATIVE_ACTOR = re.compile(r"^(?:一|1)" + _CLASSIFIER + _PERSON_DESCRIPTION
                              + r"(?:站|坐|停|立)?(?:在|位于)(?:她|他)(?:的)?(?:旁边|身旁|身边|身后|前面|左侧|右侧)$")
 
@@ -1144,6 +1197,20 @@ def _entity_scope(clause: str) -> _EntityScope:
             return _EntityScope("\uffff" * len(clause), ((0,len(clause)),), False, False)
     for match in matches:
         view[match.start():match.end()] = ['\uffff'] * len(match[0])
+    # Nominal human modifiers and explicitly historical actors do not
+    # contribute to present-frame cast. A following actual actor remains
+    # visible because only the matching source spans are masked.
+    nominal_nonlive = False
+    for start,end in _product_modifier_spans(''.join(view)):
+        nominal_nonlive = True
+        view[start:end] = ['\uffff'] * (end-start)
+    patterns = (_PAST_ACTOR,)
+    if _VISIBLE_CARRIER_CONTEXT.search(clause):
+        patterns += (_CARRIER_MODIFIER,)
+    for pattern in patterns:
+        for match in pattern.finditer(''.join(view)):
+            nominal_nonlive = True
+            view[match.start():match.end()] = ['\uffff'] * len(match.group())
     physical = ''.join(view)
     for denied in _DENIED_COUNT.finditer(physical):
         view[denied.start():denied.end()] = ['\uffff'] * len(denied.group())
@@ -1175,7 +1242,7 @@ def _entity_scope(clause: str) -> _EntityScope:
     absence = _ABSENT_LIVE.match(physical)
     return _EntityScope(physical, tuple(m.span() for m in matches),
                         ambiguous, dangling, exclusive,
-                        absence.span() if absence else None, roster, roster_place)
+                        absence.span() if absence else None, roster, roster_place, nominal_nonlive)
 
 
 def _count(clauses: list[str]) -> tuple[int | None, bool]:
@@ -1232,7 +1299,7 @@ def _count_details(clauses: list[str], *, allow_initial_actor=True) -> tuple[int
         if scope.absence:
             counts.add(0)
             continue
-        if _NEGATED.match(clause):
+        if _NEGATED.match(clause) or _DENIED_IDENTITY.fullmatch(clause):
             continue
         if scope.live_roster:
             counts.add(len(scope.live_roster))
@@ -1917,6 +1984,18 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                         scope_owner=f"{owners[0]}.{side}_hand",target=target,object_role=role))
     def person(axis, value, phrase, *, append=False, bounds=None, source_spans=None):
         if len(owners)==1:
+            from .author_facts import daily_activity_parts
+            if axis=="action" and isinstance(value,str) and phrase==value:
+                parts=daily_activity_parts(value)
+                if (len(parts)>1 and all(key not in labelled for key,_,_ in parts)
+                        and (interval:=source.locate(phrase,bounds=bounds))):
+                    # Compound activity channels share source and owner,
+                    # not a fabricated support or object binding.
+                    cover(phrase,bounds=interval)
+                    for key,literal,(a,b) in parts:
+                        put(_subject_path(owners[0],key),literal,literal,append=True,
+                            bounds=(interval[0]+a,interval[0]+b))
+                    return True
             put(_subject_path(owners[0],axis),value,phrase,append=append,bounds=bounds,source_spans=source_spans)
             return True
         return False
@@ -2995,11 +3074,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
                 progressive = re.match(r"正在|在(?=[^在])", clause[prefix_end:])
                 if progressive and actor_predicate(clause, prefix_end+progressive.end(), owners[0]):
                     prefix_end += progressive.end()
-            predicate = actor_predicate(clause, prefix_end, owners[0])
-            place = None
-            if not predicate and (loc := _predicate_place(clause, prefix_end)):
-                if candidate := actor_predicate(clause, loc.end(), owners[0]):
-                    predicate, place = candidate, loc.group()
+            predicate,loc = _actor_predicate_with_place(clause,prefix_end,owners[0],allow_bare=bool(identity_match))
+            place=loc.group() if loc else None
+            if loc and clause[prefix_end:loc.start()]=="正":
+                cover("正",bounds=(prefix_end,loc.start()))
             if predicate and predicate.axis not in labelled and (not place or "scene" not in labelled):
                 if identity_match:
                     identify_physical_person(clause[:identity_match.end()])
@@ -3226,9 +3304,11 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             known=True
         identity = _IDENTITY.match(clause)
         after_identity = bool(location and identity and identity.end() <= location.start()
-                              and not clause[identity.end():location.start()].strip())
+                              and clause[identity.end():location.start()].strip() in ("","正"))
         if location and (location.start() == 0 or after_identity or re.search(_WEAR,clause)) and not re.search(r'画作|图案|卡片|文字|写有',clause):
             if 'scene' not in labelled: put('scene',location[0],location[0],append=True)
+            if after_identity and clause[identity.end():location.start()]=="正":
+                cover("正",bounds=(identity.end(),location.start()))
             known=True
         elif (not non_location_domain(clause) and not _IDENTITY.search(clause) and not re.match(r"她|他|人物|主体",clause)
                 and any(not set(range(m.start(),m.end())) <= actor_only for m in _ENVIRONMENT.finditer(clause))) and not re.search(r'画作|图案|卡片|文字|写有|身穿|穿着',clause):
@@ -3619,7 +3699,15 @@ def plan_intent(request: Any, *, scene: dict | None = None, _include_choices: bo
         owners = []
     conflicts=[]; fatal=False
     roster_needed = (base is None and ids is None and (uncertain_plural or (inferred or 0) > 3))
-    if inferred == -1 or (not roster_needed and inferred is not None and inferred != len(owners)) or (
+    # An empty frame may preserve a cast across a series/edit transaction.
+    # Only typed offscreen visibility (not the word "empty" alone) proves
+    # that a durable declared actor is not a currently visible person.
+    zero_visible=False
+    if inferred==0 and owners:
+        from .frame_visibility import _scopes
+        scopes=_scopes(base if base is not None else {"fields":declared_fields})
+        zero_visible=all(scopes.get(owner,{}).get("mode")=="offscreen" for owner in owners)
+    if inferred == -1 or (not zero_visible and not roster_needed and inferred is not None and inferred != len(owners)) or (
             original_owners is not None and ids is not None and set(ids) != set(original_owners)):
         conflicts.append({'code':'subject_count_conflict','path':'subjects','message':'明确人数或主体与现有场景/声明冲突；不自动增删人物。',
                           'inferred_count': inferred, 'declared_count': len(owners)})

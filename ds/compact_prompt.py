@@ -1,6 +1,12 @@
 """Compatibility imports; implementation lives in ds.render.compact_prompt."""
 
-from .render import compact_prompt as _implementation
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .render import compact_prompt as _implementation
+else:
+    from importlib import import_module as _import_module
+    _implementation = _import_module(".render.compact_prompt", __package__)
 from .render.compact_prompt import (
     compact_prompt as compact_prompt,
     layered_prompt as layered_prompt,

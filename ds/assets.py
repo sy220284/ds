@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from copy import deepcopy
 from importlib import resources
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
@@ -346,9 +347,8 @@ def _read(path):
         raise _bad("catalog", "无法将目录读取为 UTF-8 JSON。") from exc
 
 
-def load_asset_catalog(path: str | Path | None = None) -> dict:
-    if path is not None:
-        return normalize_asset_catalog(_read(Path(path)))
+@lru_cache(maxsize=1)
+def _bundled_asset_catalog() -> dict:
     root = resources.files("ds").joinpath("asset_data")
     combined = {"schema_version": 1, "assets": [], "presets": []}
     for filename in _FILES:
@@ -364,6 +364,13 @@ def load_asset_catalog(path: str | Path | None = None) -> dict:
                 raise _bad(f"{filename}.{group}", "目录条目须为数组。")
             combined[group].extend(values)
     return normalize_asset_catalog(combined, default_origin="synthetic")
+
+
+def load_asset_catalog(path: str | Path | None = None) -> dict:
+    """Validate bundled resources once; never share mutable results or cache user files."""
+    if path is not None:
+        return normalize_asset_catalog(_read(Path(path)))
+    return deepcopy(_bundled_asset_catalog())
 
 
 def _dimension(key: str) -> str:

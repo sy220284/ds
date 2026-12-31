@@ -56,6 +56,8 @@ def _hand_state(text, inherited_side=None):
     """Complete actor-local state; only an explicit conjunction supplies an omitted side."""
     core = re.sub(r"^同时", "", _OWNER.sub("", _LABEL.sub("",text)))
     from .author_facts import book_turn_hands
+    if core=="空手":
+        return "双手","empty"
     if hands:=book_turn_hands(core):
         return ("双手" if len(hands)==2 else {"left":"左手","right":"右手"}[hands[0]]), "engaged"
     from .semantic_domains import hand_gesture_atom
@@ -70,8 +72,11 @@ def _hand_state(text, inherited_side=None):
         normalized=re.sub(r"^("+_SIDE+r")"+HAND_REQUIREMENT,
                           lambda m: "双手" if m[1]=="两手" else m[1],word)
         normalized=re.sub(r"^(左手|右手|双手)(?:手持)",r"\1持",normalized)
+        anonymous=re.match(r"^(?:一只手|另一只手|一手|另一手|手里|手中)",normalized)
+        if anonymous:
+            normalized="左手"+normalized[anonymous.end():]
         if (atom:=hand_gesture_atom(normalized)) and atom.get("contact") in (None,"hold","pinch"):
-            return {"left":"左手","right":"右手","both":"双手"}[atom["hand"]], "held"
+            return ("any" if anonymous else {"left":"左手","right":"右手","both":"双手"}[atom["hand"]]), "held"
     return None
 
 
@@ -173,6 +178,27 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             result.append({"code":"request_conflict","path":path,"message":message,"values":[a,b]})
     goal_words=_clauses(goal)
     neg_words=_clauses(field_text(fields,"negative"))
+    # Reuse the roster's exact physical/represented scope, rather than
+    # letting a previously created cast or prose confirmation certify it.
+    if prefixes:
+        from .intent_planner import (_ABSENT_LIVE, _entity_scope, _count_details,
+            _PRODUCT_MODIFIER, _CARRIER_MODIFIER, _PAST_ACTOR, _EMBEDDED_CARRIER)
+        absence = next((word for word in goal_words if _ABSENT_LIVE.fullmatch(word)), None)
+        from .visual_method_witness import visible_actors
+        if absence and (visible:=visible_actors({"fields":fields})):
+            add("subjects",absence,str(len(visible)),"明确要求画面无人，与当前可见真人主体冲突；请移除错误主体或声明其出画。")
+        elif (not absence and isinstance(goal,str)
+                and (re.search(_EMBEDDED_CARRIER,goal) or any(pattern.search(goal) for pattern in
+                     (_PRODUCT_MODIFIER,_CARRIER_MODIFIER,_PAST_ACTOR)))
+                and any("default:person" in str(fields.get(pre+"appearance",{}).get("source","")) for pre in prefixes)
+                and (visible:=visible_actors({"fields":fields}))):
+            # Only inferred/default identity can be invalidated by a
+            # nominal product/depiction. An explicitly supplied cast is
+            # not erased by a product noun elsewhere in its brief.
+            nonlive = next((word for word in goal_words
+                            if (scope:=_entity_scope(word)).nominal_nonlive or scope.represented),None)
+            if nonlive and _count_details(goal_words)[0] in (0,None):
+                add("subjects",nonlive,str(len(prefixes)),"当前原文只证明非真人载体，不能为其补一个真人默认身份；请明确创作主体。")
     facts=[]
     for path,words,neg in (("goal",goal_words,False),("negative",neg_words,True)):
         for word in words:
@@ -218,7 +244,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
     # Global source and tone constraints are not conditional on a portrait
     # owner. Match the typed origin or equivalent direct receiver relation,
     # never infer a facial key or a color on an unnamed object.
-    from .portrait_cues import source_origin_relation, source_direction_evidence, source_direction_conflicts
+    from .portrait_cues import source_origin_relation, source_direction_evidence, source_axis_conflicts
     from .palette_intent import global_tone_clause
     current_lights=_clauses(field_text(fields,"light"))
     entry=fields.get("light",{})
@@ -237,10 +263,35 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         if tone:=global_tone_clause(word):
             if tone not in {global_tone_clause(w) for w in _clauses(field_text(fields,"palette"))}:
                 add("palette",word,field_text(fields,"palette"),"作者明确的整体色调未保留；请同步修订原文与配色。")
-    for first,second in source_direction_conflicts(goal_words+current_lights):
-        add("light",first,second,"同一明确光源在同一方向轴相互冲突，请明确不同光源或确定方向。")
+    for first,second in source_axis_conflicts(goal_words+current_lights):
+        add("light",first,second,"同一明确光源的方向或颜色相互冲突，请明确独立光源角色或选定一致取值。")
+    # Complete, scope-bound opposing propositions. Do not convert prose
+    # into invented numeric values or treat an aesthetic tradeoff as a law.
+    # Whole-frame assertions remain applicable to landscapes and products.
+    pairs=(
+        ("framing",False,r"(?:禁止|不要|不得|不允许|不进行)(?:自动)?裁切",
+         r"(?:自动|后期)(?:裁掉|裁去|裁切掉|裁剪掉)[^，,；;。]+","禁止自动裁切与明确自动裁掉画面元素冲突。"),
+        ("scene",False,r"(?:无|没有|不要|禁止出现)(?:任何)?(?:文字|可读文字)",
+         r"(?:墙面|墙上|背景|画面|招牌|广告牌|海报)(?:上|中|里)?(?:有|出现|保留)(?:清晰可读的|清晰的|可读的)?文字","明确排除全部文字与实际可读文字载体冲突。"),
+        ("light",False,r"(?:无|没有|不出现)(?:任何)?(?:可见)?阴影",
+         r"(?:脸上|脸部|面部|墙面|地面)(?:上)?(?:有|出现)?(?:一道|一片|一块)?(?:清晰的?|硬光|硬边)(?:阴影|影子)","全帧明确无阴影与同帧可见阴影冲突。"),
+        ("scene",False,r"(?:纯色|单一纯色|均匀纯色)背景",
+         r"(?:画面)?背景(?:中|里)?(?:有|出现|保留)(?:密集的?|连续的?|清楚可辨的?)?(?:建筑|房屋|树木|山峰|街道|人群|窗户)","纯色背景与同一背景的明确可辨景物冲突。"),
+        ("framing",True,r"(?:人像|人物|主体)(?:占满|充满|几乎占满)(?:整个)?(?:画面高度|画高)",
+         r"(?:同时)?(?:画面中)?(?:人物|主体|人像)(?:非常|极其|特别)小","同一主体不能既占满画高又在同一画面中极小。"),
+    )
+    for path,actor_local,left,right,message in pairs:
+        if actor_local and not unique:
+            continue
+        words=goal_words+_clauses(field_text(fields,path))
+        negative=next((w for w in words+neg_words if re.fullmatch(left,w)),None)
+        if negative and (positive:=next((w for w in words if re.fullmatch(right,w)),None)):
+            add(path,negative,positive,message)
     if not unique:
         return result
+    from .frame_visibility import literal_extent_conflicts
+    for first,second in literal_extent_conflicts(fields, goal, words=goal_words):
+        add("framing",first,second,"明确景别与必须入画或排除的身体部位冲突，请统一可见范围。")
     # The same source-owned, complete route and phase accepted by the
     # planner must survive later field changes. Never infer a route from a
     # noun in the background, or bind an unconfirmed multi-actor clause.
@@ -251,6 +302,39 @@ def bounded_fact_conflicts(fields, goal, prefixes):
         current=field_text(fields,path)
         if raw not in _clauses(current):
             add(path,raw,current,"明确的主体动作或物理关系未保留在当前字段；请同步修订原文与字段。")
+    # Known everyday activities and their support are source-owned too.
+    # Reuse the resolver rather than certifying a previously parsed report
+    # after someone changes its activity, footwork or location.
+    from .author_facts import DAILY_ACTIVITY,TIPTOE_REACH,daily_activity_parts
+    if isinstance(goal,str) and (DAILY_ACTIVITY.search(goal) or TIPTOE_REACH.search(goal)):
+        from .intent_planner import _front_actor_place,_request_actor_start,_actor_predicate_with_place,_unique_actor_scope,_owners
+        sources=_clause_sources(goal)
+        owners=_owners({"fields":fields})
+        affirmed=[(i,i+len(w)) for i,w,q in scoped_clauses(goal)
+                  if not q and w==goal[i:i+len(w)]]
+        for part in sources:
+            word=part.text
+            if not any(a<=part.offsets[0] and part.offsets[-1]<b for a,b in affirmed):
+                continue
+            identity=_IDENTITY.match(word,_request_actor_start(word))
+            front=_front_actor_place(word)
+            if not (identity or front or _unique_actor_scope(sources,part,owners)):
+                continue
+            start=front[0].end() if front else identity.end() if identity else 0
+            predicate,place=_actor_predicate_with_place(word,start,prefix,allow_bare=bool(identity))
+            if not predicate or not (parts:=daily_activity_parts(predicate.text)):
+                continue
+            if front:
+                require_literal("scene",word[:front[1]])
+            elif place:
+                require_literal("scene",place.group())
+            for axis,raw,_ in parts:
+                path=prefix+axis
+                if axis=="action":
+                    normalize=lambda w:re.sub(r"^(?:正在|正)","",w)
+                    if any(normalize(w)==normalize(raw) for w in _clauses(field_text(fields,path))):
+                        continue
+                require_literal(path,raw)
     # An admitted pronoun-owned exact hand operand may not disappear or
     # silently change its contact object during a later scene transaction.
     from .gaze_semantics import BOUND_ACTOR_PRONOUN
@@ -425,7 +509,7 @@ def bounded_fact_conflicts(fields, goal, prefixes):
             if len(matching)==1 and _unique_actor_scope(sources,matching[0],_owners({"fields":fields})):
                 if FACE_SHARP_CLAIM.fullmatch(word):
                     require_literal("focus",word)
-                    for current in focus_words:
+                    for current in focus_words+goal_words:
                         if FACE_SOFT_CLAIM.fullmatch(current):
                             add("focus",word,current,"同一面部不能同时作为最清晰区域和失焦区域。")
                     from .portrait_cues import face_receiver_state
@@ -579,6 +663,8 @@ def bounded_fact_conflicts(fields, goal, prefixes):
                 table.setdefault(side,word)
     for side in sorted(held.keys() & empty.keys()):
         add(prefix+"hand_gesture",held[side],empty[side],"同一侧手同时要求持物或操作物件和空手；请明确接触关系。")
+    if "any" in held and {"左手","右手"} <= empty.keys():
+        add(prefix+"hand_gesture",held["any"],empty["左手"],"明确至少一只手持物与双手空着互斥；不能凭空分配左右手。")
     # Exact known target-directed gaze can be present solely in a retained
     # literal goal. Accepting prose cannot make it coexist with closed eyes.
     from .goal_claims import _gaze_literal, control_value

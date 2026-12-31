@@ -230,7 +230,12 @@ def physical_object(text):
         # erase the author's physical vessel in a semantic object atom.
         return text if text=="咖啡杯" else _OBJECT_CANON[_HELD_OBJECT_KEYS[text]]
     # Quantifiers belong to the surface noun, never to hand count.
-    token=re.sub(r"^一(?:本|个|只|把|部|束|杯|支|张|件)", "",text)
+    # A quantified flower is a concrete object; bare "看花" may
+    # instead describe an activity or a broad scene. Do not expand
+    # unsupported gaze/subject inference just to recognize hand contact.
+    if re.fullmatch(r"一(?:束|朵|支)(?:鲜)?(?:花|花朵)",text):
+        return "花"
+    token=re.sub(r"^一(?:本|个|只|把|部|束|朵|杯|支|张|件)", "",text)
     if (re.fullmatch(r"[㐀-鿿A-Za-z0-9·]{1,18}",token)
             and (_OBJECT_END.search(token) or any(re.fullmatch(pattern,token) for pattern in _CARRIERS.values()))):
         return token
