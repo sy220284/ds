@@ -257,7 +257,7 @@ def _without_content_defaults(report):
             "status":"complete" if len(accepted)==count else "partial"}
 
 
-def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed=False, reserved=()):
+def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed=False, reserved=(), geometry_report=None):
     from .directions import apply_direction
     from .flow_contract import scene_digest
     from .unified_mode import compact_candidate_dimension_coverage
@@ -353,7 +353,8 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed
     # Reuse the existing joint solver's layout witness only, never import
     # its scene/pose/medium defaults into a brief it could not interpret.
     from .portrait_motion import face_claims
-    if not typed and template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
+    geometric=geometry_report
+    if geometric is None and not typed and template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
             figure_height_claims(template) or any(face_claims(template))):
         geometry_plan=deepcopy(plan)
         source=geometry_plan["candidates"][0]["scene"]
@@ -361,10 +362,11 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False, typed
             if not source["fields"].get(path,{}).get("value"):
                 source["fields"][path]=deepcopy(template["fields"][path])
         geometric=create_portraits(original,count=count,direction=direction,avoid=avoid,_plan=geometry_plan)
+    if geometric is not None:
         variations=[]
         for row in geometric["options"]:
             witness={k:deepcopy(v) for k,v in row["scene"]["fields"].items()
-                     if k in ("layout","composition","framing")}
+                     if k in ("layout","composition","framing","camera.angle")}
             variations.append((row["id"],None,witness))
     for identity,composition,witness in variations:
         if len(options)>=count:
@@ -416,20 +418,30 @@ def create_brief(text, *, count=1, direction=None, closed=False, avoid=()):
     if plan["conflicts"]:
         _select_current_plan(plan,"literal")
     known_single=plan["constraints"]["profile"]=="portrait" and plan["constraints"]["subject_count"]==1
-    if known_single and not plan["questions"] and plan["candidates"]:
+    from .author_facts import clause_modality
+    # Unrecognized prose alone is not a choice. Preserve genuinely undecided
+    # alternatives and scope constraints instead of deciding for the author.
+    choice=any(q.get("blocking") or clause_modality(q.get("clause",q.get("text","")))=="alternative"
+               for q in plan["questions"])
+    geometry_report=None
+    if known_single and plan["candidates"]:
         candidate=plan["candidates"][0]["scene"]
         if candidate["fields"].get("scene",{}).get("value") or any(
                 path.endswith((".action",".pose")) and row.get("value") for path,row in candidate["fields"].items()):
             try:
                 report=create_portraits(text,count=count,direction=direction,closed=closed,avoid=avoid,_plan=plan)
-                if result:=_without_content_defaults(report):
+                if choice:
+                    return report
+                if plan["questions"]:
+                    geometry_report=report
+                elif result:=_without_content_defaults(report):
                     return result
             except WorkflowError as exc:
                 # Failure to find a registered carrier or style is not itself
                 # a contradiction. Do not bypass physical/geometry errors.
-                if exc.code not in ("create_style_required","create_scene","shot_structure_required"):
+                if exc.code not in ("create_style_required","create_scene","shot_structure_required","shot_protected","shot_scope_required"):
                     raise
-    return _open_brief_candidates(plan,count=count,direction=direction,avoid=avoid,closed=closed)
+    return _open_brief_candidates(plan,count=count,direction=direction,avoid=avoid,closed=closed,geometry_report=geometry_report)
 
 
 

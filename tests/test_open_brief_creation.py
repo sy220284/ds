@@ -187,3 +187,14 @@ class OpenBriefCreation(unittest.TestCase):
                 rc,result=cli("compile","-","--delivery","--require-coordination",data=row["scene"])
                 self.assertEqual(rc,0,result)
                 self.assertEqual(result["prompt"],row["prompt"])
+
+    def test_unprovable_open_composition_does_not_lock_a_normal_brief(self):
+        for brief in ("人物在玻璃温室，侧光，半身", "人物在车站，迈步，人物居中"):
+            with self.subTest(brief=brief):
+                rc,report=cli("create",brief,"--count","1")
+                self.assertEqual(rc,0,report)
+                row=report["options"][0]
+                self.assertEqual(row["scene"]["goal"],brief)
+                self.assertIn(brief,row["prompt"])
+                rc,result=cli("compile","-","--delivery","--require-coordination",data=row["scene"])
+                self.assertEqual(rc,0,result)

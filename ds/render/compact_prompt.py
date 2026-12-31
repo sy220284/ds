@@ -1108,7 +1108,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         # Never equate a textual occurrence elsewhere (e.g. a sign
         # displaying "50mm") with an actual camera/geometry requirement.
         exact = list(dict.fromkeys([*required_geometry, *([] if optics is None else optics["required_literals"])]))
-        emit("必须遵守的精确约束", *exact, verbatim=True)
+        emit("必须遵守的精确约束", *(x for x in exact if not literal_open or x not in goal), verbatim=True)
     goal_omissions = []
     if goal and not literal_open:
         # Project only after rows exist: invisible/not-rendered facts cannot
