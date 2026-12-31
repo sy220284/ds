@@ -112,10 +112,22 @@ def _candidate(prepared, owner, shot, ratio, closed, params, *, expand=False, at
         # naturally compressed pose may supersede the portrait readability
         # floor. A low lower bound or forbidden point alone never makes a
         # tiny upright subject desirable.
-        small_author=choose_height(range_domain,.84,.98,READABLE_FULL_FIGURE_HEIGHT) is None
+        small_author=choose_height(range_domain,.84,1.,READABLE_FULL_FIGURE_HEIGHT) is None
         ordinary=policy["role"]!="environment_establishing" and not small_author and pose not in motion.LABELS
-        minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else .01
+        minimum=READABLE_FULL_FIGURE_HEIGHT if ordinary else 0.
         chosen=choose_height(range_domain,h,upper,minimum)
+        if chosen is None:
+            # Preserve explicitly requested margins but relax suggestions to
+            # real frame bounds if the author requires another feasible scale.
+            safe={side:0. for side in safe}
+            if space in ("左侧留白","右侧留白","左侧大面积留白","右侧大面积留白"):
+                safe["left" if space.startswith("左") else "right"]=1/3 if "大面积" in space else .25
+            fit=fit_group_at_scale(base_box,(0.,0.),(x,y),((x,x),(.0,1.)),safe,1.,(0.,1.))
+            if fit is not None:
+                upper=fit["max_scale"]
+                if landmark and not policy["facts"]["back"] and not fields.get("visual_priority"):
+                    upper=min(upper,landmark_figure_width_budget(x,landmarks,ratio)/unit_width)
+                chosen=choose_height(range_domain,h,upper,0.)
         if chosen is None:
             raise WorkflowError("shot_height_domain",("近似人物画高的名义值与当前画幅、姿态或安全留边没有共同可行解；请调整目标，不自行假定容差。" if policy.get("nominal_height") is not None else "作者人物画高范围与当前画幅、位置、姿态或安全留边没有共同可行解。"),"layout",
                                 details={"maximum_height":upper,"minimum_height":minimum,"height_domain":range_domain})
@@ -783,7 +795,7 @@ def shot_options(brief, *, avoid=(), select=None, closed=False, explore=(), expa
         elif domain:=policy.get("height_domain"):
             from .joint_geometry import choose_height
             preferred=.20 if policy["role"]=="environment_establishing" else .64 if landmark or policy["role"]=="environment_full_figure" else .84
-            maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else .98
+            maximum=.25 if "open_space" in pinned else .5 if is_environment_full(fields.get("framing",{}).get("value")) else 1.
             h=choose_height(domain,preferred,maximum)
             if h is None:
                 raise WorkflowError("shot_height_domain",("近似画高名义值与景别或留白要求不相容，请明确调整，不自行假定容差。" if policy.get("nominal_height") is not None else "作者的尺度范围与景别或留白要求不相容。"),"layout")

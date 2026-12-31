@@ -408,9 +408,9 @@ def goal_literal_issues(scene: dict) -> list[dict[str, Any]]:
         if evidence.height is None and evidence.excluded_height is None and not design_height_claim(evidence.constraint):
             add("GOAL_LITERAL_SCALE_CHOICE_REQUIRED","layout",evidence.text,evidence.start,evidence.end,
                 "人物画高仍是问题或多项候选；请明确选择一个比例后再校验，不把首项当作已确定值。")
-        elif evidence.height is not None and not .01 <= evidence.height <= .98:
+        elif evidence.height is not None and not 0 < evidence.height <= 1:
             add("GOAL_LITERAL_SCALE_RANGE","layout",evidence.text,evidence.start,evidence.end,
-                "完整人物画高需在1%至98%之间，保留安全入画边距。")
+                "完整人物画高须大于0且不超过100%；建议留边，但允许明确的边缘入画构图。")
     definite_heights={row.start:row.height for row in heights if row.height is not None}
     if heights and len(_owners(scene)) == 1:
         declared = fields.get("layout", {})
