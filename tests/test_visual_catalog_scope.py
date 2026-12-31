@@ -48,3 +48,15 @@ class VisualCatalogScope(unittest.TestCase):
         self.assertIn("修复铜质老物件",result["prompt"])
         self.assertNotIn("20岁",result["prompt"])
         self.assertNotIn("披肩散发",result["prompt"])
+
+    def test_methods_remain_single_frame_visual_techniques(self):
+        from ds.methods import load_methods
+        methods=load_methods()
+        for mid,row in methods.items():
+            with self.subTest(method=mid):
+                self.assertFalse(row["target"].startswith(("subjects.","character.")))
+                self.assertNotIn(row["target"],{"scene","interaction","product","continuity"})
+                self.assertFalse(mid.startswith("atl-13-"))
+        for mid in ("atl-04-05aa77ec19ba","atl-04-cf9e3946d821","atl-05-8da5252e6c84",
+                    "atl-10-9da784553e1d","atl-07-c35e294eeba2"):
+            self.assertIn(mid,methods)

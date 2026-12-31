@@ -848,33 +848,6 @@
     ]
   },
   {
-    "id": "atl-11-8755773cb6bf",
-    "name": "物件收尾",
-    "category": "11",
-    "target": "composition",
-    "params": {
-      "prop": {
-        "type": "string",
-        "default": "挂在空钩上的旧围巾",
-        "label": "收尾物件"
-      },
-      "motif": {
-        "type": "string",
-        "default": "重复出现的深橙色小块",
-        "label": "视觉回声"
-      },
-      "trace": {
-        "type": "string",
-        "default": "墙上被压平的一绺湿线",
-        "label": "余留痕迹"
-      }
-    },
-    "template": "让{prop}独占收尾画面的注意中心，以{motif}呼应前文；用{trace}留下人物行动的后果，不再露出人物正面。",
-    "checks": [
-      "物件与前文至少有一项可复述的照应；画面表现余波，不新增一段动作。"
-    ]
-  },
-  {
     "id": "atl-11-cdcc45ac0e4d",
     "name": "戏剧性反讽",
     "category": "11",
@@ -912,37 +885,6 @@
     "template": "把{clue}放在观众能看见的{reveal_zone}，主人公却正关注{distraction}；{barrier}切断主人公看见线索的路径，但不挡镜头。",
     "checks": [
       "线索对观众明确、对主角不可见；不要让主角目光落在线索上。"
-    ]
-  },
-  {
-    "id": "atl-11-7f4dbf3d3f64",
-    "name": "同机位省略",
-    "category": "11",
-    "target": "continuity",
-    "params": {
-      "stage": {
-        "type": "enum",
-        "default": "较晚时刻，原本活跃的位置已经空下",
-        "choices": [
-          "较晚时刻，原本活跃的位置已经空下",
-          "较早时刻，空间仍留有正在使用的迹象"
-        ],
-        "label": "单帧时间位置"
-      },
-      "anchor": {
-        "type": "string",
-        "default": "窗框中线与书桌左角",
-        "label": "前后帧固定锚点"
-      },
-      "evidence": {
-        "type": "string",
-        "default": "桌面台灯及旁边的杯垫",
-        "label": "可由当前时间态激活的证据"
-      }
-    },
-    "template": "只表现{stage}的一帧，以{anchor}固定画面坐标和取景边界；在{evidence}上留下这个时刻可观察到的光亮、位置或去留，不增加过渡小格。",
-    "checks": [
-      "连续帧的位置参照可逐一对齐；当前帧只显示一个时间态。"
     ]
   },
   {

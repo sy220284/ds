@@ -4,7 +4,9 @@
     "name": "双人同焦面光圈",
     "category": "25",
     "target": "focus",
-    "requirements": {"min_actors": 2},
+    "requirements": {
+      "min_actors": 2
+    },
     "params": {
       "eye": {
         "type": "string",
@@ -76,75 +78,6 @@
     ]
   },
   {
-    "id": "atl-25-70190fa2ce52",
-    "name": "包装朝向与主展示面",
-    "category": "25",
-    "target": "product",
-    "params": {
-      "item": {
-        "type": "string",
-        "label": "展示物",
-        "default": "无品牌的玻璃香氛瓶"
-      },
-      "face": {
-        "type": "enum",
-        "label": "主要展示面",
-        "default": "正面",
-        "choices": [
-          "正面",
-          "右侧面",
-          "顶部与正面"
-        ]
-      },
-      "label": {
-        "type": "enum",
-        "label": "表面标识",
-        "default": "保留空白标签面",
-        "choices": [
-          "保留空白标签面",
-          "只留纯色块",
-          "不设置标签区域"
-        ]
-      }
-    },
-    "template": "主物件为{item}。以{face}作为最容易辨认的一面，不让道具边棱遮住这个展示面；表面{label}。",
-    "checks": [
-      "主展示面没有因透视、道具或高光而失去结构；表面标识状态与选择一致。"
-    ]
-  },
-  {
-    "id": "atl-25-30ede52138d6",
-    "name": "可动部件及其固定点",
-    "category": "25",
-    "target": "product",
-    "params": {
-      "detail": {
-        "type": "string",
-        "label": "部件和连接位置",
-        "default": "连接在壶盖右侧的铜质翻扣"
-      },
-      "opening": {
-        "type": "enum",
-        "label": "部件状态",
-        "default": "半开启",
-        "choices": [
-          "半开启",
-          "闭合",
-          "完全打开"
-        ]
-      },
-      "keep": {
-        "type": "string",
-        "label": "必须可见细节",
-        "default": "铰链转轴与盖沿之间的窄缝"
-      }
-    },
-    "template": "主细节为{detail}，保持{opening}状态；清楚露出{keep}，不可额外复制部件。",
-    "checks": [
-      "连接点、转轴和开合方向可读；部件数量与状态没有随动作重复或漂移。"
-    ]
-  },
-  {
     "id": "atl-25-5710bcfc8aa5",
     "name": "轮廓和接触排除清单",
     "category": "25",
@@ -191,33 +124,6 @@
     "template": "不要额外加{exclude}；仍可保留{retain}，但不自行填入可识别的字形。",
     "checks": [
       "画面没有新增文字或界面叠加；保留的无字物件仍具有环境功能。"
-    ]
-  },
-  {
-    "id": "atl-25-9337f00c5b73",
-    "name": "动作停顿与呼吸余势",
-    "category": "25",
-    "target": "motion",
-    "params": {
-      "action": {
-        "type": "string",
-        "label": "停下的动作",
-        "default": "抬手整理围巾"
-      },
-      "residual": {
-        "type": "string",
-        "label": "仍在轻动的部分",
-        "default": "一条落下的围巾尾端"
-      },
-      "frozen": {
-        "type": "string",
-        "label": "必须清楚的部分",
-        "default": "眼睛和抓着围巾的指尖"
-      }
-    },
-    "template": "{action}刚停在短暂间隙，只有{residual}还保有轻微惯性；让{frozen}保持清楚，不整幅增加拖影。",
-    "checks": [
-      "停顿与残余惯性可区分；需要清楚的部分没有拖影，画面仍像同一瞬间。"
     ]
   }
 ]
