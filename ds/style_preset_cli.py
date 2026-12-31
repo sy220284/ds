@@ -39,8 +39,8 @@ def dispatch_style_preset(ns,read_object,read_pair):
     if bool(ns.scene)==bool(ns.brief):
         raise WorkflowError("style_preset_input","请选择 SCENE 或 --brief，不能同时使用。","scene")
     if ns.brief:
-        from .create import create_portraits
-        report=create_portraits(ns.brief,count=1,direction=direction)
+        from .create import create_brief
+        report=create_brief(ns.brief,count=1,direction=direction)
         option=report["options"][0]
         return {"status":"applied_spec" if report["delivery_status"]=="ready" else "needs_confirmation",
                 "direction":direction,"scene":option["scene"],"prompt":option["prompt"],

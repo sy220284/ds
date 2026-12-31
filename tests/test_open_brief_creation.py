@@ -1,0 +1,96 @@
+"""Public creative entry does not require a closed content vocabulary."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from test_adaptive_parameters import cli
+
+
+class OpenBriefCreation(unittest.TestCase):
+    def test_unrecognized_content_does_not_require_confirmation(self):
+        for brief in (
+            "女生在厨房，踮脚去拿高处的玻璃罐，像突然听见熟悉的声音",
+            "一位女生在车站，头部偏转20度，画面如印象派的旧明信片",
+            "女生，眼睛仍然看着远方，气氛像从梦里刚醒",
+        ):
+            with self.subTest(brief=brief):
+                rc,report=cli("create",brief,"--count","1")
+                self.assertEqual(rc,0,report)
+                self.assertEqual(report["delivery_status"],"ready",report.get("questions"))
+                row=report["options"][0]
+                self.assertEqual(row["scene"]["goal"],brief)
+                self.assertIn(brief,row["prompt"])
+                self.assertFalse(row["scene"].get("provenance",{}).get("intent_review"))
+                rc,compiled=cli("compile","-","--delivery","--require-coordination",data=row["scene"])
+                self.assertEqual(rc,0,compiled)
+                self.assertEqual(compiled["prompt"],row["prompt"])
+
+    def test_unbound_subjects_do_not_invent_a_roster(self):
+        for brief in (
+            "旧铜壶，深色桌面，金属冷光，背景压暗",
+            "两位朋友正在街边聊天，像一场即兴舞台剧",
+            "雨后城市街角，霓虹灯映在玻璃上",
+        ):
+            with self.subTest(brief=brief):
+                rc,report=cli("create",brief,"--count","1")
+                self.assertEqual(rc,0,report)
+                row=report["options"][0]
+                self.assertEqual(report["delivery_status"],"ready")
+                self.assertIn(brief,row["prompt"])
+                self.assertNotIn("20岁",row["prompt"])
+                self.assertFalse(any(k.startswith("subjects.") for k in row["scene"]["fields"]))
+
+    def test_explicit_aesthetic_constraints_survive_and_report_is_selectable(self):
+        brief="画幅9:16，人物为主，女生在车站，低机位，陌生质感"
+        with TemporaryDirectory() as folder:
+            output=Path(folder)/"candidates.json"
+            rc,report=cli("create",brief,"--count","3","--out",str(output))
+            self.assertEqual(rc,0,report)
+            self.assertEqual(report["delivery_status"],"ready")
+            saved=json.loads(output.read_text())
+            for row in saved["options"]:
+                fields=row["scene"]["fields"]
+                self.assertEqual(fields["aspect_ratio"]["value"],"9:16")
+                self.assertEqual(fields["camera.angle"]["value"],"低机位")
+                self.assertIn(brief,row["prompt"])
+            self.assertGreaterEqual(len(saved["options"]),2)
+            rc,chosen=cli("choose",str(output),"--number","1")
+            self.assertEqual(rc,0,chosen)
+            rc,compiled=cli("compile","-","--delivery","--require-coordination",data=chosen)
+            self.assertEqual(rc,0,compiled)
+
+    def test_real_conflicts_are_not_treated_as_unstructured_prose(self):
+        for brief in ("女生，半身，双脚必须入画",
+                      "女生在海边，闭眼注视镜头",
+                      "女生在车站，镜头向上倾斜，镜头保持水平"):
+            with self.subTest(brief=brief):
+                rc,report=cli("create",brief)
+                self.assertEqual(rc,2,report)
+                self.assertNotIn("options",report)
+
+    def test_style_direction_and_create_share_the_open_content_entry(self):
+        brief="旧铜壶，深色桌面，像一段被遗忘的记忆"
+        rc,result=cli("style-preset","apply","--brief",brief,"--preset","soft-side-light")
+        self.assertEqual(rc,0,result)
+        self.assertEqual(result["status"],"applied_spec")
+        self.assertIn(brief,result["prompt"])
+        self.assertEqual(result["direction"],"soft-side-light")
+
+    def test_exact_geometry_is_solved_even_with_unfamiliar_prose(self):
+        brief="女生在公园，全身，人物占画高85%，在一种未命名的梦境质感中"
+        rc,report=cli("create",brief)
+        self.assertEqual(rc,0,report)
+        self.assertEqual(report["delivery_status"],"ready")
+        row=report["options"][0]
+        figure=row["scene"]["fields"]["layout"]["value"]["anchors"][0]
+        self.assertAlmostEqual(figure["box"][3],.85)
+        self.assertIn(brief,row["prompt"])
+        self.assertNotIn("自然电影感写实摄影",row["prompt"])
+        rc,compiled=cli("compile","-","--delivery","--require-coordination",data=row["scene"])
+        self.assertEqual(rc,0,compiled)
+
+    def test_open_content_retains_explicit_closed_set(self):
+        brief="旧铜壶，像一段无人能解释的记忆"
+        rc,report=cli("create",brief,"--closed-set")
+        self.assertEqual(rc,0,report)
+        self.assertIn("不额外添加交通工具",report["options"][0]["prompt"])

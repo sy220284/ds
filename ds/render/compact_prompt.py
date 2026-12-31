@@ -676,9 +676,12 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         rows.append(f"{label}：{prose if verbatim else _tidy_prose_boundaries(prose)}")
 
     goal, setting = model.get("goal"), model.get("scene")
-    if goal and setting and type(fields.get("scene", {}).get("value")) is str:
+    literal_open=any(row.get("source")=="create:open_brief" for row in compiled["scene"]["fields"].values())
+    if literal_open:
+        goal=compiled["scene"]["goal"]
+    if not literal_open and goal and setting and type(fields.get("scene", {}).get("value")) is str:
         goal = _remaining_goal(goal, setting)
-    if goal:
+    if not literal_open and goal:
         goal = _trim_goal_overlap(goal, *(model[path] for path in ("composition", "framing")
                                           if model.get(path) and type(fields[path]["value"]) is str))
     from ..mature_prompt import mature_scene
@@ -720,7 +723,10 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
     # Build other rows first: while proving exact literal omission, keep one
     # combined goal line so neither residual nor focal clauses are mistaken
     # for independently emitted field evidence.
-    emit(goal_caption(goal), goal)
+    if literal_open:
+        rows.append("创作原文（优先）："+goal)
+    else:
+        emit(goal_caption(goal), goal)
     if single_subject and projected is None and not scopes.get(single_subject):
         emit("取景尺度", literal_scale(fields.get("framing", {}).get("value")))
     from ..composition_plan import has_reading_order, format_composition_plan
@@ -1104,7 +1110,7 @@ def _rows(compiled: Mapping[str, Any], *, compact: bool,
         exact = list(dict.fromkeys([*required_geometry, *([] if optics is None else optics["required_literals"])]))
         emit("必须遵守的精确约束", *exact, verbatim=True)
     goal_omissions = []
-    if goal:
+    if goal and not literal_open:
         # Project only after rows exist: invisible/not-rendered facts cannot
         # justify removal from the creative brief.
         rest = rows[1:] if rows and rows[0].startswith(("视觉焦点：", "补充画面要求：")) else rows

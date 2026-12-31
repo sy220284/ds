@@ -80,10 +80,10 @@ def _manual_plan_error(error, plan, scene):
 
 
 @lexical_work_scope()
-def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
+def create_portraits(text, *, count=1, direction=None, closed=False, avoid=(), _plan=None):
     if not 1 <= count <= 8:
         raise WorkflowError("create_count", "候选数为 1 至 8。", "count")
-    plan = plan_intent({"text": text}, _include_choices=False)
+    plan = _plan if _plan is not None else plan_intent({"text": text}, _include_choices=False)
     if plan["constraints"]["profile"] != "portrait" or plan["constraints"]["subject_count"] != 1:
         raise WorkflowError("create_subject", "请明确一位人物和场景，多人或无人场景请使用 plan。", "text")
     from .flow_contract import attach_intent_review, preview_scene
@@ -197,3 +197,183 @@ def create_portraits(text, *, count=1, direction=None, closed=False, avoid=()):
     return {"options": options, "defaults": defaults, "questions": plan["questions"], "fact_receipt": plan["fact_receipt"],
             "status": "complete" if len(options) == count else "partial", "delivery_status": "needs_confirmation" if plan["questions"] else "ready", "requested_count": count,
             "shortfall": count-len(options), "actual_image": "not_inspected", "backend_called": False, "policy":policy, "excluded":preview["excluded"]}
+
+
+# Open content is not a new user-facing mode. A structured detector may
+# propose facts; lack of a match never authorizes manufacturing content.
+# These recommendations are visual relationships, not scene/actor presets.
+_OPEN_COMPOSITIONS = (
+    ("visual-hierarchy", "若原文未规定构图，以主体视觉重心组织明暗与细节密度，保持关键轮廓与背景分离。"),
+    ("spatial-depth", "若原文未规定构图，沿已有空间线条建立前中后景递进，让视觉动线回到主体，避免遮挡关键特征。"),
+    ("asymmetric-balance", "若原文未规定构图，以不对称视觉配重组织主体与留白，利用已有色块和明暗平衡画面。"),
+    ("graphic-order", "若原文未规定构图，将已有线条和大色块形成简洁的几何秩序，改变局部细节密度突出首读。"),
+)
+_OPEN_SOURCE = "create:open_brief"
+
+
+def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
+    from .directions import apply_direction
+    from .flow_contract import scene_digest
+    from .unified_mode import compact_candidate_dimension_coverage
+    from .validation.scene_validation import validate_scene
+    from .intent_planner import PlanError
+    if plan["conflicts"]:
+        _select_current_plan(plan,"literal")
+    receipt=plan["fact_receipt"]
+    if receipt["discarded"] or not plan["candidates"]:
+        raise PlanError("plan_questions","不能完整保留原文，请检查输入。")
+    # New raw content does not need a roster merely to express visual ideas.
+    # Known references, locked/edited goals or missing source are different.
+    hard=[q for q in plan["questions"] if q.get("blocking") and q["path"]!="subjects"]
+    if hard:
+        raise PlanError("plan_questions","仍有确切的结构约束待解决。",details=hard)
+    template=deepcopy(plan["candidates"][0]["scene"])
+    original=plan["request"]["text"]
+    if template["goal"]!=original:
+        raise PlanError("plan_questions","无法完整保留作者原文。")
+    template.get("provenance",{}).pop("intent_review",None)
+    fields=template["fields"]
+    # Keep admitted fields, discard only planner-created empty placeholders.
+    for path in list(fields):
+        row=fields[path]
+        if row.get("status")=="unknown" and row.get("source") in (None,"plan:open"):
+            del fields[path]
+    unresolved_roster=any(q["path"]=="subjects" for q in plan["questions"])
+    if unresolved_roster:
+        for path in list(fields):
+            if path.startswith(("subjects.","character.")):
+                del fields[path]
+        template["profile"]="scene" # content deferred, not an assertion of zero visible actors
+        template.get("provenance",{}).pop("author_subject_bindings",None)
+    # Do not fill in a physical product or actor when text is the sole
+    # evidence. The goal is the authoritative content source.
+    if template["profile"]=="product" and not fields.get("product",{}).get("value"):
+        template["profile"]="scene"
+    prior_hashes=set()
+    for prior in avoid:
+        if not validate_scene(prior,strict=True)["ok"]:
+            raise WorkflowError("shot_history","历史场景需要通过严格检查。","avoid")
+        prior_hashes.add(scene_digest(prior))
+    if closed:
+        from .shot_options import _CLOSED
+        negative=fields.get("negative")
+        if negative is not None and (negative.get("locked") or not isinstance(negative.get("value"),str)):
+            raise WorkflowError("shot_protected","现有排除项不可追加，请明确修订。","negative")
+        fields["negative"]={"status":"specified","value":(negative["value"].rstrip("。")+"。" if negative else "")+_CLOSED,
+                            "source":(negative.get("source","brief")+" + closed-set") if negative else "closed-set"}
+    if direction is not None:
+        template=apply_direction({**template,"direction":direction})
+        fields=template["fields"]
+    # An explicit horizontal/vertical relation can constrain the default
+    # ratio, without pretending a numeric aspect was stated.
+    from .typed_values import ratio_directions, RATIO_DIRECTION
+    from .goal_claims import goal_pieces, figure_height_claims
+    import re
+    orientation=set().union(*(ratio_directions(piece) for _,piece in goal_pieces(template)
+                              if re.fullmatch(RATIO_DIRECTION,piece)))
+    ratio="16:9" if orientation=={"横幅"} else DEFAULT_PORTRAIT_ASPECT
+    base_defaults={
+        "scene":"按原文已有场景与主体安排取景，不另设地点。",
+        "aspect_ratio":ratio,
+        "framing":"按原文指定的景别取景；若未指定，保留主体关键形态与动作关系。",
+        "style":"遵循原文媒介和风格，保留其表现特征。",
+        "light":"光影服从原文光源与光质；未指定时，让受光面与投影的方向一致，明暗服务视觉主次。",
+        "palette":"保留原文指定物色与色调；未指定时，以明度与色彩面积区分主体和背景。",
+        "texture":"原文所述材质与表面为准，重要细节清晰，高光自然过渡。",
+    }
+    # The generated aesthetic provisions are optional relative to the
+    # unchanged literal brief, including unknown aesthetic terminology.
+    def seed(scene,path,value):
+        if path not in scene["fields"]:
+            scene["fields"][path]={"status":"specified","value":value,"source":_OPEN_SOURCE}
+            return True
+        return False
+    defaults={k:v for k,v in base_defaults.items() if seed(template,k,v)}
+    seed(template,"aesthetics","以作者原文为优先，只补未指定的视觉关系，不替换内容、动作或媒介。")
+    # A source marker is needed even where the author supplied every
+    # aesthetic field. It does not waive validation or assert comprehension.
+    template.setdefault("provenance",{"original_goal":original})["original_goal"]=original
+    # Never assert geometry that we did not actually calculate.
+    options=[];excluded=[];seen=set()
+    has_composition="composition" in template["fields"]
+    variations=[(identity,composition,{}) for identity,composition in
+                (_OPEN_COMPOSITIONS[:1] if has_composition else _OPEN_COMPOSITIONS)]
+    # An admitted exact body/face scale is a genuine geometry requirement.
+    # Reuse the existing joint solver's layout witness only, never import
+    # its scene/pose/medium defaults into a brief it could not interpret.
+    from .portrait_motion import face_claims
+    if template["profile"]=="portrait" and plan["constraints"]["subject_count"]==1 and (
+            figure_height_claims(template) or face_claims(template)):
+        geometry_plan=deepcopy(plan)
+        source=geometry_plan["candidates"][0]["scene"]
+        for path in ("scene","aspect_ratio"):
+            if not source["fields"].get(path,{}).get("value"):
+                source["fields"][path]=deepcopy(template["fields"][path])
+        geometric=create_portraits(original,count=count,direction=direction,avoid=avoid,_plan=geometry_plan)
+        variations=[]
+        for row in geometric["options"]:
+            witness={k:deepcopy(v) for k,v in row["scene"]["fields"].items()
+                     if k in ("layout","composition","framing")}
+            variations.append((row["id"],None,witness))
+    for identity,composition,witness in variations:
+        if len(options)>=count:
+            break
+        scene=deepcopy(template)
+        for path,row in witness.items():
+            before=scene["fields"].get(path,{})
+            if not before.get("value") or before.get("source")==_OPEN_SOURCE:
+                scene["fields"][path]=row
+        if composition is not None:
+            seed(scene,"composition",composition)
+        compiled,frame=_compile_with_projection(scene,delivery=True)
+        compiled=require_coordination(compiled)
+        if not compiled["ok"]:
+            excluded.append({"id":"literal/"+identity,"status":"disabled","reason":"explicit_constraint",
+                             "details":{"issues":compiled["issues"]}})
+            continue
+        rendered=prepare_render_prompt(compiled,"compact",None,_frame=frame)
+        prompt=rendered["prompt"]
+        if original not in prompt:
+            raise WorkflowError("brief_source","创作原文未完整保留，不输出改写后的内容。","goal")
+        if prompt in seen or scene_digest(scene) in prior_hashes:
+            continue
+        seen.add(prompt)
+        options.append({"id":"literal/"+identity,"scene":scene,"prompt":prompt,
+                        "prompt_scope":"specification_ready",
+                        "policy":{"role":"open_content","actual_image":"not_inspected"},
+                        "ranking":{"decision":"author_first","reasons":["保留明确字段与完整原文，仅提供未指定的视觉设计建议。"]},
+                        "fact_projection":_prompt_fact_projection(receipt,rendered),
+                        "dimension_coverage":compact_candidate_dimension_coverage(rendered["prompt_projection"]["dimension_coverage"],scene)})
+    if not options:
+        raise WorkflowError("create_blocked","已保留原文，但存在无法落实的确切约束；请核对交付问题。","fields",details={"excluded":excluded})
+    return {"options":options,"defaults":defaults,"questions":[],"fact_receipt":receipt,
+            "retained_prose":[r for r in receipt["spans"] if r["state"]!="structured"],
+            "interpretation_scope":"literal_source_with_optional_visual_evidence",
+            "status":"complete" if len(options)==count else "partial","delivery_status":"ready",
+            "requested_count":count,"shortfall":count-len(options),"actual_image":"not_inspected","backend_called":False,
+            "policy":{"role":"open_content","actual_image":"not_inspected"},"excluded":excluded}
+
+
+@lexical_work_scope()
+def create_brief(text, *, count=1, direction=None, closed=False, avoid=()):
+    """One creative entry. Structured geometry is an optional optimization,
+    not a prerequisite for natural-language content or unfamiliar wording.
+    """
+    if not 1<=count<=8:
+        raise WorkflowError("create_count","候选数为 1 至 8。","count")
+    plan=plan_intent({"text":text},_include_choices=False)
+    if plan["conflicts"]:
+        _select_current_plan(plan,"literal")
+    known_single=plan["constraints"]["profile"]=="portrait" and plan["constraints"]["subject_count"]==1
+    if known_single and not plan["questions"] and plan["candidates"]:
+        candidate=plan["candidates"][0]["scene"]
+        if candidate["fields"].get("scene",{}).get("value") or any(
+                path.endswith((".action",".pose")) and row.get("value") for path,row in candidate["fields"].items()):
+            try:
+                return create_portraits(text,count=count,direction=direction,closed=closed,avoid=avoid,_plan=plan)
+            except WorkflowError as exc:
+                # Failure to find a registered carrier or style is not itself
+                # a contradiction. Do not bypass physical/geometry errors.
+                if exc.code not in ("create_style_required","create_scene","shot_structure_required"):
+                    raise
+    return _open_brief_candidates(plan,count=count,direction=direction,avoid=avoid,closed=closed)

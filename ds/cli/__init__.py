@@ -969,7 +969,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             return _saved_scene_summary(scene, ns.out or str(target))
         return scene
     if command == "create":
-        from ..create import create_portraits
+        from ..create import create_brief
         if ns.out and (ns.scene_only or ns.remember):
             raise _CommandError("create_output_conflict", "--out 保存候选报告；再用 choose 选择场景，不同时保存历史或 scene-only。")
         if ns.verbose and not ns.out:
@@ -988,7 +988,7 @@ def _dispatch(ns: argparse.Namespace) -> Any:
             recent = sorted((p for p in ns.project.glob("ds-shot-*.json")
                              if not p.is_symlink() and p.is_file()), reverse=True)[:limit]
             history.extend(_read_object(str(p)) for p in recent)
-        result = create_portraits(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
+        result = create_brief(ns.text, count=ns.count, direction=ns.direction, closed=ns.closed_set,
                                   avoid=history)
         # A zero-candidate report is not a selectable or deliverable scene,
         # even if a producer reported a partial or ready status. Use the
