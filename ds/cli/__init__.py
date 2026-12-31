@@ -419,6 +419,7 @@ def _make_parser() -> argparse.ArgumentParser:
     recommend.add_argument("--limit", type=int, default=None, help="候选展示数量，最多 12")
     recommend.add_argument("--selections", metavar="JSON", help="明确选择的手法组合；可与 --query/--dimension 一起预览下一个手法")
     recommend.add_argument("--params", metavar="JSON", help="单手法的明确扁平参数对象；- 读 stdin")
+    recommend.add_argument("--bindings", dest="rejected_bindings", metavar="JSON", help=argparse.SUPPRESS)
     recommend.add_argument("--subject", metavar="ID")
     recommend.add_argument("--bundle", action="store_true")
     recommend.add_argument("--atlas", action="store_true", help="按镜头职责排序并复核完整严格交付/协调见证（只读）")
@@ -833,6 +834,15 @@ def _dispatch(ns: argparse.Namespace) -> Any:
         return _method_command(ns)
     if command == "recommend":
         from ..flow_contract import recommendation_response
+        if ns.rejected_bindings is not None:
+            command=["ds","recommend",ns.scene]
+            if ns.method:
+                command += ["--method",ns.method,"--params",ns.rejected_bindings]
+                if ns.subject: command += ["--subject",ns.subject]
+                if ns.bundle: command.append("--bundle")
+                if ns.atlas: command.append("--atlas")
+                if ns.out: command += ["--out",ns.out]
+            raise _CommandError("invalid_recommend_options","单手法请使用 --method ID --params JSON。",next_command=command)
         from ..adaptive_parameters import recommend_parameters
         if ns.method:
             if ns.dimension is not None or ns.selections is not None or ns.limit is not None:

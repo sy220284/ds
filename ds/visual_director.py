@@ -1057,7 +1057,13 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         add("light.blind-band", "environment", [field("scene"), field("light")],
             "窗缝亮带随面颊起伏转折，投影边缘清晰，两眼留在同一片暗部。",
             "光带是否贴合面部转折，明暗边界是否避开双眼？")
-    if actor_primary and field("light", "剪影") and field("framing"):
+    from .portrait_cues import partial_silhouette_with_face
+    partial_silhouette=bool(field("light") and partial_silhouette_with_face(_text(field("light")["value"])))
+    if actor_primary and field("light", "剪影") and field("framing") and partial_silhouette:
+        add("light.partial_silhouette", "environment", [field("light"),field("framing")],
+            "局部剪影：用较亮背景衬出其余深暗轮廓，明确指定的受光面保留可读细节，明暗在轮廓与受光面之间自然过渡。",
+            "脸部受光区与深暗轮廓是否各自可辨？")
+    if actor_primary and field("light", "剪影") and field("framing") and not partial_silhouette:
         add("light.silhouette", "environment", [field("light"), field("framing")],
             "让主体暗面连成完整形状，以较亮的背景衬出朝向，避免正面补光冲淡轮廓。",
             "缩小后能否从外轮廓判断主体朝向？")
@@ -1072,7 +1078,7 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
     from .portrait_cues import face_receiver_state, has_explicit_light_receiver, light_cue, named_light_tokens
     from .scene_context import nonphotographic_medium
     named = field("light")
-    silhouette = bool(named and any("剪影" in token for token in named_light_tokens(named["value"])))
+    silhouette = bool(named and not partial_silhouette and any("剪影" in token for token in named_light_tokens(named["value"])))
     visible_face = part("face")
     face_readable = (visible_face and face_receiver_state(scene, actor, visible_face=visible_face) == "visible"
                      and not silhouette)

@@ -124,7 +124,7 @@ class ProjectionViewContractTests(unittest.TestCase):
         for proj in ({'model':'orthographic','views':[view(PARALLEL,carrier='building'),view(ISO,carrier='building')]},
                      {'model':'orthographic','views':[view(ISO,rotation_deg=0),view(ISO,rotation_deg=15)]},
                      {'model':'rectilinear','views':[view(ISO)]},
-                     {'model':'orthographic','views':[{'method':ISO,'parameters':{'rotation_deg':999}}]}):
+                     {'model':'orthographic','views':[{'method':ISO,'parameters':{'rotation_deg':'invalid'}}]}):
             s=scene();s['fields']['focus']['value']['controls']['projection']=proj
             rc,checked=cli('validate','-','--strict','--require-coordination',source=s)
             self.assertEqual(rc,2,checked)

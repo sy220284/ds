@@ -158,14 +158,14 @@ def _secondary_capacity(base,actor):
 
 def _face_key_withheld(scene,base,tags):
     from .author_facts import scoped_clauses
-    from .portrait_cues import _face_key_exclusions, named_light_tokens, local_light_relation
+    from .portrait_cues import _face_key_exclusions, named_light_tokens, local_light_relation, partial_silhouette_with_face
     # A silhouette method explicitly makes the frontal detail unreadable.
     # An authored receiver exclusion is equally independent of catchlight.
     if "method:atl-05-e7e9ee49d08d" in tags:
         return True
     words=[clause for text in (scene.get("goal",""),_description(base))
            for _,clause,uncertain in scoped_clauses(text) if not uncertain]
-    if any(mode in {"剪影","侧脸剪影","人物剪影"} for word in words for mode in named_light_tokens(word)):
+    if not partial_silhouette_with_face("；".join(words)) and any("剪影" in mode for word in words for mode in named_light_tokens(word)):
         return True
     if any(_face_key_exclusions(words)):
         return True

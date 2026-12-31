@@ -726,7 +726,7 @@ _ONLY_FRAMING = re.compile(r"(?:只拍|仅拍|只取|仅取)(面部特写|半身
 # Existing closed-eye policy recognises these exact surface forms. Structure
 # them rather than marking a fact the geometry/compiler already understands
 # as uncertain when entering the final-delivery gate.
-from .gaze_semantics import CLOSED_EYELIDS as _CLOSED_EYELIDS, retracted_closed_eyelid_spans
+from .gaze_semantics import CLOSED_EYELIDS as _CLOSED_EYELIDS, CLOSED_FACING_CAMERA, retracted_closed_eyelid_spans
 _SHORT_STYLE = re.compile(r"(?:摄影风格(?:要|为|是)|画风(?:要|为|是))?(?:复古|胶片感)(?:摄影)?")
 _FILM_STYLE = re.compile(r"(?:偏冷|偏暖|冷调|暖调|低饱和)?胶片(?:风格|风|质感)")
 def _short_garment(text):
@@ -757,6 +757,8 @@ def _standalone_actor_domains(text: str) -> set[str]:
         return {"hand_gesture"}
     if _SKIN_FINISH_CONTROL.fullmatch(text):
         return {"skin_finish"}
+    if CLOSED_FACING_CAMERA.fullmatch(text):
+        return {"eyelids","head_pose"}
     if _CLOSED_EYELIDS.fullmatch(text):
         return {"eyelids"}
     from .semantic_domains import garment_layer, main_garment, wardrobe_color_claim
@@ -2823,7 +2825,7 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             put('product' if _product_context(text) else 'scene',clause,original,append=True)
             continue
         if (len(owners) == 1 and clause in ("脸部没有细节", "面部没有细节")
-                and any(c in ("侧脸剪影", "人物剪影", "剪影") for c in clauses)):
+                and any(c in ("侧脸剪影", "人物剪影", "剪影", "完整剪影", "纯剪影", "全身剪影", "局部剪影") for c in clauses)):
             put("light", clause, clause, append=True)
             continue
         inline_negatives = list(_SIGNAL_NEGATION.finditer(clause))
@@ -2969,6 +2971,10 @@ def _parse_text(text: str, owners: list[str], *, routed_starts: frozenset[int] =
             continue
         if (only := _ONLY_FRAMING.fullmatch(clause)) and "framing" not in labelled:
             put("framing", only[1], clause)
+            continue
+        if len(owners) == 1 and (closed_facing := CLOSED_FACING_CAMERA.fullmatch(clause)):
+            person("eyelids",{"state":"closed","description":closed_facing["closed"]},closed_facing["closed"],bounds=closed_facing.span("closed"))
+            person("head_pose","头部朝向镜头",closed_facing["facing"],bounds=closed_facing.span("facing"))
             continue
         if len(owners) == 1 and _CLOSED_EYELIDS.fullmatch(clause):
             if (source.offsets[0],source.offsets[-1]+1) in rejected_eye_states:

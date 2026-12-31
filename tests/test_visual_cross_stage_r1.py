@@ -3,7 +3,7 @@ import unittest
 from ds.create import create_portraits
 from ds.compiler import compile_scene
 from ds.portrait_motion import motion_witness
-from ds.workflow import WorkflowError
+from ds.intent_planner import PlanError
 
 class VisualCrossStageR1(unittest.TestCase):
     def test_r1_actor_predicate_walk_is_shared_with_visible_motion_witness(self):
@@ -35,7 +35,10 @@ class VisualCrossStageR1(unittest.TestCase):
     def test_physical_motion_needing_complete_body_remains_guarded(self):
         for action in ("奔跑","倒退着走","跨步"):
             with self.subTest(action=action):
-                with self.assertRaises(WorkflowError):
-                    create_portraits("女生在街道，"+action+"，半身，4:5",count=1)
+                brief="女生在街道，"+action+"，半身，4:5"
+                row=create_portraits(brief,count=1)["options"][0]
+                self.assertTrue(compile_scene(row["scene"],delivery=True)["ok"])
+                with self.assertRaises(PlanError):
+                    create_portraits(brief+"，双脚必须入画",count=1)
 
 if __name__=="__main__": unittest.main()

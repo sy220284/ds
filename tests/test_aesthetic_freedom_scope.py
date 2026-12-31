@@ -27,3 +27,29 @@ class AestheticFreedomScope(unittest.TestCase):
             "light":{"status":"specified","value":"晴朗无云的烈日"},
         }}
         self.assertNotIn("authored_weather_light_conflict",{r["reason"] for r in classify_scene(scene)["blocked"]})
+
+    def test_closed_eyes_can_face_camera_but_not_visually_fixate(self):
+        report=create_portraits("女生在海边，闭眼看向镜头",count=1)
+        self.assertEqual(report["delivery_status"],"ready")
+        scene=report["options"][0]["scene"]
+        self.assertEqual(scene["fields"]["subjects.a.eyelids"]["value"]["state"],"closed")
+        self.assertIn("朝向镜头",scene["fields"]["subjects.a.head_pose"]["value"])
+        self.assertTrue(compile_scene(scene,delivery=True)["ok"])
+        with self.assertRaises(PlanError):
+            create_portraits("女生在海边，闭眼注视镜头",count=1)
+        from copy import deepcopy
+        changed=deepcopy(scene)
+        changed["fields"]["subjects.a.eyelids"]["value"]={"state":"open","description":"双眼睁开"}
+        self.assertFalse(compile_scene(changed,delivery=True)["ok"])
+
+    def test_local_silhouette_with_a_lit_face_is_not_complete_silhouette(self):
+        brief="女生在博物馆，全身，剪影，正面柔光照亮双眼与脸颊"
+        report=create_portraits(brief,count=1)
+        self.assertEqual(report["delivery_status"],"ready")
+        row=report["options"][0]
+        self.assertTrue(compile_scene(row["scene"],delivery=True)["ok"])
+        self.assertNotIn("避免正面补光冲淡轮廓",row["prompt"])
+        self.assertIn("双眼与脸颊",row["prompt"])
+        self.assertIn("局部剪影",row["prompt"])
+        with self.assertRaises(PlanError):
+            create_portraits(brief.replace("剪影","完整剪影"),count=1)

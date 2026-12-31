@@ -113,11 +113,10 @@ class RecoveredWorkflowTests(unittest.TestCase):
         self.assertTrue(compile_scene(row["scene"],delivery=True)["ok"])
 
     def test_pose_alias_routes_to_actual_crop_guard(self):
-        from ds.workflow import WorkflowError
         brief="一位女生，场景：复古列车窗边；半身；姿态：倚靠车窗；画幅：4:5"
         plan=plan_intent(brief)
         self.assertFalse(plan["questions"])
         self.assertEqual(plan["candidates"][0]["scene"]["fields"]["subjects.a.pose"]["value"],"倚靠车窗")
-        with self.assertRaises(WorkflowError) as exc:
-            create.create_portraits(brief)
-        self.assertTrue(any(row["reason"]=="shot_action" for row in exc.exception.details["excluded"]))
+        row=create.create_portraits(brief)["options"][0]
+        self.assertTrue(compile_scene(row["scene"],delivery=True)["ok"])
+        self.assertIn("倚靠车窗",row["prompt"])

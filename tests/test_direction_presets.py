@@ -13,7 +13,7 @@ class DirectionPresetTests(unittest.TestCase):
         self.assertEqual({x["id"] for x in directions},
                          {"natural-snapshot", "natural-raw", "controlled-editorial",
                           "hard-light-low-key", "graphic-high-chroma", "documentary-monochrome", "eastern-ink-space"}
-                         | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS)
+                         | AESTHETIC_DIRECTIONS | MATURE_DIRECTIONS | {"soft-side-light","direct-flash","high-key"})
         brief = {"profile":"portrait", "goal":"先看人手中的书", "subjects":["a"], "direction":"natural-raw"}
         code, result = run("draft", "-", "--json", data=json.dumps(brief))
         self.assertEqual(code, 0, result)

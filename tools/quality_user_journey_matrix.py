@@ -308,6 +308,8 @@ class Matrix:
         r=self.repo;one=r("examples/00-portrait-single.json")
         self.step("explicit asset handoff applied",["assets","compose",r("examples/portrait-presets/02-handoff-base.json"),"--selections",r("examples/portrait-presets/03-handoff-bindings.json")],
                   lambda v:at(v,"fields","interaction","value","participants")==["a","b"])
+        self.step("independent camera asset applied",["assets","apply",r("examples/portrait-presets/01-single-base.json"),"angle-selfie-direct-front","--subject","a"],
+                  lambda v:at(v,"fields","camera.angle","source")=="asset:angle-selfie-direct-front")
         self.step("asset composition applied",["assets","compose",r("examples/portrait-presets/01-single-base.json"),"--selections",r("examples/portrait-presets/04-direct-selection.json")],
                   lambda v:at(v,"fields","camera.angle","source")=="asset:angle-selfie-direct-front")
         self.step("method apply exact recipe",["method","apply",one,THIRDS,"--append"],lambda v:"method:"+THIRDS in v["fields"]["composition"]["source"],save="method-applied.json")
