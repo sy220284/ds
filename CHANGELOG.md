@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 (decision-only, breaking)
+
+- Focus DS on coordinated aesthetic decisions: design, catalog, validate.
+- Remove content parsing/presets, prompt composition, model/series/history/wardrobe workflows and compatibility commands.
+- Unify aesthetic techniques and explicit visual constraints; no image generation or quality claims.
+- Replace obsolete behavior tests with full aesthetic mechanism, geometry, lighting, color, explicit author constraint and real CLI coverage.
+
+
 本项目使用语义化版本；SceneSpec 的 `schema_version` 仍独立保持为 1。
 
 ## 0.13.0 - 2026-12-31

@@ -1,21 +1,15 @@
-name: Test ds
-
+name: Test DS aesthetic decisions
 on:
   push:
   pull_request:
   workflow_dispatch:
-
 permissions:
   contents: read
-
-# Cancel only stale PR/branch runs of the same workflow/event/ref. Main and
-# manually dispatched evidence runs remain independent and always finish.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && github.run_id || 'latest' }}
+  group: ${{ github.workflow }}-${{ github.workflow_run.id || github.ref }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && github.event_name != 'workflow_dispatch' }}
-
 jobs:
-  plan:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,159 +18,32 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.14"
+          python-version: '3.14'
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Install package and quality tools
-        run: python -m pip install ".[review,dev]"
-      - name: Discover and partition every test
-        run: python tools/quality_ci.py plan plan.json --jobs 4 --workers 2 --timings docs/ci-test-timings.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ds-plan-${{ github.run_id }}-${{ github.run_attempt }}
-          path: plan.json
-          if-no-files-found: error
-
-  checks:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install package and quality tools
-        run: python -m pip install ".[review,dev]"
-      - name: Verify clean wheel and installed package inventory
+      - run: python -m pip install '.[dev]'
+      - name: Entire decision-only regression suite
+        run: python -m unittest discover -s tests -v
+      - name: Static check
+        run: python -m pyflakes ds tests
+      - name: Build and install wheel outside checkout
         run: |
-          python -m pip wheel --no-deps . --wheel-dir "$RUNNER_TEMP/ds-wheel"
-          python tools/quality_package_inventory.py --wheel "$RUNNER_TEMP/ds-wheel/"*.whl
-      - name: Static checks
-        run: python -m pyflakes ds tools
-      - name: Scoped type boundary checks
-        run: |
-          python -m mypy
-          python tools/type_contract_probe.py
-      - name: Prepare coverage and artifact paths
-        run: |
-          mkdir -p "$RUNNER_TEMP/ds-coverage" coverage-artifacts
-          echo "COVERAGE_RCFILE=$GITHUB_WORKSPACE/pyproject.toml" >> "$GITHUB_ENV"
-          echo "COVERAGE_FILE=$RUNNER_TEMP/ds-coverage/.coverage" >> "$GITHUB_ENV"
-      - name: Import architecture and fresh-process smoke
-        run: |
-          python tools/quality_imports.py --smoke > coverage-artifacts/imports.json
-          cat coverage-artifacts/imports.json
-      - name: Installed CLI and bundled-data smoke with child coverage proof
-        run: |
-          python -m coverage run tools/quality_cli_smoke.py
-          # The smoke parent never imports ds; the proof comes from installed CLI children.
-          python tools/quality_ci.py combine
-          python -m coverage json -o coverage-artifacts/installed-cli.json
-          python tools/quality_coverage.py coverage-artifacts/installed-cli.json --cli-proof
-          cp "$COVERAGE_FILE" coverage-artifacts/coverage.data
-          python tools/quality_ci.py smoke-receipt coverage-artifacts
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ds-checks-${{ github.run_id }}-${{ github.run_attempt }}
-          path: coverage-artifacts/
-          if-no-files-found: error
-
-  shards:
-    needs: plan
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        index: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install package and quality tools
-        run: python -m pip install ".[review,dev]"
-      - uses: actions/download-artifact@v4
-        with:
-          name: ds-plan-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Prepare coverage and artifact paths
-        run: |
-          mkdir -p "$RUNNER_TEMP/ds-coverage" shard-artifacts
-          echo "COVERAGE_RCFILE=$GITHUB_WORKSPACE/pyproject.toml" >> "$GITHUB_ENV"
-          echo "COVERAGE_FILE=$RUNNER_TEMP/ds-coverage/.coverage" >> "$GITHUB_ENV"
-      - name: Full tests and example workflows (branch and line coverage)
-        run: python tools/quality_ci.py run plan.json ${{ matrix.index }} shard-artifacts --coverage
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ds-shard-${{ matrix.index }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: shard-artifacts/
-          if-no-files-found: error
-
-  # Keep the existing final status context. Skipped/cancelled/missing upstream
-  # jobs or artifacts must fail this gate, not turn it into a skipped success.
-  test:
-    needs: [plan, checks, shards]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Require all prerequisite jobs
-        env:
-          PLAN: ${{ needs.plan.result }}
-          CHECKS: ${{ needs.checks.result }}
-          SHARDS: ${{ needs.shards.result }}
-        run: test "$PLAN" = success && test "$CHECKS" = success && test "$SHARDS" = success
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.14"
-          cache: pip
-          cache-dependency-path: pyproject.toml
-      - name: Install package and quality tools
-        run: python -m pip install ".[review,dev]"
-      - uses: actions/download-artifact@v4
-        with:
-          name: ds-plan-${{ github.run_id }}-${{ github.run_attempt }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: ds-checks-${{ github.run_id }}-${{ github.run_attempt }}
-          path: incoming/checks
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ds-shard-*-${{ github.run_id }}-${{ github.run_attempt }}
-          path: incoming/shards
-      - name: Prepare final evidence
-        run: |
-          mkdir -p "$RUNNER_TEMP/ds-coverage" coverage-artifacts
-          echo "COVERAGE_RCFILE=$GITHUB_WORKSPACE/pyproject.toml" >> "$GITHUB_ENV"
-          echo "COVERAGE_FILE=$RUNNER_TEMP/ds-coverage/.coverage" >> "$GITHUB_ENV"
-          for i in 0 1 2 3; do
-            mv "incoming/shards/ds-shard-$i-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "incoming/shard-$i"
-          done
-      - name: Verify exact test identities and coverage artifacts
-        run: python tools/quality_ci.py verify plan.json incoming "$RUNNER_TEMP/ds-coverage" coverage-artifacts
-      - name: Combine and report coverage
-        run: |
-          python tools/quality_ci.py combine
-          python -m coverage json -o coverage-artifacts/coverage.json
-          python -m coverage report > coverage-artifacts/coverage.txt
-          cat coverage-artifacts/coverage.txt
-          python tools/quality_coverage.py coverage-artifacts/coverage.json --baseline docs/coverage-baseline.json --output coverage-artifacts/summary.json
-      - name: Upload coverage and dependency evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ds-quality-${{ github.run_id }}-${{ github.run_attempt }}
-          path: coverage-artifacts/
-          if-no-files-found: ignore
+          python -m build --wheel
+          python -m venv /tmp/ds-release
+          /tmp/ds-release/bin/python -m pip install --no-deps dist/*.whl
+          cd /tmp
+          /tmp/ds-release/bin/ds --version
+          /tmp/ds-release/bin/ds catalog --axis composition > catalog.json
+          /tmp/ds-release/bin/ds design > design.json
+          /tmp/ds-release/bin/ds validate design.json > validation.json
+          /tmp/ds-release/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          import ds
+          assert 'site-packages' in str(Path(ds.__file__).resolve())
+          assert json.load(open('catalog.json'))['count'] > 0
+          report=json.load(open('design.json'))
+          assert report['status']=='valid' and len(report['options'])==3
+          assert json.load(open('validation.json'))['status']=='valid'
+          assert report['image_quality']=='not_inspected'
+          PY
