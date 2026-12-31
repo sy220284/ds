@@ -210,6 +210,9 @@ def reference_identity_axes(scene: Mapping[str, object]) -> dict[str, set[str]]:
 def preset_fields(fields: Mapping[str, object], prefixes: Sequence[str], scene: dict[str, object]) -> SceneFields:
     """Only supply omitted fields. Unknown and N/A are deliberate author choices."""
     result: dict[str, FieldRecord] = {}
+    provenance=scene.get("provenance")
+    if isinstance(provenance,dict) and provenance.get("content_authority")=="author":
+        return result
     goal = scene.get("goal")
     production = scene.get("production")
     cast = production.get("cast") if isinstance(production, dict) else None

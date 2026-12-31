@@ -1164,7 +1164,8 @@ def build_visual_director(scene: dict, *, visible_scene: dict | None = None) -> 
         from .scene_visual_effects import context_for
         context = context_for(scene) if body_frame else None
         _context_attention(scene, visible, actor, axes, field, part, add, context)
-        if (body_frame and context and part("clothing") and not _forbidden(scene,"cloth")
+        if (scene.get("provenance",{}).get("content_authority")!="author"
+                and body_frame and context and part("clothing") and not _forbidden(scene,"cloth")
                 and not nonphotographic_medium(scene["fields"])
                 and not any(target not in ("人物","主体","人物全身") for target in goal_primary_targets(scene.get("goal")))
                 and _value(scene,"visual_priority") is None

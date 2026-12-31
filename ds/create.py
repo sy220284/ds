@@ -211,6 +211,52 @@ _OPEN_COMPOSITIONS = (
 _OPEN_SOURCE = "create:open_brief"
 
 
+def _retire_content_defaults(scene):
+    """Retire only compiler-generated content, never a user-owned fact."""
+    from .visual_locks import direct_lock_owner
+    scene.setdefault("provenance",{"original_goal":scene["goal"]})["content_authority"]="author"
+    fields=scene["fields"]
+    for path,row in list(fields.items()):
+        if not path.startswith(("subjects.","character.")):
+            continue
+        if direct_lock_owner(scene,path) or row.get("locked"):
+            continue
+        source=row.get("source","")
+        if path.endswith(".appearance") and source=="intent:literal + default:person":
+            value=row.get("value")
+            if isinstance(value,str) and value.endswith("，20岁"):
+                fields[path]={**row,"value":value.removesuffix("，20岁"),"source":"intent:literal"}
+        elif source.startswith("default:") or source=="shot:director-body-diagonal":
+            if path.endswith(".appearance"):
+                fields[path]={"status":"specified","value":"按作者原文呈现已声明的人物","source":_OPEN_SOURCE}
+            else:
+                fields.pop(path)
+    return scene
+
+
+def _without_content_defaults(report):
+    from .unified_mode import compact_candidate_dimension_coverage
+    accepted=[];seen=set()
+    for option in report["options"]:
+        scene=_retire_content_defaults(deepcopy(option["scene"]))
+        compiled,frame=_compile_with_projection(scene,delivery=True)
+        compiled=require_coordination(compiled)
+        if not compiled["ok"]:
+            continue
+        rendered=prepare_render_prompt(compiled,"compact",None,_frame=frame)
+        if rendered["prompt"] in seen:
+            continue
+        seen.add(rendered["prompt"])
+        accepted.append({**option,"scene":scene,"prompt":rendered["prompt"],
+                         "fact_projection":_prompt_fact_projection(report["fact_receipt"],rendered),
+                         "dimension_coverage":compact_candidate_dimension_coverage(rendered["prompt_projection"]["dimension_coverage"],scene)})
+    if not accepted:
+        return None
+    count=report["requested_count"]
+    return {**report,"options":accepted,"shortfall":count-len(accepted),
+            "status":"complete" if len(accepted)==count else "partial"}
+
+
 def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
     from .directions import apply_direction
     from .flow_contract import scene_digest
@@ -232,6 +278,7 @@ def _open_brief_candidates(plan, *, count, direction, avoid, closed=False):
     if template["goal"]!=original:
         raise PlanError("plan_questions","无法完整保留作者原文。")
     template.get("provenance",{}).pop("intent_review",None)
+    _retire_content_defaults(template)
     fields=template["fields"]
     # Keep admitted fields, discard only planner-created empty placeholders.
     for path in list(fields):
@@ -370,7 +417,9 @@ def create_brief(text, *, count=1, direction=None, closed=False, avoid=()):
         if candidate["fields"].get("scene",{}).get("value") or any(
                 path.endswith((".action",".pose")) and row.get("value") for path,row in candidate["fields"].items()):
             try:
-                return create_portraits(text,count=count,direction=direction,closed=closed,avoid=avoid,_plan=plan)
+                report=create_portraits(text,count=count,direction=direction,closed=closed,avoid=avoid,_plan=plan)
+                if result:=_without_content_defaults(report):
+                    return result
             except WorkflowError as exc:
                 # Failure to find a registered carrier or style is not itself
                 # a contradiction. Do not bypass physical/geometry errors.

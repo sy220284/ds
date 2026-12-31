@@ -94,3 +94,17 @@ class OpenBriefCreation(unittest.TestCase):
         rc,report=cli("create",brief,"--closed-set")
         self.assertEqual(rc,0,report)
         self.assertIn("不额外添加交通工具",report["options"][0]["prompt"])
+
+    def test_creative_defaults_never_supply_person_identity_or_action_content(self):
+        for brief in ("女生在海边，半身","女生在厨房，踮脚去拿高处的玻璃罐，像突然听见熟悉的声音"):
+            with self.subTest(brief=brief):
+                rc,report=cli("create",brief)
+                self.assertEqual(rc,0,report)
+                row=report["options"][0]
+                fields=row["scene"]["fields"]
+                self.assertEqual(fields["subjects.a.appearance"]["value"],"女生")
+                self.assertNotIn("subjects.a.hair",fields)
+                self.assertNotIn("20岁",row["prompt"])
+                self.assertNotIn("披肩散发",row["prompt"])
+                for axis in ("pose","action","expression","gaze","clothing","hand_gesture","ornament"):
+                    self.assertNotIn("subjects.a."+axis,fields)
