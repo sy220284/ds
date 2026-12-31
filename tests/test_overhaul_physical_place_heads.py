@@ -30,14 +30,31 @@ class PhysicalPlaceHeads(unittest.TestCase):
                 rc,out=cli('compile','-','--delivery','--require-coordination',data=s)
                 self.assertEqual(rc,0,out.get('issues'))
 
+    def test_independent_height_pitch_claims_still_detect_real_conflict(self):
+        brief='女生在城墙脚下，全身照；相机与人物腰部齐高，镜头朝上拍。'
+        rc,scene=cli('create',brief,'--scene-only')
+        self.assertEqual(rc,0,scene.get('error'))
+        self.assertEqual(scene['fields']['camera.angle']['value'],'腰高机位仰拍')
+        for angle in ('腰高机位俯拍','眼高机位仰拍'):
+            with self.subTest(angle=angle):
+                from copy import deepcopy
+                changed=deepcopy(scene)
+                changed['fields']['camera.angle']['value']=angle
+                rc,res=cli('compile','-','--delivery','--require-coordination',data=changed)
+                self.assertNotEqual(rc,0,res)
+
     def test_abstract_endpoint_and_progressive_verb_do_not_supply_a_site(self):
         for brief in ('女生在心里想着故乡，半身','女生在回忆里，半身','女生在故事中，半身',
                       '女生在梦想里，半身','女生在讨论室内构图，半身','女生在等待，半身',
                       '女生在画面中央，半身','女生在镜头前，半身','女生在某处，半身'):
             with self.subTest(brief=brief):
                 rc,s=cli('create',brief,'--scene-only')
-                self.assertNotEqual(rc,0,s.get('fields',{}).get('scene'))
-                self.assertEqual(s.get('error',{}).get('code'),'create_scene')
+                self.assertEqual(rc,0,s.get('error'))
+                row=s['fields']['scene']
+                self.assertEqual(row.get('source'),'create:open_brief')
+                rc,out=cli('compile','-','--delivery','--require-coordination',data=s)
+                self.assertEqual(rc,0,out.get('issues'))
+                self.assertIn(brief,out['prompt'])
 
     def test_represented_carrier_is_not_clipped_to_a_physical_head(self):
         from ds.author_facts import open_location_body

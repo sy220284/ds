@@ -393,7 +393,18 @@ def edited_goal_conflicts(scene: dict, *, prior_goal: str | None = None) -> list
 
     for claim in goal_claims(scene):
         current = control_value(claim.path, fields.get(claim.path))
-        if current is not None and not equivalent(claim.path, claim.value, current):
+        if current is None:
+            continue
+        if claim.path == "camera.angle":
+            # A complete stored angle can satisfy separate height and pitch
+            # claims. Reuse the delivery check instead of treating different
+            # textual forms of the two independent axes as contradictions.
+            from .goal_semantics import _conflicts
+            from .optics import numeric_pitch
+            mismatch = _conflicts(claim, fields[claim.path], numeric_pitch(fields))
+        else:
+            mismatch = not equivalent(claim.path, claim.value, current)
+        if mismatch:
             if not any(row["path"] == claim.path for row in conflicts):
                 add(claim.path, claim.phrase, current,
                     "当前目标的明确控制值与保留字段不一致；请明确修订相关字段与 goal，画幅变化使用 reframe 或同时修订 layout。")

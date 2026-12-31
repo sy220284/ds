@@ -100,7 +100,7 @@ class CameraViewFusion(unittest.TestCase):
 
     def test_numeric_rotation_reaches_body_proportion_and_review_without_pitch_words(self):
         from ds.portrait_motion import anatomy_plan, review_notes
-        scene = create_portraits("女生在花园，全身，人物为主，9:16", count=1)["options"][0]["scene"]
+        scene = create_portraits("25岁女性在花园，全身，人物为主，9:16", count=1)["options"][0]["scene"]
         fields = scene["fields"]
         fields["camera.angle"] = entry({"horizontal": "相机位于人物左前方"})
         fields["camera.orientation"] = entry({"pitch_deg": -45})

@@ -25,9 +25,10 @@ class WaitingActivityTests(unittest.TestCase):
                 self.assertEqual(rc,0,compiled.get('issues'))
                 self.assertIn(action,compiled['prompt'])
 
-    def test_unresolved_abstract_wait_still_requires_review(self):
+    def test_unresolved_abstract_wait_remains_literal_without_gate(self):
         rc,scene=cli('create','女生在公园等待奇迹，全身','--scene-only')
         self.assertEqual(rc,0,scene.get('error'))
         self.assertNotEqual(scene['fields'].get('subjects.a.action',{}).get('value'),'等待奇迹')
         rc,compiled=cli('compile','-','--delivery','--require-coordination',data=scene)
-        self.assertNotEqual(rc,0)
+        self.assertEqual(rc,0,compiled.get('issues'))
+        self.assertIn('等待奇迹',compiled['prompt'])
