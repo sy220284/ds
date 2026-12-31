@@ -25,6 +25,13 @@ class AestheticFreedomAngles(unittest.TestCase):
         self.assertFalse(validate_camera(fields))
         self.assertIn("92°", format_camera_field("camera.orientation", v))
 
+    def test_explicit_yaw_over_half_turn_is_not_invalid(self):
+        report = create_portraits("女生在公园，全身，偏航：向右190度", count=1)
+        self.assertEqual(report["delivery_status"], "ready")
+        scene = report["options"][0]["scene"]
+        self.assertEqual(scene["fields"]["camera.orientation"]["value"]["yaw_deg"], 190.)
+        self.assertTrue(compile_scene(scene, delivery=True)["ok"])
+
     def test_actual_contradictions_and_nonfinite_values_are_rejected(self):
         for pitch in (float("inf"), float("nan")):
             self.assertTrue(validate_camera({

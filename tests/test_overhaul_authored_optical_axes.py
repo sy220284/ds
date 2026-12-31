@@ -90,7 +90,6 @@ class AuthoredOpticalAxesTests(unittest.TestCase):
                 plan=plan_intent(conflict,_include_choices=False)
                 self.assertTrue(plan["conflicts"],plan["questions"])
         for brief in (
-            "女生在公园，偏航：向右190度",
             "女生在公园，对焦距离0米",
             "女生在公园，拍摄距离0米",
             "女生在公园，相机向右平移15度",

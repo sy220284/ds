@@ -354,6 +354,10 @@ def explicit_pitch_conflict(fields: dict, pitch: float) -> bool:
         expected = degrees if up else -degrees
         return abs(canonical_rotation(pitch-expected)) > _VERTICAL_TOLERANCE_DEG
     elevation = pitch_elevation(pitch)
+    # An explicitly oblique/slight view is not the categorical vertical view.
+    # Do not impose arbitrary 15/89-degree aesthetic cutoffs.
+    if modifier in ("轻微", "斜") and abs(elevation) == 90:
+        return True
     return elevation <= 0 if up else elevation >= 0
 
 
