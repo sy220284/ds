@@ -43,6 +43,18 @@ def scaffold(method_id, values):
     v = values
     def fail(message, parameter):
         raise MethodError('PATTERN_CONSTRAINT_FAILED', message, parameter, method_id)
+    estimated = {
+        'grid': v.get('rows',0)*v.get('columns',0),
+        'checkerboard': v.get('rows',0)*v.get('columns',0),
+        'wave': v.get('cycles',0)*16+1,
+        'zigzag': v.get('teeth',0)*2+1,
+        'concentric': v.get('rings',0)*24,
+        'stair': v.get('steps',0)*2+1,
+        'branch': v.get('branches',0)+2,
+        'radial': v.get('count',0)+1,
+    }.get(kind,v.get('count',0))
+    if estimated>4096:
+        fail('构图采样超过4096节点计算预算；可用更稀疏的参考骨架，不代表画面不能有更多元素。','count')
     cx,cy,w,h = (v[k] for k in ('center_x','center_y','width','height'))
     left,top=cx-w/2,cy-h/2
     if min(left,top)<-1e-9 or left+w>1+1e-9 or top+h>1+1e-9:
@@ -96,11 +108,11 @@ def scaffold(method_id, values):
             end=point(.5+.5*cos(a),.5+.5*sin(a))
             paths.append([hub,end] if v['direction']=='outward' else [end,hub])
     elif kind=='off-axis':
-        if abs(v['offset'])<1e-9:fail('偏轴需非零偏离；中心轴请用对称构图。','offset')
+        if abs(v['offset'])<1e-9 and abs(v['tilt'])<1e-9:fail('偏轴需非零偏离或倾斜；完全重合的中心轴请用对称构图。','offset')
         path([(.5+v['offset']-v['tilt']/2,0),(.5+v['offset']+v['tilt']/2,1)])
     elif kind=='dual-axis':
         difference=abs((v['axis_a_deg']-v['axis_b_deg'])%180)
-        if min(difference,180-difference)<5:fail('双轴夹角至少5度，反向共线仍是单轴。','axis_b_deg')
+        if min(difference,180-difference)<1e-9:fail('双轴须有实际夹角，反向共线仍是单轴。','axis_b_deg')
         for key in ('axis_a_deg','axis_b_deg'):
             a=v[key]*pi/180
             path([(.5-.5*cos(a),.5-.5*sin(a)),(.5+.5*cos(a),.5+.5*sin(a))])

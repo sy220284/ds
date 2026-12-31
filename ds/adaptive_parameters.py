@@ -13,7 +13,7 @@ import re
 from typing import Any
 
 from .actor_applicability import actor_count_matches, method_requirements, resolve_method_path, scene_actor_ids
-from .methods import MethodError, _get, _validate_value, render_method
+from .methods import MethodError, _get, _validate_value, render_method, numeric_parameter_domain
 
 MAX_NODES = 512
 MAX_WITNESSES = 64
@@ -47,10 +47,15 @@ class _Domain:
     reasons: list = field(default_factory=list)
 
     @classmethod
-    def build(cls,spec):
+    def build(cls,spec,name="",method_id=""):
         kind=spec['type']
         if kind in _NUMERIC:
-            return cls(spec,spec.get('min'),spec.get('max'))
+            lo,hi,lc,hc=numeric_parameter_domain(name,spec,method_id)
+            if kind=='integer':
+                lo=(math.ceil(lo) if lc else math.floor(lo)+1) if lo is not None else None
+                hi=(math.floor(hi) if hc else math.ceil(hi)-1) if hi is not None else None
+                lc=hc=True
+            return cls(spec,lo,hi,lc,hc)
         return cls(spec, values=list(spec['choices']) if kind=='enum' else ([False,True] if kind=='boolean' else None))
 
     @property
@@ -117,6 +122,16 @@ class _Domain:
             raw.extend(self.values)
         elif self.numeric:
             lo,hi=self.low,self.high
+            # Recommendations supply sampling bounds only. If a selected
+            # relation moves beyond them, generate nearest valid witnesses.
+            if lo is None:
+                lo=min(self.spec.get("min",default),hi) if hi is not None else self.spec.get("min",default)
+                if hi is not None and lo==hi:
+                    lo=hi-max(1,abs(hi)*.1)
+            if hi is None:
+                hi=max(self.spec.get("max",default),lo)
+                if hi==lo:
+                    hi=lo+max(1,abs(lo)*.1)
             if lo is not None and hi is not None:
                 a=lo if self.low_closed else math.nextafter(float(lo),math.inf)
                 b=hi if self.high_closed else math.nextafter(float(hi),-math.inf)
@@ -292,7 +307,7 @@ def _scope_check(scene, rendered, subject, witness, append=False, *, goal_contex
 
 
 def _domains(method,selected,roster,subject,sparse,scene=None,*,append=False):
-    params=method['params']; result={k:_Domain.build(p) for k,p in params.items()}
+    params=method['params']; result={k:_Domain.build(p,k,method['id']) for k,p in params.items()}
     issues=[]
     for k,v in selected.items():
         try:_validate_value(k,v,params[k],method['id'])
@@ -495,6 +510,7 @@ def _recommend_parameters(method_id: str, selected: dict | None = None, *, scene
         if name in selected:row['selected']=selected[name]
         if dom.numeric:
             row['range']=dom.bounds()
+            row['recommended_range']={'min':dom.spec.get('min'),'max':dom.spec.get('max')}
             row['range_scope']=('registered_bounds_style_policy_and_pairwise_constraints; full candidate requires render witness'
                                 if name in policy else 'registered_bounds_and_pairwise_constraints; full candidate requires render witness')
             if any(r.get('code')=='COUNTERWEIGHT_LAYOUT_WIDTH' for r in dom.reasons):

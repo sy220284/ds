@@ -86,6 +86,83 @@ def _check_template(template: Any, location: str, param_names: set[str], method_
     return names
 
 
+def numeric_parameter_domain(name: str, spec: dict, method_id: str = "") -> tuple[Any, Any, bool, bool]:
+    """Hard mathematical/technical domain, independent of design suggestions.
+
+    Registry min/max continue to describe useful defaults. Only calibrated
+    scales, physical values, normalized geometry and finite construction
+    budgets may reject an explicitly selected design value.
+    """
+    unit = spec.get("unit")
+    label = str(spec.get("label", ""))
+    lo, hi = spec.get("min"), spec.get("max")
+    if (unit or "").startswith("DS 创作意图档") or name == "shadow_detail":
+        return lo, hi, True, True
+    if name in ("aperture", "focal_mm", "speed") or "焦距" in label or unit in ("f", "K", "倍"):
+        return 0, None, False, True
+    if unit == "%":
+        relative = (name in {"shift_pct","nose_shadow_pct","far_scale_pct","far_pct","far_contrast_pct",
+                             "near_travel_pct","far_travel_pct","gain","contrast","cap","amount"}
+                    or hi is not None and hi > 100 or "增加比例" in label or "相对前端" in label)
+        positive = name == "visible_pct" and "保留轮廓" in label
+        return 0, None if relative else 100, not positive, True
+    if unit in ("°","度") or name.endswith("_deg"):
+        if name in {"source_span_deg","open_deg","half_span_deg","split_deg","max_gap_deg","tolerance_deg"}:
+            return 0, 360, name in {"tolerance_deg","split_deg"}, True
+        if (name in {"elevation_deg","height_deg"} and "灯" in label) or (name == "height_deg" and "光" in label):
+            return -90, 90, True, True
+        if name == "flexion" or "夹角" in label and "水平" not in label:
+            return 0, 180, True, True
+        return None, None, True, True
+    if unit == "EV":
+        return None, None, True, True
+    if unit in ("mm","毫米","cm","m","米","px","秒","毫秒"):
+        signed = lo is not None and lo < 0 or "上正下负" in label or "相对耳廓" in label
+        positive = (name in {"shutter", "speed", "far", "near", "camera_distance_m", "distance_m",
+                             "start_distance_m","far_distance_m","near_m","middle_m","far_m"}
+                    or "镜头至" in label or "离机位" in label or "曝光时长" in label or "间隔" in label)
+        return (None if signed else 0), None, not positive, True
+    if unit in ("个","组","层","条","处","缕","版","档"):
+        return (0 if lo == 0 else 1), None, True, True
+    if method_id.startswith("pattern-"):
+        if name in ("split_x","split_y","junction_level"):
+            return 0, 1, False, False
+        if name in ("center_x","center_y","junction","vertex"):
+            return 0, 1, True, True
+        if name in ("width","height","inner_ratio"):
+            return 0, 1, False, name != "inner_ratio"
+        if name in ("start_scale","end_scale","spacing_power"):
+            return 0, None, False, True
+        if name in ("jitter","scale_jitter","min_gap"):
+            return 0, 1, True, True
+        if name == "amplitude":
+            return 0, .5, False, True
+        if name in ("tilt","offset"):
+            return -1, 1, True, True
+        if name == "seed":
+            return None,None,True,True
+        if name in ("count","rows","columns","rings","branches","steps","cycles","teeth"):
+            # Construction uses finite node arrays; these are resource limits,
+            # not claims about what a photograph can represent.
+            minimum = 3 if name == "count" and method_id == "pattern-odd" else 2 if name in ("rows","columns","rings","branches","steps","count") else 1
+            maximum = 256 if method_id == "pattern-scatter" else 256 if name == "cycles" else 128 if name == "rings" else 2048 if name == "teeth" else 4096
+            return minimum, maximum, True, True
+    if name in ("dark_ceiling","light_floor"):
+        return 0,100,True,True
+    if name in ("jaw_ratio","body_rough","glaze_rough","coverage","near_size","far_size",
+                "max_occlusion","opening","overlap","margin","contrast","scale_change","scale","offset",
+                "padding","outside_gap","group_gap","focal_gap","axis_length"):
+        if name == "scale" and "微缩比例分母" in label:
+            return 0,None,False,True
+        return 0,1,True,True
+    if name in ("length_ratio","gap","min_weight","max_weight","depth_scale"):
+        return 0,None,False,True
+    if spec.get("type") == "integer" and lo is not None and lo >= 0:
+        return (0 if lo == 0 else 1),None,True,True
+    # Unknown custom definitions keep their explicitly authored ranges.
+    return lo,hi,True,True
+
+
 def _validate_value(name: str, value: Any, spec: dict, method_id: str) -> None:
     kind = spec["type"]
     if kind in _NUMERIC_TYPES:
@@ -106,11 +183,11 @@ def _validate_value(name: str, value: Any, spec: dict, method_id: str) -> None:
             method_id,
         )
     if kind in _NUMERIC_TYPES:
-        low, high = spec.get("min"), spec.get("max")
-        if (low is not None and value < low) or (high is not None and value > high):
+        low, high, closed_low, closed_high = numeric_parameter_domain(name, spec, method_id)
+        if (low is not None and (value < low or value == low and not closed_low)) or (high is not None and (value > high or value == high and not closed_high)):
             bounds = "，".join(part for part in (
-                f"最小 {low}" if low is not None else "",
-                f"最大 {high}" if high is not None else "",
+                f"{'最小' if closed_low else '大于'} {low}" if low is not None else "",
+                f"{'最大' if closed_high else '小于'} {high}" if high is not None else "",
             ) if part)
             raise MethodError(
                 "PARAMETER_OUT_OF_RANGE", f"{name} 超出范围（{bounds}）。", name, method_id,
@@ -382,6 +459,11 @@ def method_schema(method_id: str) -> dict:
     result = deepcopy(_get(method_id))
     result["applicability"] = method_applicability(result)
     result["requirements"] = method_requirements(result)
+    for name, spec in result["params"].items():
+        if spec["type"] in _NUMERIC_TYPES:
+            lo, hi, lc, hc = numeric_parameter_domain(name, spec, method_id)
+            spec["range_kind"] = "recommended" if (lo,hi,lc,hc) != (spec.get("min"),spec.get("max"),True,True) else "validation"
+            spec["validation_domain"] = {"min":lo,"max":hi,"min_inclusive":lc,"max_inclusive":hc}
     from .method_family_view import family_details
     result.update(family_details(result))
     return result
