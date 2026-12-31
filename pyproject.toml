@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ds-visual-workflow"
 dynamic = ["version"]
-description = "Offline scene specification and visual prompt compilation"
+description = "Offline coordinated aesthetic decisions"
 readme = "README.md"
 requires-python = "==3.14.*"
 license = {file = "LICENSE"}
@@ -17,8 +17,7 @@ Repository = "https://github.com/sy220284/ds"
 Changelog = "https://github.com/sy220284/ds/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-review = ["Pillow>=11"]
-dev = ["pyflakes>=3.2,<4", "coverage>=7.10.6,<8", "mypy==1.19.1"]
+dev = ["pyflakes>=3.2,<4", "build>=1,<2"]
 
 [project.scripts]
 ds = "ds.cli:main"
@@ -30,48 +29,3 @@ version = {attr = "ds.__version__"}
 where = ["."]
 include = ["ds", "ds.*"]
 namespaces = false
-
-[tool.setuptools.package-data]
-"ds" = ["review_data/*.json"]
-"ds.method_data" = ["*.json"]
-"ds.asset_data" = ["*.json"]
-
-# Instrument real child CLI processes, including the installed console script.
-# The absolute COVERAGE_RCFILE/COVERAGE_FILE are supplied by CI.
-[tool.coverage.run]
-branch = true
-source_pkgs = ["ds"]
-parallel = true
-patch = ["subprocess"]
-relative_files = true
-
-[tool.coverage.paths]
-source = ["ds", "*/site-packages/ds"]
-
-[tool.coverage.report]
-precision = 2
-show_missing = true
-
-# Gradual static checking: preserve validated boundaries without pretending
-# untyped domain extensions are closed schemas.
-[tool.mypy]
-python_version = "3.14"
-files = [
-    "ds/core/json_values.py", "ds/core/literal_text.py", "ds/core/scene_types.py", "ds/core/scene_contract.py",
-    "ds/core/domain_errors.py", "ds/validation/scene_validation.py", "ds/person_defaults.py",
-    "ds/capabilities.py", "ds/render/handoff_receipt.py", "ds/compiler.py",
-    "ds/render/scene_render.py", "ds/prompt_goal.py", "ds/render/render_service.py",
-]
-follow_imports = "silent"
-check_untyped_defs = true
-disallow_untyped_defs = true
-no_implicit_optional = true
-warn_unused_ignores = true
-show_error_codes = true
-
-[[tool.mypy.overrides]]
-module = ["ds.core.json_values", "ds.core.literal_text", "ds.core.scene_types", "ds.core.scene_contract", "ds.core.domain_errors"]
-disallow_any_generics = true
-disallow_untyped_calls = true
-disallow_incomplete_defs = true
-warn_return_any = true

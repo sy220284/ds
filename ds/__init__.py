@@ -1,3 +1,2 @@
-"""ds: a local command-line toolkit for visual scene specifications."""
-
-__version__ = "0.13.0"
+"""DS: aesthetic design decisions, without content or prompt generation."""
+__version__ = "0.14.0"

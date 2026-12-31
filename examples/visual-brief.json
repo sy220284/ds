@@ -1,0 +1,8 @@
+{
+  "objective": "environment-led",
+  "aspect_ratio": "9:16",
+  "framing": "full",
+  "available": {"leading_line": true, "depth_layers": true},
+  "constraints": {"visible_height": 0.74, "camera_height": "high", "pitch_deg": -18},
+  "count": 3
+}

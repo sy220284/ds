@@ -1,77 +1,38 @@
-# ds｜画面规格命令行
+# DS · 审美决策
 
-把一句创作需求变成有构图、光影、动作与空间关系的画面规格和提示词。ds 离线运行，不调用生图服务，也不能替代真实成图的审美判断。
+DS 是离线视觉设计决策引擎。输入明确的视觉目标、已有视觉载体及约束，输出相互协调的审美决定。它**不设定创作内容、不解析自然语言、不输出生图提示词、不生成或裁切图片**。创作者（或智能体）决定人物、场景、动作、服饰和道具，并将需要的视觉证据转成开放的设计约束。DS 不会补充这些内容。
 
-## 开始使用
+## 使用
 
-需要 Python 3.14.x，在仓库根目录直接运行，无须登录或安装核心依赖。
+Python 3.14；无需运行时第三方依赖。
 
-```sh
-python -m ds start
+```bash
+python -m pip install .
+ds design examples/visual-brief.json
+ds catalog --axis composition
+ds catalog --id silhouette
+ds validate decision.json
 ```
 
-如需安装命令行，且本机已安装 setuptools 和 wheel：
+`design` 默认竖幅 9:16、完整主体取景、三个不同视觉方案；可输入 JSON 文件或用 `-` 读 stdin。无参数返回默认视觉目标。`validate` 接收一个 `options` 内的方案或整个设计报告，独立复验，不信任已有的校验标记。命令默认输出机器可读 JSON。
 
-```sh
-python -m pip install --no-index --no-deps --no-build-isolation .
+## 审美维度
+
+主次、构图、空间、机位／投影、焦域、光影、色彩、质感、成像媒介、运动。单项、辅助构图技法、主次与光色相互支持。明确数值用于内部几何与光学关系；定性描述用于解释实际审美选择，不是模型提示词。机位高度、镜头俯仰、偏航及滚转独立，等效焦距仅代表视觉视角设计，不声称实际镜头设备。
+
+## 示例：审美输入，不是创作内容
+
+```json
+{
+  "objective": "environment-led",
+  "aspect_ratio": "9:16",
+  "framing": "full",
+  "available": {"leading_line": true, "depth_layers": true},
+  "constraints": {"visible_height": 0.74, "camera_height": "high", "pitch_deg": -18},
+  "count": 3
+}
 ```
 
-安装后用 `ds` 替换 `python -m ds`。
+输入没有具体角色或地点。每个方案有独立视觉机制、明确构图锚点和可见高度，以及统一的光色与焦域设计。已有主体框若声明，原样保留，不拉伸或裁切；未知视觉载体不会凭空新增。显式选用需要证据的技法时，未确认载体会标为 `conditional`；明确否定该载体则拒绝互斥方案。审美建议与真实几何／受光矛盾分级。结果始终为设计提案，`image_quality` 为 `not_inspected`。
 
-## 第一次创作
-
-**1. 描述画面。** 用自然语言写人物、行动、环境和明确要求；衣装等重要细节可以一并说明。
-
-```sh
-python -m ds create "女生在图书馆踮脚抽书，穿奶油白衬衫和深蓝长裤" --count 3 --out candidates.json
-```
-
-**2. 选一个候选。** 检查候选的画面设计与待确认事项，按实际序号选择。
-
-```sh
-python -m ds choose candidates.json --number 1 --out scene.json
-```
-
-若显示待确认，先核对原文，有误先修订。仅在确实接受原文时执行：
-
-```sh
-python -m ds confirm-intent scene.json --accept-prose --out confirmed.json
-```
-
-此后都使用最新选定的场景（这里可能是 confirmed.json）。
-
-**3. 导出最终提示词。**
-
-```sh
-python -m ds compile scene.json --out handoff.json
-```
-
-回执中的 `prompt` 供外部生图使用；有精确布局要求时还应使用回执中的相应结构。直接 `compile scene.json` 仅是规格预览，不是最终交付。严格导出失败不会保存文件，先处理报告中的实际问题。`--out` 不覆盖原文件。
-
-**4. 外部成图后，可选复查。** 如需实际图像文件核验，先安装可选依赖：
-
-```sh
-python -m pip install ".[review]"
-python -m ds frame-review scene.json --handoff handoff.json --artifact-image actual.png --json > review-plan.json
-```
-
-使用实际图片、最新规格及回执，按清单记录真实观察；再加 `--observed observations.json --strict-production` 复查。CLI 核对文件与观察证据，不自主观看图片。
-
-## 默认值与按需精修
-
-- 单人创作默认画幅 9:16；未写人物外貌、发型时才使用 20 岁女性、披肩散发的身份默认。明确人物要求优先，无人或非真人题材不应套用这些默认。
-- 服装等未指定内容不自动虚构。可在简报中描述衣装，或用 `ds wardrobe recommend scene.json --subject a --json` 查看可选组合。
-- 想调整构图时使用 `ds recommend scene.json --atlas --out recommendations.json`，按报告给出的可执行指令选择或补齐条件。
-- 视觉方向：`ds style-preset list` 查看统一目录；`ds style-preset apply --brief "简报" --preset ID` 或应用到已有规格，无需绑定场景对象。专业几何选值使用 `recommend` 和 `method`。
-- 多人、无人及精确规格使用 `ds plan --text "你的需求" --out plan.json`，仅在计划就绪后按说明应用。
-
-## 更多信息
-
-- [完整命令参考](docs/usage-reference.md) · [完整实操教程](docs/first-task.md)
-- [一句话创作与纠偏](docs/create.md) · [自适应构图](docs/intent-driven-composition.md)
-- [全部命令](docs/usage-reference.md)或运行 `python -m ds --help`；智能体用 `ds start --json` 获取结构化教程。
-- [真实成图对照](evaluation/blind-review/README.md)：第一轮 4 胜 2 负、138∶137，尚不能证明成图质量稳定提升。
-
-## 许可协议
-
-自有代码采用 [MIT-NC（MIT No Claude）](LICENSE)：在 MIT 基础条款之外禁止 Claude 及 Anthropic 运营的模型、代理、集成与服务使用。此前已授予的权利及第三方独立许可不变。
+完整数据约束见 [审美决策协议](docs/decision-contract.md)。0.14 起只保留三个审美核心命令；旧版接口不兼容，原实现及文档可通过版本历史访问。
