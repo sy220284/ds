@@ -160,8 +160,12 @@ def inspect(value):
         if 'technique' in l and (not _id(l['technique']) or l['technique'] not in BY_ID or BY_ID[l['technique']].axis!='composition'):
             add('UNKNOWN_RELATION_TECHNIQUE',p+'.technique','关系可指向一个明确构图技法 ID。')
         if 'shape' in l and not _choice(l['shape'],SHAPES):add('INVALID_PATH_SHAPE',p+'.shape','请选择视觉动线形态。')
-        if 'points' in l and (not isinstance(l['points'],list) or len(l['points'])<2 or not all(_point(x) for x in l['points'])):
-            add('INVALID_PATH_POINTS',p+'.points','至少两个真实画内坐标。')
+        if 'points' in l:
+            pts=l['points']
+            if not isinstance(pts,list) or len(pts)<2 or not all(_point(x) for x in pts):
+                add('INVALID_PATH_POINTS',p+'.points','至少两个真实画内坐标。')
+            elif l.get('kind')=='leads-to' and all(x==pts[0] for x in pts[1:]):
+                add('DEGENERATE_PATH',p+'.points','明确动线的全部路点重合，不能作为已有引导线。')
     order=rows('read_order')
     for i,rid in enumerate(order):ref(rid,f'read_order.{i}')
     if all(_id(x) for x in order) and len(set(order))!=len(order):add('DUPLICATE_READ_REGION','read_order','阅读顺序不要重复登记同一区域，用回环连线表达回读。')
@@ -253,6 +257,8 @@ def fit_primary(relations,comp,locked):
     if 'shape_ratio' not in p or comp.get('primary_box') is not None:return
     lock_h='visible_height' in locked
     lock_a='anchor' in locked or 'anchor' in p
+    methods={comp['technique'],*(s['technique'] for s in comp['supports'])}
+    lock_x=lock_a or 'centered' in methods
     aspect=_aspect(comp['aspect_ratio']);sr=p['shape_ratio'];x,y=comp['anchor'];h=comp['visible_height']
     # Preferred size comes from framing; actual local boxes constrain the
     # feasible enclosing shape. Only unbound planned coordinates can move.
@@ -262,20 +268,24 @@ def fit_primary(relations,comp,locked):
         for r in regions.values():
             parent=r.get('parent')
             while parent is not None and parent!=p['id']:parent=regions[parent].get('parent')
-            if parent==p['id'] and 'box' in r:children.append(r['box'])
+            if parent==p['id']:
+                if 'box' in r:children.append(r['box'])
+                elif 'anchor' in r:children.append([*r['anchor'],0,0])
     else:children=[]
     bounds=None
     if children:
         bounds=[min(b[0] for b in children),min(b[1] for b in children),
                 max(b[0]+b[2] for b in children),max(b[1]+b[3] for b in children)]
     physical_cap=min(1,aspect/sr)
-    if lock_a:physical_cap=min(physical_cap,2*min(x,1-x)*aspect/sr,2*min(y,1-y))
+    if lock_x:physical_cap=min(physical_cap,2*min(x,1-x)*aspect/sr)
+    if lock_a:physical_cap=min(physical_cap,2*min(y,1-y))
     preferred_cap=min(physical_cap,.95,.95*aspect/sr)
     need=0
     if bounds:
         l,t,r,b=bounds
         need=max((r-l)*aspect/sr,b-t)
-        if lock_a:need=max(need,2*max(abs(l-x),abs(r-x))*aspect/sr,2*max(abs(t-y),abs(b-y)))
+        if lock_x:need=max(need,2*max(abs(l-x),abs(r-x))*aspect/sr)
+        if lock_a:need=max(need,2*max(abs(t-y),abs(b-y)))
     if not lock_h and physical_cap>0:
         h=min(max(min(h,preferred_cap),need),physical_cap)
     w=h*sr/aspect
@@ -288,7 +298,7 @@ def fit_primary(relations,comp,locked):
             ylo=max(ylo,b-h/2);yhi=min(yhi,t+h/2)
         if max(xlo,w/2+mx)<=min(xhi,1-w/2-mx):xlo=max(xlo,w/2+mx);xhi=min(xhi,1-w/2-mx)
         if max(ylo,h/2+my)<=min(yhi,1-h/2-my):ylo=max(ylo,h/2+my);yhi=min(yhi,1-h/2-my)
-        if xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
+        if not lock_x and xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
         if ylo<=yhi+1e-9:y=min(max(y,ylo),yhi)
     if h>0 and number(h):comp['visible_height']=h
     comp['anchor']=[round(x,10),round(y,10)]
@@ -345,10 +355,15 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         while parent is not None:
             chain.append(parent);parent=regions[parent].get('parent')
         ancestors[rid]=set(chain)
-        if chain and coords[rid]['box'] is not None and coords[chain[0]]['box'] is not None:
-            b=coords[rid]['box'];pb=coords[chain[0]]['box']
-            if not (_contains(pb,b[:2]) and _contains(pb,[b[0]+b[2],b[1]+b[3]])):
-                add('SUBREGION_OUTSIDE_PARENT','regions','明确细部区域超出其已声明整体框，不推测重新裁切。')
+        b=coords[rid]['box'];pt=coords[rid]['anchor']
+        for aid in chain:
+            pb=coords[aid]['box']
+            if pb is None:continue
+            outside=(not (_contains(pb,b[:2]) and _contains(pb,[b[0]+b[2],b[1]+b[3]]))
+                     if b is not None else pt is not None and not _contains(pb,pt))
+            if outside:
+                add('SUBREGION_OUTSIDE_PARENT','regions',
+                    f'明确细部区域 {rid} 超出已声明祖先区域 {aid} 的整体框，不推测重新裁切。')
     explicit_occlusions={(l['from'],l['to']) for l in relations.get('links',[]) if l['kind']=='occludes'}
     for rid,r in regions.items():
         if not r.get('protected') or coords[rid]['box'] is None or 'layer' not in r:continue

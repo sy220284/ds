@@ -16,9 +16,18 @@ def geometry_observation(target, observed):
             raise ValueError('invalid normalized box')
     dx=abs((target[0]+target[2]/2)-(observed[0]+observed[2]/2))
     dy=abs((target[1]+target[3]/2)-(observed[1]+observed[3]/2))
-    dh=abs(target[3]-observed[3])
-    return {'height_error':dh,'center_dx':dx,'center_dy':dy,
-            'within_initial_tolerance':dh<=.10 and max(dx,dy)<=.07}
+    dw=abs(target[2]-observed[2]);dh=abs(target[3]-observed[3])
+    # Measure box overlap, not mask overlap or perceptual quality. Translate
+    # to a common local origin before subtraction to preserve small extents.
+    ox,oy=observed[0]-target[0],observed[1]-target[1]
+    iw=max(0,min(target[2],ox+observed[2])-max(0,ox))
+    ih=max(0,min(target[3],oy+observed[3])-max(0,oy))
+    sw=max(target[2],observed[2]);sh=max(target[3],observed[3])
+    intersection=(iw/sw)*(ih/sh)
+    union=(target[2]/sw)*(target[3]/sh)+(observed[2]/sw)*(observed[3]/sh)-intersection
+    iou=max(0,min(1,intersection/union)) if union>0 else None
+    return {'width_error':dw,'height_error':dh,'center_dx':dx,'center_dy':dy,'iou':iou,
+            'within_initial_tolerance':max(dw,dh)<=.10 and max(dx,dy)<=.07}
 
 def png_size(p):
     with p.open('rb') as f: head=f.read(29)
