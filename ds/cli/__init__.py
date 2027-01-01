@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 from .. import __version__
 from ..decision_catalog import AXES, catalog
+from ..aesthetic_templates import templates
 from ..decision_engine import design, validate, issue
 
 
@@ -41,15 +42,28 @@ def main(argv=None):
     p=Parser(prog='ds',description='离线审美决策：主次、构图、空间、机位、焦域、光影、色彩、质感、成像与运动。')
     p.add_argument('--version',action='version',version=__version__)
     commands=p.add_subparsers(dest='command',required=True)
-    d=commands.add_parser('design',help='由结构化视觉目标与明确约束生成协同审美决策。')
-    d.add_argument('brief',nargs='?',help='视觉目标 JSON 路径，- 为 stdin；省略则使用默认视觉目标。')
+    d=commands.add_parser('design',help='应用明确选定的审美模板或手动视觉设计。')
+    d.add_argument('brief',nargs='?',help='视觉约束 JSON 路径，- 为 stdin。')
+    d.add_argument('--template',help='从实图排序模板库选择 ID。')
     c=commands.add_parser('catalog',help='检索统一审美技法目录。')
     c.add_argument('--axis',choices=AXES);c.add_argument('--id',dest='identity')
+    c.add_argument('--templates',action='store_true',help='查看按实图人工评估排序的模板。');c.add_argument('--template',help='查看具体模板。')
     v=commands.add_parser('validate',help='复验一份已输出的审美决策，不相信已有验收标记。')
     v.add_argument('decision',help='设计方案或包含 options 的设计报告 JSON；- 为 stdin。')
     args=p.parse_args(argv)
     try:
-        if args.command=='design': out=design(load(args.brief)) if args.brief else design();code=2 if out['status']=='invalid' else 0
+        if args.command=='design':
+            brief=load(args.brief) if args.brief else {}
+            if args.template is not None:
+                if not isinstance(brief,dict):raise ValueError('视觉约束须为对象。')
+                if 'template' in brief and brief['template']!=args.template:raise ValueError('模板选择冲突。')
+                brief={**brief,'template':args.template}
+            out=design(brief);code=2 if out['status']=='invalid' else 0
+        elif args.command=='catalog' and (args.templates or args.template is not None):
+            if args.axis or args.identity:raise ValueError('技法目录和模板目录须分别查看。')
+            rows=templates(args.template)
+            if args.template is not None and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TEMPLATE','template','未知模板。')]};code=2
+            else:out={'kind':'aesthetic_templates','templates':rows,'count':len(rows),'ranking_scope':'observed_review_within_family_only'};code=0
         elif args.command=='catalog':
             rows=catalog(args.axis,args.identity)
             if args.identity and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2

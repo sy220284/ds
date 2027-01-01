@@ -34,7 +34,8 @@ jobs:
           cd /tmp
           /tmp/ds-release/bin/ds --version
           /tmp/ds-release/bin/ds catalog --axis composition > catalog.json
-          /tmp/ds-release/bin/ds design > design.json
+          /tmp/ds-release/bin/ds catalog --templates > templates.json
+          printf '%s' '{"available":{"curved_path":true,"multiple_materials":true,"motion":true}}' | /tmp/ds-release/bin/ds design --template arc-shadow - > design.json
           /tmp/ds-release/bin/ds validate design.json > validation.json
           /tmp/ds-release/bin/python - <<'PY'
           import json
@@ -42,8 +43,9 @@ jobs:
           import ds
           assert 'site-packages' in str(Path(ds.__file__).resolve())
           assert json.load(open('catalog.json'))['count'] > 0
+          assert json.load(open('templates.json'))['count'] > 0
           report=json.load(open('design.json'))
-          assert report['status']=='valid' and len(report['options'])==3
+          assert report['status']=='valid' and len(report['options'])==1 and report['template']=='arc-shadow' and 'recommended_option' not in report
           assert json.load(open('validation.json'))['status']=='valid'
           assert report['image_quality']=='not_inspected'
           PY

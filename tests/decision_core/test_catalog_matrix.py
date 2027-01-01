@@ -35,20 +35,20 @@ class CatalogMatrix(unittest.TestCase):
                     with self.subTest(goal=goal,framing=framing,aspect=aspect):
                         result=design({'objective':goal,'framing':framing,'aspect_ratio':aspect,'available':{k:False for k in FEATURES}})
                         self.assertEqual(result['status'],'valid',result)
-                        self.assertEqual(len(result['options']),3)
+                        self.assertEqual(len(result['options']),1)
                         for option in result['options']:
                             self.assertEqual(set(option['decisions']),set(AXES))
                             self.assertEqual(option['decisions']['composition']['aspect_ratio'],aspect)
                             self.assertEqual(option['decisions']['composition']['framing'],framing)
                             self.assertEqual(validate(option)['status'],'valid')
                             cases+=1
-        self.assertEqual(cases,len(OBJECTIVES)*len(FRAMINGS)*6*3)
+        self.assertEqual(cases,len(OBJECTIVES)*len(FRAMINGS)*6)
 
     def test_normalized_geometry_and_scale_preserve_specific_author_control(self):
         boxes=([.01,.01,.28,.98],[.60,.15,.3,.7],[.20,.08,.3,.84],[0,0,1,1])
         for b in boxes:
             with self.subTest(box=b):
-                result=design({'constraints':{'primary_box':list(b)},'count':1})
+                result=design({'constraints':{'primary_box':list(b)}})
                 self.assertEqual(result['status'],'valid',result)
                 self.assertEqual(result['options'][0]['decisions']['composition']['primary_box'],list(b))
                 self.assertEqual(result['options'][0]['decisions']['composition']['visible_height'],b[3])

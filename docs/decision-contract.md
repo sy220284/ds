@@ -1,15 +1,20 @@
 # 审美决策协议 v1
 
+## 三种入口
+
+- `ds catalog --templates`：同类人工成图评估由高到低排列。每份模板的技术组合、默认视觉约束、真实载体前提、人工评分及其适用边界可直接查看；它们不是针对当前简报的推荐。 `--template ID` 查看单项。
+- `ds design --template ID [FILE|-]`：明确应用模板，或用 `ds design [FILE|-]` 手动选择视觉技法和约束。没有选择则返回指引。输出仅一个方案，不生成候选或推荐分数。
+- `ds validate FILE|-`：重新验证一个方案或包含该方案的设计报告，不信任旧的验证记号。 `ds catalog --axis AXIS` 或 `--id ID` 仍可查看纯审美技法。
+
 ## 输入
 
-`ds design [FILE|-]` 接收 JSON 对象，未知非审美字段会得到明确的输入错误，而不是视觉内容词表限制。允许的顶层字段：
-
-- `objective`：`balanced`、`subject-led`、`environment-led`、`intimate`、`dynamic`、`quiet`、`dramatic`、`graphic`、`monumental`。没有创作主题或人物预设。
-- `aspect_ratio`：正数之比，默认 `9:16`；`framing`：`close`、`medium`、`full`、`environment`、`wide`，默认由视觉目的选定（普通情况为完整主体）。
-- `available`：已知可用的抽象视觉载体，如 `leading_line`、`depth_layers`、`repetition`、`reflective_surface`、`motion`。`true` 表示已声明存在，`false` 表示明确不存在，省略表示尚未确认。`ds catalog` 查看真实技法的前提。
-- `techniques`：明确选择的目录 ID 列表。可按不同职责结合构图及辅助构图，互相竞争的主决策须明确取舍。
-- `constraints`：已有视觉参数和明确要求，不包含具体人物、动作、道具或其他创作内容。
-- `count`：1–3 个相互区别的方案。
+- `template`：模板 ID，可直接在命令参数给出。模板与手动 `techniques` 是两条明确选择路径，不混用。
+- `objective`：`balanced`、`subject-led`、`environment-led`、`intimate`、`dynamic`、`quiet`、`dramatic`、`graphic`、`monumental`。仅表达视觉目标，不触发自动选择。
+- `aspect_ratio`：正数之比，未指定则使用模板或 9:16；`framing`：`close`、`medium`、`full`、`environment`、`wide`。
+- `available`：已知可用的抽象视觉载体，如 `leading_line`、`depth_layers`、`repetition`、`reflective_surface`、`motion`。true 已确认，false 明确不存在，省略未确认。选模板不等于确认载体。
+- `techniques`：手动选择既有技法 ID。不同构图职责可组合；同轴互斥主机制需明确取舍。手动未选择的轴使用固定中性补齐；明确视觉参数依据其本身的语义落值，不按题材猜测。
+- `constraints`：明确视觉参数，不含人物、场景、动作、道具等具体内容。模板默认参数低于用户明确值；已有框覆盖模板的计划锚点和占高。
+- 不接受旧 `count`、评分或推荐输入。
 
 ## 约束
 
@@ -21,10 +26,10 @@
 | 色彩 | `color_mode`, `color_relationship`, `temperature`, `saturation` |
 | 质感与成像 | `detail`, `medium`, `tonal_curve`, `grain`, `halation`, `capture` |
 
-`anchor` 为 `[x,y]`，`primary_box` 为 `[left,top,width,height]`，全部归一化到画幅。`visible_height` 表示计划中可辨范围的相对画幅高度，不推测完整人物的实际身高；已有框完全保留，不对图片裁切或重缩放。所有角度分别控制，俯仰正值向上；主光方位 0° 正面，±90° 侧面，180° 背面。`focal_mm` 为等效视觉视角，不是拍摄设备实测值。彩度 0–1；光比 `contrast_ev` 为亮暗差。分类字段可通过 `ds catalog` 中的 `defaults` 了解具体审美取值。
+`anchor` 为 [x,y]，`primary_box` 为 [left,top,width,height]，全部归一化。已有框原样保留，不裁切或重缩放。所有相机角度独立，俯仰正值向上；主光方位 0° 正面，±90° 侧面，180° 背面。等效焦距表达视觉视角而非实测设备。彩度 0–1，contrast_ev 为亮暗差的设计意图。
 
 ## 输出
 
-整体报告 `kind=aesthetic_decisions`，给出 `options`、`recommended_option` 和推荐依据。方案 `kind=aesthetic_decision`，包含十维 `decisions`，每维有主技法及效果，构图可以拥有兼容的辅助技法。透视、可见高度、实际光源关系、色彩、材质与成像联合协调。保留 `author_constraints`、`author_techniques`、`author_frame` 作为当前视觉要求；不含人物事实或提示词。`validation` 为 `valid`、`conditional` 或 `invalid`；审美偏好警告不当成硬冲突。
+单份报告 `kind=aesthetic_decisions`，`options` 恰有一个有效或条件设计对象（无效时为空）。`template` 标识明确选择，`template_modified` 表明视觉约束与原模板不同；不含推荐字段。保留 `author_constraints`、`author_techniques` 和 `author_frame`，不把模板默认冒充作者约束。验证为 valid、conditional 或 invalid。当前出图质量始终是 not_inspected。
 
-`ds validate` 重新核对方案，检查已有几何、作者锁、明确载体、技术机制和光色矛盾。缺乏证据时只给条件提示，不认定实际场景。所有设计结果的 `image_quality` 都是 `not_inspected`；真实成图审美需要另外观察，不由 DS 伪造。
+模板目录的 `review` 为已有样图的暂定人工观察，五项各20分（视觉焦点、构成、光色、形体、质感）；不是跨类型通用预测。只有确实观察过的方案才可登记分数；样本量、版本不明和弱点一起呈现。
