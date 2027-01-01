@@ -408,7 +408,7 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         add('COLOR_ACCENT_WEIGHT_NOTE','regions','强调色面积超过主要色域；确认视觉权重安排。','warning')
     links=[]
     selected={decisions['composition']['technique'],*(x['technique'] for x in decisions['composition']['supports'])}
-    for link in relations.get('links',[]):
+    for i,link in enumerate(relations.get('links',[])):
         l=deepcopy(link);f,t=l['from'],l['to'];src,dst=regions[f],regions[t]
         bc,tc=coords[f]['box'],coords[t]['box'];k=l['kind']
         if 'technique' in l and l['technique'] not in selected:
@@ -426,7 +426,7 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         elif k=='mirror' and src.get('surface',{}).get('reflectance')=='matte':
             add('MIRROR_SURFACE_CONFLICT','links','明确哑光反射性质不能作为清晰镜像载体。')
         if 'points' in l and tc is not None and k=='leads-to' and not _contains(tc,l['points'][-1]):
-            add('PATH_ENDPOINT_NOTE','links','明确动线终点未落到目标框；可按作者的间接阅读路径保留。','warning')
+            add('PATH_ENDPOINT_NOTE',f'links.{i}',f'动线 {f} → {t} 的终点未落到目标框；可保留间接阅读路径。','warning')
         l['anchor_route']=[coords[f]['anchor'],coords[t]['anchor']]
         if k=='separates' and f in palette and t in palette:
             l['target_luminance_difference']=round(abs(palette[f]['target_relative_luminance']-palette[t]['target_relative_luminance']),5)
@@ -484,9 +484,35 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
     if eq is not None and eq>0 and actual is not None and not math.isclose(eq,actual,rel_tol=.01):
         if 'focal_mm' in author_constraints:add('OPTICAL_VIEW_ANGLE_NOTE','optics','实际感光面和物理焦距推得的对角等效值与明示视角意图不同；保留作者约束。','warning')
         else:add('OPTICAL_VIEW_ANGLE_DRIFT','optics','未锁定视角应与明确物理光学数据协调。')
+    # Compare only the author's common, complete attention mix; a child detail
+    # never competes directly with its parent or a region in another group.
+    # Avoid repeating the existing legacy-weight advisory for the same region.
+    if primary is not None and decisions['hierarchy']['priority']=='dominant':
+        pid=primary['id'];targets=precision['hierarchy'];main=targets[pid]['weighted_target']
+        if main is not None:
+            for rid,r in regions.items():
+                peer=targets[rid]['weighted_target']
+                if (rid!=pid and r.get('parent')==primary.get('parent') and peer is not None
+                        and peer>main+1e-8 and not (pid in weights and rid in weights and weights[rid]>weights[pid])):
+                    add('ATTENTION_MIX_COMPETITION','regions.'+rid+'.attention',
+                        f'按明确注意力分量权重，{rid} ({peer:.3g}) 高于同组主锚点 {pid} ({main:.3g})；核对有意主次，非实际视觉显著性预测。','warning')
     for rid,f in precision['focus'].items():
-        if f.get('sharpness',0)>=.8 and f['within_circle_target'] is False:
-            add('FOCUS_TARGET_NOTE','regions.'+rid+'.focus_detail','设计清晰目标与薄透镜近似弥散存在差异；核对局部焦面、景深或媒介表达。','warning')
+        # Existing numeric sharpness target, or an explicitly authored sharp
+        # region, can be inconsistent with the author's own circle threshold.
+        sharp=regions[rid].get('focus')=='sharp' or f.get('sharpness',0)>=.8
+        if sharp and f['within_circle_target'] is False:
+            field='focus' if regions[rid].get('focus')=='sharp' else 'focus_detail'
+            add('FOCUS_TARGET_NOTE','regions.'+rid+'.'+field,'设计清晰目标与薄透镜近似弥散存在差异；核对局部焦面、景深或媒介表达。','warning')
+        elif sharp:
+            # Even when a generic circle threshold passes, the author may ask
+            # to preserve a finer texture. Compare only known image-plane
+            # units at the same distance, and only explicit nonzero contrast.
+            texture=precision['texture'][rid];period=texture['projected_period_mm'];blur=f['defocus_mm']
+            if (period is not None and period>0 and blur is not None and blur>=period
+                    and texture.get('texture_contrast',0)>0
+                    and f['distance_m']==precision['space'][rid]['distance_m']):
+                add('TEXTURE_FOCUS_NOTE','regions.'+rid+'.surface',
+                    '明确微纹理的近似投影周期不大于弥散斑直径；可能削弱指定纹理反差，核对局部焦域或保留艺术表达。','warning')
     return {'scope':'authored_visual_design_not_image_measurement',
             'geometry':{'canvas_aspect':a,'primary_box':deepcopy(box),'scope':scope,
                         'anchor':deepcopy(anchor),'visible_height':h,'margins':margins,

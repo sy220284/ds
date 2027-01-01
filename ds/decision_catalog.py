@@ -5,6 +5,16 @@ from typing import Any
 
 AXES = ('hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion')
 
+# Composition mechanisms can cooperate when they perform different jobs.
+COMPOSITION_GROUP = {
+    'centered':'anchor','thirds':'anchor','golden-ratio':'anchor','five-grid':'anchor',
+    'asymmetric':'balance','corner-balance':'balance','negative-space':'space','count-white':'space','open-close':'space',
+    'diagonal':'path','leading-lines':'path','radial':'path','s-curve':'path','c-curve':'path','z-path':'path','closed-loop':'path','l-frame':'path','t-junction':'path','v-convergence':'path',
+    'triangular':'skeleton','grid':'skeleton','dynamic-symmetry':'skeleton','harmonious-triangle':'skeleton',
+    'frame-within':'frame','figure-ground':'separation','rhythm':'rhythm','break-rhythm':'rhythm',
+}
+
+
 @dataclass(frozen=True)
 class Technique:
     id: str
@@ -15,7 +25,9 @@ class Technique:
     requires: tuple[str, ...] = ()
 
     def public(self) -> dict:
-        return asdict(self)
+        out=asdict(self)
+        if self.axis=='composition':out['responsibility']=COMPOSITION_GROUP[self.id]
+        return out
 
 
 def t(i, axis, label, effect, requires=(), **defaults):
@@ -152,7 +164,8 @@ TECHNIQUES = (
 
 BY_ID = {x.id:x for x in TECHNIQUES}
 FEATURES = frozenset(k for x in TECHNIQUES for k in x.requires)
-if len(BY_ID)!=len(TECHNIQUES) or {x.axis for x in TECHNIQUES}!=set(AXES):
+if (len(BY_ID)!=len(TECHNIQUES) or {x.axis for x in TECHNIQUES}!=set(AXES)
+        or set(COMPOSITION_GROUP)!={t.id for t in TECHNIQUES if t.axis=='composition'}):
     raise RuntimeError('inconsistent aesthetic registry')
 
 
