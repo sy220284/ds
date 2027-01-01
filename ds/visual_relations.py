@@ -1,0 +1,492 @@
+"""One authored visual graph shared by geometry, attention, colors and light.
+
+All coordinates and intensities are design targets, not image measurements,
+and all regions and sources are declared by the author. No subject presets.
+"""
+from __future__ import annotations
+
+from copy import deepcopy
+import re
+import colorsys
+import math
+from .decision_catalog import BY_ID
+from .design_geometry import issue, number, vector, box_violation, equal, light_vector
+
+LAYERS = {'near':0,'mid':1,'far':2}
+ROLES = {'primary','support','quiet'}
+LINKS = {'leads-to','frames','occludes','balances','separates','mirror','repeats'}
+SHAPES = {'straight','curve','s-curve','c-curve','radial','loop'}
+LIGHT_ROLES = {'key','fill','rim','ambient','practical'}
+QUALITIES = {'soft','medium','hard','diffuse'}
+TEMPERATURES = {'warm','cool','neutral','mixed'}
+RESPONSES = {'diffuse','specular','transmission','rim'}
+REFLECTANCE = {'matte','glossy','mirror','mixed'}
+TRANSMISSION = {'opaque','translucent','transparent'}
+COLOR_ROLES = {'dominant','support','accent'}
+ROOT_FIELDS={'regions','links','read_order','lights','shadows'}
+COLOR_FIELDS={'hex','role','area'}
+SHADOW_FIELDS={'light','blocker','receiver'}
+REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent'}
+LIGHT_FIELDS={'id','role','azimuth_deg','elevation_deg','quality','temperature','strength','emitter','effects','color_hex'}
+LINK_FIELDS={'from','to','kind','shape','points','technique'}
+SURFACE_FIELDS={'reflectance','transmission','texture','normal','roughness','transmission_factor'}
+EFFECT_FIELDS={'region','kind','direct','coverage','strength'}
+HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
+
+
+def _choice(v, choices):
+    return isinstance(v,str) and v in choices
+
+
+def _id(v):
+    return isinstance(v,str) and bool(v.strip())
+
+
+def _point(v):
+    return vector(v,2) and all(0<=x<=1 for x in v)
+
+
+def _unit(v):
+    m=max(abs(x) for x in v)
+    if m==0:return None
+    scaled=[x/m for x in v];norm=math.sqrt(sum(x*x for x in scaled))
+    return [round(x/norm,10) for x in scaled]
+
+
+def _dot(a,b):
+    return sum(x*y for x,y in zip(a,b))
+
+
+def _center(b):
+    return [round(b[0]+b[2]/2,10),round(b[1]+b[3]/2,10)]
+
+
+def _intersection(a,b):
+    return max(0,min(a[0]+a[2],b[0]+b[2])-max(a[0],b[0]))*max(0,min(a[1]+a[3],b[1]+b[3])-max(a[1],b[1]))
+
+
+def _contains(b,p):
+    return b[0]-1e-9<=p[0]<=b[0]+b[2]+1e-9 and b[1]-1e-9<=p[1]<=b[1]+b[3]+1e-9
+
+
+def _aspect(s):
+    a,b=re.split(r'[:：/]',s)
+    return float(a)/float(b)
+
+
+def inspect(value):
+    """Validate structure/ownership once and infer only directly witnessed carriers."""
+    issues=[];derived={};constraints={}
+    def add(code,path,msg,severity='error'):
+        issues.append(issue(code,'relations.'+path,msg,severity))
+    def fields(obj, allowed, path):
+        if not isinstance(obj,dict):
+            add('INVALID_RELATION',path,'视觉关系项须为对象。');return False
+        for k in obj.keys()-allowed:
+            add('UNKNOWN_RELATION_FIELD',path+'.'+str(k),'该字段不属于审美关系。')
+        return True
+    if not fields(value,ROOT_FIELDS,''):
+        return {},{},issues
+    def rows(key):
+        val=value.get(key,[])
+        if not isinstance(val,list):
+            add('INVALID_RELATION',key,'须为列表。');return []
+        return val
+    regions={};lights={};primary=[];color_areas={}
+    for i,r in enumerate(rows('regions')):
+        p=f'regions.{i}'
+        if not fields(r,REGION_FIELDS,p):continue
+        rid=r.get('id')
+        if not _id(rid) or rid in regions:
+            add('INVALID_REGION_ID',p+'.id','视觉区域须有唯一非空 ID。');continue
+        regions[rid]=r
+        if not _choice(r.get('role'),ROLES):add('INVALID_REGION_ROLE',p+'.role','选择 primary、support 或 quiet。')
+        elif r['role']=='primary':primary.append(r)
+        if 'layer' in r and not _choice(r['layer'],LAYERS):add('INVALID_LAYER',p+'.layer','选择 near、mid 或 far。')
+        if 'box' in r and box_violation(r['box']):add('FRAME_OUT_OF_BOUNDS',p+'.box','已声明框超出画幅，不裁切或拉伸。')
+        if 'anchor' in r and not _point(r['anchor']):add('INVALID_ANCHOR',p+'.anchor','须为画内归一化坐标。')
+        if 'box' in r and 'anchor' in r and not box_violation(r['box']) and _point(r['anchor']) and r['anchor']!=_center(r['box']):
+            if not all(equal(a,b) for a,b in zip(r['anchor'],_center(r['box']))):
+                add('GEOMETRY_CONFLICT',p+'.anchor','区域锚点与已有框中心不一致。')
+        for k in ('shape_ratio','weight'):
+            if k in r and (not number(r[k]) or r[k]<=0):add('INVALID_RELATION_NUMBER',p+'.'+k,'须为有限正数。')
+        if 'protected' in r and type(r['protected']) is not bool:add('INVALID_RELATION',p+'.protected','保护区域须为布尔值。')
+        if 'focus' in r and not _choice(r['focus'],{'sharp','soft'}):add('INVALID_RELATION',p+'.focus','选择 sharp 或 soft。')
+        if 'color' in r and fields(r['color'],COLOR_FIELDS,p+'.color'):
+            c=r['color']
+            if not isinstance(c.get('hex'),str) or not HEX.fullmatch(c['hex']):add('INVALID_TARGET_COLOR',p+'.color.hex','须为 #RRGGBB 设计色。')
+            if not _choice(c.get('role'),COLOR_ROLES):add('INVALID_COLOR_ROLE',p+'.color.role','请选择 dominant、support、accent。')
+            if 'area' in c:
+                if not number(c['area']) or not 0<=c['area']<=1:add('INVALID_COLOR_AREA',p+'.color.area','目标色块面积须在0至1。')
+                elif r.get('parent') is None or _id(r.get('parent')):
+                    color_areas.setdefault(r.get('parent'),[]).append(c['area'])
+        if 'surface' in r and fields(r['surface'],SURFACE_FIELDS,p+'.surface'):
+            surf=r['surface']
+            if 'reflectance' in surf and not _choice(surf['reflectance'],REFLECTANCE):add('INVALID_SURFACE',p+'.surface.reflectance','请选择表面反射性质。')
+            if 'transmission' in surf and not _choice(surf['transmission'],TRANSMISSION):add('INVALID_SURFACE',p+'.surface.transmission','请选择透光性质。')
+            if 'texture' in surf and type(surf['texture']) is not bool:add('INVALID_SURFACE',p+'.surface.texture','纹理存在性须为布尔值。')
+            if 'normal' in surf and (not vector(surf['normal'],3) or not any(surf['normal'])):
+                add('INVALID_SURFACE_NORMAL',p+'.surface.normal','受光面法线须为有限非零三维向量。')
+            for k in ('roughness','transmission_factor'):
+                if k in surf and (not number(surf[k]) or not 0<=surf[k]<=1):
+                    add('INVALID_SURFACE',p+'.surface.'+k,'须为零至一的明确材质设计值。')
+            if surf.get('transmission')=='opaque' and number(surf.get('transmission_factor')) and surf['transmission_factor']>0:
+                add('OPAQUE_TRANSMISSION_CONFLICT',p+'.surface','明确不透光与非零透射系数矛盾。')
+    if regions and len(primary)!=1:add('PRIMARY_REGION_CONFLICT','regions','存在视觉区域时，明确一个首读锚点；其他焦点使用辅助区域。')
+    if any(sum(v)>1+1e-9 for v in color_areas.values()):add('COLOR_AREA_CONFLICT','regions','同一画面或父区域的互斥目标色块面积合计超过可用范围。')
+    def ref(v,path):
+        if not _id(v) or v not in regions:
+            add('UNKNOWN_REGION',path,'须引用已声明视觉区域。');return False
+        return True
+    for rid,r in regions.items():
+        if 'parent' not in r:continue
+        parent=r['parent']
+        if not ref(parent,f'regions.{rid}.parent'):continue
+        seen={rid}
+        while _id(parent) and parent in regions:
+            if parent in seen:
+                add('REGION_PARENT_CYCLE',f'regions.{rid}.parent','区域归属不能自循环。');break
+            seen.add(parent);parent=regions[parent].get('parent')
+    links=rows('links')
+    for i,l in enumerate(links):
+        p=f'links.{i}'
+        if not fields(l,LINK_FIELDS,p):continue
+        f,t=l.get('from'),l.get('to')
+        a=ref(f,p+'.from');b=ref(t,p+'.to')
+        if a and b and f==t:add('SELF_RELATION',p,'关系两端须为不同视觉区域。')
+        if not _choice(l.get('kind'),LINKS):add('INVALID_RELATION_KIND',p+'.kind','请选择已登记关系。')
+        if 'technique' in l and (not _id(l['technique']) or l['technique'] not in BY_ID or BY_ID[l['technique']].axis!='composition'):
+            add('UNKNOWN_RELATION_TECHNIQUE',p+'.technique','关系可指向一个明确构图技法 ID。')
+        if 'shape' in l and not _choice(l['shape'],SHAPES):add('INVALID_PATH_SHAPE',p+'.shape','请选择视觉动线形态。')
+        if 'points' in l and (not isinstance(l['points'],list) or len(l['points'])<2 or not all(_point(x) for x in l['points'])):
+            add('INVALID_PATH_POINTS',p+'.points','至少两个真实画内坐标。')
+    order=rows('read_order')
+    for i,rid in enumerate(order):ref(rid,f'read_order.{i}')
+    if all(_id(x) for x in order) and len(set(order))!=len(order):add('DUPLICATE_READ_REGION','read_order','阅读顺序不要重复登记同一区域，用回环连线表达回读。')
+    key_count=0;light_rows=rows('lights')
+    for i,l in enumerate(light_rows):
+        p=f'lights.{i}'
+        if not fields(l,LIGHT_FIELDS,p):continue
+        lid=l.get('id')
+        if not _id(lid) or lid in lights:add('INVALID_LIGHT_ID',p+'.id','光源须有唯一非空 ID。');continue
+        lights[lid]=l
+        if not _choice(l.get('role'),LIGHT_ROLES):add('INVALID_LIGHT_ROLE',p+'.role','请选择主光、补光、轮廓、环境或实景光角色。')
+        elif l['role']=='key':key_count+=1
+        if ('azimuth_deg' in l)!=('elevation_deg' in l):add('INCOMPLETE_LIGHT_DIRECTION',p,'方向明确时同时给出两个独立角度。')
+        for k in ('azimuth_deg','elevation_deg','strength'):
+            if k in l and (not number(l[k]) or (k=='strength' and l[k]<=0)):add('INVALID_LIGHT_PARAMETER',p+'.'+k,'须为有限角度或正相对强度。')
+        if 'quality' in l and not _choice(l['quality'],QUALITIES):add('INVALID_LIGHT_PARAMETER',p+'.quality','请选择光质。')
+        if 'temperature' in l and not _choice(l['temperature'],TEMPERATURES):add('INVALID_LIGHT_PARAMETER',p+'.temperature','请选择光源冷暖。')
+        if 'color_hex' in l and (not isinstance(l['color_hex'],str) or not HEX.fullmatch(l['color_hex'])):
+            add('INVALID_LIGHT_COLOR',p+'.color_hex','光源目标色须为 #RRGGBB。')
+        if 'emitter' in l:ref(l['emitter'],p+'.emitter')
+        ef=l.get('effects',[])
+        if not isinstance(ef,list):add('INVALID_LIGHT_EFFECT',p+'.effects','受光关系须为列表。');continue
+        for j,e in enumerate(ef):
+            q=f'{p}.effects.{j}'
+            if not fields(e,EFFECT_FIELDS,q):continue
+            ref(e.get('region'),q+'.region')
+            if not _choice(e.get('kind'),RESPONSES):add('INVALID_LIGHT_EFFECT',q+'.kind','请选择漫反射、镜面高光、透光或轮廓受光。')
+            if 'direct' in e and type(e['direct']) is not bool:add('INVALID_LIGHT_EFFECT',q+'.direct','直接或间接受光须明确为布尔值。')
+            if 'coverage' in e and (not number(e['coverage']) or not 0<=e['coverage']<=1):
+                add('INVALID_LIGHT_EFFECT',q+'.coverage','目标受光范围须在零至一。')
+            if 'strength' in e and (not number(e['strength']) or e['strength']<0):
+                add('INVALID_LIGHT_EFFECT',q+'.strength','局部相对作用强度须为有限非负数。')
+    if key_count>1:add('MULTIPLE_KEY_LIGHTS','lights','只明确一个主光，其他光源指定独立角色。')
+    # A source without role=key is allowed; it complements the explicitly selected
+    # legacy primary-light design and does not invent a second actual emitter.
+    shadows=rows('shadows')
+    for i,s in enumerate(shadows):
+        p=f'shadows.{i}'
+        if not fields(s,SHADOW_FIELDS,p):continue
+        if not _id(s.get('light')) or s['light'] not in lights:add('UNKNOWN_LIGHT',p+'.light','投影须关联已有光源。')
+        a=ref(s.get('blocker'),p+'.blocker');b=ref(s.get('receiver'),p+'.receiver')
+        if a and b and s['blocker']==s['receiver']:add('SELF_RELATION',p,'遮挡物与投影接收区须分别指定。')
+    if any(x['severity']=='error' for x in issues):return {},{},issues
+    # Only direct visual facts; no inference from ID names or missing data.
+    if primary:
+        r=primary[0]
+        if 'box' in r:constraints['primary_box']=deepcopy(r['box'])
+        elif 'anchor' in r:constraints['anchor']=deepcopy(r['anchor'])
+    for l in lights.values():
+        if l['role']=='key':
+            for k in ('azimuth_deg','elevation_deg','quality'):
+                if k in l:constraints[('key_'+k) if k.endswith('_deg') else k]=l[k]
+    if len({r['layer'] for r in regions.values() if 'layer' in r})>1:derived['depth_layers']=True
+    if len([r for r in regions.values() if 'box' in r or 'anchor' in r])>1:derived['multiple_anchors']=True
+    if any(r['role']=='support' for r in regions.values()):derived['secondary_region']=True
+    for l in links:
+        k=l['kind']
+        if k=='leads-to':
+            derived['leading_line']=True
+            if l.get('shape') in {'curve','s-curve','c-curve','loop'}:derived['curved_path']=True
+        if k=='frames':derived['frame_structure']=True
+        if k=='occludes':derived['overlap']=True
+        if k=='repeats':derived['repetition']=True
+        if k=='mirror':derived['reflective_surface']=True
+    materials=set()
+    for r in regions.values():
+        surf=r.get('surface',{})
+        if surf.get('reflectance') in {'glossy','mirror','mixed'}:derived['reflective_surface']=True
+        if surf.get('reflectance')=='matte':derived['diffuse_surface']=True
+        if surf.get('transmission') in {'translucent','transparent'}:derived['translucent_surface']=True
+        if surf.get('texture') is True:derived['texture_surface']=True
+        if 'reflectance' in surf or 'transmission' in surf:materials.add((surf.get('reflectance'),surf.get('transmission')))
+    if any(x[0] is not None and y[0] is not None and x[0]!=y[0] or
+           x[1] is not None and y[1] is not None and x[1]!=y[1] for x in materials for y in materials):
+        derived['multiple_materials']=True
+    if shadows:derived['shadow_carrier']=True
+    return derived,constraints,issues
+
+
+def fit_primary(relations,comp,locked):
+    """Adjust planned scale only, never modify an existing or author-locked box."""
+    p=next((x for x in relations.get('regions',[]) if x['role']=='primary'),{})
+    if 'shape_ratio' not in p or comp.get('primary_box') is not None:return
+    lock_h='visible_height' in locked
+    lock_a='anchor' in locked or 'anchor' in p
+    aspect=_aspect(comp['aspect_ratio']);sr=p['shape_ratio'];x,y=comp['anchor'];h=comp['visible_height']
+    # Preferred size comes from framing; actual local boxes constrain the
+    # feasible enclosing shape. Only unbound planned coordinates can move.
+    regions={r['id']:r for r in relations.get('regions',[])}
+    if p:
+        children=[]
+        for r in regions.values():
+            parent=r.get('parent')
+            while parent is not None and parent!=p['id']:parent=regions[parent].get('parent')
+            if parent==p['id'] and 'box' in r:children.append(r['box'])
+    else:children=[]
+    bounds=None
+    if children:
+        bounds=[min(b[0] for b in children),min(b[1] for b in children),
+                max(b[0]+b[2] for b in children),max(b[1]+b[3] for b in children)]
+    physical_cap=min(1,aspect/sr)
+    if lock_a:physical_cap=min(physical_cap,2*min(x,1-x)*aspect/sr,2*min(y,1-y))
+    preferred_cap=min(physical_cap,.95,.95*aspect/sr)
+    need=0
+    if bounds:
+        l,t,r,b=bounds
+        need=max((r-l)*aspect/sr,b-t)
+        if lock_a:need=max(need,2*max(abs(l-x),abs(r-x))*aspect/sr,2*max(abs(t-y),abs(b-y)))
+    if not lock_h and physical_cap>0:
+        h=min(max(min(h,preferred_cap),need),physical_cap)
+    w=h*sr/aspect
+    if not lock_a and 0<w<=1+1e-9 and 0<h<=1+1e-9:
+        mx=.025 if not lock_h and w<=.95+1e-9 else 0
+        my=.025 if not lock_h and h<=.95+1e-9 else 0
+        xlo,xhi=w/2,1-w/2;ylo,yhi=h/2,1-h/2
+        if bounds:
+            l,t,r,b=bounds;xlo=max(xlo,r-w/2);xhi=min(xhi,l+w/2)
+            ylo=max(ylo,b-h/2);yhi=min(yhi,t+h/2)
+        if max(xlo,w/2+mx)<=min(xhi,1-w/2-mx):xlo=max(xlo,w/2+mx);xhi=min(xhi,1-w/2-mx)
+        if max(ylo,h/2+my)<=min(yhi,1-h/2-my):ylo=max(ylo,h/2+my);yhi=min(yhi,1-h/2-my)
+        if xlo<=xhi+1e-9:x=min(max(x,xlo),xhi)
+        if ylo<=yhi+1e-9:y=min(max(y,ylo),yhi)
+    if h>0 and number(h):comp['visible_height']=h
+    comp['anchor']=[round(x,10),round(y,10)]
+
+
+def resolve(relations,decisions,author_constraints,*,checked=False):
+    """Recompute declared graph and actual bindings from exported decisions."""
+    issues=[] if checked else inspect(relations)[2]
+    if any(x['severity']=='error' for x in issues):return {},issues
+    def add(code,path,msg,severity='error'):issues.append(issue(code,'relations.'+path,msg,severity))
+    regions={x['id']:deepcopy(x) for x in relations.get('regions',[])}
+    primary=next((x for x in regions.values() if x['role']=='primary'),None)
+    comp=decisions['composition'];light=decisions['lighting'];color=decisions['color']
+    a=_aspect(comp['aspect_ratio']);h=comp['visible_height'];anchor=comp['anchor'];box=comp['primary_box']
+    scope='declared_box' if box is not None else 'unknown_width'
+    if primary is not None:
+        sr=primary.get('shape_ratio')
+        if box is not None and sr is not None and not equal(box[2]*a/box[3],sr):
+            add('SHAPE_RATIO_CONFLICT','geometry','已有框的画幅几何和声明的视觉形状比例不一致。')
+        if box is None and sr is not None:
+            w=h*sr/a
+            if not number(w) or w<=0:
+                add('SHAPE_OUT_OF_FRAME','geometry','既定形体不能容纳于当前画幅，不裁切或变形。')
+            else:
+                box=[max(0,anchor[0]-w/2),max(0,anchor[1]-h/2),w,h]
+                if anchor[0]-w/2 < -1e-8 or anchor[1]-h/2 < -1e-8 or box_violation(box):
+                    add('SHAPE_OUT_OF_FRAME','geometry','既定形体比例与明确锚点/占高不相容，不裁切或变形。')
+                scope='planned_shape'
+    margins=None
+    if box is not None and not box_violation(box):
+        margins=dict(zip(('left','top','right','bottom'),(round(box[0],10),round(box[1],10),round(max(0,1-box[0]-box[2]),10),round(max(0,1-box[1]-box[3]),10))))
+        methods={comp['technique'],*(v['technique'] for v in comp['supports'])}
+        if box[2]*box[3]>=1-1e-9 and methods & {'negative-space','count-white'}:
+            add('NEGATIVE_SPACE_CONFLICT','geometry','当前完整形体占满画面，不存在明确选定的负形留白。')
+        side=comp['negative_space']
+        opposite={'left':'right','right':'left','top':'bottom','bottom':'top'}
+        if side in opposite and margins[side]<margins[opposite[side]]-1e-8:
+            add('NEGATIVE_SPACE_DIRECTION_NOTE','geometry','明确留白方向与主体框提供的空间不一致；可保留有意的不等量配重。','warning')
+    coords={}
+    for rid,r in regions.items():
+        b=box if r is primary and box is not None else r.get('box')
+        if r is not primary and b is not None and 'shape_ratio' in r and not equal(b[2]*a/b[3],r['shape_ratio']):
+            add('SHAPE_RATIO_CONFLICT','geometry','辅助区域已有框与已声明形状比例不一致。')
+        pt=anchor if r is primary else r.get('anchor',_center(b) if b is not None else None)
+        surface=deepcopy(r.get('surface',{}))
+        if 'normal' in surface:surface['normal']=_unit(surface['normal'])
+        coords[rid]={'role':r['role'],'layer':r.get('layer'),'box':deepcopy(b),'anchor':deepcopy(pt),
+                     'surface':surface,'protected':r.get('protected',False),'parent':r.get('parent')}
+    # Declared subareas support precise protection and local light targets; no
+    # automatic inference from person/object class or generic body words.
+    ancestors={}
+    for rid,r in regions.items():
+        chain=[];parent=r.get('parent')
+        while parent is not None:
+            chain.append(parent);parent=regions[parent].get('parent')
+        ancestors[rid]=set(chain)
+        if chain and coords[rid]['box'] is not None and coords[chain[0]]['box'] is not None:
+            b=coords[rid]['box'];pb=coords[chain[0]]['box']
+            if not (_contains(pb,b[:2]) and _contains(pb,[b[0]+b[2],b[1]+b[3]])):
+                add('SUBREGION_OUTSIDE_PARENT','regions','明确细部区域超出其已声明整体框，不推测重新裁切。')
+    explicit_occlusions={(l['from'],l['to']) for l in relations.get('links',[]) if l['kind']=='occludes'}
+    for rid,r in regions.items():
+        if not r.get('protected') or coords[rid]['box'] is None or 'layer' not in r:continue
+        for other,o in regions.items():
+            if other==rid or other in ancestors[rid] or rid in ancestors[other] or 'layer' not in o:continue
+            if LAYERS[o['layer']]<LAYERS[r['layer']] and coords[other]['box'] is not None and (other,rid) not in explicit_occlusions and _intersection(coords[other]['box'],coords[rid]['box'])>0:
+                add('POTENTIAL_FOREGROUND_OCCLUSION','regions','靠前区域框与受保护区域框相交；仅提示潜在遮挡，不认定实际像素。','warning')
+    order=deepcopy(relations.get('read_order',[]))
+    if order and primary is not None and order[0]!=primary['id']:
+        add('READ_ORDER_NOTE','read_order','明确阅读顺序与指定首读区域不同；保留作者自由设计。','warning')
+    if not order and primary is not None:
+        order=[primary['id']]+[r['id'] for role in ('support','quiet') for r in regions.values() if r['role']==role and r.get('parent') is None]
+    def normalized_weights(rows):
+        if not rows or not all('weight' in r for r in rows):return {}
+        m=max(r['weight'] for r in rows);total=sum(r['weight']/m for r in rows)
+        return {r['id']:round((r['weight']/m)/total,10) for r in rows}
+    groups={}
+    for r in regions.values():groups.setdefault(r.get('parent'),[]).append(r)
+    weights=normalized_weights(groups.get(None,[]))
+    detail_weights={k:normalized_weights(v) for k,v in groups.items() if k is not None}
+    if primary is not None and primary['id'] in weights and any(w>weights[primary['id']] for rid,w in weights.items() if rid!=primary['id']):
+        add('VISUAL_WEIGHT_COMPETITION','regions','辅助区域视觉权重超过主锚点；确认这是有意的审美安排。','warning')
+    layers={k:[] for k in ('near','mid','far','unspecified')}
+    focus_targets={};focus=decisions['focus']['focus']
+    for rid,r in regions.items():
+        layers[r.get('layer','unspecified')].append(rid)
+        if 'focus' in r:focus_targets[rid]={'value':r['focus'],'source':'author'}
+        elif focus=='deep' or (focus=='near' and r.get('layer')=='near') or (focus!='near' and r['role']=='primary'):
+            focus_targets[rid]={'value':'sharp','source':'technique'}
+        elif focus=='layered':focus_targets[rid]={'value':'layered','source':'technique'}
+        elif focus in {'selective','near','macro'}:focus_targets[rid]={'value':'soft','source':'technique'}
+        else:focus_targets[rid]={'value':'unspecified','source':'unbound'}
+        if r['role']=='primary' and focus_targets[rid]['value']=='soft':
+            add('PRIMARY_FOCUS_NOTE','regions','明确主锚点为柔焦；保留作者创作选择。','warning')
+    areas={};palette={};detail_areas={}
+    for rid,r in regions.items():
+        if 'color' not in r:continue
+        c=r['color'];rgb=[int(c['hex'][i:i+2],16) for i in (1,3,5)]
+        linear=[(v/255)/12.92 if v/255<=.04045 else ((v/255+.055)/1.055)**2.4 for v in rgb]
+        hue,sat,val=colorsys.rgb_to_hsv(*(x/255 for x in rgb))
+        palette[rid]={**deepcopy(c),'target_relative_luminance':round(sum(x*y for x,y in zip(linear,(.2126,.7152,.0722))),5),
+                      'target_hue_deg':round(hue*360,3) if sat>0 else None,'target_saturation':round(sat,5),'target_value':round(val,5),
+                      'area_scope':'within_parent' if r.get('parent') is not None else 'frame'}
+        if 'area' in c:
+            parent=r.get('parent')
+            target=areas if parent is None else detail_areas.setdefault(parent,{})
+            target[c['role']]=round(target.get(c['role'],0)+c['area'],10)
+            b=coords[rid]['box'];pb=coords[parent]['box'] if parent is not None else None
+            if b is not None:
+                capacity=b[2]*b[3]
+                if pb is not None:capacity/=pb[2]*pb[3]
+                if (parent is None or pb is not None) and c['area']>capacity+1e-9:
+                    add('REGION_COLOR_AREA_NOTE','regions','色块面积目标超过此区域框上限；核对面积口径，保留明确作者目标。','warning')
+        if color['mode']=='achromatic' and len(set(rgb))>1:
+            add('ACHROMATIC_TARGET_CONFLICT','regions','灰阶成像与明确有色的渲染目标互斥。')
+    if color['relationship']=='accent' and areas.get('accent',0)>areas.get('dominant',1):
+        add('COLOR_ACCENT_WEIGHT_NOTE','regions','强调色面积超过主要色域；确认视觉权重安排。','warning')
+    links=[]
+    selected={decisions['composition']['technique'],*(x['technique'] for x in decisions['composition']['supports'])}
+    for link in relations.get('links',[]):
+        l=deepcopy(link);f,t=l['from'],l['to'];src,dst=regions[f],regions[t]
+        bc,tc=coords[f]['box'],coords[t]['box'];k=l['kind']
+        if 'technique' in l and l['technique'] not in selected:
+            add('RELATION_TECHNIQUE_UNSELECTED','links','声明视觉联系可保留，但绑定技法没有在当前方案被明确选用。','warning')
+        if k=='occludes':
+            if 'layer' in src and 'layer' in dst and LAYERS[src['layer']]>LAYERS[dst['layer']]:
+                add('OCCLUSION_DEPTH_CONFLICT','links','明确远层不能遮住相机前的明确近层。')
+            if bc is not None and tc is not None and _intersection(bc,tc)<=0:add('OCCLUSION_GEOMETRY_CONFLICT','links','已声明遮挡但两个可见框没有重叠。')
+            if dst.get('protected') and (bc is None or tc is None or _intersection(bc,tc)>0):
+                add('PROTECTED_REGION_OCCLUDED','links','明示不得遮挡的区域与明确遮挡关系互斥。')
+            elif dst['role']=='primary':add('PRIMARY_OCCLUSION_NOTE','links','主锚点存在明确遮挡，保持作者指定的可辨轮廓。','warning')
+            for rid,r in regions.items():
+                if t in ancestors[rid] and r.get('protected') and bc is not None and coords[rid]['box'] is not None and _intersection(bc,coords[rid]['box'])>0:
+                    add('PROTECTED_SUBREGION_RISK','links','遮挡区边界与受保护细部框相交；仅为几何风险，不把框重合当成实际像素遮挡。','warning')
+        elif k=='mirror' and src.get('surface',{}).get('reflectance')=='matte':
+            add('MIRROR_SURFACE_CONFLICT','links','明确哑光反射性质不能作为清晰镜像载体。')
+        if 'points' in l and tc is not None and k=='leads-to' and not _contains(tc,l['points'][-1]):
+            add('PATH_ENDPOINT_NOTE','links','明确动线终点未落到目标框；可按作者的间接阅读路径保留。','warning')
+        l['anchor_route']=[coords[f]['anchor'],coords[t]['anchor']]
+        if k=='separates' and f in palette and t in palette:
+            l['target_luminance_difference']=round(abs(palette[f]['target_relative_luminance']-palette[t]['target_relative_luminance']),5)
+        links.append(l)
+    lights=[];lightmap={};illumination={rid:[] for rid in regions}
+    for src in relations.get('lights',[]):
+        l=deepcopy(src)
+        if l['role']=='key':
+            l.setdefault('azimuth_deg',light['key_azimuth_deg']);l.setdefault('elevation_deg',light['key_elevation_deg'])
+            l.setdefault('quality',light['quality'])
+        l['vector']=light_vector(l['azimuth_deg'],l['elevation_deg']) if 'azimuth_deg' in l else None
+        for e in l.get('effects',[]):
+            r=regions[e['region']];surface=r.get('surface',{});response=e['kind']
+            normal=coords[r['id']]['surface'].get('normal')
+            incident=None;mirror_alignment=None
+            if e.get('direct') is True and normal is not None and l['vector'] is not None:
+                incident=round(max(-1,min(1,_dot(normal,l['vector']))),10)
+                if response=='diffuse' and e.get('coverage',1)>0 and e.get('strength',1)>0:
+                    if incident < -1e-8:add('DIRECT_RECEIVER_BACKFACE','lights','明示定向光不能直接漫射照亮朝向相反的局部面；间接光与透射另行表达。')
+                    elif incident<=1e-8:add('GRAZING_RECEIVER_NOTE','lights','主光与接收面近乎相切；直接漫射效果可能很弱。','warning')
+                if response=='specular':
+                    reflected=[2*incident*n-v for n,v in zip(normal,l['vector'])]
+                    ideal=_unit(reflected)
+                    mirror_alignment=ideal[2] if ideal is not None else None
+            illumination[r['id']].append({'source':l['id'],'role':l['role'],'kind':response,
+                                         'temperature':l.get('temperature'),'color_hex':l.get('color_hex'),
+                                         'strength':l.get('strength'),'effect_strength':e.get('strength'),
+                                         'coverage':e.get('coverage'),'direct':e.get('direct'),
+                                         'vector':deepcopy(l['vector']),'incidence_cosine':incident,
+                                         'ideal_mirror_camera_alignment':mirror_alignment,
+                                         'scope':'geometric_incidence_not_rendered_intensity'})
+            if response=='transmission' and surface.get('transmission')=='opaque':
+                add('OPAQUE_TRANSMISSION_CONFLICT','lights','不透光表面不能承担明确的透射受光。')
+            if response=='specular' and surface.get('reflectance')=='matte':
+                add('SPECULAR_SURFACE_NOTE','lights','哑光区域的镜面高光应克制，保留实际材质。','warning')
+            if r['role']=='primary' and response=='diffuse' and l['role'] in {'fill','ambient'} and l.get('strength',0)>0:
+                if light['technique']=='silhouette':add('SILHOUETTE_LIGHT_CONFLICT','lights','剪影的主区域不能同时被明确补光塑亮。')
+                elif author_constraints.get('fill')=='none':add('FILL_ROLE_CONFLICT','lights','明确无补光与主区域声明的补光关系矛盾。')
+        lights.append(l);lightmap[l['id']]=l
+    shadows=[]
+    for s in relations.get('shadows',[]):
+        l=lightmap[s['light']]
+        normal=coords[s['receiver']]['surface'].get('normal')
+        tangent=None
+        if normal is not None and l['vector'] is not None:
+            ray=[-x for x in l['vector']];d=_dot(ray,normal)
+            projected=[v-d*n for v,n in zip(ray,normal)]
+            tangent=_unit(projected) if math.hypot(*projected)>1e-8 else None
+        shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,
+                        'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
+        if l['vector'] is None:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
+    return {'scope':'authored_visual_design_not_image_measurement',
+            'geometry':{'canvas_aspect':a,'primary_box':deepcopy(box),'scope':scope,
+                        'anchor':deepcopy(anchor),'visible_height':h,'margins':margins,
+                        'visible_shape_ratio':round(box[2]*a/box[3],10) if box is not None and not box_violation(box) and number(box[2]*a/box[3]) else None},
+            'regions':coords,'layers':layers,'read_order':order,'attention_weights':weights,
+            'focus_targets':focus_targets,'palette':palette,'color_areas':areas,'detail_color_areas':detail_areas,
+            'detail_weights':detail_weights,'links':links,
+            'lights':lights,'illumination':illumination,'shadows':shadows},issues
+
+
+def relation_catalog():
+    """Discoverable machine-readable schema; no content or recommendations."""
+    return {'kind':'visual_relation_catalog','root_fields':sorted(ROOT_FIELDS),'region_fields':sorted(REGION_FIELDS),
+            'region_roles':sorted(ROLES),'layers':list(LAYERS),'link_fields':sorted(LINK_FIELDS),
+            'link_kinds':sorted(LINKS),'path_shapes':sorted(SHAPES),'light_fields':sorted(LIGHT_FIELDS),
+            'light_roles':sorted(LIGHT_ROLES),'light_qualities':sorted(QUALITIES),
+            'light_temperatures':sorted(TEMPERATURES),'light_responses':sorted(RESPONSES),
+            'color_roles':sorted(COLOR_ROLES),'color_fields':sorted(COLOR_FIELDS),'shadow_fields':sorted(SHADOW_FIELDS),'surface_reflectance':sorted(REFLECTANCE),
+            'surface_transmission':sorted(TRANSMISSION),'surface_fields':sorted(SURFACE_FIELDS),'light_effect_fields':sorted(EFFECT_FIELDS),'focus_targets':['sharp','soft'],
+            'scope':'author_declared_visual_relations_not_image_measurements'}

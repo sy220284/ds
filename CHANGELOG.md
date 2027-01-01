@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 (coordinated visual relationships)
+
+- Unify explicit layout regions and protected local subregions, composition paths, depth, reading order, focus, relative visual weights and palette areas.
+- Preserve authored geometry; fit only unbound planned shapes to canvas and known local regions without cropping or stretching.
+- Support separate key, fill, rim, ambient and practical sources with per-receiver color, direction, coverage, response, explicit surface normal, roughness and transmission; show geometric incidence and tangent information, not simulated image exposure.
+- Allow complementary composition paths with honest advisories; distinguish explicit conflicts from creative preferences and revalidate all derived relations. No content, recommendations, prompt or rendering pipeline.
+
 ## 0.15.0 (explicit selection, breaking)
 
 - Remove automatic recommendation, target profiles, context candidate substitution and multi-candidate generation.

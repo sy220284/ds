@@ -1,6 +1,8 @@
 """Normalized design guides, not measured object or image geometry."""
 from __future__ import annotations
 import math
+import re
+from typing import Any
 
 
 def _diagonal(anchor):
@@ -55,3 +57,36 @@ def color_weights(relationship):
              'split-complement':(.62,.27,.11),'triadic':(.58,.30,.12),'tone-on-tone':(.70,.24,.06),
              'accent':(.70,.23,.07),'warm-cool':(.62,.28,.10),'neutral':(.72,.23,.05),'simultaneous':(.64,.28,.08),'value-bands':(.62,.28,.10)}
     return dict(zip(('dominant','support','accent'),weights[relationship]))
+
+
+def issue(code: str, path: str, message: str, severity: str='error') -> dict:
+    return {'code':code,'path':path,'severity':severity,'message':message}
+
+
+def number(v: Any) -> bool:
+    if type(v) not in (int,float):return False
+    try:return math.isfinite(v)
+    except OverflowError:return False
+
+
+def vector(v: Any, size: int) -> bool:
+    return isinstance(v,list) and len(v)==size and all(number(x) for x in v)
+
+
+def ratio(v: Any) -> bool:
+    if not isinstance(v,str):return False
+    m=re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*[:：/]\s*(\d+(?:\.\d+)?)\s*',v)
+    return bool(m and all(math.isfinite(float(x)) and float(x)>0 for x in m.groups())
+                and math.isfinite(float(m.group(1))/float(m.group(2))) and float(m.group(1))/float(m.group(2))>0)
+
+
+def bearing(v: float) -> float:
+    return (v+180)%360-180
+
+
+def equal(a: Any,b: Any) -> bool:
+    return abs(a-b)<1e-8 if number(a) and number(b) else a==b
+
+
+def box_violation(b: Any) -> bool:
+    return not vector(b,4) or b[2]<=0 or b[3]<=0 or b[0]<0 or b[1]<0 or b[0]+b[2]>1+1e-9 or b[1]+b[3]>1+1e-9

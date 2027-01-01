@@ -5,17 +5,17 @@ identity inference. Author/agent supplies visual intent and geometry expressly.
 """
 from __future__ import annotations
 
-import math
-import re
 from copy import deepcopy
 from typing import Any
 from .decision_catalog import AXES, BY_ID, FEATURES
 from .aesthetic_templates import templates
-from .design_geometry import guides, light_vector, visual_weights, color_weights
+from .design_geometry import (guides, light_vector, visual_weights, color_weights,
+                              issue, number, vector, ratio, bearing, equal, box_violation)
+from .visual_relations import inspect, fit_primary, resolve
 
 OBJECTIVES = ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental')
 FRAMINGS = ('close','medium','full','environment','wide')
-BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','template'}
+BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','template','relations'}
 CHOICES = {
     'priority': {'dominant','balanced','environment'},
     'negative_space': {'left','right','top','bottom','balanced'},
@@ -62,38 +62,6 @@ FOCUS = {'selective':'主焦域清楚，其余层适度退虚。','deep':'既有
 COLOR = {'achromatic':'亮暗层级承担全部色彩关系。','analogous':'相邻色相统一主次。','complementary':'互补区域按视觉权重分配。','split-complement':'分裂互补作为辅助对照。','triadic':'三色有明确主辅顺序。','tone-on-tone':'同色系由明度和彩度区分。','accent':'已有强调色承担阅读焦点。','warm-cool':'冷暖对照服从主次关系。','neutral':'近中性区域降低色相竞争。','simultaneous':'相邻区域反差承担辨识。','value-bands':'明中暗大区决定彩色视觉层次。'}
 
 
-def issue(code: str, path: str, message: str, severity: str='error') -> dict:
-    return {'code':code,'path':path,'severity':severity,'message':message}
-
-
-def number(v: Any) -> bool:
-    if type(v) not in (int,float):return False
-    try:return math.isfinite(v)
-    except OverflowError:return False
-
-
-def vector(v: Any, size: int) -> bool:
-    return isinstance(v,list) and len(v)==size and all(number(x) for x in v)
-
-
-def ratio(v: Any) -> bool:
-    if not isinstance(v,str):return False
-    m=re.fullmatch(r'\s*(\d+(?:\.\d+)?)\s*[:：/]\s*(\d+(?:\.\d+)?)\s*',v)
-    return bool(m and all(math.isfinite(float(x)) and float(x)>0 for x in m.groups()))
-
-
-def bearing(v: float) -> float:
-    return (v+180)%360-180
-
-
-def equal(a: Any,b: Any) -> bool:
-    return abs(a-b)<1e-8 if number(a) and number(b) else a==b
-
-
-def box_violation(b: Any) -> bool:
-    return not vector(b,4) or b[2]<=0 or b[3]<=0 or b[0]<0 or b[1]<0 or b[0]+b[2]>1+1e-9 or b[1]+b[3]>1+1e-9
-
-
 def brief_errors(brief: Any) -> list[dict]:
     if not isinstance(brief,dict):return [issue('INVALID_BRIEF','brief','输入须为设计约束对象。')]
     issues=[issue('UNKNOWN_BRIEF_FIELD',k,'此字段不属于审美决策输入。内容由创作者管理。') for k in brief.keys()-BRIEF_KEYS]
@@ -135,7 +103,7 @@ def brief_errors(brief: Any) -> list[dict]:
                 groups={}
                 for i in ids:
                     group=COMPOSITION_GROUP.get(i,i)
-                    if group in groups:issues.append(issue('COMPETING_DECISIONS','techniques',f'同一构图职责存在冲突机制：{groups[group]}、{i}。'))
+                    if group=='anchor' and group in groups:issues.append(issue('COMPETING_DECISIONS','techniques',f'两个主锚点定位机制竞争：{groups[group]}、{i}。'))
                     groups[group]=i
     return issues
 
@@ -214,6 +182,12 @@ def _option(brief:dict, author:dict) -> dict:
     composition=_with_effect(ids['composition'],aspect_ratio=aspect,framing=frame,anchor=anchor,visible_height=h,
                              primary_box=deepcopy(box),negative_space=neg,no_crop=True,
                              supports=[_with_effect(i) for i in support_ids], geometry=guides(comp_ids,anchor))
+    if 'relations' in author:
+        fit_primary(author['relations'],composition,author.get('constraints',{}))
+        anchor=composition['anchor']
+        if 'negative_space' not in c:
+            composition['negative_space']='left' if anchor[0]>.55 else 'right' if anchor[0]<.45 else 'balanced'
+        composition['geometry']=guides(comp_ids,anchor)
     space=_with_effect(ids['space']);space.update(depth=c.get('depth',space['depth']),separation='主要阅读区域可辨；前后层关系沿已声明结构组织。')
     camera=_with_effect(ids['camera']);camera.setdefault('height','eye-level');camera.setdefault('pitch_deg',0);camera.setdefault('yaw_deg',0);camera.setdefault('roll_deg',0);camera.setdefault('projection','perspective')
     if 'camera_height' in c:camera['height']=c['camera_height']
@@ -243,6 +217,9 @@ def _option(brief:dict, author:dict) -> dict:
             'available':deepcopy(a),'decisions':{'hierarchy':hierarchy,'composition':composition,'space':space,'camera':camera,'focus':focus,'lighting':light,'color':color,'texture':texture,'finish':finish,'motion':motion},
             'author_constraints':deepcopy(author.get('constraints',{})),'author_techniques':deepcopy(selected),
             'author_frame':{k:author[k] for k in ('aspect_ratio','framing','objective') if k in author}}
+    if 'relations' in author:
+        result['author_relations']=deepcopy(author['relations'])
+        result['relations']=resolve(author['relations'],result['decisions'],author.get('constraints',{}),checked=True)[0]
     result['validation']=validate(result);return result
 
 
@@ -263,7 +240,7 @@ def validate(plan: Any) -> dict:
     def add(code,path,msg,severity='error'):issues.append(issue(code,path,msg,severity))
     if not isinstance(plan,dict) or not isinstance(plan.get('decisions'),dict):
         return {'status':'invalid','issues':[issue('INVALID_DECISION','decisions','需要完整的审美决策对象。')], 'image_quality':'not_inspected'}
-    for k in plan.keys()-{'kind','schema_version','id','objective','available','decisions','author_constraints','author_techniques','author_frame','validation'}:
+    for k in plan.keys()-{'kind','schema_version','id','objective','available','decisions','author_constraints','author_techniques','author_frame','validation','author_relations','relations'}:
         add('UNKNOWN_DECISION_FIELD',k,'不属于审美决策。')
     d=plan['decisions'];avail=plan.get('available',{});c=plan.get('author_constraints',{});selected=plan.get('author_techniques',{});author_frame=plan.get('author_frame',{})
     if not isinstance(avail,dict) or any(k not in FEATURES or type(v) is not bool for k,v in avail.items()):
@@ -307,12 +284,18 @@ def validate(plan: Any) -> dict:
             for f in t.requires:
                 if avail.get(f) is False:add('MISSING_VISUAL_CARRIER','composition.supports',f'作者明确无此视觉载体：{f}。')
                 elif f not in avail:add('VISUAL_CARRIER_UNCONFIRMED','composition.supports',f'需确认既有视觉载体：{f}。','conditional')
-    groups=set()
+    groups={}
+    raw_rel=plan.get('author_relations')
+    rel_links=raw_rel.get('links',[]) if isinstance(raw_rel,dict) else []
+    bound={l.get('technique') for l in rel_links if isinstance(l,dict) and isinstance(l.get('technique'),str)} if isinstance(rel_links,list) else set()
     for identity in composition_ids:
         if not isinstance(identity,str):continue
         group=COMPOSITION_GROUP.get(identity,identity)
-        if group in groups:add('COMPETING_DECISIONS','composition','同一构图职责不可相互竞争。')
-        groups.add(group)
+        if group in groups:
+            if group=='anchor':add('COMPETING_DECISIONS','composition','两个主锚点定位机制竞争。')
+            elif not {groups[group],identity}<=bound:
+                add('COMPOSITION_ROLE_NOTE','composition','同一构图职责可共同作用；明确各自视觉载体以减少重复。','warning')
+        groups[group]=identity
     if 'composition' in selected and composition_ids!=selected['composition']:
         add('AUTHOR_TECHNIQUE_CHANGED','composition.supports','不得遗漏或覆盖作者指定的辅助构图技法。')
     if any(x['severity']=='error' for x in issues):return {'status':'invalid','issues':issues,'image_quality':'not_inspected'}
@@ -345,7 +328,11 @@ def validate(plan: Any) -> dict:
         if light['technique']=='silhouette' and (ab<=90 or light['fill'] in ('moderate','high')):add('SILHOUETTE_LIGHT_CONFLICT','lighting','剪影要求背景方向主光和低正面补光；当前明确决策互斥。')
         if light['technique'] in ('rim-light','volume-light') and ab<45:add('LIGHT_DIRECTION_CONFLICT','lighting','后向轮廓关系与明确正面主光方向不相容。')
         if light['technique'] in ('side-light','split-light') and ab<15:add('LIGHT_DIRECTION_CONFLICT','lighting','侧向受光关系与明确正面主光方向不相容。')
+        if light['technique']=='rembrandt' and (ab<15 and number(light['key_elevation_deg']) and abs(light['key_elevation_deg'])<15):
+            add('LIGHT_PATTERN_UNRESOLVED','lighting','当前相机相对主光方向不足以确认伦勃朗三角亮面；需结合已知受光面，不直接判为非法。','warning')
         if light['technique'] in ('soft-frontal','butterfly') and ab>90:add('LIGHT_DIRECTION_CONFLICT','lighting','正面主光关系与明确后向主光方向不相容。')
+    if light['technique']=='hard-shadow' and light['quality'] in ('soft','diffuse'):
+        add('LIGHT_QUALITY_NOTE','lighting','硬光几何与明确柔和光质未必产生清楚影缘；保留作者选择并复核受光效果。','warning')
     if not number(color['saturation']) or not 0<=color['saturation']<=1:add('INVALID_SATURATION','color.saturation','彩度须在0至1之间。')
     elif (color['mode']=='achromatic' or color['relationship']=='achromatic' or color['technique']=='achromatic') and color['saturation']>0:add('ACHROMATIC_COLOR_CONFLICT','color','无色相灰阶和非零彩度互斥。')
     if isinstance(d['hierarchy']['priority'],str) and d['hierarchy']['priority'] in CHOICES['priority'] and (d['hierarchy']['weight_targets']!=visual_weights(d['hierarchy']['priority']) or d['hierarchy']['weight_scope']!='design_priority_not_measured_saliency'):add('HIERARCHY_WEIGHT_DRIFT','hierarchy.weight_targets','视觉权重必须与设计主次一致，且不是图像测量。')
@@ -364,6 +351,21 @@ def validate(plan: Any) -> dict:
         if not equal(v,frame_actual.get(k)):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者画幅、景别或视觉目标不可被替换。')
     for k,v in c.items():
         if k not in actual or not equal(v,actual[k]):add('AUTHOR_CONSTRAINT_CHANGED',k,'明确作者视觉约束不得被默认或替代方案覆盖。')
+    if 'author_relations' in plan or 'relations' in plan:
+        if 'author_relations' not in plan or 'relations' not in plan:
+            add('RELATION_PROVENANCE_MISSING','relations','必须保留作者关系与实际协调结果。')
+        else:
+            ev,values,rel_issues=inspect(plan['author_relations'])
+            issues.extend(rel_issues)
+            if not any(x['severity']=='error' for x in rel_issues):
+                for k in ev:
+                    if avail.get(k) is not True:add('RELATION_EVIDENCE_CONFLICT','available.'+k,'已声明视觉关系与载体状态不一致。')
+                for k,v in values.items():
+                    if not equal(v,actual.get(k)):add('RELATION_CONSTRAINT_CONFLICT',k,'实际视觉决定与作者关系不一致。')
+                if not any(x['severity']=='error' for x in issues):
+                    resolved,rel_issues=resolve(plan['author_relations'],d,c,checked=True)
+                    issues.extend(rel_issues)
+                    if resolved!=plan['relations']:add('RELATION_RESULT_DRIFT','relations','关系协调结果与实际决策或作者关系不一致。')
     status='invalid' if any(x['severity']=='error' for x in issues) else 'conditional' if any(x['severity']=='conditional' for x in issues) else 'valid'
     return {'status':status,'issues':issues,'image_quality':'not_inspected'}
 
@@ -376,6 +378,8 @@ def design(brief: Any=_DEFAULT) -> dict:
     issues=brief_errors(brief)
     def rejected(rows):return {'kind':'aesthetic_decisions','status':'invalid','issues':rows,'options':[],'image_quality':'not_inspected'}
     if issues:return rejected(issues)
+    relation_facts=inspect(brief['relations']) if 'relations' in brief else None
+    if relation_facts and any(x['severity']=='error' for x in relation_facts[2]):return rejected(relation_facts[2])
     template=brief.get('template')
     if 'template' in brief:
         if not isinstance(template,str) or not templates(template):
@@ -392,9 +396,30 @@ def design(brief: Any=_DEFAULT) -> dict:
         effective['constraints']={**defaults,**c}
         modified=any(k in brief and not equal(brief[k],item[k]) for k in ('objective','framing','aspect_ratio')) or any(k not in item['constraints'] or not equal(v,item['constraints'][k]) for k,v in c.items())
     else:
-        if not any(brief.get(k) for k in ('techniques','constraints','framing','aspect_ratio')):
+        if not any(brief.get(k) for k in ('techniques','constraints','framing','aspect_ratio','relations')):
             return rejected([issue('EXPLICIT_SELECTION_REQUIRED','template','用 ds catalog --templates 查看实图排序模板，再明确选择；也可提供手动视觉技法。')])
         effective=deepcopy(brief);modified=False
+    if 'relations' in brief:
+        ev,values,rel_issues=relation_facts
+        authored=brief.get('constraints',{})
+        available=brief.get('available',{})
+        for k,v in values.items():
+            if k in authored and not equal(v,authored[k]):
+                rel_issues.append(issue('RELATION_CONSTRAINT_CONFLICT','constraints.'+k,'同一作者关系与视觉参数明确冲突。'))
+        for k in ev:
+            if available.get(k) is False:
+                rel_issues.append(issue('RELATION_EVIDENCE_CONFLICT','available.'+k,'明确否定载体与已声明视觉关系冲突。'))
+        if any(x['severity']=='error' for x in rel_issues):return rejected(rel_issues)
+        c=effective.get('constraints',{})
+        # A real region box overrides template planning defaults but never an
+        # explicitly authored anchor or height. The common geometry checker
+        # verifies any surviving explicit parameters against that actual box.
+        if 'primary_box' in values:
+            for k in ('anchor','visible_height'):
+                if k not in authored:c.pop(k,None)
+        c.update(values);effective['constraints']=c
+        effective['available']={**available,**ev}
+        if template is not None and brief['relations']:modified=True
     issues=brief_errors(effective)
     if issues:return rejected(issues)
     opt=_option(effective,brief)
