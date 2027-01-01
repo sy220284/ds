@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.0 (fine-grained ten-axis relations)
+
+- Extend the same authored graph for all ten visual axes: attention components, path geometry, spatial distances, physical optics, focus, light transport, color roles, surface texture, local finish and projected motion.
+- Publish field types and units plus axis-specific discovery. Derive only explicitly supported geometric/optical approximations; preserve local intent, do not simulate pixels or predict image quality.
+- Revalidate all fine-grained decisions and maintain the three-command, explicit selection, no-content contract.
+
 ## 0.16.0 (coordinated visual relationships)
 
 - Unify explicit layout regions and protected local subregions, composition paths, depth, reading order, focus, relative visual weights and palette areas.
