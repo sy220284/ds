@@ -1,0 +1,216 @@
+{
+  "aspect_ratio": "3:2",
+  "techniques": [
+    "thirds",
+    "soft-frontal",
+    "analogous"
+  ],
+  "relations": {
+    "attention_mix": {
+      "area": 1,
+      "luminance": 2,
+      "contrast": 1,
+      "color": 1,
+      "sharpness": 1,
+      "motion": 1
+    },
+    "optics": {
+      "sensor_mm": [
+        36,
+        24
+      ],
+      "focal_mm": 50,
+      "distance_m": 3,
+      "focus_m": 3,
+      "f_number": 2.8,
+      "circle_mm": 0.03
+    },
+    "tone": {
+      "curve": [
+        [
+          0,
+          0
+        ],
+        [
+          0.5,
+          0.4
+        ],
+        [
+          1,
+          1
+        ]
+      ],
+      "highlight_rolloff": 0.6
+    },
+    "exposure": {
+      "duration_s": 0.01,
+      "camera_path": [
+        [
+          0,
+          0
+        ],
+        [
+          0.02,
+          0
+        ]
+      ],
+      "interval_s": 0.1
+    },
+    "regions": [
+      {
+        "id": "P",
+        "role": "primary",
+        "box": [
+          0.25,
+          0.2,
+          0.5,
+          0.6
+        ],
+        "layer": "mid",
+        "attention": {
+          "area": 0.3,
+          "luminance": 0.8,
+          "contrast": 0.7,
+          "color": 0.3,
+          "sharpness": 1,
+          "motion": 0.2
+        },
+        "space": {
+          "distance_m": 3,
+          "haze": 0.05,
+          "contrast_retention": 0.9
+        },
+        "focus_detail": {
+          "sharpness": 0.9,
+          "bokeh": "round"
+        },
+        "color": {
+          "hex": "#80a0c0",
+          "role": "dominant",
+          "intrinsic_hex": "#6080a0",
+          "area": 0.3
+        },
+        "surface": {
+          "reflectance": "glossy",
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "roughness": 0.2,
+          "texture_period_mm": 4,
+          "texture_angle_deg": 35,
+          "texture_contrast": 0.6
+        },
+        "finish": {
+          "input_value": 0.5,
+          "grain": 0.1,
+          "glow": 0.2,
+          "edge_softness": 0.1,
+          "shadow_detail": 0.7,
+          "stroke": "none"
+        },
+        "motion": {
+          "path": [
+            [
+              0.4,
+              0.5
+            ],
+            [
+              0.5,
+              0.54
+            ]
+          ],
+          "interval_s": 0.1
+        }
+      },
+      {
+        "id": "B",
+        "role": "quiet",
+        "box": [
+          0,
+          0,
+          1,
+          0.18
+        ],
+        "layer": "far",
+        "attention": {
+          "area": 0.18,
+          "luminance": 0.3,
+          "contrast": 0.2,
+          "color": 0.1,
+          "sharpness": 0.2,
+          "motion": 0
+        },
+        "space": {
+          "distance_m": 12,
+          "haze": 0.4,
+          "contrast_retention": 0.4
+        },
+        "color": {
+          "hex": "#293c49",
+          "role": "support",
+          "intrinsic_hex": "#283848"
+        },
+        "focus_detail": {
+          "sharpness": 0.3
+        },
+        "surface": {
+          "reflectance": "matte"
+        }
+      }
+    ],
+    "links": [
+      {
+        "from": "B",
+        "to": "P",
+        "kind": "leads-to",
+        "shape": "curve",
+        "points": [
+          [
+            0.2,
+            0.1
+          ],
+          [
+            0.33,
+            0.3
+          ],
+          [
+            0.5,
+            0.5
+          ]
+        ]
+      },
+      {
+        "from": "P",
+        "to": "B",
+        "kind": "separates"
+      }
+    ],
+    "lights": [
+      {
+        "id": "K",
+        "role": "key",
+        "azimuth_deg": 0,
+        "elevation_deg": 30,
+        "angular_size_deg": 30,
+        "strength": 1,
+        "effects": [
+          {
+            "region": "P",
+            "kind": "specular",
+            "direct": false,
+            "path": [
+              {
+                "region": "B",
+                "interaction": "reflection",
+                "factor": 0.6
+              }
+            ],
+            "strength": 0.5
+          }
+        ]
+      }
+    ]
+  }
+}

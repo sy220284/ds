@@ -1,0 +1,321 @@
+"""Optional, authored fine controls on the same visual-relation graph.
+
+Physical calculations are conditional on explicit compatible inputs. Targets
+are not rendered measurements, and no score or subject matter is invented.
+"""
+from __future__ import annotations
+from copy import deepcopy
+import math
+import colorsys
+import re
+from .design_geometry import number, vector, issue
+
+CHANNELS=('area','luminance','contrast','color','sharpness','motion')
+UNIT='unit'; POS='positive'; FIN='finite'; HEX='hex'
+# Descriptions are simultaneously input validation and public catalog units.
+SCHEMA={
+    'attention_mix':{k:'nonnegative' for k in CHANNELS},
+    'region.attention':{k:UNIT for k in CHANNELS},
+    'optics':{'sensor_mm':'positive_pair','focal_mm':POS,'distance_m':POS,
+              'focus_m':POS,'f_number':POS,'circle_mm':POS,
+              'focus_planes_m':'positive_list','focus_plane_normal':'normal',
+              'shift_mm':'pair'},
+    'region.space':{'distance_m':POS,'position_m':'position','extent_m':POS,'haze':UNIT,'contrast_retention':UNIT,
+                    'saturation_retention':UNIT,'detail_retention':UNIT},
+    'region.focus_detail':{'sharpness':UNIT,'bokeh':('round','polygonal','elliptical','soft','structured'),
+                           'edge_transition':UNIT,'plane_index':'index','optical_distance_m':POS},
+    'region.color':{'intrinsic_hex':HEX,'illumination_hex':HEX},
+    'region.surface':{'texture_period_mm':POS,'texture_angle_deg':FIN,'texture_contrast':UNIT,
+                      'metallic':UNIT,'anisotropy':UNIT,'subsurface':UNIT},
+    'tone':{'curve':'curve','highlight_rolloff':UNIT,'shadow_detail':UNIT,'local_contrast':UNIT,
+            'grain':UNIT,'glow':UNIT},
+    'region.finish':{'input_value':UNIT,'grain':UNIT,'glow':UNIT,'edge_softness':UNIT,'shadow_detail':UNIT,
+                     'highlight_rolloff':UNIT,'local_contrast':UNIT,'stroke':('none','fine','visible','broad'),
+                     'stroke_angle_deg':FIN,'line_weight':UNIT},
+    'exposure':{'duration_s':POS,'camera_path':'signed_path','interval_s':POS},
+    'region.motion':{'path':'path','interval_s':POS,'blur':UNIT,'trail':('none','directional','multiple','continuous')},
+    'link':{'coverage':UNIT,'negative_shape':('open','closed','wedge','band','irregular'),'weight':POS},
+    'light':{'angular_size_deg':'angular_size'},
+    'light.effect':{'path':'light_path'},
+    'shadow':{'coverage':UNIT,'edge_softness':UNIT},
+}
+AXIS_CONTROLS={
+    'hierarchy':('attention_mix','region.attention'),
+    'composition':('link',),
+    'space':('region.space','link'),
+    'camera':('optics',),
+    'focus':('optics','region.focus_detail','region.space'),
+    'lighting':('light','light.effect','shadow','region.surface'),
+    'color':('region.color','region.attention'),
+    'texture':('region.surface','region.space'),
+    'finish':('tone','region.finish'),
+    'motion':('exposure','region.motion'),
+}
+ROOT_EXTRA={'attention_mix','optics','tone','exposure'}
+REGION_EXTRA={'attention','space','focus_detail','finish','motion'}
+
+def schema():
+    return {'axis_controls':{k:list(v) for k,v in AXIS_CONTROLS.items()},'fields':{k:{name:list(v) if isinstance(v,tuple) else v for name,v in fields.items()}
+                      for k,fields in SCHEMA.items()},
+            'units':{'unit':'0–1 authored target, not measurement','positive':'finite > 0',
+                     'nonnegative':'finite >= 0, at least one positive mix weight','position':'[x right, y up, z away] meters in camera coordinates, z > 0',
+                     'finite':'finite signed number; angles in degrees','hex':'#RRGGBB',
+                     'positive_pair':'two positive numbers','pair':'two signed finite numbers',
+                     'positive_list':'nonempty positive numbers','normal':'nonzero 3-vector',
+                     'index':'zero-based nonnegative integer','curve':'strictly increasing input in [0,1], output in [0,1]',
+                     'path':'at least two frame-normalized points, sampled at equal time intervals for motion',
+                     'signed_path':'at least two signed normalized offsets, sampled at equal time intervals',
+                     'angular_size':'apparent full angular diameter in degrees, [0,360]',
+                     'light_path':'ordered {region, interaction: reflection|transmission|scattering, factor?: 0–1}'},
+            'semantics':{'region.space.distance_m':'positive camera-axis distance, not inferred layer',
+                         'optics.distance_m':'primary camera-axis distance (same coordinate system)',
+                         'optics.focus_m':'physical distance along optical axis; focal_mm is actual, not equivalent',
+                         'region.focus_detail.optical_distance_m':'explicit distance to use for local optical approximation',
+                         'optics.focus_plane_normal':'camera-coordinate plane normal, [x right,y up,z away]; intersection with known region position only',
+                         'region.color.hex':'final render target, independent from intrinsic/illumination color',
+                         'region.motion.path':'authored projected positions before camera displacement; same interval as exposure.camera_path for subtraction',
+                         'light.effect.path':'explicit ordered carriers, product of declared relative factors only',
+                         'tone.curve':'normalized authored input/output tone mapping; nonmonotonic artistic curves allowed'}}
+
+def _unit_num(v):
+    return number(v) and 0<=v<=1
+
+def _path(v, signed=False):
+    return isinstance(v,list) and len(v)>=2 and all(vector(p,2) and (signed or all(0<=t<=1 for t in p)) for p in v)
+
+def _valid(v,s):
+    if isinstance(s,tuple):return isinstance(v,str) and v in s
+    if s==UNIT:return _unit_num(v)
+    if s==POS:return number(v) and v>0
+    if s=='nonnegative':return number(v) and v>=0
+    if s=='position':return vector(v,3) and v[2]>0
+    if s==FIN:return number(v)
+    if s==HEX:return isinstance(v,str) and re.fullmatch(r'#[0-9a-fA-F]{6}',v) is not None
+    if s=='positive_pair':return vector(v,2) and all(x>0 for x in v)
+    if s=='pair':return vector(v,2)
+    if s=='positive_list':return isinstance(v,list) and bool(v) and all(number(x) and x>0 for x in v)
+    if s=='normal':return vector(v,3) and any(v)
+    if s=='index':return type(v) is int and v>=0
+    if s=='curve':return _path(v) and all(a[0]<b[0] for a,b in zip(v,v[1:]))
+    if s in ('path','signed_path'):return _path(v,s=='signed_path')
+    if s=='angular_size':return number(v) and 0<=v<=360
+    if s=='light_path':
+        return isinstance(v,list) and bool(v) and all(
+            isinstance(p,dict) and set(p)<= {'region','interaction','factor'} and
+            isinstance(p.get('region'),str) and bool(p['region'].strip()) and
+            p.get('interaction') in ('reflection','transmission','scattering') and
+            ('factor' not in p or _unit_num(p['factor'])) for p in v)
+    return False
+
+def inspect_precision(relations, regions):
+    """Run after core references and object shapes have been checked."""
+    issues=[]
+    def add(code,path,msg,severity='error'):
+        issues.append(issue(code,'relations.'+path,msg,severity))
+    def check(value,kind,path,*,embedded=False):
+        if not isinstance(value,dict):
+            add('INVALID_PRECISION',path,'精细视觉参数须为对象。');return
+        fields=SCHEMA[kind]
+        if not embedded:
+            for k in value.keys()-fields.keys():
+                add('UNKNOWN_PRECISION_FIELD',path+'.'+k,'未登记的精细审美字段。')
+        for k in value.keys() & fields.keys():
+            if not _valid(value[k],fields[k]):
+                add('INVALID_PRECISION',path+'.'+k,'不符合字段类型或单位：'+str(fields[k]))
+    for k in ROOT_EXTRA & relations.keys():check(relations[k],k,k)
+    for rid,r in regions.items():
+        for k in (REGION_EXTRA-{'attention'}) & r.keys():check(r[k],'region.'+k,'regions.'+rid+'.'+k)
+        if 'attention' in r:check(r['attention'],'region.attention','regions.'+rid+'.attention')
+        for k in ('color','surface'):
+            if k in r:check(r[k],'region.'+k,'regions.'+rid+'.'+k,embedded=True)
+    for i,l in enumerate(relations.get('links',[])):check(l,'link',f'links.{i}',embedded=True)
+    for i,l in enumerate(relations.get('lights',[])):
+        check(l,'light',f'lights.{i}',embedded=True)
+        for j,e in enumerate(l.get('effects',[])):
+            path=f'lights.{i}.effects.{j}'
+            check(e,'light.effect',path,embedded=True)
+            if 'path' in e and _valid(e['path'],'light_path'):
+                for k,hop in enumerate(e['path']):
+                    region=regions.get(hop['region'])
+                    if region is None:add('UNKNOWN_LIGHT_PATH_REGION',path+f'.path.{k}','传递路径必须引用已有区域。')
+                    elif hop['interaction']=='transmission' and region.get('surface',{}).get('transmission')=='opaque':
+                        add('OPAQUE_TRANSMISSION_CONFLICT',path+f'.path.{k}','明示不透光载体不能承担透射路径。')
+                if e.get('direct') is True:add('INDIRECT_PATH_CONFLICT',path,'经反射/透射/散射的路径不是未经介质的直接光。')
+    for i,s in enumerate(relations.get('shadows',[])):check(s,'shadow',f'shadows.{i}',embedded=True)
+    if any(x['severity']=='error' for x in issues):return issues
+    mix=relations.get('attention_mix',{})
+    if mix and not any(mix.values()):add('EMPTY_ATTENTION_MIX','attention_mix','至少一个视觉分量的权重须为正数。')
+    opt=relations.get('optics',{})
+    for rid,r in regions.items():
+        surf=r.get('surface',{})
+        if surf.get('texture') is False and 'texture_period_mm' in surf:
+            add('TEXTURE_FACT_CONFLICT','regions.'+rid+'.surface','明确否定纹理与已声明的纹理周期互斥。')
+        sp=r.get('space',{})
+        if 'position_m' in sp and 'distance_m' in sp and not math.isclose(sp['distance_m'],sp['position_m'][2],rel_tol=1e-8):
+            add('POSITION_DISTANCE_CONFLICT','regions.'+rid+'.space','轴向距离和明确三维位置的 z 坐标冲突。')
+        f=r.get('focus_detail',{})
+        if 'plane_index' in f and 'focus_planes_m' in opt and f['plane_index']>=len(opt['focus_planes_m']):
+            add('UNKNOWN_FOCUS_PLANE','regions.'+rid+'.focus_detail.plane_index','所选焦面超出已声明焦面列表。')
+    if 'focal_mm' in opt:
+        for d in [opt.get('focus_m'),*opt.get('focus_planes_m',[])]:
+            if d is not None and d<=opt['focal_mm']/1000:
+                add('FOCUS_DISTANCE_CONFLICT','optics','薄透镜实物对焦距离不得小于或等于实际焦距。')
+    primary=next((r for r in regions.values() if r['role']=='primary'),{})
+    p=_distance(primary.get('space',{}))
+    if p is not None and 'distance_m' in opt and not math.isclose(p,opt['distance_m'],rel_tol=1e-8):
+        add('CAMERA_DISTANCE_CONFLICT','optics.distance_m','相机轴向主体距离与区域已声明距离不同。')
+    for i,l in enumerate(relations.get('links',[])):
+        if l['kind']!='occludes':continue
+        a,b=(_distance(regions[q].get('space',{})) for q in (l['from'],l['to']))
+        if a is not None and b is not None and a>b:
+            add('OCCLUSION_DISTANCE_CONFLICT',f'links.{i}','明确远于接收区的轴向位置不能遮挡近层。')
+    return issues
+
+def equivalent_focal(opt):
+    if 'sensor_mm' not in opt or 'focal_mm' not in opt:return None
+    return _finite_calc(lambda:(opt['focal_mm']/math.hypot(*opt['sensor_mm']))*math.hypot(36,24))
+
+def _distance(s,fallback=None):
+    return s.get('distance_m',s.get('position_m',[None,None,fallback])[2])
+
+def _finite_calc(fn):
+    try:
+        v=fn()
+        return round(v,10) if number(v) else None
+    except (OverflowError,ZeroDivisionError,ValueError):
+        return None
+
+def _rgb(h):
+    return tuple(int(h[i:i+2],16)/255 for i in (1,3,5))
+
+def _delta(a,b):
+    if a is None or b is None:return None
+    return round(math.dist(_rgb(a),_rgb(b))/math.sqrt(3),6)
+
+def _hue_delta(a,b):
+    if a is None or b is None:return None
+    h,s,_=colorsys.rgb_to_hsv(*_rgb(a));j,t,_=colorsys.rgb_to_hsv(*_rgb(b))
+    return round(abs(math.remainder((h-j)*360,360)),6) if s>0 and t>0 else None
+
+def _path_metrics(points,aspect):
+    # frame-width units: equal physical distances get equal lengths at any aspect.
+    if not points:return {'length_frame_widths':None,'turn_deg':None,'segment_count':0}
+    try:
+        seg=[(b[0]-a[0],(b[1]-a[1])/aspect) for a,b in zip(points,points[1:])]
+        if not all(number(x) and number(y) for x,y in seg):raise ValueError()
+        length=_finite_calc(lambda:sum(math.hypot(x,y) for x,y in seg))
+        bearings=[math.atan2(y,x) for x,y in seg if x or y]
+        turn=_finite_calc(lambda:sum(abs(math.degrees(math.remainder(b-a,2*math.pi))) for a,b in zip(bearings,bearings[1:])))
+        return {'length_frame_widths':length,'turn_deg':turn,'segment_count':len(seg)}
+    except (OverflowError,ValueError):return {'length_frame_widths':None,'turn_deg':None,'segment_count':len(points)-1}
+
+def _displacement(path):
+    return [path[-1][i]-path[0][i] for i in range(2)]
+
+def _blur(path,interval,duration,camera_path,camera_interval):
+    # Camera and subject must share a time base. Nonlinear paths are retained,
+    # the approximation integrates only the explicitly sampled start interval.
+    if not path or interval is None or duration is None or duration>interval:return None
+    if camera_path and camera_interval!=interval:return None
+    def sample(points,t):
+        j=min(int(t*(len(points)-1)),len(points)-2);a=t*(len(points)-1)-j
+        return [(1-a)*points[j][i]+a*points[j+1][i] for i in range(2)]
+    t=duration/interval
+    end=sample(path,t);delta=[end[i]-path[0][i] for i in range(2)]
+    if camera_path:
+        end=sample(camera_path,t);delta=[delta[i]-end[i]+camera_path[0][i] for i in range(2)]
+    return [round(x,10) for x in delta] if vector(delta,2) else None
+
+def resolve_precision(relations, decisions, coords, palette, links, aspect):
+    """Derive geometry/optics and preserve local target parameters separately."""
+    regions={r['id']:r for r in relations.get('regions',[])}
+    opt=relations.get('optics',{});tone=relations.get('tone',{});exp=relations.get('exposure',{})
+    mix=relations.get('attention_mix',{})
+    primary=next((r for r in regions.values() if r['role']=='primary'),{})
+    dist=_distance(primary.get('space',{}),opt.get('distance_m'))
+    focal=opt.get('focal_mm');sensor=opt.get('sensor_mm');projection=decisions['camera']['projection']
+    physical=projection=='perspective' and focal is not None
+    camera={**deepcopy(opt),'horizontal_fov_deg':None,'vertical_fov_deg':None,'primary_distance_m':dist,
+            'model':'rectilinear_thin_lens_approximation' if physical else 'unbound_or_nonrectilinear',
+            'exposure':deepcopy(exp),'equivalent_view_angle_mm':decisions['camera'].get('focal_mm')}
+    if physical and sensor:
+        camera.update(horizontal_fov_deg=_finite_calc(lambda:math.degrees(2*math.atan((sensor[0]/2)/focal))),
+                      vertical_fov_deg=_finite_calc(lambda:math.degrees(2*math.atan((sensor[1]/2)/focal))),
+                      diagonal_equivalent_mm=equivalent_focal(opt),
+                      sensor_aspect=_finite_calc(lambda:sensor[0]/sensor[1]))
+    hierarchy={};space={};focus={};color={};texture={};finish={};motion={}
+    focusplanes=opt.get('focus_planes_m',[])
+    for rid,r in regions.items():
+        box=coords[rid]['box'];a=r.get('attention',{});s=r.get('space',{});local=r.get('focus_detail',{})
+        d=_distance(s,dist if r is primary else None)
+        weighted=None
+        active={k:w for k,w in mix.items() if w>0}
+        if active and all(k in a for k in active):
+            m=max(active.values());weighted=_finite_calc(lambda:sum(a[k]*(w/m) for k,w in active.items())/sum(w/m for w in active.values()))
+        hierarchy[rid]={'channels':deepcopy(a),'weighted_target':weighted,
+                        'box_area_upper_bound':round(box[2]*box[3],10) if box else None,
+                        'scope':'authored_attention_not_saliency_prediction'}
+        magnification=_finite_calc(lambda:(focal/1000)/(d-focal/1000)) if physical and d is not None and d>focal/1000 else None
+        projected_extent=_finite_calc(lambda:s['extent_m']*1000*magnification) if magnification is not None and 'extent_m' in s else None
+        space[rid]={**deepcopy(s),'distance_m':d,'distance_relative_to_primary':_finite_calc(lambda:d/dist) if d is not None and dist is not None else None,
+                    'projected_extent_mm':projected_extent,'projection_scope':'frontoparallel_thin_lens_approximation'}
+        idx=local.get('plane_index');fd=focusplanes[idx] if idx is not None and idx<len(focusplanes) else opt.get('focus_m') if idx is None else None
+        od=local.get('optical_distance_m',d)
+        # A tilted plane changes the local intersection; never use global
+        # distance as if a tilted plane were an ordinary frontoparallel focus.
+        tilted=decisions['focus']['focus']=='tilted-plane' or 'focus_plane_normal' in opt
+        normal=opt.get('focus_plane_normal');position=s.get('position_m');plane_known=False
+        if normal and position and fd is not None and normal[2]!=0:
+            # N·(position - plane point [0,0,fd]) = 0; obtain local axial depth.
+            candidate=_finite_calc(lambda:fd-(normal[0]/normal[2])*position[0]-(normal[1]/normal[2])*position[1])
+            fd=candidate if candidate is not None and candidate>0 else None
+            plane_known=fd is not None
+        blur=None
+        if physical and od is not None and fd is not None and 'f_number' in opt and (not tilted or plane_known):
+            # |c| = f²/N * |D-S| / (D*(S-f)); all distances in mm.
+            if od>focal/1000 and fd>focal/1000:
+                blur=_finite_calc(lambda:(focal/opt['f_number'])*((focal/1000)/(fd-focal/1000))*abs(1-fd/od))
+        focus[rid]={**deepcopy(local),'distance_m':od,'focus_distance_m':fd,'defocus_mm':blur,
+                    'within_circle_target':blur<=opt['circle_mm'] if blur is not None and 'circle_mm' in opt else None,
+                    'scope':'thin_lens_approximation_not_pixel_blur'}
+        c=r.get('color',{});p=palette.get(rid,{})
+        if c:
+            color[rid]={**deepcopy(c),'intrinsic_target_delta':_delta(c.get('intrinsic_hex'),c.get('hex')),
+                        'illumination_target_delta':_delta(c.get('illumination_hex'),c.get('hex')),
+                        'target_relative_luminance':p.get('target_relative_luminance'),
+                        'target_hue_deg':p.get('target_hue_deg'),'target_saturation':p.get('target_saturation'),'target_value':p.get('target_value'),
+                        'scope':'normalized_rgb_distance_not_perceptual_delta_e'}
+        surf=coords[rid]['surface'];period=surf.get('texture_period_mm')
+        projected=_finite_calc(lambda:period*((focal/1000)/(d-focal/1000))) if physical and period is not None and d is not None and d>focal/1000 else None
+        texture[rid]={**deepcopy(surf),'projected_period_mm':projected,'scope':'frontoparallel_period_approximation_not_render_detail'}
+        finish[rid]=deepcopy(r.get('finish',{}))
+        if 'input_value' in finish[rid] and 'curve' in tone:
+            lv=finish[rid]['input_value'];curve=tone['curve'];mapped=None
+            for (i,o),(j,pv) in zip(curve,curve[1:]):
+                if i<=lv<=j:mapped=round(o+(pv-o)*((lv-i)/(j-i)),10);break
+            finish[rid]['tone_curve_sample']=mapped
+        mot=r.get('motion',{});path=mot.get('path')
+        motion[rid]={**deepcopy(mot),'displacement':_displacement(path) if path else None,
+                     **_path_metrics(path,aspect),
+                     'relative_blur_vector':_blur(path,mot.get('interval_s'),exp.get('duration_s'),exp.get('camera_path'),exp.get('interval_s')),
+                     'scope':'projected_path_approximation_not_rendered_motion'}
+    composition=[]
+    for l in links:
+        f,t=l['from'],l['to']
+        composition.append({'from':f,'to':t,'kind':l['kind'],'shape':l.get('shape'),
+                            'coverage':l.get('coverage'),'negative_shape':l.get('negative_shape'),'weight':l.get('weight'),
+                            **_path_metrics(l.get('points'),aspect),
+                            'target_rgb_difference':_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None,
+                            'target_hue_separation_deg':_hue_delta(palette.get(f,{}).get('hex'),palette.get(t,{}).get('hex')) if l['kind']=='separates' else None})
+    lighting={}
+    for l in relations.get('lights',[]):
+        rows=[]
+        for e in l.get('effects',[]):
+            path=e.get('path',[]);factor=math.prod(p['factor'] for p in path) if path and all('factor' in p for p in path) else None
+            rows.append({'region':e['region'],'kind':e['kind'],'angular_size_deg':l.get('angular_size_deg'),
+                         'path':deepcopy(path),'path_factor':factor,'scope':'declared_relative_transfer_not_radiance'})
+        lighting[l['id']]=rows
+    return {'hierarchy':hierarchy,'composition':composition,'space':space,'camera':camera,
+            'focus':focus,'lighting':lighting,'color':color,'texture':texture,
+            'finish':{'global':deepcopy(tone),'regions':finish},
+            'motion':motion}

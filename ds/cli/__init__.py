@@ -9,6 +9,7 @@ from .. import __version__
 from ..decision_catalog import AXES, catalog
 from ..aesthetic_templates import templates
 from ..visual_relations import relation_catalog
+from ..visual_precision import AXIS_CONTROLS
 from ..decision_engine import design, validate, issue
 
 
@@ -73,7 +74,11 @@ def main(argv=None):
         elif args.command=='catalog':
             rows=catalog(args.axis,args.identity)
             if args.identity and not rows:out={'status':'invalid','issues':[issue('UNKNOWN_TECHNIQUE','id','未知审美技法。')]};code=2
-            else:out={'kind':'aesthetic_catalog','techniques':rows,'count':len(rows),'image_quality':'not_inspected'};code=0
+            else:
+                axes={row['axis'] for row in rows}
+                out={'kind':'aesthetic_catalog','techniques':rows,'count':len(rows),
+                     'precision_controls':{k:list(v) for k,v in AXIS_CONTROLS.items() if k in axes},
+                     'image_quality':'not_inspected'};code=0
         else:
             source=load(args.decision)
             if isinstance(source,dict) and isinstance(source.get('options'),list) and 'decisions' not in source:

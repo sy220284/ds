@@ -32,6 +32,7 @@ jobs:
           python -m venv /tmp/ds-release
           /tmp/ds-release/bin/python -m pip install --no-deps dist/*.whl
           cp examples/visual-relations.json /tmp/visual-relations.json
+          cp examples/visual-precision.json /tmp/visual-precision.json
           cd /tmp
           /tmp/ds-release/bin/ds --version
           /tmp/ds-release/bin/ds catalog --axis composition > catalog.json
@@ -41,6 +42,8 @@ jobs:
           /tmp/ds-release/bin/ds catalog --relations > relation-catalog.json
           /tmp/ds-release/bin/ds design visual-relations.json > coordinated.json
           /tmp/ds-release/bin/ds validate coordinated.json > coordinated-validation.json
+          /tmp/ds-release/bin/ds design visual-precision.json > precise.json
+          /tmp/ds-release/bin/ds validate precise.json > precise-validation.json
           /tmp/ds-release/bin/python - <<'PY'
           import json
           from pathlib import Path
@@ -57,4 +60,7 @@ jobs:
           assert len(coordinated['relations']['lights']) == 4
           assert coordinated['relations']['illumination']['D'][0]['direct'] is True
           assert json.load(open('coordinated-validation.json'))['status']=='valid'
+          precise=json.load(open('precise.json'))['options'][0]['relations']['precision']
+          assert len(precise)==10 and precise['focus']['P']['defocus_mm']==0
+          assert json.load(open('precise-validation.json'))['status']=='valid'
           PY

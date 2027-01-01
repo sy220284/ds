@@ -12,6 +12,7 @@ from .aesthetic_templates import templates
 from .design_geometry import (guides, light_vector, visual_weights, color_weights,
                               issue, number, vector, ratio, bearing, equal, box_violation)
 from .visual_relations import inspect, fit_primary, resolve
+from .visual_precision import equivalent_focal
 
 OBJECTIVES = ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental')
 FRAMINGS = ('close','medium','full','environment','wide')
@@ -195,6 +196,9 @@ def _option(brief:dict, author:dict) -> dict:
         if k in c:camera[k]=c[k]
     if camera['projection'] in ('perspective','fisheye'):
         camera.setdefault('focal_mm',50);camera['focal_scope']='equivalent_view_angle_design'
+        if camera['projection']=='perspective' and 'focal_mm' not in author.get('constraints',{}):
+            eq=equivalent_focal(author.get('relations',{}).get('optics',{}))
+            if eq is not None and eq>0:camera['focal_mm']=eq
     elif 'focal_mm' not in c:camera.pop('focal_mm',None)
     camera['perspective_note']='位置、高度、俯仰、偏航、滚转分别控制；形体自然比例优先。'
     focus=_with_effect(ids['focus']);focus['focus']=c.get('focus',focus['focus']);focus['relation']=FOCUS[focus['focus']]

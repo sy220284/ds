@@ -12,6 +12,8 @@ import math
 from .decision_catalog import BY_ID
 from .design_geometry import issue, number, vector, box_violation, equal, light_vector
 
+from .visual_precision import (ROOT_EXTRA, REGION_EXTRA, SCHEMA, schema, inspect_precision, resolve_precision)
+
 LAYERS = {'near':0,'mid':1,'far':2}
 ROLES = {'primary','support','quiet'}
 LINKS = {'leads-to','frames','occludes','balances','separates','mirror','repeats'}
@@ -23,14 +25,14 @@ RESPONSES = {'diffuse','specular','transmission','rim'}
 REFLECTANCE = {'matte','glossy','mirror','mixed'}
 TRANSMISSION = {'opaque','translucent','transparent'}
 COLOR_ROLES = {'dominant','support','accent'}
-ROOT_FIELDS={'regions','links','read_order','lights','shadows'}
-COLOR_FIELDS={'hex','role','area'}
-SHADOW_FIELDS={'light','blocker','receiver'}
-REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent'}
-LIGHT_FIELDS={'id','role','azimuth_deg','elevation_deg','quality','temperature','strength','emitter','effects','color_hex'}
-LINK_FIELDS={'from','to','kind','shape','points','technique'}
-SURFACE_FIELDS={'reflectance','transmission','texture','normal','roughness','transmission_factor'}
-EFFECT_FIELDS={'region','kind','direct','coverage','strength'}
+ROOT_FIELDS={'regions','links','read_order','lights','shadows'}|ROOT_EXTRA
+COLOR_FIELDS={'hex','role','area'}|set(SCHEMA['region.color'])
+SHADOW_FIELDS={'light','blocker','receiver'}|set(SCHEMA['shadow'])
+REGION_FIELDS={'id','role','layer','box','anchor','shape_ratio','weight','focus','protected','color','surface','parent'}|REGION_EXTRA
+LIGHT_FIELDS={'id','role','azimuth_deg','elevation_deg','quality','temperature','strength','emitter','effects','color_hex'}|set(SCHEMA['light'])
+LINK_FIELDS={'from','to','kind','shape','points','technique'}|set(SCHEMA['link'])
+SURFACE_FIELDS={'reflectance','transmission','texture','normal','roughness','transmission_factor'}|set(SCHEMA['region.surface'])
+EFFECT_FIELDS={'region','kind','direct','coverage','strength'}|set(SCHEMA['light.effect'])
 HEX = re.compile(r'^#[0-9a-fA-F]{6}$')
 
 
@@ -203,6 +205,8 @@ def inspect(value):
         a=ref(s.get('blocker'),p+'.blocker');b=ref(s.get('receiver'),p+'.receiver')
         if a and b and s['blocker']==s['receiver']:add('SELF_RELATION',p,'遮挡物与投影接收区须分别指定。')
     if any(x['severity']=='error' for x in issues):return {},{},issues
+    issues.extend(inspect_precision(value,regions))
+    if any(x['severity']=='error' for x in issues):return {},{},issues
     # Only direct visual facts; no inference from ID names or missing data.
     if primary:
         r=primary[0]
@@ -230,11 +234,15 @@ def inspect(value):
         if surf.get('reflectance') in {'glossy','mirror','mixed'}:derived['reflective_surface']=True
         if surf.get('reflectance')=='matte':derived['diffuse_surface']=True
         if surf.get('transmission') in {'translucent','transparent'}:derived['translucent_surface']=True
-        if surf.get('texture') is True:derived['texture_surface']=True
+        if surf.get('texture') is True or 'texture_period_mm' in surf:derived['texture_surface']=True
         if 'reflectance' in surf or 'transmission' in surf:materials.add((surf.get('reflectance'),surf.get('transmission')))
     if any(x[0] is not None and y[0] is not None and x[0]!=y[0] or
            x[1] is not None and y[1] is not None and x[1]!=y[1] for x in materials for y in materials):
         derived['multiple_materials']=True
+    if any(any(point!=path[0] for point in path[1:]) for path in [
+            *(r.get('motion',{}).get('path',[]) for r in regions.values()),value.get('exposure',{}).get('camera_path',[])] if path):
+        derived['motion']=True
+    if 'focus_plane_normal' in value.get('optics',{}):derived['visual_plane']=True
     if shadows:derived['shadow_carrier']=True
     return derived,constraints,issues
 
@@ -447,6 +455,7 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
                                          'temperature':l.get('temperature'),'color_hex':l.get('color_hex'),
                                          'strength':l.get('strength'),'effect_strength':e.get('strength'),
                                          'coverage':e.get('coverage'),'direct':e.get('direct'),
+                                         'angular_size_deg':l.get('angular_size_deg'),'path':deepcopy(e.get('path',[])),
                                          'vector':deepcopy(l['vector']),'incidence_cosine':incident,
                                          'ideal_mirror_camera_alignment':mirror_alignment,
                                          'scope':'geometric_incidence_not_rendered_intensity'})
@@ -470,6 +479,14 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
         shadows.append({**deepcopy(s),'light_vector':deepcopy(l['vector']),'plane_tangent_hint':tangent,
                         'edge_quality_target':l.get('quality'),'scope':'light_direction_not_projected_shadow_pixels'})
         if l['vector'] is None:add('SHADOW_DIRECTION_NOTE','shadows','未声明定向光位，保留投影角色，不推测方向。','warning')
+    precision=resolve_precision(relations,decisions,coords,palette,links,a)
+    pc=precision['camera'];eq=pc.get('diagonal_equivalent_mm');actual=pc.get('equivalent_view_angle_mm')
+    if eq is not None and eq>0 and actual is not None and not math.isclose(eq,actual,rel_tol=.01):
+        if 'focal_mm' in author_constraints:add('OPTICAL_VIEW_ANGLE_NOTE','optics','实际感光面和物理焦距推得的对角等效值与明示视角意图不同；保留作者约束。','warning')
+        else:add('OPTICAL_VIEW_ANGLE_DRIFT','optics','未锁定视角应与明确物理光学数据协调。')
+    for rid,f in precision['focus'].items():
+        if f.get('sharpness',0)>=.8 and f['within_circle_target'] is False:
+            add('FOCUS_TARGET_NOTE','regions.'+rid+'.focus_detail','设计清晰目标与薄透镜近似弥散存在差异；核对局部焦面、景深或媒介表达。','warning')
     return {'scope':'authored_visual_design_not_image_measurement',
             'geometry':{'canvas_aspect':a,'primary_box':deepcopy(box),'scope':scope,
                         'anchor':deepcopy(anchor),'visible_height':h,'margins':margins,
@@ -477,7 +494,8 @@ def resolve(relations,decisions,author_constraints,*,checked=False):
             'regions':coords,'layers':layers,'read_order':order,'attention_weights':weights,
             'focus_targets':focus_targets,'palette':palette,'color_areas':areas,'detail_color_areas':detail_areas,
             'detail_weights':detail_weights,'links':links,
-            'lights':lights,'illumination':illumination,'shadows':shadows},issues
+            'lights':lights,'illumination':illumination,'shadows':shadows,
+            'precision':precision},issues
 
 
 def relation_catalog():
@@ -489,4 +507,5 @@ def relation_catalog():
             'light_temperatures':sorted(TEMPERATURES),'light_responses':sorted(RESPONSES),
             'color_roles':sorted(COLOR_ROLES),'color_fields':sorted(COLOR_FIELDS),'shadow_fields':sorted(SHADOW_FIELDS),'surface_reflectance':sorted(REFLECTANCE),
             'surface_transmission':sorted(TRANSMISSION),'surface_fields':sorted(SURFACE_FIELDS),'light_effect_fields':sorted(EFFECT_FIELDS),'focus_targets':['sharp','soft'],
+            'precision_schema':schema(),
             'scope':'author_declared_visual_relations_not_image_measurements'}
