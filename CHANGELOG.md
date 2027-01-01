@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 (explicit selection, breaking)
+
+- Remove automatic recommendation, target profiles, context candidate substitution and multi-candidate generation.
+- Add explicit, replayable aesthetic combination templates with preliminary observed image review ratings, not predicted quality. Unknown visual carriers remain conditional.
+- Keep manual techniques and structured author locks; do not add content or prompt generation.
+
 ## 0.14.0 (decision-only, breaking)
 
 - Focus DS on coordinated aesthetic decisions: design, catalog, validate.

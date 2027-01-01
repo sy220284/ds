@@ -10,11 +10,12 @@ import re
 from copy import deepcopy
 from typing import Any
 from .decision_catalog import AXES, BY_ID, FEATURES
+from .aesthetic_templates import templates
 from .design_geometry import guides, light_vector, visual_weights, color_weights
 
 OBJECTIVES = ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental')
 FRAMINGS = ('close','medium','full','environment','wide')
-BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','count'}
+BRIEF_KEYS = {'objective','aspect_ratio','framing','constraints','techniques','available','template'}
 CHOICES = {
     'priority': {'dominant','balanced','environment'},
     'negative_space': {'left','right','top','bottom','balanced'},
@@ -34,51 +35,11 @@ CHOICES = {
 NUMERIC = {'visible_height','pitch_deg','yaw_deg','roll_deg','focal_mm','key_azimuth_deg','key_elevation_deg','contrast_ev','saturation'}
 CONSTRAINTS = set(CHOICES)|NUMERIC|{'anchor','primary_box','front_detail_required'}
 
-# Three alternatives per goal, each a coherent visual treatment, not merely a
-# left/right flip. Unavailable physical mechanisms fall back to generic options.
-# Order: hierarchy, composition, space, camera, focus, lighting, color, texture, finish, motion.
-PROFILES = {
-'balanced': (
- ('ranked-focus','thirds','layered','normal-perspective','layered-focus','soft-frontal','analogous','selective-detail','restrained','static'),
- ('contrast-focus','asymmetric','layered','oblique','selective-focus','side-light','warm-cool','clean-edges','cinematic','static'),
- ('single-focus','centered','flat-space','eye-level','selective-focus','soft-ambient','tone-on-tone','selective-detail','restrained','static')),
-'subject-led': (
- ('single-focus','thirds','layered','normal-perspective','selective-focus','side-light','muted-accent','selective-detail','restrained','static'),
- ('contrast-focus','centered','flat-space','telephoto','selective-focus','spot-shape','tone-on-tone','clean-edges','cinematic','static'),
- ('ranked-focus','asymmetric','layered','oblique','layered-focus','soft-frontal','analogous','selective-detail','restrained','static')),
-'environment-led': (
- ('environment-focus','asymmetric','layered','wide-perspective','deep-focus','soft-ambient','analogous','selective-detail','restrained','static'),
- ('ranked-focus','thirds','scale-depth','one-point','deep-focus','side-light','muted-accent','clean-edges','cinematic','static'),
- ('environment-focus','centered','near-far','wide-perspective','layered-focus','soft-frontal','warm-cool','selective-detail','restrained','static')),
-'intimate': (
- ('single-focus','thirds','layered','telephoto','selective-focus','soft-frontal','tone-on-tone','selective-detail','restrained','static'),
- ('contrast-focus','centered','flat-space','normal-perspective','selective-focus','soft-ambient','neutral','clean-edges','high-key','static'),
- ('single-focus','asymmetric','layered','oblique','edge-focus','side-light','muted-accent','selective-detail','film-grain','static')),
-'dynamic': (
- ('contrast-focus','diagonal','layered','low-angle','layered-focus','side-light','complementary','selective-detail','cinematic','freeze'),
- ('ranked-focus','asymmetric','near-far','dutch','selective-focus','hard-shadow','warm-cool','clean-edges','restrained','directional-blur'),
- ('single-focus','dynamic-symmetry','layered','wide-perspective','deep-focus','rim-light','high-chroma','clean-edges','cinematic','panning')),
-'quiet': (
- ('single-focus','thirds','layered','normal-perspective','layered-focus','soft-ambient','neutral','selective-detail','restrained','static'),
- ('ranked-focus','asymmetric','flat-space','eye-level','deep-focus','soft-frontal','analogous','clean-edges','high-key','static'),
- ('single-focus','golden-ratio','layered','telephoto','selective-focus','side-light','tone-on-tone','selective-detail','film-grain','static')),
-'dramatic': (
- ('contrast-focus','diagonal','layered','low-angle','selective-focus','split-light','warm-cool','clean-edges','low-key','static'),
- ('single-focus','asymmetric','layered','oblique','layered-focus','rim-light','complementary','selective-detail','cinematic','static'),
- ('contrast-focus','centered','flat-space','normal-perspective','selective-focus','spot-shape','achromatic','clean-edges','low-key','static')),
-'graphic': (
- ('ranked-focus','centered','flat-space','orthographic','edge-focus','soft-ambient','high-chroma','clean-edges','flat-graphic','static'),
- ('single-focus','dynamic-symmetry','flat-space','orthographic','deep-focus','side-light','complementary','clean-edges','flat-graphic','static'),
- ('contrast-focus','figure-ground','flat-space','isometric','edge-focus','hard-shadow','achromatic','clean-edges','linework','static')),
-'monumental': (
- ('environment-focus','asymmetric','scale-depth','low-angle','deep-focus','rim-light','warm-cool','selective-detail','cinematic','static'),
- ('contrast-focus','centered','layered','low-angle','layered-focus','hard-shadow','achromatic','clean-edges','low-key','static'),
- ('ranked-focus','diagonal','near-far','wide-perspective','deep-focus','side-light','analogous','selective-detail','cinematic','static')),
-}
-
-FALLBACK = {'hierarchy':'ranked-focus','composition':'asymmetric','space':'layered','camera':'normal-perspective','focus':'layered-focus','lighting':'side-light','color':'analogous','texture':'selective-detail','finish':'restrained','motion':'static'}
-HEIGHTS = {'close':(.86,.82,.88),'medium':(.84,.80,.86),'full':(.84,.78,.87),'environment':(.69,.65,.73),'wide':(.52,.46,.56)}
-DEFAULT_FRAME = {k:'full' for k in OBJECTIVES} | {'intimate':'close','environment-led':'environment','monumental':'environment'}
+# Fixed neutral completion for explicitly authored partial decisions only.
+# No objective-specific profiles, context scoring or candidate synthesis.
+MANUAL_BASE = ('ranked-focus','thirds','layered','normal-perspective','layered-focus',
+               'side-light','analogous','selective-detail','restrained','static')
+HEIGHTS = {'close':.86,'medium':.84,'full':.84,'environment':.69,'wide':.52}
 # Composition mechanisms can cooperate when they perform different jobs.
 COMPOSITION_GROUP = {
     'centered':'anchor','thirds':'anchor','golden-ratio':'anchor','five-grid':'anchor',
@@ -139,8 +100,6 @@ def brief_errors(brief: Any) -> list[dict]:
     if brief.get('objective','balanced') not in OBJECTIVES:issues.append(issue('INVALID_OBJECTIVE','objective','请选择已登记的视觉目标。'))
     if not ratio(brief.get('aspect_ratio','9:16')):issues.append(issue('INVALID_ASPECT_RATIO','aspect_ratio','画幅须为正数之比，例如 9:16。'))
     if 'framing' in brief and brief['framing'] not in FRAMINGS:issues.append(issue('INVALID_FRAMING','framing','请选择可辨视觉景别。'))
-    count=brief.get('count',3)
-    if type(count) is not int or not 1<=count<=3:issues.append(issue('INVALID_COUNT','count','最多返回三个具有区别的决策方案。'))
     c=brief.get('constraints',{})
     if not isinstance(c,dict):issues.append(issue('INVALID_CONSTRAINTS','constraints','视觉约束须为对象。'));c={}
     issues.extend(issue('UNKNOWN_CONSTRAINT','constraints.'+k,'该字段不是视觉设计参数。') for k in c.keys()-CONSTRAINTS)
@@ -222,63 +181,25 @@ def _automatic(axis, identity, constraints, available):
     return identity
 
 
-# Evidence changes which techniques are applicable. No word matching or
-# guessed scene contents. The table only uses abstract visual evidence.
-CONTEXT_CHOICES = {
-    ('environment-led','composition',0):('leading-lines','s-curve'),
-    ('environment-led','space',1):('air-perspective','scale-depth'),
-    ('dynamic','composition',0):('s-curve','leading-lines'),
-    ('dynamic','composition',1):('z-path','near-far'),
-    ('intimate','composition',2):('frame-within',),
-    ('intimate','lighting',2):('rembrandt',),
-    ('quiet','composition',1):('c-curve',),
-    ('graphic','composition',0):('rhythm',),
-    ('graphic','composition',1):('break-rhythm',),
-    ('dramatic','lighting',1):('volume-light','gobo'),
-    ('monumental','lighting',0):('volume-light',),
-}
-
-
-def contextual_choice(obj,axis,variant,default,available):
-    possibilities=CONTEXT_CHOICES.get((obj,axis,variant),())
-    if axis=='texture' and variant==1:possibilities=('material-contrast','micro-relief')
-    for identity in possibilities:
-        if BY_ID[identity].axis==axis and BY_ID[identity].requires and all(available.get(k) is True for k in BY_ID[identity].requires):return identity
-    return default
-
-
-def _option(brief:dict,variant:int) -> dict:
+def _option(brief:dict, author:dict) -> dict:
     obj=brief.get('objective','balanced');c=brief.get('constraints',{});a=brief.get('available',{})
     selected=technique_selection(brief.get('techniques',[]));ids={}
-    frame=brief.get('framing',DEFAULT_FRAME[obj])
-    if 'framing' not in brief:
-        if c.get('priority')=='dominant' and obj in ('environment-led','monumental'):frame='full'
-        elif c.get('priority')=='environment':frame='environment'
-    for axis,identity in zip(AXES,PROFILES[obj][variant]):
-        if axis in selected:ids[axis]=selected[axis][0];continue
-        identity=contextual_choice(obj,axis,variant,identity,a)
-        identity=_automatic(axis,identity,c,a)
-        if axis=='camera' and frame=='close' and not any(k in c for k in ('focal_mm','projection')) and BY_ID[identity].defaults.get('focal_mm',50)<40:
-            identity='normal-perspective'
-        if axis=='lighting' and c.get('front_detail_required') and identity=='silhouette':identity='side-light'
-        # Implicit proposals must not presume existing physical carriers.
-        if any(a.get(k) is not True for k in BY_ID[identity].requires):
-            # An explicit typed property is an author choice, not a default.
-            if (axis=='focus' and 'focus' in c) or (axis=='motion' and 'capture' in c):pass
-            else:identity=FALLBACK[axis]
-        ids[axis]=identity
+    frame=brief.get('framing','full')
+    for axis,identity in zip(AXES,MANUAL_BASE):
+        if axis in selected:ids[axis]=selected[axis][0]
+        else:ids[axis]=_automatic(axis,identity,c,a)
     aspect=brief.get('aspect_ratio','9:16')
     support_ids=selected.get('composition',[])[1:]
     comp_ids=[ids['composition'],*support_ids]
     # Planned visible extent, independent of image cropping. A provided box
     # wins over any default; no body ratio is fabricated for an unknown shape.
-    h=c.get('visible_height',HEIGHTS[frame][variant]);box=c.get('primary_box')
+    h=c.get('visible_height',HEIGHTS[frame]);box=c.get('primary_box')
     if box:
         x,y,w,h=box;anchor=[round(x+w/2,10),round(y+h/2,10)]
     elif 'anchor' in c:anchor=deepcopy(c['anchor'])
     else:
         side=c.get('negative_space');comp=next((x for x in comp_ids if COMPOSITION_GROUP.get(x)=='anchor'),ids['composition'])
-        x=.5 if comp=='centered' else ((2/3 if variant!=1 else 1/3) if comp not in {'golden-ratio','five-grid'} else .618 if comp=='golden-ratio' else .6)
+        x=.5 if comp=='centered' else (2/3 if comp not in {'golden-ratio','five-grid'} else .618 if comp=='golden-ratio' else .6)
         if side=='left':x=2/3
         elif side=='right':x=1/3
         elif side=='balanced':x=.5
@@ -318,10 +239,10 @@ def _option(brief:dict,variant:int) -> dict:
         if k in c:finish[k]=c[k]
     if finish['medium'] in {'graphic','illustration','painting'} and 'grain' not in c and 'halation' not in c and ids['finish']=='restrained':finish.update(grain='none',halation='none')
     motion=_with_effect(ids['motion']);motion['capture']=c.get('capture',motion['capture'])
-    result={'kind':'aesthetic_decision','schema_version':1,'id':f'decision-{variant+1}','objective':obj,
+    result={'kind':'aesthetic_decision','schema_version':1,'id':'decision-1','objective':obj,
             'available':deepcopy(a),'decisions':{'hierarchy':hierarchy,'composition':composition,'space':space,'camera':camera,'focus':focus,'lighting':light,'color':color,'texture':texture,'finish':finish,'motion':motion},
-            'author_constraints':deepcopy(c),'author_techniques':deepcopy(selected),
-            'author_frame':{k:brief[k] for k in ('aspect_ratio','framing','objective') if k in brief}}
+            'author_constraints':deepcopy(author.get('constraints',{})),'author_techniques':deepcopy(selected),
+            'author_frame':{k:author[k] for k in ('aspect_ratio','framing','objective') if k in author}}
     result['validation']=validate(result);return result
 
 
@@ -450,25 +371,36 @@ def validate(plan: Any) -> dict:
 _DEFAULT=object()
 
 def design(brief: Any=_DEFAULT) -> dict:
+    """Replay one explicitly selected combination; never recommend or score."""
     brief={} if brief is _DEFAULT else deepcopy(brief)
     issues=brief_errors(brief)
-    if issues:return {'kind':'aesthetic_decisions','status':'invalid','issues':issues,'options':[],'image_quality':'not_inspected'}
-    options=[];rejected=[];seen=set()
-    for i in range(3):
-        option=_option(brief,i)
-        if option['validation']['status']=='invalid':rejected.extend(option['validation']['issues']);continue
-        import json
-        sig=json.dumps(option['decisions'],sort_keys=True,ensure_ascii=False)
-        if sig not in seen:options.append(option);seen.add(sig)
-        if len(options)>=brief.get('count',3):break
-    if not options:
-        unique=[]
-        for row in rejected:
-            if row not in unique:unique.append(row)
-        return {'kind':'aesthetic_decisions','status':'invalid','options':[],'issues':unique,'image_quality':'not_inspected'}
-    ready=[o for o in options if o['validation']['status']=='valid']
-    recommendation=(ready or options)[0]['id']
-    return {'kind':'aesthetic_decisions','schema_version':1,'status':'valid' if ready else 'conditional',
-            'recommended_option':recommendation,'recommendation_basis':'优先完全满足作者视觉约束与已确认载体的方案；同等条件按视觉目标顺序，不声称图像质量评分。',
-            'objective':brief.get('objective','balanced'),'options':options,'image_quality':'not_inspected',
-            'scope':'审美决策提案；不生成图片，不编写提示词，不设定具体人物、场景、动作或道具。'}
+    def rejected(rows):return {'kind':'aesthetic_decisions','status':'invalid','issues':rows,'options':[],'image_quality':'not_inspected'}
+    if issues:return rejected(issues)
+    template=brief.get('template')
+    if 'template' in brief:
+        if not isinstance(template,str) or not templates(template):
+            return rejected([issue('UNKNOWN_TEMPLATE','template','请从 ds catalog --templates 选择模板。')])
+        if 'techniques' in brief:
+            return rejected([issue('MIXED_TEMPLATE_SELECTION','techniques','请明确选择模板或手动技法，不叠加两个来源。')])
+        item=templates(template)[0]
+        defaults=deepcopy(item['constraints'])
+        c=brief.get('constraints',{})
+        if 'primary_box' in c:
+            defaults.pop('anchor',None);defaults.pop('visible_height',None)
+        effective={k:item[k] for k in ('objective','framing','aspect_ratio','techniques')}
+        effective.update({k:deepcopy(v) for k,v in brief.items() if k not in ('template','constraints')})
+        effective['constraints']={**defaults,**c}
+        modified=any(k in brief and not equal(brief[k],item[k]) for k in ('objective','framing','aspect_ratio')) or any(k not in item['constraints'] or not equal(v,item['constraints'][k]) for k,v in c.items())
+    else:
+        if not any(brief.get(k) for k in ('techniques','constraints','framing','aspect_ratio')):
+            return rejected([issue('EXPLICIT_SELECTION_REQUIRED','template','用 ds catalog --templates 查看实图排序模板，再明确选择；也可提供手动视觉技法。')])
+        effective=deepcopy(brief);modified=False
+    issues=brief_errors(effective)
+    if issues:return rejected(issues)
+    opt=_option(effective,brief)
+    status=opt['validation']['status']
+    if status=='invalid':return rejected(opt['validation']['issues'])
+    return {'kind':'aesthetic_decisions','schema_version':1,'status':status,
+            'template':template,'template_modified':modified,
+            'objective':effective.get('objective','balanced'),'options':[opt],'image_quality':'not_inspected',
+            'scope':'明确选定的一份审美决策；未评价当前成图，不生成内容或提示词。'}

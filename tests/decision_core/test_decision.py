@@ -16,19 +16,18 @@ def cli(*args, data=None):
 
 
 class DecisionContract(unittest.TestCase):
-    def test_default_path_returns_three_distinct_complete_visual_decisions(self):
-        code,out,err=cli('design')
+    def test_manual_path_returns_one_complete_visual_decision(self):
+        code,out,err=cli('design','-',data={'techniques':['thirds']})
         self.assertEqual(code,0,(out,err));self.assertEqual(out['kind'],'aesthetic_decisions')
-        self.assertEqual(len(out['options']),3)
-        self.assertEqual(len({x['decisions']['composition']['technique'] for x in out['options']}),3)
-        for x in out['options']:
-            self.assertEqual(set(x['decisions']),{'hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion'})
-            self.assertEqual(x['decisions']['composition']['aspect_ratio'],'9:16')
-            self.assertEqual(x['decisions']['composition']['framing'],'full')
-            self.assertGreaterEqual(x['decisions']['composition']['visible_height'], .66)
-            self.assertTrue(x['decisions']['composition']['no_crop'])
-            self.assertNotIn('prompt',x)
-            self.assertEqual(x['validation']['status'],'valid')
+        self.assertEqual(len(out['options']),1)
+        x=out['options'][0]
+        self.assertEqual(set(x['decisions']),{'hierarchy','composition','space','camera','focus','lighting','color','texture','finish','motion'})
+        self.assertEqual(x['decisions']['composition']['aspect_ratio'],'9:16')
+        self.assertEqual(x['decisions']['composition']['framing'],'full')
+        self.assertGreaterEqual(x['decisions']['composition']['visible_height'],.66)
+        self.assertTrue(x['decisions']['composition']['no_crop'])
+        self.assertNotIn('prompt',x)
+        self.assertEqual(x['validation']['status'],'valid')
         self.assertEqual(out['image_quality'],'not_inspected')
 
     def test_camera_height_and_pitch_are_independent_and_author_controls_win(self):
@@ -151,36 +150,34 @@ class DecisionContract(unittest.TestCase):
         self.assertEqual(code,2,(out,err));self.assertIn('LIGHT_DIRECTION_CONFLICT',{r['code'] for r in out['issues']})
 
     def test_validate_does_not_trust_inserted_content_fields(self):
-        _,out,_=cli('design');opt=out['options'][0]
+        _,out,_=cli('design','-',data={'techniques':['thirds']});opt=out['options'][0]
         opt['prompt']='不属于设计'
         code,val,err=cli('validate','-',data=opt);self.assertEqual(code,2,(val,err))
         self.assertIn('UNKNOWN_DECISION_FIELD',{r['code'] for r in val['issues']})
 
-    def test_all_objectives_have_multiple_coherent_distinct_options(self):
+    def test_objective_does_not_invent_a_recommendation(self):
         for objective in ('balanced','subject-led','environment-led','intimate','dynamic','quiet','dramatic','graphic','monumental'):
             with self.subTest(objective=objective):
                 code,out,err=cli('design','-',data={'objective':objective})
-                self.assertEqual(code,0,(out,err));self.assertEqual(len(out['options']),3)
-                self.assertTrue(all(x['validation']['status']=='valid' for x in out['options']))
-                self.assertEqual(len({x['decisions']['composition']['technique'] for x in out['options']}),3)
+                self.assertEqual(code,2,(out,err))
+                code,out,err=cli('design','-',data={'objective':objective,'techniques':['thirds']})
+                self.assertEqual(code,0,(out,err));self.assertEqual(len(out['options']),1)
+                self.assertEqual(out['options'][0]['decisions']['composition']['technique'],'thirds')
+                self.assertNotIn('recommended_option',out)
 
-
-    def test_aesthetic_candidates_use_only_declared_visual_carriers(self):
-        req={'objective':'environment-led','available':{'leading_line':True,'depth_layers':True}}
+    def test_declared_carrier_does_not_trigger_implicit_technique(self):
+        req={'objective':'environment-led','techniques':['thirds'],'available':{'leading_line':True,'depth_layers':True}}
         code,out,err=cli('design','-',data=req);self.assertEqual(code,0,(out,err))
-        self.assertTrue(any(o['decisions']['composition']['technique']=='leading-lines' for o in out['options']))
-        self.assertTrue(all(o['validation']['status']=='valid' for o in out['options']))
-        code,without,err=cli('design','-',data={'objective':'environment-led'})
-        self.assertEqual(code,0,(without,err))
-        self.assertFalse(any(o['decisions']['composition']['technique']=='leading-lines' for o in without['options']))
-        self.assertTrue(out['recommended_option'] in {o['id'] for o in out['options']})
+        self.assertEqual(out['options'][0]['decisions']['composition']['technique'],'thirds')
+        req['techniques']=['leading-lines'];code,out,err=cli('design','-',data=req)
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['composition']['technique'],'leading-lines')
 
-    def test_priority_and_near_framing_coordinate_automatic_choices(self):
+    def test_priority_and_near_framing_preserve_manual_geometry(self):
         code,out,err=cli('design','-',data={'objective':'environment-led','constraints':{'priority':'dominant'}})
-        self.assertEqual(code,0,(out,err));self.assertTrue(all(o['decisions']['composition']['framing']=='full' for o in out['options']))
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['composition']['framing'],'full')
         code,out,err=cli('design','-',data={'objective':'dynamic','framing':'close'})
-        self.assertEqual(code,0,(out,err));self.assertTrue(all(o['decisions']['camera'].get('focal_mm',50)>=40 for o in out['options']))
-        self.assertEqual(len(out['options']),3)
+        self.assertEqual(code,0,(out,err));self.assertGreaterEqual(out['options'][0]['decisions']['camera'].get('focal_mm',50),40)
+        self.assertEqual(len(out['options']),1)
 
     def test_silhouette_and_explicit_front_surface_detail_conflict(self):
         req={'techniques':['silhouette'],'constraints':{'front_detail_required':True}}
@@ -190,11 +187,10 @@ class DecisionContract(unittest.TestCase):
         req['techniques']=['side-light'];code,out,err=cli('design','-',data=req)
         self.assertEqual(code,0,(out,err))
 
-    def test_visual_context_can_select_supported_light_without_new_physical_sources(self):
-        code,out,err=cli('design','-',data={'objective':'dramatic','available':{'scattering_medium':True}})
-        self.assertEqual(code,0,(out,err));self.assertTrue(any(o['decisions']['lighting']['technique']=='volume-light' for o in out['options']))
-        self.assertTrue(all(o['validation']['status']=='valid' for o in out['options']))
-
+    def test_explicit_volume_light_requires_actual_carrier(self):
+        code,out,err=cli('design','-',data={'objective':'dramatic','techniques':['volume-light'],'available':{'scattering_medium':True}})
+        self.assertEqual(code,0,(out,err));self.assertEqual(out['options'][0]['decisions']['lighting']['technique'],'volume-light')
+        self.assertEqual(out['status'],'valid')
 
     def test_geometric_decisions_are_actionable_coordinates_not_just_names(self):
         rc,out,err=cli('design','-',data={'techniques':['thirds','diagonal']})
