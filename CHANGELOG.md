@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 (explicit joint diagnostics)
+
+- Extend existing nonblocking focus, attention and path advisories only when authored comparable data supports them. Distinguish fine texture scale from the selected optical blur threshold.
+- Expose the existing composition responsibilities in catalog results; retain three commands, all author locks and no runtime dependency. No automatic recommendations or image quality prediction.
+
+- Add an external-only pilot review helper for native PNG size/hash evidence, complete experimental slots, anonymous pairs and brief-level preference analysis; no generator or image modification.
+
 ## 0.17.0 (fine-grained ten-axis relations)
 
 - Extend the same authored graph for all ten visual axes: attention components, path geometry, spatial distances, physical optics, focus, light transport, color roles, surface texture, local finish and projected motion.

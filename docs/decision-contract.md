@@ -8,6 +8,8 @@
 
 ## 输入
 
+构图目录的 `responsibility` 直接公开现有组合职责（锚点、配重、负形、动线、骨架、框景、图底、节奏），并非额外的推荐等级。相同职责不必然互斥，独立关系可共存。输出的 `author_techniques` 记录显式选定技法（含所选模板内技法）；报告中的 `template` 区分模板与手动来源，其他维度为结构化约束或固定中性补齐所落实的技法。
+
 - `template`：模板 ID，可直接在命令参数给出。模板与手动 `techniques` 是两条明确选择路径，不混用。
 - `objective`：`balanced`、`subject-led`、`environment-led`、`intimate`、`dynamic`、`quiet`、`dramatic`、`graphic`、`monumental`。仅表达视觉目标，不触发自动选择。
 - `aspect_ratio`：正数之比，未指定则使用模板或 9:16；`framing`：`close`、`medium`、`full`、`environment`、`wide`。

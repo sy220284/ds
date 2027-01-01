@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
-from .decision_catalog import AXES, BY_ID, FEATURES
+from .decision_catalog import AXES, BY_ID, FEATURES, COMPOSITION_GROUP
 from .aesthetic_templates import templates
 from .design_geometry import (guides, light_vector, visual_weights, color_weights,
                               issue, number, vector, ratio, bearing, equal, box_violation)
@@ -41,14 +41,6 @@ CONSTRAINTS = set(CHOICES)|NUMERIC|{'anchor','primary_box','front_detail_require
 MANUAL_BASE = ('ranked-focus','thirds','layered','normal-perspective','layered-focus',
                'side-light','analogous','selective-detail','restrained','static')
 HEIGHTS = {'close':.86,'medium':.84,'full':.84,'environment':.69,'wide':.52}
-# Composition mechanisms can cooperate when they perform different jobs.
-COMPOSITION_GROUP = {
-    'centered':'anchor','thirds':'anchor','golden-ratio':'anchor','five-grid':'anchor',
-    'asymmetric':'balance','corner-balance':'balance','negative-space':'space','count-white':'space','open-close':'space',
-    'diagonal':'path','leading-lines':'path','radial':'path','s-curve':'path','c-curve':'path','z-path':'path','closed-loop':'path','l-frame':'path','t-junction':'path','v-convergence':'path',
-    'triangular':'skeleton','grid':'skeleton','dynamic-symmetry':'skeleton','harmonious-triangle':'skeleton',
-    'frame-within':'frame','figure-ground':'separation','rhythm':'rhythm','break-rhythm':'rhythm',
-}
 
 
 def technique_selection(values):
